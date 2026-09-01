@@ -9,10 +9,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   graph ranking. `subjectPredicateKey()` groups contradictions (same subject+predicate, different
   object) using an unambiguous unit-separator key; immutable `invalidate`/`withWeight`. 100% test
   coverage.
-- `memory-api`: domain model — `MemoryType` (the seven-type taxonomy) and `MemoryRecord`, the
-  immutable central entity (content, string metadata, bi-temporal validity, and access tracking
-  for recency). The embedding vector is held in the vector index keyed by id, not in the record.
-  Immutable `withAccess`/`invalidate`/`supersede` transitions. 100% test coverage.
+- `memory-api`: domain model — `MemoryRecord`, the immutable central entity (content, string
+  metadata, bi-temporal validity, access tracking, `importance`, and `strength`), and `MemoryType`,
+  which names the seven built-in types. A memory's type is an **open string identifier**, so a
+  third party can register a domain-specific type without changing core. `contentHash()` is a
+  SHA-256 digest over content fields only (type, content, metadata; never timestamps or access
+  state) for exact deduplication. `withAccess` also grows retention strength. The embedding vector
+  is held in the vector index keyed by id, not in the record.
 - `memory-api`: dual-decay recency scoring — `HalfLifeDecay` (an exponential time-decay primitive,
   `2^(-age/halfLife)`) and `RecencyModel`, which blends freshness (age since creation) and novelty
   (age since last access) and combines the result with semantic similarity. Deterministic: all

@@ -19,11 +19,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
-/** Pins the memory-type taxonomy the system stores. */
+/**
+ * Pins the built-in memory-type identifiers. Types are open strings so third parties can register
+ * domain-specific types; this enum only names the ones that ship.
+ */
 class MemoryTypeTest {
 
   @Test
-  void taxonomy_hasTheSevenMemoryTypes() {
+  void taxonomy_hasTheSevenBuiltInTypes() {
     assertThat(MemoryType.values())
         .containsExactlyInAnyOrder(
             MemoryType.SEMANTIC,
@@ -36,9 +39,31 @@ class MemoryTypeTest {
   }
 
   @Test
-  void valueOf_roundTripsEveryConstant() {
-    for (var type : MemoryType.values()) {
-      assertThat(MemoryType.valueOf(type.name())).isSameAs(type);
-    }
+  void id_isTheLowercaseWireIdentifier() {
+    assertThat(MemoryType.SEMANTIC.id()).isEqualTo("semantic");
+    assertThat(MemoryType.WORKFLOW.id()).isEqualTo("workflow");
+  }
+
+  @Test
+  void everyBuiltInHasADistinctNonBlankId() {
+    assertThat(MemoryType.values())
+        .extracting(MemoryType::id)
+        .doesNotContainNull()
+        .doesNotHaveDuplicates()
+        .allSatisfy(id -> assertThat(id).isNotBlank());
+  }
+
+  @Test
+  void isBuiltIn_recognizesOnlyRegisteredIds() {
+    assertThat(MemoryType.isBuiltIn("semantic")).isTrue();
+    assertThat(MemoryType.isBuiltIn("clinical-finding")).isFalse();
+    assertThat(MemoryType.isBuiltIn(null)).isFalse();
+  }
+
+  @Test
+  void fromId_resolvesBuiltInsAndIsEmptyForCustomTypes() {
+    assertThat(MemoryType.fromId("episodic")).contains(MemoryType.EPISODIC);
+    assertThat(MemoryType.fromId("clinical-finding")).isEmpty();
+    assertThat(MemoryType.fromId(null)).isEmpty();
   }
 }

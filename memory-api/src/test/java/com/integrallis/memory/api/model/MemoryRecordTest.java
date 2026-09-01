@@ -19,10 +19,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import com.integrallis.memory.api.temporal.TemporalValidity;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -34,12 +36,18 @@ class MemoryRecordTest {
   private static final Instant T2 = Instant.parse("2026-06-01T00:00:00Z");
   private static final Instant T3 = Instant.parse("2026-09-01T00:00:00Z");
 
+  private static MemoryRecord semantic(String id, String content) {
+    return MemoryRecord.create(id, MemoryType.SEMANTIC, content, Map.of(), T0);
+  }
+
+  // --- creation -------------------------------------------------------------
+
   @Test
   void create_initializesLifecycleAndOpenValidity() {
     var r = MemoryRecord.create("m1", MemoryType.SEMANTIC, "content", Map.of("k", "v"), T0);
 
     assertThat(r.id()).isEqualTo("m1");
-    assertThat(r.type()).isEqualTo(MemoryType.SEMANTIC);
+    assertThat(r.typeId()).isEqualTo("semantic");
     assertThat(r.content()).isEqualTo("content");
     assertThat(r.metadata()).containsEntry("k", "v");
     assertThat(r.accessCount()).isZero();
@@ -50,27 +58,114 @@ class MemoryRecordTest {
   }
 
   @Test
-  void withAccess_incrementsCountAndUpdatesTimestamp_immutably() {
-    var r = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of(), T0);
+  void create_defaultsImportanceToNeutralAndStrengthToOne() {
+    var r = semantic("m1", "c");
+
+    assertThat(r.importance()).isCloseTo(MemoryRecord.DEFAULT_IMPORTANCE, within(1e-9));
+    assertThat(r.strength()).isCloseTo(1.0, within(1e-9));
+  }
+
+  @Test
+  void create_acceptsACustomTypeId_soVerticalsCanRegisterTheirOwn() {
+    var r = MemoryRecord.create("c1", "clinical-finding", "elevated BP", Map.of(), T0);
+
+    assertThat(r.typeId()).isEqualTo("clinical-finding");
+    assertThat(MemoryType.isBuiltIn(r.typeId())).isFalse();
+  }
+
+  // --- access / strength ----------------------------------------------------
+
+  @Test
+  void withAccess_incrementsCountAndStrength_andUpdatesTimestamp_immutably() {
+    var r = semantic("m1", "c");
 
     var accessed = r.withAccess(T1);
 
     assertThat(accessed.accessCount()).isEqualTo(1);
     assertThat(accessed.lastAccessedAt()).isEqualTo(T1);
+    // MemoryBank spacing effect: recall strengthens the memory (S <- S + 1).
+    assertThat(accessed.strength()).isCloseTo(2.0, within(1e-9));
+
     assertThat(r.accessCount()).isZero(); // original unchanged
-    assertThat(r.lastAccessedAt()).isEqualTo(T0);
+    assertThat(r.strength()).isCloseTo(1.0, within(1e-9));
   }
 
   @Test
   void withAccess_accumulatesAcrossReads() {
-    var r =
-        MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of(), T0)
-            .withAccess(T1)
-            .withAccess(T2);
+    var r = semantic("m1", "c").withAccess(T1).withAccess(T2);
 
     assertThat(r.accessCount()).isEqualTo(2);
     assertThat(r.lastAccessedAt()).isEqualTo(T2);
+    assertThat(r.strength()).isCloseTo(3.0, within(1e-9));
   }
+
+  @Test
+  void withImportance_replacesImportance_immutably() {
+    var r = semantic("m1", "c");
+
+    var important = r.withImportance(0.9);
+
+    assertThat(important.importance()).isCloseTo(0.9, within(1e-9));
+    assertThat(r.importance()).isCloseTo(MemoryRecord.DEFAULT_IMPORTANCE, within(1e-9));
+  }
+
+  // --- content hash (the dedup key) ----------------------------------------
+
+  @Test
+  void contentHash_isStableAcrossTimestampsAndAccessState() {
+    var a = semantic("m1", "the same content");
+    var b = a.withAccess(T1).withAccess(T2).withImportance(0.9).invalidate(T3);
+
+    // The hash covers content fields only — never timestamps, access, importance, or validity.
+    assertThat(b.contentHash()).isEqualTo(a.contentHash());
+  }
+
+  @Test
+  void contentHash_isIndependentOfRecordIdButDependsOnTypeContentAndMetadata() {
+    var base = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of("k", "v"), T0);
+
+    var differentId = MemoryRecord.create("m2", MemoryType.SEMANTIC, "c", Map.of("k", "v"), T0);
+    var differentType = MemoryRecord.create("m1", MemoryType.EPISODIC, "c", Map.of("k", "v"), T0);
+    var differentContent =
+        MemoryRecord.create("m1", MemoryType.SEMANTIC, "d", Map.of("k", "v"), T0);
+    var differentMetadata =
+        MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of("k", "w"), T0);
+
+    assertThat(differentId.contentHash()).isEqualTo(base.contentHash());
+    assertThat(differentType.contentHash()).isNotEqualTo(base.contentHash());
+    assertThat(differentContent.contentHash()).isNotEqualTo(base.contentHash());
+    assertThat(differentMetadata.contentHash()).isNotEqualTo(base.contentHash());
+  }
+
+  @Test
+  void contentHash_isIndependentOfMetadataIterationOrder() {
+    var one = new LinkedHashMap<String, String>();
+    one.put("a", "1");
+    one.put("b", "2");
+    var other = new LinkedHashMap<String, String>();
+    other.put("b", "2");
+    other.put("a", "1");
+
+    var first = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", one, T0);
+    var second = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", other, T0);
+
+    assertThat(first.contentHash()).isEqualTo(second.contentHash());
+  }
+
+  @Test
+  void contentHash_isUnambiguousAcrossFieldBoundaries() {
+    var a = MemoryRecord.create("m1", "type", "ab", Map.of(), T0);
+    var b = MemoryRecord.create("m1", "typea", "b", Map.of(), T0);
+
+    assertThat(a.contentHash()).isNotEqualTo(b.contentHash());
+  }
+
+  @Test
+  void contentHash_isALowercaseSha256Hex() {
+    assertThat(semantic("m1", "c").contentHash()).matches("[0-9a-f]{64}");
+  }
+
+  // --- bi-temporal transitions ---------------------------------------------
 
   @Test
   void invalidate_closesRealWorldValidity_immutably() {
@@ -85,7 +180,7 @@ class MemoryRecordTest {
 
   @Test
   void supersede_closesTheTransactionTimeline() {
-    var r = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of(), T0);
+    var r = semantic("m1", "c");
 
     var superseded = r.supersede(T2);
 
@@ -96,11 +191,13 @@ class MemoryRecordTest {
 
   @Test
   void holdsAt_delegatesToValidity() {
-    var r = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of(), T0);
+    var r = semantic("m1", "c");
 
     assertThat(r.holdsAt(T1, T1)).isTrue();
     assertThat(r.holdsAt(T0.minusSeconds(1), T1)).isFalse(); // before it was valid
   }
+
+  // --- invariants -----------------------------------------------------------
 
   @Test
   void metadata_isDefensivelyCopiedAndUnmodifiable() {
@@ -116,15 +213,17 @@ class MemoryRecordTest {
   }
 
   @Test
-  void create_rejectsBlankId() {
+  void create_rejectsBlankIdAndBlankTypeId() {
     assertThatIllegalArgumentException()
         .isThrownBy(() -> MemoryRecord.create("  ", MemoryType.SEMANTIC, "c", Map.of(), T0));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> MemoryRecord.create("m1", "  ", "c", Map.of(), T0));
   }
 
   @Test
   void create_rejectsNullType() {
     assertThatNullPointerException()
-        .isThrownBy(() -> MemoryRecord.create("m1", null, "c", Map.of(), T0));
+        .isThrownBy(() -> MemoryRecord.create("m1", (MemoryType) null, "c", Map.of(), T0));
   }
 
   @Test
@@ -133,7 +232,35 @@ class MemoryRecordTest {
 
     assertThatIllegalArgumentException()
         .isThrownBy(
-            () -> new MemoryRecord("m1", MemoryType.SEMANTIC, "c", Map.of(), validity, T0, -1L));
+            () -> new MemoryRecord("m1", "semantic", "c", Map.of(), validity, T0, -1L, 0.5, 1.0));
+  }
+
+  @Test
+  void construction_rejectsImportanceOutsideUnitInterval() {
+    var validity = TemporalValidity.startingAt(T0, T0);
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () -> new MemoryRecord("m1", "semantic", "c", Map.of(), validity, T0, 0L, 1.5, 1.0));
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                new MemoryRecord(
+                    "m1", "semantic", "c", Map.of(), validity, T0, 0L, Double.NaN, 1.0));
+  }
+
+  @Test
+  void construction_rejectsStrengthBelowOneOrNonFinite() {
+    var validity = TemporalValidity.startingAt(T0, T0);
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () -> new MemoryRecord("m1", "semantic", "c", Map.of(), validity, T0, 0L, 0.5, 0.5));
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                new MemoryRecord(
+                    "m1", "semantic", "c", Map.of(), validity, T0, 0L, 0.5, Double.NaN));
   }
 
   @Test
