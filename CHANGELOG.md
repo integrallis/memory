@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: `Relation` — a bi-temporal subject-predicate-object fact with an edge weight for
+  graph ranking. `subjectPredicateKey()` groups contradictions (same subject+predicate, different
+  object) using an unambiguous unit-separator key; immutable `invalidate`/`withWeight`. 100% test
+  coverage.
 - `memory-api`: domain model — `MemoryType` (the seven-type taxonomy) and `MemoryRecord`, the
   immutable central entity (content, string metadata, bi-temporal validity, and access tracking
   for recency). The embedding vector is held in the vector index keyed by id, not in the record.
