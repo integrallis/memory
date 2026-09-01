@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: `TemporalValidity` — a bi-temporal validity window over two half-open timelines
+  (valid time and transaction time), with point-in-time predicates (`isValidAt`, `wasKnownAt`,
+  `holdsAt`) and immutable `invalidate`/`supersede` transitions for closing a window without
+  deleting history. 100% test coverage.
 - Gradle multi-module scaffold (Gradle 9.4.1, Java 25 toolchain): `memory-api`, `memory-core`,
   `memory-store-vectors`, `memory-store-graph`, `memory-store-embedded`, `memory-inference`,
   `memory-security`, `memory-mcp`, `memory-spring-ai`, `memory-langchain4j`, `memory-server`,
