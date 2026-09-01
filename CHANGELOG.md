@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: `MemoryFilter` — a conjunctive retrieval predicate over type, bi-temporal slice
+  (`validAt`/`knownAt`/`asOf`), minimum importance, and exact metadata matches. Its `matches`
+  method is the reference semantics a store must agree with when it evaluates the filter in its own
+  engine, so a pushed-down predicate can be tested against it.
 - `memory-api`: `DocumentStore` — the keyed-document SPI (put, TTL put, `putIfAbsent`
   compare-and-set, get, delete, prefix scan) that backs memory records, sessions, and derived
   artifacts. Synchronous; implementations supply their own time source so expiry is deterministic.
