@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: domain model — `MemoryType` (the seven-type taxonomy) and `MemoryRecord`, the
+  immutable central entity (content, string metadata, bi-temporal validity, and access tracking
+  for recency). The embedding vector is held in the vector index keyed by id, not in the record.
+  Immutable `withAccess`/`invalidate`/`supersede` transitions. 100% test coverage.
 - `memory-api`: dual-decay recency scoring — `HalfLifeDecay` (an exponential time-decay primitive,
   `2^(-age/halfLife)`) and `RecencyModel`, which blends freshness (age since creation) and novelty
   (age since last access) and combines the result with semantic similarity. Deterministic: all
