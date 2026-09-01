@@ -1,0 +1,17 @@
+# Changelog
+
+Records what has changed in the codebase. Entries are factual and added as work lands.
+
+## Unreleased
+
+### Added
+- Gradle multi-module scaffold (Gradle 9.4.1, Java 25 toolchain): `memory-api`, `memory-core`,
+  `memory-store-vectors`, `memory-store-graph`, `memory-store-embedded`, `memory-inference`,
+  `memory-security`, `memory-mcp`, `memory-spring-ai`, `memory-langchain4j`, `memory-server`,
+  `memory-bench`. Each module contains only its package declaration.
+- Quality tooling wired at root and every source-bearing module: Spotless (google-java-format
+  1.35.0) with Apache license headers, SpotBugs 6.4.4, JaCoCo, and the MFCQI 0.7.0 plugin.
+  JaCoCo (0.80 floor) and MFCQI (0.85 hard gate) are configured; enforcement attaches once
+  modules carry executable code.
+- `JavaCompile` runs with `-Werror -Xlint:all`; test and run tasks add `jdk.incubator.vector`.
+- Apache-2.0 `LICENSE` and `NOTICE`.

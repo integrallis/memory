@@ -1,0 +1,56 @@
+# Contributor guide
+
+Actionable conventions for working in this repository. Keep documentation factual: describe what
+the code does now, not what it is expected to do later.
+
+## Build and check
+
+```bash
+./gradlew build          # compile, spotlessCheck, spotbugs, test
+./gradlew spotlessApply  # apply formatting and license headers before committing
+./gradlew test           # unit tests
+./gradlew mfcqiBadge     # MFCQI score reports (per module)
+```
+
+- JDK 25 toolchain. Compilation is `-Werror -Xlint:all`; warnings fail the build.
+- `com.integrallis.memory` package root. `memory-api` and `memory-core` must not depend on Spring,
+  Reactor, vectors, or Redis. Frameworks enter only at adapter/server modules.
+- The core is synchronous, on virtual threads. No `Mono`/`Flux` below the adapter edge.
+
+## Porting from the reference base
+
+The base (`redis-spring-ai-memory-server`, kept outside this repo) is a reference for behavior and
+algorithms, not a source tree to copy. Each ported unit passes this gate:
+
+1. Write the behavior test first, against the new SPI. Use base tests, MemoryAgentBench, and
+   reference-system fixtures as oracles where license permits.
+2. Reimplement clean against the new SPIs. Do not paste; re-express. No Redis, Spring, or Reactor
+   leakage. Delete dead branches — do not comment them out.
+3. Review adversarially. Decompose oversized units. Match naming and altitude to the module.
+4. Format, static-analyze, score: Spotless, SpotBugs, JaCoCo, MFCQI.
+5. Optimize only with benchmark evidence (JMH, same-host control).
+
+## Quality gates
+
+- Spotless (google-java-format) + Apache license header: enforced.
+- SpotBugs: enforced on main sources.
+- JaCoCo coverage floor: 0.80.
+- MFCQI: 0.85 hard gate (`failOnGate`).
+
+Coverage and MFCQI gates attach as modules gain executable code; they are not relaxed afterward.
+
+## Tests
+
+- Deterministic. Fixed seeds, pinned model markers, committed fixtures. A flaky test is a broken
+  test — quarantine it, do not retry until green.
+- Numeric kernels are gated against a real reference oracle within tolerance.
+- Model-dependent tests use record/replay, not live calls.
+
+## Benchmarks
+
+Every retained result follows the evidence contract in the operator runbook
+(`VPS-BENCHMARK-OPERATIONS.md`, kept outside this repo): hypothesis and threshold before tuning,
+exact versions and hashes, full hardware/JVM baseline, oracle name and output hash, cold and warm
+phases separated, machine-readable output. External runtimes are reference oracles and peers only;
+product inference stays in-process. Evidence lands under `benchmark-results/` with a chronological
+index.
