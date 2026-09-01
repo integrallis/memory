@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-core`: `MemoryRecordCodec` — encodes a memory record to and from the text a document
+  store holds. Fields are length-prefixed, so no value needs escaping and content that mimics the
+  encoding cannot be mistaken for a delimiter; a leading format version allows a later format
+  without misreading existing data. No serialization dependency.
 - `memory-api`: `VectorIndex` — the semantic-retrieval SPI. Memories are indexed with their record,
   not just an identifier, so an implementation can keep the attributes a `MemoryFilter` constrains
   beside the vector and evaluate the filter in its own engine; however it is evaluated, the result
