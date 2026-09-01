@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: dual-decay recency scoring — `HalfLifeDecay` (an exponential time-decay primitive,
+  `2^(-age/halfLife)`) and `RecencyModel`, which blends freshness (age since creation) and novelty
+  (age since last access) and combines the result with semantic similarity. Deterministic: all
+  times, including "now", are supplied by the caller. 100% test coverage.
 - `memory-api`: `TemporalValidity` — a bi-temporal validity window over two half-open timelines
   (valid time and transaction time), with point-in-time predicates (`isValidAt`, `wasKnownAt`,
   `holdsAt`) and immutable `invalidate`/`supersede` transitions for closing a window without
