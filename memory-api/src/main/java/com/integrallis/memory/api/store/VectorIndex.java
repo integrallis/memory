@@ -1,0 +1,84 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.api.store;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.query.ScoredId;
+import java.util.List;
+
+/**
+ * Semantic retrieval over memory embeddings.
+ *
+ * <p>A memory is indexed with the record it belongs to, not just its identifier, so an
+ * implementation can keep the attributes a {@link MemoryFilter} constrains — type, validity window,
+ * importance, metadata — beside the vector and evaluate the filter in its own engine. That is what
+ * lets a point-in-time query prune at the storage layer instead of over-fetching and filtering in
+ * the client. However it is evaluated, the result must agree with {@link
+ * MemoryFilter#matches(MemoryRecord)}.
+ *
+ * <p>Writes are staged until {@link #commit()}, mirroring the generation model of the underlying
+ * vector store: readers see a consistent snapshot and never a half-written batch.
+ */
+public interface VectorIndex extends AutoCloseable {
+
+  /** The dimensionality every indexed vector must have. */
+  int dimension();
+
+  /**
+   * Indexes {@code record} under its identifier with {@code vector}, replacing any existing entry.
+   *
+   * @throws IllegalArgumentException if the vector's length is not {@link #dimension()}
+   */
+  void upsert(MemoryRecord record, float[] vector);
+
+  /**
+   * Removes the entry for {@code id}.
+   *
+   * @return {@code true} if an entry was removed
+   */
+  boolean delete(String id);
+
+  /** Whether an entry exists for {@code id}. */
+  boolean contains(String id);
+
+  /** The number of indexed memories. */
+  int size();
+
+  /**
+   * The {@code k} best matches for {@code query} among memories satisfying {@code filter}, ranked
+   * by descending score. Fewer than {@code k} results are returned when fewer match.
+   *
+   * @throws IllegalArgumentException if the query length is not {@link #dimension()} or {@code k}
+   *     is not positive
+   */
+  List<ScoredId> search(float[] query, int k, MemoryFilter filter);
+
+  /** The {@code k} best matches for {@code query} across every indexed memory. */
+  default List<ScoredId> search(float[] query, int k) {
+    return search(query, k, MemoryFilter.any());
+  }
+
+  /** Publishes staged writes so subsequent searches observe them. */
+  void commit();
+
+  /** Removes every indexed memory. */
+  void clear();
+
+  /** Releases resources. */
+  @Override
+  void close();
+}

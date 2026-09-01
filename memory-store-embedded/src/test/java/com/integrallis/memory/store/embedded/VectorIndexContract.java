@@ -1,0 +1,293 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.store.embedded;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.query.ScoredId;
+import com.integrallis.memory.api.store.VectorIndex;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The behaviour every {@link VectorIndex} implementation must exhibit, including that its filter
+ * evaluation agrees with {@link MemoryFilter#matches(MemoryRecord)} however it is pushed down.
+ */
+abstract class VectorIndexContract {
+
+  protected static final int DIMENSION = 3;
+  protected static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+  protected static final Instant T1 = Instant.parse("2026-04-01T00:00:00Z");
+  protected static final Instant T2 = Instant.parse("2026-06-01T00:00:00Z");
+  protected static final Instant T3 = Instant.parse("2026-09-01T00:00:00Z");
+
+  private VectorIndex index;
+
+  /** A fresh, empty index of {@link #DIMENSION} dimensions. */
+  protected abstract VectorIndex createIndex(int dimension);
+
+  @BeforeEach
+  void setUpIndex() {
+    index = createIndex(DIMENSION);
+  }
+
+  @AfterEach
+  void closeIndex() {
+    index.close();
+  }
+
+  protected VectorIndex index() {
+    return index;
+  }
+
+  protected static MemoryRecord record(String id, MemoryType type) {
+    return MemoryRecord.create(id, type, "content of " + id, Map.of(), T0);
+  }
+
+  private void indexRecord(String id, MemoryType type, float... vector) {
+    index.upsert(record(id, type), vector);
+  }
+
+  private static List<String> ids(List<ScoredId> hits) {
+    return hits.stream().map(ScoredId::id).toList();
+  }
+
+  // --- indexing -------------------------------------------------------------
+
+  @Test
+  void dimension_isReported() {
+    assertThat(index.dimension()).isEqualTo(DIMENSION);
+  }
+
+  @Test
+  void upsert_thenCommit_makesTheMemorySearchable() {
+    indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
+    index.commit();
+
+    assertThat(index.size()).isEqualTo(1);
+    assertThat(index.contains("a")).isTrue();
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 10))).containsExactly("a");
+  }
+
+  @Test
+  void upsert_replacesAnExistingVector() {
+    indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
+    indexRecord("a", MemoryType.SEMANTIC, 0, 1, 0);
+    index.commit();
+
+    assertThat(index.size()).isEqualTo(1);
+    // The replacement vector is the one that matches.
+    assertThat(ids(index.search(new float[] {0, 1, 0}, 10))).containsExactly("a");
+  }
+
+  @Test
+  void delete_removesTheMemory() {
+    indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
+    index.commit();
+
+    assertThat(index.delete("a")).isTrue();
+    index.commit();
+
+    assertThat(index.contains("a")).isFalse();
+    assertThat(index.search(new float[] {1, 0, 0}, 10)).isEmpty();
+  }
+
+  @Test
+  void delete_reportsFalseForAnUnknownId() {
+    assertThat(index.delete("missing")).isFalse();
+  }
+
+  @Test
+  void clear_emptiesTheIndex() {
+    indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
+    index.commit();
+
+    index.clear();
+
+    assertThat(index.size()).isZero();
+    assertThat(index.search(new float[] {1, 0, 0}, 10)).isEmpty();
+  }
+
+  // --- ranking --------------------------------------------------------------
+
+  @Test
+  void search_ranksMoreSimilarVectorsFirst() {
+    indexRecord("exact", MemoryType.SEMANTIC, 1, 0, 0);
+    indexRecord("near", MemoryType.SEMANTIC, 0.9f, 0.1f, 0);
+    indexRecord("far", MemoryType.SEMANTIC, 0, 0, 1);
+    index.commit();
+
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 3))).containsExactly("exact", "near", "far");
+  }
+
+  @Test
+  void search_isInvariantToVectorMagnitude() {
+    indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
+    index.commit();
+
+    var unit = index.search(new float[] {1, 0, 0}, 1).getFirst().score();
+    var scaled = index.search(new float[] {10, 0, 0}, 1).getFirst().score();
+
+    assertThat(scaled).isEqualTo(unit);
+  }
+
+  @Test
+  void search_honoursK() {
+    indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
+    indexRecord("b", MemoryType.SEMANTIC, 0.9f, 0.1f, 0);
+    indexRecord("c", MemoryType.SEMANTIC, 0.8f, 0.2f, 0);
+    index.commit();
+
+    assertThat(index.search(new float[] {1, 0, 0}, 2)).hasSize(2);
+  }
+
+  @Test
+  void search_returnsFewerThanKWhenTheIndexIsSmaller() {
+    indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
+    index.commit();
+
+    assertThat(index.search(new float[] {1, 0, 0}, 10)).hasSize(1);
+  }
+
+  @Test
+  void search_onAnEmptyIndexReturnsNothing() {
+    assertThat(index.search(new float[] {1, 0, 0}, 10)).isEmpty();
+  }
+
+  @Test
+  void search_isDeterministicForEqualScores() {
+    indexRecord("b", MemoryType.SEMANTIC, 1, 0, 0);
+    indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
+    index.commit();
+
+    // Ties break on identifier so repeated runs cannot disagree.
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 2))).containsExactly("a", "b");
+  }
+
+  // --- filtering (must agree with MemoryFilter.matches) ---------------------
+
+  @Test
+  void search_appliesTheTypeFilter() {
+    indexRecord("s", MemoryType.SEMANTIC, 1, 0, 0);
+    indexRecord("e", MemoryType.EPISODIC, 1, 0, 0);
+    index.commit();
+
+    var hits = index.search(new float[] {1, 0, 0}, 10, MemoryFilter.any().withTypeIds("episodic"));
+
+    assertThat(ids(hits)).containsExactly("e");
+  }
+
+  @Test
+  void search_appliesTheValidityFilter() {
+    var closed = record("closed", MemoryType.ENTITY).invalidate(T2);
+    index.upsert(closed, new float[] {1, 0, 0});
+    index.commit();
+
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 10, MemoryFilter.any().validAt(T1))))
+        .containsExactly("closed");
+    assertThat(index.search(new float[] {1, 0, 0}, 10, MemoryFilter.any().validAt(T3))).isEmpty();
+  }
+
+  @Test
+  void search_appliesTheImportanceFilter() {
+    index.upsert(record("salient", MemoryType.SEMANTIC).withImportance(0.9), new float[] {1, 0, 0});
+    index.upsert(record("mundane", MemoryType.SEMANTIC).withImportance(0.1), new float[] {1, 0, 0});
+    index.commit();
+
+    var hits = index.search(new float[] {1, 0, 0}, 10, MemoryFilter.any().minImportance(0.5));
+
+    assertThat(ids(hits)).containsExactly("salient");
+  }
+
+  @Test
+  void search_appliesTheMetadataFilter() {
+    index.upsert(
+        MemoryRecord.create("jordan", MemoryType.SEMANTIC, "c", Map.of("user", "jordan"), T0),
+        new float[] {1, 0, 0});
+    index.upsert(
+        MemoryRecord.create("sam", MemoryType.SEMANTIC, "c", Map.of("user", "sam"), T0),
+        new float[] {1, 0, 0});
+    index.commit();
+
+    var hits =
+        index.search(new float[] {1, 0, 0}, 10, MemoryFilter.any().withMetadata("user", "jordan"));
+
+    assertThat(ids(hits)).containsExactly("jordan");
+  }
+
+  @Test
+  void search_fillsKFromMatchingMemoriesOnly() {
+    // A filtered-out memory must not consume a result slot.
+    indexRecord("excluded", MemoryType.EPISODIC, 1, 0, 0);
+    indexRecord("included", MemoryType.SEMANTIC, 0.5f, 0.5f, 0);
+    index.commit();
+
+    var hits = index.search(new float[] {1, 0, 0}, 1, MemoryFilter.any().withTypeIds("semantic"));
+
+    assertThat(ids(hits)).containsExactly("included");
+  }
+
+  @Test
+  void upsert_refreshesTheFilterableAttributes() {
+    var record = record("a", MemoryType.SEMANTIC);
+    index.upsert(record, new float[] {1, 0, 0});
+    index.commit();
+
+    index.upsert(record.withImportance(0.9), new float[] {1, 0, 0});
+    index.commit();
+
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 10, MemoryFilter.any().minImportance(0.5))))
+        .containsExactly("a");
+  }
+
+  // --- invariants -----------------------------------------------------------
+
+  @Test
+  void upsert_rejectsAVectorOfTheWrongLength() {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> index.upsert(record("a", MemoryType.SEMANTIC), new float[] {1, 0}));
+  }
+
+  @Test
+  void search_rejectsAQueryOfTheWrongLength() {
+    assertThatIllegalArgumentException().isThrownBy(() -> index.search(new float[] {1, 0}, 1));
+  }
+
+  @Test
+  void search_rejectsANonPositiveK() {
+    assertThatIllegalArgumentException().isThrownBy(() -> index.search(new float[] {1, 0, 0}, 0));
+    assertThatIllegalArgumentException().isThrownBy(() -> index.search(new float[] {1, 0, 0}, -1));
+  }
+
+  @Test
+  void operations_rejectNulls() {
+    assertThatNullPointerException().isThrownBy(() -> index.upsert(null, new float[] {1, 0, 0}));
+    assertThatNullPointerException()
+        .isThrownBy(() -> index.upsert(record("a", MemoryType.SEMANTIC), null));
+    assertThatNullPointerException().isThrownBy(() -> index.search(null, 1));
+    assertThatNullPointerException().isThrownBy(() -> index.search(new float[] {1, 0, 0}, 1, null));
+    assertThatNullPointerException().isThrownBy(() -> index.delete(null));
+  }
+}

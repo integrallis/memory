@@ -5,6 +5,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: `VectorIndex` — the semantic-retrieval SPI. Memories are indexed with their record,
+  not just an identifier, so an implementation can keep the attributes a `MemoryFilter` constrains
+  beside the vector and evaluate the filter in its own engine; however it is evaluated, the result
+  must agree with `MemoryFilter.matches`. `ScoredId` carries a retrieval candidate.
+- `memory-store-embedded`: `BruteForceVectorIndex`, an exact cosine-similarity index — the default
+  for small stores and the oracle an approximate index is measured against. Vectors are normalised
+  on write and copied, filters are applied before ranking so a filtered-out memory never consumes a
+  result slot, and ties break on identifier so searches are deterministic. Verified by
+  `VectorIndexContract`.
 - `memory-api`: `MemoryFilter` — a conjunctive retrieval predicate over type, bi-temporal slice
   (`validAt`/`knownAt`/`asOf`), minimum importance, and exact metadata matches. Its `matches`
   method is the reference semantics a store must agree with when it evaluates the filter in its own
