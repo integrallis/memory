@@ -1,0 +1,141 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.api.query;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * A conjunctive predicate over memories: type, bi-temporal slice, minimum importance, and exact
+ * metadata matches. Every declared constraint must hold.
+ *
+ * <p>{@link #matches(MemoryRecord)} is the <em>reference semantics</em>. A store that evaluates a
+ * filter in its own engine — a columnar predicate pushed down to row-group statistics, a SQL {@code
+ * WHERE}, or a vector-index metadata filter — must agree with it exactly, and is tested against it.
+ * The bi-temporal constraints are the ones that matter most for pushdown: {@code validAt} and
+ * {@code knownAt} compile to range comparisons over the validity columns, so a point-in-time query
+ * prunes at the storage layer instead of loading every version of a memory.
+ *
+ * <p>Instances are immutable; each wither returns a new filter.
+ *
+ * @param typeIds the acceptable type identifiers; empty means any type
+ * @param validAt if present, the memory must have been true in the world at this instant
+ * @param knownAt if present, the memory must have been the system's current record at this instant
+ * @param minImportance the inclusive lower bound on importance, in {@code [0, 1]}
+ * @param metadataEquals metadata pairs that must all be present with these exact values
+ */
+public record MemoryFilter(
+    Set<String> typeIds,
+    Optional<Instant> validAt,
+    Optional<Instant> knownAt,
+    double minImportance,
+    Map<String, String> metadataEquals) {
+
+  private static final MemoryFilter ANY =
+      new MemoryFilter(Set.of(), Optional.empty(), Optional.empty(), 0.0, Map.of());
+
+  public MemoryFilter {
+    typeIds = Set.copyOf(Objects.requireNonNull(typeIds, "typeIds"));
+    Objects.requireNonNull(validAt, "validAt");
+    Objects.requireNonNull(knownAt, "knownAt");
+    metadataEquals = Map.copyOf(Objects.requireNonNull(metadataEquals, "metadataEquals"));
+    if (!(minImportance >= 0.0 && minImportance <= 1.0)) { // also rejects NaN
+      throw new IllegalArgumentException("minImportance must be in [0, 1]: " + minImportance);
+    }
+  }
+
+  /** A filter that accepts every memory. */
+  public static MemoryFilter any() {
+    return ANY;
+  }
+
+  /** Whether this filter constrains nothing, so every memory matches. */
+  public boolean isUnconstrained() {
+    return equals(ANY);
+  }
+
+  /** Restricts to the given type identifiers, replacing any previously set types. */
+  public MemoryFilter withTypeIds(String... ids) {
+    Objects.requireNonNull(ids, "ids");
+    var set = new LinkedHashSet<String>(Arrays.asList(ids));
+    set.forEach(id -> Objects.requireNonNull(id, "typeId"));
+    return new MemoryFilter(set, validAt, knownAt, minImportance, metadataEquals);
+  }
+
+  /** Requires the memory to have been true in the world at {@code instant}. */
+  public MemoryFilter validAt(Instant instant) {
+    Objects.requireNonNull(instant, "instant");
+    return new MemoryFilter(typeIds, Optional.of(instant), knownAt, minImportance, metadataEquals);
+  }
+
+  /** Requires the memory to have been the system's current record at {@code instant}. */
+  public MemoryFilter knownAt(Instant instant) {
+    Objects.requireNonNull(instant, "instant");
+    return new MemoryFilter(typeIds, validAt, Optional.of(instant), minImportance, metadataEquals);
+  }
+
+  /**
+   * Shorthand for {@link #validAt} and {@link #knownAt} at the same instant — "as the system sees
+   * it now".
+   */
+  public MemoryFilter asOf(Instant instant) {
+    return validAt(instant).knownAt(instant);
+  }
+
+  /** Requires importance at or above {@code threshold}. */
+  public MemoryFilter minImportance(double threshold) {
+    return new MemoryFilter(typeIds, validAt, knownAt, threshold, metadataEquals);
+  }
+
+  /** Requires metadata to contain {@code key} with exactly {@code value}. */
+  public MemoryFilter withMetadata(String key, String value) {
+    Objects.requireNonNull(key, "key");
+    Objects.requireNonNull(value, "value");
+    var merged = new LinkedHashMap<>(metadataEquals);
+    merged.put(key, value);
+    return new MemoryFilter(typeIds, validAt, knownAt, minImportance, merged);
+  }
+
+  /** Whether {@code record} satisfies every declared constraint. */
+  public boolean matches(MemoryRecord record) {
+    Objects.requireNonNull(record, "record");
+    if (!typeIds.isEmpty() && !typeIds.contains(record.typeId())) {
+      return false;
+    }
+    if (validAt.isPresent() && !record.validity().isValidAt(validAt.get())) {
+      return false;
+    }
+    if (knownAt.isPresent() && !record.validity().wasKnownAt(knownAt.get())) {
+      return false;
+    }
+    if (record.importance() < minImportance) {
+      return false;
+    }
+    for (var required : metadataEquals.entrySet()) {
+      if (!required.getValue().equals(record.metadata().get(required.getKey()))) {
+        return false;
+      }
+    }
+    return true;
+  }
+}
