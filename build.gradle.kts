@@ -1,0 +1,192 @@
+plugins {
+    java
+    `java-library`
+    id("com.github.spotbugs") version "6.4.4" apply false
+    id("com.diffplug.spotless") version "6.25.0" apply false
+    id("com.integrallis.mfcqi") version "0.7.0"
+    jacoco
+}
+
+allprojects {
+    group = "com.integrallis"
+
+    repositories {
+        mavenCentral()
+    }
+}
+
+// Runnable benchmark applications are held to the same formatting/license policy as library
+// sources but are excluded from the published-library gates.
+val benchmarkProjectNames = setOf("memory-bench")
+val libraryProjects = subprojects.filterNot { it.name in benchmarkProjectNames }
+val benchmarkProjects = subprojects.filter { it.name in benchmarkProjectNames }
+
+// Modules intended for Maven Central once implemented. The framework adapters and stores publish;
+// the server and bench applications do not. Enforcement (publish plumbing) is wired when the first
+// module is release-ready; the set is declared here so the coverage gate can target it.
+val publishedModuleNames =
+    setOf(
+        "memory-api",
+        "memory-core",
+        "memory-store-vectors",
+        "memory-store-graph",
+        "memory-store-embedded",
+        "memory-inference",
+        "memory-security",
+        "memory-mcp",
+        "memory-spring-ai",
+        "memory-langchain4j",
+    )
+val publishedProjects = libraryProjects.filter { it.name in publishedModuleNames }
+
+val apacheLicenseHeader = """
+    /*
+     * Copyright 2026 Integrallis Software, LLC
+     *
+     * Licensed under the Apache License, Version 2.0 (the "License");
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *     https://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+""".trimIndent()
+
+// MFCQI (Multi-Factor Code Quality Index, https://github.com/integrallis/mfcqi-java) scores each
+// source-bearing module. Decision (memory-server-refactor-plan §7.8): hard floor 0.85, failOnGate
+// true. It runs advisory while modules are empty scaffolds; the hard gate is switched on as real
+// implementations land (Phase 1), so an empty module cannot yield a meaningless score.
+mfcqi {
+    source.set(
+        layout.projectDirectory.dir(providers.gradleProperty("mfcqi.sourceDir").getOrElse("."))
+    )
+    bytecodeSecurity.set(false)
+    failOnGate.set(false)
+}
+
+configure(libraryProjects) {
+    apply(plugin = "java")
+    apply(plugin = "java-library")
+    apply(plugin = "com.github.spotbugs")
+    apply(plugin = "com.diffplug.spotless")
+    apply(plugin = "jacoco")
+    apply(plugin = "com.integrallis.mfcqi")
+
+    configure<com.integrallis.mfcqi.gradle.MfcqiExtension> {
+        source.set(layout.projectDirectory.dir("src/main/java"))
+        bytecodeSecurity.set(false)
+        failOnGate.set(false) // → true at 0.85 in Phase 1 (see root note)
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+    }
+
+    tasks.withType<JavaCompile> {
+        options.encoding = "UTF-8"
+        options.compilerArgs.addAll(
+            listOf(
+                "-parameters",
+                "-Xlint:all",
+                "-Xlint:-processing",
+                "-Xlint:-incubating",
+                "-Xlint:-classfile",
+                "-Werror",
+            )
+        )
+    }
+
+    tasks.withType<Test> {
+        useJUnitPlatform()
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+        // memory-store-vectors links the incubating Panama Vector API through the vectors library,
+        // so any test exercising a VectorCollection needs the module on the graph.
+        jvmArgs("--add-modules", "jdk.incubator.vector")
+    }
+
+    configure<com.diffplug.gradle.spotless.SpotlessExtension> {
+        java {
+            googleJavaFormat("1.35.0")
+            removeUnusedImports()
+            trimTrailingWhitespace()
+            endWithNewline()
+            licenseHeader(apacheLicenseHeader)
+        }
+    }
+
+    tasks.withType<com.github.spotbugs.snom.SpotBugsTask> {
+        excludeFilter.set(file("${rootProject.projectDir}/spotbugs-exclude.xml"))
+    }
+    tasks.named("spotbugsTest") {
+        enabled = false
+    }
+
+    tasks.jacocoTestReport {
+        dependsOn(tasks.test)
+        reports {
+            xml.required = true
+            html.required = true
+        }
+    }
+
+    // Coverage floor 0.80 (plan §7.8). Declared now; attached to `check` in Phase 1, when modules
+    // carry executable code — an empty scaffold has no classes to measure.
+    tasks.jacocoTestCoverageVerification {
+        dependsOn(tasks.test)
+        violationRules {
+            rule {
+                limit {
+                    minimum = "0.80".toBigDecimal()
+                }
+            }
+        }
+    }
+
+    tasks.withType<Jar>().configureEach {
+        manifest {
+            attributes(
+                "Build-Jdk-Spec" to "25",
+                "Created-By" to "Gradle ${gradle.gradleVersion}",
+            )
+        }
+    }
+
+    dependencies {
+        "testImplementation"("org.junit.jupiter:junit-jupiter:5.11.4")
+        "testImplementation"("org.assertj:assertj-core:3.27.2")
+        "testImplementation"("org.mockito:mockito-core:5.23.0")
+        "testImplementation"("org.mockito:mockito-junit-jupiter:5.23.0")
+        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher:1.11.4")
+    }
+}
+
+configure(benchmarkProjects) {
+    apply(plugin = "java")
+    apply(plugin = "com.diffplug.spotless")
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+    }
+
+    configure<com.diffplug.gradle.spotless.SpotlessExtension> {
+        java {
+            googleJavaFormat("1.35.0")
+            removeUnusedImports()
+            trimTrailingWhitespace()
+            endWithNewline()
+            licenseHeader(apacheLicenseHeader)
+        }
+    }
+}

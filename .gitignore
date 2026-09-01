@@ -1,0 +1,20 @@
+# --- Build output ---
+.gradle/
+build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# --- IDE ---
+.idea/
+*.iml
+.vscode/
+*.ipr
+*.iws
+.DS_Store
+
+# --- Secrets (secrets live in projects/.env, never here) ---
+*.env
+.env
+
+# Development material (reference implementations, paper corpus, prior research) lives in the
+# sibling projects/memory-research/ directory, outside this repository.
