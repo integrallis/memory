@@ -5,6 +5,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: `DocumentStore` — the keyed-document SPI (put, TTL put, `putIfAbsent`
+  compare-and-set, get, delete, prefix scan) that backs memory records, sessions, and derived
+  artifacts. Synchronous; implementations supply their own time source so expiry is deterministic.
+- `memory-store-embedded`: `InMemoryDocumentStore`, the default implementation over a sorted
+  concurrent map — lazy expiry with explicit `purgeExpired()` reclamation, range-view prefix scans,
+  injected clock. Verified by `DocumentStoreContract`, a reusable contract test any implementation
+  can extend to prove conformance in-JVM, with no external service.
 - `memory-api`: `Relation` — a bi-temporal subject-predicate-object fact with an edge weight for
   graph ranking. `subjectPredicateKey()` groups contradictions (same subject+predicate, different
   object) using an unambiguous unit-separator key; immutable `invalidate`/`withWeight`. 100% test
