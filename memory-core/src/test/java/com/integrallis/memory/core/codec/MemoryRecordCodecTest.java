@@ -170,6 +170,21 @@ class MemoryRecordCodecTest {
   }
 
   @Test
+  void decode_rejectsAFieldNotFollowedByASeparator() {
+    // A well-formed first field, then something that is not a separator.
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> MemoryRecordCodec.decode("2:v1X2:m1"))
+        .withMessageContaining("separator");
+  }
+
+  @Test
+  void decode_rejectsInputThatEndsAfterACompleteField() {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> MemoryRecordCodec.decode("2:v1"))
+        .withMessageContaining("separator");
+  }
+
+  @Test
   void codec_rejectsNulls() {
     assertThatNullPointerException().isThrownBy(() -> MemoryRecordCodec.encode(null));
     assertThatNullPointerException().isThrownBy(() -> MemoryRecordCodec.decode(null));

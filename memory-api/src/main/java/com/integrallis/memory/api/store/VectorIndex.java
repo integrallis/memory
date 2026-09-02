@@ -46,6 +46,19 @@ public interface VectorIndex extends AutoCloseable {
   void upsert(MemoryRecord record, float[] vector);
 
   /**
+   * Refreshes the filterable attributes of an already-indexed memory, leaving its embedding
+   * unchanged.
+   *
+   * <p>Memories change without their meaning changing: an access is recorded, importance is
+   * rescored, a validity window is closed. Re-embedding for those would be wasteful, and requiring
+   * the caller to supply the original vector would force it to keep a copy the index already holds.
+   *
+   * @return {@code true} if the memory was indexed and its attributes were refreshed; {@code false}
+   *     if no entry exists for the record's identifier, in which case nothing is stored
+   */
+  boolean upsertRecord(MemoryRecord record);
+
+  /**
    * Removes the entry for {@code id}.
    *
    * @return {@code true} if an entry was removed

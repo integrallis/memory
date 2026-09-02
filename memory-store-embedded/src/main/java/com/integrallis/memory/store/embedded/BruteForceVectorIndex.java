@@ -66,6 +66,14 @@ public final class BruteForceVectorIndex implements VectorIndex {
   }
 
   @Override
+  public boolean upsertRecord(MemoryRecord record) {
+    Objects.requireNonNull(record, "record");
+    return entries.computeIfPresent(
+            record.id(), (id, existing) -> new Entry(record, existing.vector()))
+        != null;
+  }
+
+  @Override
   public boolean delete(String id) {
     return entries.remove(Objects.requireNonNull(id, "id")) != null;
   }
