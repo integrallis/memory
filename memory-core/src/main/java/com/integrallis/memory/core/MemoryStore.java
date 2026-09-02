@@ -27,6 +27,7 @@ import com.integrallis.memory.api.store.DocumentStore;
 import com.integrallis.memory.api.store.TextIndex;
 import com.integrallis.memory.api.store.VectorIndex;
 import com.integrallis.memory.core.codec.MemoryRecordCodec;
+import com.integrallis.memory.core.retrieval.MaximalMarginalRelevance;
 import com.integrallis.memory.core.retrieval.ReciprocalRankFusion;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -60,7 +61,7 @@ public final class MemoryStore implements AutoCloseable {
   private final DocumentStore documents;
   private final VectorIndex index;
   private final Optional<TextIndex> textIndex;
-  private final ReciprocalRankFusion fusion = new ReciprocalRankFusion();
+  private final ReciprocalRankFusion fusion;
   private final RecencyModel recency = RecencyModel.defaults();
   private final RetrievalSettings settings;
 
@@ -85,6 +86,7 @@ public final class MemoryStore implements AutoCloseable {
     this.index = Objects.requireNonNull(index, "index");
     this.textIndex = Optional.ofNullable(textIndex);
     this.settings = Objects.requireNonNull(settings, "settings");
+    this.fusion = new ReciprocalRankFusion(settings.fusionSmoothing());
   }
 
   /**
@@ -128,7 +130,8 @@ public final class MemoryStore implements AutoCloseable {
     // Isolation is applied here rather than trusted to the caller: a recall that forgot to scope
     // its filter would otherwise read across tenants. It is enforced at the *segment*, so agents
     // sharing a subject read each other's memories; narrowing by agent is an explicit filter.
-    return hydrateAndTouch(scope, index.search(query, k, filter.inScope(scope.segment())), now);
+    var scoped = filter.inScope(scope.segment());
+    return hydrateAndTouch(scope, semanticCandidates(query, k, scoped), now);
   }
 
   /**
@@ -155,17 +158,22 @@ public final class MemoryStore implements AutoCloseable {
                   ranked.add(
                       new Ranked(
                           memory,
-                          recency.score(
-                              hit.score(),
-                              settings.semanticWeight(),
-                              memory.createdAt(),
-                              memory.lastAccessedAt(),
-                              now))));
+                          settings.recencyEnabled()
+                              ? recency.score(
+                                  hit.score(),
+                                  settings.semanticWeight(),
+                                  memory.createdAt(),
+                                  memory.lastAccessedAt(),
+                                  now)
+                              : hit.score())));
     }
     ranked.sort(
         Comparator.comparingDouble(Ranked::score).reversed().thenComparing(r -> r.memory().id()));
 
     var recalled = ranked.stream().map(Ranked::memory).toList();
+    if (settings.diversityEnabled()) {
+      recalled = diversify(recalled);
+    }
     recalled.forEach(memory -> touch(memory, now));
     if (!recalled.isEmpty()) {
       commitIndexes();
@@ -203,18 +211,17 @@ public final class MemoryStore implements AutoCloseable {
     if (k <= 0) {
       throw new IllegalArgumentException("k must be positive: " + k);
     }
-    if (textIndex.isEmpty()) {
-      return recall(scope, queryEmbedding, k, filter, now);
-    }
-
     var scoped = filter.inScope(scope.segment());
     var candidates = k * settings.overFetch();
-    var fused =
-        fusion.fuse(
-            List.of(
-                semanticCandidates(queryEmbedding, candidates, scoped),
-                textIndex.get().search(queryText, candidates, scoped)),
-            k);
+    var rankings = new ArrayList<List<ScoredId>>(2);
+    if (settings.semanticEnabled()) {
+      rankings.add(semanticCandidates(queryEmbedding, candidates, scoped));
+    }
+    if (settings.lexicalEnabled()) {
+      textIndex.ifPresent(text -> rankings.add(text.search(queryText, candidates, scoped)));
+    }
+    // One retriever needs no fusion, and fusing a single ranking would only add a rounding step.
+    var fused = rankings.size() == 1 ? capped(rankings.getFirst(), k) : fusion.fuse(rankings, k);
     return hydrateAndTouch(scope, fused, now);
   }
 
@@ -335,6 +342,26 @@ public final class MemoryStore implements AutoCloseable {
     documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
     index.upsert(record, embedding);
     textIndex.ifPresent(text -> text.index(record));
+  }
+
+  /**
+   * Re-orders results to reduce near-duplicates, preserving the ranking's own ordering as input.
+   */
+  private List<MemoryRecord> diversify(List<MemoryRecord> recalled) {
+    var asRanked = new ArrayList<ScoredId>(recalled.size());
+    for (var i = 0; i < recalled.size(); i++) {
+      asRanked.add(new ScoredId(recalled.get(i).id(), recalled.size() - i));
+    }
+    var order =
+        new MaximalMarginalRelevance(settings.diversityLambda())
+            .select(asRanked, index::vectorOf, recalled.size());
+    var byId = new java.util.HashMap<String, MemoryRecord>(recalled.size());
+    recalled.forEach(memory -> byId.put(memory.id(), memory));
+    return order.stream().map(hit -> byId.get(hit.id())).filter(Objects::nonNull).toList();
+  }
+
+  private static List<ScoredId> capped(List<ScoredId> hits, int k) {
+    return hits.size() <= k ? hits : List.copyOf(hits.subList(0, k));
   }
 
   /**

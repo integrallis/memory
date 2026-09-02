@@ -112,11 +112,25 @@ class MemoryStoreTest {
   @Test
   void recall_returnsSemanticallyNearestFirst() {
     store.remember(record("near", "a"), new float[] {1, 0, 0});
-    store.remember(record("far", "b"), new float[] {0, 0, 1});
+    store.remember(record("far", "b"), new float[] {0.6f, 0.8f, 0});
 
     var recalled = store.recall(SCOPE, new float[] {1, 0, 0}, 10, MemoryFilter.any(), T1);
 
     assertThat(ids(recalled)).containsExactly("near", "far");
+  }
+
+  @Test
+  void recall_appliesTheSimilarityFloorWhetherOrNotKeywordsAreAlsoSearched() {
+    // The floor has to mean the same thing on every path into recall. When it applied to the
+    // hybrid path alone, the same setting quietly admitted different candidates depending on
+    // which overload the caller reached for, which makes measuring its effect meaningless.
+    store.remember(record("aligned", "a"), new float[] {1, 0, 0});
+    store.remember(record("orthogonal", "b"), new float[] {0, 0, 1});
+
+    assertThat(ids(store.recall(SCOPE, new float[] {1, 0, 0}, 10, MemoryFilter.any(), T1)))
+        .containsExactly("aligned");
+    assertThat(ids(store.recall(SCOPE, "a", new float[] {1, 0, 0}, 10, MemoryFilter.any(), T1)))
+        .doesNotContain("orthogonal");
   }
 
   @Test

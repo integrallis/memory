@@ -16,48 +16,161 @@
 package com.integrallis.memory.api.query;
 
 /**
- * The tunable parts of retrieval.
+ * Every stage of retrieval, expressed as data: which retrievers run, how their results are fused,
+ * and which re-ranking stages apply.
  *
- * <p>These are gathered into one type, and made settable rather than compiled in, because none of
- * them can be chosen correctly by reasoning. The similarity floor is the clearest case: zero is the
- * geometrically principled line for orthogonality, but measured against a real embedding model an
- * unrelated query scores negative against some memories and positive against others, so zero
- * removes only part of the noise. The value that reliably declines to answer has to be measured.
+ * <p>The reason this exists rather than a set of constants is attribution. A benchmark result for a
+ * whole pipeline says only that the pipeline scores what it scores; it cannot say which stage earned
+ * it, or whether a stage is carrying its weight at all. Answering that needs each technique turned
+ * off independently while everything else is held still — so every stage here can be disabled, not
+ * merely tuned, and {@link #describe()} renders the exact configuration for recording alongside a
+ * result.
  *
- * <p>{@link #defaults()} are therefore starting points, not settled constants.
+ * <p>The parameter values are starting points pending measurement. Several are already known to be
+ * wrong in isolation: the similarity floor cannot prevent an unanswerable query from being answered
+ * on its own, because the lexical retriever has no equivalent gate.
  *
- * @param similarityFloor the similarity a memory must exceed to be a semantic candidate at all
- * @param semanticWeight how much of the final ordering is relevance rather than recency, in {@code
- *     [0, 1]}
- * @param overFetch how many candidates each retriever contributes per requested result, so fusion
- *     has more to work with than it returns
+ * @param semanticEnabled whether embeddings retrieve
+ * @param lexicalEnabled whether keywords retrieve
+ * @param similarityFloor the similarity a memory must exceed to be a semantic candidate
+ * @param overFetch candidates each retriever contributes per requested result
+ * @param fusionSmoothing the rank-fusion smoothing constant; larger flattens the top ranks
+ * @param recencyEnabled whether recency re-ranks the fused results
+ * @param semanticWeight relevance against recency, in {@code [0, 1]}; 1 disables recency's effect
+ * @param diversityEnabled whether results are re-ordered to reduce near-duplicates
+ * @param diversityLambda relevance against variety, in {@code [0, 1]}; 1 is pure relevance
  */
-public record RetrievalSettings(float similarityFloor, double semanticWeight, int overFetch) {
+public record RetrievalSettings(
+    boolean semanticEnabled,
+    boolean lexicalEnabled,
+    float similarityFloor,
+    int overFetch,
+    int fusionSmoothing,
+    boolean recencyEnabled,
+    double semanticWeight,
+    boolean diversityEnabled,
+    double diversityLambda) {
 
   public RetrievalSettings {
+    if (!semanticEnabled && !lexicalEnabled) {
+      throw new IllegalArgumentException("at least one retriever must be enabled");
+    }
     if (!Float.isFinite(similarityFloor)) {
       throw new IllegalArgumentException("similarityFloor must be finite: " + similarityFloor);
-    }
-    if (!(semanticWeight >= 0.0 && semanticWeight <= 1.0)) { // also rejects NaN
-      throw new IllegalArgumentException("semanticWeight must be in [0, 1]: " + semanticWeight);
     }
     if (overFetch < 1) {
       throw new IllegalArgumentException("overFetch must be at least 1: " + overFetch);
     }
+    if (fusionSmoothing < 1) {
+      throw new IllegalArgumentException("fusionSmoothing must be at least 1: " + fusionSmoothing);
+    }
+    requireUnitInterval(semanticWeight, "semanticWeight");
+    requireUnitInterval(diversityLambda, "diversityLambda");
   }
 
-  /** Starting points, pending measurement. */
+  /** The full pipeline at its current starting points. */
   public static RetrievalSettings defaults() {
-    return new RetrievalSettings(0.0f, 0.8, 4);
+    return new RetrievalSettings(true, true, 0.0f, 4, 60, true, 0.8, false, 0.7);
+  }
+
+  // --- ablations ------------------------------------------------------------
+
+  /** Embeddings only — what recall looks like with no keyword matching. */
+  public RetrievalSettings semanticOnly() {
+    return withRetrievers(true, false);
+  }
+
+  /** Keywords only — what recall looks like with no embeddings. */
+  public RetrievalSettings lexicalOnly() {
+    return withRetrievers(false, true);
+  }
+
+  /** Both retrievers, fused. */
+  public RetrievalSettings hybrid() {
+    return withRetrievers(true, true);
+  }
+
+  private RetrievalSettings withRetrievers(boolean semantic, boolean lexical) {
+    return new RetrievalSettings(
+        semantic, lexical, similarityFloor, overFetch, fusionSmoothing, recencyEnabled,
+        semanticWeight, diversityEnabled, diversityLambda);
+  }
+
+  /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
+  public RetrievalSettings withoutRecency() {
+    return withRecency(false, semanticWeight);
+  }
+
+  /** Re-rank by recency at the given balance of relevance against it. */
+  public RetrievalSettings withRecency(double weightOnRelevance) {
+    return withRecency(true, weightOnRelevance);
+  }
+
+  private RetrievalSettings withRecency(boolean enabled, double weight) {
+    return new RetrievalSettings(
+        semanticEnabled, lexicalEnabled, similarityFloor, overFetch, fusionSmoothing, enabled,
+        weight, diversityEnabled, diversityLambda);
+  }
+
+  /** Return the most relevant results even if several say the same thing. */
+  public RetrievalSettings withoutDiversity() {
+    return withDiversity(false, diversityLambda);
+  }
+
+  /** Trade relevance for variety at the given lambda. */
+  public RetrievalSettings withDiversity(double lambda) {
+    return withDiversity(true, lambda);
+  }
+
+  private RetrievalSettings withDiversity(boolean enabled, double lambda) {
+    return new RetrievalSettings(
+        semanticEnabled, lexicalEnabled, similarityFloor, overFetch, fusionSmoothing,
+        recencyEnabled, semanticWeight, enabled, lambda);
   }
 
   /** The same settings with a different similarity floor. */
   public RetrievalSettings withSimilarityFloor(float floor) {
-    return new RetrievalSettings(floor, semanticWeight, overFetch);
+    return new RetrievalSettings(
+        semanticEnabled, lexicalEnabled, floor, overFetch, fusionSmoothing, recencyEnabled,
+        semanticWeight, diversityEnabled, diversityLambda);
   }
 
-  /** The same settings with a different balance of relevance against recency. */
-  public RetrievalSettings withSemanticWeight(double weight) {
-    return new RetrievalSettings(similarityFloor, weight, overFetch);
+  /** The same settings with a different rank-fusion smoothing constant. */
+  public RetrievalSettings withFusionSmoothing(int smoothing) {
+    return new RetrievalSettings(
+        semanticEnabled, lexicalEnabled, similarityFloor, overFetch, smoothing, recencyEnabled,
+        semanticWeight, diversityEnabled, diversityLambda);
+  }
+
+  /** The same settings with a different over-fetch multiplier. */
+  public RetrievalSettings withOverFetch(int candidates) {
+    return new RetrievalSettings(
+        semanticEnabled, lexicalEnabled, similarityFloor, candidates, fusionSmoothing,
+        recencyEnabled, semanticWeight, diversityEnabled, diversityLambda);
+  }
+
+  /**
+   * A one-line rendering of every setting, for recording beside a measurement.
+   *
+   * <p>A result without its exact configuration cannot be reproduced or compared, so this is part of
+   * the evidence rather than a debugging aid.
+   */
+  public String describe() {
+    var retrievers =
+        semanticEnabled && lexicalEnabled ? "hybrid" : semanticEnabled ? "semantic" : "lexical";
+    return "%s floor=%.2f overFetch=%d rrfK=%d recency=%s diversity=%s"
+        .formatted(
+            retrievers,
+            similarityFloor,
+            overFetch,
+            fusionSmoothing,
+            recencyEnabled ? "w=%.2f".formatted(semanticWeight) : "off",
+            diversityEnabled ? "λ=%.2f".formatted(diversityLambda) : "off");
+  }
+
+  private static void requireUnitInterval(double value, String name) {
+    if (!(value >= 0.0 && value <= 1.0)) { // also rejects NaN
+      throw new IllegalArgumentException(name + " must be in [0, 1]: " + value);
+    }
   }
 }
