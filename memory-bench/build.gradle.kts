@@ -9,6 +9,10 @@ dependencies {
     implementation(project(":memory-store-embedded"))
     implementation(project(":memory-inference"))
 
+    // Reading the published evaluation datasets. A benchmark-only dependency; nothing the library
+    // publishes parses JSON.
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.21.4")
+
     // The embedding model the sweep measures against, 384 dimensions.
     runtimeOnly(
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1"
@@ -20,6 +24,35 @@ application {
     applicationDefaultJvmArgs = listOf("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
 }
 
+// The published-dataset sweep, kept separate from `run` so that results against the hand-written
+// smoke corpus can never be mistaken for results against real data.
+tasks.register<JavaExec>("runDataset") {
+    group = "application"
+    description = "Runs retrieval ablations against a published evaluation dataset."
+    mainClass.set("com.integrallis.memory.bench.DatasetSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+}
+
 tasks.withType<JavaExec> {
     jvmArgs("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
+
+    // Gradle does not pass -D properties through to the forked JVM. Without this the bench's
+    // toggles read as their defaults however they are set on the command line, which is worse
+    // than having no toggles: a run would report the default configuration under another name.
+    // Defaults resolved against the root project, not the module directory a JavaExec forks in.
+    systemProperty(
+        "memory.bench.referenceRepos",
+        rootProject.projectDir.resolveSibling("memory-research/reference_repos").absolutePath,
+    )
+    systemProperty(
+        "memory.bench.datasetCache",
+        rootProject.projectDir.resolveSibling("memory-datasets/cache").absolutePath,
+    )
+
+    for ((key, value) in System.getProperties()) {
+        val name = key.toString()
+        if (name.startsWith("memory.bench.")) {
+            systemProperty(name, value.toString())
+        }
+    }
 }

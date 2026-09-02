@@ -70,6 +70,11 @@ public final class RetrievalSweep {
     }
 
     var dropFunctionWords = Boolean.getBoolean("memory.bench.stopwords");
+    // Recall records that a memory was read, so within one store earlier queries make the memories
+    // they touched look fresher to later ones — measuring the corpus's arbitrary query order rather
+    // than retrieval quality. Each query therefore gets a fresh store unless accumulation is asked
+    // for, which is itself worth measuring but is a different question.
+    var accumulate = Boolean.getBoolean("memory.bench.accumulate");
 
     ModelJarsEmbedder embedder;
     try {
@@ -87,6 +92,9 @@ public final class RetrievalSweep {
           K,
           embedder.dimension(),
           dropFunctionWords ? "removed" : "kept");
+      System.out.printf(
+          "Access history %s across queries%n",
+          accumulate ? "accumulates" : "reset per query (order-independent)");
 
       // Embedding is the expensive part and does not depend on any knob, so it is done once and
       // reused across every configuration; otherwise the sweep would spend all its time re-encoding
@@ -109,7 +117,8 @@ public final class RetrievalSweep {
                       embeddings,
                       queryEmbeddings,
                       ablation.settings(),
-                      dropFunctionWords);
+                      dropFunctionWords,
+                      accumulate);
               System.out.printf(
                   "  %-20s     %6.3f   %6.3f   %d of %-11d %s%n",
                   ablation.name(),
@@ -135,24 +144,28 @@ public final class RetrievalSweep {
       Map<String, float[]> embeddings,
       Map<String, float[]> queryEmbeddings,
       RetrievalSettings settings,
-      boolean dropFunctionWords) {
-    var textIndex =
-        dropFunctionWords
-            ? new Bm25TextIndex(text -> withoutFunctionWords(Tokenizer.standard().tokenize(text)))
-            : new Bm25TextIndex();
-    try (var store =
-        new MemoryStore(
-            new InMemoryDocumentStore(),
-            new BruteForceVectorIndex(dimension),
-            textIndex,
-            settings)) {
+      boolean dropFunctionWords,
+      boolean accumulate) {
+    java.util.function.Supplier<MemoryStore> build =
+        () -> {
+          var store =
+              new MemoryStore(
+                  new InMemoryDocumentStore(),
+                  new BruteForceVectorIndex(dimension),
+                  dropFunctionWords
+                      ? new Bm25TextIndex(
+                          text -> withoutFunctionWords(Tokenizer.standard().tokenize(text)))
+                      : new Bm25TextIndex(),
+                  settings);
+          LabelledCorpus.MEMORIES.forEach(
+              (id, text) ->
+                  store.remember(
+                      MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, text, Map.of(), T0),
+                      embeddings.get(id)));
+          return store;
+        };
 
-      LabelledCorpus.MEMORIES.forEach(
-          (id, text) ->
-              store.remember(
-                  MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, text, Map.of(), T0),
-                  embeddings.get(id)));
-
+    try (var shared = build.get()) {
       var recallSum = 0.0;
       var reciprocalRankSum = 0.0;
       var scored = 0;
@@ -160,6 +173,8 @@ public final class RetrievalSweep {
       var shouldBeEmpty = 0;
 
       for (var query : LabelledCorpus.QUERIES) {
+        var perQuery = accumulate ? null : build.get();
+        var store = accumulate ? shared : perQuery;
         var returned =
             store
                 .recall(
@@ -172,6 +187,9 @@ public final class RetrievalSweep {
                 .stream()
                 .map(MemoryRecord::id)
                 .toList();
+        if (perQuery != null) {
+          perQuery.close();
+        }
 
         if (query.relevant().isEmpty()) {
           shouldBeEmpty++;
