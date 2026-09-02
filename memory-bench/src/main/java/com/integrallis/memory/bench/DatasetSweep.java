@@ -178,7 +178,11 @@ public final class DatasetSweep {
     return switch (key) {
       case "musique" -> MusiqueEvalSet.load(file, limit);
       case "longmemeval-s" ->
-          LongMemEvalEvalSet.load(file, limit, System.getProperty("memory.bench.questionType"));
+          LongMemEvalEvalSet.load(
+              file,
+              Integer.getInteger("memory.bench.offset", 0),
+              limit,
+              System.getProperty("memory.bench.questionType"));
       case "hotpotqa" ->
           SupportingFactsEvalSet.load(
               key,
