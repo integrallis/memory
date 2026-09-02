@@ -5,6 +5,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-core`: hybrid recall. `MemoryStore.recall` accepts a query's text alongside its embedding
+  and fuses semantic and lexical results by reciprocal rank, so a memory both retrievers rank well
+  outranks one a single retriever is confident about. Each retriever contributes more candidates
+  than are returned, so a memory ranked highly by only one still surfaces. Falls back to semantic
+  retrieval when no lexical index is configured.
 - `memory-api`: `Tokenizer` — pluggable word tokenization for lexical retrieval, defaulting to
   Unicode UAX #29 segmentation via the JDK's `BreakIterator`. Keeps decimals and contractions whole
   and segments Japanese, all of which naive splitting on non-alphanumerics gets wrong. Stemming,
