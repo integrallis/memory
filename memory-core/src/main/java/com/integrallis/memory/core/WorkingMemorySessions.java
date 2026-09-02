@@ -1,0 +1,178 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core;
+
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.model.PromotionResult;
+import com.integrallis.memory.api.model.WorkingMemory;
+import com.integrallis.memory.api.store.DocumentStore;
+import com.integrallis.memory.core.codec.WorkingMemoryCodec;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Sessions of working memory, and the promotion boundary into long-term memory.
+ *
+ * <p>Promotion routes every staged memory through {@link MemoryStore#admit admission} rather than
+ * writing directly. The reference system promoted by blind store, so a staged duplicate landed
+ * twice and a staged contradiction silently coexisted with the memory it contradicted; here a
+ * promoted memory meets the same dedup and contradiction discipline as any other write, and the
+ * result reports what actually happened to each one.
+ *
+ * <p>Sessions expire from inactivity in two layers: the document store's TTL where it supports one,
+ * and an expiry check on read for stores that do not — an expired session reads as absent either
+ * way.
+ */
+public final class WorkingMemorySessions {
+
+  /** Distinguishes session keys from memory-record keys sharing a document store. */
+  private static final String KEY_KIND = "wm";
+
+  private static final char SEP = (char) 0x1F;
+
+  private final DocumentStore documents;
+  private final MemoryStore longTerm;
+
+  public WorkingMemorySessions(DocumentStore documents, MemoryStore longTerm) {
+    this.documents = Objects.requireNonNull(documents, "documents");
+    this.longTerm = Objects.requireNonNull(longTerm, "longTerm");
+  }
+
+  public void save(WorkingMemory memory) {
+    Objects.requireNonNull(memory, "memory");
+    documents.put(keyOf(memory.scope()), WorkingMemoryCodec.encode(memory), memory.ttl());
+  }
+
+  /** The session at this scope, or empty if none exists or it has expired. */
+  public Optional<WorkingMemory> get(MemoryScope scope, Instant now) {
+    Objects.requireNonNull(now, "now");
+    return documents
+        .get(keyOf(scope))
+        .map(WorkingMemoryCodec::decode)
+        .filter(memory -> !memory.isExpiredAt(now));
+  }
+
+  public boolean exists(MemoryScope scope, Instant now) {
+    return get(scope, now).isPresent();
+  }
+
+  public void delete(MemoryScope scope) {
+    documents.delete(keyOf(scope));
+  }
+
+  /** The session ids present in {@code scope}'s segment. */
+  public List<String> listSessions(MemoryScope scope) {
+    var prefix = segmentPrefix(scope);
+    var ids = new ArrayList<String>();
+    for (var key : documents.keysWithPrefix(prefix)) {
+      ids.add(key.substring(prefix.length()));
+    }
+    return List.copyOf(ids);
+  }
+
+  /**
+   * Promotes every staged memory into long-term storage through admission.
+   *
+   * <p>Categorization follows the reference system's rules: an explicit episodic or semantic type
+   * is kept; a memory carrying an {@code eventDate} is episodic; a {@code memoryCategory} metadata
+   * hint is honoured when it names a known type; everything else defaults to semantic. Only the
+   * staging area is consumed — the transcript is untouched, and survives for extraction.
+   *
+   * @param clearStaged whether the staging area is emptied after promotion
+   */
+  public PromotionResult promote(
+      MemoryScope scope,
+      Embedder embedder,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      boolean clearStaged) {
+    Objects.requireNonNull(embedder, "embedder");
+    var memory = get(scope, now).orElse(null);
+    if (memory == null || memory.staged().isEmpty()) {
+      return new PromotionResult(0, 0, 0, 0, java.util.Map.of());
+    }
+
+    var admitted = 0;
+    var duplicates = 0;
+    var contradictions = 0;
+    var nearDuplicates = 0;
+    var byType = new HashMap<String, Integer>();
+
+    for (var staged : memory.staged()) {
+      var promoted = categorize(staged);
+      var decision =
+          longTerm.admit(promoted, embedder.embed(promoted.content()), settings, governor, now);
+      switch (decision) {
+        case AdmissionDecision.Admitted ignored -> {
+          admitted++;
+          byType.merge(promoted.typeId(), 1, Integer::sum);
+        }
+        case AdmissionDecision.ExactDuplicate ignored -> duplicates++;
+        case AdmissionDecision.Contradicts ignored -> {
+          contradictions++;
+          byType.merge(promoted.typeId(), 1, Integer::sum);
+        }
+        case AdmissionDecision.NearDuplicate ignored -> {
+          nearDuplicates++;
+          byType.merge(promoted.typeId(), 1, Integer::sum);
+        }
+      }
+    }
+
+    if (clearStaged) {
+      save(memory.withoutStaged().touched(now));
+    }
+    return new PromotionResult(admitted, duplicates, contradictions, nearDuplicates, byType);
+  }
+
+  /** Where a staged memory belongs in long-term storage. */
+  private static MemoryRecord categorize(MemoryRecord staged) {
+    var typeId = staged.typeId();
+    if (MemoryType.EPISODIC.id().equals(typeId) || MemoryType.SEMANTIC.id().equals(typeId)) {
+      return staged;
+    }
+    if (staged.metadata().containsKey("eventDate")) {
+      return staged.withTypeId(MemoryType.EPISODIC.id());
+    }
+    var hint = staged.metadata().get("memoryCategory");
+    if (hint != null && MemoryType.fromId(hint).isPresent()) {
+      return staged.withTypeId(hint);
+    }
+    return staged.withTypeId(MemoryType.SEMANTIC.id());
+  }
+
+  private static String keyOf(MemoryScope scope) {
+    if (scope.sessionId().isEmpty()) {
+      throw new IllegalArgumentException("working memory requires a session id on its scope");
+    }
+    return segmentPrefix(scope) + scope.sessionId().orElseThrow();
+  }
+
+  private static String segmentPrefix(MemoryScope scope) {
+    return KEY_KIND + SEP + scope.segmentKey() + SEP;
+  }
+}

@@ -43,8 +43,6 @@ import java.util.Objects;
 public final class MemoryRecordCodec {
 
   private static final String VERSION = "v1";
-  private static final char SEPARATOR = ' ';
-  private static final char LENGTH_TERMINATOR = ':';
 
   private MemoryRecordCodec() {}
 
@@ -53,18 +51,18 @@ public final class MemoryRecordCodec {
     Objects.requireNonNull(record, "record");
     var out = new StringBuilder();
     var validity = record.validity();
-    append(out, VERSION);
-    append(out, record.id());
-    append(out, record.scope().tenantId());
-    append(out, record.scope().scopeId());
-    append(out, record.scope().agentId().orElse(""));
-    append(out, record.scope().sessionId().orElse(""));
-    append(out, record.typeId());
-    append(out, record.content());
-    append(out, validity.validFrom().toString());
-    append(out, validity.recordedAt().toString());
-    append(out, validity.expiredAt().toString());
-    append(out, Integer.toString(validity.invalidations().size()));
+    LengthPrefixed.append(out, VERSION);
+    LengthPrefixed.append(out, record.id());
+    LengthPrefixed.append(out, record.scope().tenantId());
+    LengthPrefixed.append(out, record.scope().scopeId());
+    LengthPrefixed.append(out, record.scope().agentId().orElse(""));
+    LengthPrefixed.append(out, record.scope().sessionId().orElse(""));
+    LengthPrefixed.append(out, record.typeId());
+    LengthPrefixed.append(out, record.content());
+    LengthPrefixed.append(out, validity.validFrom().toString());
+    LengthPrefixed.append(out, validity.recordedAt().toString());
+    LengthPrefixed.append(out, validity.expiredAt().toString());
+    LengthPrefixed.append(out, Integer.toString(validity.invalidations().size()));
     // Sorted so an equal record encodes identically regardless of claim iteration order.
     validity.invalidations().stream()
         .sorted(
@@ -73,23 +71,23 @@ public final class MemoryRecordCodec {
                 .thenComparing(c -> c.reason().name()))
         .forEach(
             claim -> {
-              append(out, claim.at().toString());
-              append(out, claim.reason().name());
-              append(out, claim.causeContentHash().orElse(""));
-              append(out, claim.writerId());
-              append(out, claim.recordedAt().toString());
+              LengthPrefixed.append(out, claim.at().toString());
+              LengthPrefixed.append(out, claim.reason().name());
+              LengthPrefixed.append(out, claim.causeContentHash().orElse(""));
+              LengthPrefixed.append(out, claim.writerId());
+              LengthPrefixed.append(out, claim.recordedAt().toString());
             });
-    append(out, record.lastAccessedAt().toString());
-    append(out, Long.toString(record.accessCount()));
-    append(out, Double.toString(record.importance()));
-    append(out, Integer.toString(record.metadata().size()));
+    LengthPrefixed.append(out, record.lastAccessedAt().toString());
+    LengthPrefixed.append(out, Long.toString(record.accessCount()));
+    LengthPrefixed.append(out, Double.toString(record.importance()));
+    LengthPrefixed.append(out, Integer.toString(record.metadata().size()));
     // Sorted so encoding an equal record yields equal text.
     record.metadata().entrySet().stream()
         .sorted(Map.Entry.comparingByKey())
         .forEach(
             entry -> {
-              append(out, entry.getKey());
-              append(out, entry.getValue());
+              LengthPrefixed.append(out, entry.getKey());
+              LengthPrefixed.append(out, entry.getValue());
             });
     return out.toString();
   }
@@ -101,7 +99,7 @@ public final class MemoryRecordCodec {
    */
   public static MemoryRecord decode(String encoded) {
     Objects.requireNonNull(encoded, "encoded");
-    var cursor = new Cursor(encoded);
+    var cursor = new LengthPrefixed.Cursor(encoded);
 
     var version = cursor.next();
     if (!VERSION.equals(version)) {
@@ -144,7 +142,7 @@ public final class MemoryRecordCodec {
   }
 
   /** Reads the four scope fields; an empty agent or session is encoded as an empty string. */
-  private static MemoryScope decodeScope(Cursor cursor) {
+  private static MemoryScope decodeScope(LengthPrefixed.Cursor cursor) {
     var scope = MemoryScope.of(cursor.next(), cursor.next());
     var agentId = cursor.next();
     if (!agentId.isEmpty()) {
@@ -152,61 +150,5 @@ public final class MemoryRecordCodec {
     }
     var sessionId = cursor.next();
     return sessionId.isEmpty() ? scope : scope.withSession(sessionId);
-  }
-
-  private static void append(StringBuilder out, String value) {
-    if (!out.isEmpty()) {
-      out.append(SEPARATOR);
-    }
-    out.append(value.length()).append(LENGTH_TERMINATOR).append(value);
-  }
-
-  /** Walks a length-prefixed sequence, failing loudly rather than returning partial data. */
-  private static final class Cursor {
-
-    private final String text;
-    private int position;
-
-    Cursor(String text) {
-      this.text = text;
-    }
-
-    String next() {
-      if (position > 0) {
-        expect(SEPARATOR);
-      }
-      var terminator = text.indexOf(LENGTH_TERMINATOR, position);
-      if (terminator < 0) {
-        throw malformed("missing length terminator");
-      }
-      int length;
-      try {
-        length = Integer.parseInt(text, position, terminator, 10);
-      } catch (NumberFormatException e) {
-        throw malformed("unparsable field length");
-      }
-      if (length < 0) {
-        throw malformed("negative field length");
-      }
-      var start = terminator + 1;
-      var end = start + length;
-      if (end > text.length()) {
-        throw malformed("field extends past the end of the input");
-      }
-      position = end;
-      return text.substring(start, end);
-    }
-
-    private void expect(char expected) {
-      if (position >= text.length() || text.charAt(position) != expected) {
-        throw malformed("expected a field separator");
-      }
-      position++;
-    }
-
-    private IllegalArgumentException malformed(String reason) {
-      return new IllegalArgumentException(
-          "malformed memory record at offset " + position + ": " + reason);
-    }
   }
 }
