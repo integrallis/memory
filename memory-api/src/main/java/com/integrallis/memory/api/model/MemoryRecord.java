@@ -178,6 +178,17 @@ public record MemoryRecord(
         id, scope, typeId, content, metadata, validity, at, accessCount + 1L, importance);
   }
 
+  /**
+   * The same memory under a different validity — how an invalidation claim lands on a record.
+   *
+   * <p>Everything else is unchanged on purpose: invalidation is a statement about when the memory
+   * held, not an edit of what it said.
+   */
+  public MemoryRecord withValidity(TemporalValidity newValidity) {
+    return new MemoryRecord(
+        id, scope, typeId, content, metadata, newValidity, lastAccessedAt, accessCount, importance);
+  }
+
   /** Returns a copy with a different importance score. */
   public MemoryRecord withImportance(double newImportance) {
     return new MemoryRecord(

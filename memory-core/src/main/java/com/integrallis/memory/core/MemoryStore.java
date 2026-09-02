@@ -15,6 +15,9 @@
  */
 package com.integrallis.memory.core;
 
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.erasure.ErasureCertificate;
 import com.integrallis.memory.api.erasure.ErasureMethod;
 import com.integrallis.memory.api.model.MemoryRecord;
@@ -26,6 +29,8 @@ import com.integrallis.memory.api.recency.RecencyModel;
 import com.integrallis.memory.api.store.DocumentStore;
 import com.integrallis.memory.api.store.TextIndex;
 import com.integrallis.memory.api.store.VectorIndex;
+import com.integrallis.memory.api.temporal.InvalidationClaim;
+import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.core.codec.MemoryRecordCodec;
 import com.integrallis.memory.core.retrieval.MaximalMarginalRelevance;
 import com.integrallis.memory.core.retrieval.ReciprocalRankFusion;
@@ -100,6 +105,110 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(embedding, "embedding");
     write(record, embedding);
     commitIndexes();
+  }
+
+  /**
+   * Decides what a candidate memory means given what the segment already holds, then acts on it.
+   *
+   * <p>The stage order is fixed, not configurable: exact-hash dedup, then structural contradiction,
+   * then semantic dedup. Contradictions are precisely the memories that look like near-duplicates —
+   * "prefers email" against "prefers phone" — so a pipeline that measures similarity first swallows
+   * them (MemClaw, arXiv 2606.24535, measured: only 90 of 200 contradictions admitted in the wrong
+   * order). An order knob would exist only to reintroduce that defect, so there is none.
+   *
+   * <p>Nothing is ever deleted here. A duplicate is simply not written twice; a contradicted memory
+   * is invalidated by claim and remains readable as of the time it was believed (the raw layer
+   * never shrinks — arXiv 2608.28978); a near-duplicate is admitted and reported, because
+   * consolidation is a later curation decision made with more evidence than admission has.
+   *
+   * @return the decision, after the governor has observed it
+   */
+  public AdmissionDecision admit(
+      MemoryRecord candidate,
+      float[] embedding,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now) {
+    Objects.requireNonNull(candidate, "candidate");
+    Objects.requireNonNull(embedding, "embedding");
+    Objects.requireNonNull(settings, "settings");
+    Objects.requireNonNull(governor, "governor");
+    Objects.requireNonNull(now, "now");
+
+    var decision = decide(candidate, embedding, settings, now);
+    // Everything decide() wrote becomes visible before anyone hears about it. The embedded stores
+    // do not need the commit; a generation-based store does, and the governor must never observe
+    // a decision whose writes cannot yet be read back.
+    if (!(decision instanceof AdmissionDecision.ExactDuplicate)) {
+      commitIndexes();
+    }
+    governor.onAdmission(decision);
+    return decision;
+  }
+
+  private AdmissionDecision decide(
+      MemoryRecord candidate, float[] embedding, AdmissionSettings settings, Instant now) {
+    var existing = segmentRecords(candidate.scope());
+
+    if (settings.exactDedup()) {
+      var hash = candidate.contentHash();
+      for (var record : existing) {
+        if (record.contentHash().equals(hash)) {
+          return new AdmissionDecision.ExactDuplicate(candidate, record.id());
+        }
+      }
+    }
+
+    if (settings.contradictionDetection()) {
+      var subject = candidate.metadata().get("subject");
+      var predicate = candidate.metadata().get("predicate");
+      if (subject != null && predicate != null) {
+        for (var record : existing) {
+          // Only currently-believed memories can be contradicted; a claim already invalidated
+          // this one, and stacking another says nothing new.
+          if (!record.validity().isValidAt(now)) {
+            continue;
+          }
+          if (subject.equals(record.metadata().get("subject"))
+              && predicate.equals(record.metadata().get("predicate"))
+              && !record.content().equals(candidate.content())) {
+            var claim =
+                new InvalidationClaim(
+                    now,
+                    InvalidationReason.CONTRADICTED,
+                    Optional.of(candidate.contentHash()),
+                    settings.writerId(),
+                    now);
+            writeWithExistingEmbedding(record.withValidity(record.validity().invalidate(claim)));
+            write(candidate, embedding);
+            return new AdmissionDecision.Contradicts(candidate, record.id());
+          }
+        }
+      }
+    }
+
+    if (settings.semanticDedup()) {
+      var neighbours =
+          index.search(embedding, 1, MemoryFilter.any().inScope(candidate.scope().segment()));
+      if (!neighbours.isEmpty()
+          && neighbours.getFirst().score() >= settings.nearDuplicateSimilarity()) {
+        write(candidate, embedding);
+        return new AdmissionDecision.NearDuplicate(
+            candidate, neighbours.getFirst().id(), neighbours.getFirst().score());
+      }
+    }
+
+    write(candidate, embedding);
+    return new AdmissionDecision.Admitted(candidate);
+  }
+
+  /** Every record in the candidate's segment, decoded. Admission is a segment-local question. */
+  private List<MemoryRecord> segmentRecords(MemoryScope scope) {
+    var records = new ArrayList<MemoryRecord>();
+    for (var key : documents.keysWithPrefix(keyPrefixOf(scope))) {
+      documents.get(key).map(MemoryRecordCodec::decode).ifPresent(records::add);
+    }
+    return records;
   }
 
   /** The memory with this identifier within {@code scope}, or empty if none is stored. */
