@@ -23,7 +23,6 @@ was accurate, and the port still drifted.
 | Workflow lifecycle: TTL 90d/365d, +7d extension, LRU eviction | pending (M3) | `module/impl/WorkflowMemoryModule.java:53–92` | 2026-09-03 (read; not yet ported) |
 | TTLPolicy shape: defaultTTL, maxTTL, extendOnAccess, extensionAmount, pinnedBypassTTL | pending (M3) | `module/config/TTLPolicy.java:18–30` | 2026-09-03 (read; not yet ported) |
 | ForgettingPolicy shape: enabled, evictionStrategy, decayEnabled, decayHalfLife, minImportanceThreshold, maxMemories, compactionEnabled | pending (M3) | `module/config/ForgettingPolicy.java:18–36` | 2026-09-03 (read; not yet ported) |
-
 | Workbench scenarios: knowledge-sharing and tdd-policy actors, store texts, ask steps | `demos/WorkbenchScenarios` | `demos/agentic-memory-workbench/.../PredefinedScenarios.java:39–169` and the tdd cascade builder, read directly | 2026-09-03 |
 
 ## Deliberate improvements over the base (not divergences)
