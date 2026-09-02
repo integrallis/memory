@@ -20,6 +20,7 @@ import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.memory.api.store.CommitResult;
 import com.integrallis.memory.api.store.TextIndex;
+import com.integrallis.memory.api.text.Tokenizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -38,10 +39,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * normalisation</b>: a short, exact memory should beat the same phrase buried in a long transcript,
  * which is the common shape here since memories vary from a sentence to a session summary.
  *
- * <p>Tokenisation is deliberately simple — lowercase, split on anything that is not a letter or
- * digit — with no stemming, stop-word list, or language detection. That is honest for a default: it
- * matches identifiers, codes, and names exactly, which is what a keyword index is for beside vector
- * search, and it behaves the same in every language rather than well in one.
+ * <p>Tokenisation is delegated to a {@link Tokenizer}, defaulting to Unicode UAX #29 word
+ * segmentation. Stemming, stop-words, or segmentation for a language the default handles poorly are
+ * supplied by passing a different tokenizer rather than by changing the index.
  *
  * <p>Filters are evaluated against the indexed {@link MemoryRecord} using {@link
  * MemoryFilter#matches(MemoryRecord)} — the reference semantics — and applied before ranking, so a
@@ -57,6 +57,20 @@ public final class Bm25TextIndex implements TextIndex {
 
   private final Map<String, Entry> entries = new ConcurrentHashMap<>();
   private final AtomicLong generation = new AtomicLong();
+  private final Tokenizer tokenizer;
+
+  /** An index tokenising by the Unicode standard. */
+  public Bm25TextIndex() {
+    this(Tokenizer.standard());
+  }
+
+  /**
+   * An index using a supplied tokenizer — for stemming, stop-words, or segmentation of a language
+   * the standard tokenizer handles poorly.
+   */
+  public Bm25TextIndex(Tokenizer tokenizer) {
+    this.tokenizer = Objects.requireNonNull(tokenizer, "tokenizer");
+  }
 
   @Override
   public void index(MemoryRecord record) {
@@ -87,7 +101,7 @@ public final class Bm25TextIndex implements TextIndex {
       throw new IllegalArgumentException("k must be positive: " + k);
     }
 
-    var queryTerms = tokenise(query);
+    var queryTerms = tokenizer.tokenize(query);
     if (queryTerms.isEmpty() || entries.isEmpty()) {
       return List.of();
     }
@@ -158,35 +172,12 @@ public final class Bm25TextIndex implements TextIndex {
     return (frequency * (K1 + 1.0)) / (frequency + K1 * (1.0 - B + B * normalisedLength));
   }
 
-  private static Map<String, Integer> termFrequencies(String text) {
+  private Map<String, Integer> termFrequencies(String text) {
     var frequencies = new HashMap<String, Integer>();
-    for (var term : tokenise(text)) {
+    for (var term : tokenizer.tokenize(text)) {
       frequencies.merge(term, 1, Integer::sum);
     }
     return Map.copyOf(frequencies);
-  }
-
-  /**
-   * Lowercase, split on anything that is not a letter or digit, discard empties. {@link
-   * Character#toLowerCase(char)} is locale-independent, so an identifier matches the same way
-   * whatever locale the JVM runs in.
-   */
-  private static List<String> tokenise(String text) {
-    var terms = new ArrayList<String>();
-    var current = new StringBuilder();
-    for (var i = 0; i < text.length(); i++) {
-      var c = text.charAt(i);
-      if (Character.isLetterOrDigit(c)) {
-        current.append(Character.toLowerCase(c));
-      } else if (!current.isEmpty()) {
-        terms.add(current.toString());
-        current.setLength(0);
-      }
-    }
-    if (!current.isEmpty()) {
-      terms.add(current.toString());
-    }
-    return terms;
   }
 
   /** An indexed memory: the record (for filtering) and its term frequencies. */
