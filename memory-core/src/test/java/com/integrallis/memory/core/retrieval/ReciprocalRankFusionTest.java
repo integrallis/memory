@@ -135,6 +135,21 @@ class ReciprocalRankFusionTest {
     return fused.get(0).score() - fused.get(1).score();
   }
 
+  @Test
+  void twoRetrieversRankingTwoItemsOppositelyCancelExactly() {
+    // A property worth knowing rather than discovering in production: with equal weights, a
+    // retriever that ranks [b, a] exactly offsets one that ranks [a, b]. So an *uninformative*
+    // retriever breaking a tie arbitrarily can erase a real signal from an informative one. The
+    // remedy is to keep uninformative candidates out of the ranking, not to reweight fusion.
+    var informative = ranking("a", "b");
+    var arbitrary = ranking("b", "a");
+
+    var fused = RRF.fuse(List.of(informative, arbitrary), 2);
+
+    assertThat(fused.get(0).score()).isEqualTo(fused.get(1).score());
+    assertThat(ids(fused)).containsExactly("a", "b"); // decided by identifier, not by evidence
+  }
+
   // --- determinism ----------------------------------------------------------
 
   @Test

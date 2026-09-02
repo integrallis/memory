@@ -5,6 +5,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- Tests pin the verbatim-recall invariant: the original memory text is always recoverable exactly
+  and findable by its exact tokens, so structure is only ever added alongside the raw memory rather
+  than substituted for it.
 - `memory-core`: hybrid recall. `MemoryStore.recall` accepts a query's text alongside its embedding
   and fuses semantic and lexical results by reciprocal rank, so a memory both retrievers rank well
   outranks one a single retriever is confident about. Each retriever contributes more candidates
