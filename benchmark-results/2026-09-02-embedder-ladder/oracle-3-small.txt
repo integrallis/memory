@@ -4,43 +4,58 @@ longmemeval-s[119] — 119 queries, 58843 candidate documents, k=5, model 1536-d
 Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
 119 of 119 queries carry timestamps
 Embedder: openai:text-embedding-3-small (openai:text-embedding-3-small), 1536-d
-  embedded 1024/54845 (2%), 0 min elapsed, ~26 min remaining
-  embedded 2048/54845 (4%), 0 min elapsed, ~16 min remaining
-  embedded 3072/54845 (6%), 0 min elapsed, ~12 min remaining
-  embedded 4096/54845 (7%), 0 min elapsed, ~11 min remaining
-  embedded 5120/54845 (9%), 1 min elapsed, ~11 min remaining
-  embedded 6144/54845 (11%), 1 min elapsed, ~14 min remaining
-  embedded 7168/54845 (13%), 1 min elapsed, ~12 min remaining
-  embedded 8192/54845 (15%), 1 min elapsed, ~11 min remaining
-  embedded 9216/54845 (17%), 2 min elapsed, ~10 min remaining
-  embedded 10240/54845 (19%), 2 min elapsed, ~10 min remaining
-  embedded 11264/54845 (21%), 2 min elapsed, ~9 min remaining
-  embedded 12288/54845 (22%), 2 min elapsed, ~8 min remaining
-  embedded 13312/54845 (24%), 2 min elapsed, ~8 min remaining
-  embedded 14336/54845 (26%), 2 min elapsed, ~8 min remaining
-Exception in thread "main" java.lang.IllegalStateException: OpenAI embeddings returned HTTP 400: {
-  "error": {
-    "message": "Invalid 'input[796]': maximum input length is 8192 tokens.",
-    "type": "invalid_request_error",
-    "param": null,
-    "code": null
-  }
-}
-	at com.integrallis.memory.bench.OpenAiEmbedder.request(OpenAiEmbedder.java:129)
-	at com.integrallis.memory.bench.OpenAiEmbedder.embedAll(OpenAiEmbedder.java:93)
-	at com.integrallis.memory.bench.EmbeddingCache.embedAll(EmbeddingCache.java:111)
-	at com.integrallis.memory.bench.DatasetSweep.main(DatasetSweep.java:155)
+  embedded 1024/40509 (3%), 0 min elapsed, ~4 min remaining
+  embedded 2048/40509 (5%), 0 min elapsed, ~3 min remaining
+  embedded 3072/40509 (8%), 0 min elapsed, ~5 min remaining
+  embedded 4096/40509 (10%), 0 min elapsed, ~4 min remaining
+  embedded 5120/40509 (13%), 0 min elapsed, ~4 min remaining
+  embedded 6144/40509 (15%), 0 min elapsed, ~4 min remaining
+  embedded 7168/40509 (18%), 0 min elapsed, ~4 min remaining
+  embedded 8192/40509 (20%), 1 min elapsed, ~4 min remaining
+  embedded 9216/40509 (23%), 1 min elapsed, ~3 min remaining
+  embedded 10240/40509 (25%), 1 min elapsed, ~3 min remaining
+  embedded 11264/40509 (28%), 1 min elapsed, ~3 min remaining
+  embedded 12288/40509 (30%), 1 min elapsed, ~4 min remaining
+  embedded 13312/40509 (33%), 2 min elapsed, ~4 min remaining
+  embedded 14336/40509 (35%), 2 min elapsed, ~3 min remaining
+  embedded 15360/40509 (38%), 2 min elapsed, ~3 min remaining
+  embedded 16384/40509 (40%), 2 min elapsed, ~3 min remaining
+  embedded 17408/40509 (43%), 2 min elapsed, ~3 min remaining
+  embedded 18432/40509 (46%), 2 min elapsed, ~2 min remaining
+  embedded 19456/40509 (48%), 2 min elapsed, ~2 min remaining
+  embedded 20480/40509 (51%), 2 min elapsed, ~2 min remaining
+  embedded 21504/40509 (53%), 2 min elapsed, ~2 min remaining
+  embedded 22528/40509 (56%), 2 min elapsed, ~2 min remaining
+  embedded 23552/40509 (58%), 2 min elapsed, ~2 min remaining
+  embedded 24576/40509 (61%), 2 min elapsed, ~1 min remaining
+  embedded 25600/40509 (63%), 2 min elapsed, ~1 min remaining
+  embedded 26624/40509 (66%), 3 min elapsed, ~1 min remaining
+  embedded 27648/40509 (68%), 3 min elapsed, ~1 min remaining
+  embedded 28672/40509 (71%), 3 min elapsed, ~1 min remaining
+  embedded 29696/40509 (73%), 3 min elapsed, ~1 min remaining
+  embedded 30720/40509 (76%), 3 min elapsed, ~1 min remaining
+  embedded 31744/40509 (78%), 3 min elapsed, ~1 min remaining
+  embedded 32768/40509 (81%), 3 min elapsed, ~0 min remaining
+  embedded 33792/40509 (83%), 3 min elapsed, ~0 min remaining
+  embedded 34816/40509 (86%), 3 min elapsed, ~0 min remaining
+  embedded 35840/40509 (88%), 4 min elapsed, ~0 min remaining
+  embedded 36864/40509 (91%), 4 min elapsed, ~0 min remaining
+  embedded 37888/40509 (94%), 4 min elapsed, ~0 min remaining
+  embedded 38912/40509 (96%), 4 min elapsed, ~0 min remaining
+  embedded 39936/40509 (99%), 4 min elapsed, ~0 min remaining
+  embedded 40509/40509 (100%), 4 min elapsed, ~0 min remaining
+Embedded 58962 texts in 276s (14440 reused from cache)
 
-FAILURE: Build failed with an exception.
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.772    0.756   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.623    0.642   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.750    0.733   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
 
-* What went wrong:
-Execution failed for task ':memory-bench:runDataset'.
-> Process 'command '/Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java'' finished with non-zero exit value 1
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.750    0.733   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.725    0.697   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.722    0.623   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.722    0.608   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
 
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights from a Build Scan (powered by Develocity).
-> Get more help at https://help.gradle.org.
-
-BUILD FAILED in 3m 16s
