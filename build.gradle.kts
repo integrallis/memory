@@ -177,6 +177,19 @@ configure(benchmarkProjects) {
     apply(plugin = "java")
     apply(plugin = "com.diffplug.spotless")
 
+    // The harness is excluded from the published-library gates, but its own correctness still
+    // needs testing: a benchmark that loses a day of embedding is a defect like any other.
+    dependencies {
+        "testImplementation"("org.junit.jupiter:junit-jupiter:5.11.4")
+        "testImplementation"("org.assertj:assertj-core:3.27.2")
+        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher:1.11.4")
+    }
+
+    tasks.withType<Test> {
+        useJUnitPlatform()
+        jvmArgs("--add-modules", "jdk.incubator.vector")
+    }
+
     java {
         toolchain {
             languageVersion = JavaLanguageVersion.of(25)
