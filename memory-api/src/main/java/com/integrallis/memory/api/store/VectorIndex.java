@@ -85,8 +85,13 @@ public interface VectorIndex extends AutoCloseable {
     return search(query, k, MemoryFilter.any());
   }
 
-  /** Publishes staged writes so subsequent searches observe them. */
-  void commit();
+  /**
+   * Publishes staged writes so subsequent searches observe them.
+   *
+   * @return the generation now published — increasing by one per commit, so a reader can tell
+   *     whether it is behind
+   */
+  CommitResult commit();
 
   /** Removes every indexed memory. */
   void clear();

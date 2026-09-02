@@ -5,6 +5,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: `MemoryScope` — tenant and scope, optionally narrowed to an agent or session.
+  `(tenantId, scopeId)` is the segment: the storage prefix, commit unit, routing key, cache-residency
+  unit, residency boundary, and encryption boundary. Agent and session filter within a segment
+  rather than partitioning it, so agents serving the same subject share one working set.
+- `memory-api`: `VectorIndex.commit()` returns a `CommitResult` carrying the published generation
+  instead of nothing, so a reader can tell whether it is behind. Generations advance by one per
+  commit and never repeat.
 - `memory-core`: `ReciprocalRankFusion` — combines ranked result lists by summing reciprocal ranks,
   so a vector similarity and a keyword relevance can be merged without pretending their scores are
   comparable. Ties break on identifier, making fused orderings reproducible.

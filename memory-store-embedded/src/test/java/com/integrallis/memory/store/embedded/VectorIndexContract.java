@@ -262,6 +262,26 @@ abstract class VectorIndexContract {
         .containsExactly("a");
   }
 
+  // --- generations ----------------------------------------------------------
+
+  @Test
+  void commit_returnsAGenerationThatAdvancesEveryTime() {
+    var first = index.commit().generation();
+    var second = index.commit().generation();
+
+    assertThat(second).isGreaterThan(first);
+  }
+
+  @Test
+  void commit_generationsAreGapFreeSoAReaderCanTellHowFarBehindItIs() {
+    var start = index.commit().generation();
+
+    indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
+    var afterWrite = index.commit().generation();
+
+    assertThat(afterWrite).isEqualTo(start + 1);
+  }
+
   // --- attribute refresh without re-embedding -------------------------------
 
   @Test
