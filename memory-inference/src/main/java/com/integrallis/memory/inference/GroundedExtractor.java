@@ -57,8 +57,8 @@ public final class GroundedExtractor implements MemoryExtractor {
       - TEXT must stand alone forever: resolve every pronoun to a name (the application user is
         always "User"), convert relative dates like "yesterday" to absolute dates using the
         current date given below, and resolve "there"/"that place" to the named place.
-      - Never store the application user's given name in TEXT: "My name is Alice and I prefer
-        tea" becomes "User prefers tea".
+      - Never store the application user's given name in TEXT; refer to them only as "User",
+        even when they introduce themselves by name.
       - TOPICS and ENTITIES are comma-separated, or "-" if none.
       - DATE is the event date as YYYY-MM-DD for episodic memories, "-" otherwise.
       - Extract only what is worth remembering later. Greetings, chit-chat, and filler contain
@@ -109,12 +109,12 @@ public final class GroundedExtractor implements MemoryExtractor {
         skippedLines++;
         continue;
       }
-      var typeId = parts[0].strip().toLowerCase(java.util.Locale.ROOT);
+      var typeId = field(parts[0]).toLowerCase(java.util.Locale.ROOT);
       if (!typeId.equals("semantic") && !typeId.equals("episodic")) {
         skippedLines++;
         continue;
       }
-      var text = parts[1].strip();
+      var text = field(parts[1]);
       if (text.isEmpty()) {
         skippedLines++;
         continue;
@@ -132,11 +132,30 @@ public final class GroundedExtractor implements MemoryExtractor {
     return List.copyOf(memories);
   }
 
+  /**
+   * One field, tolerantly: models echo the header into values ({@code TYPE: SEMANTIC}) and quote
+   * free text, so a leading label and surrounding quotes are stripped rather than counted as
+   * failures. Liberal in what is accepted; the skip counter still reports the truly hopeless.
+   */
+  private static String field(String raw) {
+    var value = raw.strip();
+    var colon = value.indexOf(':');
+    if (colon > 0
+        && colon < 12
+        && value.substring(0, colon).chars().allMatch(Character::isLetter)) {
+      value = value.substring(colon + 1).strip();
+    }
+    if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+      value = value.substring(1, value.length() - 1).strip();
+    }
+    return value;
+  }
+
   private static List<String> listAt(String[] parts, int index) {
     if (parts.length <= index) {
       return List.of();
     }
-    var value = parts[index].strip();
+    var value = field(parts[index]);
     if (value.isEmpty() || value.equals("-")) {
       return List.of();
     }
@@ -150,7 +169,7 @@ public final class GroundedExtractor implements MemoryExtractor {
     if (parts.length <= index) {
       return Optional.empty();
     }
-    var value = parts[index].strip();
+    var value = field(parts[index]);
     if (value.isEmpty() || value.equals("-")) {
       return Optional.empty();
     }

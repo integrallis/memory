@@ -30,6 +30,7 @@ include("memory-langchain4j")
 // --- Server & benchmarks ---
 include("memory-server")
 include("memory-bench")
+include("demos")
 
 // Enable build cache
 buildCache {

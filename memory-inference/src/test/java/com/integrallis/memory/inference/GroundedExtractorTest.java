@@ -123,6 +123,40 @@ class GroundedExtractorTest {
   }
 
   @Test
+  void labelEchoesAndQuotesAreToleratedTheWaySmallModelsActuallyAnswer() {
+    // Observed verbatim from qwen3-0.6b in the workbench demo: the model echoes the header
+    // labels into each field and quotes the text. That is an answer, not a failure.
+    var extractor =
+        new GroundedExtractor(
+            p ->
+                "TYPE: SEMANTIC | TEXT: \"User prefers tea\" | TOPICS: preferences | ENTITIES: User | DATE: -");
+
+    var memories = extractor.extract(conversation("irrelevant"), NOW);
+
+    assertThat(memories).hasSize(1);
+    assertThat(memories.getFirst().typeId()).isEqualTo("semantic");
+    assertThat(memories.getFirst().text()).isEqualTo("User prefers tea");
+    assertThat(memories.getFirst().topics()).containsExactly("preferences");
+    assertThat(extractor.skippedLines()).isZero();
+  }
+
+  @Test
+  void thePromptContainsNoCopyableExampleSentences() {
+    // A small model copied the prompt's own illustration ("prefers tea") into its output as if
+    // it were extracted content. Grounding rules are now stated abstractly, and this pins that
+    // no quotable example sentence returns.
+    var prompt = new AtomicReference<String>();
+    new GroundedExtractor(
+            p -> {
+              prompt.set(p);
+              return "NONE";
+            })
+        .extract(conversation("anything"), NOW);
+
+    assertThat(prompt.get()).doesNotContain("Alice").doesNotContain("prefers tea");
+  }
+
+  @Test
   void anEpisodicMemoryWithAnUnparsableDateKeepsTheMemoryAndCountsTheLoss() {
     var extractor = new GroundedExtractor(p -> "episodic | User moved. | - | - | last Tuesday");
 
