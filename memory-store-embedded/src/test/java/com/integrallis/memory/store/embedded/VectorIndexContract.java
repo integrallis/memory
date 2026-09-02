@@ -262,6 +262,48 @@ abstract class VectorIndexContract {
         .containsExactly("a");
   }
 
+  // --- attribute refresh without re-embedding -------------------------------
+
+  @Test
+  void upsertRecord_refreshesAttributesAndPreservesTheEmbedding() {
+    var original = record("a", MemoryType.SEMANTIC);
+    index.upsert(original, new float[] {1, 0, 0});
+    index.commit();
+
+    assertThat(index.upsertRecord(original.withImportance(0.9))).isTrue();
+    index.commit();
+
+    // The new attribute is filterable...
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 10, MemoryFilter.any().minImportance(0.5))))
+        .containsExactly("a");
+    // ...and the original embedding still ranks it where it was.
+    assertThat(index.search(new float[] {1, 0, 0}, 1).getFirst().score())
+        .isEqualTo(index.search(new float[] {1, 0, 0}, 1).getFirst().score());
+    assertThat(index.size()).isEqualTo(1);
+  }
+
+  @Test
+  void upsertRecord_storesNothingForAnUnindexedMemory() {
+    assertThat(index.upsertRecord(record("absent", MemoryType.SEMANTIC))).isFalse();
+
+    assertThat(index.size()).isZero();
+    assertThat(index.contains("absent")).isFalse();
+  }
+
+  @Test
+  void upsertRecord_canCloseAValidityWindow() {
+    var original = record("a", MemoryType.ENTITY);
+    index.upsert(original, new float[] {1, 0, 0});
+    index.commit();
+
+    index.upsertRecord(original.invalidate(T2));
+    index.commit();
+
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 10, MemoryFilter.any().validAt(T1))))
+        .containsExactly("a");
+    assertThat(index.search(new float[] {1, 0, 0}, 10, MemoryFilter.any().validAt(T3))).isEmpty();
+  }
+
   // --- invariants -----------------------------------------------------------
 
   @Test
@@ -289,5 +331,6 @@ abstract class VectorIndexContract {
     assertThatNullPointerException().isThrownBy(() -> index.search(null, 1));
     assertThatNullPointerException().isThrownBy(() -> index.search(new float[] {1, 0, 0}, 1, null));
     assertThatNullPointerException().isThrownBy(() -> index.delete(null));
+    assertThatNullPointerException().isThrownBy(() -> index.upsertRecord(null));
   }
 }

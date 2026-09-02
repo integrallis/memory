@@ -1,0 +1,171 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.store.DocumentStore;
+import com.integrallis.memory.api.store.VectorIndex;
+import com.integrallis.memory.core.codec.MemoryRecordCodec;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * The memory engine: writes a memory and its embedding, retrieves memories semantically under a
+ * filter, and keeps the access accounting that drives retention.
+ *
+ * <p>Two stores are composed deliberately. The {@link DocumentStore} is the <em>system of
+ * record</em> — the full memory, encoded. The {@link VectorIndex} holds the embedding alongside a
+ * copy of the record so it can evaluate a {@link MemoryFilter} in its own engine rather than
+ * over-fetching and filtering here; that denormalisation is what allows a point-in-time query to
+ * prune at the storage layer. Both are written together, so the index never filters on stale
+ * attributes.
+ *
+ * <p>No wall clock is read: every operation that needs "now" takes it as a parameter, which keeps
+ * retrieval and retention deterministic and reproducible.
+ *
+ * <p>This class assumes a single writer, as the memory core does throughout: reads and writes are
+ * not serialised against each other here.
+ */
+public final class MemoryStore implements AutoCloseable {
+
+  private static final String RECORD_KEY_PREFIX = "memory:";
+
+  private final DocumentStore documents;
+  private final VectorIndex index;
+
+  /** Composes a memory store over a record store and a vector index. */
+  public MemoryStore(DocumentStore documents, VectorIndex index) {
+    this.documents = Objects.requireNonNull(documents, "documents");
+    this.index = Objects.requireNonNull(index, "index");
+  }
+
+  /**
+   * Stores {@code record} with its {@code embedding}, replacing any memory with the same
+   * identifier.
+   *
+   * @throws IllegalArgumentException if the embedding's length is not the index's dimension
+   */
+  public void remember(MemoryRecord record, float[] embedding) {
+    Objects.requireNonNull(record, "record");
+    Objects.requireNonNull(embedding, "embedding");
+    write(record, embedding);
+    index.commit();
+  }
+
+  /** The memory with this identifier, or empty if none is stored. */
+  public Optional<MemoryRecord> get(String id) {
+    return documents.get(keyOf(Objects.requireNonNull(id, "id"))).map(MemoryRecordCodec::decode);
+  }
+
+  /**
+   * The {@code k} memories most similar to {@code query} that satisfy {@code filter}, nearest
+   * first.
+   *
+   * <p>Retrieval is an access: every returned memory has its access count and retention strength
+   * incremented as of {@code now}. The returned records are the memories <em>as they were</em> —
+   * the bookkeeping is a side effect, not part of the answer.
+   *
+   * @throws IllegalArgumentException if the query's length is not the index's dimension, or {@code
+   *     k} is not positive
+   */
+  public List<MemoryRecord> recall(float[] query, int k, MemoryFilter filter, Instant now) {
+    Objects.requireNonNull(query, "query");
+    Objects.requireNonNull(filter, "filter");
+    Objects.requireNonNull(now, "now");
+
+    var hits = index.search(query, k, filter);
+    var recalled = new ArrayList<MemoryRecord>(hits.size());
+    for (var hit : hits) {
+      // A hit whose record has vanished is skipped rather than failing the whole recall.
+      get(hit.id()).ifPresent(recalled::add);
+    }
+    recalled.forEach(record -> touch(record, now));
+    if (!recalled.isEmpty()) {
+      index.commit();
+    }
+    return List.copyOf(recalled);
+  }
+
+  /**
+   * Closes the real-world validity of a memory at {@code at}: it stops being true from then on, but
+   * remains retrievable as of an earlier instant. History is never deleted.
+   *
+   * @return {@code true} if a memory was found and invalidated
+   */
+  public boolean invalidate(String id, Instant at) {
+    Objects.requireNonNull(id, "id");
+    Objects.requireNonNull(at, "at");
+    return get(id)
+        .map(
+            record -> {
+              writeWithExistingEmbedding(record.invalidate(at));
+              index.commit();
+              return true;
+            })
+        .orElse(false);
+  }
+
+  /**
+   * Removes a memory outright from both stores.
+   *
+   * <p>This is deletion, not forgetting: it is the operation to use when a memory must not exist,
+   * rather than when it should merely stop surfacing.
+   *
+   * @return {@code true} if a memory was removed
+   */
+  public boolean forget(String id) {
+    Objects.requireNonNull(id, "id");
+    var removed = documents.delete(keyOf(id));
+    index.delete(id);
+    index.commit();
+    return removed;
+  }
+
+  /** The number of memories stored. */
+  public int size() {
+    return index.size();
+  }
+
+  @Override
+  public void close() {
+    index.close();
+    documents.close();
+  }
+
+  /** Records that {@code record} was read at {@code now}, in both stores. */
+  private void touch(MemoryRecord record, Instant now) {
+    writeWithExistingEmbedding(record.withAccess(now));
+  }
+
+  /** Rewrites a record whose embedding is unchanged, in both stores. */
+  private void writeWithExistingEmbedding(MemoryRecord record) {
+    documents.put(keyOf(record.id()), MemoryRecordCodec.encode(record));
+    index.upsertRecord(record);
+  }
+
+  private void write(MemoryRecord record, float[] embedding) {
+    documents.put(keyOf(record.id()), MemoryRecordCodec.encode(record));
+    index.upsert(record, embedding);
+  }
+
+  private static String keyOf(String id) {
+    return RECORD_KEY_PREFIX + id;
+  }
+}

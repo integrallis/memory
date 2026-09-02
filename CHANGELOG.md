@@ -5,6 +5,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-core`: `MemoryStore` — the memory engine composing a record store and a vector index:
+  `remember` (record + embedding), `get`, `recall` (semantic search under a `MemoryFilter`, nearest
+  first), `invalidate` (close a validity window without deleting history), and `forget` (outright
+  removal). Retrieval records the access and strengthens the returned memories; the records handed
+  back are the memories as they were, with the bookkeeping as a side effect. No wall clock is read:
+  every operation that needs "now" takes it as a parameter.
+- `memory-api`: `VectorIndex.upsertRecord` — refreshes an indexed memory's filterable attributes
+  without re-supplying its embedding, for changes that alter a record but not its meaning (access
+  recorded, importance rescored, validity closed).
 - `memory-core`: `MemoryRecordCodec` — encodes a memory record to and from the text a document
   store holds. Fields are length-prefixed, so no value needs escaping and content that mimics the
   encoding cannot be mistaken for a delimiter; a leading format version allows a later format

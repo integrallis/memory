@@ -2,4 +2,7 @@
 
 dependencies {
     api(project(":memory-api"))
+
+    // The embedded stores provide the reference implementations the engine is tested against.
+    testImplementation(project(":memory-store-embedded"))
 }
