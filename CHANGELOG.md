@@ -5,6 +5,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-core`: `ReciprocalRankFusion` — combines ranked result lists by summing reciprocal ranks,
+  so a vector similarity and a keyword relevance can be merged without pretending their scores are
+  comparable. Ties break on identifier, making fused orderings reproducible.
 - `memory-core`: `MemoryStore` — the memory engine composing a record store and a vector index:
   `remember` (record + embedding), `get`, `recall` (semantic search under a `MemoryFilter`, nearest
   first), `invalidate` (close a validity window without deleting history), and `forget` (outright
