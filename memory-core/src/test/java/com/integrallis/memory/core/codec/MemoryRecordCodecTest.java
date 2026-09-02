@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
  */
 class MemoryRecordCodecTest {
 
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
   private static final Instant T1 = Instant.parse("2026-04-01T00:00:00Z");
   private static final Instant T2 = Instant.parse("2026-06-01T00:00:00Z");
@@ -42,7 +44,7 @@ class MemoryRecordCodecTest {
 
   @Test
   void roundTrip_preservesASimpleRecord() {
-    var original = MemoryRecord.create("m1", MemoryType.SEMANTIC, "content", Map.of(), T0);
+    var original = MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "content", Map.of(), T0);
 
     assertThat(roundTrip(original)).isEqualTo(original);
   }
@@ -50,7 +52,7 @@ class MemoryRecordCodecTest {
   @Test
   void roundTrip_preservesEveryField() {
     var original =
-        MemoryRecord.create("m1", MemoryType.EPISODIC, "content", Map.of("k", "v"), T0)
+        MemoryRecord.create("m1", SCOPE, MemoryType.EPISODIC, "content", Map.of("k", "v"), T0)
             .withAccess(T1)
             .withImportance(0.875)
             .invalidate(T2)
@@ -67,14 +69,15 @@ class MemoryRecordCodecTest {
 
   @Test
   void roundTrip_preservesACustomVerticalType() {
-    var original = MemoryRecord.create("c1", "clinical-finding", "elevated BP", Map.of(), T0);
+    var original =
+        MemoryRecord.create("c1", SCOPE, "clinical-finding", "elevated BP", Map.of(), T0);
 
     assertThat(roundTrip(original).typeId()).isEqualTo("clinical-finding");
   }
 
   @Test
   void roundTrip_preservesOpenValidityWindows() {
-    var original = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of(), T0);
+    var original = MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of(), T0);
 
     var decoded = roundTrip(original);
 
@@ -89,7 +92,7 @@ class MemoryRecordCodecTest {
     metadata.put("user", "jordan");
     metadata.put("topic", "billing");
     metadata.put("source", "chat");
-    var original = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", metadata, T0);
+    var original = MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", metadata, T0);
 
     assertThat(roundTrip(original).metadata()).isEqualTo(metadata);
   }
@@ -100,7 +103,8 @@ class MemoryRecordCodecTest {
   void roundTrip_survivesContentThatLooksLikeTheEncoding() {
     var hostile = "7:pretend 3:abc 0:  \n\r\t ::::";
     var original =
-        MemoryRecord.create("m1", MemoryType.SEMANTIC, hostile, Map.of(hostile, hostile), T0);
+        MemoryRecord.create(
+            "m1", SCOPE, MemoryType.SEMANTIC, hostile, Map.of(hostile, hostile), T0);
 
     var decoded = roundTrip(original);
 
@@ -111,7 +115,8 @@ class MemoryRecordCodecTest {
   @Test
   void roundTrip_preservesUnicodeAndEmptyValues() {
     var original =
-        MemoryRecord.create("m1", MemoryType.SEMANTIC, "🧠 mémoire 記憶", Map.of("empty", ""), T0);
+        MemoryRecord.create(
+            "m1", SCOPE, MemoryType.SEMANTIC, "🧠 mémoire 記憶", Map.of("empty", ""), T0);
 
     var decoded = roundTrip(original);
 
@@ -122,7 +127,8 @@ class MemoryRecordCodecTest {
   @Test
   void roundTrip_preservesADoubleExactly() {
     var original =
-        MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of(), T0).withImportance(0.1 + 0.2);
+        MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of(), T0)
+            .withImportance(0.1 + 0.2);
 
     assertThat(roundTrip(original).importance()).isEqualTo(0.1 + 0.2);
   }
@@ -131,15 +137,15 @@ class MemoryRecordCodecTest {
 
   @Test
   void encode_isStableForEqualRecords() {
-    var a = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of("k", "v"), T0);
-    var b = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of("k", "v"), T0);
+    var a = MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of("k", "v"), T0);
+    var b = MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of("k", "v"), T0);
 
     assertThat(MemoryRecordCodec.encode(a)).isEqualTo(MemoryRecordCodec.encode(b));
   }
 
   @Test
   void encode_startsWithTheFormatVersion() {
-    var encoded = MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of(), T0);
+    var encoded = MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of(), T0);
 
     assertThat(MemoryRecordCodec.encode(encoded)).startsWith("2:v1");
   }
@@ -163,7 +169,8 @@ class MemoryRecordCodecTest {
   @Test
   void decode_rejectsATruncatedRecord() {
     var full =
-        MemoryRecordCodec.encode(MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of(), T0));
+        MemoryRecordCodec.encode(
+            MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of(), T0));
 
     assertThatIllegalArgumentException()
         .isThrownBy(() -> MemoryRecordCodec.decode(full.substring(0, full.length() / 2)));

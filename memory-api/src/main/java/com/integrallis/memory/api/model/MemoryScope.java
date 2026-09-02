@@ -79,6 +79,17 @@ public record MemoryScope(
     return tenantId + SEP + scopeId;
   }
 
+  /**
+   * This scope with any agent or session narrowing removed — the segment itself.
+   *
+   * <p>This is what isolation is enforced at. An agent or session on a scope records <em>who wrote
+   * a memory</em>, not who may read it; narrowing reads by agent is an explicit filter a caller
+   * opts into, never an automatic consequence of which agent is asking.
+   */
+  public MemoryScope segment() {
+    return agentId.isEmpty() && sessionId.isEmpty() ? this : of(tenantId, scopeId);
+  }
+
   /** Whether {@code other} belongs to the same segment, and so shares storage and routing. */
   public boolean sameSegment(MemoryScope other) {
     Objects.requireNonNull(other, "other");

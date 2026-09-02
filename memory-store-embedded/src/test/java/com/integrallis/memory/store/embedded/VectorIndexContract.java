@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.Test;
 abstract class VectorIndexContract {
 
   protected static final int DIMENSION = 3;
+  protected static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
   protected static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
   protected static final Instant T1 = Instant.parse("2026-04-01T00:00:00Z");
   protected static final Instant T2 = Instant.parse("2026-06-01T00:00:00Z");
@@ -63,7 +65,7 @@ abstract class VectorIndexContract {
   }
 
   protected static MemoryRecord record(String id, MemoryType type) {
-    return MemoryRecord.create(id, type, "content of " + id, Map.of(), T0);
+    return MemoryRecord.create(id, SCOPE, type, "content of " + id, Map.of(), T0);
   }
 
   private void indexRecord(String id, MemoryType type, float... vector) {
@@ -224,10 +226,11 @@ abstract class VectorIndexContract {
   @Test
   void search_appliesTheMetadataFilter() {
     index.upsert(
-        MemoryRecord.create("jordan", MemoryType.SEMANTIC, "c", Map.of("user", "jordan"), T0),
+        MemoryRecord.create(
+            "jordan", SCOPE, MemoryType.SEMANTIC, "c", Map.of("user", "jordan"), T0),
         new float[] {1, 0, 0});
     index.upsert(
-        MemoryRecord.create("sam", MemoryType.SEMANTIC, "c", Map.of("user", "sam"), T0),
+        MemoryRecord.create("sam", SCOPE, MemoryType.SEMANTIC, "c", Map.of("user", "sam"), T0),
         new float[] {1, 0, 0});
     index.commit();
 

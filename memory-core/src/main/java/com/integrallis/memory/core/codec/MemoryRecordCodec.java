@@ -16,6 +16,7 @@
 package com.integrallis.memory.core.codec;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.temporal.TemporalValidity;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -50,6 +51,10 @@ public final class MemoryRecordCodec {
     var validity = record.validity();
     append(out, VERSION);
     append(out, record.id());
+    append(out, record.scope().tenantId());
+    append(out, record.scope().scopeId());
+    append(out, record.scope().agentId().orElse(""));
+    append(out, record.scope().sessionId().orElse(""));
     append(out, record.typeId());
     append(out, record.content());
     append(out, validity.validFrom().toString());
@@ -59,7 +64,6 @@ public final class MemoryRecordCodec {
     append(out, record.lastAccessedAt().toString());
     append(out, Long.toString(record.accessCount()));
     append(out, Double.toString(record.importance()));
-    append(out, Double.toString(record.strength()));
     append(out, Integer.toString(record.metadata().size()));
     // Sorted so encoding an equal record yields equal text.
     record.metadata().entrySet().stream()
@@ -87,6 +91,7 @@ public final class MemoryRecordCodec {
     }
 
     var id = cursor.next();
+    var scope = decodeScope(cursor);
     var typeId = cursor.next();
     var content = cursor.next();
     var validity =
@@ -98,7 +103,6 @@ public final class MemoryRecordCodec {
     var lastAccessedAt = Instant.parse(cursor.next());
     var accessCount = Long.parseLong(cursor.next());
     var importance = Double.parseDouble(cursor.next());
-    var strength = Double.parseDouble(cursor.next());
 
     var metadataSize = Integer.parseInt(cursor.next());
     var metadata = LinkedHashMap.<String, String>newLinkedHashMap(Math.max(metadataSize, 1));
@@ -107,7 +111,18 @@ public final class MemoryRecordCodec {
     }
 
     return new MemoryRecord(
-        id, typeId, content, metadata, validity, lastAccessedAt, accessCount, importance, strength);
+        id, scope, typeId, content, metadata, validity, lastAccessedAt, accessCount, importance);
+  }
+
+  /** Reads the four scope fields; an empty agent or session is encoded as an empty string. */
+  private static MemoryScope decodeScope(Cursor cursor) {
+    var scope = MemoryScope.of(cursor.next(), cursor.next());
+    var agentId = cursor.next();
+    if (!agentId.isEmpty()) {
+      scope = scope.withAgent(agentId);
+    }
+    var sessionId = cursor.next();
+    return sessionId.isEmpty() ? scope : scope.withSession(sessionId);
   }
 
   private static void append(StringBuilder out, String value) {

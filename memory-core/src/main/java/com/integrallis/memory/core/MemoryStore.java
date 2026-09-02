@@ -16,6 +16,7 @@
 package com.integrallis.memory.core;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.store.DocumentStore;
 import com.integrallis.memory.api.store.VectorIndex;
@@ -46,6 +47,7 @@ import java.util.Optional;
 public final class MemoryStore implements AutoCloseable {
 
   private static final String RECORD_KEY_PREFIX = "memory:";
+  private static final char KEY_SEPARATOR = (char) 0x1F;
 
   private final DocumentStore documents;
   private final VectorIndex index;
@@ -69,9 +71,11 @@ public final class MemoryStore implements AutoCloseable {
     index.commit();
   }
 
-  /** The memory with this identifier, or empty if none is stored. */
-  public Optional<MemoryRecord> get(String id) {
-    return documents.get(keyOf(Objects.requireNonNull(id, "id"))).map(MemoryRecordCodec::decode);
+  /** The memory with this identifier within {@code scope}, or empty if none is stored. */
+  public Optional<MemoryRecord> get(MemoryScope scope, String id) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(id, "id");
+    return documents.get(keyOf(scope, id)).map(MemoryRecordCodec::decode);
   }
 
   /**
@@ -85,16 +89,21 @@ public final class MemoryStore implements AutoCloseable {
    * @throws IllegalArgumentException if the query's length is not the index's dimension, or {@code
    *     k} is not positive
    */
-  public List<MemoryRecord> recall(float[] query, int k, MemoryFilter filter, Instant now) {
+  public List<MemoryRecord> recall(
+      MemoryScope scope, float[] query, int k, MemoryFilter filter, Instant now) {
+    Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(query, "query");
     Objects.requireNonNull(filter, "filter");
     Objects.requireNonNull(now, "now");
 
-    var hits = index.search(query, k, filter);
+    // Isolation is applied here rather than trusted to the caller: a recall that forgot to scope
+    // its filter would otherwise read across tenants. It is enforced at the *segment*, so agents
+    // sharing a subject read each other's memories; narrowing by agent is an explicit filter.
+    var hits = index.search(query, k, filter.inScope(scope.segment()));
     var recalled = new ArrayList<MemoryRecord>(hits.size());
     for (var hit : hits) {
       // A hit whose record has vanished is skipped rather than failing the whole recall.
-      get(hit.id()).ifPresent(recalled::add);
+      get(scope, hit.id()).ifPresent(recalled::add);
     }
     recalled.forEach(record -> touch(record, now));
     if (!recalled.isEmpty()) {
@@ -109,10 +118,11 @@ public final class MemoryStore implements AutoCloseable {
    *
    * @return {@code true} if a memory was found and invalidated
    */
-  public boolean invalidate(String id, Instant at) {
+  public boolean invalidate(MemoryScope scope, String id, Instant at) {
+    Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(at, "at");
-    return get(id)
+    return get(scope, id)
         .map(
             record -> {
               writeWithExistingEmbedding(record.invalidate(at));
@@ -130,9 +140,10 @@ public final class MemoryStore implements AutoCloseable {
    *
    * @return {@code true} if a memory was removed
    */
-  public boolean forget(String id) {
+  public boolean forget(MemoryScope scope, String id) {
+    Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(id, "id");
-    var removed = documents.delete(keyOf(id));
+    var removed = documents.delete(keyOf(scope, id));
     index.delete(id);
     index.commit();
     return removed;
@@ -156,16 +167,23 @@ public final class MemoryStore implements AutoCloseable {
 
   /** Rewrites a record whose embedding is unchanged, in both stores. */
   private void writeWithExistingEmbedding(MemoryRecord record) {
-    documents.put(keyOf(record.id()), MemoryRecordCodec.encode(record));
+    documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
     index.upsertRecord(record);
   }
 
   private void write(MemoryRecord record, float[] embedding) {
-    documents.put(keyOf(record.id()), MemoryRecordCodec.encode(record));
+    documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
     index.upsert(record, embedding);
   }
 
-  private static String keyOf(String id) {
-    return RECORD_KEY_PREFIX + id;
+  /**
+   * Composes the record key from the segment and the identifier.
+   *
+   * <p>Namespacing lives here, in the engine, rather than being left to each caller: two tenants
+   * may legitimately use the same identifier, and nothing but this method decides they do not
+   * collide.
+   */
+  private static String keyOf(MemoryScope scope, String id) {
+    return RECORD_KEY_PREFIX + scope.segmentKey() + KEY_SEPARATOR + id;
   }
 }

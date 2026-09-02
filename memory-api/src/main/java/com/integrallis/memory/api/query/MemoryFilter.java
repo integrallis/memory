@@ -16,6 +16,7 @@
 package com.integrallis.memory.api.query;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -38,6 +39,7 @@ import java.util.Set;
  *
  * <p>Instances are immutable; each wither returns a new filter.
  *
+ * @param scope if present, the segment (and optional agent/session) a memory must be in
  * @param typeIds the acceptable type identifiers; empty means any type
  * @param validAt if present, the memory must have been true in the world at this instant
  * @param knownAt if present, the memory must have been the system's current record at this instant
@@ -45,6 +47,7 @@ import java.util.Set;
  * @param metadataEquals metadata pairs that must all be present with these exact values
  */
 public record MemoryFilter(
+    Optional<MemoryScope> scope,
     Set<String> typeIds,
     Optional<Instant> validAt,
     Optional<Instant> knownAt,
@@ -52,9 +55,11 @@ public record MemoryFilter(
     Map<String, String> metadataEquals) {
 
   private static final MemoryFilter ANY =
-      new MemoryFilter(Set.of(), Optional.empty(), Optional.empty(), 0.0, Map.of());
+      new MemoryFilter(
+          Optional.empty(), Set.of(), Optional.empty(), Optional.empty(), 0.0, Map.of());
 
   public MemoryFilter {
+    Objects.requireNonNull(scope, "scope");
     typeIds = Set.copyOf(Objects.requireNonNull(typeIds, "typeIds"));
     Objects.requireNonNull(validAt, "validAt");
     Objects.requireNonNull(knownAt, "knownAt");
@@ -74,24 +79,38 @@ public record MemoryFilter(
     return equals(ANY);
   }
 
+  /**
+   * Restricts to memories in {@code scope}. Matching is hierarchical: constraining a segment
+   * matches every memory in it, while additionally naming an agent or session narrows within that
+   * segment. A scope constraint is the isolation boundary — it is what keeps one tenant's recall
+   * from reaching another's memories.
+   */
+  public MemoryFilter inScope(MemoryScope required) {
+    Objects.requireNonNull(required, "required");
+    return new MemoryFilter(
+        Optional.of(required), typeIds, validAt, knownAt, minImportance, metadataEquals);
+  }
+
   /** Restricts to the given type identifiers, replacing any previously set types. */
   public MemoryFilter withTypeIds(String... ids) {
     Objects.requireNonNull(ids, "ids");
     var set = new LinkedHashSet<String>(Arrays.asList(ids));
     set.forEach(id -> Objects.requireNonNull(id, "typeId"));
-    return new MemoryFilter(set, validAt, knownAt, minImportance, metadataEquals);
+    return new MemoryFilter(scope, set, validAt, knownAt, minImportance, metadataEquals);
   }
 
   /** Requires the memory to have been true in the world at {@code instant}. */
   public MemoryFilter validAt(Instant instant) {
     Objects.requireNonNull(instant, "instant");
-    return new MemoryFilter(typeIds, Optional.of(instant), knownAt, minImportance, metadataEquals);
+    return new MemoryFilter(
+        scope, typeIds, Optional.of(instant), knownAt, minImportance, metadataEquals);
   }
 
   /** Requires the memory to have been the system's current record at {@code instant}. */
   public MemoryFilter knownAt(Instant instant) {
     Objects.requireNonNull(instant, "instant");
-    return new MemoryFilter(typeIds, validAt, Optional.of(instant), minImportance, metadataEquals);
+    return new MemoryFilter(
+        scope, typeIds, validAt, Optional.of(instant), minImportance, metadataEquals);
   }
 
   /**
@@ -104,7 +123,7 @@ public record MemoryFilter(
 
   /** Requires importance at or above {@code threshold}. */
   public MemoryFilter minImportance(double threshold) {
-    return new MemoryFilter(typeIds, validAt, knownAt, threshold, metadataEquals);
+    return new MemoryFilter(scope, typeIds, validAt, knownAt, threshold, metadataEquals);
   }
 
   /** Requires metadata to contain {@code key} with exactly {@code value}. */
@@ -113,12 +132,15 @@ public record MemoryFilter(
     Objects.requireNonNull(value, "value");
     var merged = new LinkedHashMap<>(metadataEquals);
     merged.put(key, value);
-    return new MemoryFilter(typeIds, validAt, knownAt, minImportance, merged);
+    return new MemoryFilter(scope, typeIds, validAt, knownAt, minImportance, merged);
   }
 
   /** Whether {@code record} satisfies every declared constraint. */
   public boolean matches(MemoryRecord record) {
     Objects.requireNonNull(record, "record");
+    if (scope.isPresent() && !matchesScope(scope.get(), record.scope())) {
+      return false;
+    }
     if (!typeIds.isEmpty() && !typeIds.contains(record.typeId())) {
       return false;
     }
@@ -137,5 +159,25 @@ public record MemoryFilter(
       }
     }
     return true;
+  }
+
+  /**
+   * A record matches when it is in the required segment and satisfies any agent or session the
+   * constraint names. An unset agent or session in the constraint means "any".
+   */
+  private static boolean matchesScope(MemoryScope required, MemoryScope actual) {
+    if (!required.sameSegment(actual)) {
+      return false;
+    }
+    if (required.agentId().isPresent() && !required.agentId().equals(actual.agentId())) {
+      return false;
+    }
+    return required.sessionId().isEmpty() || required.sessionId().equals(actual.sessionId());
+  }
+
+  private static void requireUnitInterval(double value, String name) {
+    if (!(value >= 0.0 && value <= 1.0)) { // also rejects NaN
+      throw new IllegalArgumentException(name + " must be in [0, 1]: " + value);
+    }
   }
 }
