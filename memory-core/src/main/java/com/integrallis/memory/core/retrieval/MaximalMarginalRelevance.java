@@ -17,7 +17,9 @@ package com.integrallis.memory.core.retrieval;
 
 import com.integrallis.memory.api.query.ScoredId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -32,9 +34,16 @@ import java.util.function.Function;
  * the first pick is always the most relevant and later picks are penalised for repeating it.
  *
  * <p>{@code λ = 1} is pure relevance and preserves the incoming order; {@code λ = 0} ignores
- * relevance entirely and spreads out. Relevance scores are min-max normalised across the candidate
- * set before mixing, because they arrive on whatever scale the retrievers or fusion produced and
- * would otherwise not be comparable to a cosine similarity.
+ * relevance entirely and spreads out.
+ *
+ * <p><b>Relevance is taken from a candidate's position, not its score.</b> The classical
+ * formulation uses the same similarity function for both terms — cosine to the query and cosine
+ * between documents — which is what makes λ a meaningful trade. Candidates here arrive ranked by
+ * fusion, whose scores are sums of reciprocal ranks: a quantity whose scale is an artifact of how
+ * many retrievers agreed, with no meaningful zero and not comparable to a cosine. Rescaling those
+ * scores would only disguise that. Position is what fusion actually determines, it normalises to
+ * {@code [0, 1]} without assuming anything, and it keeps the lexical retriever's contribution —
+ * which computing relevance as cosine to the query would discard.
  *
  * <p>The selected candidates keep their original scores. This re-orders and selects; it does not
  * restate what the retrievers found, so the returned scores are no longer monotonically decreasing.
@@ -73,7 +82,7 @@ public final class MaximalMarginalRelevance {
       return List.of();
     }
 
-    var normalised = normalise(ranked);
+    var relevance = relevanceByPosition(ranked);
     var remaining = new ArrayList<>(ranked);
     var selected = new ArrayList<ScoredId>(Math.min(k, ranked.size()));
     var selectedVectors = new ArrayList<float[]>(selected.size());
@@ -85,7 +94,7 @@ public final class MaximalMarginalRelevance {
         var candidate = remaining.get(i);
         var vector = vectors.apply(candidate.id()).orElse(null);
         var penalty = vector == null ? 0.0 : maxSimilarity(vector, selectedVectors);
-        var score = lambda * normalised.get(candidate.id()) - (1.0 - lambda) * penalty;
+        var score = lambda * relevance.get(candidate.id()) - (1.0 - lambda) * penalty;
         if (score > bestScore) {
           bestScore = score;
           bestIndex = i;
@@ -99,19 +108,17 @@ public final class MaximalMarginalRelevance {
   }
 
   /**
-   * Relevance rescaled to {@code [0, 1]} across the candidates, so it can be weighed against a
-   * cosine similarity. When every candidate scores the same there is nothing to separate them, and
-   * all become equally relevant.
+   * Relevance in {@code [0, 1]} derived from rank: the first candidate scores 1, the last 0, and a
+   * sole candidate scores 1. Depending on position rather than score makes the result identical for
+   * any ranking with the same order, whatever scale produced it.
    */
-  private static java.util.Map<String, Double> normalise(List<ScoredId> ranked) {
-    var min = ranked.stream().mapToDouble(ScoredId::score).min().orElse(0.0);
-    var max = ranked.stream().mapToDouble(ScoredId::score).max().orElse(0.0);
-    var span = max - min;
-    var normalised = new java.util.HashMap<String, Double>(ranked.size());
-    for (var hit : ranked) {
-      normalised.put(hit.id(), span == 0.0 ? 1.0 : (hit.score() - min) / span);
+  private static Map<String, Double> relevanceByPosition(List<ScoredId> ranked) {
+    var relevance = new HashMap<String, Double>(ranked.size());
+    var last = ranked.size() - 1;
+    for (var i = 0; i < ranked.size(); i++) {
+      relevance.put(ranked.get(i).id(), last == 0 ? 1.0 : 1.0 - ((double) i / last));
     }
-    return normalised;
+    return relevance;
   }
 
   /** The closest the candidate comes to anything already selected; zero when nothing is. */
