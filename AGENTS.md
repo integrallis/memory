@@ -30,6 +30,16 @@ algorithms, not a source tree to copy. Each ported unit passes this gate:
 4. Format, static-analyze, score: Spotless, SpotBugs, JaCoCo, MFCQI.
 5. Optimize only with benchmark evidence (JMH, same-host control).
 
+## Local Integrallis artifacts
+
+`vectors`, `models`, and `modeljars` are resolved from `mavenLocal()` before Maven Central, because
+they are published locally during development. Versions are pinned in `gradle.properties`; bump them
+there rather than in a module.
+
+Inference runs in-process: a model is a marker artifact on the classpath, and the runtime verifies
+and loads its weights on first use. Tests that need real weights must skip when they are absent, so
+the default build stays offline.
+
 ## Integration tests against object storage
 
 Tests that talk to an external S3-compatible endpoint (Cloudflare R2, AWS S3, MinIO) read

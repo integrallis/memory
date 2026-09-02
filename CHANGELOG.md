@@ -5,6 +5,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: `Embedder` — the seam between memory text and the vectors an index stores, so a
+  local model, a hosted API, or a test double are interchangeable without the engine knowing which
+  it has.
+- `memory-inference`: `ModelJarsEmbedder`, backed by a model resolved from the classpath and run in
+  this process. Batches through the backend so re-embedding a whole store is one model call rather
+  than one per memory, reports its dimension without a probe embedding, and names the model whose
+  vectors an index holds.
 - `memory-core`: `MaximalMarginalRelevance` — re-orders ranked candidates to trade a little
   relevance for variety, so a result set is not several phrasings of the same memory. Relevance is
   taken from a candidate's rank rather than its score, so selection is unaffected by the scale
