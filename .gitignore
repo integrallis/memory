@@ -21,3 +21,8 @@ build/
 
 # Development material (reference implementations, paper corpus, prior research) lives in the
 # sibling projects/memory-research/ directory, outside this repository.
+
+# Benchmark caches. These are regenerable, large, and binary; the harness anchors them outside the
+# repository, and this is the second line of defence if a path default is ever wrong again.
+memory-datasets/
+*.vec
