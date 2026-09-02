@@ -209,6 +209,38 @@ class Bm25TextIndexTest {
         .containsExactly("included");
   }
 
+  // --- pluggable tokenization ----------------------------------------------
+
+  @Test
+  void aCustomTokenizerChangesWhatMatches() {
+    // Character bigrams — the standard remedy for languages the default cannot segment.
+    var bigrams =
+        new Bm25TextIndex(
+            (String text) -> {
+              var terms = new java.util.ArrayList<String>();
+              var normalised = text.toLowerCase(java.util.Locale.ROOT);
+              for (var i = 0; i + 1 < normalised.length(); i++) {
+                terms.add(normalised.substring(i, i + 2));
+              }
+              return terms;
+            });
+    bigrams.index(record("m1", "中文句子"));
+
+    // The default cannot find a substring of unsegmented Chinese; bigrams can.
+    add("m1", "中文句子");
+    assertThat(index.search("句子", 10)).isEmpty();
+    assertThat(ids(bigrams.search("句子", 10))).containsExactly("m1");
+    bigrams.close();
+  }
+
+  @Test
+  void theDefaultTokenizerKeepsDecimalsWhole() {
+    add("m1", "the value is 3.14");
+
+    // Splitting on non-alphanumerics would index "3" and "14" and match neither.
+    assertThat(ids(index.search("3.14", 10))).containsExactly("m1");
+  }
+
   // --- edges and invariants -------------------------------------------------
 
   @Test
