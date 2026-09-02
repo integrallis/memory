@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- Tests exercise the whole pipeline on vectors from a real in-process model: a query sharing no
+  words with a memory retrieves it, exact identifiers still resolve through the keyword index, and
+  embedding is deterministic. They skip when the model is unavailable, so an offline build stays
+  green.
 - `memory-api`: `Embedder` — the seam between memory text and the vectors an index stores, so a
   local model, a hosted API, or a test double are interchangeable without the engine knowing which
   it has.
