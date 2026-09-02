@@ -133,10 +133,18 @@ public final class DatasetSweep {
         (key.indexOf('/') < 0 ? queryEmbeddings : documentEmbeddings).put(key, vectors.get(i));
       }
       System.out.printf(
-          "Embedded %d texts in %ds (%d reused from cache)%n%n",
+          "Embedded %d texts in %ds (%d reused from cache)%n",
           documentEmbeddings.size() + queryEmbeddings.size(),
           Duration.between(started, Instant.now()).toSeconds(),
           cache.loadedCount());
+      if (embedder.truncatedCount() > 0) {
+        // Stated with the results: a passage cut short may have lost the sentence that answered
+        // the query, which caps recall for reasons unrelated to retrieval quality.
+        System.out.printf(
+            "%d texts exceeded the model's context window and were shortened to fit%n",
+            embedder.truncatedCount());
+      }
+      System.out.println();
 
       groups.forEach(
           (name, cases) -> {
