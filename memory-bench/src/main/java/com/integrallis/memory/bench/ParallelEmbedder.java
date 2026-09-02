@@ -43,6 +43,8 @@ final class ParallelEmbedder implements Embedder, AutoCloseable {
 
   private final List<ModelJarsEmbedder> workers;
   private final ExecutorService executor;
+  private final java.util.concurrent.atomic.AtomicInteger truncated =
+      new java.util.concurrent.atomic.AtomicInteger();
 
   private ParallelEmbedder(List<ModelJarsEmbedder> workers, ExecutorService executor) {
     this.workers = workers;
@@ -70,6 +72,17 @@ final class ParallelEmbedder implements Embedder, AutoCloseable {
           opened.size(), workers, e.getMessage());
     }
     return new ParallelEmbedder(List.copyOf(opened), Executors.newFixedThreadPool(opened.size()));
+  }
+
+  /**
+   * How many texts had to be shortened to fit the model's context window.
+   *
+   * <p>Reported with the results rather than swallowed: a truncated passage may have lost the very
+   * sentence that answered the query, which caps recall for reasons that have nothing to do with
+   * retrieval quality.
+   */
+  int truncatedCount() {
+    return truncated.get();
   }
 
   /** How many models are actually resident, which may be fewer than requested. */
@@ -107,9 +120,8 @@ final class ParallelEmbedder implements Embedder, AutoCloseable {
       futures.add(
           executor.submit(
               () -> {
-                var block = worker.embedAll(texts.subList(from, to));
-                for (var i = 0; i < block.size(); i++) {
-                  vectors[from + i] = block.get(i);
+                for (var i = from; i < to; i++) {
+                  vectors[i] = embedWithinContext(worker, texts.get(i));
                 }
               }));
     }
@@ -124,6 +136,40 @@ final class ParallelEmbedder implements Embedder, AutoCloseable {
       }
     }
     return List.of(vectors);
+  }
+
+  /**
+   * Embeds one text, shortening it if the model refuses its length.
+   *
+   * <p>All-MiniLM accepts 512 tokens; HotpotQA and 2WikiMultihopQA carry passages well past that,
+   * and an exception mid-sweep abandons the whole dataset. There is no way to ask the backend how
+   * many tokens a string will become, so the text is cut back progressively rather than guessed at
+   * from a characters-per-token ratio, which keeps as much of each passage as the model will take.
+   */
+  private float[] embedWithinContext(ModelJarsEmbedder worker, String text) {
+    var candidate = text;
+    for (var attempt = 0; attempt < 12; attempt++) {
+      try {
+        return worker.embed(candidate);
+      } catch (IllegalArgumentException e) {
+        var message = String.valueOf(e.getMessage());
+        if (!message.contains("context length") || candidate.length() < 32) {
+          throw e;
+        }
+        if (attempt == 0) {
+          truncated.incrementAndGet();
+        }
+        candidate = cutToWordBoundary(candidate, (int) (candidate.length() * 0.85));
+      }
+    }
+    throw new IllegalStateException(
+        "could not shorten a text enough for the model's context window");
+  }
+
+  private static String cutToWordBoundary(String text, int limit) {
+    var cut = Math.min(limit, text.length());
+    var space = text.lastIndexOf(' ', cut);
+    return text.substring(0, space > limit / 2 ? space : cut);
   }
 
   @Override
