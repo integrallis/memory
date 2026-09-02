@@ -20,9 +20,12 @@ import com.integrallis.memory.api.erasure.ErasureMethod;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.memory.api.store.DocumentStore;
+import com.integrallis.memory.api.store.TextIndex;
 import com.integrallis.memory.api.store.VectorIndex;
 import com.integrallis.memory.core.codec.MemoryRecordCodec;
+import com.integrallis.memory.core.retrieval.ReciprocalRankFusion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,13 +54,32 @@ public final class MemoryStore implements AutoCloseable {
   private static final String RECORD_KEY_PREFIX = "memory:";
   private static final char KEY_SEPARATOR = (char) 0x1F;
 
+  /**
+   * How many candidates each retriever contributes per requested result. Fusion needs more than it
+   * returns: a memory ranked tenth by one retriever and second by the other should surface, and it
+   * cannot if each only offered its top few.
+   */
+  private static final int OVER_FETCH = 4;
+
   private final DocumentStore documents;
   private final VectorIndex index;
+  private final Optional<TextIndex> textIndex;
+  private final ReciprocalRankFusion fusion = new ReciprocalRankFusion();
 
-  /** Composes a memory store over a record store and a vector index. */
+  /** Composes a memory store with semantic retrieval only. */
   public MemoryStore(DocumentStore documents, VectorIndex index) {
+    this(documents, index, null);
+  }
+
+  /**
+   * Composes a memory store with both semantic and lexical retrieval, so recall can fuse the two.
+   *
+   * @param textIndex the lexical index, or {@code null} for semantic-only retrieval
+   */
+  public MemoryStore(DocumentStore documents, VectorIndex index, TextIndex textIndex) {
     this.documents = Objects.requireNonNull(documents, "documents");
     this.index = Objects.requireNonNull(index, "index");
+    this.textIndex = Optional.ofNullable(textIndex);
   }
 
   /**
@@ -70,7 +92,7 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(embedding, "embedding");
     write(record, embedding);
-    index.commit();
+    commitIndexes();
   }
 
   /** The memory with this identifier within {@code scope}, or empty if none is stored. */
@@ -101,7 +123,11 @@ public final class MemoryStore implements AutoCloseable {
     // Isolation is applied here rather than trusted to the caller: a recall that forgot to scope
     // its filter would otherwise read across tenants. It is enforced at the *segment*, so agents
     // sharing a subject read each other's memories; narrowing by agent is an explicit filter.
-    var hits = index.search(query, k, filter.inScope(scope.segment()));
+    return hydrateAndTouch(scope, index.search(query, k, filter.inScope(scope.segment())), now);
+  }
+
+  /** Loads the records behind a ranked hit list and records that each was read. */
+  private List<MemoryRecord> hydrateAndTouch(MemoryScope scope, List<ScoredId> hits, Instant now) {
     var recalled = new ArrayList<MemoryRecord>(hits.size());
     for (var hit : hits) {
       // A hit whose record has vanished is skipped rather than failing the whole recall.
@@ -109,9 +135,54 @@ public final class MemoryStore implements AutoCloseable {
     }
     recalled.forEach(record -> touch(record, now));
     if (!recalled.isEmpty()) {
-      index.commit();
+      commitIndexes();
     }
     return List.copyOf(recalled);
+  }
+
+  /**
+   * The {@code k} memories best matching a query given both its text and its embedding, drawn from
+   * {@code scope}'s segment.
+   *
+   * <p>The two retrievers answer different questions. The embedding finds memories that mean
+   * something similar; the text finds memories containing the exact tokens — an identifier, a code,
+   * a name — that an embedding blurs away. Their results are fused by rank rather than score,
+   * because a cosine similarity and a BM25 score are not on a comparable scale, so a memory both
+   * retrievers rank well outranks one that a single retriever is confident about.
+   *
+   * <p>Falls back to semantic-only retrieval when the store was built without a lexical index.
+   *
+   * @throws IllegalArgumentException if the embedding's length is not the index's dimension, or
+   *     {@code k} is not positive
+   */
+  public List<MemoryRecord> recall(
+      MemoryScope scope,
+      String queryText,
+      float[] queryEmbedding,
+      int k,
+      MemoryFilter filter,
+      Instant now) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(queryText, "queryText");
+    Objects.requireNonNull(queryEmbedding, "queryEmbedding");
+    Objects.requireNonNull(filter, "filter");
+    Objects.requireNonNull(now, "now");
+    if (k <= 0) {
+      throw new IllegalArgumentException("k must be positive: " + k);
+    }
+    if (textIndex.isEmpty()) {
+      return recall(scope, queryEmbedding, k, filter, now);
+    }
+
+    var scoped = filter.inScope(scope.segment());
+    var candidates = k * OVER_FETCH;
+    var fused =
+        fusion.fuse(
+            List.of(
+                index.search(queryEmbedding, candidates, scoped),
+                textIndex.get().search(queryText, candidates, scoped)),
+            k);
+    return hydrateAndTouch(scope, fused, now);
   }
 
   /**
@@ -128,7 +199,7 @@ public final class MemoryStore implements AutoCloseable {
         .map(
             record -> {
               writeWithExistingEmbedding(record.invalidate(at));
-              index.commit();
+              commitIndexes();
               return true;
             })
         .orElse(false);
@@ -147,7 +218,8 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(id, "id");
     var removed = documents.delete(keyOf(scope, id));
     index.delete(id);
-    index.commit();
+    textIndex.ifPresent(text -> text.delete(id));
+    commitIndexes();
     return removed;
   }
 
@@ -188,9 +260,10 @@ public final class MemoryStore implements AutoCloseable {
       var id = key.substring(prefix.length());
       documents.delete(key);
       index.delete(id);
+      textIndex.ifPresent(text -> text.delete(id));
       erased++;
     }
-    index.commit();
+    commitIndexes();
     return new ErasureCertificate(
         segment, requestId, at, erased, ErasureMethod.PHYSICAL_DELETE, issuedBy);
   }
@@ -203,7 +276,14 @@ public final class MemoryStore implements AutoCloseable {
   @Override
   public void close() {
     index.close();
+    textIndex.ifPresent(TextIndex::close);
     documents.close();
+  }
+
+  /** Publishes both indexes together, so neither can be searched ahead of the other. */
+  private void commitIndexes() {
+    index.commit();
+    textIndex.ifPresent(TextIndex::commit);
   }
 
   /** Records that {@code record} was read at {@code now}, in both stores. */
@@ -215,11 +295,13 @@ public final class MemoryStore implements AutoCloseable {
   private void writeWithExistingEmbedding(MemoryRecord record) {
     documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
     index.upsertRecord(record);
+    textIndex.ifPresent(text -> text.index(record));
   }
 
   private void write(MemoryRecord record, float[] embedding) {
     documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
     index.upsert(record, embedding);
+    textIndex.ifPresent(text -> text.index(record));
   }
 
   /**
