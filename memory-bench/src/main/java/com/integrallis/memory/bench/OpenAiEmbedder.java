@@ -1,0 +1,184 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.bench;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Embeddings from the OpenAI API, used strictly as a benchmark oracle.
+ *
+ * <p>The product embeds in-process; this adapter exists to estimate the <b>ceiling</b> that a
+ * frontier hosted model reaches on the same task, which the in-process ladder alone cannot reveal.
+ * If the ladder's top rung matches this oracle, in-process inference concedes nothing; if a gap
+ * remains, its size is the measured price of staying local. Either answer is worth having, and
+ * neither is obtainable from local models alone.
+ *
+ * <p>Speaks the documented REST API directly over {@link HttpClient} — no SDK dependency for a
+ * bench-only adapter. Inputs are batched (the API takes up to 2,048 per request), retried with
+ * backoff on 429/5xx, and the key is read from the environment and never logged.
+ *
+ * <p>Determinism caveat, recorded because our local stack was measured bit-deterministic across
+ * machines: API embeddings carry no such guarantee, so oracle numbers are point-in-time and the
+ * cache is the record of the exact vectors a result was computed from.
+ */
+final class OpenAiEmbedder implements CloseableEmbedder {
+
+  private static final int BATCH = 1024;
+
+  private final HttpClient client;
+  private final ObjectMapper mapper = new ObjectMapper();
+  private final String model;
+  private final String key;
+  private volatile int dimension = -1;
+
+  private OpenAiEmbedder(String model, String key) {
+    this.model = model;
+    this.key = key;
+    this.client =
+        HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(30))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+  }
+
+  /** Opens the adapter for a model such as {@code text-embedding-3-small}. */
+  static OpenAiEmbedder open(String model) {
+    var key = System.getenv("OPENAI_API_KEY");
+    if (key == null || key.isBlank()) {
+      throw new IllegalStateException(
+          "OPENAI_API_KEY is not set; the oracle embedder cannot run without it");
+    }
+    var embedder = new OpenAiEmbedder(model, key);
+    embedder.dimension = embedder.embed("dimension probe").length;
+    return embedder;
+  }
+
+  @Override
+  public int dimension() {
+    return dimension;
+  }
+
+  @Override
+  public float[] embed(String text) {
+    return embedAll(List.of(text)).getFirst();
+  }
+
+  @Override
+  public List<float[]> embedAll(List<String> texts) {
+    var out = new ArrayList<float[]>(texts.size());
+    for (var from = 0; from < texts.size(); from += BATCH) {
+      out.addAll(request(texts.subList(from, Math.min(texts.size(), from + BATCH))));
+    }
+    return List.copyOf(out);
+  }
+
+  private List<float[]> request(List<String> texts) {
+    var body = mapper.createObjectNode();
+    body.put("model", model);
+    ArrayNode input = body.putArray("input");
+    // The API rejects over-long inputs; clip defensively at ~8k tokens' worth of characters. The
+    // count of clipped texts is not tracked here because the local ladder truncates too — both
+    // sides of the comparison face the same window discipline.
+    texts.forEach(text -> input.add(text.length() > 30000 ? text.substring(0, 30000) : text));
+
+    for (var attempt = 1; ; attempt++) {
+      try {
+        var response =
+            client.send(
+                HttpRequest.newBuilder(URI.create("https://api.openai.com/v1/embeddings"))
+                    .timeout(Duration.ofMinutes(4))
+                    .header("Authorization", "Bearer " + key)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+          return parse(response.body(), texts.size());
+        }
+        if ((response.statusCode() == 429 || response.statusCode() >= 500) && attempt < 6) {
+          Thread.sleep(Duration.ofSeconds(1L << attempt));
+          continue;
+        }
+        throw new IllegalStateException(
+            "OpenAI embeddings returned HTTP "
+                + response.statusCode()
+                + ": "
+                + response.body().substring(0, Math.min(300, response.body().length())));
+      } catch (IOException e) {
+        if (attempt < 6) {
+          try {
+            Thread.sleep(Duration.ofSeconds(1L << attempt));
+          } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while embedding", interrupted);
+          }
+          continue;
+        }
+        throw new IllegalStateException("OpenAI embeddings failed after retries", e);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException("interrupted while embedding", e);
+      }
+    }
+  }
+
+  private List<float[]> parse(String body, int expected) {
+    try {
+      JsonNode root = mapper.readTree(body);
+      var data = root.path("data");
+      if (data.size() != expected) {
+        throw new IllegalStateException(
+            "asked for " + expected + " embeddings, received " + data.size());
+      }
+      var out = new ArrayList<float[]>(expected);
+      // The API documents no ordering guarantee strong enough to bet a benchmark on; place by the
+      // index field rather than by array position.
+      var vectors = new float[expected][];
+      for (var item : data) {
+        var embedding = item.path("embedding");
+        var vector = new float[embedding.size()];
+        for (var i = 0; i < vector.length; i++) {
+          vector[i] = (float) embedding.get(i).asDouble();
+        }
+        vectors[item.path("index").asInt()] = vector;
+      }
+      for (var vector : vectors) {
+        if (vector == null) {
+          throw new IllegalStateException("response was missing an index");
+        }
+        out.add(vector);
+      }
+      return out;
+    } catch (IOException e) {
+      throw new IllegalStateException("unparseable embeddings response", e);
+    }
+  }
+
+  @Override
+  public void close() {
+    client.close();
+  }
+}

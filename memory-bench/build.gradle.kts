@@ -61,6 +61,10 @@ tasks.withType<JavaExec> {
         rootProject.projectDir.resolveSibling("memory-datasets/embeddings").absolutePath,
     )
 
+    // The oracle adapter reads the key from the environment of the forked JVM. Passed as env,
+    // never as a system property, so it cannot appear in a process listing or a Gradle scan.
+    System.getenv("OPENAI_API_KEY")?.let { environment("OPENAI_API_KEY", it) }
+
     for ((key, value) in System.getProperties()) {
         val name = key.toString()
         if (name.startsWith("memory.bench.")) {
