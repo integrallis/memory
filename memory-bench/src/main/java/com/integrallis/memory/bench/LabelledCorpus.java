@@ -27,6 +27,13 @@ import java.util.Set;
  * job is to turn "pick a similarity floor" from a guess into a measurement, and to be the first
  * thing that breaks if a retrieval change makes matters worse.
  *
+ * <p><b>These memories and labels were written by the same hand that wrote the system, so results
+ * from them are circular and cannot serve as evidence that anything works.</b> What the corpus is
+ * good for is the opposite direction: a configuration that scores badly here has a demonstrable
+ * problem, and a change that alters these numbers has demonstrably changed behaviour. Treat it as a
+ * smoke test with metrics attached. Evidence requires datasets nobody here authored — see the
+ * benchmark-results index for which of those are wired up.
+ *
  * <p>Comparable numbers come from running the real MemoryAgentBench through its own harness. These
  * numbers must never be reported as if they were that.
  *
@@ -40,20 +47,35 @@ final class LabelledCorpus {
 
   /** Memory id to its text. */
   static final Map<String, String> MEMORIES =
-      Map.ofEntries(
-          Map.entry("refund-window", "Refunds are available within thirty days of purchase."),
-          Map.entry("refund-method", "Refunds are issued to the original payment method."),
-          Map.entry(
-              "shipping-time", "Orders usually arrive five to seven business days after dispatch."),
-          Map.entry("shipping-cost", "Delivery is free on orders over fifty pounds."),
-          Map.entry("chair-order", "Recommended the Aeron chair in graphite, order SKU-99042."),
-          Map.entry("desk-order", "Ordered the standing desk in oak, reference SKU-10233."),
-          Map.entry("user-role", "Jordan is an engineering manager at CloudScale."),
-          Map.entry(
-              "user-pref-email", "Jordan prefers to be contacted by email rather than phone."),
-          Map.entry(
-              "meeting", "The quarterly planning meeting moved to the first Tuesday of March."),
-          Map.entry("warranty", "The warranty covers manufacturing defects for two years."));
+      orderedCopyOf(
+          Map.ofEntries(
+              Map.entry("refund-window", "Refunds are available within thirty days of purchase."),
+              Map.entry("refund-method", "Refunds are issued to the original payment method."),
+              Map.entry(
+                  "shipping-time",
+                  "Orders usually arrive five to seven business days after dispatch."),
+              Map.entry("shipping-cost", "Delivery is free on orders over fifty pounds."),
+              Map.entry("chair-order", "Recommended the Aeron chair in graphite, order SKU-99042."),
+              Map.entry("desk-order", "Ordered the standing desk in oak, reference SKU-10233."),
+              Map.entry("user-role", "Jordan is an engineering manager at CloudScale."),
+              Map.entry(
+                  "user-pref-email", "Jordan prefers to be contacted by email rather than phone."),
+              Map.entry(
+                  "meeting", "The quarterly planning meeting moved to the first Tuesday of March."),
+              Map.entry("warranty", "The warranty covers manufacturing defects for two years.")));
+
+  /**
+   * Copies a map into a fixed iteration order, sorted by key.
+   *
+   * <p>The immutable maps returned by {@code Map.of} randomise their iteration order per JVM run,
+   * which would insert the corpus in a different order on every run. Nothing here should depend on
+   * insertion order, but a benchmark that varies run to run cannot tell you whether it does.
+   */
+  private static Map<String, String> orderedCopyOf(Map<String, String> entries) {
+    var ordered = new java.util.LinkedHashMap<String, String>();
+    entries.keySet().stream().sorted().forEach(key -> ordered.put(key, entries.get(key)));
+    return java.util.Collections.unmodifiableMap(ordered);
+  }
 
   /** A query and the memories a correct system should return for it. */
   record Query(String text, Set<String> relevant, String probes) {}

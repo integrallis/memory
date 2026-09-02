@@ -30,18 +30,24 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Measures retrieval quality across a range of similarity floors, so the floor can be chosen from
- * evidence rather than from geometry.
+ * Measures retrieval quality with one technique varied at a time, so a number can be attributed to
+ * a stage rather than to the pipeline as a whole.
  *
- * <p>Reports three numbers per setting. <b>Recall@k</b> is how much of what should have been found
- * was found. <b>MRR</b> is how near the top the first correct memory landed, which recall ignores.
- * <b>False answers</b> counts queries that should have returned nothing but returned something —
- * the failure a floor is supposed to prevent, and the one recall cannot see.
+ * <p>Reports three numbers per configuration. <b>Recall@k</b> is how much of what should have been
+ * found was found. <b>MRR</b> is how near the top the first correct memory landed, which recall
+ * ignores. <b>False answers</b> counts queries that should have returned nothing but returned
+ * something — the failure mode recall cannot see, and the one a similarity floor is supposed to
+ * prevent.
  *
- * <p>Run with {@code ./gradlew :memory-bench:run}. Requires the embedding model; without it there
- * is nothing to measure and the run says so rather than inventing numbers.
+ * <p>Run with {@code ./gradlew :memory-bench:run}, optionally naming which comparisons to run:
+ * {@code --args="retrievers floor"}. With no arguments every group runs. Add {@code
+ * -Dmemory.bench.stopwords=true} to drop function words before lexical matching.
+ *
+ * <p>Requires the embedding model; without it there is nothing to measure and the run says so
+ * rather than inventing numbers.
  */
 public final class RetrievalSweep {
 
@@ -55,6 +61,16 @@ public final class RetrievalSweep {
   private RetrievalSweep() {}
 
   public static void main(String[] args) {
+    Map<String, List<Ablations.Case>> groups;
+    try {
+      groups = Ablations.select(args);
+    } catch (IllegalArgumentException e) {
+      System.out.println(e.getMessage());
+      return;
+    }
+
+    var dropFunctionWords = Boolean.getBoolean("memory.bench.stopwords");
+
     ModelJarsEmbedder embedder;
     try {
       embedder = ModelJarsEmbedder.open(MODEL);
@@ -65,36 +81,49 @@ public final class RetrievalSweep {
 
     try (embedder) {
       System.out.printf(
-          "Retrieval sweep — %d memories, %d queries, k=%d, model %d-d%n%n",
-          LabelledCorpus.MEMORIES.size(), LabelledCorpus.QUERIES.size(), K, embedder.dimension());
-      System.out.println("  floor   recall@k      MRR   false answers");
-      System.out.println("  -----   --------   ------   -------------");
+          "Retrieval ablations — %d memories, %d queries, k=%d, model %d-d, stop-words %s%n",
+          LabelledCorpus.MEMORIES.size(),
+          LabelledCorpus.QUERIES.size(),
+          K,
+          embedder.dimension(),
+          dropFunctionWords ? "removed" : "kept");
 
-      for (var floor : List.of(-1.0f, 0.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f)) {
-        var result =
-            evaluate(embedder, RetrievalSettings.defaults().withSimilarityFloor(floor), false);
-        System.out.printf(
-            "  %5.2f     %6.3f   %6.3f   %d of %d%n",
-            floor, result.recall(), result.mrr(), result.falseAnswers(), result.shouldBeEmpty());
-      }
+      // Embedding is the expensive part and does not depend on any knob, so it is done once and
+      // reused across every configuration; otherwise the sweep would spend all its time re-encoding
+      // identical text.
+      var embeddings = new LinkedHashMap<String, float[]>();
+      LabelledCorpus.MEMORIES.forEach((id, text) -> embeddings.put(id, embedder.embed(text)));
+      var queryEmbeddings = new LinkedHashMap<String, float[]>();
+      LabelledCorpus.QUERIES.forEach(
+          query -> queryEmbeddings.put(query.text(), embedder.embed(query.text())));
 
-      System.out.println();
-      System.out.println("Same, with function words removed from lexical matching:");
-      System.out.println("  floor   recall@k      MRR   false answers");
-      System.out.println("  -----   --------   ------   -------------");
-      for (var floor : List.of(0.0f, 0.2f, 0.4f)) {
-        var result =
-            evaluate(embedder, RetrievalSettings.defaults().withSimilarityFloor(floor), true);
-        System.out.printf(
-            "  %5.2f     %6.3f   %6.3f   %d of %d%n",
-            floor, result.recall(), result.mrr(), result.falseAnswers(), result.shouldBeEmpty());
-      }
+      groups.forEach(
+          (name, cases) -> {
+            System.out.printf("%n%s%n", name);
+            System.out.println(
+                "  configuration          recall@k      MRR   false answers   settings");
+            for (var ablation : cases) {
+              var result =
+                  evaluate(
+                      embedder.dimension(),
+                      embeddings,
+                      queryEmbeddings,
+                      ablation.settings(),
+                      dropFunctionWords);
+              System.out.printf(
+                  "  %-20s     %6.3f   %6.3f   %d of %-11d %s%n",
+                  ablation.name(),
+                  result.recall(),
+                  result.mrr(),
+                  result.falseAnswers(),
+                  result.shouldBeEmpty(),
+                  ablation.settings().describe());
+            }
+          });
 
       System.out.println();
       System.out.println(
           "Recall counts only queries with a right answer; false answers counts the rest.");
-      System.out.println(
-          "A floor that maximises recall while eliminating false answers is the one to take.");
     }
   }
 
@@ -102,7 +131,11 @@ public final class RetrievalSweep {
 
   /** Builds a store at these settings and scores every labelled query against it. */
   private static Result evaluate(
-      ModelJarsEmbedder embedder, RetrievalSettings settings, boolean dropFunctionWords) {
+      int dimension,
+      Map<String, float[]> embeddings,
+      Map<String, float[]> queryEmbeddings,
+      RetrievalSettings settings,
+      boolean dropFunctionWords) {
     var textIndex =
         dropFunctionWords
             ? new Bm25TextIndex(text -> withoutFunctionWords(Tokenizer.standard().tokenize(text)))
@@ -110,17 +143,15 @@ public final class RetrievalSweep {
     try (var store =
         new MemoryStore(
             new InMemoryDocumentStore(),
-            new BruteForceVectorIndex(embedder.dimension()),
+            new BruteForceVectorIndex(dimension),
             textIndex,
             settings)) {
 
-      // Embed once per run rather than per setting; the vectors do not depend on the knobs.
-      var embeddings = embeddingsFor();
       LabelledCorpus.MEMORIES.forEach(
           (id, text) ->
               store.remember(
                   MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, text, Map.of(), T0),
-                  embeddings.computeIfAbsent(id, key -> embedder.embed(text))));
+                  embeddings.get(id)));
 
       var recallSum = 0.0;
       var reciprocalRankSum = 0.0;
@@ -132,7 +163,12 @@ public final class RetrievalSweep {
         var returned =
             store
                 .recall(
-                    SCOPE, query.text(), embedder.embed(query.text()), K, MemoryFilter.any(), NOW)
+                    SCOPE,
+                    query.text(),
+                    queryEmbeddings.get(query.text()),
+                    K,
+                    MemoryFilter.any(),
+                    NOW)
                 .stream()
                 .map(MemoryRecord::id)
                 .toList();
@@ -167,16 +203,12 @@ public final class RetrievalSweep {
     return 0.0;
   }
 
-  private static Map<String, float[]> embeddingsFor() {
-    return new LinkedHashMap<>();
-  }
-
   /**
    * The commonest English function words. Present only to test whether they are what lets an
    * unrelated query match; a real stop-word list belongs in a tokenizer, not here.
    */
-  private static final java.util.Set<String> FUNCTION_WORDS =
-      java.util.Set.of(
+  private static final Set<String> FUNCTION_WORDS =
+      Set.of(
           "a", "an", "the", "of", "to", "in", "on", "at", "for", "and", "or", "is", "are", "was",
           "were", "be", "by", "with", "from", "as", "that", "this", "it", "its", "how", "what",
           "when", "where", "who", "do", "does", "did", "my", "i");
