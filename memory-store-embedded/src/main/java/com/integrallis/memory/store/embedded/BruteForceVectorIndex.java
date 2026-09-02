@@ -18,6 +18,7 @@ package com.integrallis.memory.store.embedded;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
+import com.integrallis.memory.api.store.CommitResult;
 import com.integrallis.memory.api.store.VectorIndex;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * An exact {@link VectorIndex} that scores every candidate with cosine similarity.
@@ -42,6 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BruteForceVectorIndex implements VectorIndex {
 
   private final Map<String, Entry> entries = new ConcurrentHashMap<>();
+  private final AtomicLong generation = new AtomicLong();
   private final int dimension;
 
   /** Creates an index over vectors of {@code dimension} components. */
@@ -109,10 +112,14 @@ public final class BruteForceVectorIndex implements VectorIndex {
     return List.copyOf(hits.subList(0, Math.min(k, hits.size())));
   }
 
-  /** No-op: writes are visible immediately, so there is no staged generation to publish. */
+  /**
+   * Advances the generation. Writes are visible immediately in this implementation — there is no
+   * staging buffer — but the generation still advances so readers and fenced writers can compare
+   * positions exactly as they would against a staged store.
+   */
   @Override
-  public void commit() {
-    // Nothing to do — this index has no staging buffer.
+  public CommitResult commit() {
+    return new CommitResult(generation.incrementAndGet());
   }
 
   @Override
