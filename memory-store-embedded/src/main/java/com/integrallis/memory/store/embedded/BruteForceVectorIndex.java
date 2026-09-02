@@ -25,6 +25,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -84,6 +85,13 @@ public final class BruteForceVectorIndex implements VectorIndex {
   @Override
   public boolean contains(String id) {
     return entries.containsKey(Objects.requireNonNull(id, "id"));
+  }
+
+  @Override
+  public Optional<float[]> vectorOf(String id) {
+    Objects.requireNonNull(id, "id");
+    // Copied on the way out: the stored array is the index's own state.
+    return Optional.ofNullable(entries.get(id)).map(entry -> entry.vector().clone());
   }
 
   @Override

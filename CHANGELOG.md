@@ -5,6 +5,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-core`: `MaximalMarginalRelevance` — re-orders ranked candidates to trade a little
+  relevance for variety, so a result set is not several phrasings of the same memory. Relevance is
+  normalised across the candidates before being weighed against similarity, and a candidate with no
+  indexed vector is treated as maximally different rather than dropped.
+- `memory-api`: `VectorIndex.vectorOf` returns an indexed embedding, unit-length and copied, so a
+  diversity re-rank can compare candidates to each other rather than to the query.
 - `memory-core`: recall re-ranks by recency as well as relevance, so of two equally relevant
   memories the fresher and more recently used one comes first, while relevance still dominates.
 - `memory-core`: semantically unrelated memories are excluded from hybrid ranking rather than

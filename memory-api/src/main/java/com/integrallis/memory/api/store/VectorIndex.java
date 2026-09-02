@@ -19,6 +19,7 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Semantic retrieval over memory embeddings.
@@ -67,6 +68,16 @@ public interface VectorIndex extends AutoCloseable {
 
   /** Whether an entry exists for {@code id}. */
   boolean contains(String id);
+
+  /**
+   * The embedding indexed for {@code id}, or empty if none is.
+   *
+   * <p>Returned unit-length, so a dot product between two of them is their cosine similarity. That
+   * is what a diversity re-rank needs: comparing candidates to each other rather than to the query.
+   * Implementations return a copy — a caller must not be able to corrupt the index by mutating what
+   * it reads.
+   */
+  Optional<float[]> vectorOf(String id);
 
   /** The number of indexed memories. */
   int size();
