@@ -29,3 +29,44 @@ longmemeval-s[479] — 479 queries, 236041 candidate documents, k=5, model 384-d
 Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
 479 of 479 queries carry timestamps
 Embedding with 4 model instances
+Embedded 236520 texts in 6s (324778 reused from cache)
+
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.584    0.519   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.668    0.643   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.715    0.629   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.715    0.629   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.711    0.614   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.697    0.567   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.696    0.553   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+recency
+  configuration          recall@k      MRR   settings
+  recency-off               0.715    0.636   hybrid floor=0.00 overFetch=4 rrfK=1 recency=off diversity=off
+  recency-w=0.5             0.715    0.627   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.50 diversity=off
+  recency-w=0.7             0.715    0.628   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.70 diversity=off
+  recency-w=0.8             0.715    0.629   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  recency-w=0.9             0.715    0.631   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.90 diversity=off
+  recency-w=1.0             0.715    0.636   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=1.00 diversity=off
+
+floor
+  configuration          recall@k      MRR   settings
+  floor=-1.0                0.715    0.629   hybrid floor=-1.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.0                 0.715    0.629   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.1                 0.715    0.629   hybrid floor=0.10 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.2                 0.715    0.629   hybrid floor=0.20 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.3                 0.710    0.630   hybrid floor=0.30 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.4                 0.695    0.628   hybrid floor=0.40 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.5                 0.680    0.625   hybrid floor=0.50 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+overfetch
+  configuration          recall@k      MRR   settings
+  overFetch=1               0.701    0.622   hybrid floor=0.00 overFetch=1 rrfK=1 recency=w=0.80 diversity=off
+  overFetch=2               0.708    0.630   hybrid floor=0.00 overFetch=2 rrfK=1 recency=w=0.80 diversity=off
+  overFetch=4               0.715    0.629   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  overFetch=8               0.715    0.631   hybrid floor=0.00 overFetch=8 rrfK=1 recency=w=0.80 diversity=off
+
