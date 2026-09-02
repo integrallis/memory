@@ -225,8 +225,11 @@ public final class WorkingMemorySessions {
     if (staged.metadata().containsKey("eventDate")) {
       return staged.withTypeId(MemoryType.EPISODIC.id());
     }
+    // The hint accepts only the promotion targets, as the reference system's SUPPORTED_TYPES
+    // does (RedisMemoryPromotionService.java:40) — a hint naming some other type would smuggle a
+    // record past categorization into a type promotion does not serve.
     var hint = staged.metadata().get("memoryCategory");
-    if (hint != null && MemoryType.fromId(hint).isPresent()) {
+    if (MemoryType.EPISODIC.id().equals(hint) || MemoryType.SEMANTIC.id().equals(hint)) {
       return staged.withTypeId(hint);
     }
     return staged.withTypeId(MemoryType.SEMANTIC.id());

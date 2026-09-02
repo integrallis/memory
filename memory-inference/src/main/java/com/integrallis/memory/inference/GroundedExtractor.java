@@ -57,6 +57,8 @@ public final class GroundedExtractor implements MemoryExtractor {
       - TEXT must stand alone forever: resolve every pronoun to a name (the application user is
         always "User"), convert relative dates like "yesterday" to absolute dates using the
         current date given below, and resolve "there"/"that place" to the named place.
+      - Never store the application user's given name in TEXT: "My name is Alice and I prefer
+        tea" becomes "User prefers tea".
       - TOPICS and ENTITIES are comma-separated, or "-" if none.
       - DATE is the event date as YYYY-MM-DD for episodic memories, "-" otherwise.
       - Extract only what is worth remembering later. Greetings, chit-chat, and filler contain

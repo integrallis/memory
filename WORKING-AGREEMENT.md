@@ -51,6 +51,16 @@ speculative and let it be judged.
 Unorthodox is not unmeasured: an unconventional idea is spiked under the same evidence discipline
 as a conventional one.
 
+## Ported code cites the source it was read from
+
+The base system and the reference repos exist to be **read, not recalled**. A survey or summary —
+even an accurate one — is a lead, not a source: every ported behaviour lands only after the base
+file itself has been inspected in-session, and `PORTING.md` records the file and lines. This rule
+exists because it caught two real divergences on 2026-09-03 (a categorization hint wider than the
+base's `SUPPORTED_TYPES`; a missing given-name grounding rule) in a port made from an accurate
+summary. Parametric knowledge of "how these systems usually work" is not evidence about how this
+one works.
+
 ## Things that have already cost us something
 
 - A benchmark that must be recompiled to answer a new question stops being asked new questions.

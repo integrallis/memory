@@ -58,7 +58,10 @@ class GroundedExtractorTest {
         .contains("relative dates")
         .contains("Current date: 2026-03-15")
         .contains("USER: I moved to Lisbon yesterday.")
-        .contains("output exactly: NONE");
+        .contains("output exactly: NONE")
+        // The reference prompt's rule the first draft here missed: the user's given name never
+        // enters stored text (memory-extraction.st, pronoun rule 1).
+        .contains("Never store the application user's given name");
   }
 
   @Test
