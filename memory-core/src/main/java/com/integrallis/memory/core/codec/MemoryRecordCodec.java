@@ -17,9 +17,13 @@ package com.integrallis.memory.core.codec;
 
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.temporal.InvalidationClaim;
+import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.api.temporal.TemporalValidity;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 
@@ -58,9 +62,23 @@ public final class MemoryRecordCodec {
     append(out, record.typeId());
     append(out, record.content());
     append(out, validity.validFrom().toString());
-    append(out, validity.validTo().toString());
     append(out, validity.recordedAt().toString());
     append(out, validity.expiredAt().toString());
+    append(out, Integer.toString(validity.invalidations().size()));
+    // Sorted so an equal record encodes identically regardless of claim iteration order.
+    validity.invalidations().stream()
+        .sorted(
+            Comparator.comparing(InvalidationClaim::at)
+                .thenComparing(InvalidationClaim::writerId)
+                .thenComparing(c -> c.reason().name()))
+        .forEach(
+            claim -> {
+              append(out, claim.at().toString());
+              append(out, claim.reason().name());
+              append(out, claim.causeContentHash().orElse(""));
+              append(out, claim.writerId());
+              append(out, claim.recordedAt().toString());
+            });
     append(out, record.lastAccessedAt().toString());
     append(out, Long.toString(record.accessCount()));
     append(out, Double.toString(record.importance()));
@@ -94,12 +112,23 @@ public final class MemoryRecordCodec {
     var scope = decodeScope(cursor);
     var typeId = cursor.next();
     var content = cursor.next();
-    var validity =
-        new TemporalValidity(
-            Instant.parse(cursor.next()),
-            Instant.parse(cursor.next()),
-            Instant.parse(cursor.next()),
-            Instant.parse(cursor.next()));
+    var validFrom = Instant.parse(cursor.next());
+    var recordedAt = Instant.parse(cursor.next());
+    var expiredAt = Instant.parse(cursor.next());
+    var claimCount = Integer.parseInt(cursor.next());
+    var claims = new LinkedHashSet<InvalidationClaim>();
+    for (var i = 0; i < claimCount; i++) {
+      var at = Instant.parse(cursor.next());
+      var reason = InvalidationReason.valueOf(cursor.next());
+      var cause = cursor.next();
+      var writerId = cursor.next();
+      var claimRecordedAt = Instant.parse(cursor.next());
+      claims.add(
+          cause.isEmpty()
+              ? InvalidationClaim.of(at, reason, writerId, claimRecordedAt)
+              : InvalidationClaim.causedBy(at, reason, cause, writerId, claimRecordedAt));
+    }
+    var validity = new TemporalValidity(validFrom, claims, recordedAt, expiredAt);
     var lastAccessedAt = Instant.parse(cursor.next());
     var accessCount = Long.parseLong(cursor.next());
     var importance = Double.parseDouble(cursor.next());

@@ -5,6 +5,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: invalidation records evidence rather than a timestamp. `InvalidationClaim` carries
+  when a memory stopped being true, why (`InvalidationReason`), what caused it, and on whose
+  authority; `TemporalValidity` accumulates claims and derives the end of the validity window as the
+  earliest of them. Claims merge in any order to the same window, and a later claim cannot reopen
+  what an earlier one closed.
 - `memory-api`: memories carry a `MemoryScope`. Isolation is enforced by the engine at the segment,
   so a recall cannot reach another tenant's memories even with an unscoped filter, and identifiers
   may repeat across tenants without colliding. Agent and session record who wrote a memory rather

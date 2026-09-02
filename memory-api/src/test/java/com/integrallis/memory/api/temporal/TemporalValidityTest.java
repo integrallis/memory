@@ -135,10 +135,52 @@ class TemporalValidityTest {
   }
 
   @Test
-  void invalidate_rejectsInstantAfterAnAlreadyClosedWindow() {
+  void invalidate_afterAClosedWindow_keepsTheEarliestClaim() {
     var closed = TemporalValidity.of(MAR, JUN, MAR, Instant.MAX);
 
-    assertThatIllegalArgumentException().isThrownBy(() -> closed.invalidate(SEP));
+    // A later claim accumulates but cannot reopen what an earlier one closed.
+    var alsoClaimed = closed.invalidate(SEP);
+
+    assertThat(alsoClaimed.validTo()).isEqualTo(JUN);
+    assertThat(alsoClaimed.invalidations()).hasSize(2);
+  }
+
+  @Test
+  void invalidate_withAnEarlierClaimMovesTheWindowEndBack() {
+    var closed = TemporalValidity.of(MAR, SEP, MAR, Instant.MAX);
+
+    assertThat(closed.invalidate(JUN).validTo()).isEqualTo(JUN);
+  }
+
+  @Test
+  void claims_recordWhyAndOnWhoseAuthority() {
+    var open = TemporalValidity.startingAt(MAR, MAR);
+
+    var closed =
+        open.invalidate(
+            InvalidationClaim.causedBy(
+                JUN, InvalidationReason.CONTRADICTED, "abc123", "writer-1", JUN));
+
+    assertThat(closed.validTo()).isEqualTo(JUN);
+    assertThat(closed.invalidations())
+        .singleElement()
+        .satisfies(
+            claim -> {
+              assertThat(claim.reason()).isEqualTo(InvalidationReason.CONTRADICTED);
+              assertThat(claim.causeContentHash()).contains("abc123");
+              assertThat(claim.writerId()).isEqualTo("writer-1");
+            });
+  }
+
+  @Test
+  void mergingClaimsInEitherOrderGivesTheSameWindow() {
+    var base = TemporalValidity.startingAt(MAR, MAR);
+    var early = InvalidationClaim.of(JUN, InvalidationReason.EXPIRED, "w1", JUN);
+    var late = InvalidationClaim.of(SEP, InvalidationReason.CONTRADICTED, "w2", SEP);
+
+    // Order-independence is what makes the model safe to replicate.
+    assertThat(base.invalidate(early).invalidate(late).validTo())
+        .isEqualTo(base.invalidate(late).invalidate(early).validTo());
   }
 
   @Test
