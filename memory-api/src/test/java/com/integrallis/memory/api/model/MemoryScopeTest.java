@@ -82,6 +82,24 @@ class MemoryScopeTest {
   }
 
   @Test
+  void segment_dropsAgentAndSessionNarrowing() {
+    var narrowed = MemoryScope.of("acme", "jordan").withAgent("bot").withSession("run-1");
+
+    var segment = narrowed.segment();
+
+    assertThat(segment.agentId()).isEmpty();
+    assertThat(segment.sessionId()).isEmpty();
+    assertThat(segment.segmentKey()).isEqualTo(narrowed.segmentKey());
+  }
+
+  @Test
+  void segment_ofAnAlreadyUnnarrowedScopeReturnsItself() {
+    var plain = MemoryScope.of("acme", "jordan");
+
+    assertThat(plain.segment()).isSameAs(plain);
+  }
+
+  @Test
   void construction_rejectsBlankTenantOrScope() {
     assertThatIllegalArgumentException().isThrownBy(() -> MemoryScope.of(" ", "jordan"));
     assertThatIllegalArgumentException().isThrownBy(() -> MemoryScope.of("acme", " "));

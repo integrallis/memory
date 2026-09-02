@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import java.time.Instant;
 import java.util.Map;
@@ -31,13 +32,14 @@ import org.junit.jupiter.api.Test;
  */
 class MemoryFilterTest {
 
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
   private static final Instant T1 = Instant.parse("2026-04-01T00:00:00Z");
   private static final Instant T2 = Instant.parse("2026-06-01T00:00:00Z");
   private static final Instant T3 = Instant.parse("2026-09-01T00:00:00Z");
 
   private static MemoryRecord record(MemoryType type, Map<String, String> metadata) {
-    return MemoryRecord.create("m1", type, "content", metadata, T0);
+    return MemoryRecord.create("m1", SCOPE, type, "content", metadata, T0);
   }
 
   @Test
@@ -60,7 +62,8 @@ class MemoryFilterTest {
   @Test
   void withTypeIds_acceptsACustomVerticalType() {
     var filter = MemoryFilter.any().withTypeIds("clinical-finding");
-    var clinical = MemoryRecord.create("c1", "clinical-finding", "elevated BP", Map.of(), T0);
+    var clinical =
+        MemoryRecord.create("c1", SCOPE, "clinical-finding", "elevated BP", Map.of(), T0);
 
     assertThat(filter.matches(clinical)).isTrue();
     assertThat(filter.matches(record(MemoryType.SEMANTIC, Map.of()))).isFalse();
@@ -148,7 +151,7 @@ class MemoryFilterTest {
   @Test
   void constraintsCombineConjunctively() {
     var record =
-        MemoryRecord.create("m1", MemoryType.SEMANTIC, "c", Map.of("user", "jordan"), T0)
+        MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of("user", "jordan"), T0)
             .withImportance(0.9);
     var filter =
         MemoryFilter.any()

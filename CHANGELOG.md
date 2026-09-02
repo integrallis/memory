@@ -5,6 +5,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: memories carry a `MemoryScope`. Isolation is enforced by the engine at the segment,
+  so a recall cannot reach another tenant's memories even with an unscoped filter, and identifiers
+  may repeat across tenants without colliding. Agent and session record who wrote a memory rather
+  than who may read it, so agents serving the same subject share what they learn. `contentHash()`
+  covers the segment, closing the cross-tenant deduplication leak.
+- `memory-api`: `MemoryRecord.strength()` is derived from the access count rather than stored.
+  Recording a recall and strengthening a memory are the same event; storing both stored one fact
+  twice.
 - `memory-api`: `MemoryScope` — tenant and scope, optionally narrowed to an agent or session.
   `(tenantId, scopeId)` is the segment: the storage prefix, commit unit, routing key, cache-residency
   unit, residency boundary, and encryption boundary. Agent and session filter within a segment

@@ -37,10 +37,11 @@ import java.util.TreeMap;
  * never mutated.
  *
  * <p>Retention signals: {@code importance} is scored once at creation (Generative Agents, arXiv
- * 2304.03442), and {@code strength} grows by one on every recall — the spacing effect from
- * MemoryBank (arXiv 2305.10250), where retention is {@code e^(-t/S)}.
+ * 2304.03442), while {@link #strength()} is derived from the access count — recording a recall and
+ * strengthening a memory are the same event, so only one of them is stored.
  *
  * @param id stable identifier; non-blank
+ * @param scope the tenant, subject, and optional agent/session this memory belongs to
  * @param typeId open type identifier — a built-in {@link MemoryType#id()} or a custom vertical type
  * @param content the memory text
  * @param metadata arbitrary string key/values; defensively copied and unmodifiable
@@ -48,23 +49,22 @@ import java.util.TreeMap;
  * @param lastAccessedAt time of the most recent read
  * @param accessCount number of reads; non-negative
  * @param importance salience in {@code [0, 1]}, scored once at creation
- * @param strength retention strength; starts at {@code 1.0} and grows with each recall
  */
 public record MemoryRecord(
     String id,
+    MemoryScope scope,
     String typeId,
     String content,
     Map<String, String> metadata,
     TemporalValidity validity,
     Instant lastAccessedAt,
     long accessCount,
-    double importance,
-    double strength) {
+    double importance) {
 
   /** Neutral importance assigned when a memory is created without an explicit score. */
   public static final double DEFAULT_IMPORTANCE = 0.5;
 
-  /** Retention strength of a newly created memory. */
+  /** Retention strength of a memory that has never been recalled. */
   public static final double INITIAL_STRENGTH = 1.0;
 
   // The ASCII unit separator: will not occur in ordinary content, so the hashed field sequence
@@ -74,6 +74,7 @@ public record MemoryRecord(
 
   public MemoryRecord {
     id = requireNonBlank(id, "id");
+    Objects.requireNonNull(scope, "scope");
     typeId = requireNonBlank(typeId, "typeId");
     Objects.requireNonNull(content, "content");
     metadata = Map.copyOf(Objects.requireNonNull(metadata, "metadata"));
@@ -85,10 +86,18 @@ public record MemoryRecord(
     if (!(importance >= 0.0 && importance <= 1.0)) { // also rejects NaN
       throw new IllegalArgumentException("importance must be in [0, 1]: " + importance);
     }
-    if (!Double.isFinite(strength) || strength < INITIAL_STRENGTH) {
-      throw new IllegalArgumentException(
-          "strength must be finite and at least " + INITIAL_STRENGTH + ": " + strength);
-    }
+  }
+
+  /**
+   * Retention strength, in the sense of MemoryBank (arXiv 2305.10250): a memory strengthens each
+   * time it is recalled, so retention decays as {@code e^(-t/S)}.
+   *
+   * <p>This is <em>derived</em>, never stored. Recording an access and strengthening a memory are
+   * the same event, so storing both would be storing one fact twice — and two nodes merging their
+   * own copies of a derived value is exactly how increments get lost.
+   */
+  public double strength() {
+    return INITIAL_STRENGTH + accessCount;
   }
 
   /**
@@ -96,8 +105,13 @@ public record MemoryRecord(
    * open, neutral importance, initial strength, and a zero access count.
    */
   public static MemoryRecord create(
-      String id, MemoryType type, String content, Map<String, String> metadata, Instant now) {
-    return create(id, Objects.requireNonNull(type, "type").id(), content, metadata, now);
+      String id,
+      MemoryScope scope,
+      MemoryType type,
+      String content,
+      Map<String, String> metadata,
+      Instant now) {
+    return create(id, scope, Objects.requireNonNull(type, "type").id(), content, metadata, now);
   }
 
   /**
@@ -105,18 +119,23 @@ public record MemoryRecord(
    * this overload to register domain-specific types without a core change.
    */
   public static MemoryRecord create(
-      String id, String typeId, String content, Map<String, String> metadata, Instant now) {
+      String id,
+      MemoryScope scope,
+      String typeId,
+      String content,
+      Map<String, String> metadata,
+      Instant now) {
     Objects.requireNonNull(now, "now");
     return new MemoryRecord(
         id,
+        scope,
         typeId,
         content,
         metadata,
         TemporalValidity.startingAt(now, now),
         now,
         0L,
-        DEFAULT_IMPORTANCE,
-        INITIAL_STRENGTH);
+        DEFAULT_IMPORTANCE);
   }
 
   /** When the memory was created (the start of its transaction timeline). */
@@ -132,6 +151,10 @@ public record MemoryRecord(
    */
   public String contentHash() {
     var digest = sha256();
+    // The segment is part of content identity, so one tenant's memory can never be mistaken for
+    // another's — the cross-tenant dedup leak that a bare content hash invites.
+    digest.update(utf8(scope.segmentKey()));
+    digest.update(separator());
     digest.update(utf8(typeId));
     digest.update(separator());
     digest.update(utf8(content));
@@ -152,21 +175,13 @@ public record MemoryRecord(
   public MemoryRecord withAccess(Instant at) {
     Objects.requireNonNull(at, "at");
     return new MemoryRecord(
-        id, typeId, content, metadata, validity, at, accessCount + 1L, importance, strength + 1.0);
+        id, scope, typeId, content, metadata, validity, at, accessCount + 1L, importance);
   }
 
   /** Returns a copy with a different importance score. */
   public MemoryRecord withImportance(double newImportance) {
     return new MemoryRecord(
-        id,
-        typeId,
-        content,
-        metadata,
-        validity,
-        lastAccessedAt,
-        accessCount,
-        newImportance,
-        strength);
+        id, scope, typeId, content, metadata, validity, lastAccessedAt, accessCount, newImportance);
   }
 
   /**
@@ -176,28 +191,28 @@ public record MemoryRecord(
   public MemoryRecord invalidate(Instant at) {
     return new MemoryRecord(
         id,
+        scope,
         typeId,
         content,
         metadata,
         validity.invalidate(at),
         lastAccessedAt,
         accessCount,
-        importance,
-        strength);
+        importance);
   }
 
   /** Returns a copy whose transaction window is closed at {@code transactionTime}. */
   public MemoryRecord supersede(Instant transactionTime) {
     return new MemoryRecord(
         id,
+        scope,
         typeId,
         content,
         metadata,
         validity.supersede(transactionTime),
         lastAccessedAt,
         accessCount,
-        importance,
-        strength);
+        importance);
   }
 
   /**
