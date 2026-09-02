@@ -96,14 +96,29 @@ final class OpenAiEmbedder implements CloseableEmbedder {
   }
 
   private List<float[]> request(List<String> texts) {
-    var body = mapper.createObjectNode();
-    body.put("model", model);
-    ArrayNode input = body.putArray("input");
-    // The API rejects over-long inputs; clip defensively at ~8k tokens' worth of characters. The
-    // count of clipped texts is not tracked here because the local ladder truncates too — both
-    // sides of the comparison face the same window discipline.
-    texts.forEach(text -> input.add(text.length() > 30000 ? text.substring(0, 30000) : text));
+    // The API caps inputs at 8,192 tokens and chars-per-token varies by content, so no fixed clip
+    // is provably safe. Start at a length safe for typical prose and, if the API still refuses the
+    // batch for length, halve and retry — the same converge-don't-guess approach the local ladder
+    // uses. Both sides of the comparison face a window discipline; neither counts is reported here
+    // because the clip touches only extreme outliers (the corpus median turn is ~430 characters).
+    for (var clip = 20000; ; clip /= 2) {
+      if (clip < 256) {
+        throw new IllegalStateException("could not clip a batch to the API's input limit");
+      }
+      var body = mapper.createObjectNode();
+      body.put("model", model);
+      ArrayNode input = body.putArray("input");
+      final var limit = clip;
+      texts.forEach(text -> input.add(text.length() > limit ? text.substring(0, limit) : text));
+      var vectors = send(body, texts.size());
+      if (vectors != null) {
+        return vectors;
+      }
+    }
+  }
 
+  /** Sends one request; returns null only for a length rejection, which the caller re-clips. */
+  private List<float[]> send(com.fasterxml.jackson.databind.node.ObjectNode body, int expected) {
     for (var attempt = 1; ; attempt++) {
       try {
         var response =
@@ -116,7 +131,10 @@ final class OpenAiEmbedder implements CloseableEmbedder {
                     .build(),
                 HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() == 200) {
-          return parse(response.body(), texts.size());
+          return parse(response.body(), expected);
+        }
+        if (response.statusCode() == 400 && response.body().contains("maximum input length")) {
+          return null;
         }
         if ((response.statusCode() == 429 || response.statusCode() >= 500) && attempt < 6) {
           Thread.sleep(Duration.ofSeconds(1L << attempt));

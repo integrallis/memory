@@ -1,0 +1,46 @@
+
+LongMemEval: skipped 6 questions with no flagged answering turn
+longmemeval-s[119] — 119 queries, 58843 candidate documents, k=5, model 3072-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+119 of 119 queries carry timestamps
+Embedder: openai:text-embedding-3-large (openai:text-embedding-3-large), 3072-d
+  embedded 1024/54845 (2%), 0 min elapsed, ~10 min remaining
+  embedded 2048/54845 (4%), 0 min elapsed, ~11 min remaining
+  embedded 3072/54845 (6%), 1 min elapsed, ~22 min remaining
+  embedded 4096/54845 (7%), 1 min elapsed, ~18 min remaining
+  embedded 5120/54845 (9%), 1 min elapsed, ~15 min remaining
+  embedded 6144/54845 (11%), 1 min elapsed, ~14 min remaining
+  embedded 7168/54845 (13%), 1 min elapsed, ~12 min remaining
+  embedded 8192/54845 (15%), 2 min elapsed, ~13 min remaining
+  embedded 9216/54845 (17%), 2 min elapsed, ~14 min remaining
+  embedded 10240/54845 (19%), 3 min elapsed, ~13 min remaining
+  embedded 11264/54845 (21%), 3 min elapsed, ~12 min remaining
+  embedded 12288/54845 (22%), 3 min elapsed, ~11 min remaining
+  embedded 13312/54845 (24%), 3 min elapsed, ~10 min remaining
+  embedded 14336/54845 (26%), 3 min elapsed, ~10 min remaining
+Exception in thread "main" java.lang.IllegalStateException: OpenAI embeddings returned HTTP 400: {
+  "error": {
+    "message": "Invalid 'input[831]': maximum input length is 8192 tokens.",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": null
+  }
+}
+	at com.integrallis.memory.bench.OpenAiEmbedder.request(OpenAiEmbedder.java:129)
+	at com.integrallis.memory.bench.OpenAiEmbedder.embedAll(OpenAiEmbedder.java:93)
+	at com.integrallis.memory.bench.EmbeddingCache.embedAll(EmbeddingCache.java:111)
+	at com.integrallis.memory.bench.DatasetSweep.main(DatasetSweep.java:155)
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':memory-bench:runDataset'.
+> Process 'command '/Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 4m

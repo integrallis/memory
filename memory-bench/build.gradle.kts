@@ -13,10 +13,16 @@ dependencies {
     // publishes parses JSON.
     implementation("com.fasterxml.jackson.core:jackson-databind:2.21.4")
 
-    // The embedding model the sweep measures against, 384 dimensions.
+    // The embedder ladder under comparison (gate #2). Marker jars only; weights resolve on
+    // first use and cache under ~/.modeljars.
     runtimeOnly(
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1"
     )
+    runtimeOnly(
+        "org.modeljars.huggingface:bartowski.granite-embedding-107m-multilingual-gguf.q4_k_m:1.0.0-q4_k_m.1"
+    )
+    runtimeOnly("org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1")
+    runtimeOnly("org.modeljars.huggingface:qwen.qwen3-embedding-0.6b-gguf.q8_0:3.0.0-q8_0.2")
 }
 
 application {
