@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.api.model;
 
+import com.integrallis.memory.api.security.AccessPolicy;
 import com.integrallis.memory.api.temporal.TemporalValidity;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -59,7 +60,8 @@ public record MemoryRecord(
     TemporalValidity validity,
     Instant lastAccessedAt,
     long accessCount,
-    double importance) {
+    double importance,
+    AccessPolicy access) {
 
   /** Neutral importance assigned when a memory is created without an explicit score. */
   public static final double DEFAULT_IMPORTANCE = 0.5;
@@ -73,6 +75,7 @@ public record MemoryRecord(
   private static final char SEP = (char) 0x1F;
 
   public MemoryRecord {
+    Objects.requireNonNull(access, "access");
     id = requireNonBlank(id, "id");
     Objects.requireNonNull(scope, "scope");
     typeId = requireNonBlank(typeId, "typeId");
@@ -135,7 +138,8 @@ public record MemoryRecord(
         TemporalValidity.startingAt(now, now),
         now,
         0L,
-        DEFAULT_IMPORTANCE);
+        DEFAULT_IMPORTANCE,
+        AccessPolicy.defaults());
   }
 
   /** When the memory was created (the start of its transaction timeline). */
@@ -175,7 +179,7 @@ public record MemoryRecord(
   public MemoryRecord withAccess(Instant at) {
     Objects.requireNonNull(at, "at");
     return new MemoryRecord(
-        id, scope, typeId, content, metadata, validity, at, accessCount + 1L, importance);
+        id, scope, typeId, content, metadata, validity, at, accessCount + 1L, importance, access);
   }
 
   /**
@@ -186,7 +190,16 @@ public record MemoryRecord(
    */
   public MemoryRecord withValidity(TemporalValidity newValidity) {
     return new MemoryRecord(
-        id, scope, typeId, content, metadata, newValidity, lastAccessedAt, accessCount, importance);
+        id,
+        scope,
+        typeId,
+        content,
+        metadata,
+        newValidity,
+        lastAccessedAt,
+        accessCount,
+        importance,
+        access);
   }
 
   /**
@@ -199,13 +212,90 @@ public record MemoryRecord(
   public MemoryRecord withTypeId(String newTypeId) {
     Objects.requireNonNull(newTypeId, "newTypeId");
     return new MemoryRecord(
-        id, scope, newTypeId, content, metadata, validity, lastAccessedAt, accessCount, importance);
+        id,
+        scope,
+        newTypeId,
+        content,
+        metadata,
+        validity,
+        lastAccessedAt,
+        accessCount,
+        importance,
+        access);
+  }
+
+  /**
+   * The same memory under a different access policy.
+   *
+   * <p>The content hash deliberately excludes the policy: sharing or reclassifying a memory is
+   * governance, not a change to what is remembered, and must not make it a "different" memory for
+   * deduplication.
+   */
+  public MemoryRecord withAccess(AccessPolicy newAccess) {
+    return new MemoryRecord(
+        id,
+        scope,
+        typeId,
+        content,
+        metadata,
+        validity,
+        lastAccessedAt,
+        accessCount,
+        importance,
+        newAccess);
+  }
+
+  /**
+   * The same memory with different text — the redaction escape hatch, and nothing else.
+   *
+   * <p>Editing remembered content is otherwise forbidden by design (corrections are new memories
+   * plus invalidation claims); redaction is the one case where the stored text itself must change,
+   * because the point is that the original words no longer exist here.
+   */
+  public MemoryRecord withContent(String newContent) {
+    return new MemoryRecord(
+        id,
+        scope,
+        typeId,
+        newContent,
+        metadata,
+        validity,
+        lastAccessedAt,
+        accessCount,
+        importance,
+        access);
+  }
+
+  /** The same memory with one metadata entry added or replaced. */
+  public MemoryRecord withMetadata(String key, String value) {
+    var next = new java.util.LinkedHashMap<>(metadata);
+    next.put(Objects.requireNonNull(key, "key"), Objects.requireNonNull(value, "value"));
+    return new MemoryRecord(
+        id,
+        scope,
+        typeId,
+        content,
+        next,
+        validity,
+        lastAccessedAt,
+        accessCount,
+        importance,
+        access);
   }
 
   /** Returns a copy with a different importance score. */
   public MemoryRecord withImportance(double newImportance) {
     return new MemoryRecord(
-        id, scope, typeId, content, metadata, validity, lastAccessedAt, accessCount, newImportance);
+        id,
+        scope,
+        typeId,
+        content,
+        metadata,
+        validity,
+        lastAccessedAt,
+        accessCount,
+        newImportance,
+        access);
   }
 
   /**
@@ -222,7 +312,8 @@ public record MemoryRecord(
         validity.invalidate(at),
         lastAccessedAt,
         accessCount,
-        importance);
+        importance,
+        access);
   }
 
   /** Returns a copy whose transaction window is closed at {@code transactionTime}. */
@@ -236,7 +327,8 @@ public record MemoryRecord(
         validity.supersede(transactionTime),
         lastAccessedAt,
         accessCount,
-        importance);
+        importance,
+        access);
   }
 
   /**

@@ -147,7 +147,25 @@ class MemoryRecordCodecTest {
   void encode_startsWithTheFormatVersion() {
     var encoded = MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of(), T0);
 
-    assertThat(MemoryRecordCodec.encode(encoded)).startsWith("2:v1");
+    // v2 since access policies joined the record; v1 text still decodes, pinned below.
+    assertThat(MemoryRecordCodec.encode(encoded)).startsWith("2:v2");
+  }
+
+  @Test
+  void decode_readsV1TextUnderTheDefaultPolicy() {
+    // A record encoded before access policies existed: same fields, no access section. Reading it
+    // back under the default policy reproduces exactly the behaviour it had when written.
+    var v1 =
+        MemoryRecordCodec.encode(
+                MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of("k", "v"), T0))
+            .replaceFirst("^2:v2", "2:v1");
+    var withoutAccessSection = v1.replaceFirst(" 7:SEGMENT 8:INTERNAL 0: 1:0", "");
+
+    var decoded = MemoryRecordCodec.decode(withoutAccessSection);
+
+    assertThat(decoded.content()).isEqualTo("c");
+    assertThat(decoded.access())
+        .isEqualTo(com.integrallis.memory.api.security.AccessPolicy.defaults());
   }
 
   @Test

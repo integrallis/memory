@@ -1,0 +1,183 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.security;
+
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.security.Permission;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.security.Sensitivity;
+import com.integrallis.memory.core.MemoryStore;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+/**
+ * The engine with a caller: every operation takes a {@link Principal} and passes the record-level
+ * policy gate before anything is returned or written.
+ *
+ * <p>This is the single enforcement point in front of {@link MemoryStore}, and every serving
+ * surface — plain Java, REST, MCP, the framework adapters — is expected to go through it. The
+ * engine underneath stays principal-free, which keeps the unsecured embedded path honest and the
+ * policy logic in exactly one place. Tenant isolation does not depend on this class: the segment
+ * key space makes cross-tenant access structurally impossible, and the evaluator's tenant check is
+ * belt-and-braces on top.
+ *
+ * <p>Reads <b>filter</b> rather than fail: a recall returns what the principal may see, because
+ * "here is what you are allowed to know" is the correct answer to a search. Point reads and writes
+ * <b>deny loudly</b>, because silently swallowing a targeted operation hides a policy problem.
+ *
+ * <p>Admission additionally runs PII protection: findings are annotated (raising sensitivity to
+ * CONFIDENTIAL), redacted, or rejected per {@link PiiHandling}.
+ */
+public final class SecuredMemoryStore {
+
+  /** Metadata key under which annotated PII findings travel with a record. */
+  public static final String PII_METADATA_KEY = "pii";
+
+  private final MemoryStore store;
+  private final MemoryAccessEvaluator evaluator;
+  private final PiiProtector pii;
+  private final PiiHandling piiHandling;
+
+  public SecuredMemoryStore(
+      MemoryStore store,
+      MemoryAccessEvaluator evaluator,
+      PiiProtector pii,
+      PiiHandling piiHandling) {
+    this.store = Objects.requireNonNull(store, "store");
+    this.evaluator = Objects.requireNonNull(evaluator, "evaluator");
+    this.pii = Objects.requireNonNull(pii, "pii");
+    this.piiHandling = Objects.requireNonNull(piiHandling, "piiHandling");
+  }
+
+  /** The default policy evaluator and pattern-based PII protection, annotating findings. */
+  public static SecuredMemoryStore withDefaults(MemoryStore store) {
+    return new SecuredMemoryStore(
+        store, new PolicyAccessEvaluator(), new RegexPiiProtector(), PiiHandling.ANNOTATE);
+  }
+
+  /** Thrown when a principal is refused a targeted operation. */
+  public static final class AccessDeniedException extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    AccessDeniedException(Principal principal, String what) {
+      super("principal " + principal.id() + " may not " + what);
+    }
+  }
+
+  public Optional<MemoryRecord> get(Principal principal, MemoryScope scope, String id) {
+    requireTenant(principal, scope);
+    var record = store.get(scope, id);
+    if (record.isPresent() && !evaluator.permits(principal, record.get(), Permission.READ)) {
+      throw new AccessDeniedException(principal, "read memory " + id);
+    }
+    return record;
+  }
+
+  /** Semantic recall, filtered to what the principal may read. */
+  public List<MemoryRecord> recall(
+      Principal principal,
+      MemoryScope scope,
+      float[] query,
+      int k,
+      MemoryFilter filter,
+      Instant now) {
+    requireTenant(principal, scope);
+    return store.recall(scope, query, k, filter, now).stream()
+        .filter(record -> evaluator.permits(principal, record, Permission.READ))
+        .collect(Collectors.toList());
+  }
+
+  /** Hybrid recall, filtered to what the principal may read. */
+  public List<MemoryRecord> recall(
+      Principal principal,
+      MemoryScope scope,
+      String queryText,
+      float[] query,
+      int k,
+      MemoryFilter filter,
+      Instant now) {
+    requireTenant(principal, scope);
+    return store.recall(scope, queryText, query, k, filter, now).stream()
+        .filter(record -> evaluator.permits(principal, record, Permission.READ))
+        .collect(Collectors.toList());
+  }
+
+  /**
+   * Admission with the caller checked and PII handled.
+   *
+   * <p>The candidate is inspected before it is embedded or compared: a rejected memory never
+   * touches the store, and a redacted one is embedded in its redacted form so the vector cannot
+   * leak what the text no longer says.
+   */
+  public AdmissionDecision admit(
+      Principal principal,
+      MemoryRecord candidate,
+      java.util.function.Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now) {
+    requireTenant(principal, candidate.scope());
+    if (!evaluator.permits(principal, candidate, Permission.WRITE)) {
+      throw new AccessDeniedException(principal, "write into " + candidate.scope().segmentKey());
+    }
+
+    var prepared = applyPiiPolicy(principal, candidate);
+    return store.admit(prepared, embed.apply(prepared.content()), settings, governor, now);
+  }
+
+  private MemoryRecord applyPiiPolicy(Principal principal, MemoryRecord candidate) {
+    var findings = pii.inspect(candidate.content());
+    if (findings.isEmpty()) {
+      return candidate;
+    }
+    return switch (piiHandling) {
+      case REJECT ->
+          throw new AccessDeniedException(
+              principal, "store personally identifying information (" + kinds(findings) + ")");
+      case REDACT -> {
+        var redacted = candidate.withContent(pii.redact(candidate.content()));
+        yield redacted.withAccess(redacted.access().withSensitivity(Sensitivity.CONFIDENTIAL));
+      }
+      case ANNOTATE -> {
+        var annotated = candidate.withMetadata(PII_METADATA_KEY, kinds(findings));
+        yield annotated.withAccess(annotated.access().withSensitivity(Sensitivity.CONFIDENTIAL));
+      }
+    };
+  }
+
+  private static String kinds(List<PiiProtector.Finding> findings) {
+    return findings.stream()
+        .map(finding -> finding.type().name())
+        .distinct()
+        .sorted()
+        .collect(Collectors.joining(","));
+  }
+
+  /** The structural wall, restated: a principal never operates outside its tenant. */
+  private static void requireTenant(Principal principal, MemoryScope scope) {
+    if (!principal.tenantId().equals(scope.tenantId())) {
+      throw new AccessDeniedException(principal, "operate on tenant " + scope.tenantId());
+    }
+  }
+}

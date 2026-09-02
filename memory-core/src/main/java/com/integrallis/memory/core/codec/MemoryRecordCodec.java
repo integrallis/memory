@@ -17,6 +17,11 @@ package com.integrallis.memory.core.codec;
 
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.AccessGrant;
+import com.integrallis.memory.api.security.AccessPolicy;
+import com.integrallis.memory.api.security.Permission;
+import com.integrallis.memory.api.security.Sensitivity;
+import com.integrallis.memory.api.security.Visibility;
 import com.integrallis.memory.api.temporal.InvalidationClaim;
 import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.api.temporal.TemporalValidity;
@@ -42,7 +47,12 @@ import java.util.Objects;
  */
 public final class MemoryRecordCodec {
 
-  private static final String VERSION = "v1";
+  private static final String VERSION = "v2";
+
+  /**
+   * Still readable: records written before access policies existed default to the default policy.
+   */
+  private static final String VERSION_1 = "v1";
 
   private MemoryRecordCodec() {}
 
@@ -80,6 +90,18 @@ public final class MemoryRecordCodec {
     LengthPrefixed.append(out, record.lastAccessedAt().toString());
     LengthPrefixed.append(out, Long.toString(record.accessCount()));
     LengthPrefixed.append(out, Double.toString(record.importance()));
+    var access = record.access();
+    LengthPrefixed.append(out, access.visibility().name());
+    LengthPrefixed.append(out, access.sensitivity().name());
+    LengthPrefixed.append(out, access.ownerId().orElse(""));
+    LengthPrefixed.append(out, Integer.toString(access.grants().size()));
+    for (var grant : access.grants()) {
+      LengthPrefixed.append(out, grant.granteeId());
+      LengthPrefixed.append(out, Integer.toString(grant.permissions().size()));
+      for (var permission : grant.permissions().stream().sorted().toList()) {
+        LengthPrefixed.append(out, permission.name());
+      }
+    }
     LengthPrefixed.append(out, Integer.toString(record.metadata().size()));
     // Sorted so encoding an equal record yields equal text.
     record.metadata().entrySet().stream()
@@ -102,7 +124,7 @@ public final class MemoryRecordCodec {
     var cursor = new LengthPrefixed.Cursor(encoded);
 
     var version = cursor.next();
-    if (!VERSION.equals(version)) {
+    if (!VERSION.equals(version) && !VERSION_1.equals(version)) {
       throw new IllegalArgumentException("unsupported record format version: " + version);
     }
 
@@ -131,6 +153,32 @@ public final class MemoryRecordCodec {
     var accessCount = Long.parseLong(cursor.next());
     var importance = Double.parseDouble(cursor.next());
 
+    // v1 predates access policies; its records read back under the default policy, which is
+    // exactly the behaviour they had when written.
+    var access = AccessPolicy.defaults();
+    if (VERSION.equals(version)) {
+      var visibility = Visibility.valueOf(cursor.next());
+      var sensitivity = Sensitivity.valueOf(cursor.next());
+      var ownerId = cursor.next();
+      var grantCount = Integer.parseInt(cursor.next());
+      var grants = new java.util.ArrayList<AccessGrant>(grantCount);
+      for (var i = 0; i < grantCount; i++) {
+        var granteeId = cursor.next();
+        var permissionCount = Integer.parseInt(cursor.next());
+        var permissions = new LinkedHashSet<Permission>();
+        for (var j = 0; j < permissionCount; j++) {
+          permissions.add(Permission.valueOf(cursor.next()));
+        }
+        grants.add(new AccessGrant(granteeId, permissions));
+      }
+      access =
+          new AccessPolicy(
+              visibility,
+              sensitivity,
+              ownerId.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(ownerId),
+              grants);
+    }
+
     var metadataSize = Integer.parseInt(cursor.next());
     var metadata = LinkedHashMap.<String, String>newLinkedHashMap(Math.max(metadataSize, 1));
     for (var i = 0; i < metadataSize; i++) {
@@ -138,7 +186,16 @@ public final class MemoryRecordCodec {
     }
 
     return new MemoryRecord(
-        id, scope, typeId, content, metadata, validity, lastAccessedAt, accessCount, importance);
+        id,
+        scope,
+        typeId,
+        content,
+        metadata,
+        validity,
+        lastAccessedAt,
+        accessCount,
+        importance,
+        access);
   }
 
   /** Reads the four scope fields; an empty agent or session is encoded as an empty string. */
