@@ -30,6 +30,27 @@ algorithms, not a source tree to copy. Each ported unit passes this gate:
 4. Format, static-analyze, score: Spotless, SpotBugs, JaCoCo, MFCQI.
 5. Optimize only with benchmark evidence (JMH, same-host control).
 
+## Integration tests against object storage
+
+Tests that talk to an external S3-compatible endpoint (Cloudflare R2, AWS S3, MinIO) read
+credentials from a `.env` at the repo root, loaded with `io.github.cdimascio:dotenv-java` in test
+scope — the same convention the `vectors` repo uses. Copy `.env.example` to `.env` and fill it in;
+`.env` is gitignored and must never be committed, printed, or pasted into a report.
+
+Pin the lookup directory so it does not depend on Gradle's invocation directory:
+
+```kotlin
+testImplementation("io.github.cdimascio:dotenv-java:3.2.0")
+
+tasks.named<Test>("integrationTest") {
+    systemProperty("dotenv.directory", rootProject.projectDir.absolutePath)
+}
+```
+
+These tests **skip when the variables are absent**, so the default build stays offline and needs no
+Docker or network. Runs against a real provider account follow the preflight and evidence rules in
+the operator runbook.
+
 ## Quality gates
 
 - Spotless (google-java-format) + Apache license header: enforced.

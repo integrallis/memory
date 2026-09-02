@@ -12,9 +12,12 @@ build/
 *.iws
 .DS_Store
 
-# --- Secrets (secrets live in projects/.env, never here) ---
-*.env
+# --- Secrets ---
+# A .env at the repo root holds credentials for integration tests against external
+# S3-compatible endpoints (Cloudflare R2, AWS, MinIO). It is never committed.
 .env
+*.env
+!.env.example
 
 # Development material (reference implementations, paper corpus, prior research) lives in the
 # sibling projects/memory-research/ directory, outside this repository.
