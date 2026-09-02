@@ -103,7 +103,10 @@ public final class LongMemEvalEvalSet implements EvalSet {
         throw new IllegalStateException("expected a JSON array at the root of " + file);
       }
       var index = -1;
-      while (parser.nextToken() == JsonToken.START_OBJECT && queries.size() < limit) {
+      // The limit bounds records scanned in the slice, not questions kept: a slice that refilled
+      // itself after skipping an unlabelled question would read past its boundary into the next
+      // shard's records, and the same question would be counted on two machines.
+      while (parser.nextToken() == JsonToken.START_OBJECT && index + 1 < offset + limit) {
         JsonNode question = mapper.readTree(parser);
         // Counted over every record, not over the ones kept, so slices stay disjoint whatever is
         // filtered out downstream.

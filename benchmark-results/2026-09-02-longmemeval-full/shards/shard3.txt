@@ -1,0 +1,263 @@
+host=memory-lme-shard3-20260902 offset=375 commit=5a92e11b8fc02e851704e7337e029e1566b48d40 started=13:12:14Z
+
+LongMemEval: skipped 6 questions with no flagged answering turn
+Sep 02, 2026 1:12:22 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:22 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:22 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+Sep 02, 2026 1:12:22 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+Sep 02, 2026 1:12:23 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:23 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:23 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:23 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:23 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:23 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:23 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:23 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:23 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 1:12:23 PM org.modeljars.ModelJarInstaller reportProgress
+longmemeval-s[119@375] — 119 queries, 58888 candidate documents, k=5, model 384-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+119 of 119 queries carry timestamps
+Embedding with 6 model instances
+  embedded 256/50504 (1%), 0 min elapsed, ~96 min remaining
+  embedded 512/50504 (1%), 0 min elapsed, ~91 min remaining
+  embedded 768/50504 (2%), 1 min elapsed, ~91 min remaining
+  embedded 1024/50504 (2%), 1 min elapsed, ~87 min remaining
+  embedded 1280/50504 (3%), 2 min elapsed, ~88 min remaining
+  embedded 1536/50504 (3%), 2 min elapsed, ~87 min remaining
+  embedded 1792/50504 (4%), 3 min elapsed, ~88 min remaining
+  embedded 2048/50504 (4%), 3 min elapsed, ~88 min remaining
+  embedded 2304/50504 (5%), 4 min elapsed, ~88 min remaining
+  embedded 2560/50504 (5%), 4 min elapsed, ~88 min remaining
+  embedded 2816/50504 (6%), 5 min elapsed, ~86 min remaining
+  embedded 3072/50504 (6%), 5 min elapsed, ~86 min remaining
+  embedded 3328/50504 (7%), 6 min elapsed, ~86 min remaining
+  embedded 3584/50504 (7%), 6 min elapsed, ~85 min remaining
+  embedded 3840/50504 (8%), 6 min elapsed, ~84 min remaining
+  embedded 4096/50504 (8%), 7 min elapsed, ~83 min remaining
+  embedded 4352/50504 (9%), 7 min elapsed, ~83 min remaining
+  embedded 4608/50504 (9%), 8 min elapsed, ~83 min remaining
+  embedded 4864/50504 (10%), 8 min elapsed, ~83 min remaining
+  embedded 5120/50504 (10%), 9 min elapsed, ~82 min remaining
+  embedded 5376/50504 (11%), 9 min elapsed, ~81 min remaining
+  embedded 5632/50504 (11%), 10 min elapsed, ~80 min remaining
+  embedded 5888/50504 (12%), 10 min elapsed, ~80 min remaining
+  embedded 6144/50504 (12%), 11 min elapsed, ~79 min remaining
+  embedded 6400/50504 (13%), 11 min elapsed, ~79 min remaining
+  embedded 6656/50504 (13%), 11 min elapsed, ~78 min remaining
+  embedded 6912/50504 (14%), 12 min elapsed, ~78 min remaining
+  embedded 7168/50504 (14%), 12 min elapsed, ~78 min remaining
+  embedded 7424/50504 (15%), 13 min elapsed, ~77 min remaining
+  embedded 7680/50504 (15%), 13 min elapsed, ~77 min remaining
+  embedded 7936/50504 (16%), 14 min elapsed, ~76 min remaining
+  embedded 8192/50504 (16%), 14 min elapsed, ~76 min remaining
+  embedded 8448/50504 (17%), 15 min elapsed, ~76 min remaining
+  embedded 8704/50504 (17%), 15 min elapsed, ~75 min remaining
+  embedded 8960/50504 (18%), 16 min elapsed, ~75 min remaining
+  embedded 9216/50504 (18%), 16 min elapsed, ~74 min remaining
+  embedded 9472/50504 (19%), 17 min elapsed, ~74 min remaining
+  embedded 9728/50504 (19%), 17 min elapsed, ~73 min remaining
+  embedded 9984/50504 (20%), 18 min elapsed, ~73 min remaining
+  embedded 10240/50504 (20%), 18 min elapsed, ~73 min remaining
+  embedded 10496/50504 (21%), 19 min elapsed, ~72 min remaining
+  embedded 10752/50504 (21%), 19 min elapsed, ~72 min remaining
+  embedded 11008/50504 (22%), 20 min elapsed, ~71 min remaining
+  embedded 11264/50504 (22%), 20 min elapsed, ~71 min remaining
+  embedded 11520/50504 (23%), 20 min elapsed, ~70 min remaining
+  embedded 11776/50504 (23%), 21 min elapsed, ~70 min remaining
+  embedded 12032/50504 (24%), 21 min elapsed, ~70 min remaining
+  embedded 12288/50504 (24%), 22 min elapsed, ~69 min remaining
+  embedded 12544/50504 (25%), 22 min elapsed, ~68 min remaining
+  embedded 12800/50504 (25%), 23 min elapsed, ~68 min remaining
+  embedded 13056/50504 (26%), 23 min elapsed, ~68 min remaining
+  embedded 13312/50504 (26%), 24 min elapsed, ~67 min remaining
+  embedded 13568/50504 (27%), 24 min elapsed, ~67 min remaining
+  embedded 13824/50504 (27%), 25 min elapsed, ~67 min remaining
+  embedded 14080/50504 (28%), 25 min elapsed, ~66 min remaining
+  embedded 14336/50504 (28%), 26 min elapsed, ~65 min remaining
+  embedded 14592/50504 (29%), 26 min elapsed, ~65 min remaining
+  embedded 14848/50504 (29%), 27 min elapsed, ~64 min remaining
+  embedded 15104/50504 (30%), 27 min elapsed, ~64 min remaining
+  embedded 15360/50504 (30%), 27 min elapsed, ~63 min remaining
+  embedded 15616/50504 (31%), 28 min elapsed, ~63 min remaining
+  embedded 15872/50504 (31%), 28 min elapsed, ~63 min remaining
+  embedded 16128/50504 (32%), 29 min elapsed, ~62 min remaining
+  embedded 16384/50504 (32%), 29 min elapsed, ~62 min remaining
+  embedded 16640/50504 (33%), 30 min elapsed, ~61 min remaining
+  embedded 16896/50504 (33%), 30 min elapsed, ~61 min remaining
+  embedded 17152/50504 (34%), 31 min elapsed, ~60 min remaining
+  embedded 17408/50504 (34%), 31 min elapsed, ~60 min remaining
+  embedded 17664/50504 (35%), 32 min elapsed, ~59 min remaining
+  embedded 17920/50504 (35%), 32 min elapsed, ~59 min remaining
+  embedded 18176/50504 (36%), 33 min elapsed, ~58 min remaining
+  embedded 18432/50504 (36%), 33 min elapsed, ~58 min remaining
+  embedded 18688/50504 (37%), 34 min elapsed, ~58 min remaining
+  embedded 18944/50504 (38%), 34 min elapsed, ~57 min remaining
+  embedded 19200/50504 (38%), 35 min elapsed, ~57 min remaining
+  embedded 19456/50504 (39%), 35 min elapsed, ~56 min remaining
+  embedded 19712/50504 (39%), 36 min elapsed, ~56 min remaining
+  embedded 19968/50504 (40%), 36 min elapsed, ~55 min remaining
+  embedded 20224/50504 (40%), 36 min elapsed, ~55 min remaining
+  embedded 20480/50504 (41%), 37 min elapsed, ~54 min remaining
+  embedded 20736/50504 (41%), 37 min elapsed, ~54 min remaining
+  embedded 20992/50504 (42%), 38 min elapsed, ~53 min remaining
+  embedded 21248/50504 (42%), 38 min elapsed, ~53 min remaining
+  embedded 21504/50504 (43%), 39 min elapsed, ~52 min remaining
+  embedded 21760/50504 (43%), 39 min elapsed, ~52 min remaining
+  embedded 22016/50504 (44%), 40 min elapsed, ~51 min remaining
+  embedded 22272/50504 (44%), 40 min elapsed, ~51 min remaining
+  embedded 22528/50504 (45%), 40 min elapsed, ~50 min remaining
+  embedded 22784/50504 (45%), 41 min elapsed, ~50 min remaining
+  embedded 23040/50504 (46%), 41 min elapsed, ~50 min remaining
+  embedded 23296/50504 (46%), 42 min elapsed, ~49 min remaining
+  embedded 23552/50504 (47%), 42 min elapsed, ~49 min remaining
+  embedded 23808/50504 (47%), 43 min elapsed, ~48 min remaining
+  embedded 24064/50504 (48%), 43 min elapsed, ~48 min remaining
+  embedded 24320/50504 (48%), 44 min elapsed, ~47 min remaining
+  embedded 24576/50504 (49%), 44 min elapsed, ~47 min remaining
+  embedded 24832/50504 (49%), 45 min elapsed, ~46 min remaining
+  embedded 25088/50504 (50%), 45 min elapsed, ~46 min remaining
+  embedded 25344/50504 (50%), 46 min elapsed, ~45 min remaining
+  embedded 25600/50504 (51%), 46 min elapsed, ~45 min remaining
+  embedded 25856/50504 (51%), 46 min elapsed, ~44 min remaining
+  embedded 26112/50504 (52%), 47 min elapsed, ~44 min remaining
+  embedded 26368/50504 (52%), 47 min elapsed, ~43 min remaining
+  embedded 26624/50504 (53%), 48 min elapsed, ~43 min remaining
+  embedded 26880/50504 (53%), 48 min elapsed, ~42 min remaining
+  embedded 27136/50504 (54%), 49 min elapsed, ~42 min remaining
+  embedded 27392/50504 (54%), 49 min elapsed, ~41 min remaining
+  embedded 27648/50504 (55%), 50 min elapsed, ~41 min remaining
+  embedded 27904/50504 (55%), 50 min elapsed, ~41 min remaining
+  embedded 28160/50504 (56%), 51 min elapsed, ~40 min remaining
+  embedded 28416/50504 (56%), 51 min elapsed, ~40 min remaining
+  embedded 28672/50504 (57%), 52 min elapsed, ~39 min remaining
+  embedded 28928/50504 (57%), 52 min elapsed, ~39 min remaining
+  embedded 29184/50504 (58%), 52 min elapsed, ~38 min remaining
+  embedded 29440/50504 (58%), 53 min elapsed, ~38 min remaining
+  embedded 29696/50504 (59%), 53 min elapsed, ~37 min remaining
+  embedded 29952/50504 (59%), 54 min elapsed, ~37 min remaining
+  embedded 30208/50504 (60%), 54 min elapsed, ~36 min remaining
+  embedded 30464/50504 (60%), 55 min elapsed, ~36 min remaining
+  embedded 30720/50504 (61%), 55 min elapsed, ~35 min remaining
+  embedded 30976/50504 (61%), 56 min elapsed, ~35 min remaining
+  embedded 31232/50504 (62%), 56 min elapsed, ~34 min remaining
+  embedded 31488/50504 (62%), 57 min elapsed, ~34 min remaining
+  embedded 31744/50504 (63%), 57 min elapsed, ~34 min remaining
+  embedded 32000/50504 (63%), 58 min elapsed, ~33 min remaining
+  embedded 32256/50504 (64%), 58 min elapsed, ~33 min remaining
+  embedded 32512/50504 (64%), 59 min elapsed, ~32 min remaining
+  embedded 32768/50504 (65%), 59 min elapsed, ~32 min remaining
+  embedded 33024/50504 (65%), 59 min elapsed, ~31 min remaining
+  embedded 33280/50504 (66%), 60 min elapsed, ~31 min remaining
+  embedded 33536/50504 (66%), 60 min elapsed, ~30 min remaining
+  embedded 33792/50504 (67%), 61 min elapsed, ~30 min remaining
+  embedded 34048/50504 (67%), 61 min elapsed, ~29 min remaining
+  embedded 34304/50504 (68%), 62 min elapsed, ~29 min remaining
+  embedded 34560/50504 (68%), 62 min elapsed, ~28 min remaining
+  embedded 34816/50504 (69%), 63 min elapsed, ~28 min remaining
+  embedded 35072/50504 (69%), 63 min elapsed, ~28 min remaining
+  embedded 35328/50504 (70%), 64 min elapsed, ~27 min remaining
+  embedded 35584/50504 (70%), 64 min elapsed, ~27 min remaining
+  embedded 35840/50504 (71%), 65 min elapsed, ~26 min remaining
+  embedded 36096/50504 (71%), 65 min elapsed, ~26 min remaining
+  embedded 36352/50504 (72%), 66 min elapsed, ~25 min remaining
+  embedded 36608/50504 (72%), 66 min elapsed, ~25 min remaining
+  embedded 36864/50504 (73%), 67 min elapsed, ~24 min remaining
+  embedded 37120/50504 (73%), 67 min elapsed, ~24 min remaining
+  embedded 37376/50504 (74%), 68 min elapsed, ~23 min remaining
+  embedded 37632/50504 (75%), 68 min elapsed, ~23 min remaining
+  embedded 37888/50504 (75%), 68 min elapsed, ~22 min remaining
+  embedded 38144/50504 (76%), 69 min elapsed, ~22 min remaining
+  embedded 38400/50504 (76%), 69 min elapsed, ~22 min remaining
+  embedded 38656/50504 (77%), 70 min elapsed, ~21 min remaining
+  embedded 38912/50504 (77%), 70 min elapsed, ~21 min remaining
+  embedded 39168/50504 (78%), 71 min elapsed, ~20 min remaining
+  embedded 39424/50504 (78%), 71 min elapsed, ~20 min remaining
+  embedded 39680/50504 (79%), 72 min elapsed, ~19 min remaining
+  embedded 39936/50504 (79%), 72 min elapsed, ~19 min remaining
+  embedded 40192/50504 (80%), 73 min elapsed, ~18 min remaining
+  embedded 40448/50504 (80%), 73 min elapsed, ~18 min remaining
+  embedded 40704/50504 (81%), 74 min elapsed, ~17 min remaining
+  embedded 40960/50504 (81%), 74 min elapsed, ~17 min remaining
+  embedded 41216/50504 (82%), 74 min elapsed, ~16 min remaining
+  embedded 41472/50504 (82%), 75 min elapsed, ~16 min remaining
+  embedded 41728/50504 (83%), 75 min elapsed, ~15 min remaining
+  embedded 41984/50504 (83%), 76 min elapsed, ~15 min remaining
+  embedded 42240/50504 (84%), 76 min elapsed, ~15 min remaining
+  embedded 42496/50504 (84%), 77 min elapsed, ~14 min remaining
+  embedded 42752/50504 (85%), 77 min elapsed, ~14 min remaining
+  embedded 43008/50504 (85%), 78 min elapsed, ~13 min remaining
+  embedded 43264/50504 (86%), 78 min elapsed, ~13 min remaining
+  embedded 43520/50504 (86%), 79 min elapsed, ~12 min remaining
+  embedded 43776/50504 (87%), 79 min elapsed, ~12 min remaining
+  embedded 44032/50504 (87%), 79 min elapsed, ~11 min remaining
+  embedded 44288/50504 (88%), 80 min elapsed, ~11 min remaining
+  embedded 44544/50504 (88%), 80 min elapsed, ~10 min remaining
+  embedded 44800/50504 (89%), 81 min elapsed, ~10 min remaining
+  embedded 45056/50504 (89%), 81 min elapsed, ~9 min remaining
+  embedded 45312/50504 (90%), 82 min elapsed, ~9 min remaining
+  embedded 45568/50504 (90%), 82 min elapsed, ~8 min remaining
+  embedded 45824/50504 (91%), 83 min elapsed, ~8 min remaining
+  embedded 46080/50504 (91%), 83 min elapsed, ~8 min remaining
+  embedded 46336/50504 (92%), 84 min elapsed, ~7 min remaining
+  embedded 46592/50504 (92%), 84 min elapsed, ~7 min remaining
+  embedded 46848/50504 (93%), 84 min elapsed, ~6 min remaining
+  embedded 47104/50504 (93%), 85 min elapsed, ~6 min remaining
+  embedded 47360/50504 (94%), 85 min elapsed, ~5 min remaining
+  embedded 47616/50504 (94%), 86 min elapsed, ~5 min remaining
+  embedded 47872/50504 (95%), 86 min elapsed, ~4 min remaining
+  embedded 48128/50504 (95%), 87 min elapsed, ~4 min remaining
+  embedded 48384/50504 (96%), 87 min elapsed, ~3 min remaining
+  embedded 48640/50504 (96%), 88 min elapsed, ~3 min remaining
+  embedded 48896/50504 (97%), 88 min elapsed, ~2 min remaining
+  embedded 49152/50504 (97%), 89 min elapsed, ~2 min remaining
+  embedded 49408/50504 (98%), 89 min elapsed, ~1 min remaining
+  embedded 49664/50504 (98%), 90 min elapsed, ~1 min remaining
+  embedded 49920/50504 (99%), 90 min elapsed, ~1 min remaining
+  embedded 50176/50504 (99%), 91 min elapsed, ~0 min remaining
+  embedded 50432/50504 (100%), 91 min elapsed, ~0 min remaining
+  embedded 50504/50504 (100%), 91 min elapsed, ~0 min remaining
+Embedded 59007 texts in 5495s (4864 reused from cache)
+8369 texts exceeded the model's context window and were shortened to fit
+
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.737    0.561   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.850    0.763   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.863    0.697   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.863    0.697   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.838    0.664   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.829    0.628   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.829    0.613   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+recency
+  configuration          recall@k      MRR   settings
+  recency-off               0.863    0.690   hybrid floor=0.00 overFetch=4 rrfK=1 recency=off diversity=off
+  recency-w=0.5             0.863    0.688   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.50 diversity=off
+  recency-w=0.7             0.863    0.694   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.70 diversity=off
+  recency-w=0.8             0.863    0.697   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  recency-w=0.9             0.863    0.695   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.90 diversity=off
+  recency-w=1.0             0.863    0.690   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=1.00 diversity=off
+
+floor
+  configuration          recall@k      MRR   settings
+  floor=-1.0                0.863    0.697   hybrid floor=-1.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.0                 0.863    0.697   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.1                 0.863    0.697   hybrid floor=0.10 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.2                 0.863    0.697   hybrid floor=0.20 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.3                 0.850    0.697   hybrid floor=0.30 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.4                 0.829    0.702   hybrid floor=0.40 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.5                 0.829    0.684   hybrid floor=0.50 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+overfetch
+  configuration          recall@k      MRR   settings
+  overFetch=1               0.850    0.684   hybrid floor=0.00 overFetch=1 rrfK=1 recency=w=0.80 diversity=off
+  overFetch=2               0.854    0.696   hybrid floor=0.00 overFetch=2 rrfK=1 recency=w=0.80 diversity=off
+  overFetch=4               0.863    0.697   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  overFetch=8               0.863    0.697   hybrid floor=0.00 overFetch=8 rrfK=1 recency=w=0.80 diversity=off
+
+finished=14:48:46Z
+DONE
