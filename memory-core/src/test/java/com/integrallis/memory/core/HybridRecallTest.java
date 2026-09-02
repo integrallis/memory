@@ -191,6 +191,34 @@ class HybridRecallTest {
     assertThat(recall("SKU-99042", new float[] {1, 0, 0}, 10)).isEmpty();
   }
 
+  // --- the verbatim-recall invariant ----------------------------------------
+
+  @Test
+  void theOriginalMemoryIsAlwaysRecoverableVerbatim() {
+    // arXiv 2608.28978 measured graph memory losing to flat vector retrieval precisely because
+    // decomposing a turn into entities discards the surface form: judged correctness on questions
+    // needing a specific prior turn fell from 0.911 to 0.607. Structure must therefore only ever be
+    // added alongside the raw memory, never substituted for it.
+    var verbatim =
+        "Recommend the Aeron chair, size B, in graphite — order SKU-99042 by 2026-03-14.";
+    remember("m1", verbatim, 1, 0, 0);
+
+    assertThat(store.get(SCOPE, "m1").orElseThrow().content()).isEqualTo(verbatim);
+    assertThat(recall("SKU-99042", new float[] {0, 0, 1}, 10)).contains("m1");
+    assertThat(recall("2026-03-14", new float[] {0, 0, 1}, 10)).contains("m1");
+  }
+
+  @Test
+  void exactDetailsSurviveThatAnEmbeddingWouldBlurTogether() {
+    // Two memories a summariser or entity extractor would likely conflate, with embeddings that
+    // do not distinguish them at all — the detail survives only because the text is kept verbatim.
+    remember("graphite", "the Aeron chair in graphite", 1, 0, 0);
+    remember("carbon", "the Aeron chair in carbon", 1, 0, 0);
+
+    assertThat(recall("graphite", new float[] {1, 0, 0}, 1)).containsExactly("graphite");
+    assertThat(recall("carbon", new float[] {1, 0, 0}, 1)).containsExactly("carbon");
+  }
+
   // --- degradation and invariants -------------------------------------------
 
   @Test
