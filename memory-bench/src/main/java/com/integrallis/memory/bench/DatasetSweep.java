@@ -56,14 +56,31 @@ import java.util.Map;
  */
 public final class DatasetSweep {
 
-  private static final String MODEL =
-      "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1";
+  /**
+   * Short names for the embedders under comparison, so a run names its model the way results tables
+   * do. A full modeljars coordinate is also accepted, and {@code openai:<model>} routes to the API
+   * adapter.
+   */
+  private static final Map<String, String> MODELS =
+      Map.of(
+          "minilm-l6",
+              "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1",
+          "granite-107m",
+              "org.modeljars.huggingface:bartowski.granite-embedding-107m-multilingual-gguf.q4_k_m:1.0.0-q4_k_m.1",
+          "gemma-300m",
+              "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1",
+          "qwen3-0.6b",
+              "org.modeljars.huggingface:qwen.qwen3-embedding-0.6b-gguf.q8_0:3.0.0-q8_0.2");
+
+  private static final String DEFAULT_MODEL = "minilm-l6";
   private static final MemoryScope SCOPE = MemoryScope.of("bench", "eval");
 
   private DatasetSweep() {}
 
   public static void main(String[] args) {
     var datasetKey = System.getProperty("memory.bench.dataset", "musique");
+    var modelKey = System.getProperty("memory.bench.model", DEFAULT_MODEL);
+    var modelCoordinate = MODELS.getOrDefault(modelKey, modelKey);
     var limit = Integer.getInteger("memory.bench.limit", 200);
     var k = Integer.getInteger("memory.bench.k", 5);
 
@@ -87,9 +104,12 @@ public final class DatasetSweep {
         Integer.getInteger(
             "memory.bench.embedWorkers",
             Math.max(1, Runtime.getRuntime().availableProcessors() / 3));
-    ParallelEmbedder embedder;
+    CloseableEmbedder embedder;
     try {
-      embedder = ParallelEmbedder.open(MODEL, workers);
+      embedder =
+          modelCoordinate.startsWith("openai:")
+              ? OpenAiEmbedder.open(modelCoordinate.substring("openai:".length()))
+              : ParallelEmbedder.open(modelCoordinate, workers);
     } catch (RuntimeException e) {
       System.out.println("Embedding model unavailable, nothing to measure: " + e.getMessage());
       return;
@@ -109,7 +129,8 @@ public final class DatasetSweep {
           timed,
           queries.size(),
           timed == 0 ? " — recency and decay cannot be measured on this dataset" : "");
-      System.out.printf("Embedding with %d model instances%n", embedder.workerCount());
+      System.out.printf(
+          "Embedder: %s (%s), %d-d%n", modelKey, modelCoordinate, embedder.dimension());
 
       // Embedding dominates the run and does not depend on any setting, so it happens once and is
       // reused across every configuration. Re-encoding identical text per configuration would turn
@@ -130,7 +151,7 @@ public final class DatasetSweep {
                   texts.add(text);
                 });
       }
-      var cache = EmbeddingCache.open(MODEL, embedder.dimension());
+      var cache = EmbeddingCache.open(modelCoordinate, embedder.dimension());
       var vectors = cache.embedAll(texts, embedder);
       var documentEmbeddings = new HashMap<String, float[]>();
       var queryEmbeddings = new HashMap<String, float[]>();
@@ -143,12 +164,12 @@ public final class DatasetSweep {
           documentEmbeddings.size() + queryEmbeddings.size(),
           Duration.between(started, Instant.now()).toSeconds(),
           cache.loadedCount());
-      if (embedder.truncatedCount() > 0) {
+      if (embedder instanceof ParallelEmbedder parallel && parallel.truncatedCount() > 0) {
         // Stated with the results: a passage cut short may have lost the sentence that answered
         // the query, which caps recall for reasons unrelated to retrieval quality.
         System.out.printf(
             "%d texts exceeded the model's context window and were shortened to fit%n",
-            embedder.truncatedCount());
+            ((ParallelEmbedder) embedder).truncatedCount());
       }
       System.out.println();
 

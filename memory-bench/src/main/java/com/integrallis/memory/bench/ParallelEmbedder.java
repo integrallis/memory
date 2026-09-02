@@ -15,7 +15,6 @@
  */
 package com.integrallis.memory.bench;
 
-import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.inference.ModelJarsEmbedder;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +38,7 @@ import java.util.concurrent.Future;
  * <p>Platform threads, not virtual ones: this is CPU-bound native work with no blocking to yield
  * on, so more threads than cores would only add contention.
  */
-final class ParallelEmbedder implements Embedder, AutoCloseable {
+final class ParallelEmbedder implements CloseableEmbedder {
 
   private final List<ModelJarsEmbedder> workers;
   private final ExecutorService executor;
