@@ -265,6 +265,37 @@ abstract class VectorIndexContract {
         .containsExactly("a");
   }
 
+  // --- reading back an indexed vector ---------------------------------------
+
+  @Test
+  void vectorOf_returnsTheIndexedEmbeddingAsAUnitVector() {
+    index.upsert(record("a", MemoryType.SEMANTIC), new float[] {3, 0, 0});
+    index.commit();
+
+    var stored = index.vectorOf("a").orElseThrow();
+
+    // Unit length, so a dot product between two of these is a cosine similarity.
+    var magnitude =
+        Math.sqrt(stored[0] * stored[0] + stored[1] * stored[1] + stored[2] * stored[2]);
+    assertThat(magnitude).isCloseTo(1.0, org.assertj.core.data.Offset.offset(1e-6));
+  }
+
+  @Test
+  void vectorOf_isEmptyForAnUnindexedMemory() {
+    assertThat(index.vectorOf("absent")).isEmpty();
+  }
+
+  @Test
+  void vectorOf_returnsACopySoCallersCannotCorruptTheIndex() {
+    index.upsert(record("a", MemoryType.SEMANTIC), new float[] {1, 0, 0});
+    index.commit();
+
+    index.vectorOf("a").orElseThrow()[0] = 99f;
+
+    assertThat(index.search(new float[] {1, 0, 0}, 1).getFirst().score())
+        .isCloseTo(1.0f, org.assertj.core.data.Offset.offset(1e-6f));
+  }
+
   // --- generations ----------------------------------------------------------
 
   @Test
@@ -355,5 +386,6 @@ abstract class VectorIndexContract {
     assertThatNullPointerException().isThrownBy(() -> index.search(new float[] {1, 0, 0}, 1, null));
     assertThatNullPointerException().isThrownBy(() -> index.delete(null));
     assertThatNullPointerException().isThrownBy(() -> index.upsertRecord(null));
+    assertThatNullPointerException().isThrownBy(() -> index.vectorOf(null));
   }
 }
