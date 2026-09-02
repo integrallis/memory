@@ -1,6 +1,6 @@
 # Embedder ladder — gate #2, with a ceiling oracle
 
-Status: preflight written; throughput probe running; no spend yet beyond a sub-cent adapter probe.
+Status: baseline + both oracles measured. Middle JVM rungs pending a placement decision.
 
 ## Preflight record
 
@@ -44,6 +44,43 @@ The local stack is measured bit-deterministic across machines (57,347 identical 
 2026-09-02). The API oracle carries no such guarantee; its cached vectors are the record of what
 was measured.
 
-## Results
+## Results — LongMemEval-S questions 0–124, k=5, identical set per model
 
-Pending.
+Lexical (BM25) is embedder-invariant and identical in every run — the built-in sanity check.
+
+| embedder | semantic-only | hybrid | rrfK=1 → 60 (hybrid MRR) |
+|---|---|---|---|
+| minilm-l6 22M Q4 (in-process) | 0.544 / 0.482 | **0.674 / 0.623** | 0.623 → 0.528 |
+| text-embedding-3-small (API) | **0.772 / 0.756** | 0.750 / 0.733 | 0.733 → 0.623 |
+| text-embedding-3-large (API) | **0.801 / 0.795** | 0.775 / 0.768 | 0.768 → 0.662 |
+| lexical-only (any) | 0.623 / 0.642 | — | — |
+
+## What this overturns and what it settles
+
+1. **The semantic gap was embedder capacity, settled.** Semantic recall rises 0.544 → 0.801 with
+   the ceiling model (+0.257) on identical questions. O1′ closed.
+2. **"Hybrid earns its place" (E1/E5) is conditional, not universal.** At both oracle rungs the
+   hybrid is *worse* than semantic-only on both metrics: fusing the now-weaker lexical channel
+   subtracts. The hybrid default was compensating for a weak embedder. This is the crossover
+   the adaptive-fusion design (D1/D2) predicted — "degenerate to a single channel" is now a
+   measured requirement at the model level, not a design taste.
+3. **Small-k fusion holds at every quality level** (k=1 ≥ k=10 > k=60 on MRR in all three runs),
+   so E2 is not embedder-dependent.
+4. **Most of the ceiling is cheap.** 3-small captures 0.772 of 3-large's 0.801; the last rung of
+   API quality buys +0.03. The open question is where reachable in-process rungs land on the
+   0.544–0.80 curve — which is precisely the deferred middle of the ladder.
+
+## Middle rungs — status and stop-condition decisions
+
+| rung | state |
+|---|---|
+| granite-107m | **Blocked upstream:** its modeljars marker ships a performance profile from an unrelated model (`yi_coder_1_5b`), so the backend refuses to open it even in isolation. Bug to report against modeljars packaging. |
+| gemma-300m | Works; measured 1.65 s/text locally → ~27 h for the subset. Exceeds the 12 h stop condition on local hardware; **deferred pending placement** (fleet-style sharding would be ~4 h / ~EUR 4). |
+| qwen3-0.6b | Works; measured ~9.7 s/text → ~160 h locally. **Deferred**; CPU-viable only sharded wide, or on real cores. |
+
+## Spend
+
+OpenAI: two subset embeddings (~40.5k texts after cache reuse, small + large) plus one aborted 26%
+run — estimated USD 2.5–3.0 of the USD 15 authorization. Exact figure is on the provider dashboard;
+the adapter does not see billing. No VPS spend authorized or made for this experiment.
+
