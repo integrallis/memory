@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
+import com.integrallis.memory.api.security.AccessPolicy;
 import com.integrallis.memory.api.temporal.TemporalValidity;
 import java.time.Instant;
 import java.util.HashMap;
@@ -235,7 +236,18 @@ class MemoryRecordTest {
 
     assertThatIllegalArgumentException()
         .isThrownBy(
-            () -> new MemoryRecord("m1", SCOPE, "semantic", "c", Map.of(), validity, T0, -1L, 0.5));
+            () ->
+                new MemoryRecord(
+                    "m1",
+                    SCOPE,
+                    "semantic",
+                    "c",
+                    Map.of(),
+                    validity,
+                    T0,
+                    -1L,
+                    0.5,
+                    AccessPolicy.defaults()));
   }
 
   @Test
@@ -244,12 +256,32 @@ class MemoryRecordTest {
 
     assertThatIllegalArgumentException()
         .isThrownBy(
-            () -> new MemoryRecord("m1", SCOPE, "semantic", "c", Map.of(), validity, T0, 0L, 1.5));
+            () ->
+                new MemoryRecord(
+                    "m1",
+                    SCOPE,
+                    "semantic",
+                    "c",
+                    Map.of(),
+                    validity,
+                    T0,
+                    0L,
+                    1.5,
+                    AccessPolicy.defaults()));
     assertThatIllegalArgumentException()
         .isThrownBy(
             () ->
                 new MemoryRecord(
-                    "m1", SCOPE, "semantic", "c", Map.of(), validity, T0, 0L, Double.NaN));
+                    "m1",
+                    SCOPE,
+                    "semantic",
+                    "c",
+                    Map.of(),
+                    validity,
+                    T0,
+                    0L,
+                    Double.NaN,
+                    AccessPolicy.defaults()));
   }
 
   @Test
