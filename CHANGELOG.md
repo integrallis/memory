@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-core`: `MemoryStore.erase` — irreversible erasure of a subject's memories, returning an
+  `ErasureCertificate` recording what was covered, when, how, and on whose request. Distinct from
+  `forget` and `invalidate`, which are relevance operations that keep history answerable. Erasure
+  acts on the whole segment; narrowing a scope to an agent or session does not narrow it.
 - `memory-api`: invalidation records evidence rather than a timestamp. `InvalidationClaim` carries
   when a memory stopped being true, why (`InvalidationReason`), what caused it, and on whose
   authority; `TemporalValidity` accumulates claims and derives the end of the validity window as the

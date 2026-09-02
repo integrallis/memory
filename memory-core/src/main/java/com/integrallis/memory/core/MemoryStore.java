@@ -15,6 +15,8 @@
  */
 package com.integrallis.memory.core;
 
+import com.integrallis.memory.api.erasure.ErasureCertificate;
+import com.integrallis.memory.api.erasure.ErasureMethod;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
@@ -149,6 +151,50 @@ public final class MemoryStore implements AutoCloseable {
     return removed;
   }
 
+  /**
+   * Erases every memory belonging to a subject, irreversibly, and returns evidence that it was
+   * done.
+   *
+   * <p>This is <em>not</em> forgetting. {@link #forget} and {@link #invalidate} are relevance
+   * operations — a memory stops surfacing, or stops being true, but history stays answerable, which
+   * is the entire point of the bi-temporal model. Erasure is a compliance operation that has to
+   * defeat that model on purpose: after it, the subject's memories are unrecoverable at every point
+   * in time.
+   *
+   * <p>It acts on the whole segment, so narrowing the scope to an agent or session has no effect —
+   * a subject's right to erasure is not one agent's view of them. At this tier the records are
+   * physically deleted; where a segment is encrypted, the same contract is met by destroying its
+   * key, and the certificate is what stays constant between the two.
+   *
+   * <p><b>Not yet handled:</b> derived memories. Once distillation and the knowledge graph exist, a
+   * summary built from an erased subject's memories can leak them, so erasure must walk the
+   * derivation closure. There is nothing derived to walk today, which is why this is complete now
+   * and will not stay complete.
+   *
+   * @param scope any scope in the segment to erase; narrowing is ignored
+   * @param requestId the erasure request being fulfilled, for correlation
+   * @param at when erasure completed
+   * @param issuedBy who performed it
+   */
+  public ErasureCertificate erase(
+      MemoryScope scope, String requestId, Instant at, String issuedBy) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(at, "at");
+
+    var segment = scope.segment();
+    var prefix = keyPrefixOf(segment);
+    var erased = 0L;
+    for (var key : documents.keysWithPrefix(prefix)) {
+      var id = key.substring(prefix.length());
+      documents.delete(key);
+      index.delete(id);
+      erased++;
+    }
+    index.commit();
+    return new ErasureCertificate(
+        segment, requestId, at, erased, ErasureMethod.PHYSICAL_DELETE, issuedBy);
+  }
+
   /** The number of memories stored. */
   public int size() {
     return index.size();
@@ -184,6 +230,13 @@ public final class MemoryStore implements AutoCloseable {
    * collide.
    */
   private static String keyOf(MemoryScope scope, String id) {
-    return RECORD_KEY_PREFIX + scope.segmentKey() + KEY_SEPARATOR + id;
+    return keyPrefixOf(scope) + id;
+  }
+
+  /**
+   * Every record in a segment shares this prefix, which is what makes segment-wide erasure a scan.
+   */
+  private static String keyPrefixOf(MemoryScope scope) {
+    return RECORD_KEY_PREFIX + scope.segmentKey() + KEY_SEPARATOR;
   }
 }

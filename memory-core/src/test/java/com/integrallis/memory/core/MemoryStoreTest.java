@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import com.integrallis.memory.api.erasure.ErasureMethod;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
@@ -303,6 +304,83 @@ class MemoryStoreTest {
     // Same segment, different agent: B recalls what A learned without a cross-partition read.
     assertThat(ids(store.recall(botB, new float[] {1, 0, 0}, 10, MemoryFilter.any(), T1)))
         .containsExactly("fromA");
+  }
+
+  // --- erasure (compliance) vs forgetting (relevance) -----------------------
+
+  @Test
+  void erase_removesEveryMemoryInTheSegment() {
+    store.remember(record("m1", "a"), new float[] {1, 0, 0});
+    store.remember(record("m2", "b"), new float[] {0, 1, 0});
+
+    var certificate = store.erase(SCOPE, "req-1", T2, "dpo@acme");
+
+    assertThat(certificate.recordsErased()).isEqualTo(2);
+    assertThat(store.get(SCOPE, "m1")).isEmpty();
+    assertThat(store.get(SCOPE, "m2")).isEmpty();
+    assertThat(store.recall(SCOPE, new float[] {1, 0, 0}, 10, MemoryFilter.any(), T3)).isEmpty();
+  }
+
+  @Test
+  void erase_leavesOtherSegmentsUntouched() {
+    var other = MemoryScope.of("globex", "jordan");
+    store.remember(record("ours", "a"), new float[] {1, 0, 0});
+    store.remember(
+        MemoryRecord.create("theirs", other, MemoryType.SEMANTIC, "b", Map.of(), T0),
+        new float[] {1, 0, 0});
+
+    store.erase(SCOPE, "req-1", T2, "dpo@acme");
+
+    assertThat(store.get(other, "theirs")).isPresent();
+  }
+
+  @Test
+  void erasedMemoriesAreGoneAtEveryPointInTime_unlikeInvalidatedOnes() {
+    store.remember(record("invalidated", "a"), new float[] {1, 0, 0});
+    store.remember(record("erased", "b"), new float[] {1, 0, 0});
+    store.invalidate(SCOPE, "invalidated", T2);
+
+    store.erase(MemoryScope.of("acme", "other-subject"), "req-0", T2, "dpo@acme"); // no-op here
+    var certificate = store.erase(SCOPE, "req-1", T2, "dpo@acme");
+
+    // Invalidation preserves history; erasure does not. That is the whole distinction.
+    assertThat(certificate.recordsErased()).isEqualTo(2);
+    assertThat(store.recall(SCOPE, new float[] {1, 0, 0}, 10, MemoryFilter.any().validAt(T1), T3))
+        .isEmpty();
+  }
+
+  @Test
+  void erase_ofAnEmptySegmentSucceedsAndReportsNothingErased() {
+    var certificate = store.erase(SCOPE, "req-1", T2, "dpo@acme");
+
+    assertThat(certificate.recordsErased()).isZero();
+    assertThat(certificate.segment()).isEqualTo(SCOPE);
+  }
+
+  @Test
+  void erase_certificateRecordsWhatWasDoneAndByWhom() {
+    store.remember(record("m1", "a"), new float[] {1, 0, 0});
+
+    var certificate = store.erase(SCOPE, "req-42", T2, "dpo@acme");
+
+    assertThat(certificate.requestId()).isEqualTo("req-42");
+    assertThat(certificate.erasedAt()).isEqualTo(T2);
+    assertThat(certificate.issuedBy()).isEqualTo("dpo@acme");
+    assertThat(certificate.method()).isEqualTo(ErasureMethod.PHYSICAL_DELETE);
+  }
+
+  @Test
+  void erase_coversTheWholeSegmentRegardlessOfAgentNarrowing() {
+    var botA = SCOPE.withAgent("bot-a");
+    store.remember(
+        MemoryRecord.create("fromA", botA, MemoryType.SEMANTIC, "a", Map.of(), T0),
+        new float[] {1, 0, 0});
+
+    // Erasure is a compliance action on a subject, never on one agent's view of them.
+    var certificate = store.erase(botA, "req-1", T2, "dpo@acme");
+
+    assertThat(certificate.recordsErased()).isEqualTo(1);
+    assertThat(certificate.segment()).isEqualTo(SCOPE); // narrowing dropped
   }
 
   // --- invariants -----------------------------------------------------------
