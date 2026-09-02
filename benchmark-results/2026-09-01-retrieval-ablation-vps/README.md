@@ -73,6 +73,14 @@ n=200 and again at n=1000 — said the hybrid was worse than embeddings alone on
 the case for deleting it looked clean. Two further datasets say the opposite. Acting on the first
 result would have removed a stage that earns its place on two thirds of the evidence.
 
+**Independently corroborated 2026-09-02.** Agent Zero Memory (arXiv 2608.29606), current state of
+the art on LongMemEval, ablates the same thing with everything else held fixed and finds no single
+channel recovers the hybrid: embedding+lexical 95.20, embedding-only 94.00 (−1.20), lexical-only
+93.40 (−1.80). Their stated mechanism is the one inferred here — embeddings retrieve paraphrase
+with no lexical overlap, lexical retrieves the exact identifiers, names and rare terms that
+embedding similarity blurs. That is a different benchmark and a different metric (LLM-judged answer
+accuracy, not recall@k), so it is supporting evidence and not a comparable number.
+
 Why MuSiQue disagrees is not established. It differs in having twenty candidates per question
 rather than ten, and in composing multi-hop questions that share less vocabulary with their
 supporting passages. That is a hypothesis, not a finding.
@@ -88,6 +96,14 @@ supporting passages. That is a hypothesis, not a finding.
 `k=1` is better than or equal to `k=60` on **both metrics on all three datasets**, and worse on
 none. The effect is monotonic in `k` throughout. This is the only unanimous result in the run, and
 the default changes on it.
+
+**Open question raised 2026-09-02.** Agent Zero Memory, the current state of the art on
+LongMemEval, fuses at k=60 — but over *three* channels each drawing a top-K from a corpus-scale
+index, where we fuse two rankings over ten to twenty candidates. A large k flattens the top ranks,
+which matters little when each channel contributes many candidates and a great deal when each
+contributes ten. **If k=1 stops winning on LongMemEval, where candidate sets run to hundreds of
+turns, then this default is a function of candidate-set size rather than a constant, and must be
+re-derived rather than carried.** That sweep is queued.
 
 `k=60` came from Cormack et al. (2009), where fusion runs over large TREC pools with many
 contributing systems. Two rankings over ten to twenty candidates is a different regime: a large `k`

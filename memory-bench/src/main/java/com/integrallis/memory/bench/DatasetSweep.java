@@ -22,6 +22,7 @@ import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.bench.dataset.DatasetSource;
 import com.integrallis.memory.bench.dataset.EvalSet;
+import com.integrallis.memory.bench.dataset.LongMemEvalEvalSet;
 import com.integrallis.memory.bench.dataset.MusiqueEvalSet;
 import com.integrallis.memory.bench.dataset.SupportingFactsEvalSet;
 import com.integrallis.memory.core.MemoryStore;
@@ -58,8 +59,6 @@ public final class DatasetSweep {
   private static final String MODEL =
       "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1";
   private static final MemoryScope SCOPE = MemoryScope.of("bench", "eval");
-  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
-  private static final Instant NOW = T0.plus(Duration.ofDays(1));
 
   private DatasetSweep() {}
 
@@ -103,6 +102,13 @@ public final class DatasetSweep {
           "%s — %d queries, %d candidate documents, k=%d, model %d-d%n",
           evalSet.name(), queries.size(), candidates, k, embedder.dimension());
       System.out.printf("Source: %s%n", evalSet.provenance());
+      // Whether a recency ablation on this data would mean anything at all.
+      var timed = queries.stream().filter(EvalSet.Query::isTimed).count();
+      System.out.printf(
+          "%d of %d queries carry timestamps%s%n",
+          timed,
+          queries.size(),
+          timed == 0 ? " — recency and decay cannot be measured on this dataset" : "");
       System.out.printf("Embedding with %d model instances%n", embedder.workerCount());
 
       // Embedding dominates the run and does not depend on any setting, so it happens once and is
@@ -171,6 +177,8 @@ public final class DatasetSweep {
   private static EvalSet load(String key, Path file, int limit) {
     return switch (key) {
       case "musique" -> MusiqueEvalSet.load(file, limit);
+      case "longmemeval-s" ->
+          LongMemEvalEvalSet.load(file, limit, System.getProperty("memory.bench.questionType"));
       case "hotpotqa" ->
           SupportingFactsEvalSet.load(
               key,
@@ -218,7 +226,8 @@ public final class DatasetSweep {
             .forEach(
                 (id, text) ->
                     store.remember(
-                        MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, text, Map.of(), T0),
+                        MemoryRecord.create(
+                            id, SCOPE, MemoryType.SEMANTIC, text, Map.of(), query.timeOf(id)),
                         documentEmbeddings.get(keyOf(query, id))));
 
         returned =
@@ -229,7 +238,7 @@ public final class DatasetSweep {
                     queryEmbeddings.get(query.id()),
                     k,
                     MemoryFilter.any(),
-                    NOW)
+                    query.askedAt())
                 .stream()
                 .map(MemoryRecord::id)
                 .toList();
