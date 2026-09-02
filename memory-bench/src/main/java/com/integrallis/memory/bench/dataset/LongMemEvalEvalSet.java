@@ -83,6 +83,18 @@ public final class LongMemEvalEvalSet implements EvalSet {
    * the questions do not depend on time at all.
    */
   public static LongMemEvalEvalSet load(Path file, int limit, String questionType) {
+    return load(file, 0, limit, questionType);
+  }
+
+  /**
+   * Reads {@code limit} questions starting at {@code offset}.
+   *
+   * <p>The offset exists so a corpus too large for one machine can be split across several, each
+   * embedding a disjoint slice. That is safe here only because the embedding cache is append-only
+   * with self-describing records, so merging the shards is concatenation, and because vectors are
+   * keyed by a digest of their text rather than by position.
+   */
+  public static LongMemEvalEvalSet load(Path file, int offset, int limit, String questionType) {
     var mapper = new ObjectMapper();
     var queries = new ArrayList<Query>();
     var skipped = 0;
@@ -90,8 +102,15 @@ public final class LongMemEvalEvalSet implements EvalSet {
       if (parser.nextToken() != JsonToken.START_ARRAY) {
         throw new IllegalStateException("expected a JSON array at the root of " + file);
       }
+      var index = -1;
       while (parser.nextToken() == JsonToken.START_OBJECT && queries.size() < limit) {
         JsonNode question = mapper.readTree(parser);
+        // Counted over every record, not over the ones kept, so slices stay disjoint whatever is
+        // filtered out downstream.
+        index++;
+        if (index < offset) {
+          continue;
+        }
         var type = question.path("question_type").asText();
         if (questionType != null && !questionType.equals(type)) {
           continue;
@@ -147,8 +166,9 @@ public final class LongMemEvalEvalSet implements EvalSet {
           "LongMemEval: skipped %d questions with no flagged answering turn%n", skipped);
     }
     var label = questionType == null ? "" : "/" + questionType;
+    var slice = offset == 0 ? "" : "@" + offset;
     return new LongMemEvalEvalSet(
-        "longmemeval-s" + label + "[" + queries.size() + "]", List.copyOf(queries));
+        "longmemeval-s" + label + "[" + queries.size() + slice + "]", List.copyOf(queries));
   }
 
   private static java.util.Optional<Instant> parse(String stamp) {
