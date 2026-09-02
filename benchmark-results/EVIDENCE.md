@@ -14,9 +14,13 @@ Measured on published datasets, 1000 queries each, across three datasets that ag
 | # | Finding | Evidence |
 |---|---|---|
 | E1 | **Hybrid retrieval earns its place.** Fusing embeddings with keywords beats embeddings alone on HotpotQA (+0.042 recall) and on 2WikiMultihopQA (+0.005 MRR at equal recall); it loses only on MuSiQue (−0.008). | 3000 queries. Independently corroborated by Agent Zero Memory (arXiv 2608.29606) Table 7, on a different benchmark and metric: no single channel recovers the hybrid. |
-| E2 | **Rank-fusion smoothing k=1 beats the inherited k=60**, on both metrics, on all three datasets, worse on none, monotonic in k. Default changed. | 3000 queries. Note the SOTA system uses k=60 over three channels at corpus scale — a different regime, see O3. |
+| E2 | **Rank-fusion smoothing k=1 beats the inherited k=60** on both metrics, in *both* regimes: three QA sets (10–20 candidates) and LongMemEval (~500 candidates, +0.062 MRR). Monotonic in k throughout. Default changed and confirmed. | 3479 queries across four datasets. |
 | E3 | **The similarity floor is flat from −1.0 to about 0.4** and degrades beyond it. The three datasets disagree about the best value by margins (0.003–0.007) smaller than sampling would move. Unchanged at 0.0. | 3000 queries. |
-| E4 | **Over-fetch is a genuine trade, not an error.** Fetching ×1 rather than ×4 gains ~0.01 recall and costs ~0.003 MRR, consistently on all three. Left at 4 — the evidence does not say which side to prefer. | 3000 queries. |
+| E4 | **Over-fetch is regime-dependent.** ×1 gains recall on the QA passage sets and *loses* it on LongMemEval (0.701 vs 0.715). A default tuned on one genre flips sign on another. ×4 stands. | 3479 queries. |
+
+| E5 | **Hybrid gains ~2× more on conversation than on QA passages** (+0.047 recall over the better channel at 479 questions), and lexical-only wins MRR (0.643 vs 0.629) — fusion buys recall at a small ranking cost. | LongMemEval-S full set. |
+| E6 | **Recency decay does nothing on LongMemEval.** Recall identical at every weight; best MRR with recency off. First timestamped data; matches the field's turn toward query-time range restriction. Default unchanged pending LoCoMo. | 479 questions. |
+| E7 | **modeljars embedding is bit-deterministic across machines**: 57,347 texts embedded independently on a shared AMD vCPU (Ashburn) and a dedicated EPYC (Falkenstein) — every vector identical. | Cross-check of overlapping shard caches. |
 
 ## Observed, not yet established
 
@@ -24,10 +28,7 @@ Directional. Do not design on these alone.
 
 | # | Observation | Why it is not yet evidence |
 |---|---|---|
-| O1 | **Embeddings collapse on conversational memory.** LongMemEval semantic recall 0.583 against 0.633–0.838 on the retrieval sets, while its lexical recall (0.792) is unremarkable next to HotpotQA (0.826). So it is embeddings failing, not keywords excelling. | 12 questions, **13 gold turns**. A run at 150 questions is in flight. |
-| O2 | **Fusion can destroy information.** On LongMemEval the hybrid scored MRR 0.625 against lexical-only 0.688 — fusing a weak channel into a strong one made the result worse. | Same 12 questions. |
-| O3 | **k=1 may be a function of candidate-set size rather than a constant.** Our sets hold 10–20 candidates; LongMemEval holds ~500 turns, and the SOTA system fuses at k=60 over corpus-scale channels. | The fusion sweep on LongMemEval is in the run now in flight. If k=1 stops winning there, E2 must be re-derived rather than carried. |
-| O4 | **Recency helps at a much lower weight than our default.** Best MRR at weight 0.5 (0.663) against recency-off (0.618); our default is 0.8. Non-monotonic across the sweep, which is what noise looks like. | 12 questions. First data of any kind on this: the retrieval sets carry no timestamps, so every prior recency number was "no data" and not "no effect". |
+| O1′ | **Our 22M quantized embedder underperforms on dialogue** (semantic 0.584 vs lexical 0.668 at n=479) — but the LongMemEval paper found large dense embedders *beating* BM25 here, so this is embedder capacity, not modality. The 12-question "collapse" and "fusion destroys information" scares were both sample-size artifacts, retired at n=479. | Resolves the old O1/O2. Decides nothing about the ceiling: that is the embedder-ladder run (gate #2). |
 
 ## Ruled out
 
