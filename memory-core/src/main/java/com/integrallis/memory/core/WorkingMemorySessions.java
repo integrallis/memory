@@ -18,6 +18,7 @@ package com.integrallis.memory.core;
 import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.extraction.MemoryExtractor;
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
@@ -147,6 +148,72 @@ public final class WorkingMemorySessions {
       save(memory.withoutStaged().touched(now));
     }
     return new PromotionResult(admitted, duplicates, contradictions, nearDuplicates, byType);
+  }
+
+  /**
+   * Runs an extractor over the session's unconsumed messages and stages what it finds.
+   *
+   * <p>The pipeline owns everything but the finding itself: only unconsumed messages are offered;
+   * they are marked consumed whether or not anything was found, because deciding a greeting holds
+   * nothing was itself the work; candidates land in the staging area, not long-term storage, since
+   * promotion is a separate deliberate act; and ids are deterministic over (segment, type, text),
+   * so the same grounded fact extracted twice is the same memory and admission later treats the
+   * copy as the duplicate it is.
+   *
+   * @return the records staged by this call, in extraction order
+   */
+  public List<MemoryRecord> extractAndStage(
+      MemoryScope scope, MemoryExtractor extractor, Instant now) {
+    Objects.requireNonNull(extractor, "extractor");
+    var memory = get(scope, now).orElse(null);
+    if (memory == null) {
+      return List.of();
+    }
+    var unconsumed = memory.unpersistedMessages();
+    if (unconsumed.isEmpty()) {
+      return List.of();
+    }
+
+    var staged = new ArrayList<MemoryRecord>();
+    for (var extracted : extractor.extract(unconsumed, now)) {
+      var metadata = new HashMap<String, String>();
+      if (!extracted.topics().isEmpty()) {
+        metadata.put("topics", String.join(",", extracted.topics()));
+      }
+      if (!extracted.entities().isEmpty()) {
+        metadata.put("entities", String.join(",", extracted.entities()));
+      }
+      extracted.eventDate().ifPresent(date -> metadata.put("eventDate", date.toString()));
+      staged.add(
+          MemoryRecord.create(
+              deterministicId(scope, extracted.typeId(), extracted.text()),
+              scope,
+              extracted.typeId(),
+              extracted.text(),
+              metadata,
+              now));
+    }
+
+    var updated = memory.withMessagesPersisted(now);
+    for (var record : staged) {
+      updated = updated.stage(record);
+    }
+    save(updated.touched(now));
+    return List.copyOf(staged);
+  }
+
+  /** The same grounded text under the same type in the same segment is the same memory. */
+  private static String deterministicId(MemoryScope scope, String typeId, String text) {
+    try {
+      var digest =
+          java.security.MessageDigest.getInstance("SHA-256")
+              .digest(
+                  (scope.segmentKey() + SEP + typeId + SEP + text)
+                      .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      return "x-" + java.util.HexFormat.of().formatHex(digest, 0, 12);
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 unavailable", e);
+    }
   }
 
   /** Where a staged memory belongs in long-term storage. */

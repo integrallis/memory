@@ -139,6 +139,16 @@ public record WorkingMemory(
         scope, messages, summary, List.of(), data, maxTokens, ttl, createdAt, lastAccessedAt);
   }
 
+  /** Every currently-unconsumed message marked as consumed by extraction at {@code at}. */
+  public WorkingMemory withMessagesPersisted(Instant at) {
+    var next =
+        messages.stream()
+            .map(message -> message.isPersisted() ? message : message.markPersisted(at))
+            .toList();
+    return new WorkingMemory(
+        scope, next, summary, staged, data, maxTokens, ttl, createdAt, lastAccessedAt);
+  }
+
   /** Activity at {@code at}; expiry is measured from here. */
   public WorkingMemory touched(Instant at) {
     return new WorkingMemory(scope, messages, summary, staged, data, maxTokens, ttl, createdAt, at);
