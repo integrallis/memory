@@ -21,6 +21,7 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
+import com.integrallis.memory.api.recency.RecencyModel;
 import com.integrallis.memory.api.store.DocumentStore;
 import com.integrallis.memory.api.store.TextIndex;
 import com.integrallis.memory.api.store.VectorIndex;
@@ -28,6 +29,7 @@ import com.integrallis.memory.core.codec.MemoryRecordCodec;
 import com.integrallis.memory.core.retrieval.ReciprocalRankFusion;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -61,10 +63,29 @@ public final class MemoryStore implements AutoCloseable {
    */
   private static final int OVER_FETCH = 4;
 
+  /**
+   * The similarity below which a memory is not a semantic candidate at all. Zero is orthogonal — no
+   * relationship to the query — and anything lower points away from it.
+   *
+   * <p>This matters more than it looks. Fusion reads rank, not score, so a retriever that returns
+   * unrelated memories still contributes ranking signal, and with two retrievers that signal can
+   * cancel a real one exactly (see {@code ReciprocalRankFusionTest}). Excluding non-candidates is
+   * the remedy; reweighting fusion is not.
+   */
+  private static final float MIN_SIMILARITY = 0.0f;
+
+  /**
+   * How much of the final ordering comes from relevance rather than recency. Weighted towards
+   * relevance: recency should break ties and demote the stale, not override what the query asked
+   * for. The value is a starting point to be set by measurement, not a tuned constant.
+   */
+  private static final double SEMANTIC_WEIGHT = 0.8;
+
   private final DocumentStore documents;
   private final VectorIndex index;
   private final Optional<TextIndex> textIndex;
   private final ReciprocalRankFusion fusion = new ReciprocalRankFusion();
+  private final RecencyModel recency = RecencyModel.defaults();
 
   /** Composes a memory store with semantic retrieval only. */
   public MemoryStore(DocumentStore documents, VectorIndex index) {
@@ -126,18 +147,46 @@ public final class MemoryStore implements AutoCloseable {
     return hydrateAndTouch(scope, index.search(query, k, filter.inScope(scope.segment())), now);
   }
 
+  /**
+   * Semantic candidates worth ranking — those with an actual similarity to the query. The lexical
+   * index already excludes non-matches by construction; the vector index returns everything, so the
+   * threshold is applied here.
+   */
+  private List<ScoredId> semanticCandidates(float[] query, int k, MemoryFilter filter) {
+    return index.search(query, k, filter).stream()
+        .filter(hit -> hit.score() > MIN_SIMILARITY)
+        .toList();
+  }
+
   /** Loads the records behind a ranked hit list and records that each was read. */
   private List<MemoryRecord> hydrateAndTouch(MemoryScope scope, List<ScoredId> hits, Instant now) {
-    var recalled = new ArrayList<MemoryRecord>(hits.size());
+    record Ranked(MemoryRecord memory, double score) {}
+
+    var ranked = new ArrayList<Ranked>(hits.size());
     for (var hit : hits) {
       // A hit whose record has vanished is skipped rather than failing the whole recall.
-      get(scope, hit.id()).ifPresent(recalled::add);
+      get(scope, hit.id())
+          .ifPresent(
+              memory ->
+                  ranked.add(
+                      new Ranked(
+                          memory,
+                          recency.score(
+                              hit.score(),
+                              SEMANTIC_WEIGHT,
+                              memory.createdAt(),
+                              memory.lastAccessedAt(),
+                              now))));
     }
-    recalled.forEach(record -> touch(record, now));
+    ranked.sort(
+        Comparator.comparingDouble(Ranked::score).reversed().thenComparing(r -> r.memory().id()));
+
+    var recalled = ranked.stream().map(Ranked::memory).toList();
+    recalled.forEach(memory -> touch(memory, now));
     if (!recalled.isEmpty()) {
       commitIndexes();
     }
-    return List.copyOf(recalled);
+    return recalled;
   }
 
   /**
@@ -179,7 +228,7 @@ public final class MemoryStore implements AutoCloseable {
     var fused =
         fusion.fuse(
             List.of(
-                index.search(queryEmbedding, candidates, scoped),
+                semanticCandidates(queryEmbedding, candidates, scoped),
                 textIndex.get().search(queryText, candidates, scoped)),
             k);
     return hydrateAndTouch(scope, fused, now);
