@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.bench.dataset;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,19 +47,59 @@ public interface EvalSet {
   /**
    * One query, the documents it is to be searched against, and the ids that correctly answer it.
    *
+   * <p>Times are carried when the dataset has them. Without them a recency or decay stage cannot be
+   * measured at all — every memory looks equally old, so the stage has nothing to rank on and its
+   * ablation reports a flat line that reads like "no effect" when it is really "no data". The
+   * retrieval sets have no timestamps; the conversational ones do.
+   *
    * @param id the dataset's own identifier, so a result can be traced back to a record
    * @param text the question as asked
    * @param documents document id to text
    * @param relevant the subset of document ids labelled as answering the query
+   * @param documentTimes when each document was written, empty if the dataset does not say
+   * @param askedAt when the question was asked, which is "now" for the purposes of recency
    */
-  record Query(String id, String text, Map<String, String> documents, Set<String> relevant) {
+  record Query(
+      String id,
+      String text,
+      Map<String, String> documents,
+      Set<String> relevant,
+      Map<String, Instant> documentTimes,
+      Instant askedAt) {
+
+    /** A query from a dataset that records no times. */
+    public Query(String id, String text, Map<String, String> documents, Set<String> relevant) {
+      this(id, text, documents, relevant, Map.of(), TIMELESS);
+    }
+
     public Query {
       documents = Map.copyOf(documents);
       relevant = Set.copyOf(relevant);
+      documentTimes = Map.copyOf(documentTimes);
       if (!documents.keySet().containsAll(relevant)) {
         throw new IllegalArgumentException(
             "query " + id + " is labelled with documents that are not in its candidate set");
       }
+      if (!documents.keySet().containsAll(documentTimes.keySet())) {
+        throw new IllegalArgumentException(
+            "query " + id + " times a document that is not in its candidate set");
+      }
+    }
+
+    /** Whether this query can exercise a recency or decay stage. */
+    public boolean isTimed() {
+      return !documentTimes.isEmpty();
+    }
+
+    /** When a document was written, or the fixed instant used by timeless datasets. */
+    public Instant timeOf(String documentId) {
+      return documentTimes.getOrDefault(documentId, TIMELESS.minusSeconds(86400));
     }
   }
+
+  /**
+   * The instant standing in for "now" where a dataset records no times. Fixed rather than the wall
+   * clock so that two runs of a timeless dataset compare.
+   */
+  Instant TIMELESS = Instant.parse("2026-03-02T00:00:00Z");
 }

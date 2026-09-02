@@ -34,7 +34,12 @@ tasks.register<JavaExec>("runDataset") {
 }
 
 tasks.withType<JavaExec> {
-    jvmArgs("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
+    // LongMemEval-S is 265 MB and its sessions expand well beyond that once parsed.
+    jvmArgs(
+        "--add-modules=jdk.incubator.vector",
+        "--enable-native-access=ALL-UNNAMED",
+        "-Xmx8g",
+    )
 
     // Gradle does not pass -D properties through to the forked JVM. Without this the bench's
     // toggles read as their defaults however they are set on the command line, which is worse

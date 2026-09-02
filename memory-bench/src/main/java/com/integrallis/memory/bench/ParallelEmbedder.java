@@ -148,22 +148,26 @@ final class ParallelEmbedder implements Embedder, AutoCloseable {
    */
   private float[] embedWithinContext(ModelJarsEmbedder worker, String text) {
     var candidate = text;
-    for (var attempt = 0; attempt < 12; attempt++) {
+    var first = true;
+    while (true) {
       try {
         return worker.embed(candidate);
       } catch (IllegalArgumentException e) {
-        var message = String.valueOf(e.getMessage());
-        if (!message.contains("context length") || candidate.length() < 32) {
+        if (!String.valueOf(e.getMessage()).contains("context length") || candidate.length() < 32) {
           throw e;
         }
-        if (attempt == 0) {
+        if (first) {
           truncated.incrementAndGet();
+          // Long inputs converge slowly by proportion alone: a conversational session runs to
+          // several times the window, and shaving 15% at a time takes many passes through the
+          // model. Drop straight to a length that comfortably fits, then ease down from there.
+          candidate = cutToWordBoundary(candidate, Math.min(candidate.length() - 1, 1800));
+          first = false;
+        } else {
+          candidate = cutToWordBoundary(candidate, (int) (candidate.length() * 0.85));
         }
-        candidate = cutToWordBoundary(candidate, (int) (candidate.length() * 0.85));
       }
     }
-    throw new IllegalStateException(
-        "could not shorten a text enough for the model's context window");
   }
 
   private static String cutToWordBoundary(String text, int limit) {

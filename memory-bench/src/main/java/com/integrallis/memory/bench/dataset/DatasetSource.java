@@ -49,35 +49,41 @@ public record DatasetSource(String key, String vendoredPath, String url, String 
   private static final Map<String, DatasetSource> CATALOGUE =
       Map.of(
           "musique",
-              new DatasetSource(
-                  "musique",
-                  "HippoRAG/reproduce/dataset/musique.json",
-                  null,
-                  "98ed4e21d3076532f6388d42320fb809599c63a0d8dffca8ece5e41922be6b46"),
+          new DatasetSource(
+              "musique",
+              "HippoRAG/reproduce/dataset/musique.json",
+              null,
+              "98ed4e21d3076532f6388d42320fb809599c63a0d8dffca8ece5e41922be6b46"),
           "hotpotqa",
-              new DatasetSource(
-                  "hotpotqa",
-                  "HippoRAG/reproduce/dataset/hotpotqa.json",
-                  null,
-                  "3ad9c0bcbf93f41d7004ca6007049c904d2605046b314a2f7ecfb379c64cba6d"),
+          new DatasetSource(
+              "hotpotqa",
+              "HippoRAG/reproduce/dataset/hotpotqa.json",
+              null,
+              "3ad9c0bcbf93f41d7004ca6007049c904d2605046b314a2f7ecfb379c64cba6d"),
           "2wikimultihop",
-              new DatasetSource(
-                  "2wikimultihop",
-                  "HippoRAG/reproduce/dataset/2wikimultihopqa.json",
-                  null,
-                  "895cba294064df0c3302c76847b1fc08d99b5619f7663dfaa3b65cd780f1cac4"),
+          new DatasetSource(
+              "2wikimultihop",
+              "HippoRAG/reproduce/dataset/2wikimultihopqa.json",
+              null,
+              "895cba294064df0c3302c76847b1fc08d99b5619f7663dfaa3b65cd780f1cac4"),
           "longmemeval-oracle",
-              new DatasetSource(
-                  "longmemeval-oracle",
-                  "graphiti/tests/evals/data/longmemeval_data/longmemeval_oracle.json",
-                  null,
-                  "821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c"),
+          new DatasetSource(
+              "longmemeval-oracle",
+              "graphiti/tests/evals/data/longmemeval_data/longmemeval_oracle.json",
+              null,
+              "821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c"),
+          "longmemeval-s",
+          new DatasetSource(
+              "longmemeval-s",
+              null,
+              "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json",
+              "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442"),
           "locomo",
-              new DatasetSource(
-                  "locomo",
-                  null,
-                  "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json",
-                  null));
+          new DatasetSource(
+              "locomo",
+              null,
+              "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json",
+              null));
 
   public static DatasetSource named(String key) {
     var source = CATALOGUE.get(key);
