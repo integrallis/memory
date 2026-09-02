@@ -17,7 +17,6 @@ Measured on published datasets, 1000 queries each, across three datasets that ag
 | E2 | **Rank-fusion smoothing k=1 beats the inherited k=60** on both metrics, in *both* regimes: three QA sets (10–20 candidates) and LongMemEval (~500 candidates, +0.062 MRR). Monotonic in k throughout. Default changed and confirmed. | 3479 queries across four datasets. |
 | E3 | **The similarity floor is flat from −1.0 to about 0.4** and degrades beyond it. The three datasets disagree about the best value by margins (0.003–0.007) smaller than sampling would move. Unchanged at 0.0. | 3000 queries. |
 | E4 | **Over-fetch is regime-dependent.** ×1 gains recall on the QA passage sets and *loses* it on LongMemEval (0.701 vs 0.715). A default tuned on one genre flips sign on another. ×4 stands. | 3479 queries. |
-
 | E5 | **Hybrid gains ~2× more on conversation than on QA passages** (+0.047 recall over the better channel at 479 questions), and lexical-only wins MRR (0.643 vs 0.629) — fusion buys recall at a small ranking cost. | LongMemEval-S full set. |
 | E6 | **Recency decay does nothing on LongMemEval.** Recall identical at every weight; best MRR with recency off. First timestamped data; matches the field's turn toward query-time range restriction. Default unchanged pending LoCoMo. | 479 questions. |
 | E7 | **modeljars embedding is bit-deterministic across machines**: 57,347 texts embedded independently on a shared AMD vCPU (Ashburn) and a dedicated EPYC (Falkenstein) — every vector identical. | Cross-check of overlapping shard caches. |
@@ -62,9 +61,10 @@ resembling the target workload and it is where the current defaults look worst. 
 conversational sets above the QA retrieval sets when setting a default**; the retrieval sets are
 controls, not the target.
 
-**D4. The embedder default is a live risk, not a deferred choice.** If O1 survives at scale, then
-all-MiniLM handling dialogue poorly costs more than any retrieval knob we have tuned. That is gate
-#2 in the plan register and it should move up.
+**D4. The embedder default is the next run, not a deferred choice.** O1′ survived at n=479:
+all-MiniLM's weakness on dialogue costs more than any retrieval knob tuned so far, and the
+LongMemEval paper's own ablation says a larger embedder reverses it. Gate #2 fires next — the JVM
+ladder plus the OpenAI ceiling oracle, budget approved.
 
 **D5. Diversity is untested, not inert.** E-series data shows MMR changing recall by nothing, but
 curated candidate sets contain no near-duplicates. Conversational memory accumulates them by
