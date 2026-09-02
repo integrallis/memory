@@ -5,6 +5,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: `TextIndex` — the lexical-retrieval SPI, the half of hybrid search that finds exact
+  tokens embeddings miss. As with `VectorIndex`, memories are indexed with their record so a filter
+  can be evaluated in the implementation's own engine.
+- `memory-store-embedded`: `Bm25TextIndex`, scoring with Okapi BM25 — term saturation so a rambling
+  memory does not outrank a precise one, and length normalisation so a short exact match beats the
+  same phrase buried in a transcript. Tokenisation is lowercase-and-split with no stemming or
+  stop-words, which matches identifiers exactly and behaves the same in every language.
 - `memory-core`: `MemoryStore.erase` — irreversible erasure of a subject's memories, returning an
   `ErasureCertificate` recording what was covered, when, how, and on whose request. Distinct from
   `forget` and `invalidate`, which are relevance operations that keep history answerable. Erasure
