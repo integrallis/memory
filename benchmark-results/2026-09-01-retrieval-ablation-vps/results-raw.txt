@@ -1,0 +1,121 @@
+host=vectors-bench commit=1dad11a71de05195755da0047b479c96ddb5c902
+cpu=8 started_utc=2026-09-02T06:54:58Z
+
+musique[1000] — 1000 queries, 19990 candidate documents, k=5, model 384-d
+Source: MuSiQue (CC BY 4.0, Trivedi et al. TACL 2022), as distributed with HippoRAG (MIT)
+Embedding with 3 model instances
+Embedded 20990 texts in 0s (12655 reused from cache)
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.633    0.841   semantic floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  lexical-only              0.542    0.696   lexical floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  hybrid                    0.625    0.829   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+floor
+  configuration          recall@k      MRR   settings
+  floor=-1.0                0.625    0.829   hybrid floor=-1.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.0                 0.625    0.829   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.1                 0.626    0.829   hybrid floor=0.10 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.2                 0.623    0.829   hybrid floor=0.20 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.3                 0.628    0.829   hybrid floor=0.30 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.4                 0.622    0.839   hybrid floor=0.40 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.5                 0.586    0.817   hybrid floor=0.50 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.645    0.837   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.641    0.833   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.625    0.829   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.623    0.828   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+diversity
+  configuration          recall@k      MRR   settings
+  diversity-off             0.625    0.829   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  diversity-λ=0.3           0.625    0.826   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.30
+  diversity-λ=0.5           0.625    0.828   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.50
+  diversity-λ=0.7           0.625    0.829   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.70
+  diversity-λ=0.9           0.625    0.829   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.90
+overfetch
+  configuration          recall@k      MRR   settings
+  overFetch=1               0.637    0.826   hybrid floor=0.00 overFetch=1 rrfK=60 recency=w=0.80 diversity=off
+  overFetch=2               0.620    0.829   hybrid floor=0.00 overFetch=2 rrfK=60 recency=w=0.80 diversity=off
+  overFetch=4               0.625    0.829   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  overFetch=8               0.625    0.829   hybrid floor=0.00 overFetch=8 rrfK=60 recency=w=0.80 diversity=off
+
+hotpotqa[1000] — 1000 queries, 9942 candidate documents, k=5, model 384-d
+Source: HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)
+Embedding with 3 model instances
+Embedded 10942 texts in 891s (12655 reused from cache)
+18 texts exceeded the model's context window and were shortened to fit
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.838    0.883   semantic floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  lexical-only              0.826    0.879   lexical floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  hybrid                    0.880    0.904   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+floor
+  configuration          recall@k      MRR   settings
+  floor=-1.0                0.879    0.904   hybrid floor=-1.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.0                 0.880    0.904   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.1                 0.880    0.904   hybrid floor=0.10 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.2                 0.883    0.904   hybrid floor=0.20 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.3                 0.869    0.904   hybrid floor=0.30 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.4                 0.865    0.908   hybrid floor=0.40 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.5                 0.857    0.905   hybrid floor=0.50 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.887    0.914   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.886    0.906   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.880    0.904   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.880    0.904   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+diversity
+  configuration          recall@k      MRR   settings
+  diversity-off             0.880    0.904   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  diversity-λ=0.3           0.880    0.901   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.30
+  diversity-λ=0.5           0.880    0.903   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.50
+  diversity-λ=0.7           0.880    0.904   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.70
+  diversity-λ=0.9           0.880    0.904   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.90
+overfetch
+  configuration          recall@k      MRR   settings
+  overFetch=1               0.886    0.901   hybrid floor=0.00 overFetch=1 rrfK=60 recency=w=0.80 diversity=off
+  overFetch=2               0.880    0.904   hybrid floor=0.00 overFetch=2 rrfK=60 recency=w=0.80 diversity=off
+  overFetch=4               0.880    0.904   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  overFetch=8               0.880    0.904   hybrid floor=0.00 overFetch=8 rrfK=60 recency=w=0.80 diversity=off
+
+2wikimultihop[1000] — 1000 queries, 9962 candidate documents, k=5, model 384-d
+Source: 2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)
+Embedding with 3 model instances
+Embedded 10962 texts in 463s (23457 reused from cache)
+94 texts exceeded the model's context window and were shortened to fit
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.791    0.937   semantic floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  lexical-only              0.781    0.886   lexical floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  hybrid                    0.791    0.942   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+floor
+  configuration          recall@k      MRR   settings
+  floor=-1.0                0.790    0.942   hybrid floor=-1.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.0                 0.791    0.942   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.1                 0.792    0.942   hybrid floor=0.10 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.2                 0.798    0.942   hybrid floor=0.20 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.3                 0.793    0.944   hybrid floor=0.30 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.4                 0.788    0.947   hybrid floor=0.40 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  floor=0.5                 0.785    0.949   hybrid floor=0.50 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.800    0.942   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.795    0.941   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.791    0.942   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.791    0.942   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+diversity
+  configuration          recall@k      MRR   settings
+  diversity-off             0.791    0.942   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  diversity-λ=0.3           0.791    0.937   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.30
+  diversity-λ=0.5           0.791    0.940   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.50
+  diversity-λ=0.7           0.791    0.941   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.70
+  diversity-λ=0.9           0.791    0.942   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=λ=0.90
+overfetch
+  configuration          recall@k      MRR   settings
+  overFetch=1               0.802    0.939   hybrid floor=0.00 overFetch=1 rrfK=60 recency=w=0.80 diversity=off
+  overFetch=2               0.791    0.942   hybrid floor=0.00 overFetch=2 rrfK=60 recency=w=0.80 diversity=off
+  overFetch=4               0.791    0.942   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  overFetch=8               0.791    0.942   hybrid floor=0.00 overFetch=8 rrfK=60 recency=w=0.80 diversity=off
+
+finished_utc=2026-09-02T07:18:25Z
+DONE

@@ -20,11 +20,11 @@ package com.integrallis.memory.api.query;
  * and which re-ranking stages apply.
  *
  * <p>The reason this exists rather than a set of constants is attribution. A benchmark result for a
- * whole pipeline says only that the pipeline scores what it scores; it cannot say which stage earned
- * it, or whether a stage is carrying its weight at all. Answering that needs each technique turned
- * off independently while everything else is held still — so every stage here can be disabled, not
- * merely tuned, and {@link #describe()} renders the exact configuration for recording alongside a
- * result.
+ * whole pipeline says only that the pipeline scores what it scores; it cannot say which stage
+ * earned it, or whether a stage is carrying its weight at all. Answering that needs each technique
+ * turned off independently while everything else is held still — so every stage here can be
+ * disabled, not merely tuned, and {@link #describe()} renders the exact configuration for recording
+ * alongside a result.
  *
  * <p>The parameter values are starting points pending measurement. Several are already known to be
  * wrong in isolation: the similarity floor cannot prevent an unanswerable query from being answered
@@ -68,9 +68,20 @@ public record RetrievalSettings(
     requireUnitInterval(diversityLambda, "diversityLambda");
   }
 
-  /** The full pipeline at its current starting points. */
+  /**
+   * The full pipeline at its current settings.
+   *
+   * <p>Fusion smoothing is 1, not the 60 of Cormack et al. (2009). That constant was set for fusion
+   * over large TREC pools with many contributing systems; two rankings over ten to twenty
+   * candidates is a different regime, where a large value flattens the gap between the top ranks
+   * until agreement there stops counting for much. Measured 2026-09-02 over 3000 queries of
+   * MuSiQue, HotpotQA and 2WikiMultihopQA, k=1 was better than or equal to k=60 on both recall@5
+   * and MRR on every dataset, and worse on none.
+   *
+   * <p>The remaining values are starting points that measurement has not yet moved.
+   */
   public static RetrievalSettings defaults() {
-    return new RetrievalSettings(true, true, 0.0f, 4, 60, true, 0.8, false, 0.7);
+    return new RetrievalSettings(true, true, 0.0f, 4, 1, true, 0.8, false, 0.7);
   }
 
   // --- ablations ------------------------------------------------------------
@@ -92,8 +103,15 @@ public record RetrievalSettings(
 
   private RetrievalSettings withRetrievers(boolean semantic, boolean lexical) {
     return new RetrievalSettings(
-        semantic, lexical, similarityFloor, overFetch, fusionSmoothing, recencyEnabled,
-        semanticWeight, diversityEnabled, diversityLambda);
+        semantic,
+        lexical,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -108,8 +126,15 @@ public record RetrievalSettings(
 
   private RetrievalSettings withRecency(boolean enabled, double weight) {
     return new RetrievalSettings(
-        semanticEnabled, lexicalEnabled, similarityFloor, overFetch, fusionSmoothing, enabled,
-        weight, diversityEnabled, diversityLambda);
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        enabled,
+        weight,
+        diversityEnabled,
+        diversityLambda);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -124,36 +149,64 @@ public record RetrievalSettings(
 
   private RetrievalSettings withDiversity(boolean enabled, double lambda) {
     return new RetrievalSettings(
-        semanticEnabled, lexicalEnabled, similarityFloor, overFetch, fusionSmoothing,
-        recencyEnabled, semanticWeight, enabled, lambda);
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        enabled,
+        lambda);
   }
 
   /** The same settings with a different similarity floor. */
   public RetrievalSettings withSimilarityFloor(float floor) {
     return new RetrievalSettings(
-        semanticEnabled, lexicalEnabled, floor, overFetch, fusionSmoothing, recencyEnabled,
-        semanticWeight, diversityEnabled, diversityLambda);
+        semanticEnabled,
+        lexicalEnabled,
+        floor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
   public RetrievalSettings withFusionSmoothing(int smoothing) {
     return new RetrievalSettings(
-        semanticEnabled, lexicalEnabled, similarityFloor, overFetch, smoothing, recencyEnabled,
-        semanticWeight, diversityEnabled, diversityLambda);
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        smoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda);
   }
 
   /** The same settings with a different over-fetch multiplier. */
   public RetrievalSettings withOverFetch(int candidates) {
     return new RetrievalSettings(
-        semanticEnabled, lexicalEnabled, similarityFloor, candidates, fusionSmoothing,
-        recencyEnabled, semanticWeight, diversityEnabled, diversityLambda);
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        candidates,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda);
   }
 
   /**
    * A one-line rendering of every setting, for recording beside a measurement.
    *
-   * <p>A result without its exact configuration cannot be reproduced or compared, so this is part of
-   * the evidence rather than a debugging aid.
+   * <p>A result without its exact configuration cannot be reproduced or compared, so this is part
+   * of the evidence rather than a debugging aid.
    */
   public String describe() {
     var retrievers =

@@ -163,6 +163,14 @@ class AblationTest {
   }
 
   @Test
+  void fusionSmoothingDefaultsToTheMeasuredValueRatherThanTheInheritedOne() {
+    // Pinned so that reverting to the literature's 60 is a deliberate act with a reason, not a
+    // silent drift back. Measured 2026-09-02 across MuSiQue, HotpotQA and 2WikiMultihopQA: k=1 was
+    // better than or equal to k=60 on recall@5 and MRR on all three, and worse on none.
+    assertThat(RetrievalSettings.defaults().fusionSmoothing()).isEqualTo(1);
+  }
+
+  @Test
   void everySettingAppearsInTheDescriptionRecordedBesideAResult() {
     // A measurement whose configuration was not recorded cannot be reproduced or compared.
     var description =
@@ -172,7 +180,7 @@ class AblationTest {
             .withDiversity(0.6)
             .describe();
 
-    assertThat(description).contains("semantic", "floor=0.25", "rrfK=60", "λ=0.60");
+    assertThat(description).contains("semantic", "floor=0.25", "rrfK=1", "λ=0.60");
     assertThat(RetrievalSettings.defaults().withoutRecency().describe()).contains("recency=off");
     assertThat(RetrievalSettings.defaults().describe()).contains("hybrid", "diversity=off");
   }
