@@ -110,6 +110,26 @@ class MaximalMarginalRelevanceTest {
     assertThat(ids(selected)).doesNotContain("nearDuplicate");
   }
 
+  @Test
+  void selectionDependsOnRankNotOnTheScaleOfTheScores() {
+    var mmr = new MaximalMarginalRelevance(0.5);
+    // The same order, on scales three orders of magnitude apart. Fusion scores are sums of
+    // reciprocal ranks; their magnitude is an artifact, so it must not change the outcome.
+    var tiny =
+        List.of(
+            new ScoredId("first", 0.016f),
+            new ScoredId("nearDuplicate", 0.015f),
+            new ScoredId("different", 0.014f));
+    var large =
+        List.of(
+            new ScoredId("first", 900f),
+            new ScoredId("nearDuplicate", 400f),
+            new ScoredId("different", 10f));
+
+    assertThat(ids(mmr.select(tiny, MaximalMarginalRelevanceTest::vectorOf, 2)))
+        .isEqualTo(ids(mmr.select(large, MaximalMarginalRelevanceTest::vectorOf, 2)));
+  }
+
   // --- shape ----------------------------------------------------------------
 
   @Test
