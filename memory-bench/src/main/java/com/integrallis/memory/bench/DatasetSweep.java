@@ -25,7 +25,6 @@ import com.integrallis.memory.bench.dataset.EvalSet;
 import com.integrallis.memory.bench.dataset.MusiqueEvalSet;
 import com.integrallis.memory.bench.dataset.SupportingFactsEvalSet;
 import com.integrallis.memory.core.MemoryStore;
-import com.integrallis.memory.inference.ModelJarsEmbedder;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
@@ -82,9 +81,16 @@ public final class DatasetSweep {
       return;
     }
 
-    ModelJarsEmbedder embedder;
+    // One model instance leaves most of a many-core machine idle, and a benchmark host is chosen
+    // for its cores. Default to roughly a third of them, since the model already parallelises
+    // internally to about three.
+    var workers =
+        Integer.getInteger(
+            "memory.bench.embedWorkers",
+            Math.max(1, Runtime.getRuntime().availableProcessors() / 3));
+    ParallelEmbedder embedder;
     try {
-      embedder = ModelJarsEmbedder.open(MODEL);
+      embedder = ParallelEmbedder.open(MODEL, workers);
     } catch (RuntimeException e) {
       System.out.println("Embedding model unavailable, nothing to measure: " + e.getMessage());
       return;
@@ -97,6 +103,7 @@ public final class DatasetSweep {
           "%s — %d queries, %d candidate documents, k=%d, model %d-d%n",
           evalSet.name(), queries.size(), candidates, k, embedder.dimension());
       System.out.printf("Source: %s%n", evalSet.provenance());
+      System.out.printf("Embedding with %d model instances%n", embedder.workerCount());
 
       // Embedding dominates the run and does not depend on any setting, so it happens once and is
       // reused across every configuration. Re-encoding identical text per configuration would turn
