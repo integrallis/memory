@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-core`: recall re-ranks by recency as well as relevance, so of two equally relevant
+  memories the fresher and more recently used one comes first, while relevance still dominates.
+- `memory-core`: semantically unrelated memories are excluded from hybrid ranking rather than
+  padded into it, so an uninformative retriever cannot cancel a real signal from the other.
 - Tests pin the verbatim-recall invariant: the original memory text is always recoverable exactly
   and findable by its exact tokens, so structure is only ever added alongside the raw memory rather
   than substituted for it.

@@ -219,6 +219,37 @@ class HybridRecallTest {
     assertThat(recall("carbon", new float[] {1, 0, 0}, 1)).containsExactly("carbon");
   }
 
+  // --- keeping non-candidates out of the ranking ----------------------------
+
+  @Test
+  void semanticallyUnrelatedMemoriesDoNotDiluteTheRanking() {
+    // "wanted" is found by text; "unrelated" is orthogonal to the query and matches no token, so
+    // it is not a candidate by either measure and must not appear at all.
+    remember("wanted", "order SKU-99042", 0, 0, 1);
+    remember("unrelated", "nothing in common", 0, 1, 0);
+
+    assertThat(recall("SKU-99042", new float[] {1, 0, 0}, 10)).containsExactly("wanted");
+  }
+
+  @Test
+  void anOrthogonalMemoryCannotOutrankALexicalMatch() {
+    // The exact failure the fusion spec documents: without a similarity floor, the vector
+    // retriever's arbitrary ordering of unrelated memories cancels the lexical signal.
+    remember("exact", "graphite finish", 0, 0, 1);
+    remember("orthogonalA", "unrelated one", 0, 1, 0);
+    remember("orthogonalB", "unrelated two", 0, 1, 0);
+
+    assertThat(recall("graphite", new float[] {1, 0, 0}, 1)).containsExactly("exact");
+  }
+
+  @Test
+  void aMemoryPointingAwayFromTheQueryIsNotASemanticCandidate() {
+    remember("opposed", "opposite direction entirely", -1, 0, 0);
+
+    // Negative similarity is worse than unrelated; it must not be padded into the results.
+    assertThat(recall("something else", new float[] {1, 0, 0}, 10)).isEmpty();
+  }
+
   // --- degradation and invariants -------------------------------------------
 
   @Test
