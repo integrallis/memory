@@ -103,7 +103,14 @@ final class ParallelEmbedder implements Embedder, AutoCloseable {
   @Override
   public List<float[]> embedAll(List<String> texts) {
     if (workers.size() == 1 || texts.size() < workers.size()) {
-      return workers.getFirst().embedAll(texts);
+      // Still through the truncation guard: this shortcut once went to the raw backend, so a
+      // single over-long text in a batch smaller than the worker count — the final batch of a
+      // sweep, typically — threw and abandoned the run that every earlier batch had survived.
+      var result = new ArrayList<float[]>(texts.size());
+      for (var text : texts) {
+        result.add(embedWithinContext(workers.getFirst(), text));
+      }
+      return List.copyOf(result);
     }
     // Contiguous blocks, one per worker, reassembled in the original order. Order is part of the
     // contract: callers pair these vectors with their texts positionally.
