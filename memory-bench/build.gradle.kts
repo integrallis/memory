@@ -48,6 +48,13 @@ tasks.withType<JavaExec> {
         "memory.bench.datasetCache",
         rootProject.projectDir.resolveSibling("memory-datasets/cache").absolutePath,
     )
+    // Anchored outside the repository. Left to its default this resolved against the module
+    // directory a JavaExec forks in, which put a multi-megabyte binary cache inside the working
+    // tree where `git add` swept it into a commit.
+    systemProperty(
+        "memory.bench.embeddingCache",
+        rootProject.projectDir.resolveSibling("memory-datasets/embeddings").absolutePath,
+    )
 
     for ((key, value) in System.getProperties()) {
         val name = key.toString()
