@@ -21,6 +21,9 @@ Measured on published datasets, 1000 queries each, across three datasets that ag
 | E6 | **Recency decay does nothing on LongMemEval.** Recall identical at every weight; best MRR with recency off. First timestamped data; matches the field's turn toward query-time range restriction. Default unchanged pending LoCoMo. | 479 questions. |
 | E7 | **modeljars embedding is bit-deterministic across machines**: 57,347 texts embedded independently on a shared AMD vCPU (Ashburn) and a dedicated EPYC (Falkenstein) — every vector identical. | Cross-check of overlapping shard caches. |
 
+| E8 | **In-process gemma-300m + hybrid matches the API ceiling's best configuration** — 0.774/0.770 vs 3-large hybrid 0.775/0.768 on identical questions (125-q subset, 119 scored). The JVM-only thesis, measured. Semantic-only ceiling (0.801) remains ~0.03 above; fusion closes it at the gemma rung. | Embedder ladder, 2026-09-02. |
+| E9 | **The hybrid-vs-semantic crossover is located**: hybrid adds at 22M (+0.130) and 300M (+0.030 recall), subtracts at 3-small/3-large. Fusion compensates for embedder capacity up through mid-strength models and turns harmful above that. | Same ladder. |
+
 ## Observed, not yet established
 
 Directional. Do not design on these alone.

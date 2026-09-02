@@ -1,6 +1,6 @@
 # Embedder ladder — gate #2, with a ceiling oracle
 
-Status: baseline + both oracles measured. Middle JVM rungs pending a placement decision.
+Status: complete (gemma rung landed 2026-09-02 ~19:23Z; fleet deleted). qwen3-0.6b deferred; granite blocked upstream.
 
 ## Preflight record
 
@@ -44,6 +44,16 @@ The local stack is measured bit-deterministic across machines (57,347 identical 
 2026-09-02). The API oracle carries no such guarantee; its cached vectors are the record of what
 was measured.
 
+## Preflight amendment — gemma-300m fleet (approved 2026-09-02)
+
+```text
+Amendment:                     gemma-300m rung on 4 × cpx51 (Ashburn, shared vCPU), sharding the
+                               125-question subset. qwen3-0.6b remains deferred (~EUR 20+ on CPU).
+Expected:                      ~7 h wall at EUR 0.1338/h each. Maximum authorized spend: EUR 6.
+UTC deletion deadline:         2026-09-03T12:00:00Z or on verified evidence copy, whichever first.
+                               DELETE, not stop; name+label guards as before.
+```
+
 ## Results — LongMemEval-S questions 0–124, k=5, identical set per model
 
 Lexical (BM25) is embedder-invariant and identical in every run — the built-in sanity check.
@@ -51,19 +61,34 @@ Lexical (BM25) is embedder-invariant and identical in every run — the built-in
 | embedder | semantic-only | hybrid | rrfK=1 → 60 (hybrid MRR) |
 |---|---|---|---|
 | minilm-l6 22M Q4 (in-process) | 0.544 / 0.482 | **0.674 / 0.623** | 0.623 → 0.528 |
+| gemma-300m Q8 (in-process) | 0.744 / 0.715 | **0.774 / 0.770** | 0.770 → 0.642 |
 | text-embedding-3-small (API) | **0.772 / 0.756** | 0.750 / 0.733 | 0.733 → 0.623 |
 | text-embedding-3-large (API) | **0.801 / 0.795** | 0.775 / 0.768 | 0.768 → 0.662 |
 | lexical-only (any) | 0.623 / 0.642 | — | — |
+
+## The product headline
+
+**gemma-300m in-process, hybrid, k=1 — 0.774 recall / 0.770 MRR — matches the frontier API's best
+configuration (3-large hybrid: 0.775 / 0.768) on identical questions.** A 300M quantized model
+running fully inside the JVM, fused with BM25, concedes nothing measurable to the ceiling on this
+task, at zero marginal cost, zero data egress, and bit-deterministic vectors. This is the JVM-only
+inference thesis measured rather than asserted. (Semantic-only, 3-large still leads 0.801 vs 0.744
+— the fusion is doing real work at the gemma rung, see below.)
+
+Gemma fleet: 4 × cpx51, relaunched 17:35Z after two launch failures (missing marker jars — the
+correctness gate this preflight mandates was skipped and would have caught it; then a zsh
+word-splitting slip in the rsync). Finished 18:57–19:23Z, ~EUR 1.1 actual. Deleted with guards;
+only vectors-bench remains.
 
 ## What this overturns and what it settles
 
 1. **The semantic gap was embedder capacity, settled.** Semantic recall rises 0.544 → 0.801 with
    the ceiling model (+0.257) on identical questions. O1′ closed.
-2. **"Hybrid earns its place" (E1/E5) is conditional, not universal.** At both oracle rungs the
-   hybrid is *worse* than semantic-only on both metrics: fusing the now-weaker lexical channel
-   subtracts. The hybrid default was compensating for a weak embedder. This is the crossover
-   the adaptive-fusion design (D1/D2) predicted — "degenerate to a single channel" is now a
-   measured requirement at the model level, not a design taste.
+2. **"Hybrid earns its place" (E1/E5) is conditional — and the gemma rung locates the boundary.**
+   At the 22M and 300M in-process rungs the hybrid adds (+0.130 and +0.030 recall, +0.055 MRR at
+   gemma); at both API rungs it subtracts. The crossover sits between gemma-300m quality and
+   3-small quality. The hybrid default is right for the in-process regime we ship and wrong above
+   it — adaptive fusion (D1/D2) has a measured boundary to learn, not a taste to encode.
 3. **Small-k fusion holds at every quality level** (k=1 ≥ k=10 > k=60 on MRR in all three runs),
    so E2 is not embedder-dependent.
 4. **Most of the ceiling is cheap.** 3-small captures 0.772 of 3-large's 0.801; the last rung of

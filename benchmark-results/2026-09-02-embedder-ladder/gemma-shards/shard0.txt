@@ -1,0 +1,112 @@
+host=memory-gemma-shard0-20260902 offset=0 limit=32 commit=57c1e1e70b6ea2bbf0a80a63f73498d784594a89 started=17:16:34Z
+
+Fetching longmemeval-s from https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json
+Sep 02, 2026 5:17:03 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:05 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:09 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:14 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:19 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:35 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:45 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:46 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:48 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:49 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:49 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:50 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:50 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+Sep 02, 2026 5:17:50 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+Sep 02, 2026 5:17:50 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:50 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:50 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:51 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:51 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:51 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:51 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:51 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:52 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:52 PM org.modeljars.ModelJarInstaller reportProgress
+longmemeval-s[32] — 32 queries, 16061 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+32 of 32 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+  embedded 256/15676 (2%), 1 min elapsed, ~98 min remaining
+  embedded 512/15676 (3%), 3 min elapsed, ~101 min remaining
+  embedded 768/15676 (5%), 5 min elapsed, ~102 min remaining
+  embedded 1024/15676 (7%), 7 min elapsed, ~103 min remaining
+  embedded 1280/15676 (8%), 8 min elapsed, ~100 min remaining
+  embedded 1536/15676 (10%), 10 min elapsed, ~99 min remaining
+  embedded 1792/15676 (11%), 12 min elapsed, ~97 min remaining
+  embedded 2048/15676 (13%), 13 min elapsed, ~92 min remaining
+  embedded 2304/15676 (15%), 15 min elapsed, ~90 min remaining
+  embedded 2560/15676 (16%), 17 min elapsed, ~89 min remaining
+  embedded 2816/15676 (18%), 19 min elapsed, ~88 min remaining
+  embedded 3072/15676 (20%), 21 min elapsed, ~87 min remaining
+  embedded 3328/15676 (21%), 23 min elapsed, ~85 min remaining
+  embedded 3584/15676 (23%), 25 min elapsed, ~84 min remaining
+  embedded 3840/15676 (24%), 26 min elapsed, ~82 min remaining
+  embedded 4096/15676 (26%), 28 min elapsed, ~81 min remaining
+  embedded 4352/15676 (28%), 30 min elapsed, ~79 min remaining
+  embedded 4608/15676 (29%), 32 min elapsed, ~78 min remaining
+  embedded 4864/15676 (31%), 34 min elapsed, ~76 min remaining
+  embedded 5120/15676 (33%), 36 min elapsed, ~74 min remaining
+  embedded 5376/15676 (34%), 38 min elapsed, ~72 min remaining
+  embedded 5632/15676 (36%), 39 min elapsed, ~71 min remaining
+  embedded 5888/15676 (38%), 42 min elapsed, ~70 min remaining
+  embedded 6144/15676 (39%), 43 min elapsed, ~68 min remaining
+  embedded 6400/15676 (41%), 45 min elapsed, ~66 min remaining
+  embedded 6656/15676 (42%), 47 min elapsed, ~64 min remaining
+  embedded 6912/15676 (44%), 49 min elapsed, ~63 min remaining
+  embedded 7168/15676 (46%), 51 min elapsed, ~61 min remaining
+  embedded 7424/15676 (47%), 53 min elapsed, ~59 min remaining
+  embedded 7680/15676 (49%), 55 min elapsed, ~57 min remaining
+  embedded 7936/15676 (51%), 57 min elapsed, ~55 min remaining
+  embedded 8192/15676 (52%), 59 min elapsed, ~54 min remaining
+  embedded 8448/15676 (54%), 60 min elapsed, ~52 min remaining
+  embedded 8704/15676 (56%), 62 min elapsed, ~50 min remaining
+  embedded 8960/15676 (57%), 64 min elapsed, ~48 min remaining
+  embedded 9216/15676 (59%), 66 min elapsed, ~46 min remaining
+  embedded 9472/15676 (60%), 68 min elapsed, ~44 min remaining
+  embedded 9728/15676 (62%), 70 min elapsed, ~43 min remaining
+  embedded 9984/15676 (64%), 72 min elapsed, ~41 min remaining
+  embedded 10240/15676 (65%), 74 min elapsed, ~39 min remaining
+  embedded 10496/15676 (67%), 76 min elapsed, ~37 min remaining
+  embedded 10752/15676 (69%), 77 min elapsed, ~35 min remaining
+  embedded 11008/15676 (70%), 80 min elapsed, ~33 min remaining
+  embedded 11264/15676 (72%), 82 min elapsed, ~32 min remaining
+  embedded 11520/15676 (73%), 84 min elapsed, ~30 min remaining
+  embedded 11776/15676 (75%), 85 min elapsed, ~28 min remaining
+  embedded 12032/15676 (77%), 87 min elapsed, ~26 min remaining
+  embedded 12288/15676 (78%), 89 min elapsed, ~24 min remaining
+  embedded 12544/15676 (80%), 91 min elapsed, ~22 min remaining
+  embedded 12800/15676 (82%), 93 min elapsed, ~20 min remaining
+  embedded 13056/15676 (83%), 95 min elapsed, ~19 min remaining
+  embedded 13312/15676 (85%), 97 min elapsed, ~17 min remaining
+  embedded 13568/15676 (87%), 98 min elapsed, ~15 min remaining
+  embedded 13824/15676 (88%), 100 min elapsed, ~13 min remaining
+  embedded 14080/15676 (90%), 102 min elapsed, ~11 min remaining
+  embedded 14336/15676 (91%), 104 min elapsed, ~9 min remaining
+  embedded 14592/15676 (93%), 106 min elapsed, ~7 min remaining
+  embedded 14848/15676 (95%), 107 min elapsed, ~6 min remaining
+  embedded 15104/15676 (96%), 109 min elapsed, ~4 min remaining
+  embedded 15360/15676 (98%), 111 min elapsed, ~2 min remaining
+  embedded 15616/15676 (100%), 113 min elapsed, ~0 min remaining
+  embedded 15676/15676 (100%), 114 min elapsed, ~0 min remaining
+Embedded 16093 texts in 6844s (0 reused from cache)
+6 texts exceeded the model's context window and were shortened to fit
+
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.797    0.688   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.859    0.764   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.953    0.789   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.953    0.789   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.922    0.768   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.922    0.682   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.922    0.666   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+finished=19:12:10Z
+DONE

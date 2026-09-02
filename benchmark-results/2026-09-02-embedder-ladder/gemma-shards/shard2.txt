@@ -1,0 +1,98 @@
+host=memory-gemma-shard2-20260902 offset=63 limit=31 commit=57c1e1e70b6ea2bbf0a80a63f73498d784594a89 started=17:16:34Z
+
+Fetching longmemeval-s from https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json
+LongMemEval: skipped 6 questions with no flagged answering turn
+Sep 02, 2026 5:17:03 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:05 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:08 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:12 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:16 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:21 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:27 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:34 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:35 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:36 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:37 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:37 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:37 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:37 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+Sep 02, 2026 5:17:37 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+Sep 02, 2026 5:17:38 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:38 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:38 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:38 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:39 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:39 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:39 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:39 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:39 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 5:17:40 PM org.modeljars.ModelJarInstaller reportProgress
+longmemeval-s[25@63] — 25 queries, 12126 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+25 of 25 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+  embedded 256/11997 (2%), 2 min elapsed, ~100 min remaining
+  embedded 512/11997 (4%), 4 min elapsed, ~96 min remaining
+  embedded 768/11997 (6%), 6 min elapsed, ~95 min remaining
+  embedded 1024/11997 (9%), 8 min elapsed, ~92 min remaining
+  embedded 1280/11997 (11%), 10 min elapsed, ~86 min remaining
+  embedded 1536/11997 (13%), 12 min elapsed, ~86 min remaining
+  embedded 1792/11997 (15%), 14 min elapsed, ~83 min remaining
+  embedded 2048/11997 (17%), 16 min elapsed, ~80 min remaining
+  embedded 2304/11997 (19%), 18 min elapsed, ~78 min remaining
+  embedded 2560/11997 (21%), 20 min elapsed, ~76 min remaining
+  embedded 2816/11997 (23%), 22 min elapsed, ~74 min remaining
+  embedded 3072/11997 (26%), 25 min elapsed, ~73 min remaining
+  embedded 3328/11997 (28%), 27 min elapsed, ~71 min remaining
+  embedded 3584/11997 (30%), 29 min elapsed, ~69 min remaining
+  embedded 3840/11997 (32%), 31 min elapsed, ~67 min remaining
+  embedded 4096/11997 (34%), 33 min elapsed, ~65 min remaining
+  embedded 4352/11997 (36%), 36 min elapsed, ~63 min remaining
+  embedded 4608/11997 (38%), 38 min elapsed, ~61 min remaining
+  embedded 4864/11997 (41%), 40 min elapsed, ~59 min remaining
+  embedded 5120/11997 (43%), 42 min elapsed, ~57 min remaining
+  embedded 5376/11997 (45%), 44 min elapsed, ~54 min remaining
+  embedded 5632/11997 (47%), 46 min elapsed, ~52 min remaining
+  embedded 5888/11997 (49%), 48 min elapsed, ~50 min remaining
+  embedded 6144/11997 (51%), 50 min elapsed, ~48 min remaining
+  embedded 6400/11997 (53%), 52 min elapsed, ~46 min remaining
+  embedded 6656/11997 (55%), 55 min elapsed, ~44 min remaining
+  embedded 6912/11997 (58%), 57 min elapsed, ~42 min remaining
+  embedded 7168/11997 (60%), 59 min elapsed, ~39 min remaining
+  embedded 7424/11997 (62%), 61 min elapsed, ~37 min remaining
+  embedded 7680/11997 (64%), 63 min elapsed, ~35 min remaining
+  embedded 7936/11997 (66%), 66 min elapsed, ~33 min remaining
+  embedded 8192/11997 (68%), 68 min elapsed, ~31 min remaining
+  embedded 8448/11997 (70%), 70 min elapsed, ~29 min remaining
+  embedded 8704/11997 (73%), 72 min elapsed, ~27 min remaining
+  embedded 8960/11997 (75%), 74 min elapsed, ~25 min remaining
+  embedded 9216/11997 (77%), 76 min elapsed, ~23 min remaining
+  embedded 9472/11997 (79%), 78 min elapsed, ~20 min remaining
+  embedded 9728/11997 (81%), 80 min elapsed, ~18 min remaining
+  embedded 9984/11997 (83%), 82 min elapsed, ~16 min remaining
+  embedded 10240/11997 (85%), 84 min elapsed, ~14 min remaining
+  embedded 10496/11997 (87%), 87 min elapsed, ~12 min remaining
+  embedded 10752/11997 (90%), 89 min elapsed, ~10 min remaining
+  embedded 11008/11997 (92%), 91 min elapsed, ~8 min remaining
+  embedded 11264/11997 (94%), 93 min elapsed, ~6 min remaining
+  embedded 11520/11997 (96%), 95 min elapsed, ~3 min remaining
+  embedded 11776/11997 (98%), 97 min elapsed, ~1 min remaining
+  embedded 11997/11997 (100%), 99 min elapsed, ~0 min remaining
+Embedded 12151 texts in 5987s (0 reused from cache)
+11 texts exceeded the model's context window and were shortened to fit
+
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.519    0.660   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.302    0.429   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.482    0.680   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.482    0.680   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.473    0.617   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.470    0.563   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.449    0.537   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+finished=18:57:40Z
+DONE
