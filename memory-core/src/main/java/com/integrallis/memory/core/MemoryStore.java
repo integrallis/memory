@@ -20,6 +20,7 @@ import com.integrallis.memory.api.erasure.ErasureMethod;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.memory.api.recency.RecencyModel;
 import com.integrallis.memory.api.store.DocumentStore;
@@ -56,36 +57,12 @@ public final class MemoryStore implements AutoCloseable {
   private static final String RECORD_KEY_PREFIX = "memory:";
   private static final char KEY_SEPARATOR = (char) 0x1F;
 
-  /**
-   * How many candidates each retriever contributes per requested result. Fusion needs more than it
-   * returns: a memory ranked tenth by one retriever and second by the other should surface, and it
-   * cannot if each only offered its top few.
-   */
-  private static final int OVER_FETCH = 4;
-
-  /**
-   * The similarity below which a memory is not a semantic candidate at all. Zero is orthogonal — no
-   * relationship to the query — and anything lower points away from it.
-   *
-   * <p>This matters more than it looks. Fusion reads rank, not score, so a retriever that returns
-   * unrelated memories still contributes ranking signal, and with two retrievers that signal can
-   * cancel a real one exactly (see {@code ReciprocalRankFusionTest}). Excluding non-candidates is
-   * the remedy; reweighting fusion is not.
-   */
-  private static final float MIN_SIMILARITY = 0.0f;
-
-  /**
-   * How much of the final ordering comes from relevance rather than recency. Weighted towards
-   * relevance: recency should break ties and demote the stale, not override what the query asked
-   * for. The value is a starting point to be set by measurement, not a tuned constant.
-   */
-  private static final double SEMANTIC_WEIGHT = 0.8;
-
   private final DocumentStore documents;
   private final VectorIndex index;
   private final Optional<TextIndex> textIndex;
   private final ReciprocalRankFusion fusion = new ReciprocalRankFusion();
   private final RecencyModel recency = RecencyModel.defaults();
+  private final RetrievalSettings settings;
 
   /** Composes a memory store with semantic retrieval only. */
   public MemoryStore(DocumentStore documents, VectorIndex index) {
@@ -98,9 +75,16 @@ public final class MemoryStore implements AutoCloseable {
    * @param textIndex the lexical index, or {@code null} for semantic-only retrieval
    */
   public MemoryStore(DocumentStore documents, VectorIndex index, TextIndex textIndex) {
+    this(documents, index, textIndex, RetrievalSettings.defaults());
+  }
+
+  /** Composes a memory store with explicit retrieval settings, for tuning and measurement. */
+  public MemoryStore(
+      DocumentStore documents, VectorIndex index, TextIndex textIndex, RetrievalSettings settings) {
     this.documents = Objects.requireNonNull(documents, "documents");
     this.index = Objects.requireNonNull(index, "index");
     this.textIndex = Optional.ofNullable(textIndex);
+    this.settings = Objects.requireNonNull(settings, "settings");
   }
 
   /**
@@ -154,7 +138,7 @@ public final class MemoryStore implements AutoCloseable {
    */
   private List<ScoredId> semanticCandidates(float[] query, int k, MemoryFilter filter) {
     return index.search(query, k, filter).stream()
-        .filter(hit -> hit.score() > MIN_SIMILARITY)
+        .filter(hit -> hit.score() > settings.similarityFloor())
         .toList();
   }
 
@@ -173,7 +157,7 @@ public final class MemoryStore implements AutoCloseable {
                           memory,
                           recency.score(
                               hit.score(),
-                              SEMANTIC_WEIGHT,
+                              settings.semanticWeight(),
                               memory.createdAt(),
                               memory.lastAccessedAt(),
                               now))));
@@ -224,7 +208,7 @@ public final class MemoryStore implements AutoCloseable {
     }
 
     var scoped = filter.inScope(scope.segment());
-    var candidates = k * OVER_FETCH;
+    var candidates = k * settings.overFetch();
     var fused =
         fusion.fuse(
             List.of(

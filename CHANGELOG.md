@@ -5,6 +5,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Added
+- `memory-api`: `RetrievalSettings` gathers the tunable parts of retrieval — similarity floor,
+  relevance-versus-recency weight, over-fetch — so they can be set and measured rather than compiled
+  in.
+- `memory-bench`: a retrieval sweep that measures recall@k, MRR, and false answers across settings
+  on a labelled corpus, so knobs can be chosen from evidence. Results in `benchmark-results/`.
 - Tests exercise the whole pipeline on vectors from a real in-process model: a query sharing no
   words with a memory retrieves it, exact identifiers still resolve through the keyword index, and
   embedding is deterministic. They skip when the model is unavailable, so an offline build stays
