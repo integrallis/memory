@@ -1,0 +1,66 @@
+host=memory-lme-shard0-20260902 offset=0 commit=f707971f10c0ea3ccda139fed0ebc0804b67b3a2 started=14:08:16Z
+
+LongMemEval: skipped 11 questions with no flagged answering turn
+Sep 02, 2026 2:08:24 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+Sep 02, 2026 2:08:25 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+Sep 02, 2026 2:08:25 PM org.modeljars.ModelJarInstaller reportProgress
+longmemeval-s[125] — 125 queries, 61797 candidate documents, k=5, model 384-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+125 of 125 queries carry timestamps
+Embedding with 6 model instances
+  embedded 3/3 (100%), 0 min elapsed, ~0 min remaining
+Embedded 61922 texts in 3s (57344 reused from cache)
+1 texts exceeded the model's context window and were shortened to fit
+
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.537    0.479   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.609    0.627   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.666    0.614   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.666    0.614   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.676    0.594   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.670    0.515   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.670    0.497   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+recency
+  configuration          recall@k      MRR   settings
+  recency-off               0.666    0.631   hybrid floor=0.00 overFetch=4 rrfK=1 recency=off diversity=off
+  recency-w=0.5             0.666    0.611   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.50 diversity=off
+  recency-w=0.7             0.666    0.615   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.70 diversity=off
+  recency-w=0.8             0.666    0.614   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  recency-w=0.9             0.666    0.616   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.90 diversity=off
+  recency-w=1.0             0.666    0.631   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=1.00 diversity=off
+
+floor
+  configuration          recall@k      MRR   settings
+  floor=-1.0                0.666    0.614   hybrid floor=-1.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.0                 0.666    0.614   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.1                 0.666    0.614   hybrid floor=0.10 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.2                 0.662    0.613   hybrid floor=0.20 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.3                 0.662    0.616   hybrid floor=0.30 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.4                 0.646    0.622   hybrid floor=0.40 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  floor=0.5                 0.630    0.629   hybrid floor=0.50 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+overfetch
+  configuration          recall@k      MRR   settings
+  overFetch=1               0.661    0.616   hybrid floor=0.00 overFetch=1 rrfK=1 recency=w=0.80 diversity=off
+  overFetch=2               0.665    0.615   hybrid floor=0.00 overFetch=2 rrfK=1 recency=w=0.80 diversity=off
+  overFetch=4               0.666    0.614   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  overFetch=8               0.665    0.614   hybrid floor=0.00 overFetch=8 rrfK=1 recency=w=0.80 diversity=off
+
+finished=14:11:21Z
+DONE
