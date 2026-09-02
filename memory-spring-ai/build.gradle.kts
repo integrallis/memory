@@ -1,5 +1,22 @@
-// memory-spring-ai — Spring AI adapters.
+// memory-spring-ai — Spring AI adapters: ChatMemory over working-memory sessions, a memory
+// Advisor, and auto-configuration.
+//
+// Family pattern (vectors/models): ONE artifact across Spring AI 1.1.x and 2.0.x. Framework
+// dependencies are compileOnly so the application's BOM owns versions at runtime; the baseline
+// below is what we compile against, and -PspringAiVersion lets the compat matrix rebuild against
+// every supported line. Never add org.springframework.* to the published POM.
+
+val springAiVersion = providers.gradleProperty("springAiVersion").getOrElse("2.0.0")
 
 dependencies {
+    api(project(":memory-api"))
     implementation(project(":memory-core"))
+    implementation(project(":memory-security"))
+
+    compileOnly("org.springframework.ai:spring-ai-client-chat:$springAiVersion")
+    compileOnly("org.springframework.ai:spring-ai-model:$springAiVersion")
+
+    testImplementation("org.springframework.ai:spring-ai-client-chat:$springAiVersion")
+    testImplementation("org.springframework.ai:spring-ai-model:$springAiVersion")
+    testImplementation(project(":memory-store-embedded"))
 }

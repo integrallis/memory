@@ -38,6 +38,19 @@ Recorded so an auditor can tell drift from decision:
 - **Extractor not invoked when nothing is unconsumed** — the base has no automatic trigger at all
   (its `debounceSeconds` config exists but nothing schedules it), so this path is ours.
 
+## Framework support policy (adopted from vectors/models, verified in their sources 2026-09-03)
+
+One artifact per framework across supported lines — Spring AI 1.1.x + 2.0.x, LangChain4j 1.x
+(0.x out of scope). Framework deps are `compileOnly`; the application's BOM owns versions; the
+published POM must never contain `org.springframework.*` or `dev.langchain4j` groupIds (models
+enforces this with a POM check at publish — to be copied when publishing lands). Compatibility is
+proven by a framework-compat CI matrix (`-PspringAiVersion` / `-Plangchain4jVersion` overrides,
+`--write-locks`), not claimed from baselines. Known cross-version traps recorded in the models and
+vectors sources: Spring AI 2.0 removed provider-owned tool execution (reflection guard), 1.0 lacks
+`EmbeddingOptions.builder()`, Boot 3→4 moved actuator auto-config packages, 2.0 pairs with
+Jackson 3 + newer Micrometer. Our adapters will be the family's first `ChatMemory`/`Advisor`
+implementations — neither vectors nor models ships one.
+
 ## Still to verify against source (leads from the survey, not yet inspected)
 
 - Per-type search behaviour and `typeAwareScoring` weights (`module/search/SearchRequest.java`)
