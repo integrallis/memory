@@ -11,6 +11,9 @@ allprojects {
     group = "com.integrallis"
 
     repositories {
+        // The Integrallis JVM-AI artifacts (vectors, models, modeljars) are published locally
+        // during development; mavenLocal is checked first so a working copy is picked up.
+        mavenLocal()
         mavenCentral()
     }
 }
