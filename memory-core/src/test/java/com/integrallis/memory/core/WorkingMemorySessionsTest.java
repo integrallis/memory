@@ -1,0 +1,220 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.model.WorkingMemory;
+import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
+import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The session store for working memory, and the promotion boundary into long-term memory.
+ *
+ * <p>Promotion is deliberately routed through admission rather than written directly: the base
+ * system promoted by blind store, so a staged duplicate landed twice and a staged contradiction
+ * silently coexisted with what it contradicted. Here a promoted memory meets the same dedup and
+ * contradiction discipline as any other write, and the result reports what actually happened.
+ */
+class WorkingMemorySessionsTest {
+
+  private static final MemoryScope SESSION = MemoryScope.of("acme", "jordan").withSession("s-1");
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+  private static final Instant T1 = Instant.parse("2026-03-01T00:30:00Z");
+
+  /** Deterministic toy embedder: direction from the first letter, no model needed. */
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[3];
+          vector[Math.floorMod(text.isEmpty() ? 0 : text.charAt(0), 3)] = 1;
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 3;
+        }
+      };
+
+  private MemoryStore longTerm;
+  private WorkingMemorySessions sessions;
+
+  @BeforeEach
+  void setUp() {
+    longTerm =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(3),
+            null,
+            RetrievalSettings.defaults().semanticOnly());
+    sessions = new WorkingMemorySessions(new InMemoryDocumentStore(), longTerm);
+  }
+
+  @AfterEach
+  void tearDown() {
+    longTerm.close();
+  }
+
+  private MemoryRecord staged(String id, String content, Map<String, String> metadata) {
+    return MemoryRecord.create(id, SESSION, MemoryType.SEMANTIC, content, Map.copyOf(metadata), T0);
+  }
+
+  @Test
+  void savedWorkingMemorySurvivesARoundTripWithEverythingItHolds() {
+    var memory =
+        WorkingMemory.create(SESSION, T0)
+            .append(MemoryMessage.user("hello", T0))
+            .append(MemoryMessage.assistant("hi there", T0))
+            .withSummary("gregreetings exchanged")
+            .withData("mood", "friendly")
+            .stage(staged("m1", "Jordan says hello a lot.", Map.of()));
+    sessions.save(memory);
+
+    var loaded = sessions.get(SESSION, T1).orElseThrow();
+    assertThat(loaded.messages()).hasSize(2);
+    assertThat(loaded.messages().getFirst().content()).isEqualTo("hello");
+    assertThat(loaded.summary()).contains("gregreetings exchanged");
+    assertThat(loaded.data()).containsEntry("mood", "friendly");
+    assertThat(loaded.staged()).hasSize(1);
+    assertThat(loaded.staged().getFirst().content()).isEqualTo("Jordan says hello a lot.");
+  }
+
+  @Test
+  void aMissingSessionIsEmptyAndAnExpiredOneReadsAsAbsent() {
+    assertThat(sessions.get(SESSION, T0)).isEmpty();
+
+    sessions.save(WorkingMemory.create(SESSION, T0));
+    assertThat(sessions.get(SESSION, T0.plus(Duration.ofHours(2)))).isEmpty();
+  }
+
+  @Test
+  void sessionsAreListedWithinTheirSegment() {
+    sessions.save(WorkingMemory.create(SESSION, T0));
+    sessions.save(WorkingMemory.create(MemoryScope.of("acme", "jordan").withSession("s-2"), T0));
+    sessions.save(WorkingMemory.create(MemoryScope.of("globex", "kim").withSession("s-9"), T0));
+
+    assertThat(sessions.listSessions(MemoryScope.of("acme", "jordan")))
+        .containsExactlyInAnyOrder("s-1", "s-2");
+  }
+
+  @Test
+  void deleteRemovesTheSession() {
+    sessions.save(WorkingMemory.create(SESSION, T0));
+    sessions.delete(SESSION);
+    assertThat(sessions.get(SESSION, T0)).isEmpty();
+  }
+
+  // --- promotion ------------------------------------------------------------
+
+  @Test
+  void promotionCategorizesStagedMemoriesAndAdmitsThemToLongTerm() {
+    var memory =
+        WorkingMemory.create(SESSION, T0)
+            .stage(staged("fact", "Jordan prefers email.", Map.of()))
+            // Staged as an entity mention carrying an event date: explicit semantic/episodic
+            // types are kept as-is, so the eventDate rule is exercised by a record that is
+            // neither — exactly the base system's categorization contract.
+            .stage(
+                MemoryRecord.create(
+                    "event",
+                    SESSION,
+                    MemoryType.ENTITY,
+                    "Jordan attended the launch.",
+                    Map.of("eventDate", "2026-02-01"),
+                    T0));
+    sessions.save(memory);
+
+    // Semantic dedup off: this test is about categorization, and the toy embedder cannot
+    // produce vectors distinct enough to keep two novel memories from looking alike.
+    var result =
+        sessions.promote(
+            SESSION,
+            EMBEDDER,
+            AdmissionSettings.defaults().withoutSemanticDedup(),
+            MemoryGovernor.none(),
+            T1,
+            true);
+
+    assertThat(result.admitted()).isEqualTo(2);
+    assertThat(result.byTypeId())
+        .containsEntry(MemoryType.SEMANTIC.id(), 1)
+        .containsEntry(MemoryType.EPISODIC.id(), 1);
+    assertThat(longTerm.get(SESSION, "fact").orElseThrow().typeId())
+        .isEqualTo(MemoryType.SEMANTIC.id());
+    assertThat(longTerm.get(SESSION, "event").orElseThrow().typeId())
+        .isEqualTo(MemoryType.EPISODIC.id());
+    // clearAfterPromotion: the staging area is empty, the transcript untouched.
+    assertThat(sessions.get(SESSION, T1).orElseThrow().staged()).isEmpty();
+  }
+
+  @Test
+  void promotionReportsDuplicatesInsteadOfStoringThemTwice() {
+    longTerm.remember(staged("existing", "Jordan prefers email.", Map.of()), EMBEDDER.embed("J"));
+    sessions.save(
+        WorkingMemory.create(SESSION, T0).stage(staged("copy", "Jordan prefers email.", Map.of())));
+
+    var result =
+        sessions.promote(
+            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T1, true);
+
+    assertThat(result.admitted()).isZero();
+    assertThat(result.duplicates()).isEqualTo(1);
+    assertThat(longTerm.get(SESSION, "copy")).isEmpty();
+  }
+
+  @Test
+  void promotionSurfacesContradictionsThroughTheSamePipelineAsAnyWrite() {
+    var key = Map.of("subject", "jordan", "predicate", "contact-preference");
+    longTerm.remember(staged("old", "Jordan prefers email.", key), EMBEDDER.embed("J"));
+    sessions.save(
+        WorkingMemory.create(SESSION, T0).stage(staged("new", "Jordan prefers phone.", key)));
+
+    var result =
+        sessions.promote(
+            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T1, true);
+
+    assertThat(result.contradictions()).isEqualTo(1);
+    assertThat(longTerm.get(SESSION, "old").orElseThrow().validity().isValidAt(T1)).isFalse();
+    assertThat(longTerm.get(SESSION, "new")).isPresent();
+  }
+
+  @Test
+  void promotingWithoutClearingKeepsTheStagingArea() {
+    sessions.save(
+        WorkingMemory.create(SESSION, T0).stage(staged("fact", "Jordan prefers email.", Map.of())));
+
+    sessions.promote(
+        SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T1, false);
+
+    assertThat(sessions.get(SESSION, T1).orElseThrow().staged()).hasSize(1);
+  }
+}

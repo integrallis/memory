@@ -189,6 +189,19 @@ public record MemoryRecord(
         id, scope, typeId, content, metadata, newValidity, lastAccessedAt, accessCount, importance);
   }
 
+  /**
+   * The same memory filed under a different type — how promotion recategorizes a staged record.
+   *
+   * <p>Note the content hash covers the type, so a retyped record is a different memory for
+   * deduplication purposes; that is correct, since "the launch happened" as an event and as a fact
+   * are different claims.
+   */
+  public MemoryRecord withTypeId(String newTypeId) {
+    Objects.requireNonNull(newTypeId, "newTypeId");
+    return new MemoryRecord(
+        id, scope, newTypeId, content, metadata, validity, lastAccessedAt, accessCount, importance);
+  }
+
   /** Returns a copy with a different importance score. */
   public MemoryRecord withImportance(double newImportance) {
     return new MemoryRecord(
