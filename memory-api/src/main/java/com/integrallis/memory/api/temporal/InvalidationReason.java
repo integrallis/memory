@@ -1,0 +1,45 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.api.temporal;
+
+/**
+ * Why a memory stopped being true.
+ *
+ * <p>Deliberately an enumeration rather than free text. Systems that record the reason as a string
+ * can display it but cannot act on it, and acting on it is the point: a contradiction should be
+ * surfaced to a user, an expiry should not; an erasure must propagate to derived memories, a
+ * correction need not.
+ */
+public enum InvalidationReason {
+
+  /** A newer memory states the same fact differently, and supersedes this one. */
+  SUPERSEDED,
+
+  /** Another memory asserts something incompatible with this one. */
+  CONTRADICTED,
+
+  /** The fact had a known lifetime that has elapsed. */
+  EXPIRED,
+
+  /** The source withdrew the statement — it was never true. */
+  RETRACTED,
+
+  /** The memory was wrong as recorded and has been rewritten. */
+  CORRECTED,
+
+  /** Closed because the subject's data was erased. */
+  ERASED
+}

@@ -16,7 +16,10 @@
 package com.integrallis.memory.api.temporal;
 
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * A bi-temporal validity window over two independent, half-open timelines.
@@ -36,23 +39,37 @@ import java.util.Objects;
  * {@link #isCurrentRecord()} report that state without exposing the sentinel. Instances are
  * immutable; {@link #invalidate(Instant)} and {@link #supersede(Instant)} return new values.
  *
+ * <p>The end of the valid-time window is <em>derived</em>, not stored: {@link #validTo()} is the
+ * earliest of the accumulated {@link InvalidationClaim}s. Keeping the evidence rather than the
+ * conclusion preserves why a memory stopped being true, and makes two independent invalidations
+ * merge by union instead of one overwriting the other.
+ *
  * @param validFrom start of the real-world validity window, inclusive
- * @param validTo end of the real-world validity window, exclusive; {@link Instant#MAX} when open
+ * @param invalidations evidence that the fact stopped being true; empty while it still holds
  * @param recordedAt time the fact became the current record, inclusive
  * @param expiredAt time the fact stopped being the current record, exclusive; {@link Instant#MAX}
  *     when still current
  */
 public record TemporalValidity(
-    Instant validFrom, Instant validTo, Instant recordedAt, Instant expiredAt) {
+    Instant validFrom,
+    Set<InvalidationClaim> invalidations,
+    Instant recordedAt,
+    Instant expiredAt) {
+
+  /** Recorded as the author when a claim's origin is not known — a legacy or synthesised bound. */
+  private static final String UNKNOWN_WRITER = "unknown";
 
   /** Validates the two windows are non-null and non-inverted. */
   public TemporalValidity {
     Objects.requireNonNull(validFrom, "validFrom");
-    Objects.requireNonNull(validTo, "validTo");
+    invalidations = Set.copyOf(Objects.requireNonNull(invalidations, "invalidations"));
     Objects.requireNonNull(recordedAt, "recordedAt");
     Objects.requireNonNull(expiredAt, "expiredAt");
-    if (validTo.isBefore(validFrom)) {
-      throw new IllegalArgumentException("validTo " + validTo + " precedes validFrom " + validFrom);
+    for (var claim : invalidations) {
+      if (claim.at().isBefore(validFrom)) {
+        throw new IllegalArgumentException(
+            "invalidation " + claim.at() + " precedes validFrom " + validFrom);
+      }
     }
     if (expiredAt.isBefore(recordedAt)) {
       throw new IllegalArgumentException(
@@ -60,10 +77,34 @@ public record TemporalValidity(
     }
   }
 
-  /** Creates a validity window with explicit bounds on both timelines. */
+  /**
+   * End of the real-world validity window, exclusive — the earliest claim, or {@link Instant#MAX}
+   * while no claim has been made.
+   *
+   * <p>Taking the earliest is deliberate: the first credible evidence that a fact stopped being
+   * true closes the window. It is also a lattice join, so replicas that learned of different
+   * invalidations converge on the same answer regardless of the order they merge in.
+   */
+  public Instant validTo() {
+    return invalidations.stream()
+        .map(InvalidationClaim::at)
+        .min(Comparator.naturalOrder())
+        .orElse(Instant.MAX);
+  }
+
+  /**
+   * Creates a validity window with explicit bounds on both timelines. A {@code validTo} short of
+   * {@link Instant#MAX} is recorded as a single claim of unknown cause.
+   */
   public static TemporalValidity of(
       Instant validFrom, Instant validTo, Instant recordedAt, Instant expiredAt) {
-    return new TemporalValidity(validFrom, validTo, recordedAt, expiredAt);
+    Objects.requireNonNull(validTo, "validTo");
+    if (validTo.equals(Instant.MAX)) {
+      return new TemporalValidity(validFrom, Set.of(), recordedAt, expiredAt);
+    }
+    var claim =
+        InvalidationClaim.of(validTo, InvalidationReason.SUPERSEDED, UNKNOWN_WRITER, recordedAt);
+    return new TemporalValidity(validFrom, Set.of(claim), recordedAt, expiredAt);
   }
 
   /**
@@ -71,12 +112,12 @@ public record TemporalValidity(
    * onward, with both timelines open-ended.
    */
   public static TemporalValidity startingAt(Instant validFrom, Instant recordedAt) {
-    return new TemporalValidity(validFrom, Instant.MAX, recordedAt, Instant.MAX);
+    return new TemporalValidity(validFrom, Set.of(), recordedAt, Instant.MAX);
   }
 
   /** Whether the fact was true in the world at {@code eventTime}. */
   public boolean isValidAt(Instant eventTime) {
-    return !eventTime.isBefore(validFrom) && eventTime.isBefore(validTo);
+    return !eventTime.isBefore(validFrom) && eventTime.isBefore(validTo());
   }
 
   /** Whether the fact was the system's current knowledge at {@code transactionTime}. */
@@ -89,9 +130,9 @@ public record TemporalValidity(
     return isValidAt(eventTime) && wasKnownAt(transactionTime);
   }
 
-  /** Whether the real-world validity window is still open (no known end). */
+  /** Whether the real-world validity window is still open — no invalidation has been claimed. */
   public boolean isOpenValidity() {
-    return validTo.equals(Instant.MAX);
+    return invalidations.isEmpty();
   }
 
   /** Whether this is still the current record (transaction window still open). */
@@ -108,14 +149,25 @@ public record TemporalValidity(
    */
   public TemporalValidity invalidate(Instant at) {
     Objects.requireNonNull(at, "at");
-    if (at.isBefore(validFrom)) {
-      throw new IllegalArgumentException("invalidation " + at + " precedes validFrom " + validFrom);
-    }
-    if (at.isAfter(validTo)) {
+    return invalidate(
+        InvalidationClaim.of(at, InvalidationReason.SUPERSEDED, UNKNOWN_WRITER, recordedAt));
+  }
+
+  /**
+   * Records evidence that the memory stopped being true. Claims accumulate; the window closes at
+   * the earliest of them, so a later claim never reopens a window an earlier one closed.
+   *
+   * @throws IllegalArgumentException if the claim predates {@link #validFrom()}
+   */
+  public TemporalValidity invalidate(InvalidationClaim claim) {
+    Objects.requireNonNull(claim, "claim");
+    if (claim.at().isBefore(validFrom)) {
       throw new IllegalArgumentException(
-          "invalidation " + at + " follows the closed validTo " + validTo);
+          "invalidation " + claim.at() + " precedes validFrom " + validFrom);
     }
-    return new TemporalValidity(validFrom, at, recordedAt, expiredAt);
+    var merged = new LinkedHashSet<>(invalidations);
+    merged.add(claim);
+    return new TemporalValidity(validFrom, merged, recordedAt, expiredAt);
   }
 
   /**
@@ -130,6 +182,6 @@ public record TemporalValidity(
       throw new IllegalArgumentException(
           "supersession " + transactionTime + " precedes recordedAt " + recordedAt);
     }
-    return new TemporalValidity(validFrom, validTo, recordedAt, transactionTime);
+    return new TemporalValidity(validFrom, invalidations, recordedAt, transactionTime);
   }
 }
