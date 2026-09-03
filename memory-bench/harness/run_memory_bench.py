@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""MemoryAgentBench driver for the memory-server REST API, with parallel stores.
+
+A focused port of the reference system's benchmark runner and adapter, kept
+protocol-identical where protocol matters and ledgered in PORTING.md:
+
+- chunking: 1000-token chunks, 100 overlap, tiktoken gpt-4o-mini encoding
+  (base runner chunk_text, lines 56-84)
+- scoring: substring exact match + token F1, best-of over answer lists
+  (base runner lines 86-134, copied logic)
+- store/search payloads: the exact adapter shapes (base adapter lines 134-269),
+  including the fields our server warn-logs as ignored -- sending them keeps
+  request logs comparable across systems
+- answer generation: gpt-4o-mini with the base's default system prompt
+  (base adapter generate_answer, lines 632-749; conflict-resolution and
+  summarization prompt variants intentionally NOT ported yet -- this harness
+  runs AR/TTL/CR with the default prompt, and that difference is recorded
+  beside any result produced with it)
+
+What is deliberately new: --store-workers parallelizes the store phase with a
+thread pool. Storing is embarrassingly parallel and order-free; scoring,
+retrieval and generation are untouched, so wall clock changes and measurements
+do not. The engine serializes writers internally (MemoryStore writeLock) and
+the server pools embedder instances, which is what makes this pay.
+
+Datasets: HuggingFace ai-hyz/MemoryAgentBench (published, nobody here authored
+it). Nothing is vendored; the loader pulls to the standard HF cache.
+"""
+
+import argparse
+import json
+import os
+import time
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+
+import requests
+import tiktoken
+from datasets import load_dataset
+from openai import OpenAI
+
+COMPETENCIES = [
+    "Accurate_Retrieval",
+    "Test_Time_Learning",
+    "Long_Range_Understanding",
+    "Conflict_Resolution",
+]
+
+# Task-aware search weights, base adapter lines 20-31. Our server ignores the
+# weights (RRF fusion) and warn-logs that; they are sent anyway so the request
+# stream is identical when the same harness drives a weight-honouring system.
+COMPETENCY_WEIGHTS = {
+    "Accurate_Retrieval": {"textWeight": 0.7, "vectorWeight": 0.3},
+    "Test_Time_Learning": {"textWeight": 0.6, "vectorWeight": 0.4},
+    "Long_Range_Understanding": {"textWeight": 0.3, "vectorWeight": 0.7},
+    "Conflict_Resolution": {"textWeight": 0.6, "vectorWeight": 0.4},
+    "default": {"textWeight": 0.5, "vectorWeight": 0.5},
+}
+
+CHUNK_SIZE = 1000
+CHUNK_OVERLAP = 100
+
+tokenizer = tiktoken.encoding_for_model("gpt-4o-mini")
+
+
+def chunk_text(text, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
+    """Base runner chunk_text, lines 56-84: token-window chunks with overlap."""
+    if not text:
+        return []
+    tokens = tokenizer.encode(text, disallowed_special=())
+    if len(tokens) <= chunk_size:
+        return [text]
+    chunks = []
+    start = 0
+    while start < len(tokens):
+        end = min(start + chunk_size, len(tokens))
+        chunks.append(tokenizer.decode(tokens[start:end]))
+        start = end - overlap if end < len(tokens) else len(tokens)
+    return chunks
+
+
+def calculate_substring_match(prediction, ground_truth):
+    """Base runner lines 86-91."""
+    return 1.0 if ground_truth.strip().lower() in prediction.strip().lower() else 0.0
+
+
+def calculate_f1(prediction, ground_truth):
+    """Base runner lines 93-108: token-set F1."""
+    pred = set(prediction.strip().lower().split())
+    gt = set(ground_truth.strip().lower().split())
+    if not pred or not gt:
+        return 0.0
+    common = pred & gt
+    if not common:
+        return 0.0
+    precision = len(common) / len(pred)
+    recall = len(common) / len(gt)
+    return 2 * precision * recall / (precision + recall)
+
+
+def evaluate_answer(prediction, ground_truth):
+    """Base runner lines 111-134: best-of over acceptable-answer lists."""
+    if isinstance(ground_truth, list):
+        best_subem = best_f1 = 0.0
+        for gt in ground_truth:
+            if gt and isinstance(gt, str):
+                best_subem = max(best_subem, calculate_substring_match(prediction, gt))
+                best_f1 = max(best_f1, calculate_f1(prediction, gt))
+        return {"subem": best_subem, "f1": best_f1}
+    return {
+        "subem": calculate_substring_match(prediction, ground_truth),
+        "f1": calculate_f1(prediction, ground_truth),
+    }
+
+
+class MemoryServerClient:
+    """The adapter's store/search/answer surface (base adapter lines 109-290)."""
+
+    def __init__(self, base_url, competency, model, retrieve_num):
+        self.base_url = base_url.rstrip("/")
+        weights = COMPETENCY_WEIGHTS.get(competency, COMPETENCY_WEIGHTS["default"])
+        self.text_weight = weights["textWeight"]
+        self.vector_weight = weights["vectorWeight"]
+        self.model = model
+        self.retrieve_num = retrieve_num
+        self.openai = OpenAI()
+
+    def healthy(self):
+        try:
+            return (
+                requests.get(f"{self.base_url}/api/v1/memories/types", timeout=5).status_code
+                == 200
+            )
+        except Exception:
+            return False
+
+    def store(self, text, user_id, namespace):
+        payload = {
+            "text": text,
+            "memoryType": "semantic",
+            "userId": user_id,
+            "topics": ["benchmark"],
+            "namespace": namespace,
+        }
+        response = requests.post(
+            f"{self.base_url}/api/v1/memories", json=payload, timeout=600
+        )
+        response.raise_for_status()
+        return response.json().get("data", {}).get("id")
+
+    def search(self, query, user_id, namespace):
+        payload = {
+            "query": query,
+            "userId": user_id,
+            "namespace": namespace,
+            "limit": self.retrieve_num,
+            "mode": "HYBRID",
+            "textWeight": self.text_weight,
+            "vectorWeight": self.vector_weight,
+            "includeHierarchicalContext": False,
+            "includeRaptorLeaves": True,
+            "includeRaptorSummaries": True,
+            "raptorWeight": 0.4,
+            "globalContextMode": False,
+            "globalContextMaxLeaves": 30,
+            "enableReranking": False,
+            "enableMacroAttention": False,
+        }
+        response = requests.post(
+            f"{self.base_url}/api/v1/memories/search", json=payload, timeout=120
+        )
+        response.raise_for_status()
+        return response.json().get("data", [])
+
+    def answer(self, query, context):
+        """Base adapter generate_answer default arm (lines 707-712, 739-749)."""
+        messages = [
+            {
+                "role": "system",
+                "content": "You are a helpful AI assistant. Answer questions based on the provided context.",
+            },
+            {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {query}"},
+        ]
+        response = self.openai.chat.completions.create(
+            model=self.model, messages=messages, temperature=0.0, max_tokens=2000
+        )
+        return response.choices[0].message.content
+
+
+def run(args):
+    client = MemoryServerClient(args.base_url, args.competency, args.model, args.retrieve_num)
+    if not client.healthy():
+        raise SystemExit(f"server at {args.base_url} failed the health check")
+
+    samples = list(load_dataset("ai-hyz/MemoryAgentBench", split=args.competency))
+    if args.max_samples:
+        samples = samples[: args.max_samples]
+
+    results = {
+        "competency": args.competency,
+        "timestamp": datetime.now().isoformat(),
+        "config": vars(args),
+        "total_samples": len(samples),
+        "individual_results": [],
+        "metrics": defaultdict(list),
+    }
+
+    for idx, sample in enumerate(samples):
+        user_id = f"bench_{args.competency}_{idx}"
+        chunks = chunk_text(sample["context"])
+
+        store_start = time.time()
+        failures = 0
+        with ThreadPoolExecutor(max_workers=args.store_workers) as pool:
+            futures = [
+                pool.submit(client.store, chunk, user_id, args.competency) for chunk in chunks
+            ]
+            for future in as_completed(futures):
+                if future.exception() is not None:
+                    failures += 1
+        store_time = time.time() - store_start
+        if failures:
+            # A dropped chunk caps recall for reasons unrelated to what is measured — report it.
+            print(f"sample {idx}: {failures}/{len(chunks)} chunk stores FAILED")
+        print(
+            f"sample {idx}: stored {len(chunks) - failures}/{len(chunks)} chunks "
+            f"in {store_time:.0f}s ({args.store_workers} workers)"
+        )
+
+        questions = sample["questions"]
+        answers = sample["answers"]
+        if args.max_questions:
+            questions = questions[: args.max_questions]
+            answers = answers[: args.max_questions]
+
+        for q_idx, (question, expected) in enumerate(zip(questions, answers)):
+            query_start = time.time()
+            hits = client.search(question, user_id, args.competency)
+            context = (
+                "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits))
+                if hits
+                else "No relevant memories found."
+            )
+            predicted = client.answer(question, context)
+            scores = evaluate_answer(predicted, expected)
+            results["individual_results"].append(
+                {
+                    "sample_idx": idx,
+                    "question_idx": q_idx,
+                    "question": question,
+                    "expected": expected,
+                    "predicted": predicted,
+                    **scores,
+                    "store_time": store_time,
+                    "query_time": time.time() - query_start,
+                    "num_retrieved": len(hits),
+                    "store_failures": failures,
+                }
+            )
+            results["metrics"]["subem"].append(scores["subem"])
+            results["metrics"]["f1"].append(scores["f1"])
+
+    n = len(results["metrics"]["subem"])
+    results["final_subem"] = sum(results["metrics"]["subem"]) / n if n else 0.0
+    results["final_f1"] = sum(results["metrics"]["f1"]) / n if n else 0.0
+    results["num_evaluated"] = n
+
+    os.makedirs(args.output_dir, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    out = os.path.join(args.output_dir, f"results_{args.competency}_{stamp}.json")
+    with open(out, "w") as f:
+        json.dump(results, f, indent=2, default=str)
+    print(f"\n{args.competency}: SubEM {results['final_subem']:.2%}  "
+          f"F1 {results['final_f1']:.2%}  (n={n})\nsaved: {out}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--competency", default="Accurate_Retrieval", choices=COMPETENCIES)
+    parser.add_argument("--base-url", default=os.environ.get("MEMORY_SERVER_URL", "http://localhost:8080"))
+    parser.add_argument("--model", default="gpt-4o-mini")
+    parser.add_argument("--retrieve-num", type=int, default=10)
+    parser.add_argument("--max-samples", type=int, default=None)
+    parser.add_argument("--max-questions", type=int, default=None)
+    parser.add_argument("--store-workers", type=int, default=4)
+    parser.add_argument("--output-dir", default="./results")
+    run(parser.parse_args())
+
+
+if __name__ == "__main__":
+    main()
