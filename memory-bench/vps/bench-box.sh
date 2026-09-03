@@ -50,15 +50,20 @@ case "${1:-}" in
     echo "creating $name ($TYPE, $LOCATION, delete-by $deadline)..."
     hcloud server create --name "$name" --type $TYPE --location $LOCATION --image $IMAGE \
       --label "$LABEL" --label "delete-by=$deadline" \
-      --ssh-key "$(hcloud ssh-key list -o noheader -o columns=name | head -1)"
+      --ssh-key vectors-bench-v2
     ip=$(hcloud server ip "$name")
+    # Ephemeral fleets recycle IPs; a stale host key would abort the deploy.
+    ssh-keygen -R "$ip" >/dev/null 2>&1 || true
     echo "waiting for ssh at $ip..."
     for i in {1..30}; do ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 root@"$ip" true 2>/dev/null && break; sleep 5; done
     echo "installing JDK 25 + deploying..."
     ssh root@"$ip" 'apt-get -qq update && apt-get -qq install -y openjdk-25-jre-headless >/dev/null 2>&1 || (wget -qO- https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jre/hotspot/normal/eclipse | tar xz -C /opt && ln -sf /opt/jdk*/bin/java /usr/local/bin/java); java --version'
     scp -q "$jar" root@"$ip":/root/memory-server.jar
+    # Pool x gguf-threads must not exceed the cores: 5 instances x 12 default threads thrashed a
+    # 16-vCPU box into hour-long orphan queues (measured 2026-09-03). 5 x 3 = 15 fits.
     ssh root@"$ip" 'nohup java --add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED -Xmx12g \
-        -DMEMORY_EMBEDDER=gemma -jar /root/memory-server.jar > /root/server.log 2>&1 & sleep 2; tail -2 /root/server.log'
+        -Dvectors.gguf.threads=3 -DMEMORY_EMBEDDER=gemma -DMEMORY_EMBEDDER_WORKERS=5 \
+        -jar /root/memory-server.jar > /root/server.log 2>&1 & sleep 2; tail -2 /root/server.log'
     echo "waiting for health..."
     for i in {1..60}; do
       ssh root@"$ip" 'curl -s -m 2 http://localhost:8080/api/v1/memories/types >/dev/null' && { echo "UP: $name ($ip)"; exit 0; }

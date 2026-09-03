@@ -160,7 +160,7 @@ class MemoryServerClient:
             "namespace": namespace,
         }
         response = requests.post(
-            f"{self.base_url}/api/v1/memories", json=payload, timeout=600
+            f"{self.base_url}/api/v1/memories", json=payload, timeout=1800
         )
         response.raise_for_status()
         return response.json().get("data", {}).get("id")
@@ -184,7 +184,7 @@ class MemoryServerClient:
             "enableMacroAttention": False,
         }
         response = requests.post(
-            f"{self.base_url}/api/v1/memories/search", json=payload, timeout=120
+            f"{self.base_url}/api/v1/memories/search", json=payload, timeout=600
         )
         response.raise_for_status()
         return response.json().get("data", [])
@@ -211,7 +211,7 @@ class MemoryServerClient:
                 "mode": "HYBRID",
             }
             response = requests.post(
-                f"{self.base_url}/api/v1/memories/search", json=payload, timeout=120
+                f"{self.base_url}/api/v1/memories/search", json=payload, timeout=600
             )
             response.raise_for_status()
             tier.extend(response.json().get("data", []))
@@ -280,14 +280,22 @@ def run(args):
         chunks = chunk_text(sample["context"])
 
         store_start = time.time()
+        remaining = list(chunks)
         failures = 0
-        with ThreadPoolExecutor(max_workers=args.store_workers) as pool:
-            futures = [
-                pool.submit(client.store, chunk, user_id, args.competency) for chunk in chunks
-            ]
-            for future in as_completed(futures):
-                if future.exception() is not None:
-                    failures += 1
+        for attempt in (1, 2):  # one retry round: a timed-out store often landed server-side
+            failed = []
+            with ThreadPoolExecutor(max_workers=args.store_workers) as pool:
+                futures = {
+                    pool.submit(client.store, chunk, user_id, args.competency): chunk
+                    for chunk in remaining
+                }
+                for future in as_completed(futures):
+                    if future.exception() is not None:
+                        failed.append(futures[future])
+            remaining = failed
+            if not remaining:
+                break
+        failures = len(remaining)
         store_time = time.time() - store_start
         if failures:
             # A dropped chunk caps recall for reasons unrelated to what is measured — report it.
