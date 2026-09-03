@@ -20,6 +20,7 @@ import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.inference.ModelJarsEmbedder;
+import com.integrallis.memory.inference.PooledEmbedder;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -50,7 +51,9 @@ public class MemoryServerConfig {
 
   @Bean
   @Profile("!test")
-  public Embedder embedder(@Value("${memory.server.embedder:gemma}") String tier) {
+  public Embedder embedder(
+      @Value("${memory.server.embedder:gemma}") String tier,
+      @Value("${memory.server.embedder-workers:0}") int workers) {
     var coordinate =
         switch (tier) {
           case "gemma" -> GEMMA;
@@ -59,8 +62,24 @@ public class MemoryServerConfig {
               throw new IllegalArgumentException(
                   "unknown embedder tier '" + tier + "' — expected gemma or minilm");
         };
-    System.out.println("[memory-server] embedder tier: " + tier + " (" + coordinate + ")");
-    return ModelJarsEmbedder.open(coordinate);
+    // One instance saturates only a few cores; default to roughly a third of them, as the bench
+    // harness does, so concurrent stores actually use the machine. 0 = auto.
+    var poolSize =
+        workers > 0 ? workers : Math.max(1, Runtime.getRuntime().availableProcessors() / 3);
+    if (poolSize == 1) {
+      System.out.println("[memory-server] embedder tier: " + tier + " (" + coordinate + ")");
+      return ModelJarsEmbedder.open(coordinate);
+    }
+    var pool = PooledEmbedder.open(coordinate, poolSize);
+    System.out.println(
+        "[memory-server] embedder tier: "
+            + tier
+            + " x"
+            + pool.workers()
+            + " pooled ("
+            + coordinate
+            + ")");
+    return pool;
   }
 
   @Bean
