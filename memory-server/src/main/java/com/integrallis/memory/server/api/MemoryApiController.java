@@ -86,6 +86,7 @@ public class MemoryApiController {
   private final Memory memory;
   private final TypeRegistry types;
   private final SubjectDirectory subjects;
+  private final com.integrallis.memory.server.consolidation.ConsolidationService consolidation;
   private final String serverRetrievalMode;
   private final Set<String> warnedFields = ConcurrentHashMap.newKeySet();
 
@@ -93,10 +94,12 @@ public class MemoryApiController {
       Memory memory,
       TypeRegistry types,
       SubjectDirectory subjects,
+      com.integrallis.memory.server.consolidation.ConsolidationService consolidation,
       @Value("${memory.server.retrieval.mode:hybrid}") String serverRetrievalMode) {
     this.memory = memory;
     this.types = types;
     this.subjects = subjects;
+    this.consolidation = consolidation;
     this.serverRetrievalMode = serverRetrievalMode;
   }
 
@@ -143,8 +146,30 @@ public class MemoryApiController {
           case AdmissionDecision.Contradicts contradicts -> contradicts.candidate();
         };
 
+    // Offer the stored memory to the segment's consolidation tier (no-op when disabled).
+    consolidation.onStored(scope, stored.typeId(), stored.id(), Instant.now());
+
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(ApiResponse.success(toResponse(stored), "Memory created successfully"));
+  }
+
+  /**
+   * Flushes a segment's consolidation tail: the end of a document is a section boundary whatever
+   * its size, and the global summary must cover it. Harnesses call this between their store and
+   * query phases; it answers with the ids of any summaries derived by the flush.
+   */
+  @PostMapping("/consolidate")
+  public ResponseEntity<ApiResponse<List<String>>> consolidate(
+      @RequestBody Map<String, String> request) {
+    var userId = request.get("userId");
+    if (userId == null || userId.isBlank()) {
+      throw new IllegalArgumentException("userId is required");
+    }
+    var tenant = namespaceOf(request.get("namespace"));
+    var scope = MemoryScope.of(tenant, userId);
+    var derived = consolidation.flush(scope, Instant.now());
+    return ResponseEntity.ok(
+        ApiResponse.success(derived, consolidation.enabled() ? "Flushed" : "Consolidation is off"));
   }
 
   // ------------------------------------------------------------------
