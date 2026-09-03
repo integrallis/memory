@@ -157,16 +157,26 @@ class SecuredMemoryStoreTest {
   // --- clearance ------------------------------------------------------------
 
   @Test
-  void clearanceGatesContentWhateverTheVisibilitySays() {
+  void clearanceGatesEveryoneExceptTheDataSubjectThemselves() {
     stored(
         memory(
             "m1",
-            "Restricted finding.",
-            AccessPolicy.defaults().withSensitivity(Sensitivity.RESTRICTED)));
+            "Restricted finding about Jordan.",
+            AccessPolicy.defaults()
+                .withVisibility(Visibility.TENANT)
+                .withSensitivity(Sensitivity.RESTRICTED)));
 
+    // The subject reads memories about them regardless of sensitivity — found live when PII
+    // annotation (auto-raising sensitivity to CONFIDENTIAL) locked a user out of the memory
+    // they had just stored. Sensitivity exists to gate other principals, not the subject.
+    assertThat(store.get(JORDAN_SELF, JORDAN, "m1")).isPresent();
+    // Everyone else is gated as before: a colleague admitted by TENANT visibility but below
+    // the record's sensitivity, and the subject's own agent without clearance.
     assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
-        .isThrownBy(() -> store.get(JORDAN_SELF, JORDAN, "m1"));
-    assertThat(store.get(JORDAN_SELF.withClearance(Sensitivity.RESTRICTED), JORDAN, "m1"))
+        .isThrownBy(() -> store.get(ACME_OTHER_USER, JORDAN, "m1"));
+    assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
+        .isThrownBy(() -> store.get(ACME_ASSISTANT, JORDAN, "m1"));
+    assertThat(store.get(ACME_ASSISTANT.withClearance(Sensitivity.RESTRICTED), JORDAN, "m1"))
         .isPresent();
   }
 
@@ -216,6 +226,15 @@ class SecuredMemoryStoreTest {
     assertThat(storedRecord.access().sensitivity()).isEqualTo(Sensitivity.CONFIDENTIAL);
     // Content intact under ANNOTATE — nothing is lost, the finding travels with the memory.
     assertThat(storedRecord.content()).contains("jordan@example.com");
+  }
+
+  @Test
+  void piiAnnotatedMemoryRemainsReadableByItsSubject() {
+    // The end-to-end regression for the live lockout: annotate raises sensitivity, and the
+    // subject who stored the memory must still be able to read it back.
+    admitAs(JORDAN_SELF, "Reach me at jordan@example.com after five.");
+
+    assertThat(store.get(JORDAN_SELF, JORDAN, "p1")).isPresent();
   }
 
   @Test

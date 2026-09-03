@@ -57,10 +57,25 @@ public final class RegexPiiProtector implements PiiProtector {
         if (entry.getKey() == PiiType.CREDIT_CARD && !luhnValid(matcher.group())) {
           continue;
         }
+        if (entry.getKey() == PiiType.PHONE && looksLikeTimestamp(matcher.group())) {
+          continue;
+        }
         findings.add(new Finding(entry.getKey(), matcher.start(), matcher.end()));
       }
     }
     return List.copyOf(findings);
+  }
+
+  private static final Pattern ISO_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+
+  /**
+   * Rejects phone candidates that are actually timestamps: the greedy phone pattern happily eats
+   * "2026-09-02 20" out of a bracketed log prefix, and benchmark drivers prefix every stored memory
+   * with exactly that — found live when the very first stored memory came back PII-flagged. A digit
+   * run containing an ISO date is a date, not a phone number.
+   */
+  private static boolean looksLikeTimestamp(String candidate) {
+    return ISO_DATE.matcher(candidate).find();
   }
 
   /** Rejects digit runs that merely look like card numbers. */
