@@ -188,13 +188,23 @@ public final class MemoryStore implements AutoCloseable {
     }
 
     if (settings.semanticDedup()) {
+      // Near-duplication is only meaningful within a type: an audit record can sit at cosine 1.0
+      // from a semantic memory without being any kind of duplicate of it, and the reference system
+      // could never compare across types at all — each type module held its own store.
       var neighbours =
-          index.search(embedding, 1, MemoryFilter.any().inScope(candidate.scope().segment()));
-      if (!neighbours.isEmpty()
-          && neighbours.getFirst().score() >= settings.nearDuplicateSimilarity()) {
-        write(candidate, embedding);
-        return new AdmissionDecision.NearDuplicate(
-            candidate, neighbours.getFirst().id(), neighbours.getFirst().score());
+          index.search(embedding, 5, MemoryFilter.any().inScope(candidate.scope().segment()));
+      for (var neighbour : neighbours) {
+        if (neighbour.score() < settings.nearDuplicateSimilarity()) {
+          break;
+        }
+        var sameType =
+            get(candidate.scope(), neighbour.id())
+                .map(record -> record.typeId().equals(candidate.typeId()))
+                .orElse(false);
+        if (sameType) {
+          write(candidate, embedding);
+          return new AdmissionDecision.NearDuplicate(candidate, neighbour.id(), neighbour.score());
+        }
       }
     }
 

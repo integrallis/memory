@@ -202,6 +202,22 @@ class AdmissionTest {
   // --- semantic near-duplicates ---------------------------------------------
 
   @Test
+  void nearDuplicationIsJudgedWithinTheTypeNotAcrossTypes() {
+    // An audit or deliberation record can sit at cosine 1.0 from a semantic memory without being
+    // any kind of duplicate of it — the reference system could not even compare across types,
+    // since each type module held its own store. Found live when a governance pipeline's board
+    // message was reported as a near-duplicate of the memory it deliberated about.
+    admit(record("m1", "Jordan prefers email.", Map.of(), T0), 1, 0, 0);
+
+    var auditNote =
+        MemoryRecord.create(
+            "a1", SCOPE, "forge.deliberation", "VERDICT: retire nothing.", Map.of(), T0);
+    var decision = admit(auditNote, 1, 0, 0);
+
+    assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
+  }
+
+  @Test
   void aNearDuplicateIsAdmittedButReportedWithItsNeighbour() {
     admit(record("m1", "Jordan likes to be emailed.", Map.of(), T0), 1, 0, 0);
 

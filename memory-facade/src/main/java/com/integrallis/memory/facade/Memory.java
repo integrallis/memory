@@ -117,12 +117,27 @@ public final class Memory implements AutoCloseable {
       MemoryScope scope,
       String id,
       com.integrallis.memory.api.temporal.InvalidationReason reason) {
+    return invalidate(who, scope, id, reason, null);
+  }
+
+  /**
+   * Retirement whose claim carries a provenance reference — the opaque id of whatever record
+   * explains how the decision was reached. This is the paved road for curation pipelines: the claim
+   * names the caller as writer and the deliberation as evidence.
+   */
+  public boolean invalidate(
+      Principal who,
+      MemoryScope scope,
+      String id,
+      com.integrallis.memory.api.temporal.InvalidationReason reason,
+      String provenanceRef) {
     var now = clock.instant();
-    return secured.invalidate(
-        who,
-        scope,
-        id,
-        com.integrallis.memory.api.temporal.InvalidationClaim.of(now, reason, who.id(), now));
+    var claim =
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(now, reason, who.id(), now);
+    if (provenanceRef != null && !provenanceRef.isBlank()) {
+      claim = claim.withProvenance(provenanceRef);
+    }
+    return secured.invalidate(who, scope, id, claim);
   }
 
   /** Segment erasure with a certificate — the one operation that removes bytes. */
