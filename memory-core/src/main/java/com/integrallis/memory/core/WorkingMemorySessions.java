@@ -226,7 +226,7 @@ public final class WorkingMemorySessions {
       return staged.withTypeId(MemoryType.EPISODIC.id());
     }
     // The hint accepts only the promotion targets, as the reference system's SUPPORTED_TYPES
-    // does (RedisMemoryPromotionService.java:40) — a hint naming some other type would smuggle a
+    // does (the base promotion service, PORTING.md) — a hint naming some other type would smuggle a
     // record past categorization into a type promotion does not serve.
     var hint = staged.metadata().get("memoryCategory");
     if (MemoryType.EPISODIC.id().equals(hint) || MemoryType.SEMANTIC.id().equals(hint)) {

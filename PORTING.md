@@ -2,7 +2,10 @@
 
 Every behaviour reimplemented from the reference system traces here to the base file that was
 **directly inspected** — not summarized, not recalled. The base is
-`projects/memory-research/base/redis-spring-ai-memory-server` (private, never released), used as a
+`projects/memory-research/base/` (a private, never-released prototype on a commercial store —
+its vendor's branding is deliberately kept out of this repository, so base file names are cited
+with the vendor prefix elided: `*MemoryPromotionService.java` means the base's promotion service,
+`*_memory_server.py` its benchmark adapter), used as a
 behavioural reference under clean-room discipline: its code is read to learn what the behaviour
 is, and re-expressed, never lifted.
 
@@ -15,8 +18,8 @@ was accurate, and the port still drifted.
 |---|---|---|---|
 | Working-memory shape: messages, summary slot, staged area, data map | `WorkingMemory` | `model/WorkingMemory.java` (maxTokens=8000 line 59; ttlSeconds=3600 line 72) | 2026-09-03 |
 | Message persisted-at mark, unpersisted view | `MemoryMessage` | `model/WorkingMemory.java` / `MemoryMessage` (`persistedAt`, `getUnpersistedMessages()`) | 2026-09-03 |
-| Promotion categorization: explicit type → eventDate → `memoryCategory` hint → semantic | `WorkingMemorySessions.categorize` | `service/impl/RedisMemoryPromotionService.java:116–141` | 2026-09-03 |
-| Hint restricted to promotion targets {episodic, semantic} | same | `RedisMemoryPromotionService.java:40` (`SUPPORTED_TYPES`) | 2026-09-03 — **divergence found and fixed**: first port accepted any known type |
+| Promotion categorization: explicit type → eventDate → `memoryCategory` hint → semantic | `WorkingMemorySessions.categorize` | `service/impl/*MemoryPromotionService.java:116–141` | 2026-09-03 |
+| Hint restricted to promotion targets {episodic, semantic} | same | `*MemoryPromotionService.java:40` (`SUPPORTED_TYPES`) | 2026-09-03 — **divergence found and fixed**: first port accepted any known type |
 | Extraction grounding: pronouns→names, app user always "User", relative→absolute dates, spatial and definite references, empty for trivial content | `GroundedExtractor` prompt | `src/main/resources/prompts/memory-extraction.st` (rules 1–4, read in full) | 2026-09-03 |
 | Never store the application user's given name | same | `memory-extraction.st` rule 1, "My name is Alice…" example | 2026-09-03 — **divergence found and fixed**: rule missing from first draft |
 | Episodic lifecycle: TTL 7d default / 30d max, +6h extend-on-access, pinned bypasses TTL; decay half-life 24h, min importance 0.1, max 1000, DECAY_SCORE eviction | pending (M3 `MemoryTypeSpec`) | `module/impl/EpisodicMemoryModule.java:49–92` | 2026-09-03 (read; not yet ported) |
@@ -26,9 +29,9 @@ was accurate, and the port still drifted.
 | Workbench scenarios: knowledge-sharing and tdd-policy actors, store texts, ask steps | `demos/WorkbenchScenarios` | `demos/agentic-memory-workbench/.../PredefinedScenarios.java:39–169` and the tdd cascade builder, read directly | 2026-09-03 |
 | REST envelope `{success, data, message, error, timestamp}`, nulls omitted | `memory-server` `ApiResponse` | `controller/dto/ApiResponse.java:11–36` | 2026-09-02 |
 | Store request shape (text/memoryType/userId/namespace/sessionId/topics/entities/pinned), 201 + `data.id` | `MemoryRequest`, `MemoryApiController.createMemory` | `controller/dto/MemoryRequest.java:15–33`; `controller/MemoryApiController.java:61–113` | 2026-09-02 |
-| Search request shape, all fields incl. RAPTOR/reranking flags; unknown fields ignored (adapter sends `enableMacroAttention`, absent even from the base DTO) | `SearchRequest` | `controller/dto/SearchRequest.java:15–121`; adapter payload `benches/memory-agent-bench/real-benchmark/methods/redis_memory_server.py:242–269` | 2026-09-02 |
-| Response shape (id/text/…/topics/entities/metadata); adapter reads `data[i].text` | `MemoryResponse` | `controller/dto/MemoryResponse.java:16–33`; `redis_memory_server.py:968–1003` | 2026-09-02 |
-| Endpoint surface: POST /, GET|PUT|DELETE /{type}/{id}, POST /search, GET /types (also the adapter's health check) | `MemoryApiController` | `controller/MemoryApiController.java:61–324`; health check `redis_memory_server.py:1121–1136` | 2026-09-02 |
+| Search request shape, all fields incl. RAPTOR/reranking flags; unknown fields ignored (adapter sends `enableMacroAttention`, absent even from the base DTO) | `SearchRequest` | `controller/dto/SearchRequest.java:15–121`; adapter payload `benches/memory-agent-bench/real-benchmark/methods/*_memory_server.py:242–269` | 2026-09-02 |
+| Response shape (id/text/…/topics/entities/metadata); adapter reads `data[i].text` | `MemoryResponse` | `controller/dto/MemoryResponse.java:16–33`; `*_memory_server.py:968–1003` | 2026-09-02 |
+| Endpoint surface: POST /, GET|PUT|DELETE /{type}/{id}, POST /search, GET /types (also the adapter's health check) | `MemoryApiController` | `controller/MemoryApiController.java:61–324`; health check `*_memory_server.py:1121–1136` | 2026-09-02 |
 | Unknown memory type → 400 via registry lookup | `requireKnownType` | `MemoryApiController.java:68,105–107` (`getRequired` → IllegalArgumentException → badRequest) | 2026-09-02 |
 
 ## Deliberate improvements over the base (not divergences)
@@ -36,7 +39,7 @@ was accurate, and the port still drifted.
 Recorded so an auditor can tell drift from decision:
 
 - **Promotion routes through admission** (dedup + contradiction), where the base blind-stores
-  (`RedisMemoryPromotionService.promoteMemory` writes directly). The base's own dedup exists but is
+  (the base promotion service's `promoteMemory` writes directly). The base's own dedup exists but is
   not in its promotion path.
 - **Line-oriented extraction output** where the base uses JSON via Spring AI structured output —
   ours parses without a serialization dependency and degrades per-line; the *content* rules are the
@@ -71,6 +74,6 @@ implementations — neither vectors nor models ships one.
 ## Still to verify against source (leads from the survey, not yet inspected)
 
 - Per-type search behaviour and `typeAwareScoring` weights (`module/search/SearchRequest.java`)
-- Compaction and maintenance semantics (`RedisMemoryCompactionService`, `MemoryMaintenanceService`)
+- Compaction and maintenance semantics (the base compaction service, `MemoryMaintenanceService`)
 - The security SPI shapes (`security/spi/*`) — ours were designed independently; a comparison pass
   is owed before claiming coverage of the base's surface

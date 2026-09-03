@@ -32,7 +32,7 @@ class RegexPiiProtectorTest {
   @Test
   void timestampPrefixesAreNotPhoneNumbers() {
     // Benchmark drivers prefix every stored memory with exactly this shape
-    // (redis_memory_server.py:853). Found live: the greedy phone pattern ate
+    // (*_memory_server.py:853, PORTING.md). Found live: the greedy phone pattern ate
     // "2026-09-02 20" and the false PII finding raised sensitivity on every memory stored.
     var findings = protector.inspect("[2026-09-02 20:00:00] Melanie mentioned her spouse.");
 

@@ -36,14 +36,14 @@ import java.util.Optional;
  *
  * <p>Every outcome is an invalidation claim, never a deletion. An expired or evicted memory stops
  * being current but remains readable as of when it was believed — retiring by claim is what keeps
- * maintenance reversible and auditable, where the reference system's Redis TTLs simply made data
- * vanish. Erasure with certificates exists for the cases where vanishing is the point.
+ * maintenance reversible and auditable, where the reference system's native store TTLs simply made
+ * data vanish. Erasure with certificates exists for the cases where vanishing is the point.
  *
  * <p>TTL is enforced here, at maintenance time, not at read time: an overdue memory that has not
- * been through maintenance yet is still readable, exactly as a Redis key lives until its expiry
- * fires. Effective expiry is the later of the default lifetime and the last access plus the
- * extension (when the type extends on access), capped at the maximum lifetime, and a memory whose
- * metadata marks it pinned bypasses expiry when the type allows.
+ * been through maintenance yet is still readable, exactly as a store key with an expiry lives until
+ * that expiry fires. Effective expiry is the later of the default lifetime and the last access plus
+ * the extension (when the type extends on access), capped at the maximum lifetime, and a memory
+ * whose metadata marks it pinned bypasses expiry when the type allows.
  */
 public final class LifecycleMaintenance {
 
