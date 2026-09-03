@@ -15,23 +15,35 @@
  */
 package com.integrallis.memory.workbench.compat;
 
-import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.workbench.MemoryRig;
 import java.util.ArrayList;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
-/**
- * The reference maintenance surface. TTL/decay lifecycles land with the type-spec work (plan §6.8);
- * until then maintenance truthfully processes nothing rather than inventing numbers.
- */
+/** The reference maintenance surface, over the library's real lifecycle engine. */
 @Service
 public class MemoryMaintenanceService {
 
+  private final MemoryRig rig;
+
+  public MemoryMaintenanceService(MemoryRig rig) {
+    this.rig = rig;
+  }
+
   public Flux<MaintenanceStats> runFullMaintenance() {
-    var stats = new ArrayList<MaintenanceStats>();
-    for (var type : MemoryType.values()) {
-      stats.add(new MaintenanceStats(type.id()));
-    }
-    return Flux.fromIterable(stats);
+    return Flux.defer(
+        () -> {
+          var byType = rig.maintain();
+          var stats = new ArrayList<MaintenanceStats>();
+          byType.forEach(
+              (typeId, outcome) ->
+                  stats.add(
+                      new MaintenanceStats(
+                          typeId,
+                          outcome.evicted() + outcome.belowThreshold(),
+                          outcome.belowThreshold(),
+                          outcome.processed())));
+          return Flux.fromIterable(stats);
+        });
   }
 }

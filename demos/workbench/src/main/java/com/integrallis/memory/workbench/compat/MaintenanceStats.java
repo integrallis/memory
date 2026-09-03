@@ -19,9 +19,15 @@ package com.integrallis.memory.workbench.compat;
 public class MaintenanceStats {
 
   private final String memoryType;
+  private final int evicted;
+  private final int belowThreshold;
+  private final int processed;
 
-  MaintenanceStats(String memoryType) {
+  MaintenanceStats(String memoryType, int evicted, int belowThreshold, int processed) {
     this.memoryType = memoryType;
+    this.evicted = evicted;
+    this.belowThreshold = belowThreshold;
+    this.processed = processed;
   }
 
   public String getMemoryType() {
@@ -29,14 +35,14 @@ public class MaintenanceStats {
   }
 
   public int getMemoriesEvicted() {
-    return 0;
+    return evicted;
   }
 
   public int getMemoriesBelowThreshold() {
-    return 0;
+    return belowThreshold;
   }
 
   public int getMemoriesProcessed() {
-    return 0;
+    return processed;
   }
 }
