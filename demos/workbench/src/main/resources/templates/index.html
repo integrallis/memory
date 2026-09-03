@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout('Dashboard - Agentic Memory Workbench', 'home', ~{::pageContent})}"
+      lang="en">
+<head>
+    <title>Dashboard - Agentic Memory Workbench</title>
+</head>
+<body>
+<th:block th:fragment="pageContent">
+    <!-- Page Header -->
+    <div class="page-header">
+        <h1 class="page-title">Agentic Memory Workbench</h1>
+        <p class="page-description">
+            Explore and test the Integrallis Memory Server with interactive scenarios demonstrating
+            multi-agent memory management, corporate hierarchy access control, and intelligent conflict resolution.
+        </p>
+    </div>
+
+    <!-- Architecture Overview -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">System Architecture</h2>
+        </div>
+        <div class="diagram-container">
+            <pre class="mermaid" th:inline="none">
+flowchart TB
+    subgraph Clients["Chat Users"]
+        U1[User via Chat UI]
+    end
+
+    subgraph Workbench["Agentic Memory Workbench"]
+        UI[HTMX UI]
+        CHAT[Chat Controller]
+        TOOLS[Memory Tools<br/><small>Spring AI @Tool</small>]
+    end
+
+    subgraph Library["Integrallis Memory Server"]
+        REG[Memory Type Registry]
+        MOD[Memory Modules<br/><small>semantic, episodic, entity...</small>]
+        RET[Retriever Service]
+        HYB[Hybrid Search<br/><small>BM25 + Vector + RRF</small>]
+    end
+
+    subgraph Store["Memory Store"]
+        JSON[(JSON Store)]
+        IDX[(Search Index<br/><small>FT.SEARCH</small>)]
+    end
+
+    U1 --> UI
+    UI --> CHAT
+    CHAT --> TOOLS
+    TOOLS --> REG
+    REG --> MOD
+    MOD --> RET
+    RET --> HYB
+    MOD --> JSON
+    HYB --> IDX
+
+    style Workbench fill:#dc382c22,stroke:#dc382c
+    style Library fill:#3498db22,stroke:#3498db
+    style Store fill:#2ecc7122,stroke:#2ecc71
+            </pre>
+        </div>
+    </section>
+
+    <!-- Stats Grid -->
+    <section style="margin-bottom: 2rem;">
+        <div class="stats-grid"
+             hx-get="/api/workbench/stats"
+             hx-trigger="load, every 30s"
+             hx-swap="innerHTML">
+            <div class="stat-card">
+                <div class="stat-value">-</div>
+                <div class="stat-label">Total Memories</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">-</div>
+                <div class="stat-label">Memory Types</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">-</div>
+                <div class="stat-label">Active Users</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">-</div>
+                <div class="stat-label">Scenarios Run</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Demo Scenarios -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Demo Scenarios</h2>
+            <a href="/scenarios" class="btn btn-secondary btn-sm">View All</a>
+        </div>
+        <div class="grid grid-4">
+            <!-- Scenario 1: Knowledge Sharing -->
+            <div class="card scenario-card knowledge"
+                 data-scenario-id="knowledge-sharing"
+                 onclick="window.location.href='/scenarios/knowledge-sharing'">
+                <div class="card-icon">&#128218;</div>
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Knowledge Sharing</div>
+                        <div class="card-subtitle">Cross-team memory propagation</div>
+                    </div>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                    Watch how technical decisions propagate across org boundaries with
+                    appropriate access control.
+                </p>
+            </div>
+
+            <!-- Scenario 2: TDD Policy Cascade -->
+            <div class="card scenario-card conflict"
+                 data-scenario-id="tdd-policy"
+                 onclick="window.location.href='/scenarios/tdd-policy'">
+                <div class="card-icon">&#9888;</div>
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">TDD Policy Cascade</div>
+                        <div class="card-subtitle">Authority-based conflict resolution</div>
+                    </div>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                    CEO sets high-level policy, architect defines details, manager creates
+                    conflict - see how hierarchy resolves it.
+                </p>
+            </div>
+
+            <!-- Scenario 3: Entity Extraction -->
+            <div class="card scenario-card entity"
+                 data-scenario-id="entity-extraction"
+                 onclick="window.location.href='/scenarios/entity-extraction'">
+                <div class="card-icon">&#128101;</div>
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Entity Extraction</div>
+                        <div class="card-subtitle">Automatic entity recognition</div>
+                    </div>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                    See how the system extracts people, projects, and organizations from
+                    natural conversation.
+                </p>
+            </div>
+
+            <!-- Scenario 4: Corporate Hierarchy -->
+            <div class="card scenario-card hierarchy"
+                 data-scenario-id="corporate-hierarchy"
+                 onclick="window.location.href='/scenarios/corporate-hierarchy'">
+                <div class="card-icon">&#127970;</div>
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Corporate Hierarchy</div>
+                        <div class="card-subtitle">Multi-level access control</div>
+                    </div>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                    Explore how memories are scoped and filtered based on corporate
+                    authority levels.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Memory Types Overview -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Memory Types</h2>
+        </div>
+        <div class="grid grid-3">
+            <div class="card">
+                <div class="card-header">
+                    <span class="badge badge-episodic">Episodic</span>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                    Events and experiences with temporal context. "In yesterday's meeting, we decided..."
+                </p>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <span class="badge badge-semantic">Semantic</span>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                    Facts and knowledge. "The vectors library supports HNSW and IVF indexing."
+                </p>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <span class="badge badge-procedural">Procedural</span>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                    How-to knowledge and processes. "To deploy: 1. Run tests 2. Build image 3. Push to registry"
+                </p>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <span class="badge badge-entity">Entity</span>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                    People, organizations, and projects. "Sarah Martinez is VP of Engineering at TechCorp."
+                </p>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <span class="badge badge-workflow">Workflow</span>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                    Business processes and automation flows. "PR approval requires 2 reviewers and passing CI."
+                </p>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <span class="badge badge-toolbox">Toolbox</span>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem;">
+                    Available tools and integrations. "Use the Jira MCP tool to create tickets."
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Background Operations -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Background Operations</h2>
+        </div>
+        <p class="page-description" style="margin-bottom: 1rem;">
+            Trigger background memory processes manually to demonstrate enrichment, compaction, and maintenance.
+        </p>
+        <div class="grid grid-3">
+            <div class="card">
+                <div class="card-header">
+                    <span class="badge badge-semantic">Enrichment</span>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
+                    Extract topics and entities from memories using LLM analysis.
+                </p>
+                <button class="btn btn-primary"
+                        hx-post="/api/workbench/operations/enrich"
+                        hx-target="#operation-result"
+                        hx-swap="innerHTML"
+                        hx-indicator="#enrich-spinner">
+                    <span id="enrich-spinner" class="htmx-indicator">&#8987;</span>
+                    &#9889; Run Enrichment
+                </button>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <span class="badge badge-procedural">Compaction</span>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
+                    Deduplicate and merge semantically similar memories.
+                </p>
+                <button class="btn btn-primary"
+                        hx-post="/api/workbench/operations/compact"
+                        hx-target="#operation-result"
+                        hx-swap="innerHTML"
+                        hx-indicator="#compact-spinner">
+                    <span id="compact-spinner" class="htmx-indicator">&#8987;</span>
+                    &#128230; Run Compaction
+                </button>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <span class="badge badge-episodic">Maintenance</span>
+                </div>
+                <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
+                    Apply forgetting policies - evict old or low-importance memories.
+                </p>
+                <button class="btn btn-primary"
+                        hx-post="/api/workbench/operations/maintenance"
+                        hx-target="#operation-result"
+                        hx-swap="innerHTML"
+                        hx-indicator="#maintenance-spinner">
+                    <span id="maintenance-spinner" class="htmx-indicator">&#8987;</span>
+                    &#128465; Run Maintenance
+                </button>
+            </div>
+        </div>
+        <div id="operation-result" style="margin-top: 1rem;"></div>
+    </section>
+
+    <!-- Quick Actions -->
+    <section>
+        <div class="section-header">
+            <h2 class="section-title">Quick Actions</h2>
+        </div>
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;">
+            <a href="/chat" class="btn btn-primary">
+                &#128172; Chat Interface
+            </a>
+            <a href="/explorer" class="btn btn-secondary">
+                &#128269; Explore Memories
+            </a>
+            <a href="/scenarios" class="btn btn-secondary">
+                &#9654; Run Scenario
+            </a>
+            <button class="btn btn-secondary"
+                    hx-post="/api/workbench/reset"
+                    hx-target="#reset-notification"
+                    hx-swap="innerHTML"
+                    hx-confirm="This will clear all memories. Are you sure?">
+                &#128260; Reset Database
+            </button>
+            <a href="/architecture" class="btn btn-secondary">
+                &#128200; View Architecture
+            </a>
+            <span id="reset-notification"></span>
+        </div>
+    </section>
+</th:block>
+</body>
+</html>

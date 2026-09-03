@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout('Architecture - Agentic Memory Workbench', 'architecture', ~{::pageContent})}"
+      lang="en">
+<head>
+    <title>Architecture - Agentic Memory Workbench</title>
+</head>
+<body>
+<th:block th:fragment="pageContent">
+    <!-- Page Header -->
+    <div class="page-header">
+        <h1 class="page-title">System Architecture</h1>
+        <p class="page-description">
+            Detailed architecture diagrams showing how the Integrallis Memory Server works,
+            including data flow, memory types, and integration patterns.
+        </p>
+    </div>
+
+    <!-- High-Level Architecture -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">High-Level Architecture</h2>
+        </div>
+        <div class="diagram-container">
+            <pre class="mermaid" th:inline="none">
+flowchart TB
+    subgraph Agents["AI Agents"]
+        direction LR
+        AG1[Agent 1<br/>CEO Context]
+        AG2[Agent 2<br/>VP Context]
+        AG3[Agent 3<br/>Developer Context]
+    end
+
+    subgraph API["API Layer"]
+        REST[REST API<br/>/api/v1/memories]
+        MCP[MCP Server<br/>Tool Calling]
+    end
+
+    subgraph Core["Memory Server Core"]
+        WM[Working Memory<br/>Session Scoped]
+        LTM[Long-Term Memory<br/>Persistent]
+        AUTH[Authority<br/>Evaluator]
+        PROMPT[Memory<br/>Prompt Service]
+    end
+
+    subgraph Storage["Pluggable Stores"]
+        JSON[(Documents<br/>Memory Records)]
+        VEC[(Vector Index<br/>HNSW)]
+        FT[(Full-Text Index<br/>Search)]
+    end
+
+    subgraph External["External Services"]
+        OPENAI[OpenAI API<br/>Embeddings + Chat]
+    end
+
+    AG1 & AG2 & AG3 --> REST
+    AG1 & AG2 & AG3 --> MCP
+
+    REST --> WM
+    REST --> LTM
+    MCP --> WM
+    MCP --> LTM
+
+    LTM --> AUTH
+    LTM --> PROMPT
+    PROMPT --> OPENAI
+
+    WM --> JSON
+    LTM --> JSON
+    LTM --> VEC
+    LTM --> FT
+
+    style Agents fill:#dc382c22,stroke:#dc382c
+    style API fill:#3498db22,stroke:#3498db
+    style Core fill:#9b59b622,stroke:#9b59b6
+    style Storage fill:#2ecc7122,stroke:#2ecc71
+            </pre>
+        </div>
+    </section>
+
+    <!-- Memory Types -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Memory Type Hierarchy</h2>
+        </div>
+        <div class="diagram-container">
+            <pre class="mermaid" th:inline="none">
+flowchart TB
+    ROOT((Memory Types))
+
+    subgraph Cognitive["Cognitive Memory"]
+        EP[Episodic<br/><small>Events, Conversations</small>]
+        SEM[Semantic<br/><small>Facts, Decisions</small>]
+        PROC[Procedural<br/><small>How-to, Processes</small>]
+    end
+
+    subgraph Organizational["Organizational Memory"]
+        ENT[Entity<br/><small>People, Projects, Orgs</small>]
+        WF[Workflow<br/><small>Business Processes</small>]
+        TOOL[Toolbox<br/><small>Available Tools</small>]
+        PERS[Persona<br/><small>User Preferences</small>]
+    end
+
+    ROOT --> Cognitive
+    ROOT --> Organizational
+
+    style ROOT fill:#dc382c,stroke:#dc382c,color:#fff
+    style Cognitive fill:#3498db22,stroke:#3498db
+    style Organizational fill:#9b59b622,stroke:#9b59b6
+    style EP fill:#2ecc7122,stroke:#2ecc71
+    style SEM fill:#2ecc7122,stroke:#2ecc71
+    style PROC fill:#2ecc7122,stroke:#2ecc71
+    style ENT fill:#f39c1222,stroke:#f39c12
+    style WF fill:#f39c1222,stroke:#f39c12
+    style TOOL fill:#f39c1222,stroke:#f39c12
+    style PERS fill:#f39c1222,stroke:#f39c12
+            </pre>
+        </div>
+    </section>
+
+    <!-- Memory Lifecycle -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Memory Lifecycle</h2>
+        </div>
+        <div class="diagram-container">
+            <pre class="mermaid" th:inline="none">
+stateDiagram-v2
+    [*] --> Created: Store Memory
+    Created --> Indexed: Embedding Generated
+    Indexed --> Active: Available for Search
+
+    Active --> Accessed: Query Match
+    Accessed --> Active: Access Recorded
+
+    Active --> Promoted: High Relevance
+    Promoted --> Active: Normal State
+
+    Active --> Deprecated: Conflict Detected
+    Deprecated --> Superseded: Higher Authority Override
+
+    Active --> Expired: TTL Reached
+    Expired --> [*]: Cleanup
+
+    Superseded --> [*]: Archived
+            </pre>
+        </div>
+    </section>
+
+    <!-- Hybrid Search Flow -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Hybrid Search Algorithm</h2>
+        </div>
+        <div class="diagram-container">
+            <pre class="mermaid" th:inline="none">
+flowchart LR
+    subgraph Input
+        Q[Query Text]
+    end
+
+    subgraph Parallel["Parallel Search"]
+        direction TB
+        EMB[Generate<br/>Embedding]
+        TOK[Tokenize<br/>Query]
+    end
+
+    subgraph VectorSearch["Vector Search"]
+        VS[(HNSW Index)]
+        VR[Vector Results<br/>with Scores]
+    end
+
+    subgraph TextSearch["Full-Text Search"]
+        TS[(FT Index)]
+        TR[Text Results<br/>with Scores]
+    end
+
+    subgraph Fusion["RRF Fusion"]
+        RRF[Reciprocal Rank<br/>Fusion]
+        NORM[Score<br/>Normalization]
+    end
+
+    subgraph Output
+        RES[Ranked Results]
+    end
+
+    Q --> EMB
+    Q --> TOK
+
+    EMB --> VS
+    VS --> VR
+
+    TOK --> TS
+    TS --> TR
+
+    VR --> RRF
+    TR --> RRF
+
+    RRF --> NORM
+    NORM --> RES
+
+    style Parallel fill:#3498db22,stroke:#3498db
+    style Fusion fill:#dc382c22,stroke:#dc382c
+            </pre>
+        </div>
+    </section>
+
+    <!-- Authority-Based Access -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Authority-Based Access Control</h2>
+        </div>
+        <div class="grid grid-2">
+            <div class="diagram-container">
+                <h3 style="margin-bottom: 1rem; padding: 0 1rem;">Visibility Rules</h3>
+                <pre class="mermaid" th:inline="none">
+flowchart TD
+    REQ[Memory Request]
+    AUTH{Check<br/>Authority}
+
+    REQ --> AUTH
+
+    AUTH -->|Higher Authority| FULL[Full Access]
+    AUTH -->|Same Level| SCOPE{Check<br/>Scope}
+    AUTH -->|Lower Authority| FILTER[Filtered Access]
+
+    SCOPE -->|Same Scope| READ[Read Access]
+    SCOPE -->|Different Scope| DENY[No Access]
+
+    style AUTH fill:#f39c1222,stroke:#f39c12
+    style FULL fill:#2ecc7122,stroke:#2ecc71
+    style DENY fill:#e74c3c22,stroke:#e74c3c
+                </pre>
+            </div>
+
+            <div class="diagram-container">
+                <h3 style="margin-bottom: 1rem; padding: 0 1rem;">Conflict Resolution</h3>
+                <pre class="mermaid" th:inline="none">
+flowchart TD
+    NEW[New Memory]
+    CHECK{Conflict<br/>Check}
+
+    NEW --> CHECK
+
+    CHECK -->|No Conflict| STORE[Store Memory]
+    CHECK -->|Conflict Found| COMPARE{Compare<br/>Authority}
+
+    COMPARE -->|New Higher| SUPERSEDE[Supersede Existing]
+    COMPARE -->|Existing Higher| WARN[Warn User]
+    COMPARE -->|Same Level| FLAG[Flag for Review]
+
+    style CHECK fill:#f39c1222,stroke:#f39c12
+    style SUPERSEDE fill:#2ecc7122,stroke:#2ecc71
+    style WARN fill:#e74c3c22,stroke:#e74c3c
+                </pre>
+            </div>
+        </div>
+    </section>
+
+    <!-- Data Model -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Memory Data Model</h2>
+        </div>
+        <div class="diagram-container">
+            <pre class="mermaid" th:inline="none">
+erDiagram
+    MEMORY_RECORD {
+        string id PK
+        string text
+        string memoryType
+        string userId
+        float[] embedding
+        string[] topics
+        string[] entities
+        boolean pinned
+        int authorityLevel
+        string scope
+        timestamp createdAt
+        timestamp lastAccessedAt
+        int accessCount
+    }
+
+    WORKING_MEMORY {
+        string sessionId PK
+        string userId
+        json messages
+        timestamp createdAt
+        timestamp expiresAt
+    }
+
+    MEMORY_INDEX {
+        string name
+        string type
+        json schema
+        string prefix
+    }
+
+    MEMORY_RECORD ||--o{ MEMORY_INDEX : "indexed_by"
+    WORKING_MEMORY ||--o{ MEMORY_RECORD : "promotes_to"
+            </pre>
+        </div>
+    </section>
+
+    <!-- Integration Patterns -->
+    <section>
+        <div class="section-header">
+            <h2 class="section-title">Integration Patterns</h2>
+        </div>
+        <div class="grid grid-2">
+            <div class="card">
+                <h3 style="margin-bottom: 1rem;">REST API Integration</h3>
+                <div style="background: var(--bg-card-hover); padding: 1rem; border-radius: 8px; font-family: monospace; font-size: 0.85rem; overflow-x: auto;">
+<pre style="margin: 0; color: var(--text-secondary);">
+// Store a memory
+POST /api/v1/memories
+{
+  "text": "the memory store uses HNSW for vector search",
+  "memoryType": "semantic",
+  "userId": "alex@techcorp.com",
+  "topics": ["memory", "vector-search"]
+}
+
+// Search memories
+POST /api/v1/memories/search
+{
+  "query": "How does the memory store do vector search?",
+  "mode": "HYBRID",
+  "limit": 10
+}
+</pre>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3 style="margin-bottom: 1rem;">MCP Tool Integration</h3>
+                <div style="background: var(--bg-card-hover); padding: 1rem; border-radius: 8px; font-family: monospace; font-size: 0.85rem; overflow-x: auto;">
+<pre style="margin: 0; color: var(--text-secondary);">
+// MCP Tool: store_memory
+{
+  "name": "store_memory",
+  "arguments": {
+    "text": "Project Phoenix deadline: Q2 2025",
+    "memoryType": "episodic",
+    "userId": "sarah@techcorp.com"
+  }
+}
+
+// MCP Tool: search_memories
+{
+  "name": "search_memories",
+  "arguments": {
+    "query": "Phoenix project timeline",
+    "k": 5
+  }
+}
+</pre>
+                </div>
+            </div>
+        </div>
+    </section>
+</th:block>
+</body>
+</html>

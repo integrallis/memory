@@ -1,0 +1,154 @@
+/*
+ * Copyright 2025 Redis, Inc.
+ *
+ * Licensed under the MIT License (the "License");
+ * you may not use this file except in compliance with the License.
+ */
+package com.integrallis.memory.workbench.mcp;
+
+import com.integrallis.memory.workbench.compat.MemoryRecord;
+import com.integrallis.memory.workbench.compat.MemoryTypeModule;
+import com.integrallis.memory.workbench.compat.MemoryTypeRegistry;
+import com.integrallis.memory.workbench.compat.SearchRequest;
+import com.integrallis.memory.workbench.compat.MemoryRetrieverService;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springaicommunity.mcp.annotation.McpTool;
+import org.springaicommunity.mcp.annotation.McpToolParam;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * MCP Server Tools for Memory Operations.
+ *
+ * <p>Exposes memory operations as MCP tools that can be invoked by external AI clients such as desktop assistants
+ * Code via the Model Context Protocol.
+ *
+ * <p>This class uses @McpTool annotations (not @Tool) which are required for MCP server exposure.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class MemoryMcpServerTools {
+
+  private final MemoryTypeRegistry memoryRegistry;
+  private final MemoryRetrieverService retrieverService;
+
+  @Value("${memory.namespace:default}")
+  private String namespace;
+
+  @McpTool(
+      name = "memory_store",
+      description =
+          "Store information in long-term memory. Use this to remember important facts, "
+              + "user preferences, appointments, or significant events for future reference. "
+              + "Always use this when the user asks you to 'remember' something.")
+  public String storeMemory(
+      @McpToolParam(description = "The text content to store", required = true) String text,
+      @McpToolParam(
+              description =
+                  "Memory type: 'semantic' for facts/preferences, 'episodic' for events/appointments, "
+                      + "'entity' for people/places/things",
+              required = true)
+          String memoryType,
+      @McpToolParam(description = "User ID who owns this memory", required = true) String userId) {
+
+    log.info("[MCP Server] memory_store called - type={}, userId={}", memoryType, userId);
+
+    try {
+      MemoryTypeModule module = memoryRegistry.getRequired(memoryType);
+
+      MemoryRecord record =
+          MemoryRecord.builder()
+              .text(text)
+              .memoryType(memoryType)
+              .userId(userId)
+              .namespace(namespace)
+              .build();
+
+      MemoryRecord stored = module.store(record).block();
+      log.info("[MCP Server] memory_store success - id={}", stored != null ? stored.getId() : null);
+      return String.format("Memory stored successfully with ID: %s", stored.getId());
+    } catch (Exception e) {
+      log.error("[MCP Server] memory_store failed: {}", e.getMessage());
+      return "Failed to store memory: " + e.getMessage();
+    }
+  }
+
+  @McpTool(
+      name = "memory_search",
+      description =
+          "Search for relevant memories. Use this to recall stored information, "
+              + "find related facts, or retrieve past experiences. Always search before "
+              + "answering questions about user preferences, appointments, or stored information.")
+  public String searchMemories(
+      @McpToolParam(description = "Search query - what you want to find", required = true)
+          String query,
+      @McpToolParam(description = "User ID to search within", required = true) String userId,
+      @McpToolParam(description = "Maximum results to return (default 5)", required = false)
+          Integer limit) {
+
+    log.info("[MCP Server] memory_search called - query='{}', userId={}", query, userId);
+
+    try {
+      SearchRequest.SearchRequestBuilder builder =
+          SearchRequest.builder()
+              .semanticQuery(query)
+              .textQuery(query)
+              .userId(userId)
+              .limit(limit != null ? limit : 5)
+              .mode(SearchRequest.SearchMode.HYBRID);
+
+      List<MemoryRecord> results =
+          retrieverService.search(builder.build()).collectList().block();
+
+      log.info("[MCP Server] memory_search found {} results", results != null ? results.size() : 0);
+
+      if (results == null || results.isEmpty()) {
+        return "No memories found matching your query.";
+      }
+
+      StringBuilder sb = new StringBuilder("Found memories:\n\n");
+      for (int i = 0; i < results.size(); i++) {
+        MemoryRecord r = results.get(i);
+        sb.append(String.format("%d. [%s] %s\n", i + 1, r.getMemoryType(), r.getText()));
+        if (r.getTopics() != null && !r.getTopics().isEmpty()) {
+          sb.append(String.format("   Topics: %s\n", String.join(", ", r.getTopics())));
+        }
+        sb.append("\n");
+      }
+      return sb.toString();
+    } catch (Exception e) {
+      log.error("[MCP Server] memory_search failed: {}", e.getMessage());
+      return "Failed to search memories: " + e.getMessage();
+    }
+  }
+
+  @McpTool(
+      name = "memory_types",
+      description = "List all available memory types and their descriptions.")
+  public String listMemoryTypes() {
+    log.info("[MCP Server] memory_types called");
+
+    List<Map<String, String>> types =
+        memoryRegistry.getAll().stream()
+            .map(
+                m ->
+                    Map.of(
+                        "id", m.getTypeId(),
+                        "name", m.getDisplayName(),
+                        "description", m.getDescription()))
+            .collect(Collectors.toList());
+
+    StringBuilder sb = new StringBuilder("Available Memory Types:\n\n");
+    for (Map<String, String> type : types) {
+      sb.append(
+          String.format(
+              "- %s (%s): %s\n", type.get("id"), type.get("name"), type.get("description")));
+    }
+    return sb.toString();
+  }
+}

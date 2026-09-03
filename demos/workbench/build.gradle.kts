@@ -1,0 +1,54 @@
+// demos/workbench — The flagship demo: the reference system's agentic-memory workbench, ported to
+// this library and restyled in the Integrallis design language (the models landing tokens).
+// A demo application: excluded from the library gates, never published.
+
+plugins {
+    java
+    id("org.springframework.boot") version "4.1.0"
+    id("io.spring.dependency-management") version "1.1.7"
+}
+
+dependencies {
+    implementation(project(":memory-core"))
+    implementation(project(":memory-security"))
+    implementation(project(":memory-store-embedded"))
+    implementation(project(":memory-inference"))
+    implementation("org.modeljars:modeljars:${providers.gradleProperty("modeljarsVersion").get()}")
+    implementation("com.integrallis:models-runtime:${providers.gradleProperty("modelsVersion").get()}")
+
+    implementation("org.springframework.boot:spring-boot-starter-web")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+    compileOnly("org.projectlombok:lombok:1.18.42")
+    annotationProcessor("org.projectlombok:lombok:1.18.42")
+    implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
+    implementation("org.webjars.npm:htmx.org:2.0.4")
+    implementation("org.webjars.npm:htmx-ext-sse:2.2.2")
+    implementation("io.projectreactor:reactor-core:3.7.1")
+
+    // Spring AI chat via our own adapter over the in-process model — the family's Spring AI
+    // support, dogfooded in its own flagship demo.
+    implementation("com.integrallis:models-spring-ai:0.3.24")
+    implementation("org.springframework.ai:spring-ai-client-chat:${providers.gradleProperty("springAiVersion").get()}")
+    implementation("org.springframework.ai:spring-ai-model:${providers.gradleProperty("springAiVersion").get()}")
+
+    runtimeOnly(
+        "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1"
+    )
+    runtimeOnly("org.modeljars.huggingface:huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1")
+    // Same local-dev shim as the console demo, same recorded packaging gap in models.
+    runtimeOnly(
+        files(
+            "${rootProject.projectDir}/../models/backend-native/build/generated/native-platform-resources"
+        )
+    )
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun> {
+    jvmArgs("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-Xmx6g")
+}

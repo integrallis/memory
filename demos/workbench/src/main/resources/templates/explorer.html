@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout('Memory Explorer - Agentic Memory Workbench', 'explorer', ~{::pageContent})}"
+      lang="en">
+<head>
+    <title>Memory Explorer - Agentic Memory Workbench</title>
+</head>
+<body>
+<th:block th:fragment="pageContent">
+    <!-- Page Header -->
+    <div class="page-header">
+        <h1 class="page-title">Memory Explorer</h1>
+        <p class="page-description">
+            Search and browse memories stored in the system. Use hybrid search combining
+            vector similarity and full-text matching for optimal results.
+        </p>
+    </div>
+
+    <!-- Search Panel -->
+    <section style="margin-bottom: 2rem;">
+        <div class="card">
+            <form hx-post="/api/workbench/memories/search"
+                  hx-target="#search-results"
+                  hx-swap="innerHTML"
+                  hx-indicator="#search-spinner">
+                <div style="display: grid; grid-template-columns: 1fr auto; gap: 1rem; margin-bottom: 1rem;">
+                    <input type="text"
+                           name="query"
+                           placeholder="Search memories... (e.g., 'What database did we choose for Phoenix?')"
+                           style="padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-dark); color: var(--text-primary); font-size: 1rem; width: 100%;">
+                    <button type="submit" class="btn btn-primary">
+                        <span class="loading-indicator"><span class="spinner"></span></span>
+                        <span id="search-spinner" class="htmx-indicator"><span class="spinner"></span></span>
+                        &#128269; Search
+                    </button>
+                </div>
+
+                <div style="display: flex; gap: 1.5rem; flex-wrap: wrap;">
+                    <!-- Search Mode -->
+                    <div>
+                        <label style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 0.5rem; display: block;">Search Mode</label>
+                        <div style="display: flex; gap: 0.5rem;">
+                            <label style="display: flex; align-items: center; gap: 0.3rem; cursor: pointer;">
+                                <input type="radio" name="mode" value="HYBRID" checked style="accent-color: var(--accent-orange);">
+                                <span style="font-size: 0.9rem;">Hybrid</span>
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 0.3rem; cursor: pointer;">
+                                <input type="radio" name="mode" value="VECTOR" style="accent-color: var(--accent-orange);">
+                                <span style="font-size: 0.9rem;">Vector</span>
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 0.3rem; cursor: pointer;">
+                                <input type="radio" name="mode" value="TEXT" style="accent-color: var(--accent-orange);">
+                                <span style="font-size: 0.9rem;">Text</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Memory Type Filter -->
+                    <div>
+                        <label style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 0.5rem; display: block;">Memory Type</label>
+                        <select name="memoryType" style="padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-dark); color: var(--text-primary);">
+                            <option value="">All Types</option>
+                            <option value="semantic">Semantic</option>
+                            <option value="episodic">Episodic</option>
+                            <option value="procedural">Procedural</option>
+                            <option value="entity">Entity</option>
+                            <option value="workflow">Workflow</option>
+                            <option value="toolbox">Toolbox</option>
+                        </select>
+                    </div>
+
+                    <!-- User Filter -->
+                    <div>
+                        <label style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 0.5rem; display: block;">User</label>
+                        <select name="userId" style="padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-dark); color: var(--text-primary);">
+                            <option value="">All Users</option>
+                            <option value="sarah@techcorp.com">Sarah Chen (CEO)</option>
+                            <option value="marcus@techcorp.com">Marcus Johnson (VP Eng)</option>
+                            <option value="alex@techcorp.com">Alex Rivera (Tech Lead)</option>
+                            <option value="jordan@techcorp.com">Jordan Kim (Developer)</option>
+                        </select>
+                    </div>
+
+                    <!-- Limit -->
+                    <div>
+                        <label style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 0.5rem; display: block;">Results</label>
+                        <select name="limit" style="padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-dark); color: var(--text-primary);">
+                            <option value="10">10</option>
+                            <option value="20" selected>20</option>
+                            <option value="50">50</option>
+                        </select>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    <!-- Search Results -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Search Results</h2>
+        </div>
+        <div id="search-results" class="memory-list">
+            <p style="color: var(--text-muted); text-align: center; padding: 3rem;">
+                Enter a search query to find relevant memories
+            </p>
+        </div>
+    </section>
+
+    <!-- Recent Memories -->
+    <section>
+        <div class="section-header">
+            <h2 class="section-title">Recent Memories</h2>
+            <button class="btn btn-secondary btn-sm"
+                    hx-get="/api/workbench/memories/recent"
+                    hx-target="#recent-memories"
+                    hx-swap="innerHTML">
+                &#128260; Refresh
+            </button>
+        </div>
+        <div id="recent-memories"
+             class="memory-list"
+             hx-get="/api/workbench/memories/recent"
+             hx-trigger="load"
+             hx-swap="innerHTML">
+            <p style="color: var(--text-muted); text-align: center; padding: 2rem;">
+                Loading recent memories...
+            </p>
+        </div>
+    </section>
+</th:block>
+</body>
+</html>
