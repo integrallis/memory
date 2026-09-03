@@ -147,6 +147,30 @@ public final class SecuredMemoryStore {
   }
 
   /**
+   * Closes a memory's real-world validity with the caller checked: the record must exist and the
+   * principal must hold {@link Permission#WRITE} on it. History is never deleted — the memory stops
+   * surfacing at recall time but remains answerable as of earlier instants, which is what makes
+   * this the secured face of retirement rather than of deletion.
+   *
+   * @return {@code true} if a memory was found and invalidated
+   */
+  public boolean invalidate(
+      Principal principal,
+      MemoryScope scope,
+      String id,
+      com.integrallis.memory.api.temporal.InvalidationClaim claim) {
+    requireTenant(principal, scope);
+    var record = store.get(scope, id);
+    if (record.isEmpty()) {
+      return false;
+    }
+    if (!evaluator.permits(principal, record.get(), Permission.WRITE)) {
+      throw new AccessDeniedException(principal, "invalidate memory " + id);
+    }
+    return store.invalidate(scope, id, claim);
+  }
+
+  /**
    * Segment erasure with the caller checked: only a principal acting for the segment's subject (or
    * the subject themselves) may demand it. Erasure is the one operation that removes bytes, and it
    * answers with a certificate.

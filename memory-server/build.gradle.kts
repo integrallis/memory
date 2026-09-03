@@ -1,5 +1,47 @@
-// memory-server — Bootable server assembling default components.
+// memory-server — The library as a bootable REST server: the reference system's API surface
+// (read from its controllers, ledgered in PORTING.md) over the facade, so external harnesses —
+// MemoryAgentBench first — can benchmark this system and the reference apples-to-apples.
+// An application: excluded from the library gates, never published.
+
+plugins {
+    java
+    id("org.springframework.boot") version "4.1.0"
+    id("io.spring.dependency-management") version "1.1.7"
+}
 
 dependencies {
-    implementation(project(":memory-spring-ai"))
+    implementation(project(":memory-facade")) // api-exposes memory-api, memory-core, memory-security
+    implementation(project(":memory-inference"))
+
+    implementation("org.springframework.boot:spring-boot-starter-web")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+
+    // The two qualified in-process embedders, selectable via memory.server.embedder.
+    runtimeOnly("org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1")
+    runtimeOnly(
+        "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1"
+    )
+    // Same local-dev shim as the demos, same recorded packaging gap in models.
+    runtimeOnly(
+        files(
+            "${rootProject.projectDir}/../models/backend-native/build/generated/native-platform-resources"
+        )
+    )
+
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun> {
+    jvmArgs("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-Xmx4g")
+}
+
+tasks.withType<Test> {
+    useJUnitPlatform()
 }

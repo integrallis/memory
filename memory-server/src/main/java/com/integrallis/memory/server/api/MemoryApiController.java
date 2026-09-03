@@ -1,0 +1,403 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server.api;
+
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.core.LifecycleMaintenance;
+import com.integrallis.memory.core.types.TypeRegistry;
+import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.security.SecuredMemoryStore;
+import com.integrallis.memory.server.api.dto.ApiResponse;
+import com.integrallis.memory.server.api.dto.MemoryRequest;
+import com.integrallis.memory.server.api.dto.MemoryResponse;
+import com.integrallis.memory.server.api.dto.SearchRequest;
+import jakarta.validation.Valid;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * The reference system's memory REST surface over this library's facade, ported endpoint-for-
+ * endpoint from {@code controller/MemoryApiController.java:61-324} so external harness adapters
+ * ({@code methods/redis_memory_server.py}) drive both systems identically.
+ *
+ * <p>Deliberate divergences, each carried by the engine's bi-temporal invariant and recorded in
+ * PORTING.md:
+ *
+ * <ul>
+ *   <li><b>DELETE retires, never deletes</b> — the record's validity closes under a RETRACTED
+ *       claim; it stops surfacing in search but its history stays answerable, and GET still finds
+ *       it. The reference deleted bytes.
+ *   <li><b>PUT supersedes, never mutates</b> — the old record is invalidated under a SUPERSEDED
+ *       claim and the update admitted as a new record with a new id. The reference edited in place.
+ *   <li><b>Ignored search fields are warn-logged</b>, once per field — the retrieval profile is
+ *       fixed per server run and the RAPTOR/reranking subsystems don't exist here yet; a switch
+ *       that silently does nothing poisons any measurement made through it.
+ * </ul>
+ *
+ * <p>Like the reference, this surface is unauthenticated: the caller-supplied {@code userId} is
+ * trusted and mapped to a principal. The Spring Security adapter that makes authentication real is
+ * the framework-integration milestone, not this one.
+ */
+@RestController
+@RequestMapping("/api/v1/memories")
+public class MemoryApiController {
+
+  private static final Logger log = LoggerFactory.getLogger(MemoryApiController.class);
+  private static final String DEFAULT_NAMESPACE = "default";
+
+  private final Memory memory;
+  private final TypeRegistry types;
+  private final SubjectDirectory subjects;
+  private final String serverRetrievalMode;
+  private final Set<String> warnedFields = ConcurrentHashMap.newKeySet();
+
+  public MemoryApiController(
+      Memory memory,
+      TypeRegistry types,
+      SubjectDirectory subjects,
+      @Value("${memory.server.retrieval.mode:hybrid}") String serverRetrievalMode) {
+    this.memory = memory;
+    this.types = types;
+    this.subjects = subjects;
+    this.serverRetrievalMode = serverRetrievalMode;
+  }
+
+  // ------------------------------------------------------------------
+  // Store — the reference's createMemory, MemoryApiController.java:61-113
+  // ------------------------------------------------------------------
+
+  @PostMapping
+  public ResponseEntity<ApiResponse<MemoryResponse>> createMemory(
+      @Valid @RequestBody MemoryRequest request) {
+    requireKnownType(request.memoryType());
+
+    var tenant = namespaceOf(request.namespace());
+    var scope = MemoryScope.of(tenant, request.userId());
+    subjects.note(tenant, request.userId());
+
+    var metadata = new HashMap<String, String>();
+    putCsv(metadata, "topics", request.topics());
+    putCsv(metadata, "entities", request.entities());
+    if (request.sessionId() != null && !request.sessionId().isBlank()) {
+      metadata.put("sessionId", request.sessionId());
+    }
+    if (request.isPinned()) {
+      metadata.put(LifecycleMaintenance.PINNED_KEY, "true");
+    }
+
+    var record =
+        MemoryRecord.create(
+            newId(), scope, request.memoryType(), request.text(), metadata, Instant.now());
+    var decision = memory.remember(principalOf(request.userId(), tenant), record);
+
+    var stored =
+        switch (decision) {
+          case AdmissionDecision.Admitted admitted -> admitted.candidate();
+          // The bytes already exist; answer with the record that holds them, as the rig does.
+          case AdmissionDecision.ExactDuplicate duplicate ->
+              memory
+                  .get(principalOf(request.userId(), tenant), scope, duplicate.existingId())
+                  .orElse(record);
+          case AdmissionDecision.NearDuplicate near ->
+              memory
+                  .get(principalOf(request.userId(), tenant), scope, near.existingId())
+                  .orElse(record);
+          case AdmissionDecision.Contradicts contradicts -> contradicts.candidate();
+        };
+
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(ApiResponse.success(toResponse(stored), "Memory created successfully"));
+  }
+
+  // ------------------------------------------------------------------
+  // Get — the reference's getMemory, MemoryApiController.java:122-144
+  // ------------------------------------------------------------------
+
+  @GetMapping("/{type}/{id}")
+  public ResponseEntity<ApiResponse<MemoryResponse>> getMemory(
+      @PathVariable String type, @PathVariable String id) {
+    requireKnownType(type);
+    var found = findAcrossScopes(id, type);
+    return found
+        .map(record -> ResponseEntity.ok(ApiResponse.success(toResponse(record))))
+        .orElseGet(
+            () ->
+                ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error("Memory not found")));
+  }
+
+  // ------------------------------------------------------------------
+  // Update — the reference's updateMemory, MemoryApiController.java:154-187.
+  // Here an update supersedes: the old record retires under a SUPERSEDED claim
+  // and the new content is admitted as a new record.
+  // ------------------------------------------------------------------
+
+  @PutMapping("/{type}/{id}")
+  public ResponseEntity<ApiResponse<MemoryResponse>> updateMemory(
+      @PathVariable String type,
+      @PathVariable String id,
+      @Valid @RequestBody MemoryRequest request) {
+    requireKnownType(type);
+    var existing = findAcrossScopes(id, type);
+    if (existing.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(ApiResponse.error("Memory not found"));
+    }
+
+    var old = existing.get();
+    var who = principalOf(old.scope().scopeId(), old.scope().tenantId());
+    memory.invalidate(who, old.scope(), old.id(), InvalidationReason.SUPERSEDED);
+
+    var metadata = new HashMap<>(old.metadata());
+    putCsv(metadata, "topics", request.topics());
+    putCsv(metadata, "entities", request.entities());
+    if (request.isPinned()) {
+      metadata.put(LifecycleMaintenance.PINNED_KEY, "true");
+    } else {
+      metadata.remove(LifecycleMaintenance.PINNED_KEY);
+    }
+
+    var replacement =
+        MemoryRecord.create(newId(), old.scope(), type, request.text(), metadata, Instant.now());
+    var decision = memory.remember(who, replacement);
+    var stored =
+        decision instanceof AdmissionDecision.Admitted admitted
+            ? admitted.candidate()
+            : replacement;
+
+    return ResponseEntity.ok(
+        ApiResponse.success(toResponse(stored), "Memory updated (superseded " + id + ")"));
+  }
+
+  // ------------------------------------------------------------------
+  // Delete — the reference's deleteMemory, MemoryApiController.java:196-213.
+  // Here deletion is retirement: a RETRACTED claim; history stays answerable.
+  // ------------------------------------------------------------------
+
+  @DeleteMapping("/{type}/{id}")
+  public ResponseEntity<ApiResponse<Void>> deleteMemory(
+      @PathVariable String type, @PathVariable String id) {
+    requireKnownType(type);
+    var existing = findAcrossScopes(id, type);
+    if (existing.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(ApiResponse.error("Memory not found"));
+    }
+    var record = existing.get();
+    var who = principalOf(record.scope().scopeId(), record.scope().tenantId());
+    memory.invalidate(who, record.scope(), record.id(), InvalidationReason.RETRACTED);
+    return ResponseEntity.ok(ApiResponse.success(null, "Memory invalidated (history retained)"));
+  }
+
+  // ------------------------------------------------------------------
+  // Search — the reference's searchMemories, MemoryApiController.java:221-302
+  // ------------------------------------------------------------------
+
+  @PostMapping("/search")
+  public ResponseEntity<ApiResponse<List<MemoryResponse>>> searchMemories(
+      @Valid @RequestBody SearchRequest request) {
+    warnAboutIgnoredFields(request);
+
+    var tenant = namespaceOf(request.namespace());
+    var scope = MemoryScope.of(tenant, request.userId());
+    subjects.note(tenant, request.userId());
+    var who = principalOf(request.userId(), tenant);
+
+    var fetch = request.effectiveOffset() + request.effectiveLimit();
+    var results = new ArrayList<>(memory.recall(who, scope, request.query(), fetch));
+
+    if (request.memoryType() != null && !request.memoryType().isBlank()) {
+      requireKnownType(request.memoryType());
+      results.removeIf(record -> !record.typeId().equals(request.memoryType()));
+    }
+    if (request.topics() != null && !request.topics().isEmpty()) {
+      results.removeIf(record -> !csvIntersects(record.metadata().get("topics"), request.topics()));
+    }
+    if (request.entities() != null && !request.entities().isEmpty()) {
+      results.removeIf(
+          record -> !csvIntersects(record.metadata().get("entities"), request.entities()));
+    }
+
+    var from = Math.min(request.effectiveOffset(), results.size());
+    var to = Math.min(from + request.effectiveLimit(), results.size());
+    var page = results.subList(from, to).stream().map(this::toResponse).toList();
+    return ResponseEntity.ok(ApiResponse.success(page));
+  }
+
+  // ------------------------------------------------------------------
+  // Types — the reference's listMemoryTypes, MemoryApiController.java:309-324.
+  // Also the harness adapter's health check, redis_memory_server.py:1121-1136.
+  // ------------------------------------------------------------------
+
+  @GetMapping("/types")
+  public ResponseEntity<ApiResponse<List<Map<String, String>>>> listMemoryTypes() {
+    var listed =
+        types.all().stream()
+            .map(
+                spec ->
+                    Map.of(
+                        "id", spec.typeId(),
+                        "name", spec.displayName(),
+                        "description", spec.displayName()))
+            .toList();
+    return ResponseEntity.ok(ApiResponse.success(listed));
+  }
+
+  // ------------------------------------------------------------------
+
+  @ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity<ApiResponse<Void>> badRequest(IllegalArgumentException e) {
+    return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+  }
+
+  @ExceptionHandler(SecuredMemoryStore.AccessDeniedException.class)
+  public ResponseEntity<ApiResponse<Void>> denied(SecuredMemoryStore.AccessDeniedException e) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
+  }
+
+  private void requireKnownType(String typeId) {
+    if (types.spec(typeId).isEmpty()) {
+      throw new IllegalArgumentException(
+          "Unknown memory type: "
+              + typeId
+              + " (available: "
+              + types.all().stream().map(spec -> spec.typeId()).toList()
+              + ")");
+    }
+  }
+
+  private Optional<MemoryRecord> findAcrossScopes(String id, String typeId) {
+    for (var scope : subjects.knownScopes()) {
+      var who = principalOf(scope.scopeId(), scope.tenantId());
+      var record = memory.get(who, scope, id);
+      if (record.isPresent() && record.get().typeId().equals(typeId)) {
+        return record;
+      }
+    }
+    return Optional.empty();
+  }
+
+  private void warnAboutIgnoredFields(SearchRequest request) {
+    warnIf(
+        request.effectiveMode() != SearchRequest.SearchMode.HYBRID
+            && !modeName(request.effectiveMode()).equals(serverRetrievalMode),
+        "mode",
+        "request mode "
+            + request.effectiveMode()
+            + " ignored — retrieval profile is fixed per server run (currently '"
+            + serverRetrievalMode
+            + "'); restart with memory.server.retrieval.mode to change it");
+    warnIf(
+        request.textWeight() != null || request.vectorWeight() != null,
+        "channelWeights",
+        "textWeight/vectorWeight ignored — this engine fuses channels by reciprocal rank, not"
+            + " weighted sum (fusion smoothing is the analogous knob, fixed per server run)");
+    warnIf(
+        Boolean.TRUE.equals(request.includeHierarchicalContext())
+            || Boolean.TRUE.equals(request.globalContextMode()),
+        "raptor",
+        "RAPTOR hierarchical/global-context options ignored — no RAPTOR subsystem here yet");
+    warnIf(
+        Boolean.TRUE.equals(request.enableReranking()),
+        "reranking",
+        "enableReranking ignored — no cross-encoder reranker here yet");
+  }
+
+  private void warnIf(boolean condition, String field, String message) {
+    if (condition && warnedFields.add(field)) {
+      log.warn("[ignored-field] {}", message);
+    }
+  }
+
+  private static String modeName(SearchRequest.SearchMode mode) {
+    return switch (mode) {
+      case TEXT -> "lexical";
+      case VECTOR -> "semantic";
+      case HYBRID -> "hybrid";
+      case FILTER_ONLY -> "filter-only";
+    };
+  }
+
+  private MemoryResponse toResponse(MemoryRecord record) {
+    return new MemoryResponse(
+        record.id(),
+        record.content(),
+        record.typeId(),
+        record.scope().scopeId(),
+        record.metadata().get("sessionId"),
+        record.scope().tenantId(),
+        record.validity().recordedAt(),
+        record.validity().recordedAt(),
+        record.lastAccessedAt(),
+        record.accessCount(),
+        "true".equals(record.metadata().get(LifecycleMaintenance.PINNED_KEY)),
+        csvList(record.metadata().get("topics")),
+        csvList(record.metadata().get("entities")),
+        record.metadata());
+  }
+
+  private static Principal principalOf(String userId, String tenant) {
+    return Principal.user(userId, tenant);
+  }
+
+  private static String namespaceOf(String namespace) {
+    return namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+  }
+
+  private static void putCsv(Map<String, String> metadata, String key, List<String> values) {
+    if (values != null && !values.isEmpty()) {
+      metadata.put(key, String.join(",", values));
+    }
+  }
+
+  private static List<String> csvList(String csv) {
+    return csv == null || csv.isBlank() ? List.of() : List.of(csv.split(","));
+  }
+
+  private static boolean csvIntersects(String csv, List<String> wanted) {
+    var present = csvList(csv);
+    return wanted.stream().anyMatch(present::contains);
+  }
+
+  private static String newId() {
+    return "mem-" + UUID.randomUUID();
+  }
+}

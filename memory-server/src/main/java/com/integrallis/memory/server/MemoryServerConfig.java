@@ -1,0 +1,92 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server;
+
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.core.types.TypeRegistry;
+import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.inference.ModelJarsEmbedder;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+
+/**
+ * Assembles the {@link Memory} facade behind the REST surface.
+ *
+ * <p>One configuration per server run, on purpose: external harnesses fix a configuration per
+ * process (MemoryAgentBench sets its search weights at agent construction), and our own ablation
+ * discipline requires the exact configuration recorded beside every result — so the retrieval
+ * profile is server state, logged at boot via {@link RetrievalSettings#describe()}, and any
+ * per-request override the engine cannot honor is warn-logged rather than silently swallowed.
+ *
+ * <p>Embedder tiers are the qualified in-process models: {@code gemma} (embeddinggemma-300m, the
+ * measured-best JVM embedder — with hybrid retrieval it matched text-embedding-3-large hybrid on
+ * LongMemEval, EVIDENCE.md) and {@code minilm} (all-MiniLM-L6-v2, small and fast for development).
+ * An OpenAI embedder tier is a recorded follow-up: the bench module's client is package-private and
+ * belongs in memory-inference before the server can offer it.
+ */
+@Configuration
+public class MemoryServerConfig {
+
+  static final String GEMMA =
+      "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1";
+  static final String MINILM =
+      "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1";
+
+  @Bean
+  @Profile("!test")
+  public Embedder embedder(@Value("${memory.server.embedder:gemma}") String tier) {
+    var coordinate =
+        switch (tier) {
+          case "gemma" -> GEMMA;
+          case "minilm" -> MINILM;
+          default ->
+              throw new IllegalArgumentException(
+                  "unknown embedder tier '" + tier + "' — expected gemma or minilm");
+        };
+    System.out.println("[memory-server] embedder tier: " + tier + " (" + coordinate + ")");
+    return ModelJarsEmbedder.open(coordinate);
+  }
+
+  @Bean
+  public TypeRegistry typeRegistry() {
+    return TypeRegistry.discover();
+  }
+
+  @Bean
+  public RetrievalSettings retrievalSettings(
+      @Value("${memory.server.retrieval.mode:hybrid}") String mode) {
+    var settings =
+        switch (mode) {
+          case "hybrid" -> RetrievalSettings.defaults().hybrid();
+          case "semantic" -> RetrievalSettings.defaults().semanticOnly();
+          case "lexical" -> RetrievalSettings.defaults().lexicalOnly();
+          default ->
+              throw new IllegalArgumentException(
+                  "unknown retrieval mode '" + mode + "' — expected hybrid, semantic or lexical");
+        };
+    // The configuration is part of the evidence: record it beside anything this server produces.
+    System.out.println("[memory-server] retrieval: " + settings.describe());
+    return settings;
+  }
+
+  @Bean(destroyMethod = "close")
+  public Memory memory(Embedder embedder, TypeRegistry types, RetrievalSettings retrieval) {
+    return Memory.builder().embedder(embedder).types(types).retrieval(retrieval).build();
+  }
+}
