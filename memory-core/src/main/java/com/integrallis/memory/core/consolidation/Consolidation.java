@@ -1,0 +1,208 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.consolidation;
+
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.inference.Summarizer;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.temporal.InvalidationClaim;
+import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.core.MemoryStore;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * The consolidation tier: long-range understanding built incrementally as memories, not searched
+ * for after the fact.
+ *
+ * <p>Top-k retrieval cannot answer "what is this whole story about" — no k chunks of a novel are
+ * its plot. What can answer it is a hierarchy constructed while the material streams in: every
+ * {@code sectionSize} source memories condense into a section summary; every {@code arcSize}
+ * section summaries condense into an arc summary; and a single global summary is re-derived from
+ * the arcs whenever they change, its previous revision retiring under a SUPERSEDED claim — so the
+ * global understanding is versioned, time-travelable, and never overwritten.
+ *
+ * <p>Every derived record names its sources in {@code derivedFrom} metadata (CSV of memory ids).
+ * That derivation trail is what makes the tier auditable ("which chunks say this?"), and it is the
+ * hook a verifying pipeline attaches to: a summary that cites its sources can be checked against
+ * them, sentence by sentence. Erasure's derivation-closure obligation also hangs off it.
+ *
+ * <p>The summary types are registered by {@link ConsolidationMemoryTypes} (timeless; retirement
+ * happens by supersession, not decay). Summaries are admitted through the normal pipeline like any
+ * other memory — deduplicated, embedded, secured by the caller's own arrangements.
+ */
+public final class Consolidation {
+
+  public static final String SECTION_TYPE = "summary.section";
+  public static final String ARC_TYPE = "summary.arc";
+  public static final String GLOBAL_TYPE = "summary.global";
+
+  /** Metadata key holding the CSV of source memory ids a derived record was built from. */
+  public static final String DERIVED_FROM_KEY = "derivedFrom";
+
+  /** Metadata key holding the tier level: 1 = section, 2 = arc, 3 = global. */
+  public static final String LEVEL_KEY = "summaryLevel";
+
+  private static final String SECTION_INSTRUCTION =
+      "Summarize these passages faithfully in 200-300 words. Keep every named character and"
+          + " concrete event; never invent names or events not present in the passages.";
+  private static final String ARC_INSTRUCTION =
+      "Condense these section summaries into a 300-400 word account of this stretch of the story:"
+          + " who did what, and what changed. Keep exact character names; never invent.";
+  private static final String GLOBAL_INSTRUCTION =
+      "Write a comprehensive account of the whole story so far from these summaries: plot and"
+          + " characters, in order, with exact names. Never invent events or names.";
+
+  private final MemoryStore store;
+  private final Summarizer summarizer;
+  private final Embedder embedder;
+  private final MemoryScope scope;
+  private final int sectionSize;
+  private final int arcSize;
+  private final String writerId;
+
+  private final List<String> pendingSources = new ArrayList<>();
+  private final List<String> pendingSections = new ArrayList<>();
+  private final List<String> arcIds = new ArrayList<>();
+  private int sectionCount;
+  private int arcCount;
+  private String globalId;
+
+  public Consolidation(
+      MemoryStore store,
+      Summarizer summarizer,
+      Embedder embedder,
+      MemoryScope scope,
+      int sectionSize,
+      int arcSize,
+      String writerId) {
+    this.store = Objects.requireNonNull(store, "store");
+    this.summarizer = Objects.requireNonNull(summarizer, "summarizer");
+    this.embedder = Objects.requireNonNull(embedder, "embedder");
+    this.scope = Objects.requireNonNull(scope, "scope");
+    if (sectionSize < 2 || arcSize < 2) {
+      throw new IllegalArgumentException("sectionSize and arcSize must be at least 2");
+    }
+    this.sectionSize = sectionSize;
+    this.arcSize = arcSize;
+    this.writerId = Objects.requireNonNull(writerId, "writerId");
+  }
+
+  /**
+   * Offers one newly stored source memory to the tier. When enough accumulate, a section summary is
+   * derived; sections roll into arcs; arcs refresh the global summary. Returns the ids of any
+   * summaries derived by this call, in derivation order.
+   */
+  public List<String> onSourceStored(String memoryId, Instant now) {
+    Objects.requireNonNull(memoryId, "memoryId");
+    pendingSources.add(memoryId);
+    if (pendingSources.size() < sectionSize) {
+      return List.of();
+    }
+    var derived = new ArrayList<String>();
+    derived.add(deriveSection(now));
+    if (pendingSections.size() >= arcSize) {
+      derived.add(deriveArc(now));
+      derived.add(refreshGlobal(now));
+    }
+    return List.copyOf(derived);
+  }
+
+  /**
+   * Flushes whatever is pending — the end of a document is a section boundary regardless of size,
+   * and the global summary must cover the tail. Returns derived ids.
+   */
+  public List<String> flush(Instant now) {
+    var derived = new ArrayList<String>();
+    if (!pendingSources.isEmpty()) {
+      derived.add(deriveSection(now));
+    }
+    if (!pendingSections.isEmpty()) {
+      derived.add(deriveArc(now));
+    }
+    if (!arcIds.isEmpty()) {
+      derived.add(refreshGlobal(now));
+    }
+    return List.copyOf(derived);
+  }
+
+  /** The current global summary's id, if one has been derived. */
+  public String globalSummaryId() {
+    return globalId;
+  }
+
+  private String deriveSection(Instant now) {
+    var id = "sum-s" + (++sectionCount);
+    write(id, SECTION_TYPE, "1", pendingSources, SECTION_INSTRUCTION, now);
+    pendingSections.add(id);
+    pendingSources.clear();
+    return id;
+  }
+
+  private String deriveArc(Instant now) {
+    var id = "sum-a" + (++arcCount);
+    write(id, ARC_TYPE, "2", pendingSections, ARC_INSTRUCTION, now);
+    arcIds.add(id);
+    pendingSections.clear();
+    return id;
+  }
+
+  private String refreshGlobal(Instant now) {
+    var id = "sum-g" + (arcCount) + "-" + sectionCount;
+    write(id, GLOBAL_TYPE, "3", arcIds, GLOBAL_INSTRUCTION, now);
+    if (globalId != null) {
+      // The previous global understanding was true until this revision: supersede, never delete.
+      store.invalidate(
+          scope,
+          globalId,
+          InvalidationClaim.causedBy(
+              now, InvalidationReason.SUPERSEDED, contentHashOf(id), writerId, now));
+    }
+    globalId = id;
+    return id;
+  }
+
+  private void write(
+      String id,
+      String typeId,
+      String level,
+      List<String> sourceIds,
+      String instruction,
+      Instant now) {
+    var texts = new ArrayList<String>(sourceIds.size());
+    for (var sourceId : sourceIds) {
+      store.get(scope, sourceId).ifPresent(record -> texts.add(record.content()));
+    }
+    var summary = summarizer.summarize(List.copyOf(texts), instruction);
+    Map<String, String> metadata = new LinkedHashMap<>();
+    metadata.put(DERIVED_FROM_KEY, String.join(",", sourceIds));
+    metadata.put(LEVEL_KEY, level);
+    var record = MemoryRecord.create(id, scope, typeId, summary, metadata, now);
+    store.admit(
+        record, embedder.embed(summary), AdmissionSettings.defaults(), MemoryGovernor.none(), now);
+  }
+
+  private String contentHashOf(String id) {
+    return store.get(scope, id).map(MemoryRecord::contentHash).orElse(id);
+  }
+}
