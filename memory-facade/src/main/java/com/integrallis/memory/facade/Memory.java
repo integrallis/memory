@@ -104,6 +104,26 @@ public final class Memory implements AutoCloseable {
     return secured.get(who, scope, id);
   }
 
+  /**
+   * Retires a memory as the caller: its real-world validity closes now, under a claim naming the
+   * reason and the caller as writer. The record and its history remain — retirement is a relevance
+   * operation, not a deletion; only {@link #erase} removes bytes.
+   *
+   * @return {@code true} if a memory was found and retired
+   */
+  public boolean invalidate(
+      Principal who,
+      MemoryScope scope,
+      String id,
+      com.integrallis.memory.api.temporal.InvalidationReason reason) {
+    var now = clock.instant();
+    return secured.invalidate(
+        who,
+        scope,
+        id,
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(now, reason, who.id(), now));
+  }
+
   /** Segment erasure with a certificate — the one operation that removes bytes. */
   public ErasureCertificate erase(Principal who, MemoryScope scope, String requestId) {
     return secured.erase(who, scope, requestId, clock.instant());

@@ -1,0 +1,42 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server.api.dto;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.validation.constraints.NotBlank;
+import java.util.List;
+
+/**
+ * Request body for storing a memory, ported from the reference's {@code
+ * controller/dto/MemoryRequest.java:15-33}. {@code namespace} maps to our tenant and defaults to
+ * {@code "default"} as the reference did.
+ */
+@JsonIgnoreProperties(ignoreUnknown = true)
+public record MemoryRequest(
+    @NotBlank(message = "Text is required") String text,
+    @NotBlank(message = "Memory type is required") String memoryType,
+    @NotBlank(message = "User ID is required") String userId,
+    String namespace,
+    String sessionId,
+    List<String> topics,
+    List<String> entities,
+    Boolean pinned) {
+
+  /** Jackson 3 refuses to map a missing field into a primitive; absent means unpinned. */
+  public boolean isPinned() {
+    return Boolean.TRUE.equals(pinned);
+  }
+}

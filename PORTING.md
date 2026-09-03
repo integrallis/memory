@@ -24,6 +24,12 @@ was accurate, and the port still drifted.
 | TTLPolicy shape: defaultTTL, maxTTL, extendOnAccess, extensionAmount, pinnedBypassTTL | pending (M3) | `module/config/TTLPolicy.java:18–30` | 2026-09-03 (read; not yet ported) |
 | ForgettingPolicy shape: enabled, evictionStrategy, decayEnabled, decayHalfLife, minImportanceThreshold, maxMemories, compactionEnabled | pending (M3) | `module/config/ForgettingPolicy.java:18–36` | 2026-09-03 (read; not yet ported) |
 | Workbench scenarios: knowledge-sharing and tdd-policy actors, store texts, ask steps | `demos/WorkbenchScenarios` | `demos/agentic-memory-workbench/.../PredefinedScenarios.java:39–169` and the tdd cascade builder, read directly | 2026-09-03 |
+| REST envelope `{success, data, message, error, timestamp}`, nulls omitted | `memory-server` `ApiResponse` | `controller/dto/ApiResponse.java:11–36` | 2026-09-02 |
+| Store request shape (text/memoryType/userId/namespace/sessionId/topics/entities/pinned), 201 + `data.id` | `MemoryRequest`, `MemoryApiController.createMemory` | `controller/dto/MemoryRequest.java:15–33`; `controller/MemoryApiController.java:61–113` | 2026-09-02 |
+| Search request shape, all fields incl. RAPTOR/reranking flags; unknown fields ignored (adapter sends `enableMacroAttention`, absent even from the base DTO) | `SearchRequest` | `controller/dto/SearchRequest.java:15–121`; adapter payload `benches/memory-agent-bench/real-benchmark/methods/redis_memory_server.py:242–269` | 2026-09-02 |
+| Response shape (id/text/…/topics/entities/metadata); adapter reads `data[i].text` | `MemoryResponse` | `controller/dto/MemoryResponse.java:16–33`; `redis_memory_server.py:968–1003` | 2026-09-02 |
+| Endpoint surface: POST /, GET|PUT|DELETE /{type}/{id}, POST /search, GET /types (also the adapter's health check) | `MemoryApiController` | `controller/MemoryApiController.java:61–324`; health check `redis_memory_server.py:1121–1136` | 2026-09-02 |
+| Unknown memory type → 400 via registry lookup | `requireKnownType` | `MemoryApiController.java:68,105–107` (`getRequired` → IllegalArgumentException → badRequest) | 2026-09-02 |
 
 ## Deliberate improvements over the base (not divergences)
 
@@ -37,6 +43,17 @@ Recorded so an auditor can tell drift from decision:
   base's.
 - **Extractor not invoked when nothing is unconsumed** — the base has no automatic trigger at all
   (its `debounceSeconds` config exists but nothing schedules it), so this path is ours.
+- **REST DELETE retires instead of deleting** (`MemoryApiController.java:196–213` deletes bytes;
+  ours closes validity under a RETRACTED claim — search stops surfacing it, GET still answers,
+  history stays time-travelable). The never-delete-raw invariant outranks surface parity.
+- **REST PUT supersedes instead of mutating** (`MemoryApiController.java:154–187` edits in place;
+  ours invalidates under SUPERSEDED and admits the update as a new record with a new id).
+- **Ignored search fields are warn-logged once per field** — the base accepted and silently
+  dropped what its engine didn't use; a switch that silently does nothing poisons measurement.
+- **Per-run retrieval profile instead of per-request weights** — the engine fuses by reciprocal
+  rank (measured better than weighted-sum defaults on our harness), so `textWeight`/`vectorWeight`
+  have no analog; harnesses fix one config per process anyway, and ours records
+  `RetrievalSettings.describe()` at boot.
 
 ## Framework support policy (adopted from vectors/models, verified in their sources 2026-09-03)
 
@@ -57,4 +74,3 @@ implementations — neither vectors nor models ships one.
 - Compaction and maintenance semantics (`RedisMemoryCompactionService`, `MemoryMaintenanceService`)
 - The security SPI shapes (`security/spi/*`) — ours were designed independently; a comparison pass
   is owed before claiming coverage of the base's surface
-- REST DTO field semantics for M5 (`controller/dto/SearchRequest.java`)

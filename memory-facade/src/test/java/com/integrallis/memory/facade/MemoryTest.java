@@ -179,6 +179,33 @@ class MemoryTest {
   }
 
   @Test
+  void invalidationRetiresFromRecallButNeverDeletes() {
+    memory.remember(
+        SELF, MemoryRecord.create("m1", JORDAN, "semantic", "Jordan prefers email.", Map.of(), T0));
+
+    var stranger = Principal.user("mallory", "acme");
+    assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
+        .isThrownBy(
+            () ->
+                memory.invalidate(
+                    stranger,
+                    JORDAN,
+                    "m1",
+                    com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED));
+
+    assertThat(
+            memory.invalidate(
+                SELF,
+                JORDAN,
+                "m1",
+                com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED))
+        .isTrue();
+    assertThat(memory.recall(SELF, JORDAN, "email preference", 3)).isEmpty();
+    // Retired, not gone — bi-temporal history remains answerable.
+    assertThat(memory.get(SELF, JORDAN, "m1")).isPresent();
+  }
+
+  @Test
   void erasureIsTheOnlyWayContentActuallyLeaves() {
     memory.remember(
         SELF, MemoryRecord.create("m1", JORDAN, "semantic", "To be erased.", Map.of(), T0));

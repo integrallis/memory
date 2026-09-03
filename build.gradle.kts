@@ -20,7 +20,7 @@ allprojects {
 
 // Runnable benchmark applications are held to the same formatting/license policy as library
 // sources but are excluded from the published-library gates.
-val benchmarkProjectNames = setOf("memory-bench", "demos", "workbench")
+val benchmarkProjectNames = setOf("memory-bench", "demos", "workbench", "memory-server")
 val libraryProjects = subprojects.filterNot { it.name in benchmarkProjectNames }
 val benchmarkProjects = subprojects.filter { it.name in benchmarkProjectNames }
 
@@ -180,10 +180,14 @@ configure(benchmarkProjects) {
 
     // The harness is excluded from the published-library gates, but its own correctness still
     // needs testing: a benchmark that loses a day of embedding is a defect like any other.
-    dependencies {
-        "testImplementation"("org.junit.jupiter:junit-jupiter:5.11.4")
-        "testImplementation"("org.assertj:assertj-core:3.27.2")
-        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher:1.11.4")
+    // memory-server is a Spring Boot 4 application: its test starter manages an aligned
+    // JUnit 6; injecting the library group's JUnit 5 here would split the platform versions.
+    if (name != "memory-server") {
+        dependencies {
+            "testImplementation"("org.junit.jupiter:junit-jupiter:5.11.4")
+            "testImplementation"("org.assertj:assertj-core:3.27.2")
+            "testRuntimeOnly"("org.junit.platform:junit-platform-launcher:1.11.4")
+        }
     }
 
     tasks.withType<Test> {
