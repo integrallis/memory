@@ -28,6 +28,7 @@ import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.api.security.AccessPolicy;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.security.Visibility;
+import com.integrallis.memory.core.LifecycleMaintenance;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.WorkingMemorySessions;
 import com.integrallis.memory.inference.ModelJarsEmbedder;
@@ -246,6 +247,32 @@ public class MemoryRig implements AutoCloseable {
       subjects.forEach(subject -> scopes.add(MemoryScope.of(NAMESPACE, subject)));
       return scopes;
     }
+  }
+
+  /** Runs each type's lifecycle over every known subject; merged per-type outcomes. */
+  public Map<String, LifecycleMaintenance.TypeStats> maintain() {
+    ensureLoaded();
+    var lifecycle =
+        new LifecycleMaintenance(
+            com.integrallis.memory.core.types.TypeRegistry.discover(), "workbench-maintenance");
+    var merged = new HashMap<String, LifecycleMaintenance.TypeStats>();
+    for (var scope : knownScopes()) {
+      lifecycle
+          .maintain(engine, scope, Instant.now())
+          .byType()
+          .forEach(
+              (typeId, stats) ->
+                  merged.merge(
+                      typeId,
+                      stats,
+                      (a, b) ->
+                          new LifecycleMaintenance.TypeStats(
+                              a.processed() + b.processed(),
+                              a.expiredByTtl() + b.expiredByTtl(),
+                              a.evicted() + b.evicted(),
+                              a.belowThreshold() + b.belowThreshold())));
+    }
+    return merged;
   }
 
   // ------------------------------------------------------------------

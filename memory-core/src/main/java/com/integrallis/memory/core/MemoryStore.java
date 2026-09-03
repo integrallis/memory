@@ -202,6 +202,37 @@ public final class MemoryStore implements AutoCloseable {
     return new AdmissionDecision.Admitted(candidate);
   }
 
+  /**
+   * Every record in the scope's segment, decoded — what maintenance and audits iterate.
+   *
+   * <p>Returns all records regardless of validity: history is part of the segment, and a caller
+   * that wants only the currently-believed view filters on {@code validity().isValidAt(now)}.
+   */
+  public List<MemoryRecord> records(MemoryScope scope) {
+    Objects.requireNonNull(scope, "scope");
+    return List.copyOf(segmentRecords(scope));
+  }
+
+  /**
+   * Lands an invalidation claim on a stored record.
+   *
+   * <p>This is the lifecycle's write path: expiry and forgetting retire memories by claim, never by
+   * deletion, so a retired memory stays readable as of when it was believed.
+   *
+   * @return whether the record existed
+   */
+  public boolean invalidate(MemoryScope scope, String id, InvalidationClaim claim) {
+    Objects.requireNonNull(claim, "claim");
+    var record = get(scope, id);
+    if (record.isEmpty()) {
+      return false;
+    }
+    writeWithExistingEmbedding(
+        record.get().withValidity(record.get().validity().invalidate(claim)));
+    commitIndexes();
+    return true;
+  }
+
   /** Every record in the candidate's segment, decoded. Admission is a segment-local question. */
   private List<MemoryRecord> segmentRecords(MemoryScope scope) {
     var records = new ArrayList<MemoryRecord>();
