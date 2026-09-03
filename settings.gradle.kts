@@ -21,6 +21,7 @@ include("memory-inference")
 
 // --- Access control ---
 include("memory-security")
+include("memory-facade")
 
 // --- Framework adapters ---
 include("memory-mcp")

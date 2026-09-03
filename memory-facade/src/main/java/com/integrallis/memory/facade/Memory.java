@@ -1,0 +1,266 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.facade;
+
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.erasure.ErasureCertificate;
+import com.integrallis.memory.api.extraction.MemoryExtractor;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.PromotionResult;
+import com.integrallis.memory.api.model.WorkingMemory;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.store.DocumentStore;
+import com.integrallis.memory.api.store.TextIndex;
+import com.integrallis.memory.api.store.VectorIndex;
+import com.integrallis.memory.core.LifecycleMaintenance;
+import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.core.WorkingMemorySessions;
+import com.integrallis.memory.core.types.TypeRegistry;
+import com.integrallis.memory.security.MemoryAccessEvaluator;
+import com.integrallis.memory.security.PiiHandling;
+import com.integrallis.memory.security.PiiProtector;
+import com.integrallis.memory.security.PolicyAccessEvaluator;
+import com.integrallis.memory.security.RegexPiiProtector;
+import com.integrallis.memory.security.SecuredMemoryStore;
+import java.time.Clock;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * The memory system as one object: stores, security, sessions, extraction, admission and lifecycle
+ * assembled behind a builder whose only required argument is something that can embed.
+ *
+ * <p>Every operation takes a {@link Principal}; there is no unsecured path through the facade —
+ * security is what the enterprise foundations made non-optional, and the facade is where that
+ * promise is kept for plain-Java callers. Applications wanting the raw engine can still assemble
+ * the parts themselves; this class is the paved road.
+ *
+ * <p>Defaults are the embedded in-JVM stores, the policy evaluator, pattern-based PII annotation,
+ * hybrid retrieval at the measured settings, admission with dedup and contradiction detection, and
+ * the discovered type registry. Everything is overridable before {@link Builder#build()}.
+ */
+public final class Memory implements AutoCloseable {
+
+  private final MemoryStore engine;
+  private final SecuredMemoryStore secured;
+  private final WorkingMemorySessions sessions;
+  private final LifecycleMaintenance lifecycle;
+  private final Embedder embedder;
+  private final AdmissionSettings admission;
+  private final MemoryGovernor governor;
+  private final Clock clock;
+
+  private Memory(Builder builder) {
+    this.embedder = builder.embedder;
+    this.engine =
+        new MemoryStore(
+            builder.documentStore, builder.vectorIndex, builder.textIndex, builder.retrieval);
+    this.secured =
+        new SecuredMemoryStore(engine, builder.evaluator, builder.pii, builder.piiHandling);
+    this.sessions = new WorkingMemorySessions(builder.sessionStore, engine);
+    this.lifecycle = new LifecycleMaintenance(builder.types, builder.maintenanceWriterId);
+    this.admission = builder.admission;
+    this.governor = builder.governor;
+    this.clock = builder.clock;
+  }
+
+  // ------------------------------------------------------------------
+  // Long-term memory
+  // ------------------------------------------------------------------
+
+  /** Admits a memory as the caller: embedded here, deduplicated, contradiction-checked. */
+  public AdmissionDecision remember(Principal who, MemoryRecord record) {
+    return secured.admit(who, record, embedder::embed, admission, governor, clock.instant());
+  }
+
+  /** Hybrid recall (meaning and keywords) of what the caller may see. */
+  public List<MemoryRecord> recall(Principal who, MemoryScope scope, String query, int k) {
+    return secured.recall(
+        who, scope, query, embedder.embed(query), k, MemoryFilter.any(), clock.instant());
+  }
+
+  public Optional<MemoryRecord> get(Principal who, MemoryScope scope, String id) {
+    return secured.get(who, scope, id);
+  }
+
+  /** Segment erasure with a certificate — the one operation that removes bytes. */
+  public ErasureCertificate erase(Principal who, MemoryScope scope, String requestId) {
+    return secured.erase(who, scope, requestId, clock.instant());
+  }
+
+  /** Runs each type's lifecycle over the segment; outcomes are claims, never deletions. */
+  public LifecycleMaintenance.MaintenanceStats maintain(MemoryScope scope) {
+    return lifecycle.maintain(engine, scope, clock.instant());
+  }
+
+  // ------------------------------------------------------------------
+  // Working memory
+  // ------------------------------------------------------------------
+
+  /** Appends one conversation turn to the session, creating it if absent. */
+  public void append(MemoryScope session, MemoryMessage message) {
+    var now = clock.instant();
+    var current = sessions.get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
+    sessions.save(current.append(message).touched(now));
+  }
+
+  public Optional<WorkingMemory> session(MemoryScope session) {
+    return sessions.get(session, clock.instant());
+  }
+
+  /** Runs an extractor over the session's unconsumed turns and stages what it finds. */
+  public List<MemoryRecord> extract(MemoryScope session, MemoryExtractor extractor) {
+    return sessions.extractAndStage(session, extractor, clock.instant());
+  }
+
+  /**
+   * Promotes the session's staged memories into long-term storage through admission, as the caller.
+   * The caller must act for the session's subject — promotion writes on their behalf.
+   */
+  public PromotionResult promote(Principal who, MemoryScope session) {
+    if (!who.tenantId().equals(session.tenantId()) || !who.canActFor(session.scopeId())) {
+      throw new SecuredMemoryStore.AccessDeniedException(
+          who, "promote session " + session.sessionId().orElse("?"));
+    }
+    return sessions.promote(session, embedder, admission, governor, clock.instant(), true);
+  }
+
+  @Override
+  public void close() {
+    engine.close();
+  }
+
+  // ------------------------------------------------------------------
+
+  public static Builder builder() {
+    return new Builder();
+  }
+
+  /** Assembly; every default is overridable, only the embedder is required. */
+  public static final class Builder {
+    private Embedder embedder;
+    private DocumentStore documentStore;
+    private DocumentStore sessionStore;
+    private VectorIndex vectorIndex;
+    private TextIndex textIndex;
+    private RetrievalSettings retrieval = RetrievalSettings.defaults();
+    private AdmissionSettings admission = AdmissionSettings.defaults();
+    private MemoryGovernor governor = MemoryGovernor.none();
+    private TypeRegistry types = TypeRegistry.discover();
+    private MemoryAccessEvaluator evaluator = new PolicyAccessEvaluator();
+    private PiiProtector pii = new RegexPiiProtector();
+    private PiiHandling piiHandling = PiiHandling.ANNOTATE;
+    private String maintenanceWriterId = "maintenance";
+    private Clock clock = Clock.systemUTC();
+
+    public Builder embedder(Embedder embedder) {
+      this.embedder = embedder;
+      return this;
+    }
+
+    public Builder documentStore(DocumentStore store) {
+      this.documentStore = store;
+      return this;
+    }
+
+    public Builder sessionStore(DocumentStore store) {
+      this.sessionStore = store;
+      return this;
+    }
+
+    public Builder vectorIndex(VectorIndex index) {
+      this.vectorIndex = index;
+      return this;
+    }
+
+    public Builder textIndex(TextIndex index) {
+      this.textIndex = index;
+      return this;
+    }
+
+    public Builder retrieval(RetrievalSettings settings) {
+      this.retrieval = settings;
+      return this;
+    }
+
+    public Builder admission(AdmissionSettings settings) {
+      this.admission = settings;
+      return this;
+    }
+
+    public Builder governor(MemoryGovernor governor) {
+      this.governor = governor;
+      return this;
+    }
+
+    public Builder types(TypeRegistry registry) {
+      this.types = registry;
+      return this;
+    }
+
+    public Builder accessEvaluator(MemoryAccessEvaluator evaluator) {
+      this.evaluator = evaluator;
+      return this;
+    }
+
+    public Builder piiProtector(PiiProtector protector) {
+      this.pii = protector;
+      return this;
+    }
+
+    public Builder piiHandling(PiiHandling handling) {
+      this.piiHandling = handling;
+      return this;
+    }
+
+    public Builder clock(Clock clock) {
+      this.clock = clock;
+      return this;
+    }
+
+    public Memory build() {
+      if (embedder == null) {
+        throw new IllegalStateException(
+            "an embedder is the one thing the facade cannot default: give it a"
+                + " com.integrallis.memory.api.inference.Embedder (memory-inference wraps"
+                + " modeljars models into one)");
+      }
+      Objects.requireNonNull(retrieval, "retrieval");
+      if (documentStore == null) {
+        documentStore = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+      }
+      if (sessionStore == null) {
+        sessionStore = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+      }
+      if (vectorIndex == null) {
+        vectorIndex =
+            new com.integrallis.memory.store.embedded.BruteForceVectorIndex(embedder.dimension());
+      }
+      if (textIndex == null) {
+        textIndex = new com.integrallis.memory.store.embedded.Bm25TextIndex();
+      }
+      return new Memory(this);
+    }
+  }
+}

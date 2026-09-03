@@ -36,6 +36,7 @@ val publishedModuleNames =
         "memory-store-embedded",
         "memory-inference",
         "memory-security",
+        "memory-facade",
         "memory-mcp",
         "memory-spring-ai",
         "memory-langchain4j",

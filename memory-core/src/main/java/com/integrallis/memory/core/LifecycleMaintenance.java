@@ -91,7 +91,15 @@ public final class LifecycleMaintenance {
       }
 
       var expired = applyTtl(store, spec, ofType, now);
-      var survivors = ofType.stream().filter(record -> !expired.contains(record.id())).toList();
+      // Pinning exempts a memory from the whole lifecycle, not only TTL: a pin is a person's
+      // judgment that this matters, and the machine's decay arithmetic does not outrank it. The
+      // read-time validity fix surfaced this — a pinned memory was surviving expiry only to be
+      // retired by the importance floor.
+      var survivors =
+          ofType.stream()
+              .filter(record -> !expired.contains(record.id()))
+              .filter(record -> !isPinned(spec, record))
+              .toList();
       var forgotten = applyForgetting(store, spec, survivors, now);
 
       byType.put(
@@ -100,6 +108,10 @@ public final class LifecycleMaintenance {
               ofType.size(), expired.size(), forgotten.evicted, forgotten.belowThreshold));
     }
     return new MaintenanceStats(byType);
+  }
+
+  private static boolean isPinned(MemoryTypeSpec spec, MemoryRecord record) {
+    return spec.ttl().pinnedBypassesTtl() && "true".equals(record.metadata().get(PINNED_KEY));
   }
 
   // --- TTL ---------------------------------------------------------------
@@ -112,7 +124,7 @@ public final class LifecycleMaintenance {
     }
     var expired = new ArrayList<String>();
     for (var record : records) {
-      if (ttl.pinnedBypassesTtl() && "true".equals(record.metadata().get(PINNED_KEY))) {
+      if (isPinned(spec, record)) {
         continue;
       }
       var expiry = effectiveExpiry(ttl, record).orElse(null);

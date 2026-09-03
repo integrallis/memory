@@ -80,7 +80,7 @@ public final class SecuredMemoryStore {
   public static final class AccessDeniedException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
-    AccessDeniedException(Principal principal, String what) {
+    public AccessDeniedException(Principal principal, String what) {
       super("principal " + principal.id() + " may not " + what);
     }
   }
@@ -144,6 +144,20 @@ public final class SecuredMemoryStore {
 
     var prepared = applyPiiPolicy(principal, candidate);
     return store.admit(prepared, embed.apply(prepared.content()), settings, governor, now);
+  }
+
+  /**
+   * Segment erasure with the caller checked: only a principal acting for the segment's subject (or
+   * the subject themselves) may demand it. Erasure is the one operation that removes bytes, and it
+   * answers with a certificate.
+   */
+  public com.integrallis.memory.api.erasure.ErasureCertificate erase(
+      Principal principal, MemoryScope scope, String requestId, Instant at) {
+    requireTenant(principal, scope);
+    if (!principal.canActFor(scope.scopeId())) {
+      throw new AccessDeniedException(principal, "erase segment " + scope.segmentKey());
+    }
+    return store.erase(scope, requestId, at, principal.id());
   }
 
   private MemoryRecord applyPiiPolicy(Principal principal, MemoryRecord candidate) {
