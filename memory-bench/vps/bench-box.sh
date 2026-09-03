@@ -16,6 +16,11 @@
 
 set -euo pipefail
 
+# hcloud auth: token read locally from projects/.env, exported for this process only.
+if [[ -z "${HCLOUD_TOKEN:-}" ]]; then
+  export HCLOUD_TOKEN=$(grep '^HETZNER_TOKEN=' /Users/briansam-bodden/Code/java-ai/projects/.env | cut -d= -f2-)
+fi
+
 PROTECTED_ID=147840357
 LABEL="purpose=memory-bench"
 TYPE=cpx51
@@ -62,11 +67,12 @@ case "${1:-}" in
     die "server did not come up; inspect: ssh root@$ip tail /root/server.log"
     ;;
   tunnel)
-    name=${2:?usage: tunnel <name>}
+    name=${2:?usage: tunnel <name> [local-port]}
+    local_port=${3:-8080}
     guard "$name" >/dev/null
     ip=$(hcloud server ip "$name")
-    echo "tunnel: localhost:8080 -> $name:8080 (Ctrl-C to close)"
-    ssh -N -L 8080:localhost:8080 root@"$ip"
+    echo "tunnel: localhost:$local_port -> $name:8080 (Ctrl-C to close)"
+    ssh -N -L "$local_port":localhost:8080 root@"$ip"
     ;;
   delete)
     name=${2:?usage: delete <name>}
