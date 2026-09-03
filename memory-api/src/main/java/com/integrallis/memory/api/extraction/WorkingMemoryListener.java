@@ -1,0 +1,42 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.api.extraction;
+
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.PromotionResult;
+
+/**
+ * Observes the working-memory boundary — the seam where curation pipelines listen.
+ *
+ * <p>Working memory is where conversation accumulates before anything becomes long-term; a
+ * distillation or governance process needs to know when material arrives and when it crosses into
+ * the store, without the sessions engine knowing anything about that process. Callbacks run inline
+ * on the calling thread and must be quick and non-throwing: an observer that wants to do real work
+ * hands the event off to its own executor. Observation only — a listener cannot veto or mutate the
+ * operation it observes (admission is where write-path policy lives, via {@code MemoryGovernor}).
+ */
+public interface WorkingMemoryListener {
+
+  /** Nothing listening; the default everywhere. */
+  WorkingMemoryListener NONE = new WorkingMemoryListener() {};
+
+  /** A message landed in the session. */
+  default void messageAppended(MemoryScope session, MemoryMessage message) {}
+
+  /** The session's staged memories went through admission into long-term storage. */
+  default void sessionPromoted(MemoryScope session, PromotionResult result) {}
+}

@@ -19,7 +19,9 @@ import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.extraction.MemoryExtractor;
+import com.integrallis.memory.api.extraction.WorkingMemoryListener;
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
@@ -56,10 +58,33 @@ public final class WorkingMemorySessions {
 
   private final DocumentStore documents;
   private final MemoryStore longTerm;
+  private final WorkingMemoryListener listener;
 
   public WorkingMemorySessions(DocumentStore documents, MemoryStore longTerm) {
+    this(documents, longTerm, WorkingMemoryListener.NONE);
+  }
+
+  /** With an observer on the working-memory boundary — the seam curation pipelines listen at. */
+  public WorkingMemorySessions(
+      DocumentStore documents, MemoryStore longTerm, WorkingMemoryListener listener) {
     this.documents = Objects.requireNonNull(documents, "documents");
     this.longTerm = Objects.requireNonNull(longTerm, "longTerm");
+    this.listener = Objects.requireNonNull(listener, "listener");
+  }
+
+  /**
+   * Appends one conversation turn to the session, creating the session if absent, and notifies the
+   * boundary listener. The one write path for conversational turns — callers who assemble and
+   * {@link #save} a session directly bypass observation on purpose (bulk import, replication).
+   */
+  public WorkingMemory append(MemoryScope session, MemoryMessage message, Instant now) {
+    Objects.requireNonNull(session, "session");
+    Objects.requireNonNull(message, "message");
+    var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
+    var updated = current.append(message).touched(now);
+    save(updated);
+    listener.messageAppended(session, message);
+    return updated;
   }
 
   public void save(WorkingMemory memory) {
@@ -147,7 +172,9 @@ public final class WorkingMemorySessions {
     if (clearStaged) {
       save(memory.withoutStaged().touched(now));
     }
-    return new PromotionResult(admitted, duplicates, contradictions, nearDuplicates, byType);
+    var result = new PromotionResult(admitted, duplicates, contradictions, nearDuplicates, byType);
+    listener.sessionPromoted(scope, result);
+    return result;
   }
 
   /**

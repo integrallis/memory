@@ -34,13 +34,17 @@ import java.util.Optional;
  * @param causeContentHash the memory that caused this, if there was one
  * @param writerId who recorded the claim
  * @param recordedAt when the claim itself was recorded
+ * @param provenanceRef opaque reference to the record of how this claim was decided — a curation
+ *     pipeline's deliberation log, a review ticket, an audit entry. The library attaches and
+ *     round-trips it; it never interprets it.
  */
 public record InvalidationClaim(
     Instant at,
     InvalidationReason reason,
     Optional<String> causeContentHash,
     String writerId,
-    Instant recordedAt) {
+    Instant recordedAt,
+    Optional<String> provenanceRef) {
 
   public InvalidationClaim {
     Objects.requireNonNull(at, "at");
@@ -51,12 +55,14 @@ public record InvalidationClaim(
       throw new IllegalArgumentException("writerId must not be blank");
     }
     Objects.requireNonNull(recordedAt, "recordedAt");
+    Objects.requireNonNull(provenanceRef, "provenanceRef");
   }
 
   /** A claim with no identified cause — an expiry or a bare retraction. */
   public static InvalidationClaim of(
       Instant at, InvalidationReason reason, String writerId, Instant recordedAt) {
-    return new InvalidationClaim(at, reason, Optional.empty(), writerId, recordedAt);
+    return new InvalidationClaim(
+        at, reason, Optional.empty(), writerId, recordedAt, Optional.empty());
   }
 
   /** A claim caused by another memory, identified by its content hash. */
@@ -67,6 +73,17 @@ public record InvalidationClaim(
       String writerId,
       Instant recordedAt) {
     Objects.requireNonNull(causeContentHash, "causeContentHash");
-    return new InvalidationClaim(at, reason, Optional.of(causeContentHash), writerId, recordedAt);
+    return new InvalidationClaim(
+        at, reason, Optional.of(causeContentHash), writerId, recordedAt, Optional.empty());
+  }
+
+  /** The same claim carrying a reference to the record of how it was decided. */
+  public InvalidationClaim withProvenance(String ref) {
+    Objects.requireNonNull(ref, "ref");
+    if (ref.isBlank()) {
+      throw new IllegalArgumentException("provenance ref must not be blank");
+    }
+    return new InvalidationClaim(
+        at, reason, causeContentHash, writerId, recordedAt, Optional.of(ref));
   }
 }

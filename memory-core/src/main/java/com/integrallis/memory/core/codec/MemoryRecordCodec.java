@@ -47,10 +47,14 @@ import java.util.Objects;
  */
 public final class MemoryRecordCodec {
 
-  private static final String VERSION = "v2";
+  private static final String VERSION = "v3";
+
+  /** Still readable: predates claim provenance, so its claims read back carrying none. */
+  private static final String VERSION_2 = "v2";
 
   /**
-   * Still readable: records written before access policies existed default to the default policy.
+   * Still readable: additionally predates access policies, so its records read back under the
+   * default policy — exactly the behaviour they had when written.
    */
   private static final String VERSION_1 = "v1";
 
@@ -86,6 +90,7 @@ public final class MemoryRecordCodec {
               LengthPrefixed.append(out, claim.causeContentHash().orElse(""));
               LengthPrefixed.append(out, claim.writerId());
               LengthPrefixed.append(out, claim.recordedAt().toString());
+              LengthPrefixed.append(out, claim.provenanceRef().orElse(""));
             });
     LengthPrefixed.append(out, record.lastAccessedAt().toString());
     LengthPrefixed.append(out, Long.toString(record.accessCount()));
@@ -124,7 +129,7 @@ public final class MemoryRecordCodec {
     var cursor = new LengthPrefixed.Cursor(encoded);
 
     var version = cursor.next();
-    if (!VERSION.equals(version) && !VERSION_1.equals(version)) {
+    if (!VERSION.equals(version) && !VERSION_2.equals(version) && !VERSION_1.equals(version)) {
       throw new IllegalArgumentException("unsupported record format version: " + version);
     }
 
@@ -143,10 +148,13 @@ public final class MemoryRecordCodec {
       var cause = cursor.next();
       var writerId = cursor.next();
       var claimRecordedAt = Instant.parse(cursor.next());
-      claims.add(
+      // v3 added the provenance reference; earlier versions carry none.
+      var provenance = VERSION.equals(version) ? cursor.next() : "";
+      var claim =
           cause.isEmpty()
               ? InvalidationClaim.of(at, reason, writerId, claimRecordedAt)
-              : InvalidationClaim.causedBy(at, reason, cause, writerId, claimRecordedAt));
+              : InvalidationClaim.causedBy(at, reason, cause, writerId, claimRecordedAt);
+      claims.add(provenance.isEmpty() ? claim : claim.withProvenance(provenance));
     }
     var validity = new TemporalValidity(validFrom, claims, recordedAt, expiredAt);
     var lastAccessedAt = Instant.parse(cursor.next());
@@ -156,7 +164,7 @@ public final class MemoryRecordCodec {
     // v1 predates access policies; its records read back under the default policy, which is
     // exactly the behaviour they had when written.
     var access = AccessPolicy.defaults();
-    if (VERSION.equals(version)) {
+    if (VERSION.equals(version) || VERSION_2.equals(version)) {
       var visibility = Visibility.valueOf(cursor.next());
       var sensitivity = Sensitivity.valueOf(cursor.next());
       var ownerId = cursor.next();
