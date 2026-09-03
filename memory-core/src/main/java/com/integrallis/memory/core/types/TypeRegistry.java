@@ -35,8 +35,14 @@ import java.util.function.UnaryOperator;
  *
  * <p>Built-in lifecycles carry the reference system's constants, read from its source and ledgered
  * in PORTING.md (EpisodicMemoryModule.java:49–92; WorkflowMemoryModule.java:53–92; the timeless
- * modules' noExpiration/neverForget). The registry is immutable once built — {@link #override}
- * returns a new registry — so a maintenance pass can never race a configuration change.
+ * modules' noExpiration/neverForget). <b>Faithfully ported is not the same as measured:</b> these
+ * numbers are provisional until the forgetting recall-safety gate runs (decision register row 5k) —
+ * store size must drop and recall must not, the property arXiv 2608.28978 validated for forgetting
+ * generally. Retiring by claim keeps an aggressive sweep reversible, which is what makes
+ * benchmarking these constants cheap.
+ *
+ * <p>The registry is immutable once built — {@link #override} returns a new registry — so a
+ * maintenance pass can never race a configuration change.
  */
 public final class TypeRegistry {
 
