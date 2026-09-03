@@ -1,0 +1,83 @@
+#!/bin/zsh
+# Benchmark-box lifecycle for memory-server runs on Hetzner Cloud.
+#
+# Discipline (established across the 2026-09 campaigns, non-negotiable):
+#   - ephemeral boxes only: cpx51, Ashburn (public research data only on shared boxes)
+#   - DELETE when done, never stop; a deletion deadline label rides on every box
+#   - the persistent host vectors-bench (id 147840357) is NEVER touched by this script
+#   - no secrets leave this machine: the OpenAI key stays local, the harness drives the
+#     remote server through an SSH tunnel
+#
+# Usage:
+#   ./bench-box.sh create <name> [deadline-utc]   # provision + deploy + start server
+#   ./bench-box.sh tunnel <name>                  # local :8080 -> box :8080 (runs until Ctrl-C)
+#   ./bench-box.sh delete <name>                  # DELETE the box (guarded)
+#   ./bench-box.sh list                           # what exists, with labels
+
+set -euo pipefail
+
+PROTECTED_ID=147840357
+LABEL="purpose=memory-bench"
+TYPE=cpx51
+LOCATION=ash
+IMAGE=ubuntu-24.04
+REPO=/Users/briansam-bodden/Code/java-ai/projects/memory
+
+die() { echo "ERROR: $1" >&2; exit 1; }
+
+guard() {
+  local name=$1
+  local id
+  id=$(hcloud server describe "$name" -o format='{{.ID}}' 2>/dev/null) || die "no such box: $name"
+  [[ "$id" == "$PROTECTED_ID" ]] && die "refusing to touch vectors-bench ($PROTECTED_ID)"
+  hcloud server describe "$name" -o format='{{.Labels}}' | grep -q "memory-bench" \
+    || die "$name lacks the $LABEL label — not one of ours, refusing"
+  echo "$id"
+}
+
+case "${1:-}" in
+  create)
+    name=${2:?usage: create <name> [deadline-utc]}
+    deadline=${3:-$(date -u -v+12H "+%Y-%m-%dT%H-%M-%SZ" 2>/dev/null || date -u -d "+12 hours" "+%Y-%m-%dT%H-%M-%SZ")}
+    echo "building bootJar..."
+    (cd "$REPO" && ./gradlew :memory-server:bootJar -q --console=plain)
+    jar=$(ls -t "$REPO"/memory-server/build/libs/memory-server-*.jar | head -1)
+    echo "creating $name ($TYPE, $LOCATION, delete-by $deadline)..."
+    hcloud server create --name "$name" --type $TYPE --location $LOCATION --image $IMAGE \
+      --label "$LABEL" --label "delete-by=$deadline" \
+      --ssh-key "$(hcloud ssh-key list -o noheader -o columns=name | head -1)"
+    ip=$(hcloud server ip "$name")
+    echo "waiting for ssh at $ip..."
+    for i in {1..30}; do ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 root@"$ip" true 2>/dev/null && break; sleep 5; done
+    echo "installing JDK 25 + deploying..."
+    ssh root@"$ip" 'apt-get -qq update && apt-get -qq install -y openjdk-25-jre-headless >/dev/null 2>&1 || (wget -qO- https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jre/hotspot/normal/eclipse | tar xz -C /opt && ln -sf /opt/jdk*/bin/java /usr/local/bin/java); java --version'
+    scp -q "$jar" root@"$ip":/root/memory-server.jar
+    ssh root@"$ip" 'nohup java --add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED -Xmx12g \
+        -DMEMORY_EMBEDDER=gemma -jar /root/memory-server.jar > /root/server.log 2>&1 & sleep 2; tail -2 /root/server.log'
+    echo "waiting for health..."
+    for i in {1..60}; do
+      ssh root@"$ip" 'curl -s -m 2 http://localhost:8080/api/v1/memories/types >/dev/null' && { echo "UP: $name ($ip)"; exit 0; }
+      sleep 5
+    done
+    die "server did not come up; inspect: ssh root@$ip tail /root/server.log"
+    ;;
+  tunnel)
+    name=${2:?usage: tunnel <name>}
+    guard "$name" >/dev/null
+    ip=$(hcloud server ip "$name")
+    echo "tunnel: localhost:8080 -> $name:8080 (Ctrl-C to close)"
+    ssh -N -L 8080:localhost:8080 root@"$ip"
+    ;;
+  delete)
+    name=${2:?usage: delete <name>}
+    id=$(guard "$name")
+    echo "DELETING $name (id $id) — delete, not stop, per runbook"
+    hcloud server delete "$name"
+    ;;
+  list)
+    hcloud server list -o columns=id,name,type,status,labels
+    ;;
+  *)
+    die "usage: $0 create|tunnel|delete|list ..."
+    ;;
+esac

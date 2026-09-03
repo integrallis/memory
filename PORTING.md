@@ -34,6 +34,7 @@ was accurate, and the port still drifted.
 | Endpoint surface: POST /, GET|PUT|DELETE /{type}/{id}, POST /search, GET /types (also the adapter's health check) | `MemoryApiController` | `controller/MemoryApiController.java:61–324`; health check `*_memory_server.py:1121–1136` | 2026-09-02 |
 | Unknown memory type → 400 via registry lookup | `requireKnownType` | `MemoryApiController.java:68,105–107` (`getRequired` → IllegalArgumentException → badRequest) | 2026-09-02 |
 
+| Benchmark harness protocol: 1000/100 tiktoken chunking, SubEM + token-F1 best-of scoring, adapter store/search payloads, default answer prompt | `memory-bench/harness/run_memory_bench.py` | base runner lines 56–134 (chunking, scoring) and 749–830 (CLI shape); adapter lines 20–31 (weights), 109–290 (payloads), 632–749 (prompts). CR/summarization prompt variants NOT ported yet — recorded in the harness docstring | 2026-09-03 |
 ## Deliberate improvements over the base (not divergences)
 
 Recorded so an auditor can tell drift from decision:
@@ -53,6 +54,9 @@ Recorded so an auditor can tell drift from decision:
   ours invalidates under SUPERSEDED and admits the update as a new record with a new id).
 - **Ignored search fields are warn-logged once per field** — the base accepted and silently
   dropped what its engine didn't use; a switch that silently does nothing poisons measurement.
+- **Parallel store phase in our harness copy** (`--store-workers`) — storing is order-free and
+  embarrassingly parallel; scoring, retrieval and generation are untouched, so wall clock changes
+  and measurements do not. The engine serializes writers internally; the server pools embedders.
 - **Per-run retrieval profile instead of per-request weights** — the engine fuses by reciprocal
   rank (measured better than weighted-sum defaults on our harness), so `textWeight`/`vectorWeight`
   have no analog; harnesses fix one config per process anyway, and ours records
