@@ -1,6 +1,7 @@
 # MemoryAgentBench — first apples-to-apples run of memory-server
 
-Status: RUNNING (chain launched 2026-09-03 ~03:40 PT; results land here when complete).
+Status: AR, CR and LRU-flat COMPLETE (JSONs in this directory); TTL re-running on the box via
+our parallel harness (the local sequential leg was cut over mid-run — provenance note below).
 
 ## Preflight record
 
@@ -41,3 +42,24 @@ LRU:                           Deliberately not run — needs RAPTOR-equivalent 
                                "not run", not "no effect".
 
 ```
+
+
+## Results — our baselines (measured 2026-09-03)
+
+| axis | protocol | SubEM | token-F1 | judged (official metric) |
+|---|---|---|---|---|
+| Accurate_Retrieval | 5x15, base harness, sequential | **0.720** | 0.503 | n/a (SubEM is the axis metric) |
+| Conflict_Resolution | 5x15, base harness, sequential | 0.120 | 0.100 | n/a |
+| Long_Range_Understanding (flat arm) | 10 novels x 1, our harness --lru-mode flat, box (gemma x5 pool, gguf.threads=3) | 0.00 (structural) | 0.186 | **f1 0.159** (fluency 1.000, recall 0.106, precision 0.449; gpt-4o judge, published protocol) |
+
+**The LRU diagnosis, from the judge's two axes:** precision 0.449 — what the flat summaries say
+is fairly often supported; recall 0.106 — they cover almost none of the gold key points, with
+four of ten novels at recall 0.000. Top-k leaves produce fluent, locally-grounded, globally
+blind summaries. That is precisely the failure the consolidation tier targets (coverage), and
+the deliberated arm after it targets the other axis (precision under growing coverage).
+
+Store reliability on the right-sized box: 2,205/2,205 chunks, zero failures, ~25-40 chunks/min.
+
+Provenance note: AR and CR ran on the reference harness (sequential); LRU and the TTL re-run use
+our ported harness (parallel stores; protocol-identical chunking/scoring/payloads, ledgered in
+PORTING.md). The mixed provenance is recorded here rather than hidden.
