@@ -180,6 +180,45 @@ public final class Memory implements AutoCloseable {
     return sessions.promote(session, embedder, admission, governor, clock.instant(), true);
   }
 
+  /**
+   * A consolidation tier over this memory, acting as the given principal: sources stream in via
+   * {@link com.integrallis.memory.core.consolidation.Consolidation#onSourceStored}, and derived
+   * summaries land through the same secured admission path as everything else — embedded here,
+   * deduplicated, access-checked as the principal.
+   */
+  public com.integrallis.memory.core.consolidation.Consolidation consolidation(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.api.inference.Summarizer summarizer,
+      int sectionSize,
+      int arcSize) {
+    var backend =
+        new com.integrallis.memory.core.consolidation.Consolidation.Backend() {
+          @Override
+          public Optional<MemoryRecord> get(String id) {
+            return Memory.this.get(who, scope, id);
+          }
+
+          @Override
+          public void admit(MemoryRecord record) {
+            var decision = remember(who, record);
+            if (!(decision instanceof AdmissionDecision.Admitted)
+                && !(decision instanceof AdmissionDecision.NearDuplicate)) {
+              throw new IllegalStateException(
+                  "summary was not admitted: " + record.id() + " -> " + decision);
+            }
+          }
+
+          @Override
+          public void invalidate(
+              String id, com.integrallis.memory.api.temporal.InvalidationClaim claim) {
+            secured.invalidate(who, scope, id, claim);
+          }
+        };
+    return new com.integrallis.memory.core.consolidation.Consolidation(
+        backend, summarizer, scope, sectionSize, arcSize, who.id());
+  }
+
   @Override
   public void close() {
     engine.close();

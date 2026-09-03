@@ -1,0 +1,103 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server.consolidation;
+
+import com.integrallis.memory.api.inference.Summarizer;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.core.consolidation.Consolidation;
+import com.integrallis.memory.facade.Memory;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * The server's consolidation tiers, one per segment, built lazily on first store.
+ *
+ * <p>Off by default ({@code memory.server.consolidation.enabled}) — the tier costs summarizer
+ * tokens per section, and whether it earns those tokens is the benchmark ladder's question. When
+ * on, every stored source memory is offered to its segment's tier; derived summaries flow through
+ * the same admission path as everything else, as a consolidation agent principal. Summary and
+ * governance types are never re-consolidated — a tier that summarized its own summaries would
+ * recurse into mush.
+ */
+@Component
+public class ConsolidationService {
+
+  private final boolean enabled;
+  private final int sectionSize;
+  private final int arcSize;
+  private final ObjectProvider<Memory> memory;
+  private final Summarizer summarizer;
+  private final Map<String, Consolidation> tiers = new ConcurrentHashMap<>();
+
+  public ConsolidationService(
+      ObjectProvider<Memory> memory,
+      ObjectProvider<Summarizer> summarizer,
+      @Value("${memory.server.consolidation.enabled:false}") boolean enabled,
+      @Value("${memory.server.consolidation.section-size:8}") int sectionSize,
+      @Value("${memory.server.consolidation.arc-size:6}") int arcSize,
+      @Value("${memory.server.consolidation.model:gpt-4o-mini}") String model) {
+    this.memory = memory;
+    this.enabled = enabled;
+    this.sectionSize = sectionSize;
+    this.arcSize = arcSize;
+    var provided = summarizer.getIfAvailable();
+    this.summarizer = provided != null ? provided : (enabled ? new OpenAiSummarizer(model) : null);
+    if (enabled) {
+      System.out.println(
+          "[memory-server] consolidation: ON section=" + sectionSize + " arc=" + arcSize);
+    }
+  }
+
+  public boolean enabled() {
+    return enabled;
+  }
+
+  /** Offers a stored source memory to its segment's tier. Summary/governance types are skipped. */
+  public void onStored(MemoryScope scope, String typeId, String memoryId, Instant now) {
+    if (!enabled || typeId.startsWith("summary.") || typeId.startsWith("forge.")) {
+      return;
+    }
+    tier(scope).onSourceStored(memoryId, now);
+  }
+
+  /** Flushes a segment's pending tail so the global summary covers everything stored so far. */
+  public List<String> flush(MemoryScope scope, Instant now) {
+    if (!enabled) {
+      return List.of();
+    }
+    return tier(scope).flush(now);
+  }
+
+  private Consolidation tier(MemoryScope scope) {
+    return tiers.computeIfAbsent(
+        scope.segmentKey(),
+        key ->
+            memory
+                .getObject()
+                .consolidation(
+                    Principal.agent("consolidation", scope.tenantId(), scope.scopeId()),
+                    scope,
+                    summarizer,
+                    sectionSize,
+                    arcSize));
+  }
+}

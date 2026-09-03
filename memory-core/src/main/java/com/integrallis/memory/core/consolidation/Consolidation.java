@@ -73,9 +73,22 @@ public final class Consolidation {
       "Write a comprehensive account of the whole story so far from these summaries: plot and"
           + " characters, in order, with exact names. Never invent events or names.";
 
-  private final MemoryStore store;
+  /**
+   * The minimal store surface the tier needs, so it runs equally over the raw engine (library
+   * assembly) or a secured facade with a service principal (server assembly). Implementations own
+   * embedding: a summary handed to {@link #admit} arrives as text, and how it becomes a vector is
+   * the backend's business.
+   */
+  public interface Backend {
+    java.util.Optional<MemoryRecord> get(String id);
+
+    void admit(MemoryRecord record);
+
+    void invalidate(String id, InvalidationClaim claim);
+  }
+
+  private final Backend backend;
   private final Summarizer summarizer;
-  private final Embedder embedder;
   private final MemoryScope scope;
   private final int sectionSize;
   private final int arcSize;
@@ -89,16 +102,14 @@ public final class Consolidation {
   private String globalId;
 
   public Consolidation(
-      MemoryStore store,
+      Backend backend,
       Summarizer summarizer,
-      Embedder embedder,
       MemoryScope scope,
       int sectionSize,
       int arcSize,
       String writerId) {
-    this.store = Objects.requireNonNull(store, "store");
+    this.backend = Objects.requireNonNull(backend, "backend");
     this.summarizer = Objects.requireNonNull(summarizer, "summarizer");
-    this.embedder = Objects.requireNonNull(embedder, "embedder");
     this.scope = Objects.requireNonNull(scope, "scope");
     if (sectionSize < 2 || arcSize < 2) {
       throw new IllegalArgumentException("sectionSize and arcSize must be at least 2");
@@ -106,6 +117,42 @@ public final class Consolidation {
     this.sectionSize = sectionSize;
     this.arcSize = arcSize;
     this.writerId = Objects.requireNonNull(writerId, "writerId");
+  }
+
+  /** The tier over the raw engine — library assembly, embedding done here with the embedder. */
+  public static Consolidation over(
+      MemoryStore store,
+      Summarizer summarizer,
+      Embedder embedder,
+      MemoryScope scope,
+      int sectionSize,
+      int arcSize,
+      String writerId) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(embedder, "embedder");
+    var backend =
+        new Backend() {
+          @Override
+          public java.util.Optional<MemoryRecord> get(String id) {
+            return store.get(scope, id);
+          }
+
+          @Override
+          public void admit(MemoryRecord record) {
+            store.admit(
+                record,
+                embedder.embed(record.content()),
+                AdmissionSettings.defaults(),
+                MemoryGovernor.none(),
+                record.validity().recordedAt());
+          }
+
+          @Override
+          public void invalidate(String id, InvalidationClaim claim) {
+            store.invalidate(scope, id, claim);
+          }
+        };
+    return new Consolidation(backend, summarizer, scope, sectionSize, arcSize, writerId);
   }
 
   /**
@@ -172,8 +219,7 @@ public final class Consolidation {
     write(id, GLOBAL_TYPE, "3", arcIds, GLOBAL_INSTRUCTION, now);
     if (globalId != null) {
       // The previous global understanding was true until this revision: supersede, never delete.
-      store.invalidate(
-          scope,
+      backend.invalidate(
           globalId,
           InvalidationClaim.causedBy(
               now, InvalidationReason.SUPERSEDED, contentHashOf(id), writerId, now));
@@ -191,18 +237,16 @@ public final class Consolidation {
       Instant now) {
     var texts = new ArrayList<String>(sourceIds.size());
     for (var sourceId : sourceIds) {
-      store.get(scope, sourceId).ifPresent(record -> texts.add(record.content()));
+      backend.get(sourceId).ifPresent(record -> texts.add(record.content()));
     }
     var summary = summarizer.summarize(List.copyOf(texts), instruction);
     Map<String, String> metadata = new LinkedHashMap<>();
     metadata.put(DERIVED_FROM_KEY, String.join(",", sourceIds));
     metadata.put(LEVEL_KEY, level);
-    var record = MemoryRecord.create(id, scope, typeId, summary, metadata, now);
-    store.admit(
-        record, embedder.embed(summary), AdmissionSettings.defaults(), MemoryGovernor.none(), now);
+    backend.admit(MemoryRecord.create(id, scope, typeId, summary, metadata, now));
   }
 
   private String contentHashOf(String id) {
-    return store.get(scope, id).map(MemoryRecord::contentHash).orElse(id);
+    return backend.get(id).map(MemoryRecord::contentHash).orElse(id);
   }
 }

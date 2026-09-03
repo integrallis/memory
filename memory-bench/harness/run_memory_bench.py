@@ -114,6 +114,22 @@ def evaluate_answer(prediction, ground_truth):
     }
 
 
+def _extract_entities(context, max_entities=30):
+    """Reference adapter lines 601-630: frequency-ranked capitalized name sequences."""
+    import re as _re
+
+    skip = {
+        "The", "This", "That", "These", "Those", "What", "When", "Where", "Which", "While",
+        "After", "Before", "During", "Since", "Until", "Book", "Chapter", "Part", "Volume",
+        "Page", "Section",
+    }
+    entities = set()
+    for match in _re.findall(r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b", context):
+        if match.split()[0] not in skip:
+            entities.add(match)
+    return sorted(entities, key=lambda e: context.count(e), reverse=True)[:max_entities]
+
+
 class MemoryServerClient:
     """The adapter's store/search/answer surface (base adapter lines 109-290)."""
 
@@ -173,6 +189,59 @@ class MemoryServerClient:
         response.raise_for_status()
         return response.json().get("data", [])
 
+    def consolidate(self, user_id, namespace):
+        response = requests.post(
+            f"{self.base_url}/api/v1/memories/consolidate",
+            json={"userId": user_id, "namespace": namespace},
+            timeout=600,
+        )
+        response.raise_for_status()
+        return response.json().get("data", [])
+
+    def summary_tier(self, query, user_id, namespace):
+        """Constructed understanding, hierarchy-ordered: global, then arcs, then top sections."""
+        tier = []
+        for memory_type, limit in (("summary.global", 1), ("summary.arc", 30), ("summary.section", 10)):
+            payload = {
+                "query": query,
+                "userId": user_id,
+                "namespace": namespace,
+                "memoryType": memory_type,
+                "limit": limit,
+                "mode": "HYBRID",
+            }
+            response = requests.post(
+                f"{self.base_url}/api/v1/memories/search", json=payload, timeout=120
+            )
+            response.raise_for_status()
+            tier.extend(response.json().get("data", []))
+        return tier
+
+    def answer_summarization(self, query, context):
+        """The reference adapter's entity-grounded summarization arm (lines 601-630, 675-706):
+        capitalized-name extraction grounds the summary in exact character names."""
+        entities = _extract_entities(context)
+        entity_list = ", ".join(entities[:20]) if entities else "None found"
+        system = (
+            "You are a precise plot summarization assistant. Write a summary of the story"
+            " focusing on plot and characters.\n\nKEY CHARACTERS/ENTITIES FROM THE TEXT (use"
+            f" these exact names):\n{entity_list}\n\nCRITICAL RULES:\n\n1. **USE EXACT"
+            " CHARACTER NAMES**: Use the character names listed above EXACTLY as written. NEVER"
+            " substitute with generic terms like \"the protagonist\".\n\n2. **START WITH THE"
+            " MAIN CHARACTER**: Begin your summary by introducing the main character by name.\n\n"
+            "3. **COVER KEY PLOT POINTS**: character introductions, key relationships, major"
+            " events and turning points, resolution.\n\n4. **BE SPECIFIC**: use the names from"
+            " the list above.\n\n5. **CHRONOLOGICAL ORDER**.\n\n6. **1000-1200 WORDS**."
+        )
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {query}"},
+        ]
+        response = self.openai.chat.completions.create(
+            model=self.model, messages=messages, temperature=0.0, max_tokens=2000
+        )
+        return response.choices[0].message.content
+
     def answer(self, query, context):
         """Base adapter generate_answer default arm (lines 707-712, 739-749)."""
         messages = [
@@ -228,6 +297,12 @@ def run(args):
             f"in {store_time:.0f}s ({args.store_workers} workers)"
         )
 
+        source = sample["metadata"].get("source", "") if isinstance(sample["metadata"], dict) else ""
+        summarization = source.startswith("infbench_sum")
+        if args.competency == "Long_Range_Understanding" and args.lru_mode == "tier":
+            derived = client.consolidate(user_id, args.competency)
+            print(f"sample {idx}: consolidation flush derived {len(derived)} summaries")
+
         questions = sample["questions"]
         answers = sample["answers"]
         if args.max_questions:
@@ -236,13 +311,28 @@ def run(args):
 
         for q_idx, (question, expected) in enumerate(zip(questions, answers)):
             query_start = time.time()
-            hits = client.search(question, user_id, args.competency)
-            context = (
-                "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits))
-                if hits
-                else "No relevant memories found."
-            )
-            predicted = client.answer(question, context)
+            if summarization:
+                # The A/B variable: constructed understanding (tier) vs top-k leaves (flat),
+                # identical prompt and generator either way, so the delta belongs to the tier.
+                hits = (
+                    client.summary_tier(question, user_id, args.competency)
+                    if args.lru_mode == "tier"
+                    else client.search(question, user_id, args.competency)
+                )
+                context = (
+                    "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits))
+                    if hits
+                    else "No relevant memories found."
+                )
+                predicted = client.answer_summarization(question, context)
+            else:
+                hits = client.search(question, user_id, args.competency)
+                context = (
+                    "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits))
+                    if hits
+                    else "No relevant memories found."
+                )
+                predicted = client.answer(question, context)
             scores = evaluate_answer(predicted, expected)
             results["individual_results"].append(
                 {
@@ -284,6 +374,12 @@ def main():
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--max-questions", type=int, default=None)
     parser.add_argument("--store-workers", type=int, default=4)
+    parser.add_argument(
+        "--lru-mode",
+        choices=["flat", "tier"],
+        default="flat",
+        help="LRU answer context: top-k leaves (flat baseline) or the consolidation tier",
+    )
     parser.add_argument("--output-dir", default="./results")
     run(parser.parse_args())
 

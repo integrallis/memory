@@ -76,7 +76,7 @@ class ConsolidationTest {
           RetrievalSettings.defaults());
 
   private final Consolidation tier =
-      new Consolidation(store, SUMMARIZER, EMBEDDER, SCOPE, 2, 2, "consolidation");
+      Consolidation.over(store, SUMMARIZER, EMBEDDER, SCOPE, 2, 2, "consolidation");
 
   @AfterEach
   void tearDown() {
