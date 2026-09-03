@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout('Chat - Agentic Memory Workbench', 'chat', ~{::pageContent})}"
+      lang="en">
+<head>
+    <title>Chat - Agentic Memory Workbench</title>
+</head>
+<body>
+<th:block th:fragment="pageContent">
+    <!-- Page Header -->
+    <div class="page-header">
+        <h1 class="page-title">Memory-Enabled Chat</h1>
+        <p class="page-description">
+            Have a natural conversation with an AI assistant that can intelligently remember information.
+        </p>
+    </div>
+
+    <!-- Chat Container -->
+    <div class="chat-container">
+        <!-- Left: Chat Panel -->
+        <div class="chat-panel">
+            <div class="chat-header">
+                <div class="chat-header-info">
+                    <div class="persona-selector">
+                        <label for="persona-select">Chatting as:</label>
+                        <select id="persona-select" onchange="switchPersona(this.value)">
+                            <option th:each="persona : ${personas}"
+                                    th:value="${persona.id}"
+                                    th:text="${persona.name}"
+                                    th:data-description="${persona.description}"
+                                    th:data-avatar="${persona.avatar}"
+                                    th:data-color="${persona.color}"
+                                    th:selected="${persona.id == defaultPersona.id}">
+                            </option>
+                        </select>
+                        <span class="persona-avatar" id="current-avatar"
+                              th:style="'background-color: ' + ${defaultPersona.color}"
+                              th:text="${defaultPersona.avatar}">AC</span>
+                    </div>
+                    <div class="memory-toggle">
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="memory-toggle" checked onchange="toggleMemoryMode(this.checked)">
+                            <span class="toggle-slider"></span>
+                        </label>
+                        <span class="toggle-label" id="memory-mode-label">Memory Enabled</span>
+                    </div>
+                    <span class="session-badge">Session: <code id="session-display" th:text="${#strings.abbreviate(sessionId, 12)}">abc123</code></span>
+                </div>
+                <div class="chat-header-actions">
+                    <button class="btn btn-primary btn-sm" onclick="newSession()">New Session</button>
+                    <button class="btn btn-secondary btn-sm" onclick="clearChat()">Clear Chat</button>
+                </div>
+            </div>
+
+            <div id="chat-messages" class="chat-messages">
+                <div class="message assistant-message">
+                    <div class="message-avatar">AI</div>
+                    <div class="message-content">
+                        <p>Hello! I'm your assistant. How can I help you today?</p>
+                    </div>
+                </div>
+            </div>
+
+            <form id="chat-form" class="chat-input-form" onsubmit="sendMessage(event)">
+                <input type="hidden" id="sessionId" th:value="${sessionId}">
+                <div class="chat-input-wrapper">
+                    <textarea id="message-input"
+                              name="message"
+                              placeholder="Type your message..."
+                              rows="1"
+                              required
+                              onkeydown="handleKeyDown(event)"></textarea>
+                    <button type="submit" class="btn btn-primary send-btn" id="send-btn">
+                        Send
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Right: Memory Operations Log -->
+        <div class="memory-log-panel">
+            <div class="memory-log-header">
+                <h3>Memory Operations</h3>
+                <button class="btn btn-secondary btn-sm" onclick="clearLog()">Clear</button>
+            </div>
+            <div id="memory-log" class="memory-log">
+                <p class="log-placeholder">Memory operations will appear here as the AI uses memory tools...</p>
+            </div>
+            <div class="log-actions">
+                <a href="/explorer" class="btn btn-secondary btn-sm">Open Memory Explorer</a>
+            </div>
+        </div>
+    </div>
+
+    <script th:inline="javascript">
+        let sessionId = /*[[${sessionId}]]*/ 'default-session';
+        let currentPersona = /*[[${defaultPersona}]]*/ { id: 'alice', name: 'Alice Chen', avatar: 'AC', color: '#e91e63' };
+        let memoryEnabled = true;
+
+        function generateSessionId() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                const r = Math.random() * 16 | 0;
+                const v = c === 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
+        function newSession() {
+            // Generate new session ID
+            sessionId = generateSessionId();
+
+            // Update the session display
+            document.getElementById('session-display').textContent = sessionId.substring(0, 12) + '...';
+
+            // Clear the chat
+            const chatMessages = document.getElementById('chat-messages');
+            chatMessages.innerHTML = '';
+
+            // Show notification
+            const noticeDiv = document.createElement('div');
+            noticeDiv.className = 'message system-message';
+            noticeDiv.innerHTML = `
+                <div class="message-content new-session">
+                    <strong>New Session Started</strong>
+                    <br>Previous conversation history has been cleared.
+                    ${!memoryEnabled ? '<br><small>Without memory, the AI won\'t recall anything from before.</small>' : '<br><small>With memory enabled, stored memories are still accessible.</small>'}
+                </div>
+            `;
+            chatMessages.appendChild(noticeDiv);
+
+            // Clear the memory log
+            clearLog();
+        }
+
+        function toggleMemoryMode(enabled) {
+            memoryEnabled = enabled;
+            const label = document.getElementById('memory-mode-label');
+            const logPanel = document.querySelector('.memory-log-panel h3');
+            const chatMessages = document.getElementById('chat-messages');
+
+            if (enabled) {
+                label.textContent = 'Memory Enabled';
+                label.classList.remove('disabled');
+                logPanel.textContent = 'Memory Operations';
+            } else {
+                label.textContent = 'Memory Disabled';
+                label.classList.add('disabled');
+                logPanel.textContent = 'Session History Only';
+            }
+
+            // Show notification in chat
+            const noticeDiv = document.createElement('div');
+            noticeDiv.className = 'message system-message';
+            if (enabled) {
+                noticeDiv.innerHTML = `
+                    <div class="message-content mode-enabled">
+                        <strong>Memory Mode Enabled</strong>
+                        <br>The AI can now store and retrieve long-term memories.
+                        <br><small>Try: "Remember that my favorite color is blue"</small>
+                    </div>
+                `;
+            } else {
+                noticeDiv.innerHTML = `
+                    <div class="message-content mode-disabled">
+                        <strong>Memory Mode Disabled</strong>
+                        <br>Operating as standard chat with session history only.
+                        <br><small>Information will be lost when you start a new session.</small>
+                    </div>
+                `;
+            }
+            chatMessages.appendChild(noticeDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            // Clear the memory log when switching modes
+            clearLog();
+        }
+
+        function switchPersona(personaId) {
+            const select = document.getElementById('persona-select');
+            const option = select.options[select.selectedIndex];
+
+            currentPersona = {
+                id: personaId,
+                name: option.text,
+                description: option.dataset.description,
+                avatar: option.dataset.avatar,
+                color: option.dataset.color
+            };
+
+            // Update the avatar display
+            const avatarEl = document.getElementById('current-avatar');
+            avatarEl.textContent = currentPersona.avatar;
+            avatarEl.style.backgroundColor = currentPersona.color;
+
+            // Show notification in chat
+            const chatMessages = document.getElementById('chat-messages');
+            const noticeDiv = document.createElement('div');
+            noticeDiv.className = 'message system-message';
+            noticeDiv.innerHTML = `
+                <div class="message-content">
+                    Switched to <strong>${escapeHtml(currentPersona.name)}</strong> - ${escapeHtml(currentPersona.description || '')}
+                    <br><small>Memories for this user: ${escapeHtml(currentPersona.id)}</small>
+                </div>
+            `;
+            chatMessages.appendChild(noticeDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        async function sendMessage(event) {
+            event.preventDefault();
+
+            const messageInput = document.getElementById('message-input');
+            const message = messageInput.value.trim();
+            if (!message) return;
+
+            const chatMessages = document.getElementById('chat-messages');
+            const sendBtn = document.getElementById('send-btn');
+
+            // Add user message to chat
+            const userDiv = document.createElement('div');
+            userDiv.className = 'message user-message';
+            userDiv.innerHTML = `
+                <div class="message-content">${escapeHtml(message)}</div>
+                <div class="message-avatar" style="background-color: ${currentPersona.color}">${currentPersona.avatar}</div>
+            `;
+            chatMessages.appendChild(userDiv);
+
+            // Add loading indicator
+            const loadingDiv = document.createElement('div');
+            loadingDiv.id = 'loading-indicator';
+            loadingDiv.className = 'message assistant-message loading';
+            loadingDiv.innerHTML = `
+                <div class="message-avatar">AI</div>
+                <div class="message-content">
+                    <div class="typing-indicator">
+                        <span></span><span></span><span></span>
+                    </div>
+                </div>
+            `;
+            chatMessages.appendChild(loadingDiv);
+
+            // Clear input and disable button
+            messageInput.value = '';
+            sendBtn.disabled = true;
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+            try {
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        message: message,
+                        userId: currentPersona.id,
+                        sessionId: sessionId,
+                        memoryEnabled: memoryEnabled
+                    })
+                });
+
+                const data = await response.json();
+
+                // Remove loading indicator
+                document.getElementById('loading-indicator')?.remove();
+
+                if (data.success) {
+                    // Add assistant message
+                    const assistantDiv = document.createElement('div');
+                    assistantDiv.className = 'message assistant-message';
+                    assistantDiv.innerHTML = `
+                        <div class="message-avatar">AI</div>
+                        <div class="message-content">${formatMessage(data.message)}</div>
+                    `;
+                    chatMessages.appendChild(assistantDiv);
+
+                    // Update memory log with tool invocations
+                    if (data.toolInvocations && data.toolInvocations.length > 0) {
+                        updateMemoryLog(data.toolInvocations);
+                    }
+                } else {
+                    // Show error
+                    const errorDiv = document.createElement('div');
+                    errorDiv.className = 'message error-message';
+                    errorDiv.innerHTML = `
+                        <div class="message-avatar">!</div>
+                        <div class="message-content">Error: ${escapeHtml(data.error || 'Unknown error')}</div>
+                    `;
+                    chatMessages.appendChild(errorDiv);
+                }
+            } catch (error) {
+                // Remove loading indicator
+                document.getElementById('loading-indicator')?.remove();
+
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'message error-message';
+                errorDiv.innerHTML = `
+                    <div class="message-avatar">!</div>
+                    <div class="message-content">Error: ${escapeHtml(error.message)}</div>
+                `;
+                chatMessages.appendChild(errorDiv);
+            }
+
+            sendBtn.disabled = false;
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            messageInput.focus();
+        }
+
+        function updateMemoryLog(invocations) {
+            const memoryLog = document.getElementById('memory-log');
+
+            // Remove placeholder if present
+            const placeholder = memoryLog.querySelector('.log-placeholder');
+            if (placeholder) placeholder.remove();
+
+            invocations.forEach(tool => {
+                const logEntry = document.createElement('div');
+                logEntry.className = 'log-entry';
+
+                const toolIcon = getToolIcon(tool.toolName);
+                const inputSummary = summarizeInput(tool.input);
+
+                logEntry.innerHTML = `
+                    <div class="log-header">
+                        <span class="tool-icon">${toolIcon}</span>
+                        <span class="tool-name">${formatToolName(tool.toolName)}</span>
+                        <span class="tool-duration">${tool.durationMs}ms</span>
+                    </div>
+                    <div class="log-input">${inputSummary}</div>
+                    <details class="log-details">
+                        <summary>Details</summary>
+                        <pre>${escapeHtml(JSON.stringify(tool.input, null, 2))}</pre>
+                        <div class="log-output">
+                            <strong>Result:</strong>
+                            <pre>${escapeHtml(tool.output || 'No output')}</pre>
+                        </div>
+                    </details>
+                `;
+                memoryLog.appendChild(logEntry);
+            });
+
+            memoryLog.scrollTop = memoryLog.scrollHeight;
+        }
+
+        function getToolIcon(toolName) {
+            switch (toolName) {
+                case 'memory_store': return '&#128190;'; // floppy disk
+                case 'memory_search': return '&#128269;'; // magnifying glass
+                case 'memory_get': return '&#128196;'; // page
+                case 'memory_delete': return '&#128465;'; // trash
+                case 'working_memory_add': return '&#128221;'; // memo
+                case 'working_memory_get': return '&#128203;'; // clipboard
+                case 'working_memory_clear': return '&#128260;'; // refresh
+                default: return '&#128736;'; // gear
+            }
+        }
+
+        function formatToolName(toolName) {
+            return toolName.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        }
+
+        function summarizeInput(input) {
+            if (input.text) {
+                return `"${truncate(input.text, 60)}"`;
+            }
+            if (input.query) {
+                return `Query: "${truncate(input.query, 50)}"`;
+            }
+            if (input.content) {
+                return `Content: "${truncate(input.content, 50)}"`;
+            }
+            return Object.keys(input).slice(0, 3).join(', ');
+        }
+
+        function truncate(str, maxLength) {
+            if (!str) return '';
+            if (str.length <= maxLength) return str;
+            return str.substring(0, maxLength) + '...';
+        }
+
+        function formatMessage(text) {
+            if (!text) return '';
+            // Convert newlines to <br> and escape HTML
+            return escapeHtml(text).replace(/\n/g, '<br>');
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function handleKeyDown(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                document.getElementById('chat-form').requestSubmit();
+            }
+        }
+
+        function clearChat() {
+            const chatMessages = document.getElementById('chat-messages');
+            chatMessages.innerHTML = `
+                <div class="message assistant-message">
+                    <div class="message-avatar">AI</div>
+                    <div class="message-content">
+                        <p>Chat cleared! How can I help you?</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function clearLog() {
+            const memoryLog = document.getElementById('memory-log');
+            memoryLog.innerHTML = '<p class="log-placeholder">Memory operations will appear here...</p>';
+        }
+
+        // Auto-resize textarea
+        document.getElementById('message-input').addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = Math.min(this.scrollHeight, 150) + 'px';
+        });
+    </script>
+</th:block>
+</body>
+</html>

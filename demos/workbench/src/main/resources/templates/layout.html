@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" data-theme="dark" th:fragment="layout(pageTitle, currentPage, content)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${pageTitle} ?: 'Agentic Memory Workbench'">Agentic Memory Workbench</title>
+
+    <!-- Theme before paint, family pattern: stored choice, else system, else dark. -->
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('memory-theme');
+                if (!t) t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+                document.documentElement.setAttribute('data-theme', t);
+            } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+        })();
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- HTMX -->
+    <script src="/webjars/htmx.org/dist/htmx.min.js"></script>
+    <script src="/webjars/htmx-ext-sse/sse.js"></script>
+
+    <!-- Mermaid.js (from CDN for reliability) -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" th:href="@{/css/workbench.css}"/>
+
+    <script>
+        // Initialize Mermaid
+        document.addEventListener('DOMContentLoaded', function() {
+            initMermaid();
+        });
+
+        function initMermaid() {
+            var css = getComputedStyle(document.documentElement);
+            var dark = document.documentElement.getAttribute('data-theme') !== 'light';
+            mermaid.initialize({
+                startOnLoad: true,
+                theme: 'base',
+                themeVariables: {
+                    primaryColor: css.getPropertyValue('--card').trim(),
+                    primaryTextColor: css.getPropertyValue('--fg').trim(),
+                    primaryBorderColor: css.getPropertyValue('--border-strong').trim(),
+                    lineColor: css.getPropertyValue('--muted').trim(),
+                    secondaryColor: css.getPropertyValue('--bg-2').trim(),
+                    tertiaryColor: css.getPropertyValue('--bg').trim(),
+                    fontFamily: css.getPropertyValue('--font-body').trim(),
+                    darkMode: dark
+                }
+            });
+        }
+
+        // Re-render Mermaid after HTMX swaps
+        document.body.addEventListener('htmx:afterSwap', function(event) {
+            mermaid.run({
+                querySelector: '.mermaid'
+            });
+        });
+    </script>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo nav-brand-mark">
+                <a href="https://integrallis.com" aria-label="Integrallis"><img class="ilogo" src="/images/integrallis-logo.png" alt="Integrallis"></a>
+                <span class="sep">/</span>
+                <a th:href="@{/}" class="product">memory</a>
+                <span class="app-pill">workbench</span>
+            </div>
+            <nav class="nav">
+                <a th:href="@{/}" th:classappend="${currentPage == 'home'} ? 'active' : ''">Dashboard</a>
+                <a th:href="@{/chat}" th:classappend="${currentPage == 'chat'} ? 'active' : ''">Chat</a>
+                <a th:href="@{/scenarios}" th:classappend="${currentPage == 'scenarios'} ? 'active' : ''">Scenarios</a>
+                <a th:href="@{/explorer}" th:classappend="${currentPage == 'explorer'} ? 'active' : ''">Memory Explorer</a>
+                <a th:href="@{/architecture}" th:classappend="${currentPage == 'architecture'} ? 'active' : ''">Architecture</a>
+                <button id="theme-toggle" class="icon-btn" aria-label="Toggle theme" type="button">
+                    <svg class="sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></svg>
+                    <svg class="moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="main-content">
+        <th:block th:replace="${content}" />
+    </main>
+
+    <footer class="footer">
+        <div class="footer-content">
+            <span>Built by <img class="ilogo" src="/images/integrallis-logo.png" alt="Integrallis" style="height:16px;vertical-align:middle"></span>
+            <span class="separator">|</span>
+            <span id="connection-status"
+                  hx-get="/api/health"
+                  hx-trigger="load, every 30s"
+                  hx-swap="innerHTML">
+                Checking connection...
+            </span>
+        </div>
+    </footer>
+
+    <script src="/js/workbench.js"></script>
+    <script>
+        document.getElementById('theme-toggle').addEventListener('click', function () {
+            var root = document.documentElement;
+            var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+            root.setAttribute('data-theme', next);
+            try { localStorage.setItem('memory-theme', next); } catch (e) {}
+            initMermaid();
+            if (window.mermaid) { mermaid.run({ querySelector: '.mermaid' }); }
+        });
+    </script>
+</body>
+</html>

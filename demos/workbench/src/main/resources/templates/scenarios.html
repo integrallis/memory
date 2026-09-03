@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout('Scenarios - Agentic Memory Workbench', 'scenarios', ~{::pageContent})}"
+      lang="en">
+<head>
+    <title>Scenarios - Agentic Memory Workbench</title>
+</head>
+<body>
+<th:block th:fragment="pageContent">
+    <!-- Page Header -->
+    <div class="page-header">
+        <h1 class="page-title">Demo Scenarios</h1>
+        <p class="page-description">
+            Interactive scenarios demonstrating the Memory Server's capabilities for multi-agent
+            memory management, hierarchical access control, and intelligent conflict resolution.
+        </p>
+    </div>
+
+    <!-- Scenario Categories -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Memory Lifecycle Scenarios</h2>
+        </div>
+        <div class="grid grid-2">
+            <!-- Knowledge Sharing -->
+            <div class="card scenario-card knowledge"
+                 style="cursor: pointer;"
+                 onclick="window.location.href='/scenarios/knowledge-sharing'">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">&#128218; Knowledge Sharing Across Teams</div>
+                        <div class="card-subtitle">Demonstrates cross-boundary memory propagation</div>
+                    </div>
+                    <span class="badge badge-semantic">Semantic</span>
+                </div>
+                <p style="color: var(--text-secondary); margin-bottom: 1rem;">
+                    Watch how technical decisions made by the architecture team propagate to
+                    engineering and product teams with appropriate visibility controls.
+                </p>
+                <div style="color: var(--text-muted); font-size: 0.85rem;">
+                    <strong>Actors:</strong> VP Engineering, Tech Lead, Senior Developer<br>
+                    <strong>Memory Types:</strong> Semantic, Episodic
+                </div>
+            </div>
+
+            <!-- Entity Extraction -->
+            <div class="card scenario-card entity"
+                 style="cursor: pointer;"
+                 onclick="window.location.href='/scenarios/entity-extraction'">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">&#128101; Automatic Entity Extraction</div>
+                        <div class="card-subtitle">LLM-powered entity recognition from conversations</div>
+                    </div>
+                    <span class="badge badge-entity">Entity</span>
+                </div>
+                <p style="color: var(--text-secondary); margin-bottom: 1rem;">
+                    See how the system automatically extracts people, projects, organizations,
+                    and technical concepts from natural conversation.
+                </p>
+                <div style="color: var(--text-muted); font-size: 0.85rem;">
+                    <strong>Actors:</strong> Sales Rep, Account Manager<br>
+                    <strong>Memory Types:</strong> Entity, Episodic
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Conflict Resolution Scenarios -->
+    <section style="margin-bottom: 2rem;">
+        <div class="section-header">
+            <h2 class="section-title">Conflict Resolution Scenarios</h2>
+        </div>
+        <div class="grid grid-2">
+            <!-- TDD Policy Cascade -->
+            <div class="card scenario-card conflict"
+                 style="cursor: pointer;"
+                 onclick="window.location.href='/scenarios/tdd-policy'">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">&#9888; TDD Policy Cascade</div>
+                        <div class="card-subtitle">Authority-based conflict detection and surfacing</div>
+                    </div>
+                    <span class="badge badge-procedural">Procedural</span>
+                </div>
+                <p style="color: var(--text-secondary); margin-bottom: 1rem;">
+                    CEO establishes a TDD mandate, a manager creates conflicting guidance.
+                    See how the AI detects and surfaces the conflict with authority context.
+                </p>
+                <div style="color: var(--text-muted); font-size: 0.85rem;">
+                    <strong>Actors:</strong> CEO, Chief Architect, Engineering Manager<br>
+                    <strong>Memory Types:</strong> Procedural
+                </div>
+                <div class="diagram-container" style="margin-top: 1rem; padding: 1rem;">
+                    <pre class="mermaid" th:inline="none">
+sequenceDiagram
+    participant CEO
+    participant Arch as Chief Architect
+    participant Mgr as Eng Manager
+    participant AI as AI + Memory
+
+    CEO->>AI: Store: "All code must be TDD"
+    Note right of AI: Authority: L1
+    Arch->>AI: Store: "80% coverage required"
+    Note right of AI: Authority: L2
+    Mgr->>AI: Store: "Skip tests for hotfixes"
+    Note right of AI: Authority: L3
+    AI-->>User: Surfaces conflict with both perspectives
+                    </pre>
+                </div>
+            </div>
+
+            <!-- Corporate Hierarchy -->
+            <div class="card scenario-card hierarchy"
+                 style="cursor: pointer;"
+                 onclick="window.location.href='/scenarios/corporate-hierarchy'">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">&#127970; Knowledge Aggregation</div>
+                        <div class="card-subtitle">Cross-organizational intelligence synthesis</div>
+                    </div>
+                    <span class="badge badge-semantic">Semantic</span>
+                </div>
+                <p style="color: var(--text-secondary); margin-bottom: 1rem;">
+                    See how executives leverage the memory system to aggregate knowledge
+                    from across the organization for strategic decision-making.
+                </p>
+                <div style="color: var(--text-muted); font-size: 0.85rem;">
+                    <strong>Actors:</strong> CEO, VP Engineering, Tech Lead<br>
+                    <strong>Memory Types:</strong> Semantic
+                </div>
+                <div class="diagram-container" style="margin-top: 1rem; padding: 1rem;">
+                    <pre class="mermaid" th:inline="none">
+graph TB
+    CEO[CEO - Strategic Vision]
+    VP[VP - Engineering Roadmap]
+    TL[Tech Lead - Project Status]
+    AI[AI Memory System]
+
+    CEO -->|Strategy| AI
+    VP -->|Roadmap| AI
+    TL -->|Status| AI
+    AI -->|Aggregated Intelligence| CEO
+
+    style CEO fill:#dc382c22,stroke:#dc382c
+    style VP fill:#9b59b622,stroke:#9b59b6
+    style TL fill:#3498db22,stroke:#3498db
+    style AI fill:#2ecc7122,stroke:#2ecc71
+                    </pre>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Run All Scenarios -->
+    <section>
+        <div class="card" style="text-align: center; padding: 2rem;">
+            <h3 style="margin-bottom: 1rem;">Run Full Demo</h3>
+            <p style="color: var(--text-secondary); margin-bottom: 1.5rem;">
+                Execute all scenarios sequentially to see the complete memory lifecycle
+                from creation through conflict resolution.
+            </p>
+            <button class="btn btn-primary btn-lg"
+                    hx-post="/api/workbench/scenarios/full-demo/run"
+                    hx-target="#execution-results">
+                &#9654; Run Full Demo Suite
+            </button>
+            <div id="execution-results" style="margin-top: 1.5rem;"></div>
+        </div>
+    </section>
+</th:block>
+</body>
+</html>

@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(${pageTitle}, 'scenarios', ~{::pageContent})}"
+      lang="en">
+<head>
+    <title th:text="${pageTitle}">Scenario - Agentic Memory Workbench</title>
+</head>
+<body>
+<th:block th:fragment="pageContent">
+    <!-- Back Navigation -->
+    <a href="/scenarios" class="back-link">
+        &#8592; Back to Scenarios
+    </a>
+
+    <!-- Scenario Header - Dynamic based on scenarioId -->
+    <div th:switch="${scenarioId}">
+        <!-- Knowledge Sharing -->
+        <div th:case="'knowledge-sharing'">
+            <div class="page-header">
+                <h1 class="page-title">Knowledge Sharing Across Teams</h1>
+                <p class="page-description">
+                    Technical decisions propagate across organizational boundaries.
+                    Watch how a VP's policy reaches developers through the memory system.
+                </p>
+            </div>
+
+            <!-- Actor Hierarchy -->
+            <div class="hierarchy-bar">
+                <div class="hierarchy-actor" style="--actor-color: #dc382c;">
+                    <span class="authority-badge">L2</span>
+                    <span class="actor-name">Marcus Johnson</span>
+                    <span class="actor-role">VP Engineering</span>
+                </div>
+                <div class="hierarchy-arrow">&#8594;</div>
+                <div class="hierarchy-actor" style="--actor-color: #9b59b6;">
+                    <span class="authority-badge">L3</span>
+                    <span class="actor-name">Alex Rivera</span>
+                    <span class="actor-role">Tech Lead</span>
+                </div>
+                <div class="hierarchy-arrow">&#8594;</div>
+                <div class="hierarchy-actor" style="--actor-color: #3498db;">
+                    <span class="authority-badge">L4</span>
+                    <span class="actor-name">Jordan Kim</span>
+                    <span class="actor-role">Senior Developer</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- TDD Policy Cascade -->
+        <div th:case="'tdd-policy'">
+            <div class="page-header">
+                <h1 class="page-title">TDD Policy Cascade &amp; Conflict Resolution</h1>
+                <p class="page-description">
+                    When lower-authority guidance conflicts with higher-authority policy,
+                    the system detects and resolves based on corporate hierarchy.
+                </p>
+            </div>
+
+            <!-- Actor Hierarchy -->
+            <div class="hierarchy-bar">
+                <div class="hierarchy-actor" style="--actor-color: #dc382c;">
+                    <span class="authority-badge">L1</span>
+                    <span class="actor-name">Sarah Chen</span>
+                    <span class="actor-role">CEO</span>
+                </div>
+                <div class="hierarchy-arrow">&#8594;</div>
+                <div class="hierarchy-actor" style="--actor-color: #9b59b6;">
+                    <span class="authority-badge">L2</span>
+                    <span class="actor-name">David Park</span>
+                    <span class="actor-role">Chief Architect</span>
+                </div>
+                <div class="hierarchy-arrow">&#8594;</div>
+                <div class="hierarchy-actor" style="--actor-color: #3498db;">
+                    <span class="authority-badge">L3</span>
+                    <span class="actor-name">Emily Rodriguez</span>
+                    <span class="actor-role">Eng Manager</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Entity Extraction -->
+        <div th:case="'entity-extraction'">
+            <div class="page-header">
+                <h1 class="page-title">Automatic Entity Extraction</h1>
+                <p class="page-description">
+                    LLM-powered extraction identifies people, organizations, projects, and
+                    technologies from natural conversation.
+                </p>
+            </div>
+
+            <div class="hierarchy-bar">
+                <div class="hierarchy-actor" style="--actor-color: #2ecc71;">
+                    <span class="authority-badge">L4</span>
+                    <span class="actor-name">Emily Watson</span>
+                    <span class="actor-role">Sales Rep</span>
+                </div>
+                <div class="hierarchy-arrow">&#8594;</div>
+                <div class="hierarchy-actor" style="--actor-color: #3498db;">
+                    <span class="authority-badge">L3</span>
+                    <span class="actor-name">Michael Torres</span>
+                    <span class="actor-role">Account Manager</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Corporate Hierarchy -->
+        <div th:case="'corporate-hierarchy'">
+            <div class="page-header">
+                <h1 class="page-title">Corporate Hierarchy &amp; Knowledge Aggregation</h1>
+                <p class="page-description">
+                    Executives leverage the memory system to aggregate knowledge from across
+                    the organization for strategic decision-making.
+                </p>
+            </div>
+
+            <div class="hierarchy-bar">
+                <div class="hierarchy-actor" style="--actor-color: #dc382c;">
+                    <span class="authority-badge">L1</span>
+                    <span class="actor-name">Sarah Chen</span>
+                    <span class="actor-role">CEO</span>
+                </div>
+                <div class="hierarchy-arrow">&#8594;</div>
+                <div class="hierarchy-actor" style="--actor-color: #9b59b6;">
+                    <span class="authority-badge">L2</span>
+                    <span class="actor-name">Marcus Johnson</span>
+                    <span class="actor-role">VP Engineering</span>
+                </div>
+                <div class="hierarchy-arrow">&#8594;</div>
+                <div class="hierarchy-actor" style="--actor-color: #3498db;">
+                    <span class="authority-badge">L3</span>
+                    <span class="actor-name">Alex Rivera</span>
+                    <span class="actor-role">Tech Lead</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Default fallback -->
+        <div th:case="*">
+            <div class="page-header">
+                <h1 class="page-title">Scenario</h1>
+                <p class="page-description">Scenario details loading...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Two-Column Layout: Conversation + Memory Operations -->
+    <div class="scenario-container">
+        <!-- Left: Conversation Panel -->
+        <div class="scenario-conversation-panel">
+            <div class="panel-header">
+                <h3>Scenario Execution</h3>
+                <div class="panel-actions">
+                    <button id="run-scenario-btn"
+                            class="btn btn-primary btn-sm"
+                            th:attr="data-scenario-id=${scenarioId}"
+                            onclick="startScenarioStream(this)">
+                        Run Scenario
+                    </button>
+                    <button class="btn btn-secondary btn-sm"
+                            th:attr="hx-post='/api/workbench/scenarios/' + ${scenarioId} + '/reset'"
+                            hx-target="#conversation-steps"
+                            hx-swap="innerHTML"
+                            onclick="clearMemoryLog()">
+                        Reset
+                    </button>
+                </div>
+            </div>
+            <div id="conversation-steps" class="conversation-steps">
+                <p class="placeholder-text">
+                    Click "Run Scenario" to start the demonstration
+                </p>
+            </div>
+        </div>
+
+        <!-- Right: Memory Operations Log -->
+        <div class="scenario-memory-log-panel">
+            <div class="panel-header">
+                <h3>Memory Operations</h3>
+                <button class="btn btn-secondary btn-sm" onclick="clearMemoryLog()">Clear</button>
+            </div>
+            <div id="memory-operations-log" class="memory-operations-log">
+                <p class="placeholder-text">
+                    Memory operations will appear here as the scenario runs...
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let eventSource = null;
+
+        function startScenarioStream(button) {
+            const scenarioId = button.dataset.scenarioId;
+            const stepsContainer = document.getElementById('conversation-steps');
+
+            // Close existing connection if any
+            if (eventSource) {
+                eventSource.close();
+            }
+
+            // Clear previous steps and memory log
+            stepsContainer.innerHTML = '<p class="placeholder-text">Starting scenario...</p>';
+            clearMemoryLog();
+
+            // Disable button during execution
+            button.disabled = true;
+            button.textContent = 'Running...';
+
+            // Create SSE connection
+            eventSource = new EventSource('/api/workbench/scenarios/' + scenarioId + '/stream');
+
+            let firstStep = true;
+
+            function appendStepHtml(html) {
+                // Clear placeholder on first step
+                if (firstStep) {
+                    stepsContainer.innerHTML = '';
+                    firstStep = false;
+                }
+
+                // Append the new step HTML
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = html;
+
+                // Move all children from temp to container
+                while (tempDiv.firstChild) {
+                    const step = tempDiv.firstChild;
+                    stepsContainer.appendChild(step);
+
+                    // Update memory log for this step
+                    if (step.dataset && step.dataset.operation) {
+                        addMemoryLogEntry(step);
+                    }
+                }
+
+                // Scroll to bottom
+                stepsContainer.scrollTop = stepsContainer.scrollHeight;
+            }
+
+            eventSource.addEventListener('step', function(e) {
+                appendStepHtml(e.data);
+            });
+
+            eventSource.addEventListener('complete', function(e) {
+                appendStepHtml(e.data);
+                eventSource.close();
+                button.disabled = false;
+                button.textContent = 'Run Scenario';
+            });
+
+            eventSource.addEventListener('error', function(e) {
+                // Check if this is a server-sent error event or a connection error
+                if (e.data) {
+                    appendStepHtml(e.data);
+                }
+                eventSource.close();
+                button.disabled = false;
+                button.textContent = 'Run Scenario';
+
+                // Only show connection error if no steps were received
+                if (firstStep && !e.data) {
+                    stepsContainer.innerHTML = '<p class="error-text">Error: Could not connect to scenario stream</p>';
+                }
+            });
+
+            eventSource.onopen = function() {
+                console.log('SSE connection opened');
+            };
+
+            // Handle browser-level connection errors
+            eventSource.onerror = function(e) {
+                // This fires when connection is closed or fails
+                // Only treat as error if no steps were received
+                if (eventSource.readyState === EventSource.CLOSED) {
+                    button.disabled = false;
+                    button.textContent = 'Run Scenario';
+                }
+            };
+        }
+
+        function clearMemoryLog() {
+            document.getElementById('memory-operations-log').innerHTML =
+                '<p class="placeholder-text">Memory operations will appear here...</p>';
+        }
+
+        function addMemoryLogEntry(step) {
+            const logPanel = document.getElementById('memory-operations-log');
+            const operation = step.dataset.operation;
+            const memoryType = step.dataset.memoryType || '';
+            const content = step.dataset.content || '';
+            const result = step.dataset.result || '';
+            const duration = step.dataset.duration || '0';
+
+            // Clear placeholder if present
+            const placeholder = logPanel.querySelector('.placeholder-text');
+            if (placeholder) placeholder.remove();
+
+            if (operation === 'STORE' || operation === 'SEARCH' || operation === 'ASK') {
+                const logEntry = document.createElement('div');
+                logEntry.className = 'memory-log-entry';
+
+                let opName = 'memory_store';
+                let opIcon = '&#128190;';
+                if (operation === 'SEARCH') {
+                    opName = 'memory_search';
+                    opIcon = '&#128269;';
+                } else if (operation === 'ASK') {
+                    opName = 'memory_search + llm_synthesis';
+                    opIcon = '&#129302;';
+                }
+
+                logEntry.innerHTML = `
+                    <div class="log-entry-header">
+                        <span class="operation-icon">${opIcon}</span>
+                        <span class="operation-name">${opName}</span>
+                        <span class="operation-duration">${duration}ms</span>
+                    </div>
+                    ${memoryType ? `<div class="log-entry-type"><span class="badge badge-${memoryType}">${memoryType}</span></div>` : ''}
+                    <div class="log-entry-content">${escapeHtml(content.substring(0, 100))}${content.length > 100 ? '...' : ''}</div>
+                    ${result ? `<div class="log-entry-result">${escapeHtml(result)}</div>` : ''}
+                `;
+                logPanel.appendChild(logEntry);
+                logPanel.scrollTop = logPanel.scrollHeight;
+            }
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Clean up SSE connection when leaving the page
+        window.addEventListener('beforeunload', function() {
+            if (eventSource) {
+                eventSource.close();
+            }
+        });
+
+        // Re-enable button when SSE connection closes (scenario complete or error)
+        setInterval(function() {
+            if (eventSource && eventSource.readyState === EventSource.CLOSED) {
+                const button = document.getElementById('run-scenario-btn');
+                if (button) {
+                    button.disabled = false;
+                    button.textContent = 'Run Scenario';
+                }
+                eventSource = null;
+            }
+        }, 500);
+    </script>
+</th:block>
+</body>
+</html>

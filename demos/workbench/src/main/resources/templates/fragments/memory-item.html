@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Single Memory Item Fragment -->
+<div th:fragment="memory-item(memory)" class="memory-item" th:attr="data-memory-id=${memory.id}">
+    <div class="memory-item-header">
+        <span th:class="'badge badge-' + ${memory.memoryType}" th:text="${memory.memoryType}">semantic</span>
+        <span style="color: var(--text-muted); font-size: 0.8rem;" th:text="${memory.userId}">user@example.com</span>
+    </div>
+    <div class="memory-text" th:text="${memory.text}">Memory content here...</div>
+    <div class="memory-meta">
+        <span th:if="${memory.topics != null and !memory.topics.empty}">
+            Topics: <span th:each="topic, stat : ${memory.topics}"><span th:text="${topic}">topic</span><span th:unless="${stat.last}">, </span></span>
+        </span>
+        <span th:if="${memory.entities != null and !memory.entities.empty}">
+            Entities: <span th:each="entity, stat : ${memory.entities}"><span th:text="${entity}">entity</span><span th:unless="${stat.last}">, </span></span>
+        </span>
+        <span th:if="${memory.createdAt != null}" th:text="'Created: ' + ${#temporals.format(memory.createdAt, 'yyyy-MM-dd HH:mm')}">Created: 2024-01-01</span>
+    </div>
+</div>
+
+<!-- Memory List Fragment -->
+<div th:fragment="memory-list(memories)">
+    <div th:if="${memories == null or memories.empty}" style="color: var(--text-muted); text-align: center; padding: 2rem;">
+        No memories found
+    </div>
+    <div th:unless="${memories == null or memories.empty}" class="memory-list">
+        <div th:each="memory : ${memories}" th:replace="~{fragments/memory-item :: memory-item(${memory})}"></div>
+    </div>
+</div>
+
+<!-- Search Results Fragment -->
+<div th:fragment="search-results(results)">
+    <div th:if="${results == null or results.empty}" style="color: var(--text-muted); text-align: center; padding: 2rem;">
+        No results found for your query
+    </div>
+    <div th:unless="${results == null or results.empty}">
+        <p style="color: var(--text-secondary); margin-bottom: 1rem;">
+            Found <strong th:text="${results.size()}">0</strong> relevant memories
+        </p>
+        <div class="memory-list">
+            <div th:each="result : ${results}" class="memory-item" th:attr="data-memory-id=${result.id}">
+                <div class="memory-item-header">
+                    <span th:class="'badge badge-' + ${result.memoryType}" th:text="${result.memoryType}">semantic</span>
+                    <span style="color: var(--text-muted); font-size: 0.8rem;">
+                        Score: <span th:text="${#numbers.formatDecimal(result.score, 1, 3)}">0.95</span>
+                    </span>
+                </div>
+                <div class="memory-text" th:text="${result.text}">Memory content...</div>
+                <div class="memory-meta">
+                    <span th:text="${result.userId}">user@example.com</span>
+                    <span th:if="${result.createdAt != null}" th:text="'Created: ' + ${#temporals.format(result.createdAt, 'yyyy-MM-dd HH:mm')}">Created: 2024-01-01</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Execution Step Fragment -->
+<div th:fragment="execution-step(step)">
+    <div th:class="'execution-step ' + ${step.status}">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+            <strong th:text="${step.actor}">Actor</strong>
+            <span th:class="'badge badge-' + ${step.memoryType}" th:text="${step.memoryType}" th:if="${step.memoryType}">semantic</span>
+        </div>
+        <div th:text="${step.message}">Step message...</div>
+    </div>
+</div>
+</body>
+</html>
