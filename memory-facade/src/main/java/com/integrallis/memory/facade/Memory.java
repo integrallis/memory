@@ -78,7 +78,8 @@ public final class Memory implements AutoCloseable {
             builder.documentStore, builder.vectorIndex, builder.textIndex, builder.retrieval);
     this.secured =
         new SecuredMemoryStore(engine, builder.evaluator, builder.pii, builder.piiHandling);
-    this.sessions = new WorkingMemorySessions(builder.sessionStore, engine);
+    this.sessions =
+        new WorkingMemorySessions(builder.sessionStore, engine, builder.sessionListener);
     this.lifecycle = new LifecycleMaintenance(builder.types, builder.maintenanceWriterId);
     this.admission = builder.admission;
     this.governor = builder.governor;
@@ -140,9 +141,7 @@ public final class Memory implements AutoCloseable {
 
   /** Appends one conversation turn to the session, creating it if absent. */
   public void append(MemoryScope session, MemoryMessage message) {
-    var now = clock.instant();
-    var current = sessions.get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
-    sessions.save(current.append(message).touched(now));
+    sessions.append(session, message, clock.instant());
   }
 
   public Optional<WorkingMemory> session(MemoryScope session) {
@@ -192,6 +191,8 @@ public final class Memory implements AutoCloseable {
     private PiiProtector pii = new RegexPiiProtector();
     private PiiHandling piiHandling = PiiHandling.ANNOTATE;
     private String maintenanceWriterId = "maintenance";
+    private com.integrallis.memory.api.extraction.WorkingMemoryListener sessionListener =
+        com.integrallis.memory.api.extraction.WorkingMemoryListener.NONE;
     private Clock clock = Clock.systemUTC();
 
     public Builder embedder(Embedder embedder) {
@@ -251,6 +252,13 @@ public final class Memory implements AutoCloseable {
 
     public Builder piiHandling(PiiHandling handling) {
       this.piiHandling = handling;
+      return this;
+    }
+
+    /** Observer on the working-memory boundary — where a curation pipeline listens. */
+    public Builder sessionListener(
+        com.integrallis.memory.api.extraction.WorkingMemoryListener listener) {
+      this.sessionListener = listener;
       return this;
     }
 

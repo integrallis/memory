@@ -206,6 +206,46 @@ class MemoryTest {
   }
 
   @Test
+  void theWorkingMemoryBoundaryIsObservable() {
+    var appended = new java.util.ArrayList<String>();
+    var promoted = new java.util.ArrayList<Integer>();
+    var observed =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .sessionListener(
+                new com.integrallis.memory.api.extraction.WorkingMemoryListener() {
+                  @Override
+                  public void messageAppended(
+                      MemoryScope session, com.integrallis.memory.api.model.MemoryMessage message) {
+                    appended.add(message.content());
+                  }
+
+                  @Override
+                  public void sessionPromoted(
+                      MemoryScope session,
+                      com.integrallis.memory.api.model.PromotionResult result) {
+                    promoted.add(result.admitted());
+                  }
+                })
+            .build();
+    try (observed) {
+      var session = JORDAN.withSession("s-observed");
+      observed.append(session, MemoryMessage.user("I moved to Lisbon.", clock.instant()));
+      observed.extract(
+          session,
+          (messages, now) ->
+              messages.stream()
+                  .map(m -> ExtractedMemory.semantic("User said: " + m.content()))
+                  .toList());
+      observed.promote(SELF, session);
+    }
+
+    assertThat(appended).containsExactly("I moved to Lisbon.");
+    assertThat(promoted).containsExactly(1);
+  }
+
+  @Test
   void erasureIsTheOnlyWayContentActuallyLeaves() {
     memory.remember(
         SELF, MemoryRecord.create("m1", JORDAN, "semantic", "To be erased.", Map.of(), T0));

@@ -147,8 +147,8 @@ class MemoryRecordCodecTest {
   void encode_startsWithTheFormatVersion() {
     var encoded = MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of(), T0);
 
-    // v2 since access policies joined the record; v1 text still decodes, pinned below.
-    assertThat(MemoryRecordCodec.encode(encoded)).startsWith("2:v2");
+    // v3 since claims gained provenance; v2 and v1 text still decode, pinned below.
+    assertThat(MemoryRecordCodec.encode(encoded)).startsWith("2:v3");
   }
 
   @Test
@@ -158,7 +158,7 @@ class MemoryRecordCodecTest {
     var v1 =
         MemoryRecordCodec.encode(
                 MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of("k", "v"), T0))
-            .replaceFirst("^2:v2", "2:v1");
+            .replaceFirst("^2:v3", "2:v1");
     var withoutAccessSection = v1.replaceFirst(" 7:SEGMENT 8:INTERNAL 0: 1:0", "");
 
     var decoded = MemoryRecordCodec.decode(withoutAccessSection);
@@ -166,6 +166,54 @@ class MemoryRecordCodecTest {
     assertThat(decoded.content()).isEqualTo("c");
     assertThat(decoded.access())
         .isEqualTo(com.integrallis.memory.api.security.AccessPolicy.defaults());
+  }
+
+  @Test
+  void roundTrip_preservesClaimProvenance() {
+    var claim =
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                T2, com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED, "curator", T2)
+            .withProvenance("deliberation:board-7:goal-3");
+    var original =
+        MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of(), T0)
+            .withValidity(
+                MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of(), T0)
+                    .validity()
+                    .invalidate(claim));
+
+    var decoded = roundTrip(original);
+
+    assertThat(decoded).isEqualTo(original);
+    assertThat(decoded.validity().invalidations())
+        .singleElement()
+        .extracting(c -> c.provenanceRef().orElse(""))
+        .isEqualTo("deliberation:board-7:goal-3");
+  }
+
+  @Test
+  void decode_readsV2TextWithProvenancelessClaims() {
+    // A claim encoded before provenance existed: same fields, no trailing provenance token.
+    var claim =
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+            T2, com.integrallis.memory.api.temporal.InvalidationReason.EXPIRED, "maintenance", T2);
+    var record =
+        MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of(), T0)
+            .withValidity(
+                MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "c", Map.of(), T0)
+                    .validity()
+                    .invalidate(claim));
+    var claimTail = T2.toString().length() + ":" + T2;
+    var v2 =
+        MemoryRecordCodec.encode(record)
+            .replaceFirst("^2:v3", "2:v2")
+            .replace(claimTail + " 0:", claimTail);
+
+    var decoded = MemoryRecordCodec.decode(v2);
+
+    assertThat(decoded.validity().invalidations())
+        .singleElement()
+        .extracting(c -> c.provenanceRef())
+        .isEqualTo(java.util.Optional.empty());
   }
 
   @Test

@@ -173,10 +173,10 @@ public final class MemoryStore implements AutoCloseable {
               && predicate.equals(record.metadata().get("predicate"))
               && !record.content().equals(candidate.content())) {
             var claim =
-                new InvalidationClaim(
+                InvalidationClaim.causedBy(
                     now,
                     InvalidationReason.CONTRADICTED,
-                    Optional.of(candidate.contentHash()),
+                    candidate.contentHash(),
                     settings.writerId(),
                     now);
             writeWithExistingEmbedding(record.withValidity(record.validity().invalidate(claim)));
