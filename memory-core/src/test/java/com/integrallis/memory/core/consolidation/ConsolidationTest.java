@@ -1,0 +1,182 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.consolidation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.inference.Summarizer;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.store.embedded.Bm25TextIndex;
+import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
+import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
+import java.time.Instant;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The consolidation tier's contract: streamed sources become a hierarchy of derived memories with a
+ * full derivation trail, and the global understanding is versioned by supersession — never
+ * overwritten, never deleted.
+ */
+class ConsolidationTest {
+
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "reader");
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[4];
+          vector[Math.floorMod(text.hashCode(), 4)] = 1;
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 4;
+        }
+      };
+
+  /** Deterministic: concatenates the first word of each source under the instruction's tier. */
+  private static final Summarizer SUMMARIZER =
+      (texts, instruction) ->
+          "condensed["
+              + texts.size()
+              + "]: "
+              + String.join(" ", texts.stream().map(t -> t.split(" ")[0]).toList());
+
+  private final MemoryStore store =
+      new MemoryStore(
+          new InMemoryDocumentStore(),
+          new BruteForceVectorIndex(4),
+          new Bm25TextIndex(),
+          RetrievalSettings.defaults());
+
+  private final Consolidation tier =
+      new Consolidation(store, SUMMARIZER, EMBEDDER, SCOPE, 2, 2, "consolidation");
+
+  @AfterEach
+  void tearDown() {
+    store.close();
+  }
+
+  private void storeChunk(String id, String content, Instant at) {
+    store.admit(
+        MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, content, Map.of(), at),
+        EMBEDDER.embed(content),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        at);
+  }
+
+  @Test
+  void streamedSourcesBecomeAHierarchyWithDerivationTrails() {
+    // 4 chunks; sectionSize=2, arcSize=2 -> 2 sections, 1 arc, 1 global.
+    for (var i = 1; i <= 4; i++) {
+      storeChunk("c" + i, "chapter" + i + " events unfold", T0);
+      tier.onSourceStored("c" + i, T0);
+    }
+
+    var sections =
+        store.records(SCOPE).stream()
+            .filter(r -> r.typeId().equals(Consolidation.SECTION_TYPE))
+            .toList();
+    assertThat(sections).hasSize(2);
+    assertThat(sections)
+        .allSatisfy(
+            section -> {
+              assertThat(section.metadata()).containsKey(Consolidation.DERIVED_FROM_KEY);
+              assertThat(section.metadata().get(Consolidation.LEVEL_KEY)).isEqualTo("1");
+            });
+    // Sources are named, so every summary sentence is checkable against what it condensed.
+    assertThat(sections.getFirst().metadata().get(Consolidation.DERIVED_FROM_KEY))
+        .isEqualTo("c1,c2");
+
+    var arcs =
+        store.records(SCOPE).stream()
+            .filter(r -> r.typeId().equals(Consolidation.ARC_TYPE))
+            .toList();
+    assertThat(arcs).hasSize(1);
+    assertThat(arcs.getFirst().metadata().get(Consolidation.DERIVED_FROM_KEY))
+        .isEqualTo("sum-s1,sum-s2");
+
+    assertThat(tier.globalSummaryId()).isNotNull();
+    var global = store.get(SCOPE, tier.globalSummaryId()).orElseThrow();
+    assertThat(global.typeId()).isEqualTo(Consolidation.GLOBAL_TYPE);
+    assertThat(global.content()).startsWith("condensed[");
+  }
+
+  @Test
+  void theGlobalSummaryIsVersionedBySupersessionNotOverwritten() {
+    for (var i = 1; i <= 4; i++) {
+      storeChunk("c" + i, "chapter" + i + " early", T0);
+      tier.onSourceStored("c" + i, T0);
+    }
+    var firstGlobal = tier.globalSummaryId();
+
+    for (var i = 5; i <= 8; i++) {
+      storeChunk("c" + i, "chapter" + i + " later", T0);
+      tier.onSourceStored("c" + i, T0);
+    }
+    var secondGlobal = tier.globalSummaryId();
+
+    assertThat(secondGlobal).isNotEqualTo(firstGlobal);
+    // The old global understanding survives, retired under a SUPERSEDED claim naming its heir.
+    var retired = store.get(SCOPE, firstGlobal).orElseThrow();
+    assertThat(retired.validity().isValidAt(Instant.parse("2026-04-01T00:00:00Z"))).isFalse();
+    assertThat(retired.validity().invalidations())
+        .singleElement()
+        .satisfies(claim -> assertThat(claim.reason()).isEqualTo(InvalidationReason.SUPERSEDED));
+    // And the fresh one covers both arcs.
+    var fresh = store.get(SCOPE, secondGlobal).orElseThrow();
+    assertThat(fresh.metadata().get(Consolidation.DERIVED_FROM_KEY)).isEqualTo("sum-a1,sum-a2");
+  }
+
+  @Test
+  void flushClosesTheTailSoTheGlobalCoversEverything() {
+    // 3 chunks with sectionSize=2: one full section, one pending source at the end.
+    for (var i = 1; i <= 3; i++) {
+      storeChunk("c" + i, "chapter" + i + " tail", T0);
+      tier.onSourceStored("c" + i, T0);
+    }
+    var derived = tier.flush(T0);
+
+    assertThat(derived).isNotEmpty();
+    var global = store.get(SCOPE, tier.globalSummaryId()).orElseThrow();
+    // Both sections (the full one and the flushed tail) reached the global through the arc.
+    var arc = store.get(SCOPE, "sum-a1").orElseThrow();
+    assertThat(arc.metadata().get(Consolidation.DERIVED_FROM_KEY)).isEqualTo("sum-s1,sum-s2");
+    assertThat(global.metadata().get(Consolidation.DERIVED_FROM_KEY)).contains("sum-a1");
+  }
+
+  @Test
+  void summaryTypesAreDiscoveredOnTheClasspath() {
+    var registry = com.integrallis.memory.core.types.TypeRegistry.discover();
+    assertThat(registry.spec(Consolidation.SECTION_TYPE)).isPresent();
+    assertThat(registry.spec(Consolidation.ARC_TYPE)).isPresent();
+    assertThat(registry.spec(Consolidation.GLOBAL_TYPE)).isPresent();
+  }
+}
