@@ -78,3 +78,8 @@ tasks.withType<JavaExec> {
         }
     }
 }
+
+tasks.withType<Test> {
+    // Same pass-through for tests: the embed-speed probe is enabled by -D on the gradle command.
+    System.getProperty("memory.bench.embedProbe")?.let { systemProperty("memory.bench.embedProbe", it) }
+}

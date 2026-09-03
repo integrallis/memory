@@ -40,6 +40,10 @@ java {
 
 tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun> {
     jvmArgs("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-Xmx4g")
+    // Boot's "optimized launch" pins the JVM at C1 (-XX:TieredStopAtLevel=1). C1 never
+    // intrinsifies the Panama Vector API, so every SIMD op falls back to allocating
+    // template code — measured ~100x slower embedding through this task until disabled.
+    optimizedLaunch = false
 }
 
 tasks.withType<Test> {
