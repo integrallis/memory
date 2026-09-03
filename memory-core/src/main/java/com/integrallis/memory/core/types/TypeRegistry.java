@@ -35,11 +35,12 @@ import java.util.function.UnaryOperator;
  *
  * <p>Built-in lifecycles carry the reference system's constants, read from its source and ledgered
  * in PORTING.md (EpisodicMemoryModule.java:49–92; WorkflowMemoryModule.java:53–92; the timeless
- * modules' noExpiration/neverForget). <b>Faithfully ported is not the same as measured:</b> these
- * numbers are provisional until the forgetting recall-safety gate runs (decision register row 5k) —
- * store size must drop and recall must not, the property arXiv 2608.28978 validated for forgetting
- * generally. Retiring by claim keeps an aggressive sweep reversible, which is what makes
- * benchmarking these constants cheap.
+ * modules' noExpiration/neverForget). <b>Faithfully ported is not the same as measured — and
+ * measurement has since spoken</b> (register row 5k, 2026-09-03): against LongMemEval's real
+ * timestamps the 7-day episodic TTL destroys 40% of gold evidence and the 24h-half-life/0.1-floor
+ * pair retires any untouched memory older than about 2.3 days. These constants are kept as
+ * reference fidelity, not fitness: do not ship them as conversational-memory defaults. Real
+ * defaults come from the half-life/floor sweep on the live harness.
  *
  * <p>The registry is immutable once built — {@link #override} returns a new registry — so a
  * maintenance pass can never race a configuration change.

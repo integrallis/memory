@@ -24,6 +24,8 @@ Measured on published datasets, 1000 queries each, across three datasets that ag
 | E8 | **In-process gemma-300m + hybrid matches the API ceiling's best configuration** — 0.774/0.770 vs 3-large hybrid 0.775/0.768 on identical questions (125-q subset, 119 scored). The JVM-only thesis, measured. Semantic-only ceiling (0.801) remains ~0.03 above; fusion closes it at the gemma rung. | Embedder ladder, 2026-09-02. |
 | E9 | **The hybrid-vs-semantic crossover is located**: hybrid adds at 22M (+0.130) and 300M (+0.030 recall), subtracts at 3-small/3-large. Fusion compensates for embedder capacity up through mid-strength models and turns harmful above that. | Same ladder. |
 
+| E10 | **The reference's episodic lifecycle destroys 40% of conversational gold evidence.** LongMemEval timestamp arithmetic (854 gold sessions): 7d TTL kills 40.0%, 30d max kills 11.7%, and the 24h-half-life/0.1-floor pair retires any untouched memory older than ~2.3 days (median gold age is 5d ⇒ score 0.016 vs floor 0.1). TTL damage is a hard bound; ported constants demoted to reference-compat, never defaults for this workload. | Dataset arithmetic, 2026-09-03; live maintenance-vs-recall sweep still owed for the decay side. |
+
 ## Observed, not yet established
 
 Directional. Do not design on these alone.
