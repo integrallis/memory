@@ -1,0 +1,191 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.facade;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.extraction.ExtractedMemory;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.security.SecuredMemoryStore;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The facade: everything the library does, reachable from one builder, secured by default.
+ *
+ * <p>The point under test is assembly, not the parts — every subsystem here has its own suite. What
+ * the facade owes callers is that the defaults compose correctly, that a caller cannot reach the
+ * engine except as a principal, and that the whole thing needs exactly one required argument to
+ * stand up: something that can embed.
+ */
+class MemoryTest {
+
+  private static final MemoryScope JORDAN = MemoryScope.of("acme", "jordan");
+  private static final Principal SELF = Principal.user("jordan", "acme");
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+
+  /** Deterministic toy: direction from content hash, no model needed. */
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[4];
+          vector[Math.floorMod(text.hashCode(), 4)] = 1;
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 4;
+        }
+      };
+
+  private final MutableClock clock = new MutableClock(T0);
+  private final Memory memory = Memory.builder().embedder(EMBEDDER).clock(clock).build();
+
+  @AfterEach
+  void tearDown() {
+    memory.close();
+  }
+
+  private static final class MutableClock extends Clock {
+    private Instant now;
+
+    MutableClock(Instant now) {
+      this.now = now;
+    }
+
+    void advance(Duration by) {
+      now = now.plus(by);
+    }
+
+    @Override
+    public Instant instant() {
+      return now;
+    }
+
+    @Override
+    public ZoneOffset getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(java.time.ZoneId zone) {
+      return this;
+    }
+  }
+
+  @Test
+  void oneRequiredArgumentStandsUpAWorkingSystem() {
+    var decision =
+        memory.remember(
+            SELF,
+            MemoryRecord.create("m1", JORDAN, "semantic", "Jordan prefers email.", Map.of(), T0));
+    assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
+
+    var recalled = memory.recall(SELF, JORDAN, "email preference", 3);
+    assertThat(recalled).extracting(MemoryRecord::id).contains("m1");
+  }
+
+  @Test
+  void theBuilderRefusesToStandUpWithoutAnEmbedder() {
+    assertThatIllegalStateException().isThrownBy(() -> Memory.builder().build());
+  }
+
+  @Test
+  void securityIsOnByDefaultNotOptIn() {
+    memory.remember(
+        SELF, MemoryRecord.create("m1", JORDAN, "semantic", "Jordan's note.", Map.of(), T0));
+
+    var stranger = Principal.user("mallory", "globex");
+    assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
+        .isThrownBy(() -> memory.recall(stranger, JORDAN, "note", 3));
+  }
+
+  @Test
+  void admissionDisciplineAppliesThroughTheFacade() {
+    memory.remember(
+        SELF, MemoryRecord.create("m1", JORDAN, "semantic", "Jordan prefers email.", Map.of(), T0));
+    var duplicate =
+        memory.remember(
+            SELF,
+            MemoryRecord.create("m2", JORDAN, "semantic", "Jordan prefers email.", Map.of(), T0));
+
+    assertThat(duplicate).isInstanceOf(AdmissionDecision.ExactDuplicate.class);
+  }
+
+  @Test
+  void aConversationFlowsToLongTermMemoryThroughOneObject() {
+    var session = JORDAN.withSession("s-1");
+    memory.append(session, MemoryMessage.user("I moved to Lisbon.", clock.instant()));
+    memory.append(session, MemoryMessage.user("I prefer suggestions in reviews.", clock.instant()));
+
+    var staged =
+        memory.extract(
+            session,
+            (messages, now) ->
+                messages.stream()
+                    .map(message -> ExtractedMemory.semantic("User said: " + message.content()))
+                    .toList());
+    assertThat(staged).hasSize(2);
+
+    var result = memory.promote(SELF, session);
+    assertThat(result.admitted()).isEqualTo(2);
+
+    assertThat(memory.recall(SELF, JORDAN, "reviews suggestions", 5))
+        .extracting(MemoryRecord::content)
+        .anyMatch(content -> content.contains("suggestions"));
+  }
+
+  @Test
+  void lifecyclesRunThroughTheFacadeAndRetireByClaim() {
+    memory.remember(
+        SELF,
+        MemoryRecord.create(
+            "e1", JORDAN, "episodic", "Attended the launch.", Map.of(), clock.instant()));
+
+    clock.advance(Duration.ofDays(8));
+    var stats = memory.maintain(JORDAN);
+
+    assertThat(stats.forType("episodic").expiredByTtl()).isEqualTo(1);
+    assertThat(memory.recall(SELF, JORDAN, "launch", 3)).isEmpty();
+    // Retired, not gone: the record still exists with its history.
+    assertThat(memory.get(SELF, JORDAN, "e1")).isPresent();
+  }
+
+  @Test
+  void erasureIsTheOnlyWayContentActuallyLeaves() {
+    memory.remember(
+        SELF, MemoryRecord.create("m1", JORDAN, "semantic", "To be erased.", Map.of(), T0));
+
+    var certificate = memory.erase(SELF, JORDAN, "gdpr-req-1");
+
+    assertThat(certificate.recordsErased()).isEqualTo(1);
+    assertThat(memory.get(SELF, JORDAN, "m1")).isEmpty();
+  }
+}

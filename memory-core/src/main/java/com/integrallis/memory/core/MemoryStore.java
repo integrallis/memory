@@ -271,7 +271,7 @@ public final class MemoryStore implements AutoCloseable {
     // its filter would otherwise read across tenants. It is enforced at the *segment*, so agents
     // sharing a subject read each other's memories; narrowing by agent is an explicit filter.
     var scoped = filter.inScope(scope.segment());
-    return hydrateAndTouch(scope, semanticCandidates(query, k, scoped), now);
+    return hydrateAndTouch(scope, semanticCandidates(query, k, scoped), filter, now);
   }
 
   /**
@@ -286,13 +286,20 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /** Loads the records behind a ranked hit list and records that each was read. */
-  private List<MemoryRecord> hydrateAndTouch(MemoryScope scope, List<ScoredId> hits, Instant now) {
+  private List<MemoryRecord> hydrateAndTouch(
+      MemoryScope scope, List<ScoredId> hits, MemoryFilter filter, Instant now) {
     record Ranked(MemoryRecord memory, double score) {}
+
+    // Recall answers with what is currently believed: a memory retired by claim — expired,
+    // contradicted, superseded — stops surfacing the moment its claim lands, unless the caller
+    // explicitly asks for another instant, which is the bi-temporal time-travel query.
+    var believedAt = filter.validAt().orElse(now);
 
     var ranked = new ArrayList<Ranked>(hits.size());
     for (var hit : hits) {
       // A hit whose record has vanished is skipped rather than failing the whole recall.
       get(scope, hit.id())
+          .filter(memory -> memory.validity().isValidAt(believedAt))
           .ifPresent(
               memory ->
                   ranked.add(
@@ -362,7 +369,7 @@ public final class MemoryStore implements AutoCloseable {
     }
     // One retriever needs no fusion, and fusing a single ranking would only add a rounding step.
     var fused = rankings.size() == 1 ? capped(rankings.getFirst(), k) : fusion.fuse(rankings, k);
-    return hydrateAndTouch(scope, fused, now);
+    return hydrateAndTouch(scope, fused, filter, now);
   }
 
   /**

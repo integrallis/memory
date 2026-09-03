@@ -170,6 +170,9 @@ class LifecycleTest {
     var stats = maintenance.maintain(store, SCOPE, T0.plus(Duration.ofDays(400)));
 
     assertThat(stats.forType("episodic").expiredByTtl()).isZero();
+    // Nor may the importance floor retire it: a pin exempts the whole lifecycle, and this line
+    // caught exactly that — decay arithmetic was overriding a person's judgment.
+    assertThat(stats.forType("episodic").belowThreshold()).isZero();
     assertThat(validCount(T0.plus(Duration.ofDays(400)))).isEqualTo(1);
   }
 
@@ -178,6 +181,28 @@ class LifecycleTest {
     stored(memory("s1", "semantic", T0, Map.of()));
     var stats = maintenance.maintain(store, SCOPE, T0.plus(Duration.ofDays(3650)));
     assertThat(stats.forType("semantic").expiredByTtl()).isZero();
+  }
+
+  @Test
+  void retiredMemoriesStopSurfacingInRecallButTimeTravelStillFindsThem() {
+    // The facade found this as a live bug: a memory with an EXPIRED claim kept appearing in
+    // recall, because validity was never applied at read time. Recall answers with the current
+    // belief by default; an explicit validAt is the bi-temporal time-travel query.
+    stored(memory("e1", "episodic", T0, Map.of()));
+    var afterTtl = T0.plus(Duration.ofDays(8));
+    maintenance.maintain(store, SCOPE, afterTtl);
+
+    assertThat(store.recall(SCOPE, new float[] {1, 0, 0}, 5, MemoryFilter.any(), afterTtl))
+        .isEmpty();
+    assertThat(
+            store.recall(
+                SCOPE,
+                new float[] {1, 0, 0},
+                5,
+                MemoryFilter.any().validAt(T0.plus(Duration.ofDays(3))),
+                afterTtl))
+        .extracting(MemoryRecord::id)
+        .containsExactly("e1");
   }
 
   // --- forgetting --------------------------------------------------------
