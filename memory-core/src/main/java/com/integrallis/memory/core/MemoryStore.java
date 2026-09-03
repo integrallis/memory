@@ -58,10 +58,24 @@ import java.util.Optional;
  * <p>This class assumes a single writer, as the memory core does throughout: reads and writes are
  * not serialised against each other here.
  */
+// Concurrency: readers (get, recall, records) run lock-free on the concurrent backing stores;
+// every mutator serializes on writeLock, so concurrent callers — a pooled server, parallel
+// harness stores — get sequentially-consistent decisions. Recall's access-time write-back is
+// deliberately unlocked: a lost accessCount increment under contention is harmless, and locking
+// reads would make measurement perturb the measured (a lesson this codebase already carries).
 public final class MemoryStore implements AutoCloseable {
 
   private static final String RECORD_KEY_PREFIX = "memory:";
   private static final char KEY_SEPARATOR = (char) 0x1F;
+
+  /**
+   * Serializes mutation. Readers run lock-free on the concurrent stores; writers — admission,
+   * invalidation, forgetting, erasure — are check-then-act sequences whose interleaving would
+   * corrupt decisions (two concurrent identical admits would both pass dedup), so they take this
+   * lock. Embedding happens before any store call reaches here, which is what makes the lock cheap:
+   * it covers index bookkeeping, never model inference.
+   */
+  private final Object writeLock = new Object();
 
   private final DocumentStore documents;
   private final VectorIndex index;
@@ -135,12 +149,15 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(governor, "governor");
     Objects.requireNonNull(now, "now");
 
-    var decision = decide(candidate, embedding, settings, now);
-    // Everything decide() wrote becomes visible before anyone hears about it. The embedded stores
-    // do not need the commit; a generation-based store does, and the governor must never observe
-    // a decision whose writes cannot yet be read back.
-    if (!(decision instanceof AdmissionDecision.ExactDuplicate)) {
-      commitIndexes();
+    AdmissionDecision decision;
+    synchronized (writeLock) {
+      decision = decide(candidate, embedding, settings, now);
+      // Everything decide() wrote becomes visible before anyone hears about it. The embedded
+      // stores do not need the commit; a generation-based store does, and the governor must never
+      // observe a decision whose writes cannot yet be read back.
+      if (!(decision instanceof AdmissionDecision.ExactDuplicate)) {
+        commitIndexes();
+      }
     }
     governor.onAdmission(decision);
     return decision;
@@ -233,14 +250,16 @@ public final class MemoryStore implements AutoCloseable {
    */
   public boolean invalidate(MemoryScope scope, String id, InvalidationClaim claim) {
     Objects.requireNonNull(claim, "claim");
-    var record = get(scope, id);
-    if (record.isEmpty()) {
-      return false;
+    synchronized (writeLock) {
+      var record = get(scope, id);
+      if (record.isEmpty()) {
+        return false;
+      }
+      writeWithExistingEmbedding(
+          record.get().withValidity(record.get().validity().invalidate(claim)));
+      commitIndexes();
+      return true;
     }
-    writeWithExistingEmbedding(
-        record.get().withValidity(record.get().validity().invalidate(claim)));
-    commitIndexes();
-    return true;
   }
 
   /** Every record in the candidate's segment, decoded. Admission is a segment-local question. */
@@ -392,14 +411,16 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(at, "at");
-    return get(scope, id)
-        .map(
-            record -> {
-              writeWithExistingEmbedding(record.invalidate(at));
-              commitIndexes();
-              return true;
-            })
-        .orElse(false);
+    synchronized (writeLock) {
+      return get(scope, id)
+          .map(
+              record -> {
+                writeWithExistingEmbedding(record.invalidate(at));
+                commitIndexes();
+                return true;
+              })
+          .orElse(false);
+    }
   }
 
   /**
@@ -413,11 +434,13 @@ public final class MemoryStore implements AutoCloseable {
   public boolean forget(MemoryScope scope, String id) {
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(id, "id");
-    var removed = documents.delete(keyOf(scope, id));
-    index.delete(id);
-    textIndex.ifPresent(text -> text.delete(id));
-    commitIndexes();
-    return removed;
+    synchronized (writeLock) {
+      var removed = documents.delete(keyOf(scope, id));
+      index.delete(id);
+      textIndex.ifPresent(text -> text.delete(id));
+      commitIndexes();
+      return removed;
+    }
   }
 
   /**
@@ -453,14 +476,16 @@ public final class MemoryStore implements AutoCloseable {
     var segment = scope.segment();
     var prefix = keyPrefixOf(segment);
     var erased = 0L;
-    for (var key : documents.keysWithPrefix(prefix)) {
-      var id = key.substring(prefix.length());
-      documents.delete(key);
-      index.delete(id);
-      textIndex.ifPresent(text -> text.delete(id));
-      erased++;
+    synchronized (writeLock) {
+      for (var key : documents.keysWithPrefix(prefix)) {
+        var id = key.substring(prefix.length());
+        documents.delete(key);
+        index.delete(id);
+        textIndex.ifPresent(text -> text.delete(id));
+        erased++;
+      }
+      commitIndexes();
     }
-    commitIndexes();
     return new ErasureCertificate(
         segment, requestId, at, erased, ErasureMethod.PHYSICAL_DELETE, issuedBy);
   }
