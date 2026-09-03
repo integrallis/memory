@@ -40,8 +40,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The REST surface under the contract the MemoryAgentBench adapter actually exercises ({@code
- * methods/redis_memory_server.py}): store returns 201 with {@code data.id}, search returns 200 with
- * a {@code data} list whose entries carry {@code text}, unknown payload fields bind without error,
+ * methods/*_memory_server.py}): store returns 201 with {@code data.id}, search returns 200 with a
+ * {@code data} list whose entries carry {@code text}, unknown payload fields bind without error,
  * and {@code GET /types} answers the health check.
  *
  * <p>Runs on a deterministic toy embedder (test profile) — hybrid retrieval's BM25 channel does the
@@ -110,7 +110,7 @@ class MemoryApiControllerTest {
             "userId", "user-search",
             "namespace", "bench"));
 
-    // The exact payload shape the adapter sends, redis_memory_server.py:242-269 —
+    // The exact payload shape the adapter sends, *_memory_server.py:242-269 (PORTING.md) —
     // including enableMacroAttention, which even the reference's DTO did not declare.
     var payload =
         json.writeValueAsString(

@@ -1,5 +1,5 @@
 # memory-server — defaults chosen for external benchmark harnesses:
-# port 8080 is what the MemoryAgentBench adapter expects (redis_memory_server.py:808),
+# port 8080 is what the MemoryAgentBench adapter expects (*_memory_server.py:808, PORTING.md),
 # gemma + hybrid is the measured-best JVM-only retrieval configuration (EVIDENCE.md).
 server:
   port: 8080

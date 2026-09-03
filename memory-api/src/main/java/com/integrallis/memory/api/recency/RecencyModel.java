@@ -28,8 +28,8 @@ import java.util.Objects;
  * similarity: {@code semanticWeight·similarity + (1 − semanticWeight)·recency}.
  *
  * <p>Times are supplied explicitly (including {@code now}) so scoring is deterministic and
- * testable; nothing reads a wall clock. See "Redis agent-memory-server" recency scoring
- * (refactor-plan §6.3).
+ * testable; nothing reads a wall clock. See the Python agent-memory-server reference's recency
+ * scoring (refactor-plan §6.3).
  *
  * @param freshness decay applied to age since creation
  * @param novelty decay applied to age since last access

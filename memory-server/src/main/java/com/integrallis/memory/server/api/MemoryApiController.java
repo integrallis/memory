@@ -56,7 +56,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The reference system's memory REST surface over this library's facade, ported endpoint-for-
  * endpoint from {@code controller/MemoryApiController.java:61-324} so external harness adapters
- * ({@code methods/redis_memory_server.py}) drive both systems identically.
+ * (the benchmark's {@code methods/*_memory_server.py}) drive both systems identically.
  *
  * <p>Deliberate divergences, each carried by the engine's bi-temporal invariant and recorded in
  * PORTING.md:
@@ -264,7 +264,7 @@ public class MemoryApiController {
 
   // ------------------------------------------------------------------
   // Types — the reference's listMemoryTypes, MemoryApiController.java:309-324.
-  // Also the harness adapter's health check, redis_memory_server.py:1121-1136.
+  // Also the harness adapter's health check, *_memory_server.py:1121-1136 (PORTING.md).
   // ------------------------------------------------------------------
 
   @GetMapping("/types")

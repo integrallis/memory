@@ -22,7 +22,7 @@ import java.util.List;
 /**
  * Request body for searching memories, ported field-for-field from the reference's {@code
  * controller/dto/SearchRequest.java:15-121} so every payload the MemoryAgentBench adapter sends
- * ({@code methods/redis_memory_server.py:242-269}) binds without error.
+ * ({@code methods/*_memory_server.py:242-269}, PORTING.md) binds without error.
  *
  * <p>Not every field steers this engine. The retrieval profile is fixed per server run (RRF fusion,
  * no per-channel weights) and the RAPTOR/reranking subsystems do not exist here yet — the

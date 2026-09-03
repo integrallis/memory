@@ -13,7 +13,7 @@ This README describes what the repository contains today and grows as features l
 
 | Module | Contents |
 | --- | --- |
-| `memory-api` | Framework-neutral SPI and domain records. No Spring, Reactor, vectors, or Redis on its classpath. |
+| `memory-api` | Framework-neutral SPI and domain records. No Spring, Reactor, vectors, or storage-client types on its classpath. |
 | `memory-core` | Memory engine: working and long-term services, retrieval orchestration, consolidation, conflict resolution. |
 | `memory-store-vectors` | `VectorIndex` and `TextIndex` SPI implementations over the Integrallis `vectors` library. |
 | `memory-store-graph` | `GraphStore` SPI binding to the embedded bi-temporal graph engine. |

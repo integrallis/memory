@@ -14,17 +14,17 @@ the code does now, not what it is expected to do later.
 
 - JDK 25 toolchain. Compilation is `-Werror -Xlint:all`; warnings fail the build.
 - `com.integrallis.memory` package root. `memory-api` and `memory-core` must not depend on Spring,
-  Reactor, vectors, or Redis. Frameworks enter only at adapter/server modules.
+  Reactor, vectors, or any storage client. Frameworks enter only at adapter/server modules.
 - The core is synchronous, on virtual threads. No `Mono`/`Flux` below the adapter edge.
 
 ## Porting from the reference base
 
-The base (`redis-spring-ai-memory-server`, kept outside this repo) is a reference for behavior and
+The base (a private, never-released prototype kept outside this repo) is a reference for behavior and
 algorithms, not a source tree to copy. Each ported unit passes this gate:
 
 1. Write the behavior test first, against the new SPI. Use base tests, MemoryAgentBench, and
    reference-system fixtures as oracles where license permits.
-2. Reimplement clean against the new SPIs. Do not paste; re-express. No Redis, Spring, or Reactor
+2. Reimplement clean against the new SPIs. Do not paste; re-express. No storage-client, Spring, or Reactor
    leakage. Delete dead branches — do not comment them out.
 3. Review adversarially. Decompose oversized units. Match naming and altitude to the module.
 4. Format, static-analyze, score: Spotless, SpotBugs, JaCoCo, MFCQI.

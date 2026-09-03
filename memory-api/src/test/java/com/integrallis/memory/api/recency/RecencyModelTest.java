@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Specification for {@link RecencyModel}, the dual-decay recency re-ranker: freshness (age since
  * creation) and novelty (age since last access) combined, then blended with semantic similarity.
- * See "Redis agent-memory-server" recency scoring (refactor-plan §6.3).
+ * See the Python agent-memory-server reference's recency scoring (refactor-plan §6.3).
  */
 class RecencyModelTest {
 
