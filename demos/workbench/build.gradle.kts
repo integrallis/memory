@@ -30,6 +30,10 @@ dependencies {
     implementation("com.integrallis:models-spring-ai:0.3.24")
     implementation("org.springframework.ai:spring-ai-client-chat:${providers.gradleProperty("springAiVersion").get()}")
     implementation("org.springframework.ai:spring-ai-model:${providers.gradleProperty("springAiVersion").get()}")
+    implementation("org.springframework.ai:spring-ai-openai:${providers.gradleProperty("springAiVersion").get()}")
+    // spring-ai-openai depends on the official SDK's core; the OkHttp client entrypoint the
+    // builder needs ships separately.
+    implementation("com.openai:openai-java-client-okhttp:4.39.1")
 
     runtimeOnly(
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1"
