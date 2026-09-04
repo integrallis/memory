@@ -1,0 +1,161 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.langchain4j;
+
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.WorkingMemory;
+import com.integrallis.memory.core.WorkingMemorySessions;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.ChatMessageType;
+import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.ToolExecutionResultMessage;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.store.memory.chat.ChatMemoryStore;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * LangChain4j's {@link ChatMemoryStore} over this library's working memory.
+ *
+ * <p>Drop-in for any {@code MessageWindowChatMemory} or {@code TokenWindowChatMemory}: the
+ * application keeps its own windowing policy and this becomes where the window lives — and, unlike
+ * an in-memory or SQL store, what lands here is the working-memory tier, so it can be extracted and
+ * promoted into long-term memory through admission.
+ *
+ * <p>LangChain4j identifies a conversation with an arbitrary {@code Object} id. This library scopes
+ * memory by {@code (tenant, subject, session)}, so ids are mapped through a {@link
+ * ConversationScope}; the default parses {@code "tenant/subject/session"} and otherwise treats the
+ * id as a session under a configured tenant and subject.
+ *
+ * <p>{@code updateMessages} replaces the stored conversation, because that is the contract
+ * LangChain4j defines — it hands back the whole window after eviction. Replacement is the honest
+ * implementation: appending would silently accumulate what the framework already decided to drop.
+ */
+public final class MemoryChatMemoryStore implements ChatMemoryStore {
+
+  /** Maps a LangChain4j memory id onto this library's scope. */
+  @FunctionalInterface
+  public interface ConversationScope {
+    MemoryScope resolve(Object memoryId);
+  }
+
+  private final WorkingMemorySessions sessions;
+  private final ConversationScope scopes;
+  private final Clock clock;
+
+  public MemoryChatMemoryStore(WorkingMemorySessions sessions, ConversationScope scopes) {
+    this(sessions, scopes, Clock.systemUTC());
+  }
+
+  public MemoryChatMemoryStore(
+      WorkingMemorySessions sessions, ConversationScope scopes, Clock clock) {
+    this.sessions = Objects.requireNonNull(sessions, "sessions");
+    this.scopes = Objects.requireNonNull(scopes, "scopes");
+    this.clock = Objects.requireNonNull(clock, "clock");
+  }
+
+  /** {@code "tenant/subject/session"} when the id has that shape, else the given tenant/subject. */
+  public static ConversationScope defaultScopes(String tenant, String subject) {
+    Objects.requireNonNull(tenant, "tenant");
+    Objects.requireNonNull(subject, "subject");
+    return memoryId -> {
+      var id = String.valueOf(memoryId);
+      var parts = id.split("/", 3);
+      return parts.length == 3
+          ? MemoryScope.of(parts[0], parts[1]).withSession(parts[2])
+          : MemoryScope.of(tenant, subject).withSession(id);
+    };
+  }
+
+  @Override
+  public List<ChatMessage> getMessages(Object memoryId) {
+    var session = sessions.get(scopes.resolve(memoryId), clock.instant());
+    if (session.isEmpty()) {
+      return List.of();
+    }
+    var messages = new ArrayList<ChatMessage>(session.get().messages().size());
+    for (var message : session.get().messages()) {
+      messages.add(toLangChain4j(message));
+    }
+    return List.copyOf(messages);
+  }
+
+  @Override
+  public void updateMessages(Object memoryId, List<ChatMessage> messages) {
+    Objects.requireNonNull(messages, "messages");
+    var scope = scopes.resolve(memoryId);
+    var now = clock.instant();
+    var session = WorkingMemory.create(scope, now);
+    for (var message : messages) {
+      session = session.append(MemoryMessage.of(roleOf(message), textOf(message), now));
+    }
+    sessions.save(session.touched(now));
+  }
+
+  @Override
+  public void deleteMessages(Object memoryId) {
+    sessions.delete(scopes.resolve(memoryId));
+  }
+
+  // ------------------------------------------------------------------
+
+  private static MemoryMessage.Role roleOf(ChatMessage message) {
+    var type = message.type();
+    if (type == ChatMessageType.AI) {
+      return MemoryMessage.Role.ASSISTANT;
+    }
+    if (type == ChatMessageType.SYSTEM) {
+      return MemoryMessage.Role.SYSTEM;
+    }
+    if (type == ChatMessageType.TOOL_EXECUTION_RESULT) {
+      return MemoryMessage.Role.TOOL;
+    }
+    return MemoryMessage.Role.USER;
+  }
+
+  /** Text as the transcript records it; tool results keep their payload, not their wire shape. */
+  private static String textOf(ChatMessage message) {
+    if (message instanceof UserMessage user) {
+      return user.singleText();
+    }
+    if (message instanceof AiMessage ai) {
+      var text = ai.text();
+      return text == null ? "" : text;
+    }
+    if (message instanceof SystemMessage system) {
+      return system.text();
+    }
+    if (message instanceof ToolExecutionResultMessage tool) {
+      return tool.toolName() + ": " + tool.text();
+    }
+    return String.valueOf(message);
+  }
+
+  private static ChatMessage toLangChain4j(MemoryMessage message) {
+    return switch (message.role()) {
+      case ASSISTANT -> AiMessage.from(message.content());
+      case SYSTEM -> SystemMessage.from(message.content());
+      // A stored tool turn returns as an AI message: its execution id was not kept, and inventing
+      // one would produce a message the framework would try to correlate and fail.
+      case TOOL -> AiMessage.from(message.content());
+      case USER -> UserMessage.from(message.content());
+    };
+  }
+}
