@@ -109,6 +109,14 @@ public class MemoryRig implements AutoCloseable {
                   dataDir.resolve("sessions.log")),
               engine);
       System.out.println("[workbench] memories persist in " + dataDir.toAbsolutePath());
+      // Restored records need their vectors back, or search answers nothing while get answers
+      // fine — a failure that reads like a retrieval bug. Subjects come from the restored keys.
+      var restoredScopes = engine.segments();
+      restoredScopes.forEach(scope -> noteSubject(scope.scopeId()));
+      var reindexed = engine.reindex(restoredScopes, this::embed);
+      if (reindexed > 0) {
+        System.out.println("[workbench] reindexed " + reindexed + " restored memories");
+      }
       System.out.println(
           "[workbench] chat model ready: " + chat.modelName() + " via " + chat.diagnostics());
     }
