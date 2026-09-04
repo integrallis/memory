@@ -126,6 +126,38 @@ public record WorkingMemory(
         lastAccessedAt);
   }
 
+  /** The same session with a different transcript budget — deployments and tests tune this. */
+  public WorkingMemory withMaxTokens(int newMaxTokens) {
+    return new WorkingMemory(
+        scope, messages, summary, staged, data, newMaxTokens, ttl, createdAt, lastAccessedAt);
+  }
+
+  /**
+   * The transcript compacted: {@code folded} oldest messages replaced by {@code newSummary}, which
+   * supersedes whatever summary was there (it was written from those same messages).
+   *
+   * <p>The engine, not this record, decides what may be folded — the rule is that only messages
+   * extraction has already consumed can be, because an unconsumed turn has not yet had its chance
+   * to become a long-term memory and summarizing it away would destroy it silently.
+   */
+  public WorkingMemory compacted(int folded, String newSummary) {
+    Objects.requireNonNull(newSummary, "newSummary");
+    if (folded < 0 || folded > messages.size()) {
+      throw new IllegalArgumentException(
+          "cannot fold " + folded + " of " + messages.size() + " messages");
+    }
+    return new WorkingMemory(
+        scope,
+        List.copyOf(messages.subList(folded, messages.size())),
+        Optional.of(newSummary),
+        staged,
+        data,
+        maxTokens,
+        ttl,
+        createdAt,
+        lastAccessedAt);
+  }
+
   public WorkingMemory withData(String key, String value) {
     var next = new LinkedHashMap<>(data);
     next.put(Objects.requireNonNull(key, "key"), Objects.requireNonNull(value, "value"));
@@ -156,6 +188,27 @@ public record WorkingMemory(
 
   public boolean isExpiredAt(Instant at) {
     return lastAccessedAt.plus(ttl).isBefore(at);
+  }
+
+  /**
+   * A rough token count for the transcript and summary.
+   *
+   * <p>Deliberately a heuristic — four characters per token — and named as an estimate so nobody
+   * mistakes it for a tokenizer's answer. Working memory's budget decides when to compact, and
+   * being approximately right early beats being exactly right after loading a tokenizer this module
+   * has no business depending on. A caller that needs precision supplies its own count.
+   */
+  public int estimatedTokens() {
+    var characters = summary.map(String::length).orElse(0);
+    for (var message : messages) {
+      characters += message.content().length();
+    }
+    return characters / 4;
+  }
+
+  /** Whether the transcript has outgrown its budget and should be compacted. */
+  public boolean isOverBudget() {
+    return estimatedTokens() > maxTokens;
   }
 
   public List<MemoryMessage> unpersistedMessages() {

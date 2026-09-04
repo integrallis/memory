@@ -21,6 +21,7 @@ import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.extraction.MemoryExtractor;
 import com.integrallis.memory.api.extraction.WorkingMemoryListener;
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.inference.Summarizer;
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
@@ -85,6 +86,65 @@ public final class WorkingMemorySessions {
     save(updated);
     listener.messageAppended(session, message);
     return updated;
+  }
+
+  /**
+   * Folds the oldest already-consumed turns into the session's summary when the transcript has
+   * outgrown its budget, and answers with how many were folded.
+   *
+   * <p>Working memory has always carried a {@code maxTokens} budget; until now nothing enforced it,
+   * so a long conversation grew until it broke the model's context — the field described a policy
+   * that did not exist. Compaction is that policy.
+   *
+   * <p>Two rules make it safe. <b>Only consumed turns may be folded:</b> a message extraction has
+   * not yet seen has not had its chance to become a long-term memory, and summarizing it away would
+   * destroy it silently — the failure mode a reader never notices. <b>Recent turns stay raw:</b>
+   * {@code keepRecent} messages are never folded however consumed they are, because the live
+   * conversation needs its own words, not a paraphrase of them.
+   *
+   * <p>Summarization loses detail by construction — constraints, numbers, edge cases — which is
+   * exactly why long-term memory is extracted from turns rather than summarized from them. This
+   * compaction bounds a transcript; it is not a memory-formation mechanism.
+   *
+   * @return how many messages were folded; zero when the session is within budget or has nothing
+   *     foldable
+   */
+  public int compact(MemoryScope scope, Summarizer summarizer, int keepRecent, Instant now) {
+    Objects.requireNonNull(summarizer, "summarizer");
+    if (keepRecent < 0) {
+      throw new IllegalArgumentException("keepRecent must not be negative: " + keepRecent);
+    }
+    var memory = get(scope, now).orElse(null);
+    if (memory == null || !memory.isOverBudget()) {
+      return 0;
+    }
+    var messages = memory.messages();
+    var foldable = Math.max(0, messages.size() - keepRecent);
+    var folded = 0;
+    while (folded < foldable && messages.get(folded).isPersisted()) {
+      folded++;
+    }
+    if (folded == 0) {
+      return 0;
+    }
+    var transcript = new StringBuilder();
+    memory.summary().ifPresent(existing -> transcript.append(existing).append("\n\n"));
+    for (var i = 0; i < folded; i++) {
+      var message = messages.get(i);
+      transcript.append(message.role()).append(": ").append(message.content()).append('\n');
+    }
+    var summary =
+        summarizer.summarize(
+            List.of(transcript.toString()),
+            "Summarize this conversation so far in at most 200 words. Keep names, decisions,"
+                + " numbers and stated constraints exactly; drop pleasantries.");
+    if (summary == null || summary.isBlank()) {
+      // A failed summarizer must not cost the transcript: leave the session as it is and let the
+      // caller retry. Dropping turns here would trade a context problem for data loss.
+      return 0;
+    }
+    save(memory.compacted(folded, summary).touched(now));
+    return folded;
   }
 
   /** Releases the session store — durable stores flush and fsync here. */
