@@ -150,6 +150,16 @@ public final class Memory implements AutoCloseable {
     return secured.erase(who, scope, requestId, clock.instant());
   }
 
+  /**
+   * Rebuilds retrieval indexes for everything a durable store restored, re-embedding as it goes. A
+   * no-op for a fresh store; the count says how many records were re-indexed, which is worth
+   * logging at startup because it is the difference between a server that recalls and one that only
+   * gets.
+   */
+  public int reindexAll() {
+    return engine.reindex(engine.segments(), embedder::embed);
+  }
+
   /** Runs each type's lifecycle over the segment; outcomes are claims, never deletions. */
   public LifecycleMaintenance.MaintenanceStats maintain(MemoryScope scope) {
     return lifecycle.maintain(engine, scope, clock.instant());

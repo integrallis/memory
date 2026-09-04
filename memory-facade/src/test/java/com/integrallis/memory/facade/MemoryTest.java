@@ -246,6 +246,36 @@ class MemoryTest {
   }
 
   @Test
+  void aPersistentMemorySurvivesRestartAndStillRecalls(
+      @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
+    try (var durable =
+        Memory.builder().embedder(EMBEDDER).clock(clock).persistentIn(directory).build()) {
+      durable.remember(
+          SELF,
+          MemoryRecord.create("m1", JORDAN, "semantic", "Jordan prefers email.", Map.of(), T0));
+      durable.append(JORDAN.withSession("s-1"), MemoryMessage.user("hello", T0));
+    }
+
+    try (var reopened =
+        Memory.builder().embedder(EMBEDDER).clock(clock).persistentIn(directory).build()) {
+      // Records come back from the log...
+      assertThat(reopened.get(SELF, JORDAN, "m1")).isPresent();
+      assertThat(reopened.session(JORDAN.withSession("s-1")))
+          .hasValueSatisfying(session -> assertThat(session.messages()).hasSize(1));
+
+      // ...but recall needs the vectors rebuilt, which is the difference between a store that
+      // remembers and one that only holds. Without reindex this returns nothing.
+      assertThat(reopened.recall(SELF, JORDAN, "email preference", 3)).isEmpty();
+      assertThat(reopened.reindexAll()).isEqualTo(1);
+      assertThat(reopened.recall(SELF, JORDAN, "email preference", 3))
+          .extracting(MemoryRecord::id)
+          .containsExactly("m1");
+      // Reindexing twice must not duplicate work or entries.
+      assertThat(reopened.reindexAll()).isZero();
+    }
+  }
+
+  @Test
   void erasureIsTheOnlyWayContentActuallyLeaves() {
     memory.remember(
         SELF, MemoryRecord.create("m1", JORDAN, "semantic", "To be erased.", Map.of(), T0));

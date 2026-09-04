@@ -257,6 +257,56 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Rebuilds the indexes from whatever the document store holds, re-embedding each record's content
+   * with {@code embed}.
+   *
+   * <p>A durable document store outlives the process; the vector and text indexes do not, so
+   * without this a restarted server answers {@code get} correctly and {@code recall} not at all —
+   * the worst failure shape there is, because it looks like a retrieval bug rather than a missing
+   * step. Callers own the decision: re-indexing costs one embedding per record and belongs at
+   * startup, not on a request path.
+   *
+   * @param scopes the segments to rebuild; each is scanned once
+   * @return how many records were re-indexed
+   */
+  public int reindex(
+      Iterable<MemoryScope> scopes, java.util.function.Function<String, float[]> embed) {
+    Objects.requireNonNull(scopes, "scopes");
+    Objects.requireNonNull(embed, "embed");
+    var rebuilt = 0;
+    synchronized (writeLock) {
+      for (var scope : scopes) {
+        for (var record : segmentRecords(scope)) {
+          if (!index.contains(record.id())) {
+            index.upsert(record, embed.apply(record.content()));
+            textIndex.ifPresent(text -> text.index(record));
+            rebuilt++;
+          }
+        }
+      }
+      if (rebuilt > 0) {
+        commitIndexes();
+      }
+    }
+    return rebuilt;
+  }
+
+  /**
+   * Every segment key the document store holds, decoded from record keys — how a restarted process
+   * discovers what it is holding without being told.
+   */
+  public List<MemoryScope> segments() {
+    var seen = new java.util.LinkedHashSet<MemoryScope>();
+    for (var key : documents.keysWithPrefix(RECORD_KEY_PREFIX)) {
+      var parts = key.substring(RECORD_KEY_PREFIX.length()).split(String.valueOf(KEY_SEPARATOR));
+      if (parts.length >= 2) {
+        seen.add(MemoryScope.of(parts[0], parts[1]));
+      }
+    }
+    return List.copyOf(seen);
+  }
+
+  /**
    * Every record in the scope's segment, decoded — what maintenance and audits iterate.
    *
    * <p>Returns all records regardless of validity: history is part of the segment, and a caller

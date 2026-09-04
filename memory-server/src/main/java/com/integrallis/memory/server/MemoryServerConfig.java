@@ -129,6 +129,13 @@ public class MemoryServerConfig {
       builder.reranker(
           new com.integrallis.memory.server.rerank.OpenAiReranker(rerankModel), rerankOverFetch);
     }
-    return builder.build();
+    var memory = builder.build();
+    if (dataDir != null && !dataDir.isBlank()) {
+      var restored = memory.reindexAll();
+      if (restored > 0) {
+        System.out.println("[memory-server] reindexed " + restored + " restored memories");
+      }
+    }
+    return memory;
   }
 }
