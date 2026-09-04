@@ -38,6 +38,7 @@ was accurate, and the port still drifted.
 | Eight agent tools: memory_store/search/get/delete, working_memory_add/get/clear, memory_types_list | `memory-mcp` `MemoryTools` | base `mcp/MemoryMcpTools.java` (the eight `@Tool` methods and their descriptions, read for wording and parameter sets) | 2026-09-04 |
 | Working-memory summarization when over token budget | `WorkingMemorySessions.compact` | base `application.yml:95` (`memory.working.summarization`) and the `maxTokens`/summary slot in `model/WorkingMemory.java` | 2026-09-04 — the field was ported earlier, the behaviour was not; the budget described a policy that did not exist |
 | Importance as a ranking term beside relevance and recency | `RetrievalSettings.withImportance` + `MemoryStore.scoreOf` | base `module/search/SearchRequest.java:142–164` (`typeAwareScoring`, importance 0.2 / relevance 0.6 / recency 0.2) | 2026-09-04 — shape ported, weights NOT: ours defaults to zero pending an ablation |
+| Post-hoc compaction: deduplicate a segment, summarize old memories of a type | `Compaction` (`deduplicate`, `consolidateOlderThan`) + facade `deduplicate`/`consolidate` | base `service/MemoryCompactionService.java:41–63` and `service/impl/RedisMemoryCompactionService.java:109,158,234` (`compactUserMemories`, `compactOldEpisodicMemories`, `deduplicateMemories`, stats shape) | 2026-09-04 |
 ## Deliberate improvements over the base (not divergences)
 
 Recorded so an auditor can tell drift from decision:
@@ -60,6 +61,17 @@ Recorded so an auditor can tell drift from decision:
 - **Parallel store phase in our harness copy** (`--store-workers`) — storing is order-free and
   embarrassingly parallel; scoring, retrieval and generation are untouched, so wall clock changes
   and measurements do not. The engine serializes writers internally; the server pools embedders.
+- **Compaction retires; the base removed.** `deduplicateMemories` deleted duplicate rows and
+  reported `bytesSaved`; ours invalidates the restatement under a SUPERSEDED claim naming the
+  survivor, so an over-aggressive pass is reversible, the segment still answers as of earlier
+  instants, and there is an audit trail. We report no bytes saved, because we save none — that is
+  the trade the never-delete invariant makes on purpose.
+- **The survivor of a duplicate pair is the earliest, not the latest** — a later near-duplicate
+  that genuinely contradicted would have been caught at admission, so what reaches compaction is
+  restatement, and keeping the newest would make "write last, write often" a store takeover (the
+  exact move the memory-poisoning literature describes; every shipping product resolves by recency).
+- **Consolidated summaries carry a `derivedFrom` trail**, so the detail summarization destroys is
+  traceable to the memories that held it — and those memories are retired, never removed.
 - **Importance is blended, not added, and defaults to off.** The base shipped fixed weights
   (0.2/0.6/0.2) as a default; ours is `(1-w)·relevance + w·importance` with `w=0`, so a memory
   cannot out-rank a more relevant one by importance unless a caller asks for that trade, and the

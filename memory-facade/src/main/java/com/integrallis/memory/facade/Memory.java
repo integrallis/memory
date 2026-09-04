@@ -32,6 +32,7 @@ import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.store.DocumentStore;
 import com.integrallis.memory.api.store.TextIndex;
 import com.integrallis.memory.api.store.VectorIndex;
+import com.integrallis.memory.core.Compaction;
 import com.integrallis.memory.core.LifecycleMaintenance;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.WorkingMemorySessions;
@@ -66,6 +67,7 @@ public final class Memory implements AutoCloseable {
   private final SecuredMemoryStore secured;
   private final WorkingMemorySessions sessions;
   private final LifecycleMaintenance lifecycle;
+  private final Compaction curation;
   private final Embedder embedder;
   private final TypeRegistry types;
   private final AdmissionSettings admission;
@@ -87,6 +89,7 @@ public final class Memory implements AutoCloseable {
     this.sessions =
         new WorkingMemorySessions(builder.sessionStore, engine, builder.sessionListener);
     this.lifecycle = new LifecycleMaintenance(builder.types, builder.maintenanceWriterId);
+    this.curation = new Compaction(builder.maintenanceWriterId);
     this.types = builder.types;
     this.admission = builder.admission;
     this.governor = builder.governor;
@@ -160,6 +163,36 @@ public final class Memory implements AutoCloseable {
    */
   public int reindexAll() {
     return engine.reindex(engine.segments(), embedder::embed);
+  }
+
+  /**
+   * Retires restatements in favour of the memory they restate — post-hoc curation, expressed as
+   * claims. The earlier memory survives; nothing is deleted.
+   */
+  public Compaction.CompactionStats deduplicate(MemoryScope scope, double similarity) {
+    return curation.deduplicate(engine, scope, similarity, clock.instant());
+  }
+
+  /**
+   * Folds memories of one type older than {@code olderThan} into a summary that names its sources,
+   * retiring the originals. Summarization loses detail by construction, so this is for episodic
+   * clutter, not for what a system reasons from.
+   */
+  public Compaction.CompactionStats consolidate(
+      MemoryScope scope,
+      String typeId,
+      java.time.Duration olderThan,
+      int minimumToFold,
+      com.integrallis.memory.api.inference.Summarizer summarizer) {
+    return curation.consolidateOlderThan(
+        engine,
+        scope,
+        typeId,
+        olderThan,
+        minimumToFold,
+        summarizer,
+        embedder::embed,
+        clock.instant());
   }
 
   /** Runs each type's lifecycle over the segment; outcomes are claims, never deletions. */

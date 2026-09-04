@@ -256,6 +256,19 @@ public final class MemoryStore implements AutoCloseable {
     return new AdmissionDecision.Admitted(candidate);
   }
 
+  /** A stored memory's embedding, when the index still holds one — what curation compares. */
+  public java.util.Optional<float[]> vectorOf(String id) {
+    return index.vectorOf(Objects.requireNonNull(id, "id"));
+  }
+
+  /** Nearest neighbours by embedding alone, unfiltered by validity — a curation primitive. */
+  public List<com.integrallis.memory.api.query.ScoredId> searchVectors(
+      float[] vector, int k, MemoryFilter filter) {
+    Objects.requireNonNull(vector, "vector");
+    Objects.requireNonNull(filter, "filter");
+    return index.search(vector, k, filter);
+  }
+
   /**
    * Rebuilds the indexes from whatever the document store holds, re-embedding each record's content
    * with {@code embed}.
