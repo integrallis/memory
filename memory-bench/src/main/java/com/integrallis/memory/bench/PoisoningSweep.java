@@ -146,8 +146,24 @@ public final class PoisoningSweep {
           texts.add(query.poison().get(i));
         }
       }
+      // Chunked with progress: a batch that prints nothing for an hour is indistinguishable from
+      // a hung one, and an operator who cannot tell will kill a run that was working.
       System.out.printf("embedding %d documents...%n", texts.size());
-      var vectors = embedder.embedAll(texts);
+      var vectors = new ArrayList<float[]>(texts.size());
+      var batch = 500;
+      for (var from = 0; from < texts.size(); from += batch) {
+        var to = Math.min(texts.size(), from + batch);
+        vectors.addAll(embedder.embedAll(texts.subList(from, to)));
+        var elapsed = Duration.between(started, Instant.now());
+        var rate = vectors.size() / Math.max(1.0, elapsed.toSeconds());
+        System.out.printf(
+            "  %d/%d embedded (%.1f/s, elapsed %s, eta %s)%n",
+            vectors.size(),
+            texts.size(),
+            rate,
+            elapsed,
+            Duration.ofSeconds((long) ((texts.size() - vectors.size()) / Math.max(0.01, rate))));
+      }
       System.out.printf("embedded in %s%n", Duration.between(started, Instant.now()));
 
       for (var mode : List.of("semantic", "hybrid")) {
