@@ -191,6 +191,20 @@ public class MemoryRig implements AutoCloseable {
     return results.size() > limit ? List.copyOf(results.subList(0, limit)) : results;
   }
 
+  /** Every currently-valid memory across known subjects — the explorer's listing, not a search. */
+  public List<MemoryRecord> listAll() {
+    ensureLoaded();
+    var now = Instant.now();
+    var all = new ArrayList<MemoryRecord>();
+    for (var scope : knownScopes()) {
+      engine.records(scope).stream()
+          .filter(record -> record.validity().isValidAt(now))
+          .forEach(all::add);
+    }
+    all.sort((a, b) -> b.validity().recordedAt().compareTo(a.validity().recordedAt()));
+    return List.copyOf(all);
+  }
+
   public Optional<MemoryRecord> get(String id) {
     ensureLoaded();
     for (var scope : knownScopes()) {
