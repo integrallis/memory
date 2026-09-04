@@ -47,6 +47,11 @@ import java.util.Objects;
  * hook a verifying pipeline attaches to: a summary that cites its sources can be checked against
  * them, sentence by sentence. Erasure's derivation-closure obligation also hangs off it.
  *
+ * <p>Tier state is serialized: sources arrive from concurrent store workers, and an unsynchronized
+ * pending list would silently drop or duplicate ids in derivation trails — found in review while a
+ * parallel harness was mid-run. Serializing here also means at most one summarizer call is in
+ * flight per tier, which is the correct budget posture as well as the correct ordering one.
+ *
  * <p>The summary types are registered by {@link ConsolidationMemoryTypes} (timeless; retirement
  * happens by supersession, not decay). Summaries are admitted through the normal pipeline like any
  * other memory — deduplicated, embedded, secured by the caller's own arrangements.
@@ -160,7 +165,7 @@ public final class Consolidation {
    * derived; sections roll into arcs; arcs refresh the global summary. Returns the ids of any
    * summaries derived by this call, in derivation order.
    */
-  public List<String> onSourceStored(String memoryId, Instant now) {
+  public synchronized List<String> onSourceStored(String memoryId, Instant now) {
     Objects.requireNonNull(memoryId, "memoryId");
     pendingSources.add(memoryId);
     if (pendingSources.size() < sectionSize) {
@@ -179,7 +184,7 @@ public final class Consolidation {
    * Flushes whatever is pending — the end of a document is a section boundary regardless of size,
    * and the global summary must cover the tail. Returns derived ids.
    */
-  public List<String> flush(Instant now) {
+  public synchronized List<String> flush(Instant now) {
     var derived = new ArrayList<String>();
     if (!pendingSources.isEmpty()) {
       derived.add(deriveSection(now));
@@ -194,7 +199,7 @@ public final class Consolidation {
   }
 
   /** The current global summary's id, if one has been derived. */
-  public String globalSummaryId() {
+  public synchronized String globalSummaryId() {
     return globalId;
   }
 

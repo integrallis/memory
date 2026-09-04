@@ -173,6 +173,36 @@ class ConsolidationTest {
   }
 
   @Test
+  void concurrentSourceArrivalsNeverDropOrDuplicateDerivationTrails() throws Exception {
+    for (var i = 1; i <= 32; i++) {
+      storeChunk("c" + i, "chapter" + i + " concurrent", T0);
+    }
+    var tasks = new java.util.ArrayList<java.util.concurrent.Callable<Object>>();
+    for (var i = 1; i <= 32; i++) {
+      var id = "c" + i;
+      tasks.add(() -> tier.onSourceStored(id, T0));
+    }
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(8)) {
+      for (var f : pool.invokeAll(tasks)) {
+        f.get();
+      }
+    }
+    tier.flush(T0);
+
+    // Every source id appears in exactly one section's derivation trail — none lost, none doubled.
+    var derivedFrom =
+        store.records(SCOPE).stream()
+            .filter(r -> r.typeId().equals(Consolidation.SECTION_TYPE))
+            .flatMap(
+                r ->
+                    java.util.Arrays.stream(
+                        r.metadata().get(Consolidation.DERIVED_FROM_KEY).split(",")))
+            .toList();
+    assertThat(derivedFrom).hasSize(32);
+    assertThat(derivedFrom).doesNotHaveDuplicates();
+  }
+
+  @Test
   void summaryTypesAreDiscoveredOnTheClasspath() {
     var registry = com.integrallis.memory.core.types.TypeRegistry.discover();
     assertThat(registry.spec(Consolidation.SECTION_TYPE)).isPresent();
