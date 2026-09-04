@@ -51,6 +51,21 @@ public final class OpenAiSummarizer implements Summarizer {
 
   @Override
   public String summarize(List<String> texts, String instruction) {
+    // One transient-failure retry: a single hosted-API hiccup must not fail a whole flush.
+    try {
+      return summarizeOnce(texts, instruction);
+    } catch (IllegalStateException first) {
+      try {
+        Thread.sleep(2000);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw first;
+      }
+      return summarizeOnce(texts, instruction);
+    }
+  }
+
+  private String summarizeOnce(List<String> texts, String instruction) {
     var body = mapper.createObjectNode();
     body.put("model", model);
     body.put("temperature", 0.0);

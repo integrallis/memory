@@ -200,13 +200,17 @@ public final class Memory implements AutoCloseable {
           }
 
           @Override
-          public void admit(MemoryRecord record) {
+          public String admit(MemoryRecord record) {
             var decision = remember(who, record);
-            if (!(decision instanceof AdmissionDecision.Admitted)
-                && !(decision instanceof AdmissionDecision.NearDuplicate)) {
-              throw new IllegalStateException(
-                  "summary was not admitted: " + record.id() + " -> " + decision);
-            }
+            return switch (decision) {
+              case AdmissionDecision.Admitted admitted -> admitted.candidate().id();
+              case AdmissionDecision.NearDuplicate near -> near.candidate().id();
+              // Byte-identical content already lives under another id; that id is the summary.
+              case AdmissionDecision.ExactDuplicate duplicate -> duplicate.existingId();
+              default ->
+                  throw new IllegalStateException(
+                      "summary was not admitted: " + record.id() + " -> " + decision);
+            };
           }
 
           @Override
