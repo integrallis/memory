@@ -146,8 +146,12 @@ public class MemoryApiController {
           case AdmissionDecision.Contradicts contradicts -> contradicts.candidate();
         };
 
-    // Offer the stored memory to the segment's consolidation tier (no-op when disabled).
-    consolidation.onStored(scope, stored.typeId(), stored.id(), Instant.now());
+    // Offer the stored memory to the segment's consolidation tier (no-op when disabled). Only a
+    // genuinely new memory feeds the tier: a duplicate store re-offering its existing id would
+    // double-count sources in derivation trails on any harness re-run.
+    if (decision instanceof AdmissionDecision.Admitted) {
+      consolidation.onStored(scope, stored.typeId(), stored.id(), Instant.now());
+    }
 
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(ApiResponse.success(toResponse(stored), "Memory created successfully"));
