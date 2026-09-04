@@ -76,8 +76,12 @@ public final class Consolidation {
       "Condense these section summaries into a 300-400 word account of this stretch of the story:"
           + " who did what, and what changed. Keep exact character names; never invent.";
   private static final String GLOBAL_INSTRUCTION =
-      "Write a comprehensive account of the whole story so far from these summaries: plot and"
-          + " characters, in order, with exact names. Never invent events or names.";
+      "Write an account of the whole story so far from these summaries, at most 700 words: plot"
+          + " and characters, in order, with exact names. Never invent events or names.";
+
+  private static final String COMPRESS_INSTRUCTION =
+      "Compress this summary to at most 600 words. Keep every character name and every major"
+          + " event; drop only elaboration.";
 
   /**
    * The minimal store surface the tier needs, so it runs equally over the raw engine (library
@@ -282,7 +286,22 @@ public final class Consolidation {
     Map<String, String> metadata = new LinkedHashMap<>();
     metadata.put(DERIVED_FROM_KEY, String.join(",", sourceIds));
     metadata.put(LEVEL_KEY, level);
-    return backend.admit(MemoryRecord.create(id, scope, typeId, summary, metadata, now));
+    try {
+      return backend.admit(MemoryRecord.create(id, scope, typeId, summary, metadata, now));
+    } catch (IllegalArgumentException maybeTooLong) {
+      var message = String.valueOf(maybeTooLong.getMessage());
+      if (!message.contains("context length")) {
+        throw maybeTooLong;
+      }
+      // The summary outgrew the embedder's window (found live: an uncapped global at 2350 tokens
+      // against a 2048-token embedder). Compress through the summarizer rather than truncate —
+      // a silent cut would drop the tail of the story from the vector while the text kept it.
+      var compressed = summarizer.summarize(List.of(summary), COMPRESS_INSTRUCTION);
+      if (compressed == null || compressed.isBlank()) {
+        throw maybeTooLong;
+      }
+      return backend.admit(MemoryRecord.create(id, scope, typeId, compressed, metadata, now));
+    }
   }
 
   private String contentHashOf(String id) {
