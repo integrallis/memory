@@ -169,6 +169,43 @@ class MemoryApiControllerTest {
   }
 
   @Test
+  void maintenanceRunsLifecyclesAndCurationAndSaysWhatItDid() throws Exception {
+    store(
+        Map.of(
+            "text", "Jordan prefers window seats.", "memoryType", "semantic", "userId", "maint"));
+    store(
+        Map.of(
+            "text", "Jordan prefers window seats.  ",
+            "memoryType", "semantic",
+            "userId", "maint"));
+
+    mvc.perform(
+            post("/api/v1/memories/maintenance")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("userId", "maint"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(true))
+        .andExpect(jsonPath("$.data.lifecycle").exists())
+        .andExpect(jsonPath("$.data.deduplication.examined").exists());
+  }
+
+  @Test
+  void consolidationWithoutASummarizerSaysSoRatherThanReportingNothing() throws Exception {
+    store(Map.of("text", "An old episode.", "memoryType", "episodic", "userId", "maint2"));
+
+    // "Nothing to fold" and "this server cannot fold" are different answers; conflating them
+    // would let an operator believe curation ran when it never could.
+    mvc.perform(
+            post("/api/v1/memories/maintenance")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of("userId", "maint2", "consolidateType", "episodic"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.consolidation.skipped").value("no summarizer configured"));
+  }
+
+  @Test
   void unknownMemoryTypeIsA400NotA500() throws Exception {
     mvc.perform(
             post("/api/v1/memories")
