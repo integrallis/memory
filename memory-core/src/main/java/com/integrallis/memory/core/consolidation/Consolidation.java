@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.core.consolidation;
 
+import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.inference.Embedder;
@@ -87,7 +88,11 @@ public final class Consolidation {
   public interface Backend {
     java.util.Optional<MemoryRecord> get(String id);
 
-    void admit(MemoryRecord record);
+    /**
+     * Stores the record and answers with the id that now holds the content — the candidate's own,
+     * or an existing record's when the content already lives there. "Already stored" is success.
+     */
+    String admit(MemoryRecord record);
 
     void invalidate(String id, InvalidationClaim claim);
   }
@@ -143,13 +148,17 @@ public final class Consolidation {
           }
 
           @Override
-          public void admit(MemoryRecord record) {
-            store.admit(
-                record,
-                embedder.embed(record.content()),
-                AdmissionSettings.defaults(),
-                MemoryGovernor.none(),
-                record.validity().recordedAt());
+          public String admit(MemoryRecord record) {
+            var decision =
+                store.admit(
+                    record,
+                    embedder.embed(record.content()),
+                    AdmissionSettings.defaults(),
+                    MemoryGovernor.none(),
+                    record.validity().recordedAt());
+            return decision instanceof AdmissionDecision.ExactDuplicate duplicate
+                ? duplicate.existingId()
+                : record.id();
           }
 
           @Override
@@ -204,24 +213,39 @@ public final class Consolidation {
   }
 
   private String deriveSection(Instant now) {
-    var id = "sum-s" + (++sectionCount);
-    write(id, SECTION_TYPE, "1", pendingSources, SECTION_INSTRUCTION, now);
+    var id =
+        write(
+            "sum-s" + (++sectionCount),
+            SECTION_TYPE,
+            "1",
+            pendingSources,
+            SECTION_INSTRUCTION,
+            now);
     pendingSections.add(id);
     pendingSources.clear();
     return id;
   }
 
   private String deriveArc(Instant now) {
-    var id = "sum-a" + (++arcCount);
-    write(id, ARC_TYPE, "2", pendingSections, ARC_INSTRUCTION, now);
+    var id = write("sum-a" + (++arcCount), ARC_TYPE, "2", pendingSections, ARC_INSTRUCTION, now);
     arcIds.add(id);
     pendingSections.clear();
     return id;
   }
 
   private String refreshGlobal(Instant now) {
-    var id = "sum-g" + (arcCount) + "-" + sectionCount;
-    write(id, GLOBAL_TYPE, "3", arcIds, GLOBAL_INSTRUCTION, now);
+    var id =
+        write(
+            "sum-g" + (arcCount) + "-" + sectionCount,
+            GLOBAL_TYPE,
+            "3",
+            arcIds,
+            GLOBAL_INSTRUCTION,
+            now);
+    if (id.equals(globalId)) {
+      // The re-derived understanding is byte-identical to the current one: nothing to supersede.
+      return id;
+    }
     if (globalId != null) {
       // The previous global understanding was true until this revision: supersede, never delete.
       backend.invalidate(
@@ -233,7 +257,8 @@ public final class Consolidation {
     return id;
   }
 
-  private void write(
+  /** Derives one summary record; answers with the id that holds it. */
+  private String write(
       String id,
       String typeId,
       String level,
@@ -245,10 +270,19 @@ public final class Consolidation {
       backend.get(sourceId).ifPresent(record -> texts.add(record.content()));
     }
     var summary = summarizer.summarize(List.copyOf(texts), instruction);
+    if (summary == null || summary.isBlank()) {
+      // One retry, then fail loudly: silently dropping a summary caps recall for reasons
+      // unrelated to what is measured, which this codebase has been burned by before.
+      summary = summarizer.summarize(List.copyOf(texts), instruction);
+      if (summary == null || summary.isBlank()) {
+        throw new IllegalStateException(
+            "summarizer returned blank output twice for " + id + " over " + sourceIds);
+      }
+    }
     Map<String, String> metadata = new LinkedHashMap<>();
     metadata.put(DERIVED_FROM_KEY, String.join(",", sourceIds));
     metadata.put(LEVEL_KEY, level);
-    backend.admit(MemoryRecord.create(id, scope, typeId, summary, metadata, now));
+    return backend.admit(MemoryRecord.create(id, scope, typeId, summary, metadata, now));
   }
 
   private String contentHashOf(String id) {
