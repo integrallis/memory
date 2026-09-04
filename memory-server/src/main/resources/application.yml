@@ -10,6 +10,10 @@ memory:
     embedder-workers: ${MEMORY_EMBEDDER_WORKERS:0} # 0 = auto (cores/3); N model instances serve concurrent requests
     retrieval:
       mode: ${MEMORY_RETRIEVAL:hybrid} # hybrid | semantic | lexical
+    rerank:
+      enabled: ${MEMORY_RERANK:false} # hosted listwise rerank after fusion; the A/B's knob
+      model: ${MEMORY_RERANK_MODEL:gpt-4o-mini}
+      over-fetch: ${MEMORY_RERANK_OVERFETCH:3}
 
 spring:
   application:

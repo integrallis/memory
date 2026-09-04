@@ -75,7 +75,12 @@ public final class Memory implements AutoCloseable {
     this.embedder = builder.embedder;
     this.engine =
         new MemoryStore(
-            builder.documentStore, builder.vectorIndex, builder.textIndex, builder.retrieval);
+            builder.documentStore,
+            builder.vectorIndex,
+            builder.textIndex,
+            builder.retrieval,
+            builder.reranker,
+            builder.rerankOverFetch);
     this.secured =
         new SecuredMemoryStore(engine, builder.evaluator, builder.pii, builder.piiHandling);
     this.sessions =
@@ -249,6 +254,8 @@ public final class Memory implements AutoCloseable {
     private PiiProtector pii = new RegexPiiProtector();
     private PiiHandling piiHandling = PiiHandling.ANNOTATE;
     private String maintenanceWriterId = "maintenance";
+    private com.integrallis.memory.api.inference.Reranker reranker;
+    private int rerankOverFetch = 3;
     private com.integrallis.memory.api.extraction.WorkingMemoryListener sessionListener =
         com.integrallis.memory.api.extraction.WorkingMemoryListener.NONE;
     private Clock clock = Clock.systemUTC();
@@ -310,6 +317,17 @@ public final class Memory implements AutoCloseable {
 
     public Builder piiHandling(PiiHandling handling) {
       this.piiHandling = handling;
+      return this;
+    }
+
+    /**
+     * A precision stage after hybrid fusion: fetch {@code overFetch * k} candidates, let the
+     * reranker order them, return the top k. Off unless given — whether it earns its latency is the
+     * reranking A/B's question, measured against the recorded no-reranker baseline.
+     */
+    public Builder reranker(com.integrallis.memory.api.inference.Reranker reranker, int overFetch) {
+      this.reranker = reranker;
+      this.rerankOverFetch = overFetch;
       return this;
     }
 
