@@ -1,0 +1,155 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.facade.Memory;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The tool surface's contract: the eight operations work end to end, a tool is another secured
+ * caller rather than a way around security, and no failure escapes as an exception — an agent that
+ * receives a stack trace learns nothing, while a sentence tells it what to do differently.
+ */
+class MemoryToolsTest {
+
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[8];
+          vector[Math.floorMod(text.hashCode(), 8)] = 1;
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 8;
+        }
+      };
+
+  private final Memory memory = Memory.builder().embedder(EMBEDDER).build();
+  private final MemoryTools tools = new MemoryTools(memory, "acme");
+
+  @AfterEach
+  void tearDown() {
+    memory.close();
+  }
+
+  private String call(String tool, Map<String, Object> args) {
+    return tools.tool(tool).orElseThrow().call(args);
+  }
+
+  @Test
+  void theEightToolsAreExposedWithUsableDescriptions() {
+    assertThat(tools.specs())
+        .extracting(MemoryToolSpec::name)
+        .containsExactly(
+            "memory_store",
+            "memory_search",
+            "memory_get",
+            "memory_delete",
+            "working_memory_add",
+            "working_memory_get",
+            "working_memory_clear",
+            "memory_types_list");
+    // A description is what a model reads when deciding to call: it must say when, not just what.
+    assertThat(tools.specs())
+        .allSatisfy(spec -> assertThat(spec.description().length()).isGreaterThan(40));
+  }
+
+  @Test
+  void storeThenSearchRoundTripsThroughTheRealEngine() {
+    var stored =
+        call("memory_store", Map.of("text", "Jordan prefers window seats.", "userId", "jordan"));
+    assertThat(stored).startsWith("Stored memory mem-");
+
+    // The query shares terms with the memory on purpose: this fixture's embedder is a hash into
+    // eight buckets and the lexical index does not stem, so a paraphrase would prove nothing
+    // about the tool layer. Retrieval quality is measured on the benchmark harness, not here.
+    var found = call("memory_search", Map.of("query", "window seats", "userId", "jordan"));
+    assertThat(found).contains("window seats").contains("[semantic]");
+  }
+
+  @Test
+  void admissionOutcomesAreReportedInLanguageAnAgentCanActOn() {
+    call("memory_store", Map.of("text", "Jordan prefers window seats.", "userId", "jordan"));
+    var again =
+        call("memory_store", Map.of("text", "Jordan prefers window seats.", "userId", "jordan"));
+
+    assertThat(again).startsWith("Already remembered");
+  }
+
+  @Test
+  void aToolCallIsAnotherSecuredCallerNotABypass() {
+    call("memory_store", Map.of("text", "Jordan's private note.", "userId", "jordan"));
+
+    // Same tenant, different subject: the engine's access rules apply to tools exactly as they
+    // apply to everything else, and the refusal comes back as text rather than an exception.
+    var asStranger = call("memory_search", Map.of("query", "private note", "userId", "mallory"));
+
+    assertThat(asStranger).isEqualTo("No memories found.");
+  }
+
+  @Test
+  void deletionRetiresWithoutDestroying() {
+    var stored = call("memory_store", Map.of("text", "Temporary fact.", "userId", "jordan"));
+    var id = stored.substring(stored.lastIndexOf(' ') + 1);
+
+    var deleted = call("memory_delete", Map.of("memoryId", id, "userId", "jordan"));
+    assertThat(deleted).contains("Retired memory");
+
+    assertThat(call("memory_search", Map.of("query", "Temporary fact", "userId", "jordan")))
+        .isEqualTo("No memories found.");
+    // Still inspectable, and honest about its state — the never-delete invariant, surfaced.
+    assertThat(call("memory_get", Map.of("memoryId", id, "userId", "jordan")))
+        .contains("Temporary fact")
+        .contains("retired");
+  }
+
+  @Test
+  void workingMemoryAddsReadsAndClears() {
+    var session = Map.<String, Object>of("sessionId", "s-1", "userId", "jordan");
+    call("working_memory_add", Map.of("sessionId", "s-1", "userId", "jordan", "content", "hello"));
+    call(
+        "working_memory_add",
+        Map.of("sessionId", "s-1", "userId", "jordan", "content", "hi there", "role", "assistant"));
+
+    assertThat(call("working_memory_get", session))
+        .contains("USER: hello")
+        .contains("ASSISTANT: hi there");
+    assertThat(call("working_memory_clear", session)).isEqualTo("Cleared working memory.");
+    assertThat(call("working_memory_get", session)).isEqualTo("Working memory is empty.");
+  }
+
+  @Test
+  void missingArgumentsAnswerWithGuidanceNotAStackTrace() {
+    var noText = call("memory_store", Map.of("userId", "jordan"));
+
+    assertThat(noText).isEqualTo("Cannot do that: text is required");
+  }
+
+  @Test
+  void typesListNamesWhatTheServerKnows() {
+    var types = call("memory_types_list", Map.of());
+
+    assertThat(types).contains("semantic").contains("episodic").contains("expires after");
+  }
+}

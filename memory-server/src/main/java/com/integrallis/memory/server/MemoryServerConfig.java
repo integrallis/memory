@@ -83,6 +83,12 @@ public class MemoryServerConfig {
   }
 
   @Bean
+  public com.integrallis.memory.mcp.MemoryTools memoryTools(
+      Memory memory, @Value("${memory.server.tenant:default}") String tenant) {
+    return new com.integrallis.memory.mcp.MemoryTools(memory, tenant);
+  }
+
+  @Bean
   public TypeRegistry typeRegistry() {
     return TypeRegistry.discover();
   }

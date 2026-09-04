@@ -35,6 +35,7 @@ was accurate, and the port still drifted.
 | Unknown memory type → 400 via registry lookup | `requireKnownType` | `MemoryApiController.java:68,105–107` (`getRequired` → IllegalArgumentException → badRequest) | 2026-09-02 |
 
 | Benchmark harness protocol: 1000/100 tiktoken chunking, SubEM + token-F1 best-of scoring, adapter store/search payloads, default answer prompt | `memory-bench/harness/run_memory_bench.py` | base runner lines 56–134 (chunking, scoring) and 749–830 (CLI shape); adapter lines 20–31 (weights), 109–290 (payloads), 632–749 (prompts). CR/summarization prompt variants NOT ported yet — recorded in the harness docstring | 2026-09-03 |
+| Eight agent tools: memory_store/search/get/delete, working_memory_add/get/clear, memory_types_list | `memory-mcp` `MemoryTools` | base `mcp/MemoryMcpTools.java` (the eight `@Tool` methods and their descriptions, read for wording and parameter sets) | 2026-09-04 |
 ## Deliberate improvements over the base (not divergences)
 
 Recorded so an auditor can tell drift from decision:
@@ -57,6 +58,14 @@ Recorded so an auditor can tell drift from decision:
 - **Parallel store phase in our harness copy** (`--store-workers`) — storing is order-free and
   embarrassingly parallel; scoring, retrieval and generation are untouched, so wall clock changes
   and measurements do not. The engine serializes writers internally; the server pools embedders.
+- **Tools are framework-neutral specs, not annotated Spring beans.** The base bound its tools to
+  Spring AI annotations, so its tool surface only existed inside that framework. Ours is a catalog
+  of specs (name, description, parameters, handler) with no MCP SDK, Spring, or serialization
+  dependency; adapters bind them to MCP, Spring AI or LangChain4j, and the server exposes them over
+  HTTP so a host without MCP can still call them.
+- **Tool failures answer in the tool's own channel.** A denied or malformed call returns a sentence
+  the agent can act on; an exception crossing the tool boundary teaches a model nothing and usually
+  ends the turn.
 - **Per-run retrieval profile instead of per-request weights** — the engine fuses by reciprocal
   rank (measured better than weighted-sum defaults on our harness), so `textWeight`/`vectorWeight`
   have no analog; harnesses fix one config per process anyway, and ours records

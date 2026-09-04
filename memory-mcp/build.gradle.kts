@@ -1,5 +1,6 @@
-// memory-mcp — Framework-neutral Model Context Protocol server surface.
+// memory-mcp — the memory system as agent-callable tools, framework-neutral.
+// No MCP SDK, no Spring, no serialization library: adapters bind these specs to their host.
 
 dependencies {
-    implementation(project(":memory-core"))
+    api(project(":memory-facade"))
 }
