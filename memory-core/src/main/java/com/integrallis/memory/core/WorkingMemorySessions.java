@@ -87,6 +87,11 @@ public final class WorkingMemorySessions {
     return updated;
   }
 
+  /** Releases the session store — durable stores flush and fsync here. */
+  public void close() {
+    documents.close();
+  }
+
   public void save(WorkingMemory memory) {
     Objects.requireNonNull(memory, "memory");
     documents.put(keyOf(memory.scope()), WorkingMemoryCodec.encode(memory), memory.ttl());

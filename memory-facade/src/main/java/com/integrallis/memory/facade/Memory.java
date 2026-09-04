@@ -231,6 +231,7 @@ public final class Memory implements AutoCloseable {
   @Override
   public void close() {
     engine.close();
+    sessions.close();
   }
 
   // ------------------------------------------------------------------
@@ -335,6 +336,23 @@ public final class Memory implements AutoCloseable {
     public Builder sessionListener(
         com.integrallis.memory.api.extraction.WorkingMemoryListener listener) {
       this.sessionListener = listener;
+      return this;
+    }
+
+    /**
+     * Persists memories and sessions under {@code directory}, surviving restarts: two append-only
+     * logs (records, sessions) replayed on open. Vector and text indexes are still rebuilt in
+     * memory at startup by the stores that own them — durability here means the records survive;
+     * re-indexing them is the store tier's job and is a recorded follow-up.
+     */
+    public Builder persistentIn(java.nio.file.Path directory) {
+      Objects.requireNonNull(directory, "directory");
+      this.documentStore =
+          new com.integrallis.memory.store.embedded.FileDocumentStore(
+              directory.resolve("memories.log"));
+      this.sessionStore =
+          new com.integrallis.memory.store.embedded.FileDocumentStore(
+              directory.resolve("sessions.log"));
       return this;
     }
 

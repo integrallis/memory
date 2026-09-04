@@ -1,0 +1,145 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.store.embedded;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * What durability has to mean here: the store survives a restart, a torn final record costs only
+ * that record, and no value — however adversarial — can forge a record boundary.
+ */
+class FileDocumentStoreTest {
+
+  @TempDir Path directory;
+
+  private Path log() {
+    return directory.resolve("documents.log");
+  }
+
+  @Test
+  void whatWasWrittenSurvivesAReopen() {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("memory:acme:jordan:m1", "first");
+      store.put("memory:acme:jordan:m2", "second");
+      store.put("memory:acme:jordan:m1", "first, revised");
+      store.delete("memory:acme:jordan:m2");
+    }
+
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("memory:acme:jordan:m1")).contains("first, revised");
+      assertThat(reopened.get("memory:acme:jordan:m2")).isEmpty();
+      assertThat(reopened.size()).isEqualTo(1);
+      assertThat(reopened.keysWithPrefix("memory:acme:jordan:"))
+          .containsExactly("memory:acme:jordan:m1");
+    }
+  }
+
+  @Test
+  void valuesThatMimicTheLogFormatCannotForgeARecord() {
+    // Newlines, colons, digits and a fake record header — the length prefix makes all of it data.
+    var adversarial = "3:x 9:not-a-key\n1:P 5:hello\nstill the same value";
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k", adversarial);
+      store.put("other", "untouched");
+    }
+
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k")).contains(adversarial);
+      assertThat(reopened.get("other")).contains("untouched");
+      assertThat(reopened.size()).isEqualTo(2);
+    }
+  }
+
+  @Test
+  void aTornFinalRecordCostsOnlyThatRecord() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k1", "one");
+      store.put("k2", "two");
+    }
+    // Simulate a crash mid-append: a truncated record with no terminating newline.
+    Files.writeString(
+        log(), "1:P 2:k3 0: 99:trunc", StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k1")).contains("one");
+      assertThat(reopened.get("k2")).contains("two");
+      assertThat(reopened.get("k3")).isEmpty();
+      // And the store keeps working afterwards.
+      reopened.put("k4", "four");
+      assertThat(reopened.get("k4")).contains("four");
+    }
+  }
+
+  @Test
+  void expiryIsRememberedAcrossAReopen() {
+    var clock = new AtomicReference<>(Instant.parse("2026-03-01T00:00:00Z"));
+    try (var store = new FileDocumentStore(log(), clock::get)) {
+      store.put("session:s1", "working memory", Duration.ofHours(1));
+      store.put("memory:m1", "long term");
+    }
+
+    clock.set(Instant.parse("2026-03-01T02:00:00Z"));
+    try (var reopened = new FileDocumentStore(log(), clock::get)) {
+      assertThat(reopened.get("session:s1")).isEmpty(); // expired while the process was down
+      assertThat(reopened.get("memory:m1")).contains("long term");
+    }
+  }
+
+  @Test
+  void compactionDropsHistoryAndKeepsBeliefs() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      for (var i = 0; i < 50; i++) {
+        store.put("k", "value " + i); // 50 overwrites, one surviving belief
+      }
+      store.put("gone", "temporary");
+      store.delete("gone");
+      var beforeSize = Files.size(log());
+
+      store.compact();
+
+      assertThat(Files.size(log())).isLessThan(beforeSize);
+      assertThat(store.get("k")).contains("value 49");
+      assertThat(store.get("gone")).isEmpty();
+    }
+
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k")).contains("value 49");
+      assertThat(reopened.size()).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void putIfAbsentHoldsAcrossRestarts() {
+    try (var store = new FileDocumentStore(log())) {
+      assertThat(store.putIfAbsent("k", "first")).isTrue();
+      assertThat(store.putIfAbsent("k", "second")).isFalse();
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.putIfAbsent("k", "third")).isFalse();
+      assertThat(reopened.get("k")).contains("first");
+    }
+  }
+}

@@ -35,7 +35,6 @@ import com.integrallis.memory.inference.ModelJarsEmbedder;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
-import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import com.integrallis.models.api.TextGenerationModel;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -88,14 +87,28 @@ public class MemoryRig implements AutoCloseable {
       }
       embedder = ModelJarsEmbedder.open(EMBEDDER_MODEL);
       chat = ModelJars.open(CHAT_MODEL);
+      // Demo memories survive restarts: nothing is more corrosive to a demo than a store that
+      // forgets what the last five minutes taught it. WORKBENCH_DATA_DIR overrides the default.
+      var dataDir =
+          java.nio.file.Path.of(
+              System.getenv()
+                  .getOrDefault(
+                      "WORKBENCH_DATA_DIR",
+                      System.getProperty("user.home") + "/.integrallis/workbench"));
       engine =
           new MemoryStore(
-              new InMemoryDocumentStore(),
+              new com.integrallis.memory.store.embedded.FileDocumentStore(
+                  dataDir.resolve("memories.log")),
               new BruteForceVectorIndex(embedder.dimension()),
               new Bm25TextIndex(),
               RetrievalSettings.defaults());
       memories = SecuredMemoryStore.withDefaults(engine);
-      sessions = new WorkingMemorySessions(new InMemoryDocumentStore(), engine);
+      sessions =
+          new WorkingMemorySessions(
+              new com.integrallis.memory.store.embedded.FileDocumentStore(
+                  dataDir.resolve("sessions.log")),
+              engine);
+      System.out.println("[workbench] memories persist in " + dataDir.toAbsolutePath());
       System.out.println(
           "[workbench] chat model ready: " + chat.modelName() + " via " + chat.diagnostics());
     }
