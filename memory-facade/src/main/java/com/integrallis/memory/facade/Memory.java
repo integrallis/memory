@@ -67,6 +67,7 @@ public final class Memory implements AutoCloseable {
   private final WorkingMemorySessions sessions;
   private final LifecycleMaintenance lifecycle;
   private final Embedder embedder;
+  private final TypeRegistry types;
   private final AdmissionSettings admission;
   private final MemoryGovernor governor;
   private final Clock clock;
@@ -86,6 +87,7 @@ public final class Memory implements AutoCloseable {
     this.sessions =
         new WorkingMemorySessions(builder.sessionStore, engine, builder.sessionListener);
     this.lifecycle = new LifecycleMaintenance(builder.types, builder.maintenanceWriterId);
+    this.types = builder.types;
     this.admission = builder.admission;
     this.governor = builder.governor;
     this.clock = builder.clock;
@@ -176,6 +178,16 @@ public final class Memory implements AutoCloseable {
 
   public Optional<WorkingMemory> session(MemoryScope session) {
     return sessions.get(session, clock.instant());
+  }
+
+  /** Discards a session's working memory. Long-term memories are untouched. */
+  public void clearSession(MemoryScope session) {
+    sessions.delete(session);
+  }
+
+  /** The memory types this system knows — the built-ins plus whatever the classpath contributed. */
+  public TypeRegistry types() {
+    return types;
   }
 
   /** Runs an extractor over the session's unconsumed turns and stages what it finds. */

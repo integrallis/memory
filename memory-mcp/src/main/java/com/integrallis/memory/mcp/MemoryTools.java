@@ -1,0 +1,398 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.mcp;
+
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.mcp.MemoryToolSpec.Parameter;
+import com.integrallis.memory.security.SecuredMemoryStore;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * The memory system as agent-callable tools.
+ *
+ * <p>This is the surface an agent host consumes — the same eight operations the reference system
+ * exposed, over this library's secured facade. Every call carries a {@code userId} that becomes a
+ * {@link Principal}, so tool calls are subject to exactly the access rules everything else is: a
+ * tool is not a way around security, it is another caller.
+ *
+ * <p>Results are concise text rather than a serialization format, for three reasons: it is what
+ * models read best, it keeps the module free of a JSON dependency, and it lets an error say what
+ * went wrong in the same channel as a success. Tools never throw at the host — a denied or
+ * malformed call answers with a message an agent can act on, because an exception crossing the tool
+ * boundary tells the model nothing and often kills the turn.
+ */
+public final class MemoryTools {
+
+  private final Memory memory;
+  private final String tenant;
+  private final Clock clock;
+
+  public MemoryTools(Memory memory, String tenant) {
+    this(memory, tenant, Clock.systemUTC());
+  }
+
+  public MemoryTools(Memory memory, String tenant, Clock clock) {
+    this.memory = Objects.requireNonNull(memory, "memory");
+    this.tenant = requireText(tenant, "tenant");
+    this.clock = Objects.requireNonNull(clock, "clock");
+  }
+
+  /** Every tool, in a stable order — hosts register these as-is. */
+  public List<MemoryToolSpec> specs() {
+    return List.of(
+        new MemoryToolSpec(
+            "memory_store",
+            "Store information in long-term memory. Use this to remember facts, preferences,"
+                + " decisions or events that should survive this conversation. Always use it when"
+                + " the user asks you to remember something.",
+            List.of(
+                Parameter.required("text", "string", "The information to remember"),
+                Parameter.required("userId", "string", "Who this memory is about"),
+                Parameter.optional(
+                    "memoryType",
+                    "string",
+                    "semantic (facts), episodic (events), procedural, entity, persona, toolbox,"
+                        + " workflow. Defaults to semantic."),
+                Parameter.optional("topics", "array", "Topic labels for later filtering"),
+                Parameter.optional("sessionId", "string", "Conversation this came from")),
+            this::store),
+        new MemoryToolSpec(
+            "memory_search",
+            "Search long-term memory for anything relevant to a question. Use this before"
+                + " answering questions about the user, past decisions, or prior conversations —"
+                + " what you remember may be older than this conversation.",
+            List.of(
+                Parameter.required("query", "string", "What to look for, in natural language"),
+                Parameter.required("userId", "string", "Whose memories to search"),
+                Parameter.optional("memoryType", "string", "Restrict to one memory type"),
+                Parameter.optional("limit", "integer", "How many memories to return (default 5)")),
+            this::search),
+        new MemoryToolSpec(
+            "memory_get",
+            "Fetch one memory by its identifier, including memories that have been retired —"
+                + " use this to inspect a specific memory a search surfaced earlier.",
+            List.of(
+                Parameter.required("memoryId", "string", "The memory's identifier"),
+                Parameter.required("userId", "string", "Whose memory it is")),
+            this::get),
+        new MemoryToolSpec(
+            "memory_delete",
+            "Retire a memory so it stops surfacing in searches. The memory is not destroyed: its"
+                + " history stays answerable as of earlier times, and the retirement records who"
+                + " asked for it.",
+            List.of(
+                Parameter.required("memoryId", "string", "The memory to retire"),
+                Parameter.required("userId", "string", "Whose memory it is")),
+            this::delete),
+        new MemoryToolSpec(
+            "working_memory_add",
+            "Append a message to the current conversation's working memory. Working memory is"
+                + " short-lived scratch space; use memory_store for anything that should last.",
+            List.of(
+                Parameter.required("sessionId", "string", "The conversation identifier"),
+                Parameter.required("userId", "string", "Who is talking"),
+                Parameter.required("content", "string", "What was said"),
+                Parameter.optional("role", "string", "user, assistant, system or tool")),
+            this::workingAdd),
+        new MemoryToolSpec(
+            "working_memory_get",
+            "Read back the current conversation's working memory.",
+            List.of(
+                Parameter.required("sessionId", "string", "The conversation identifier"),
+                Parameter.required("userId", "string", "Whose session it is")),
+            this::workingGet),
+        new MemoryToolSpec(
+            "working_memory_clear",
+            "Discard the current conversation's working memory. Long-term memories are"
+                + " unaffected.",
+            List.of(
+                Parameter.required("sessionId", "string", "The conversation identifier"),
+                Parameter.required("userId", "string", "Whose session it is")),
+            this::workingClear),
+        new MemoryToolSpec(
+            "memory_types_list",
+            "List the memory types this server knows and what each is for.",
+            List.of(),
+            this::listTypes));
+  }
+
+  /** Looks a tool up by name — how a host dispatches an incoming call. */
+  public java.util.Optional<MemoryToolSpec> tool(String name) {
+    return specs().stream().filter(spec -> spec.name().equals(name)).findFirst();
+  }
+
+  // ------------------------------------------------------------------
+
+  private String store(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var userId = text(args, "userId", null);
+          var scope = MemoryScope.of(tenant, userId);
+          var metadata = new LinkedHashMap<String, String>();
+          var topics = list(args, "topics");
+          if (!topics.isEmpty()) {
+            metadata.put("topics", String.join(",", topics));
+          }
+          var sessionId = text(args, "sessionId", "");
+          if (!sessionId.isEmpty()) {
+            metadata.put("sessionId", sessionId);
+          }
+          var record =
+              MemoryRecord.create(
+                  "mem-" + UUID.randomUUID(),
+                  scope,
+                  text(args, "memoryType", "semantic"),
+                  text(args, "text", null),
+                  metadata,
+                  clock.instant());
+          var decision = memory.remember(principal(userId), record);
+          return switch (decision) {
+            case AdmissionDecision.Admitted admitted ->
+                "Stored memory " + admitted.candidate().id();
+            case AdmissionDecision.ExactDuplicate duplicate ->
+                "Already remembered — this is identical to memory " + duplicate.existingId();
+            case AdmissionDecision.NearDuplicate near ->
+                "Stored memory "
+                    + near.candidate().id()
+                    + " (very similar to existing memory "
+                    + near.existingId()
+                    + ")";
+            case AdmissionDecision.Contradicts contradicts ->
+                "Stored memory "
+                    + contradicts.candidate().id()
+                    + " — it contradicts memory "
+                    + contradicts.invalidatedId()
+                    + ", which has been retired as no longer true";
+          };
+        });
+  }
+
+  private String search(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var userId = text(args, "userId", null);
+          var limit = integer(args, "limit", 5);
+          var results =
+              memory.recall(
+                  principal(userId),
+                  MemoryScope.of(tenant, userId),
+                  text(args, "query", null),
+                  Math.max(1, limit));
+          var type = text(args, "memoryType", "");
+          if (!type.isEmpty()) {
+            results = results.stream().filter(r -> r.typeId().equals(type)).toList();
+          }
+          if (results.isEmpty()) {
+            return "No memories found.";
+          }
+          var out = new StringBuilder("Found ").append(results.size()).append(" memories:\n");
+          for (var record : results) {
+            out.append("- [")
+                .append(record.typeId())
+                .append("] ")
+                .append(record.content())
+                .append(" (id ")
+                .append(record.id())
+                .append(")\n");
+          }
+          return out.toString().stripTrailing();
+        });
+  }
+
+  private String get(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var userId = text(args, "userId", null);
+          var found =
+              memory.get(
+                  principal(userId), MemoryScope.of(tenant, userId), text(args, "memoryId", null));
+          if (found.isEmpty()) {
+            return "No such memory.";
+          }
+          var record = found.get();
+          var retired = !record.validity().isValidAt(clock.instant());
+          return "["
+              + record.typeId()
+              + "] "
+              + record.content()
+              + (retired ? " (retired — no longer current)" : "")
+              + "\nrecorded "
+              + record.validity().recordedAt();
+        });
+  }
+
+  private String delete(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var userId = text(args, "userId", null);
+          var id = text(args, "memoryId", null);
+          var retired =
+              memory.invalidate(
+                  principal(userId),
+                  MemoryScope.of(tenant, userId),
+                  id,
+                  InvalidationReason.RETRACTED);
+          return retired
+              ? "Retired memory " + id + " — it will no longer surface in searches."
+              : "No such memory.";
+        });
+  }
+
+  private String workingAdd(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var role =
+              switch (text(args, "role", "user").toLowerCase(Locale.ROOT)) {
+                case "assistant" -> MemoryMessage.Role.ASSISTANT;
+                case "system" -> MemoryMessage.Role.SYSTEM;
+                case "tool" -> MemoryMessage.Role.TOOL;
+                default -> MemoryMessage.Role.USER;
+              };
+          memory.append(
+              session(args), MemoryMessage.of(role, text(args, "content", null), clock.instant()));
+          return "Added to working memory.";
+        });
+  }
+
+  private String workingGet(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var found = memory.session(session(args));
+          if (found.isEmpty() || found.get().messages().isEmpty()) {
+            return "Working memory is empty.";
+          }
+          var out = new StringBuilder();
+          for (var message : found.get().messages()) {
+            out.append(message.role()).append(": ").append(message.content()).append('\n');
+          }
+          return out.toString().stripTrailing();
+        });
+  }
+
+  private String workingClear(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var scope = session(args);
+          var existing = memory.session(scope);
+          if (existing.isEmpty()) {
+            return "Working memory was already empty.";
+          }
+          memory.clearSession(scope);
+          return "Cleared working memory.";
+        });
+  }
+
+  private String listTypes(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var out = new StringBuilder("Memory types:\n");
+          for (var spec : memory.types().all()) {
+            out.append("- ").append(spec.typeId()).append(": ").append(spec.displayName());
+            if (spec.ttl().defaultTtl().isPresent()) {
+              out.append(" (expires after ").append(spec.ttl().defaultTtl().get()).append(')');
+            }
+            out.append('\n');
+          }
+          return out.toString().stripTrailing();
+        });
+  }
+
+  // ------------------------------------------------------------------
+
+  /**
+   * Runs a tool body, turning every failure into text the agent can act on. An exception crossing
+   * the tool boundary tells a model nothing and usually ends the turn; a sentence tells it what to
+   * do differently.
+   */
+  private static String guarded(java.util.function.Supplier<String> body) {
+    try {
+      return body.get();
+    } catch (SecuredMemoryStore.AccessDeniedException denied) {
+      return "Not permitted: " + denied.getMessage();
+    } catch (IllegalArgumentException | IllegalStateException invalid) {
+      return "Cannot do that: " + invalid.getMessage();
+    }
+  }
+
+  private Principal principal(String userId) {
+    return Principal.user(userId, tenant);
+  }
+
+  private MemoryScope session(Map<String, Object> args) {
+    return MemoryScope.of(tenant, text(args, "userId", null))
+        .withSession(text(args, "sessionId", null));
+  }
+
+  private static String text(Map<String, Object> args, String key, String fallback) {
+    var value = args.get(key);
+    if (value == null || String.valueOf(value).isBlank()) {
+      if (fallback == null) {
+        throw new IllegalArgumentException(key + " is required");
+      }
+      return fallback;
+    }
+    return String.valueOf(value);
+  }
+
+  private static int integer(Map<String, Object> args, String key, int fallback) {
+    var value = args.get(key);
+    if (value == null) {
+      return fallback;
+    }
+    if (value instanceof Number number) {
+      return number.intValue();
+    }
+    try {
+      return Integer.parseInt(String.valueOf(value).trim());
+    } catch (NumberFormatException e) {
+      return fallback;
+    }
+  }
+
+  private static List<String> list(Map<String, Object> args, String key) {
+    var value = args.get(key);
+    if (value == null) {
+      return List.of();
+    }
+    if (value instanceof List<?> values) {
+      var out = new ArrayList<String>(values.size());
+      values.forEach(item -> out.add(String.valueOf(item)));
+      return List.copyOf(out);
+    }
+    return List.of(String.valueOf(value).split(","));
+  }
+
+  private static String requireText(String value, String what) {
+    Objects.requireNonNull(value, what);
+    if (value.isBlank()) {
+      throw new IllegalArgumentException(what + " must not be blank");
+    }
+    return value;
+  }
+}

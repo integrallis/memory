@@ -87,6 +87,7 @@ public class MemoryApiController {
   private final TypeRegistry types;
   private final SubjectDirectory subjects;
   private final com.integrallis.memory.server.consolidation.ConsolidationService consolidation;
+  private final com.integrallis.memory.mcp.MemoryTools tools;
   private final String serverRetrievalMode;
   private final Set<String> warnedFields = ConcurrentHashMap.newKeySet();
 
@@ -95,11 +96,13 @@ public class MemoryApiController {
       TypeRegistry types,
       SubjectDirectory subjects,
       com.integrallis.memory.server.consolidation.ConsolidationService consolidation,
+      com.integrallis.memory.mcp.MemoryTools tools,
       @Value("${memory.server.retrieval.mode:hybrid}") String serverRetrievalMode) {
     this.memory = memory;
     this.types = types;
     this.subjects = subjects;
     this.consolidation = consolidation;
+    this.tools = tools;
     this.serverRetrievalMode = serverRetrievalMode;
   }
 
@@ -311,6 +314,51 @@ public class MemoryApiController {
   }
 
   // ------------------------------------------------------------------
+
+  // ------------------------------------------------------------------
+  // Agent tools — the memory-mcp catalog over HTTP. An MCP transport binds the same specs;
+  // exposing them here means an agent host without MCP can still call them.
+  // ------------------------------------------------------------------
+
+  @GetMapping("/tools")
+  public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listTools() {
+    var listed =
+        tools.specs().stream()
+            .map(
+                spec ->
+                    Map.of(
+                        "name",
+                        (Object) spec.name(),
+                        "description",
+                        spec.description(),
+                        "parameters",
+                        spec.parameters().stream()
+                            .map(
+                                p ->
+                                    Map.of(
+                                        "name", (Object) p.name(),
+                                        "type", p.type(),
+                                        "description", p.description(),
+                                        "required", p.required()))
+                            .toList()))
+            .toList();
+    return ResponseEntity.ok(ApiResponse.success(listed));
+  }
+
+  @PostMapping("/tools/{name}")
+  public ResponseEntity<ApiResponse<String>> callTool(
+      @PathVariable String name, @RequestBody Map<String, Object> arguments) {
+    var spec = tools.tool(name);
+    if (spec.isEmpty()) {
+      throw new IllegalArgumentException(
+          "Unknown tool: "
+              + name
+              + " (available: "
+              + tools.specs().stream().map(com.integrallis.memory.mcp.MemoryToolSpec::name).toList()
+              + ")");
+    }
+    return ResponseEntity.ok(ApiResponse.success(spec.get().call(arguments)));
+  }
 
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<ApiResponse<Void>> badRequest(IllegalArgumentException e) {
