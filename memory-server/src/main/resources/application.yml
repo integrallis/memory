@@ -6,6 +6,8 @@ server:
 
 memory:
   server:
+    # Where memories live between restarts; empty = in-memory only.
+    data-dir: ${MEMORY_DATA_DIR:}
     embedder: ${MEMORY_EMBEDDER:gemma} # gemma | minilm
     embedder-workers: ${MEMORY_EMBEDDER_WORKERS:0} # 0 = auto (cores/3); N model instances serve concurrent requests
     retrieval:

@@ -111,8 +111,16 @@ public class MemoryServerConfig {
       RetrievalSettings retrieval,
       @Value("${memory.server.rerank.enabled:false}") boolean rerank,
       @Value("${memory.server.rerank.model:gpt-4o-mini}") String rerankModel,
-      @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch) {
+      @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
+      @Value("${memory.server.data-dir:}") String dataDir) {
     var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
+    if (dataDir != null && !dataDir.isBlank()) {
+      var directory = java.nio.file.Path.of(dataDir);
+      System.out.println("[memory-server] persistence: " + directory.toAbsolutePath());
+      builder.persistentIn(directory);
+    } else {
+      System.out.println("[memory-server] persistence: OFF (in-memory; restarts lose everything)");
+    }
     if (rerank) {
       // The configuration is part of the evidence: a rerank arm and a plain arm must be
       // distinguishable from their boot logs alone.
