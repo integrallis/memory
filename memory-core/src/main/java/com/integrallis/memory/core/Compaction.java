@@ -1,0 +1,233 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core;
+
+import com.integrallis.memory.api.inference.Summarizer;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.temporal.InvalidationClaim;
+import com.integrallis.memory.api.temporal.InvalidationReason;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+
+/**
+ * Post-hoc curation: the pass that keeps a long-lived store from decaying into noise.
+ *
+ * <p>Admission decides what enters; this decides what a segment should still be surfacing after
+ * months of entering. Two operations, both expressed as claims rather than deletions:
+ *
+ * <ul>
+ *   <li><b>Deduplication</b> retires restatements of a memory that already exists, under a
+ *       SUPERSEDED claim naming the survivor. Near-duplicates are admitted deliberately (admission
+ *       reports them and stores them, because consolidation is a decision made later with more
+ *       evidence) — this is that later decision.
+ *   <li><b>Consolidation of old episodes</b> derives one summary from episodic memories older than
+ *       a cutoff and retires the originals under claims naming it. The summary carries a {@code
+ *       derivedFrom} trail, so every sentence in it can be checked against what it condensed, and
+ *       the originals stay time-travelable.
+ * </ul>
+ *
+ * <p><b>Nothing is deleted.</b> The reference system removed duplicate rows; here a retired memory
+ * remains answerable as of when it was believed, which is what makes an over-aggressive compaction
+ * reversible and an audit possible. Only erasure removes bytes.
+ *
+ * <p><b>The survivor of a duplicate pair is the earliest, not the latest.</b> A later
+ * near-duplicate that genuinely contradicts would have been caught at admission; what reaches
+ * compaction is restatement, and the earliest record is the one whose provenance sits closest to
+ * the source. Keeping the newest would also hand an attacker the winning move — write last, write
+ * often — which is precisely how the memory-poisoning literature describes taking over a store.
+ */
+public final class Compaction {
+
+  /** Metadata key on a consolidated summary listing the memories it was derived from. */
+  public static final String DERIVED_FROM_KEY = "derivedFrom";
+
+  /**
+   * What a compaction pass did.
+   *
+   * @param examined memories considered
+   * @param deduplicated restatements retired in favour of an earlier memory
+   * @param consolidated old memories folded into summaries
+   * @param summariesWritten summaries derived
+   */
+  public record CompactionStats(
+      int examined, int deduplicated, int consolidated, int summariesWritten) {
+
+    static CompactionStats none(int examined) {
+      return new CompactionStats(examined, 0, 0, 0);
+    }
+
+    /** Whether this pass changed anything — the signal a scheduler needs. */
+    public boolean changedAnything() {
+      return deduplicated > 0 || consolidated > 0;
+    }
+  }
+
+  private final String writerId;
+
+  public Compaction(String writerId) {
+    this.writerId = Objects.requireNonNull(writerId, "writerId");
+  }
+
+  /**
+   * Retires restatements: for each currently-valid memory, any later memory of the same type whose
+   * embedding sits at or above {@code similarity} is retired in favour of it.
+   *
+   * @param similarity cosine threshold; the admission near-duplicate threshold is a sensible floor
+   */
+  public CompactionStats deduplicate(
+      MemoryStore store, MemoryScope scope, double similarity, Instant now) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(scope, "scope");
+    if (!(similarity > 0.0 && similarity <= 1.0)) {
+      throw new IllegalArgumentException("similarity must be in (0, 1]: " + similarity);
+    }
+    var live = validRecords(store, scope, now);
+    if (live.size() < 2) {
+      return CompactionStats.none(live.size());
+    }
+    // Oldest first: the survivor of any pair is the earlier memory.
+    live.sort(Comparator.comparing(record -> record.validity().recordedAt()));
+
+    var retired = new HashSet<String>();
+    var count = 0;
+    for (var original : live) {
+      if (retired.contains(original.id())) {
+        continue;
+      }
+      var vector = store.vectorOf(original.id());
+      if (vector.isEmpty()) {
+        continue;
+      }
+      var neighbours =
+          store.searchVectors(
+              vector.get(), live.size(), MemoryFilter.any().inScope(scope.segment()));
+      for (var neighbour : neighbours) {
+        if (neighbour.id().equals(original.id())
+            || retired.contains(neighbour.id())
+            || neighbour.score() < similarity) {
+          continue;
+        }
+        var candidate = store.get(scope, neighbour.id()).orElse(null);
+        if (candidate == null
+            || !candidate.validity().isValidAt(now)
+            || !candidate.typeId().equals(original.typeId())
+            || candidate.validity().recordedAt().isBefore(original.validity().recordedAt())) {
+          continue;
+        }
+        store.invalidate(
+            scope,
+            candidate.id(),
+            InvalidationClaim.causedBy(
+                now, InvalidationReason.SUPERSEDED, original.contentHash(), writerId, now));
+        retired.add(candidate.id());
+        count++;
+      }
+    }
+    return new CompactionStats(live.size(), count, 0, 0);
+  }
+
+  /**
+   * Folds memories of {@code typeId} older than {@code olderThan} into one summary per pass,
+   * retiring the originals under claims that name it.
+   *
+   * <p>Summarization loses detail by construction — constraints, numbers, edge cases — so this is
+   * offered for episodic clutter and not for the types a system reasons from. The derivation trail
+   * is what makes the loss recoverable: the summary says which memories it came from, and those
+   * memories are retired, never removed.
+   *
+   * @param minimumToFold refuses to summarize fewer than this many memories; folding two episodes
+   *     into a summary costs detail and saves nothing
+   */
+  public CompactionStats consolidateOlderThan(
+      MemoryStore store,
+      MemoryScope scope,
+      String typeId,
+      Duration olderThan,
+      int minimumToFold,
+      Summarizer summarizer,
+      Function<String, float[]> embed,
+      Instant now) {
+    Objects.requireNonNull(typeId, "typeId");
+    Objects.requireNonNull(olderThan, "olderThan");
+    Objects.requireNonNull(summarizer, "summarizer");
+    Objects.requireNonNull(embed, "embed");
+    if (minimumToFold < 2) {
+      throw new IllegalArgumentException("minimumToFold must be at least 2: " + minimumToFold);
+    }
+    var cutoff = now.minus(olderThan);
+    var old =
+        validRecords(store, scope, now).stream()
+            .filter(record -> record.typeId().equals(typeId))
+            .filter(record -> record.validity().recordedAt().isBefore(cutoff))
+            .sorted(Comparator.comparing(record -> record.validity().recordedAt()))
+            .toList();
+    if (old.size() < minimumToFold) {
+      return CompactionStats.none(old.size());
+    }
+
+    var texts = old.stream().map(MemoryRecord::content).toList();
+    var summary =
+        summarizer.summarize(
+            texts,
+            "Condense these older memories into one factual summary of at most 200 words. Keep"
+                + " every name, date, number and stated preference exactly; drop repetition.");
+    if (summary == null || summary.isBlank()) {
+      // A failed summarizer must not cost the memories it was going to fold.
+      return CompactionStats.none(old.size());
+    }
+
+    var metadata = new LinkedHashMap<String, String>();
+    metadata.put(DERIVED_FROM_KEY, String.join(",", old.stream().map(MemoryRecord::id).toList()));
+    var consolidated =
+        MemoryRecord.create(
+            "consolidated-" + typeId + "-" + now.toEpochMilli(),
+            scope,
+            typeId,
+            summary,
+            metadata,
+            now);
+    store.remember(consolidated, embed.apply(summary));
+
+    for (var record : old) {
+      store.invalidate(
+          scope,
+          record.id(),
+          InvalidationClaim.causedBy(
+              now, InvalidationReason.SUPERSEDED, consolidated.contentHash(), writerId, now));
+    }
+    return new CompactionStats(old.size(), 0, old.size(), 1);
+  }
+
+  private static List<MemoryRecord> validRecords(
+      MemoryStore store, MemoryScope scope, Instant now) {
+    var live = new ArrayList<MemoryRecord>();
+    for (var record : store.records(scope)) {
+      if (record.validity().isValidAt(now)) {
+        live.add(record);
+      }
+    }
+    return live;
+  }
+}
