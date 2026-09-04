@@ -364,6 +364,29 @@ def run(args):
     results["final_f1"] = sum(results["metrics"]["f1"]) / n if n else 0.0
     results["num_evaluated"] = n
 
+    # Per-source split: one aggregate over mixed sources hides metric mismatches (ReDial's gold
+    # answers are catalog IDs that substring scoring structurally cannot hit — its rows are
+    # reported as unscored-under-this-metric, never averaged into a pretend number).
+    per_source = defaultdict(lambda: {"subem": [], "f1": []})
+    for r, sample in ((r, samples[r["sample_idx"]]) for r in results["individual_results"]):
+        meta = sample["metadata"] if isinstance(sample["metadata"], dict) else {}
+        source = meta.get("source", "unknown")
+        per_source[source]["subem"].append(r["subem"])
+        per_source[source]["f1"].append(r["f1"])
+    results["per_source"] = {}
+    for source, scores in sorted(per_source.items()):
+        sn = len(scores["subem"])
+        entry = {
+            "n": sn,
+            "subem": sum(scores["subem"]) / sn,
+            "f1": sum(scores["f1"]) / sn,
+        }
+        if source.startswith("recsys") or "redial" in source.lower():
+            entry["caveat"] = "gold answers are catalog IDs; SubEM/F1 structurally invalid — needs Recall@5"
+        results["per_source"][source] = entry
+        print(f"  {source}: SubEM {entry['subem']:.2%} F1 {entry['f1']:.2%} (n={sn})"
+              + ("  [UNSCORED-METRIC: needs Recall@5]" if "caveat" in entry else ""))
+
     os.makedirs(args.output_dir, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     out = os.path.join(args.output_dir, f"results_{args.competency}_{stamp}.json")

@@ -83,6 +83,8 @@ public final class MemoryStore implements AutoCloseable {
   private final ReciprocalRankFusion fusion;
   private final RecencyModel recency = RecencyModel.defaults();
   private final RetrievalSettings settings;
+  private final Optional<com.integrallis.memory.api.inference.Reranker> reranker;
+  private final int rerankOverFetch;
 
   /** Composes a memory store with semantic retrieval only. */
   public MemoryStore(DocumentStore documents, VectorIndex index) {
@@ -101,11 +103,36 @@ public final class MemoryStore implements AutoCloseable {
   /** Composes a memory store with explicit retrieval settings, for tuning and measurement. */
   public MemoryStore(
       DocumentStore documents, VectorIndex index, TextIndex textIndex, RetrievalSettings settings) {
+    this(documents, index, textIndex, settings, null, 3);
+  }
+
+  /**
+   * Composes a memory store whose hybrid recall runs a reranking stage: fusion over-fetches {@code
+   * rerankOverFetch * k} candidates and the reranker orders what survives validity filtering.
+   * Config is part of the evidence — callers that record {@link RetrievalSettings#describe()} must
+   * record the reranker beside it, because a switch that isn't recorded poisons ablation.
+   *
+   * @param reranker the precision stage, or {@code null} for none
+   * @param rerankOverFetch candidates fetched per requested result when reranking (the reference
+   *     system used 3)
+   */
+  public MemoryStore(
+      DocumentStore documents,
+      VectorIndex index,
+      TextIndex textIndex,
+      RetrievalSettings settings,
+      com.integrallis.memory.api.inference.Reranker reranker,
+      int rerankOverFetch) {
     this.documents = Objects.requireNonNull(documents, "documents");
     this.index = Objects.requireNonNull(index, "index");
     this.textIndex = Optional.ofNullable(textIndex);
     this.settings = Objects.requireNonNull(settings, "settings");
     this.fusion = new ReciprocalRankFusion(settings.fusionSmoothing());
+    this.reranker = Optional.ofNullable(reranker);
+    if (rerankOverFetch < 1) {
+      throw new IllegalArgumentException("rerankOverFetch must be at least 1");
+    }
+    this.rerankOverFetch = rerankOverFetch;
   }
 
   /**
@@ -397,8 +424,39 @@ public final class MemoryStore implements AutoCloseable {
       textIndex.ifPresent(text -> rankings.add(text.search(queryText, candidates, scoped)));
     }
     // One retriever needs no fusion, and fusing a single ranking would only add a rounding step.
-    var fused = rankings.size() == 1 ? capped(rankings.getFirst(), k) : fusion.fuse(rankings, k);
-    return hydrateAndTouch(scope, fused, filter, now);
+    var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
+    var fused =
+        rankings.size() == 1 ? capped(rankings.getFirst(), wanted) : fusion.fuse(rankings, wanted);
+    var recalled = hydrateAndTouch(scope, fused, filter, now);
+    if (reranker.isEmpty() || recalled.size() <= 1) {
+      return recalled;
+    }
+    // The precision stage: the reranker orders the survivors, and only its top k return. Note the
+    // wider candidate set was touched above — a reranking arm perturbs access times more than a
+    // plain one, which is part of its recorded configuration, not a surprise.
+    var order =
+        reranker.get().rerank(queryText, recalled.stream().map(MemoryRecord::content).toList());
+    var reranked = new ArrayList<MemoryRecord>(Math.min(k, order.size()));
+    var seen = new java.util.HashSet<Integer>();
+    for (var position : order) {
+      if (position == null || position < 0 || position >= recalled.size() || !seen.add(position)) {
+        continue; // a model inventing or repeating indices must not corrupt results
+      }
+      reranked.add(recalled.get(position));
+      if (reranked.size() == k) {
+        break;
+      }
+    }
+    // A reranker that dropped valid candidates still owes the caller k where k exist.
+    for (var memory : recalled) {
+      if (reranked.size() == k) {
+        break;
+      }
+      if (!reranked.contains(memory)) {
+        reranked.add(memory);
+      }
+    }
+    return List.copyOf(reranked);
   }
 
   /**

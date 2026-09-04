@@ -105,7 +105,22 @@ public class MemoryServerConfig {
   }
 
   @Bean(destroyMethod = "close")
-  public Memory memory(Embedder embedder, TypeRegistry types, RetrievalSettings retrieval) {
-    return Memory.builder().embedder(embedder).types(types).retrieval(retrieval).build();
+  public Memory memory(
+      Embedder embedder,
+      TypeRegistry types,
+      RetrievalSettings retrieval,
+      @Value("${memory.server.rerank.enabled:false}") boolean rerank,
+      @Value("${memory.server.rerank.model:gpt-4o-mini}") String rerankModel,
+      @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch) {
+    var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
+    if (rerank) {
+      // The configuration is part of the evidence: a rerank arm and a plain arm must be
+      // distinguishable from their boot logs alone.
+      System.out.println(
+          "[memory-server] rerank: ON model=" + rerankModel + " overFetch=" + rerankOverFetch);
+      builder.reranker(
+          new com.integrallis.memory.server.rerank.OpenAiReranker(rerankModel), rerankOverFetch);
+    }
+    return builder.build();
   }
 }
