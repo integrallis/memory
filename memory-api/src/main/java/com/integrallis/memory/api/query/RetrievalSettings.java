@@ -49,9 +49,13 @@ public record RetrievalSettings(
     boolean recencyEnabled,
     double semanticWeight,
     boolean diversityEnabled,
-    double diversityLambda) {
+    double diversityLambda,
+    double importanceWeight) {
 
   public RetrievalSettings {
+    if (importanceWeight < 0.0 || importanceWeight > 1.0) {
+      throw new IllegalArgumentException("importanceWeight must be in [0, 1]: " + importanceWeight);
+    }
     if (!semanticEnabled && !lexicalEnabled) {
       throw new IllegalArgumentException("at least one retriever must be enabled");
     }
@@ -81,7 +85,7 @@ public record RetrievalSettings(
    * <p>The remaining values are starting points that measurement has not yet moved.
    */
   public static RetrievalSettings defaults() {
-    return new RetrievalSettings(true, true, 0.0f, 4, 1, true, 0.8, false, 0.7);
+    return new RetrievalSettings(true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0);
   }
 
   // --- ablations ------------------------------------------------------------
@@ -111,7 +115,8 @@ public record RetrievalSettings(
         recencyEnabled,
         semanticWeight,
         diversityEnabled,
-        diversityLambda);
+        diversityLambda,
+        importanceWeight);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -134,7 +139,8 @@ public record RetrievalSettings(
         enabled,
         weight,
         diversityEnabled,
-        diversityLambda);
+        diversityLambda,
+        importanceWeight);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -157,7 +163,8 @@ public record RetrievalSettings(
         recencyEnabled,
         semanticWeight,
         enabled,
-        lambda);
+        lambda,
+        importanceWeight);
   }
 
   /** The same settings with a different similarity floor. */
@@ -171,7 +178,8 @@ public record RetrievalSettings(
         recencyEnabled,
         semanticWeight,
         diversityEnabled,
-        diversityLambda);
+        diversityLambda,
+        importanceWeight);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -185,7 +193,8 @@ public record RetrievalSettings(
         recencyEnabled,
         semanticWeight,
         diversityEnabled,
-        diversityLambda);
+        diversityLambda,
+        importanceWeight);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -199,7 +208,29 @@ public record RetrievalSettings(
         recencyEnabled,
         semanticWeight,
         diversityEnabled,
-        diversityLambda);
+        diversityLambda,
+        importanceWeight);
+  }
+
+  /**
+   * Blends a memory's own importance into its rank, at the given weight against relevance.
+   *
+   * <p>The reference system scored persistent types by importance, relevance and recency together.
+   * Whether importance earns a place in the default is a benchmark's decision, so the weight is
+   * zero unless set — the retrieval ablation can turn it on and see.
+   */
+  public RetrievalSettings withImportance(double weight) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        weight);
   }
 
   /**
@@ -211,14 +242,16 @@ public record RetrievalSettings(
   public String describe() {
     var retrievers =
         semanticEnabled && lexicalEnabled ? "hybrid" : semanticEnabled ? "semantic" : "lexical";
+    var importance = importanceWeight > 0 ? " importance=" + importanceWeight : "";
     return "%s floor=%.2f overFetch=%d rrfK=%d recency=%s diversity=%s"
-        .formatted(
-            retrievers,
-            similarityFloor,
-            overFetch,
-            fusionSmoothing,
-            recencyEnabled ? "w=%.2f".formatted(semanticWeight) : "off",
-            diversityEnabled ? "λ=%.2f".formatted(diversityLambda) : "off");
+            .formatted(
+                retrievers,
+                similarityFloor,
+                overFetch,
+                fusionSmoothing,
+                recencyEnabled ? "w=%.2f".formatted(semanticWeight) : "off",
+                diversityEnabled ? "λ=%.2f".formatted(diversityLambda) : "off")
+        + importance;
   }
 
   private static void requireUnitInterval(double value, String name) {

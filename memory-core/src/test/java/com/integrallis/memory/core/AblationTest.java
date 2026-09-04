@@ -98,7 +98,8 @@ class AblationTest {
   void aPipelineWithNoRetrieverIsRejectedRatherThanReturningNothing() {
     // Silently returning empty results would read as a measured zero rather than a broken setup.
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> new RetrievalSettings(false, false, 0.0f, 4, 60, true, 0.8, false, 0.7));
+        .isThrownBy(
+            () -> new RetrievalSettings(false, false, 0.0f, 4, 60, true, 0.8, false, 0.7, 0.0));
   }
 
   @Test
@@ -160,6 +161,48 @@ class AblationTest {
     store.remember(
         MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, content, Map.of(), NOW.minus(age)),
         embedding);
+  }
+
+  @Test
+  void importanceWeightingIsObservableAndOffByDefault() {
+    // The house rule: a switch that silently does nothing produces a measurement reading "this
+    // stage doesn't matter" when the truth is "this stage never ran". So the knob must be visible
+    // in the recorded configuration AND must change an outcome when turned on.
+    assertThat(RetrievalSettings.defaults().importanceWeight()).isZero();
+    assertThat(RetrievalSettings.defaults().describe()).doesNotContain("importance");
+    assertThat(RetrievalSettings.defaults().withImportance(0.5).describe()).contains("importance");
+
+    try (var plain =
+            new MemoryStore(
+                new InMemoryDocumentStore(),
+                new BruteForceVectorIndex(3),
+                new Bm25TextIndex(),
+                RetrievalSettings.defaults().withoutRecency());
+        var weighted =
+            new MemoryStore(
+                new InMemoryDocumentStore(),
+                new BruteForceVectorIndex(3),
+                new Bm25TextIndex(),
+                RetrievalSettings.defaults().withoutRecency().withImportance(0.9))) {
+      // Two memories a query matches almost equally, one marked far more important.
+      for (var store : List.of(plain, weighted)) {
+        store.remember(
+            MemoryRecord.create("trivial", SCOPE, MemoryType.SEMANTIC, "alpha note", Map.of(), NOW)
+                .withImportance(0.1),
+            new float[] {1.0f, 0.0f, 0.0f});
+        store.remember(
+            MemoryRecord.create("crucial", SCOPE, MemoryType.SEMANTIC, "alpha note", Map.of(), NOW)
+                .withImportance(0.99),
+            new float[] {0.99f, 0.14f, 0.0f});
+      }
+
+      var query = new float[] {1.0f, 0.0f, 0.0f};
+      var withoutWeighting = plain.recall(SCOPE, query, 2, MemoryFilter.any(), NOW).getFirst().id();
+      var withWeighting = weighted.recall(SCOPE, query, 2, MemoryFilter.any(), NOW).getFirst().id();
+
+      assertThat(withoutWeighting).isEqualTo("trivial"); // pure relevance
+      assertThat(withWeighting).isEqualTo("crucial"); // importance earned its place
+    }
   }
 
   @Test
