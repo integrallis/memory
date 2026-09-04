@@ -52,10 +52,17 @@
     --text-secondary: var(--muted);
     --text-muted: var(--subtle);
     --border-color: var(--border);
-    --success: #2f9e44;
-    --warning: #e8930c;
-    --error: #d64545;
-    --info: #4477ce;
+    --success: #3d8b5f;
+    --warning: #b8862f;
+    --error: #b0524a;
+    --info: #64748b;
+
+    /* Actor/type ramp — the vectors language: one accent, then luminance, never a rainbow. */
+    --actor-1: var(--accent-orange);
+    --actor-2: #7d7d88;
+    --actor-3: var(--muted);
+    --actor-4: var(--subtle);
+    --actor-5: #c9803a;
 }
 
 /* Family backdrop: the ambient grid fading down the page. */
@@ -393,12 +400,24 @@ body {
     font-weight: 500;
 }
 
-.badge-semantic { background-color: rgba(52, 152, 219, 0.2); color: #3498db; }
-.badge-episodic { background-color: rgba(46, 204, 113, 0.2); color: #2ecc71; }
-.badge-procedural { background-color: rgba(155, 89, 182, 0.2); color: #9b59b6; }
-.badge-entity { background-color: rgba(241, 196, 15, 0.2); color: #f1c40f; }
-.badge-workflow { background-color: rgba(230, 126, 34, 0.2); color: #e67e22; }
-.badge-toolbox { background-color: rgba(26, 188, 156, 0.2); color: #1abc9c; }
+/* Memory-type chips: neutral, differentiated by a tick square — luminance, not hue. */
+.badge-semantic, .badge-episodic, .badge-procedural, .badge-entity, .badge-workflow {
+    background-color: var(--bg-2);
+    border: 1px solid var(--border-strong);
+    color: var(--muted);
+    gap: 0.4rem;
+}
+.badge-semantic::before, .badge-episodic::before, .badge-procedural::before,
+.badge-entity::before, .badge-workflow::before {
+    content: '';
+    width: 7px; height: 7px; border-radius: 2px; flex-shrink: 0;
+}
+.badge-semantic::before { background: var(--actor-1); }
+.badge-episodic::before { background: var(--actor-2); }
+.badge-procedural::before { background: var(--actor-4); }
+.badge-entity::before { background: var(--actor-5); }
+.badge-workflow::before { background: var(--actor-3); }
+.badge-toolbox { background-color: rgba(26, 188, 156, 0.2); color: var(--actor-3); }
 
 /* Status Indicators */
 .status {
@@ -452,7 +471,7 @@ body {
     top: 0;
     bottom: 0;
     width: 2px;
-    background: linear-gradient(to bottom, var(--brand-accent), var(--border-color));
+    background: color-mix(in srgb, var(--accent-orange) 45%, var(--border));
 }
 
 .timeline-item {
