@@ -417,7 +417,17 @@ body {
 .badge-procedural::before { background: var(--actor-4); }
 .badge-entity::before { background: var(--actor-5); }
 .badge-workflow::before { background: var(--actor-3); }
-.badge-toolbox { background-color: rgba(26, 188, 156, 0.2); color: var(--actor-3); }
+.badge-toolbox {
+    background-color: var(--bg-2);
+    border: 1px solid var(--border-strong);
+    color: var(--muted);
+    gap: 0.4rem;
+}
+.badge-toolbox::before {
+    content: '';
+    width: 7px; height: 7px; border-radius: 2px; flex-shrink: 0;
+    background: var(--actor-3);
+}
 
 /* Status Indicators */
 .status {
