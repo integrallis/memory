@@ -415,7 +415,10 @@ public final class MemoryStore implements AutoCloseable {
       throw new IllegalArgumentException("k must be positive: " + k);
     }
     var scoped = filter.inScope(scope.segment());
-    var candidates = k * settings.overFetch();
+    // Callers legitimately pass huge k to mean "everything"; k * overFetch must saturate, not
+    // overflow into a negative candidate count that silently returns nothing (found live when a
+    // list-all through search produced an empty explorer).
+    var candidates = (int) Math.min((long) k * settings.overFetch(), Integer.MAX_VALUE);
     var rankings = new ArrayList<List<ScoredId>>(2);
     if (settings.semanticEnabled()) {
       rankings.add(semanticCandidates(queryEmbedding, candidates, scoped));

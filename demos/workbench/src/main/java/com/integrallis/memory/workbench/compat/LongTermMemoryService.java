@@ -31,12 +31,12 @@ public class LongTermMemoryService {
 
   /** Every memory in the namespace — the enrichment sweep's input. */
   public reactor.core.publisher.Flux<MemoryRecord> findByNamespace(String namespace) {
+    // Listing is not searching: an empty-query hybrid search has no lexical hits by definition.
+    // The rig enumerates the segment's currently-valid records instead.
     return reactor.core.publisher.Flux.defer(
         () ->
             reactor.core.publisher.Flux.fromIterable(
-                rig.search(null, "", null, Integer.MAX_VALUE).stream()
-                    .map(Records::toCompat)
-                    .toList()));
+                rig.listAll().stream().map(Records::toCompat).toList()));
   }
 
   public Mono<MemoryRecord> save(MemoryRecord record) {
