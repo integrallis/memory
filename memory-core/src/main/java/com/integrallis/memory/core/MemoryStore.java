@@ -406,19 +406,7 @@ public final class MemoryStore implements AutoCloseable {
       // A hit whose record has vanished is skipped rather than failing the whole recall.
       get(scope, hit.id())
           .filter(memory -> memory.validity().isValidAt(believedAt))
-          .ifPresent(
-              memory ->
-                  ranked.add(
-                      new Ranked(
-                          memory,
-                          settings.recencyEnabled()
-                              ? recency.score(
-                                  hit.score(),
-                                  settings.semanticWeight(),
-                                  memory.createdAt(),
-                                  memory.lastAccessedAt(),
-                                  now)
-                              : hit.score())));
+          .ifPresent(memory -> ranked.add(new Ranked(memory, scoreOf(hit.score(), memory, now))));
     }
     ranked.sort(
         Comparator.comparingDouble(Ranked::score).reversed().thenComparing(r -> r.memory().id()));
@@ -510,6 +498,29 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
     return List.copyOf(reranked);
+  }
+
+  /**
+   * The rank a hit carries into sorting: its retrieval score, optionally re-weighted by recency and
+   * by the memory's own importance.
+   *
+   * <p>Importance is blended rather than added: at weight {@code w} the score becomes {@code
+   * (1-w)·relevance + w·importance}, so a memory can never out-rank a more relevant one by
+   * importance alone unless the caller asks for that trade explicitly. The weight is zero unless
+   * configured, which makes this exactly today's behaviour until an ablation says otherwise.
+   */
+  private double scoreOf(double retrievalScore, MemoryRecord memory, Instant now) {
+    var score =
+        settings.recencyEnabled()
+            ? recency.score(
+                retrievalScore,
+                settings.semanticWeight(),
+                memory.createdAt(),
+                memory.lastAccessedAt(),
+                now)
+            : retrievalScore;
+    var weight = settings.importanceWeight();
+    return weight <= 0.0 ? score : (1 - weight) * score + weight * memory.importance();
   }
 
   /**

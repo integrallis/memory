@@ -37,6 +37,7 @@ was accurate, and the port still drifted.
 | Benchmark harness protocol: 1000/100 tiktoken chunking, SubEM + token-F1 best-of scoring, adapter store/search payloads, default answer prompt | `memory-bench/harness/run_memory_bench.py` | base runner lines 56–134 (chunking, scoring) and 749–830 (CLI shape); adapter lines 20–31 (weights), 109–290 (payloads), 632–749 (prompts). CR/summarization prompt variants NOT ported yet — recorded in the harness docstring | 2026-09-03 |
 | Eight agent tools: memory_store/search/get/delete, working_memory_add/get/clear, memory_types_list | `memory-mcp` `MemoryTools` | base `mcp/MemoryMcpTools.java` (the eight `@Tool` methods and their descriptions, read for wording and parameter sets) | 2026-09-04 |
 | Working-memory summarization when over token budget | `WorkingMemorySessions.compact` | base `application.yml:95` (`memory.working.summarization`) and the `maxTokens`/summary slot in `model/WorkingMemory.java` | 2026-09-04 — the field was ported earlier, the behaviour was not; the budget described a policy that did not exist |
+| Importance as a ranking term beside relevance and recency | `RetrievalSettings.withImportance` + `MemoryStore.scoreOf` | base `module/search/SearchRequest.java:142–164` (`typeAwareScoring`, importance 0.2 / relevance 0.6 / recency 0.2) | 2026-09-04 — shape ported, weights NOT: ours defaults to zero pending an ablation |
 ## Deliberate improvements over the base (not divergences)
 
 Recorded so an auditor can tell drift from decision:
@@ -59,6 +60,10 @@ Recorded so an auditor can tell drift from decision:
 - **Parallel store phase in our harness copy** (`--store-workers`) — storing is order-free and
   embarrassingly parallel; scoring, retrieval and generation are untouched, so wall clock changes
   and measurements do not. The engine serializes writers internally; the server pools embedders.
+- **Importance is blended, not added, and defaults to off.** The base shipped fixed weights
+  (0.2/0.6/0.2) as a default; ours is `(1-w)·relevance + w·importance` with `w=0`, so a memory
+  cannot out-rank a more relevant one by importance unless a caller asks for that trade, and the
+  weights that ship are the ones an ablation chose rather than the ones we inherited.
 - **Compaction never folds an unconsumed turn.** The base summarized the transcript when it
   exceeded its budget; ours refuses to fold a message extraction has not yet seen, because such a
   turn has not had its chance to become a long-term memory and summarizing it away destroys it
