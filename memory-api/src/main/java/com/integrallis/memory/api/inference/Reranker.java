@@ -21,8 +21,8 @@ import java.util.List;
  * Orders candidate texts by relevance to a query — the precision stage that runs after retrieval
  * has done recall's job.
  *
- * <p>Model-agnostic on purpose: a cross-encoder, a hosted model scoring listwise, or a rule all
- * fit behind this method, and whether any of them earns a place in the default pipeline is a
+ * <p>Model-agnostic on purpose: a cross-encoder, a hosted model scoring listwise, or a rule all fit
+ * behind this method, and whether any of them earns a place in the default pipeline is a
  * benchmark's decision (register row: the reranking A/B runs against the recorded no-reranker
  * baseline).
  */

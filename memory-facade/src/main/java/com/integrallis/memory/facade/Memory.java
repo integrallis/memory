@@ -180,6 +180,20 @@ public final class Memory implements AutoCloseable {
     return sessions.get(session, clock.instant());
   }
 
+  /**
+   * Bounds a session's transcript when it has outgrown its budget: the oldest turns extraction has
+   * already consumed fold into the session summary, the recent window stays raw, and turns nothing
+   * has extracted yet are never touched.
+   *
+   * @return how many turns were folded; zero when within budget or nothing is foldable
+   */
+  public int compactSession(
+      MemoryScope session,
+      com.integrallis.memory.api.inference.Summarizer summarizer,
+      int keepRecent) {
+    return sessions.compact(session, summarizer, keepRecent, clock.instant());
+  }
+
   /** Discards a session's working memory. Long-term memories are untouched. */
   public void clearSession(MemoryScope session) {
     sessions.delete(session);
