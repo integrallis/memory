@@ -88,6 +88,22 @@ public class MemoryServerConfig {
     return new com.integrallis.memory.mcp.MemoryTools(memory, tenant);
   }
 
+  /**
+   * The summarizer curation and consolidation use, when one is configured. Absent by default: a
+   * server without it still runs lifecycles and deduplication, and says so rather than silently
+   * reporting nothing folded.
+   */
+  @Bean
+  @Profile("!test")
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+      name = "memory.server.summarizer.enabled",
+      havingValue = "true")
+  public com.integrallis.memory.api.inference.Summarizer summarizer(
+      @Value("${memory.server.summarizer.model:gpt-4o-mini}") String model) {
+    System.out.println("[memory-server] summarizer: " + model);
+    return new com.integrallis.memory.server.consolidation.OpenAiSummarizer(model);
+  }
+
   @Bean
   public TypeRegistry typeRegistry() {
     return TypeRegistry.discover();

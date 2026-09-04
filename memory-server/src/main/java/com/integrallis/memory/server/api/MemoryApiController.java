@@ -88,6 +88,9 @@ public class MemoryApiController {
   private final SubjectDirectory subjects;
   private final com.integrallis.memory.server.consolidation.ConsolidationService consolidation;
   private final com.integrallis.memory.mcp.MemoryTools tools;
+  private final org.springframework.beans.factory.ObjectProvider<
+          com.integrallis.memory.api.inference.Summarizer>
+      summarizers;
   private final String serverRetrievalMode;
   private final Set<String> warnedFields = ConcurrentHashMap.newKeySet();
 
@@ -97,12 +100,16 @@ public class MemoryApiController {
       SubjectDirectory subjects,
       com.integrallis.memory.server.consolidation.ConsolidationService consolidation,
       com.integrallis.memory.mcp.MemoryTools tools,
+      org.springframework.beans.factory.ObjectProvider<
+              com.integrallis.memory.api.inference.Summarizer>
+          summarizers,
       @Value("${memory.server.retrieval.mode:hybrid}") String serverRetrievalMode) {
     this.memory = memory;
     this.types = types;
     this.subjects = subjects;
     this.consolidation = consolidation;
     this.tools = tools;
+    this.summarizers = summarizers;
     this.serverRetrievalMode = serverRetrievalMode;
   }
 
@@ -314,6 +321,74 @@ public class MemoryApiController {
   }
 
   // ------------------------------------------------------------------
+
+  /**
+   * Runs the segment's maintenance: type lifecycles (TTL expiry, forgetting), then curation
+   * (deduplication, and consolidation of old memories when a summarizer is configured). Every
+   * outcome is a claim — memories stop surfacing, none are destroyed.
+   *
+   * <p>Explicitly triggered rather than scheduled: a background pass that silently rewrote a store
+   * mid-benchmark would perturb what is being measured, and an operator deserves to choose when
+   * curation runs.
+   */
+  @PostMapping("/maintenance")
+  public ResponseEntity<ApiResponse<Map<String, Object>>> maintenance(
+      @RequestBody Map<String, Object> request) {
+    var userId = String.valueOf(request.getOrDefault("userId", ""));
+    if (userId.isBlank()) {
+      throw new IllegalArgumentException("userId is required");
+    }
+    var tenant = namespaceOf((String) request.get("namespace"));
+    var scope = MemoryScope.of(tenant, userId);
+    var report = new java.util.LinkedHashMap<String, Object>();
+
+    var lifecycle = memory.maintain(scope);
+    var byType = new java.util.LinkedHashMap<String, Object>();
+    lifecycle
+        .byType()
+        .forEach(
+            (typeId, stats) ->
+                byType.put(
+                    typeId,
+                    Map.of(
+                        "processed", stats.processed(),
+                        "expiredByTtl", stats.expiredByTtl(),
+                        "evicted", stats.evicted(),
+                        "belowThreshold", stats.belowThreshold())));
+    report.put("lifecycle", byType);
+
+    if (Boolean.parseBoolean(String.valueOf(request.getOrDefault("deduplicate", "true")))) {
+      var similarity =
+          Double.parseDouble(String.valueOf(request.getOrDefault("similarity", "0.95")));
+      var deduped = memory.deduplicate(scope, similarity);
+      report.put(
+          "deduplication",
+          Map.of("examined", deduped.examined(), "retired", deduped.deduplicated()));
+    }
+
+    var consolidateType = (String) request.get("consolidateType");
+    if (consolidateType != null && !consolidateType.isBlank()) {
+      var summarizer = summarizers.getIfAvailable();
+      if (summarizer == null) {
+        // Saying so beats reporting zero: a caller must be able to tell "nothing to fold" from
+        // "this server has no summarizer configured".
+        report.put("consolidation", Map.of("skipped", "no summarizer configured"));
+      } else {
+        var days = Integer.parseInt(String.valueOf(request.getOrDefault("olderThanDays", "30")));
+        var minimum = Integer.parseInt(String.valueOf(request.getOrDefault("minimumToFold", "3")));
+        var folded =
+            memory.consolidate(
+                scope, consolidateType, java.time.Duration.ofDays(days), minimum, summarizer);
+        report.put(
+            "consolidation",
+            Map.of(
+                "examined", folded.examined(),
+                "folded", folded.consolidated(),
+                "summaries", folded.summariesWritten()));
+      }
+    }
+    return ResponseEntity.ok(ApiResponse.success(report));
+  }
 
   // ------------------------------------------------------------------
   // Agent tools — the memory-mcp catalog over HTTP. An MCP transport binds the same specs;
