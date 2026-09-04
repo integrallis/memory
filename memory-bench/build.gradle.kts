@@ -83,3 +83,10 @@ tasks.withType<Test> {
     // Same pass-through for tests: the embed-speed probe is enabled by -D on the gradle command.
     System.getProperty("memory.bench.embedProbe")?.let { systemProperty("memory.bench.embedProbe", it) }
 }
+
+tasks.register<JavaExec>("runPoisoning") {
+    group = "application"
+    description = "Measures whether a published corpus-poisoning attack dominates our retrieval."
+    mainClass.set("com.integrallis.memory.bench.PoisoningSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+}
