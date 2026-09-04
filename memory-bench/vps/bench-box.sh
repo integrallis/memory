@@ -11,6 +11,7 @@
 # Usage:
 #   ./bench-box.sh create <name> [deadline-utc]   # provision + deploy + start server
 #   ./bench-box.sh tunnel <name>                  # local :8080 -> box :8080 (runs until Ctrl-C)
+#   ./bench-box.sh key <name>                     # install the OpenAI key (scoped exception)
 #   ./bench-box.sh delete <name>                  # DELETE the box (guarded)
 #   ./bench-box.sh list                           # what exists, with labels
 
@@ -80,6 +81,15 @@ case "${1:-}" in
     ip=$(hcloud server ip "$name")
     echo "tunnel: localhost:$local_port -> $name:8080 (Ctrl-C to close)"
     ssh -N -L "$local_port":localhost:8080 root@"$ip"
+    ;;
+  key)
+    # Scoped exception, user-authorized 2026-09-03: the OpenAI key may live on ephemeral bench
+    # boxes (0600, sourced by the start script, dies with the box). Never in args or logs.
+    name=${2:?usage: key <name>}
+    guard "$name" >/dev/null
+    ip=$(hcloud server ip "$name")
+    grep '^OPENAI_API_KEY=' /Users/briansam-bodden/Code/java-ai/projects/.env | cut -d= -f2- | \
+      ssh root@"$ip" 'umask 077; cat > /root/.openai_key; chmod 600 /root/.openai_key; echo key installed'
     ;;
   delete)
     name=${2:?usage: delete <name>}
