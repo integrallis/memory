@@ -1,0 +1,453 @@
+{
+  "competency": "Test_Time_Learning",
+  "timestamp": "2026-09-03T16:35:25.890731",
+  "config": {
+    "competency": "Test_Time_Learning",
+    "base_url": "http://localhost:8081",
+    "model": "gpt-4o-mini",
+    "retrieve_num": 10,
+    "max_samples": 5,
+    "max_questions": 5,
+    "store_workers": 6,
+    "lru_mode": "flat",
+    "output_dir": "/private/tmp/claude-501/-Users-briansam-bodden-Code-java-ai/e140825f-5450-4195-9110-9c9032624956/scratchpad/mab-ours"
+  },
+  "total_samples": 5,
+  "individual_results": [
+    {
+      "sample_idx": 0,
+      "question_idx": 0,
+      "question": "\nUser: Hello How are you? What is your favorite movie?\nSystem: Hello, I'm good The Big Lebowski\nUser: The Big Lebowski was such a great film. Hilarious Have you checked out Kingpin (1996) with Woody Harrelson or Dumb and Dumber (1994) ? They are also funny comedies\nSystem: Oh yeah, haha I've seen both of those. Great. Can you think of anything else?\nSystem: ",
+      "expected": [
+        "7008"
+      ],
+      "predicted": "User: How about Anchorman (2004)? It's another classic comedy that I really enjoy!",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 4377.490878820419,
+      "query_time": 75.58363962173462,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 1,
+      "question": "\nUser: Hi! What sort of movies do you like?\nSystem: I really enjoy drama/biography. For example I enjoyed Phantom Thread (2017)\nUser: Oh, that's a movie I haven't seen. If you like Drama, I really enjoyed Allied (2016) recently.\nSystem: I think that's on my list to see. Did you see The Darkest Hour (2011) ?\nUser: Yes it was fab! I also really enjoyed Dunkirk (2017) - I haven't watched the original yet, but it is on my list. Have you seen Dunkirk (2017) ?\nSystem: That should have been Darkest Hour (2017)\nUser: Do you enjoy war movies?\nSystem: Yes, loved Dunkirk (2017) I really want to see 12 Strong (2018) I didn't see it in the theater because the reviews weren't all that great\nUser: I do like the classics.. I can recommend Ice Cold in Alex (1958) and Battle of Britain (1969) for a Sunday afternoon marathon. I've not seen 12 Strong (2018) - I will have to check it out.\nSystem: One of my favorite films was The Hurt Locker (2008)\nUser: Jodie Foster? I don't think I've seen it...\nSystem: Oh, you'd like it! Gotta go watch some movies now.\nSystem: ",
+      "expected": [
+        "4611"
+      ],
+      "predicted": "User: Hi! What sort of movies do you like?  \nSystem: I really enjoy drama/biography. For example, I enjoyed Phantom Thread (2017).  \nUser: Oh, that's a movie I haven't seen. If you like drama, I really enjoyed Allied (2016) recently.  \nSystem: I think that's on my list to see. Did you see The Darkest Hour (2011)?  \nUser: Yes, it was fab! I also really enjoyed Dunkirk (2017) - I haven't watched the original yet, but it is on my list. Have you seen Dunkirk (2017)?  \nSystem: That should have been Darkest Hour (2017).  \nUser: Do you enjoy war movies?  \nSystem: Yes, loved Dunkirk (2017). I really want to see 12 Strong (2018). I didn't see it in the theater because the reviews weren't all that great.  \nUser: I do like the classics.. I can recommend Ice Cold in Alex (1958) and Battle of Britain (1969) for a Sunday afternoon marathon. I've not seen 12 Strong (2018) - I will have to check it out.  \nSystem: One of my favorite films was The Hurt Locker (2008).  \nUser: Jodie Foster? I don't think I've seen it...  \nSystem: Oh, you'd like it! Gotta go watch some movies now.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 4377.490878820419,
+      "query_time": 213.9908857345581,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 2,
+      "question": "\nUser: Hi\nSystem: Hello I love Deadpool (2016) can you recommend some movies like that one\nUser: Me too, I love superhero movies My fovorite is Batman Returns (1992)\nSystem: we are a like :D Its good!, but i have seen it maybe a lesser known movie that whould be grat\nSystem: ",
+      "expected": [
+        "23561",
+        "18170"
+      ],
+      "predicted": "How about trying \"Kick-Ass\" (2010)? It's a fun and unique take on the superhero genre, with a mix of action and comedy similar to \"Deadpool.\" Another option could be \"Super\" (2010), which has a darker comedic tone and features a regular guy who decides to become a superhero. Both films have a similar vibe and might be right up your alley!",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 4377.490878820419,
+      "query_time": 61.39314365386963,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 3,
+      "question": "\nUser: Hello there\nSystem: Hello!\nUser: How is everything\nSystem: everything is fine here thanks for asking i just have one problem\nUser: Anytime ! What type of movie do you prefer watching What\u2019s your problem ?!\nSystem: i need a good crime movie :D i dont know what to watch i really liked Mystic River (2003)\nUser: Some of my favorite is Takers (2010)\nSystem: i have seen it its nice\nUser: And The Departed (2006)\nSystem: Ah The Departed (2006) is a classic by now everybody have seen it :D\nUser: Training Day (2001) was pretty good as well\nSystem: i like it tho\nSystem: ",
+      "expected": [
+        "14688"
+      ],
+      "predicted": "User: Do you have any other recommendations for crime movies?  \nSystem: Sure! You might enjoy Se7en (1995) or The Usual Suspects (1995). Both have great twists and are highly regarded in the genre.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 4377.490878820419,
+      "query_time": 110.53094911575317,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 4,
+      "question": "\nUser: Hello What movie have you seen recently?\nSystem: I have seen recently Action movies like Get Out (2017) and Black Panther (2018)\nUser: How did you like them\nSystem: Of course, i loved them\nUser: That's good anything new out that you want to see?\nSystem: I also watched I Now Pronounce You Chuck & Larry (2007) and Click (2006), I spent all my afternoon with my family laughing I'm open to any suggestion What would you recommend?\nSystem: ",
+      "expected": [
+        "14740"
+      ],
+      "predicted": "If you enjoyed those comedies, you might like **The Big Sick (2017)** or **Crazy, Stupid, Love (2011)**. Both have great humor and heartwarming moments. If you're looking for something a bit different, **21 Jump Street (2012)** is also a fun choice! What do you think?",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 4377.490878820419,
+      "query_time": 92.02359771728516,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 0,
+      "question": "Are there restrictions for my disposable card since it does not seem to be working?",
+      "expected": [
+        "28"
+      ],
+      "predicted": "Yes, there are restrictions for disposable cards. If your disposable card is not working, it may be due to these restrictions. You can refer to the specific guidelines or terms associated with disposable cards to understand the limitations. If you need more detailed information, please let me know!",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 307.2100908756256,
+      "query_time": 3.892266035079956,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 1,
+      "question": "I'm trying to transfer money to another country. It's just pending and not sending. My account details are correct. Please help me.",
+      "expected": [
+        "18"
+      ],
+      "predicted": "It sounds like your transfer is experiencing a delay. Transfers can show as pending for up to one day while they are processed by our payment processors. If it's a SEPA transfer, it can take up to two business days, and for SWIFT transfers, it may take up to five business days. Please double-check that you have entered the correct account details, and if the issue persists, you may want to contact customer support for further assistance.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 307.2100908756256,
+      "query_time": 4.013591051101685,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 2,
+      "question": "What do I do if I notice a strange withdrawl in my statement?",
+      "expected": [
+        "50"
+      ],
+      "predicted": "If you notice a strange withdrawal in your statement, you should report it immediately to your bank or financial institution. They can help you investigate the transaction and take necessary actions, such as freezing your account or disputing the charge. It's also advisable to check your account for any other unauthorized transactions and consider changing your account passwords and PIN for security.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 307.2100908756256,
+      "query_time": 2.3362481594085693,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 3,
+      "question": "I got a message that I need to verify my identity; what do I do?",
+      "expected": [
+        "38"
+      ],
+      "predicted": "To verify your identity, you will need to provide certain documents and information as requested by the service. Typically, this may include a government-issued ID, proof of address, and possibly other identification documents. Make sure your images are clear and readable, with no glare or blur. You may also need to be of a certain age and a resident of a specific area to complete the verification process. If you have specific questions about the documents required, you can refer to the service's guidelines or contact their support for assistance.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 307.2100908756256,
+      "query_time": 3.538800001144409,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 4,
+      "question": "How do I use the app if I don't have my phone with me?",
+      "expected": [
+        "22"
+      ],
+      "predicted": "If you don't have your phone with you, you won't be able to access the app. You may need to find your phone or use a different device to access your account, if possible. If your phone was lost or stolen, consider contacting customer support for assistance with securing your account.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 307.2100908756256,
+      "query_time": 3.345795154571533,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 2,
+      "question_idx": 0,
+      "question": "what is the least i can pay towards my car bill",
+      "expected": [
+        "19"
+      ],
+      "predicted": "The least you can pay towards your car bill is labeled as 19.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 298.67079877853394,
+      "query_time": 3.314668893814087,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 2,
+      "question_idx": 1,
+      "question": "what's the minimum due for my electric bill",
+      "expected": [
+        "19"
+      ],
+      "predicted": "The minimum payment you can make on your electric bill is labeled as 19.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 298.67079877853394,
+      "query_time": 3.9813570976257324,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 2,
+      "question_idx": 2,
+      "question": "you can remove the brithday party from my calendar fpr january 15, 2019",
+      "expected": [
+        "57"
+      ],
+      "predicted": "It seems you want to remove the birthday party from your calendar for January 15, 2019. I will proceed to do that.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 298.67079877853394,
+      "query_time": 2.5982022285461426,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 2,
+      "question_idx": 3,
+      "question": "everything needs ordered off my list",
+      "expected": [
+        "129"
+      ],
+      "predicted": "You want everything ordered off your shopping list.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 298.67079877853394,
+      "query_time": 1.7301459312438965,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 2,
+      "question_idx": 4,
+      "question": "adjust the volume to level 4",
+      "expected": [
+        "1"
+      ],
+      "predicted": "Please turn up the volume level to 4.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 298.67079877853394,
+      "query_time": 1.323052167892456,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 3,
+      "question_idx": 0,
+      "question": "fight me in street fighter",
+      "expected": [
+        "43"
+      ],
+      "predicted": "It seems like you're looking to play a game! While I can't physically fight you in Street Fighter, I can help you with tips or strategies for the game if you'd like. Just let me know!",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 290.8138041496277,
+      "query_time": 1.7833762168884277,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 3,
+      "question_idx": 1,
+      "question": "i have to tell you about my day",
+      "expected": [
+        "66"
+      ],
+      "predicted": "It sounds like you want to share your experiences or thoughts about your day. Please go ahead and tell me what happened!",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 290.8138041496277,
+      "query_time": 2.297369956970215,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 3,
+      "question_idx": 2,
+      "question": "is meryl streep an actress or singer",
+      "expected": [
+        "5"
+      ],
+      "predicted": "Meryl Streep is an actress.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 290.8138041496277,
+      "query_time": 1.213292121887207,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 3,
+      "question_idx": 3,
+      "question": "did i get any replies from jan",
+      "expected": [
+        "14"
+      ],
+      "predicted": "Based on the provided context, there is no specific mention of any replies from Jan. You may want to check your email or messaging app for any updates.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 290.8138041496277,
+      "query_time": 3.108753204345703,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 3,
+      "question_idx": 4,
+      "question": "cancel the meeting next week Thursday at two pm",
+      "expected": [
+        "15"
+      ],
+      "predicted": "To cancel the meeting next week Thursday at two pm, you can say: \"Please cancel the meeting scheduled for next Thursday at two pm.\"",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 290.8138041496277,
+      "query_time": 1.769608974456787,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 4,
+      "question_idx": 0,
+      "question": "What is the population of Venezuela ?",
+      "expected": [
+        "4"
+      ],
+      "predicted": "I'm sorry, but I don't have the specific information about the population of Venezuela. However, as of my last knowledge update in October 2023, the estimated population was around 28 million. For the most accurate and current figures, I recommend checking a reliable source such as the World Bank or the United Nations.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 286.2052319049835,
+      "query_time": 2.478996992111206,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 4,
+      "question_idx": 1,
+      "question": "What does target heart rate mean ?",
+      "expected": [
+        "3"
+      ],
+      "predicted": "The target heart rate refers to the ideal heart rate range that individuals aim to achieve during exercise to ensure they are exercising at an intensity that is effective for improving cardiovascular fitness. It is typically calculated as a percentage of an individual's maximum heart rate, which can be estimated by subtracting their age from 220. The target heart rate zone is usually between 50% to 85% of the maximum heart rate, depending on the individual's fitness level and exercise goals.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 286.2052319049835,
+      "query_time": 3.2248079776763916,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 4,
+      "question_idx": 2,
+      "question": "What currency does Luxembourg use ?",
+      "expected": [
+        "1"
+      ],
+      "predicted": "The currency used in Luxembourg is the Euro (EUR).",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 286.2052319049835,
+      "query_time": 1.3131661415100098,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 4,
+      "question_idx": 3,
+      "question": "How long did Rip Van Winkle sleep ?",
+      "expected": [
+        "4"
+      ],
+      "predicted": "The question \"How long did Rip Van Winkle sleep?\" is not directly answered in the provided context. However, in the original story by Washington Irving, Rip Van Winkle slept for 20 years.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 286.2052319049835,
+      "query_time": 1.9681222438812256,
+      "num_retrieved": 10,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 4,
+      "question_idx": 4,
+      "question": "Material called linen is made from what plant ?",
+      "expected": [
+        "1"
+      ],
+      "predicted": "Linen is made from the flax plant.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 286.2052319049835,
+      "query_time": 1.7602601051330566,
+      "num_retrieved": 10,
+      "store_failures": 0
+    }
+  ],
+  "metrics": {
+    "subem": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "f1": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "final_subem": 0.08,
+  "final_f1": 0.0,
+  "num_evaluated": 25
+}

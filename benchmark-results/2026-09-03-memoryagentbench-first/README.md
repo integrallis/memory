@@ -1,7 +1,6 @@
 # MemoryAgentBench — first apples-to-apples run of memory-server
 
-Status: AR, CR and LRU-flat COMPLETE (JSONs in this directory); TTL re-running on the box via
-our parallel harness (the local sequential leg was cut over mid-run — provenance note below).
+Status: AR, CR, TTL and LRU-flat COMPLETE (JSONs in this directory); LRU tier arm (Stage B) running.
 
 ## Preflight record
 
@@ -50,7 +49,15 @@ LRU:                           Deliberately not run — needs RAPTOR-equivalent 
 |---|---|---|---|---|
 | Accurate_Retrieval | 5x15, base harness, sequential | **0.720** | 0.503 | n/a (SubEM is the axis metric) |
 | Conflict_Resolution | 5x15, base harness, sequential | 0.120 | 0.100 | n/a |
+| Test_Time_Learning | 5x5, our harness, box | 0.080 | 0.000 | n/a — but see caveat |
 | Long_Range_Understanding (flat arm) | 10 novels x 1, our harness --lru-mode flat, box (gemma x5 pool, gguf.threads=3) | 0.00 (structural) | 0.186 | **f1 0.159** (fluency 1.000, recall 0.106, precision 0.449; gpt-4o judge, published protocol) |
+
+**TTL caveat (measured into the record):** sample 0 is RecSys/ReDial, whose gold answers are
+movie IDs while the generator answers with titles — SubEM/F1 structurally cannot score it (the
+benchmark's own metric mapping uses Recall@5 for ReDial and EM for the ICL sources). The 0.080
+aggregate is therefore a floor under the wrong metric for a fifth of its questions; per-source
+scoring is owed before TTL numbers are compared or optimized. Store side was clean: 2,113/2,113
+chunks, zero failures.
 
 **The LRU diagnosis, from the judge's two axes:** precision 0.449 — what the flat summaries say
 is fairly often supported; recall 0.106 — they cover almost none of the gold key points, with
