@@ -16,8 +16,10 @@
 package com.integrallis.memory.server;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -129,5 +131,44 @@ class ConsolidationFlowTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data", hasSize(1)))
         .andExpect(jsonPath("$.data[0].text", containsString("TIERSUMMARY")));
+  }
+
+  @Test
+  void askingForATypeReturnsThatTypeEvenWhenItIsRareInTheSegment() throws Exception {
+    // The case above passes even with a broken filter, because its query quotes the summary's own
+    // wording and so ranks it first anyway. The real one does not: a novel is mostly raw chunks, a
+    // reader's question shares no wording with a generated summary, and the summaries have to be
+    // *selected* rather than merely out-rank 400 chapters. Filtering after retrieval cannot do
+    // that — it returns whatever of the type survived an unfiltered top-k, which measured as zero
+    // for three of ten novels on 2026-09-04 and read as "nothing was stored".
+    for (var i = 1; i <= 20; i++) {
+      store(i);
+    }
+    mvc.perform(
+            post("/api/v1/memories/consolidate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("userId", "reader", "namespace", "lru"))))
+        .andExpect(status().isOk());
+
+    // The query deliberately matches the chapters' own wording, which the section summaries only
+    // echo, so the raw chunks out-rank every summary. Asking for three sections must then yield
+    // three: filtering after retrieval returns only those that survived an unfiltered top-three,
+    // which is normally none, while narrowing retrieval selects from the sections themselves. The
+    // limit stays well under how many sections this fixture builds, so the test asserts the
+    // property and not a count that consolidation arithmetic could quietly change.
+    mvc.perform(
+            post("/api/v1/memories/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "query", "Chapter of the novel where events unfold",
+                            "userId", "reader",
+                            "namespace", "lru",
+                            "memoryType", "summary.section",
+                            "limit", 3))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data", hasSize(3)))
+        .andExpect(jsonPath("$.data[*].memoryType", everyItem(is("summary.section"))));
   }
 }
