@@ -107,8 +107,23 @@ public final class Memory implements AutoCloseable {
 
   /** Hybrid recall (meaning and keywords) of what the caller may see. */
   public List<MemoryRecord> recall(Principal who, MemoryScope scope, String query, int k) {
-    return secured.recall(
-        who, scope, query, embedder.embed(query), k, MemoryFilter.any(), clock.instant());
+    return recall(who, scope, query, k, MemoryFilter.any());
+  }
+
+  /**
+   * Hybrid recall narrowed by a filter, evaluated <em>during</em> retrieval rather than after it.
+   *
+   * <p>The distinction is the whole point of this overload. Retrieving k records and then dropping
+   * the ones that fail the filter does not return k filtered records — it returns however many of
+   * an unfiltered top-k happened to match, which for a selective filter is usually none. Measured
+   * here 2026-09-04: asking for 30 arc summaries over a novel stored as 440 chunks returned between
+   * zero and four, because the summaries had to out-rank the chunks to survive a filter applied too
+   * late. Three of ten novels answered with no context at all, and the failure reads as "retrieval
+   * found nothing" rather than as the paging bug it is.
+   */
+  public List<MemoryRecord> recall(
+      Principal who, MemoryScope scope, String query, int k, MemoryFilter filter) {
+    return secured.recall(who, scope, query, embedder.embed(query), k, filter, clock.instant());
   }
 
   public Optional<MemoryRecord> get(Principal who, MemoryScope scope, String id) {

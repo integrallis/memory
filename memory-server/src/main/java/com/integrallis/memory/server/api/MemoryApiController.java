@@ -18,6 +18,7 @@ package com.integrallis.memory.server.api;
 import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.core.LifecycleMaintenance;
@@ -339,12 +340,20 @@ public class MemoryApiController {
     var who = principalOf(request.userId(), tenant);
 
     var fetch = request.effectiveOffset() + request.effectiveLimit();
-    var results = new ArrayList<>(memory.recall(who, scope, request.query(), fetch));
-
+    // The type narrows retrieval rather than trimming its output. Filtering afterwards would ask
+    // for a page of one type and answer with whatever of that type happened to out-rank everything
+    // else — which measured as zero for three of ten novels, and read as "nothing was stored".
+    var filter = MemoryFilter.any();
     if (request.memoryType() != null && !request.memoryType().isBlank()) {
       requireKnownType(request.memoryType());
-      results.removeIf(record -> !record.typeId().equals(request.memoryType()));
+      filter = filter.withTypeIds(request.memoryType());
     }
+    var results = new ArrayList<>(memory.recall(who, scope, request.query(), fetch, filter));
+    // KNOWN LIMITATION: topics and entities are still trimmed after retrieval, and so under-return
+    // in exactly the way the type filter did — a selective topic will come back short or empty. The
+    // filter matches metadata by equality and these are CSV set-intersections, so narrowing
+    // retrieval by them needs a predicate the filter cannot yet express. Recorded rather than left
+    // to be rediscovered as a mystery zero.
     if (request.topics() != null && !request.topics().isEmpty()) {
       results.removeIf(record -> !csvIntersects(record.metadata().get("topics"), request.topics()));
     }
