@@ -41,8 +41,22 @@ public interface FactExtractor {
    * @param predicate which property of the subject is being asserted
    * @param object the asserted value
    * @param text the claim as a readable sentence — what retrieval matches and a model reads
+   * @param singleValued whether the predicate holds one value at a time. An employer does; a spoken
+   *     language does not. This decides whether a later claim supersedes an earlier one, so getting
+   *     it wrong retires a fact that was never contradicted — the knowledge belongs with whoever
+   *     reads the predicate, which is the extractor
    */
-  record Fact(String subject, String predicate, String object, String text) {
+  record Fact(String subject, String predicate, String object, String text, boolean singleValued) {
+
+    /** A single-valued claim — a new value for the same subject and predicate supersedes it. */
+    public static Fact single(String subject, String predicate, String object, String text) {
+      return new Fact(subject, predicate, object, text, true);
+    }
+
+    /** A multi-valued claim — another value is an addition, not a contradiction. */
+    public static Fact many(String subject, String predicate, String object, String text) {
+      return new Fact(subject, predicate, object, text, false);
+    }
 
     public Fact {
       Objects.requireNonNull(subject, "subject");

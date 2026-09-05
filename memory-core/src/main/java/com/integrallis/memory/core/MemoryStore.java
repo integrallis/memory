@@ -213,6 +213,14 @@ public final class MemoryStore implements AutoCloseable {
           if (!record.validity().isValidAt(now)) {
             continue;
           }
+          // Cardinality decides whether a second value contradicts the first. "Employer" holds
+          // one value at a time, so a new one supersedes; "language" holds many, so a second is
+          // an addition, not a contradiction. Without this a system retires "speaks French" when
+          // it learns "speaks German" — found by an archetype reading of the model, where
+          // cardinality is a property of the description rather than of the instance.
+          if (isMultiValued(candidate) || isMultiValued(record)) {
+            continue;
+          }
           if (subject.equals(record.metadata().get("subject"))
               && predicate.equals(record.metadata().get("predicate"))
               && !record.content().equals(candidate.content())) {
@@ -511,6 +519,24 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
     return List.copyOf(reranked);
+  }
+
+  /**
+   * Metadata key declaring how many values a predicate may hold at once: {@code one} or {@code
+   * many}.
+   */
+  public static final String CARDINALITY_KEY = "cardinality";
+
+  /**
+   * Whether a claim's predicate holds several values at once.
+   *
+   * <p>Defaults to single-valued, because a caller who sets {@code subject}/{@code predicate} is
+   * asking for claim semantics and most such properties hold one value. A caller who knows better
+   * says {@code cardinality=many} — and the fact extractor decides this per predicate, which is
+   * where the knowledge belongs.
+   */
+  private static boolean isMultiValued(MemoryRecord record) {
+    return "many".equalsIgnoreCase(record.metadata().get(CARDINALITY_KEY));
   }
 
   /**

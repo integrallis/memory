@@ -226,6 +226,9 @@ public class MemoryApiController {
       metadata.put("subject", fact.subject());
       metadata.put("predicate", fact.predicate());
       metadata.put("object", fact.object());
+      metadata.put(
+          com.integrallis.memory.core.MemoryStore.CARDINALITY_KEY,
+          fact.singleValued() ? "one" : "many");
       var record =
           MemoryRecord.create(
               newId(), scope, request.memoryType(), fact.text(), metadata, Instant.now());

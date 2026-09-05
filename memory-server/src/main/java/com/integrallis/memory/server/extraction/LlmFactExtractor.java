@@ -44,12 +44,13 @@ public final class LlmFactExtractor implements FactExtractor {
       """
       Extract every factual claim in the text as one line each, in exactly this format:
 
-      subject | predicate | object | sentence
+      subject | predicate | cardinality | object | sentence
 
       Rules:
       - subject: the entity the claim is about, as written in the text
       - predicate: the property being asserted, as a short noun phrase (spouse, birthplace,\
        employer, capital, position, director, author)
+      - cardinality: "one" if the subject can have only one such value at a time (employer, spouse, birthplace, capital, current position), "many" if it can have several (languages, skills, children, hobbies). This decides whether a later claim replaces this one, so an addition is never mistaken for a correction.
       - object: the asserted value
       - sentence: the claim as one readable sentence
       - One line per claim. No numbering, no commentary, no blank lines.
@@ -121,17 +122,18 @@ public final class LlmFactExtractor implements FactExtractor {
     var facts = new ArrayList<Fact>();
     for (var line : content.split("\n")) {
       var parts = line.split("\\|");
-      if (parts.length < 4) {
+      if (parts.length < 5) {
         continue; // a malformed line costs its own fact, never the document's
       }
       var subject = normalise(parts[0]);
       var predicate = normalise(parts[1]);
-      var object = parts[2].trim();
-      var sentence = String.join("|", java.util.Arrays.copyOfRange(parts, 3, parts.length)).trim();
+      var singleValued = !"many".equalsIgnoreCase(parts[2].trim());
+      var object = parts[3].trim();
+      var sentence = String.join("|", java.util.Arrays.copyOfRange(parts, 4, parts.length)).trim();
       if (subject.isBlank() || predicate.isBlank() || sentence.isBlank()) {
         continue;
       }
-      facts.add(new Fact(subject, predicate, object, sentence));
+      facts.add(new Fact(subject, predicate, object, sentence, singleValued));
     }
     return List.copyOf(facts);
   }
