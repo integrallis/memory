@@ -83,6 +83,14 @@ public class TrunkService {
       var metadata = new LinkedHashMap<String, String>();
       metadata.put(Consolidation.DERIVED_FROM_KEY, String.join(",", trunk.sourceIds()));
       metadata.put(ClaimTrunk.ANCHOR_KEY, trunk.anchor());
+      // Written for the audit trail and for a pre-filter that does not exist yet: the entities
+      // filter still trims after retrieval, so these are not yet what makes a trunk findable. The
+      // header line in the narrative is. Recorded so the distinction is not mistaken for a
+      // measurement of the metadata.
+      metadata.put(ClaimTrunk.ENTITIES_KEY, String.join(",", trunk.entities()));
+      metadata.put(ClaimTrunk.PREDICATES_KEY, String.join(",", trunk.predicates()));
+      metadata.put(ClaimTrunk.HAS_HISTORY_KEY, String.valueOf(trunk.hasHistory()));
+      metadata.put(ClaimTrunk.CHURN_KEY, String.valueOf(trunk.churn()));
       var record =
           MemoryRecord.create(
               "trunk-" + UUID.randomUUID(),

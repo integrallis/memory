@@ -66,6 +66,33 @@ public final class ClaimTrunk {
   /** Metadata key naming the entity a trunk is anchored on. */
   public static final String ANCHOR_KEY = "trunkAnchor";
 
+  /**
+   * Metadata key listing every entity a trunk covers, not only its anchor.
+   *
+   * <p>Without this a trunk is findable mainly by the entity it is named after, while the questions
+   * that need it routinely name a different one — "where did the spouse of Igor die" is answered by
+   * Igor's trunk but says "spouse", and a two-hop question names the far entity in half the cases.
+   * The anchor is an implementation detail of how claims were grouped; the inventory is what a
+   * reader actually asks by.
+   */
+  public static final String ENTITIES_KEY = "entities";
+
+  /** Metadata key listing the predicates a trunk asserts, so a question can prefer trunks that hold
+   * the relation it asks about rather than ones that merely mention the entity. */
+  public static final String PREDICATES_KEY = "predicates";
+
+  /**
+   * Metadata key marking a trunk that carries at least one superseded value.
+   *
+   * <p>A conflict-resolution question is, by construction, one where a value changed. This is the
+   * only signal in the system that says "something here was contested", and it exists only because
+   * the history lives inside the retrievable unit rather than beside it.
+   */
+  public static final String HAS_HISTORY_KEY = "hasHistory";
+
+  /** Metadata key counting supersessions inside a trunk — how contested this neighbourhood is. */
+  public static final String CHURN_KEY = "churn";
+
   private ClaimTrunk() {}
 
   /**
@@ -74,16 +101,35 @@ public final class ClaimTrunk {
    * @param anchor the entity this trunk is about, as a normalised key
    * @param claims every claim the trunk covers, current and superseded alike
    * @param narrative the compacted rendering — what retrieval returns instead of the claims
+   * @param entities every entity the trunk mentions, so it is findable by any of them
+   * @param predicates the relations it asserts
+   * @param churn how many of its claims have been superseded
    */
-  public record Trunk(String anchor, List<MemoryRecord> claims, String narrative) {
+  public record Trunk(
+      String anchor,
+      List<MemoryRecord> claims,
+      String narrative,
+      List<String> entities,
+      List<String> predicates,
+      int churn) {
 
     public Trunk {
       Objects.requireNonNull(anchor, "anchor");
       Objects.requireNonNull(narrative, "narrative");
       claims = List.copyOf(claims);
+      entities = List.copyOf(entities);
+      predicates = List.copyOf(predicates);
       if (claims.isEmpty()) {
         throw new IllegalArgumentException("a trunk needs at least one claim");
       }
+      if (churn < 0) {
+        throw new IllegalArgumentException("churn cannot be negative: " + churn);
+      }
+    }
+
+    /** Whether any value in this trunk has been replaced — the contested-neighbourhood signal. */
+    public boolean hasHistory() {
+      return churn > 0;
     }
 
     /** The ids this trunk was derived from, for the {@code derivedFrom} trail. */
@@ -161,10 +207,32 @@ public final class ClaimTrunk {
         }
       }
       if (!claims.isEmpty()) {
-        trunks.add(new Trunk(anchor, claims, narrate(anchor, claims, asOf)));
+        trunks.add(describe(anchor, claims, asOf));
       }
     }
     return List.copyOf(trunks);
+  }
+
+  /** Builds the trunk and the inventory a reader navigates it by. */
+  private static Trunk describe(String anchor, List<MemoryRecord> claims, Instant asOf) {
+    var entities = new LinkedHashSet<String>();
+    var predicates = new LinkedHashSet<String>();
+    var churn = 0;
+    for (var claim : claims) {
+      entities.add(key(claim.metadata().get(ClaimGraph.SUBJECT_KEY)));
+      entities.add(key(claim.metadata().get(ClaimGraph.OBJECT_KEY)));
+      predicates.add(claim.metadata().get(ClaimGraph.PREDICATE_KEY));
+      if (!claim.validity().isValidAt(asOf)) {
+        churn++;
+      }
+    }
+    return new Trunk(
+        anchor,
+        claims,
+        narrate(anchor, claims, asOf),
+        List.copyOf(entities),
+        List.copyOf(predicates),
+        churn);
   }
 
   /** The entities within {@code maxHops} of the anchor, the anchor first. */
@@ -206,7 +274,35 @@ public final class ClaimTrunk {
       byProperty.computeIfAbsent(subject + " | " + predicate, k -> new ArrayList<>()).add(claim);
     }
 
-    var out = new StringBuilder(readable(anchor)).append('\n');
+    // A header line naming everything the trunk covers, before the narration itself.
+    //
+    // Without it the inventory would be inert: BM25 indexes the content and the embedding is of
+    // the content, so metadata nothing reads guides nothing. It also closes a real gap in what the
+    // embedding is asked to do — "where did the spouse of Igor die" has to match a bulleted
+    // history, and the far entity it needs may appear only as a value halfway down. Putting the
+    // entities and relations in the first line gives both the lexical and the vector channel
+    // something question-shaped to bite on.
+    var out = new StringBuilder(readable(anchor));
+    var mentioned = new LinkedHashSet<String>();
+    var relations = new LinkedHashSet<String>();
+    for (var claim : claims) {
+      relations.add(claim.metadata().get(ClaimGraph.PREDICATE_KEY));
+      var object = claim.metadata().get(ClaimGraph.OBJECT_KEY);
+      if (object != null && !object.isBlank()) {
+        mentioned.add(object);
+      }
+      var subject = key(claim.metadata().get(ClaimGraph.SUBJECT_KEY));
+      if (!subject.equals(anchor)) {
+        mentioned.add(readable(subject));
+      }
+    }
+    if (!relations.isEmpty()) {
+      out.append(" — ").append(String.join(", ", relations));
+    }
+    if (!mentioned.isEmpty()) {
+      out.append("; mentions ").append(String.join(", ", mentioned));
+    }
+    out.append('\n');
     for (var property : byProperty.entrySet()) {
       var history = new ArrayList<>(property.getValue());
       history.sort(Comparator.comparing(claim -> claim.validity().validFrom()));
