@@ -217,6 +217,33 @@ class MemoryServerClient:
             tier.extend(response.json().get("data", []))
         return tier
 
+    def rebuild_trunks(self, user_id, namespace):
+        """Compact this segment's claims into trunks; returns the ids written."""
+        response = requests.post(
+            f"{self.base_url}/api/v1/memories/trunks",
+            json={"userId": user_id, "namespace": namespace},
+            timeout=900,
+        )
+        response.raise_for_status()
+        return response.json().get("data", []) or []
+
+    def search_trunks(self, query, user_id, namespace, limit=10):
+        """Trunks come back through the ordinary type-filtered search, not a bespoke path."""
+        response = requests.post(
+            f"{self.base_url}/api/v1/memories/search",
+            json={
+                "query": query,
+                "userId": user_id,
+                "namespace": namespace,
+                "memoryType": "trunk",
+                "limit": limit,
+                "mode": "HYBRID",
+            },
+            timeout=600,
+        )
+        response.raise_for_status()
+        return response.json().get("data", []) or []
+
     def walk(self, query, user_id, namespace, max_hops=2):
         """Claim-graph paths for a question — structure only, no model in the loop."""
         response = requests.post(
@@ -327,6 +354,13 @@ def run(args):
 
         source = sample["metadata"].get("source", "") if isinstance(sample["metadata"], dict) else ""
         summarization = source.startswith("infbench_sum")
+        if args.trunk:
+            # One pass after ingestion, for the same reason consolidation flushes rather than
+            # deriving per write: compaction means nothing until the claims that belong together
+            # have arrived.
+            written = client.rebuild_trunks(user_id, args.competency)
+            print(f"sample {idx}: compacted {len(written)} trunks")
+
         if args.competency == "Long_Range_Understanding" and args.lru_mode == "tier":
             derived = client.consolidate(user_id, args.competency)
             print(f"sample {idx}: consolidation flush derived {len(derived)} summaries")
@@ -353,6 +387,18 @@ def run(args):
                     else "No relevant memories found."
                 )
                 predicted = client.answer_summarization(question, context)
+            elif args.trunk:
+                # The claim of trunk compaction: the hop happened at write time, so retrieval
+                # returns one dense record per entity instead of a pile of evidence to assemble.
+                hits = client.search_trunks(question, user_id, args.competency, args.retrieve_num)
+                context = (
+                    "\n\n".join(
+                        f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits)
+                    )
+                    if hits
+                    else "No relevant memories found."
+                )
+                predicted = client.answer(question, context)
             elif args.graph_walk:
                 # Conflict-resolution arm: the chain the graph found, plus the claims that
                 # justify it, ahead of ordinary retrieval. The paths are what a flat search
@@ -453,6 +499,11 @@ def main():
         default=None,
         help="Scope suffix isolating this arm; defaults to a timestamp. Reuse one only to"
         " deliberately continue a previous run's store.",
+    )
+    parser.add_argument(
+        "--trunk",
+        action="store_true",
+        help="compact claims into trunks after ingestion and retrieve those instead of claims",
     )
     parser.add_argument(
         "--graph-walk",
