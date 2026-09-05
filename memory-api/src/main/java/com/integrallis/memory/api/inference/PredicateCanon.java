@@ -33,25 +33,26 @@ import java.util.Locale;
  * {@code married-to} (6) and {@code is-married-to} are three keys for one relation. The rules below
  * collapse those 109 to 73.
  *
- * <p><b>What it deliberately does not do.</b> Only leading auxiliaries and the two purely relational
- * particles {@code -of} and {@code -to} are stripped. {@code -by}, {@code -in}, {@code -at}, {@code
- * -with} and {@code -for} are left alone because they mark genuinely different relations —
- * {@code founded-by} names an agent and {@code founded-in} names a place, and a stem-based merge
- * would silently fuse them into one claim that then supersedes itself. Verified on the same sample:
- * the 36 merges it makes contain no such fusion.
+ * <p><b>What it deliberately does not do.</b> Only leading auxiliaries and the two purely
+ * relational particles {@code -of} and {@code -to} are stripped. {@code -by}, {@code -in}, {@code
+ * -at}, {@code -with} and {@code -for} are left alone because they mark genuinely different
+ * relations — {@code founded-by} names an agent and {@code founded-in} names a place, and a
+ * stem-based merge would silently fuse them into one claim that then supersedes itself. Verified on
+ * the same sample: the 36 merges it makes contain no such fusion.
  *
  * <p>That leaves families morphology cannot safely resolve — {@code born} against {@code born-in},
  * {@code created} against {@code created-by} — where the bare participle is simply ambiguous about
- * direction. Those are attacked at the source, in the extraction instruction, rather than guessed at
- * here. A vocabulary would close the rest, and is the obvious next step if measurement says the
+ * direction. Those are attacked at the source, in the extraction instruction, rather than guessed
+ * at here. A vocabulary would close the rest, and is the obvious next step if measurement says the
  * residue still costs recall.
  */
 public final class PredicateCanon {
 
   // Longest first: "is-a-" must win over "is-" or the article survives.
   private static final List<String> LEADING =
-      List.of("is-a-", "was-a-", "is-an-", "was-an-", "is-", "was-", "were-", "are-", "has-",
-          "have-", "had-");
+      List.of(
+          "is-a-", "was-a-", "is-an-", "was-an-", "is-", "was-", "were-", "are-", "has-", "have-",
+          "had-");
 
   private static final List<String> TRAILING = List.of("-of", "-to");
 

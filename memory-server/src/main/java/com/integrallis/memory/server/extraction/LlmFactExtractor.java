@@ -69,9 +69,21 @@ public final class LlmFactExtractor implements FactExtractor {
   private final ObjectMapper mapper = new ObjectMapper();
   private final String model;
   private final String key;
+  private final boolean canonicalPredicates;
 
   public LlmFactExtractor(String model) {
+    this(model, true);
+  }
+
+  /**
+   * @param canonicalPredicates whether to reduce predicates to their contradiction key. On by
+   *     default and switchable so the stage can be ablated: measured 2026-09-05, it takes 69
+   *     distinct predicates to 63 on top of what the instruction already achieves, and whether that
+   *     buys accuracy is a separate question this switch exists to answer.
+   */
+  public LlmFactExtractor(String model, boolean canonicalPredicates) {
     this.model = model;
+    this.canonicalPredicates = canonicalPredicates;
     this.key = System.getenv("OPENAI_API_KEY");
     if (key == null || key.isBlank()) {
       throw new IllegalStateException("OPENAI_API_KEY is not set; fact extraction cannot run");
@@ -132,6 +144,9 @@ public final class LlmFactExtractor implements FactExtractor {
       }
       var subject = normalise(parts[0]);
       var predicate = normalise(parts[1]);
+      if (canonicalPredicates) {
+        predicate = com.integrallis.memory.api.inference.PredicateCanon.canonical(predicate);
+      }
       var singleValued = !"many".equalsIgnoreCase(parts[2].trim());
       var object = parts[3].trim();
       var sentence = String.join("|", java.util.Arrays.copyOfRange(parts, 4, parts.length)).trim();

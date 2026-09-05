@@ -21,6 +21,10 @@ memory:
       # (subject, predicate) keys it needs. Costs a model call per document.
       enabled: ${MEMORY_FACTS:false}
       model: ${MEMORY_FACTS_MODEL:gpt-4o-mini}
+      # Reduce a predicate to its contradiction key, so "married", "married-to" and "is-married-to"
+      # cannot become three claims that never correct each other. Switchable so the stage can be
+      # ablated rather than assumed.
+      canonical-predicates: ${MEMORY_FACTS_CANON:true}
     summarizer:
       # Consolidation and old-memory folding need one; absent by default.
       enabled: ${MEMORY_SUMMARIZER:false}
