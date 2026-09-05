@@ -230,12 +230,27 @@ Provided summary: <start of summary>{summary}<end of summary>
 
 
 def parse_json(text):
-    matches = re.findall(r"\{.*?\}", text, re.DOTALL)
-    for m in reversed(matches):
-        try:
-            return json.loads(m)
-        except json.JSONDecodeError:
-            continue
+    r"""The judge's score object, however it chose to wrap it.
+
+    The prompt shows the format as {{"precision": 7}} because it is a .format template, and the
+    model copies the doubled braces often enough to matter. A non-greedy \{.*?\} then slices
+    {{"precision": 5, "sentence_count": 15}} into something that is not valid JSON, and the whole
+    sample used to be dropped for it.
+    """
+    if not text:
+        return None
+    candidates = []
+    candidates += re.findall(r"\{\{.*?\}\}", text, re.DOTALL)  # doubled, tried first
+    candidates += re.findall(r"\{[^{}]*\}", text, re.DOTALL)  # flat objects
+    candidates += re.findall(r"\{.*\}", text, re.DOTALL)  # greedy, last resort
+    for m in reversed(candidates):
+        for attempt in (m, m.strip().removeprefix("{").removesuffix("}")):
+            try:
+                parsed = json.loads(attempt)
+                if isinstance(parsed, dict):
+                    return parsed
+            except json.JSONDecodeError:
+                continue
     return None
 
 
@@ -247,6 +262,18 @@ def ask(client, prompt):
         messages=[{"role": "user", "content": prompt}],
     )
     return response.choices[0].message.content
+
+
+def ask_parsed(client, prompt, attempts=3):
+    """Ask until the answer parses. The judge runs at temperature 0.1, so a retry is a real
+    second chance rather than the same output again — and a dropped sample silently changes n,
+    which is how a nine-novel mean gets compared against a ten-novel one."""
+    for attempt in range(attempts):
+        parsed = parse_json(ask(client, prompt))
+        if parsed is not None:
+            return parsed
+        print(f"    judge output unparseable, retry {attempt + 1}/{attempts - 1}", flush=True)
+    return None
 
 
 def main():
@@ -261,6 +288,7 @@ def main():
     by_idx = {i: ex for i, ex in enumerate(dataset)}
 
     judged = []
+    unjudged = []
     for r in results["individual_results"]:
         ex = by_idx[r["sample_idx"]]
         meta = ex["metadata"]
@@ -270,21 +298,19 @@ def main():
         summary = r["predicted"].strip()
         expert = ex["answers"][0]
 
-        fo = parse_json(ask(client, FLUENCY_PROMPT.format(text=summary)))
-        ro = parse_json(
-            ask(
-                client,
-                RECALL_PROMPT.format(
-                    keypoints="\n".join(f"{i+1}. {kp}" for i, kp in enumerate(keypoints)),
-                    summary=summary,
-                ),
-            )
+        fo = ask_parsed(client, FLUENCY_PROMPT.format(text=summary))
+        ro = ask_parsed(
+            client,
+            RECALL_PROMPT.format(
+                keypoints="\n".join(f"{i+1}. {kp}" for i, kp in enumerate(keypoints)),
+                summary=summary,
+            ),
         )
-        po = parse_json(
-            ask(client, PRECISION_PROMPT.format(expert_summary=expert, summary=summary))
-        )
+        po = ask_parsed(client, PRECISION_PROMPT.format(expert_summary=expert, summary=summary))
         if not all((fo, ro, po)):
-            print(f"sample {r['sample_idx']}: judge output unparseable, skipped")
+            which = [n for n, v in (("fluency", fo), ("recall", ro), ("precision", po)) if not v]
+            print(f"sample {r['sample_idx']}: UNJUDGED after retries ({', '.join(which)})")
+            unjudged.append(r["sample_idx"])
             continue
 
         rec = ro["recall"] / len(keypoints) if keypoints else 0
@@ -312,8 +338,21 @@ def main():
             f"precision={sum(j['precision'] for j in judged)/n:.3f} "
             f"f1={sum(j['f1'] for j in judged)/n:.3f}"
         )
+    if unjudged:
+        # Loud, next to the number, because an unjudged sample silently changes the denominator.
+        # Comparing this mean against another run's without noticing is exactly how a nine-novel
+        # average gets read against a ten-novel one, and it flatters whichever run dropped a zero.
+        print(
+            f"\n*** {len(unjudged)} SAMPLE(S) UNJUDGED: {unjudged} — this mean is over "
+            f"{len(judged)} of {len(judged) + len(unjudged)} samples. Compare paired on the "
+            f"samples both runs scored, never aggregate to aggregate. ***"
+        )
     out = args.results.replace("results_", "judged_")
-    json.dump({"judge_model": JUDGE_MODEL, "scores": judged}, open(out, "w"), indent=2)
+    json.dump(
+        {"judge_model": JUDGE_MODEL, "scores": judged, "unjudged": unjudged},
+        open(out, "w"),
+        indent=2,
+    )
     print("saved:", out)
 
 
