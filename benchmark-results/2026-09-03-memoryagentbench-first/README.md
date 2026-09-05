@@ -124,3 +124,27 @@ Store reliability on the right-sized box: 2,205/2,205 chunks, zero failures, ~25
 Provenance note: AR and CR ran on the reference harness (sequential); LRU and the TTL re-run use
 our ported harness (parallel stores; protocol-identical chunking/scoring/payloads, ledgered in
 PORTING.md). The mixed provenance is recorded here rather than hidden.
+
+
+## Run log — losses and operational lessons
+
+| when | what | outcome |
+|---|---|---|
+| 2026-09-03 | LRU flat arm, box | completed, judged f1 0.159 |
+| 2026-09-03 | CR, TTL, AR subset | completed; CR later found to be 4:1 multi-hop weighted |
+| 2026-09-04 | Stage B tier arm, takes 1–4 | four restarts: a tier intake race (fixed, serialized), a global-summary/embedder context overflow (fixed, compress-on-overflow), a duplicate tier feed (fixed, admitted-only), and one laptop thread-oversubscription stall (fixed, pool x threads <= physical cores) |
+| 2026-09-04 | Stage B tier arm, take 5 | completed, judged f1 0.246 — the A/B win |
+| 2026-09-04 | AR full split, box | completed, SubEM 0.7885 (n=2000) |
+| 2026-09-04 | Poisoning sweep, local | **LOST after 3h32m of embedding**: NoClassDefFoundError on RetrievalSettings. Cause: memory-api was rebuilt mid-run (adding the importance-weight component) and Gradle replaced the jars the running JVM's classpath pointed at. **Lesson: a long-running measurement must not share a build tree with active development** — build a self-contained jar or snapshot the classpath before launching. Fixture intact; rerun costs only time. |
+
+## Operational rules earned the hard way
+
+1. **Pool size x per-instance threads must not exceed physical cores.** Measured twice in opposite
+   directions: 5 x 12 on a 16-vCPU box produced hour-long orphan queues; 4 x 3 against a laptop's
+   12 hyperthreads (6 physical) drove load to 47 and stores to 79 seconds.
+2. **Never build while a bench runs.** See above; three and a half hours.
+3. **A long batch must report progress** or it is indistinguishable from a hang, and someone will
+   kill work that was fine.
+4. **Spring Boot's `bootRun` optimized launch pins C1**, which never intrinsifies the Panama Vector
+   API — 240x slower embedding until disabled. Any Boot app doing in-process inference must set
+   `optimizedLaunch = false` or its dev-mode numbers are fiction.
