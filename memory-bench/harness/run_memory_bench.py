@@ -281,17 +281,22 @@ def run(args):
     if args.max_samples:
         samples = samples[: args.max_samples]
 
+    run_tag = args.run_tag or datetime.now().strftime("%Y%m%d%H%M%S")
     results = {
         "competency": args.competency,
         "timestamp": datetime.now().isoformat(),
         "config": vars(args),
+        "run_tag": run_tag,
         "total_samples": len(samples),
         "individual_results": [],
         "metrics": defaultdict(list),
     }
 
+    # Every arm gets a fresh scope. Re-running against a warm server measures the PREVIOUS run's
+    # ingestion, because the new stores are exact duplicates that change nothing — measured
+    # 2026-09-04, when a sequential-ingestion arm silently reproduced a parallel one's result.
     for idx, sample in enumerate(samples):
-        user_id = f"bench_{args.competency}_{idx}"
+        user_id = f"bench_{args.competency}_{idx}_{run_tag}"
         chunks = chunk_text(sample["context"])
 
         store_start = time.time()
@@ -443,6 +448,12 @@ def main():
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--max-questions", type=int, default=None)
     parser.add_argument("--store-workers", type=int, default=4)
+    parser.add_argument(
+        "--run-tag",
+        default=None,
+        help="Scope suffix isolating this arm; defaults to a timestamp. Reuse one only to"
+        " deliberately continue a previous run's store.",
+    )
     parser.add_argument(
         "--graph-walk",
         action="store_true",

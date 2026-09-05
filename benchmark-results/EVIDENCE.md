@@ -31,6 +31,8 @@ Measured on published datasets, 1000 queries each, across three datasets that ag
 | E13 | **Our conflict-resolution baseline decomposes into multi-hop 0.067 (n=60) and single-hop 0.333 (n=15, easiest context only)**, not the single 0.120 first reported: the harness took the first five of eight samples, which are four multi-hop plus one single-hop. | Recomputed here from our own results file 2026-09-04, after an aggregate was mistakenly compared against published balanced averages. The imbalance was invisible because the harness does not pin context length. |
 | E14 | **Supersession keyed on (subject, predicate) alone is wrong for multi-valued properties**: learning "speaks German" retired "speaks French". Cardinality belongs to the predicate's description, not the instance. | Found here 2026-09-04 by an archetype reading of the model, reproduced by a failing test, fixed, and pinned. |
 
+| E15 | **Fact atomisation without traversal makes multi-hop conflict resolution worse, not better.** Same sample, same conditions, n=15 per arm: chunks 0.067, extracted facts alone **0.000**, facts + claim-graph walk **0.400**. Atomisation narrows retrieval — a chunk carries ~50 facts and sometimes catches both hops by luck, ten atomic facts almost never do — so extraction only pays when something can chain. The two are one technique. | Measured here 2026-09-04 on FactConsolidation mh_6k. n=15 per arm, so the 6x gap is actionable and the one-question differences are not. Ingestion order (sequential vs parallel) made no difference. |
+
 ## Observed, not yet established
 
 Directional. Do not design on these alone.

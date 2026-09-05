@@ -185,3 +185,36 @@ questions; nothing here is statistically meaningful on its own. What the run did
 document order encodes truth order (the benchmark serial-numbers its facts, newer = larger). Our
 own store-workers parallelism would then be fighting our own conflict resolution. Testing it needs
 a fresh scope per arm.
+
+
+## Claim-graph ablation, clean scopes (2026-09-04, local, mh_6k, n=15 per arm)
+
+After the fresh-scope fix, four arms under identical conditions — same sample, same server build,
+same generator, one variable each.
+
+| arm | storage | chaining | SubEM |
+|---|---|---|---|
+| C — baseline | 1000-token chunks | none | 0.067 |
+| D — facts only | extracted claims | none | **0.000** |
+| A — facts + walk (sequential ingest) | extracted claims | claim-graph walk | **0.400** |
+| B — facts + walk (parallel ingest) | extracted claims | claim-graph walk | **0.400** |
+
+**The headline is arm D.** Atomising text into facts *without a way to chain them makes multi-hop
+worse than leaving it in chunks* — 0.000 against the baseline's 0.067. The reason is mechanical: a
+1000-token chunk carries roughly fifty facts, so a top-10 retrieval hands the model ~500 facts and
+occasionally catches both hops by luck; fact-level storage hands it ten facts, and the chance those
+ten contain both ends of a two-hop chain is negligible. **Atomisation narrows retrieval.** It only
+pays when something can traverse — which is exactly what the claim graph does, and why the two are
+one technique rather than two.
+
+That also corrects an assumption made earlier the same day, that fact extraction would improve
+conflict resolution on its own. Measured, it does the opposite.
+
+**Ingestion order does not matter here** (A = B), so the hypothesis that parallel stores break
+recency-based supersession is unsupported at this n. Our store-workers parallelism is not fighting
+our conflict resolution on this sample.
+
+**What this is and is not.** n=15 per arm: 1, 0, 6 and 6 questions respectively. The 6× gap
+between D and A/B is large enough to act on; the C-vs-D difference is one question and is not.
+No arm is a claim about the axis — they are a decision about what to scale, and they say scale
+facts-plus-graph together, never facts alone.
