@@ -190,7 +190,7 @@ class MemoryApiControllerTest {
     var facts = new java.util.ArrayList<com.integrallis.memory.api.inference.FactExtractor.Fact>();
     FACTS.set(
         List.of(
-            new com.integrallis.memory.api.inference.FactExtractor.Fact(
+            com.integrallis.memory.api.inference.FactExtractor.Fact.single(
                 "roy-rogers", "spouse", "Dale Evans", "Roy Rogers is married to Dale Evans.")));
     mvc.perform(
             post("/api/v1/memories")
@@ -205,7 +205,7 @@ class MemoryApiControllerTest {
 
     FACTS.set(
         List.of(
-            new com.integrallis.memory.api.inference.FactExtractor.Fact(
+            com.integrallis.memory.api.inference.FactExtractor.Fact.single(
                 "roy-rogers", "spouse", "John McVie", "Roy Rogers is married to John McVie.")));
     mvc.perform(
             post("/api/v1/memories")

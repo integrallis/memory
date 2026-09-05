@@ -199,6 +199,19 @@ class AdmissionTest {
     assertThat(decision).isInstanceOf(AdmissionDecision.Contradicts.class);
   }
 
+  @Test
+  void multiValuedPredicatesMustNotSupersedeEachOther() {
+    // A person can speak two languages. Supersession keyed on (subject, predicate) string
+    // equality cannot tell "the employer changed" from "another language was added".
+    var french =
+        Map.of("subject", "jordan", "predicate", "language", MemoryStore.CARDINALITY_KEY, "many");
+    admit(record("l1", "Jordan speaks French.", french, T0), 1, 0, 0);
+
+    var decision = admit(record("l2", "Jordan speaks German.", french, T1), 0.9f, 0.1f, 0);
+
+    assertThat(decision).isNotInstanceOf(AdmissionDecision.Contradicts.class);
+  }
+
   // --- semantic near-duplicates ---------------------------------------------
 
   @Test
