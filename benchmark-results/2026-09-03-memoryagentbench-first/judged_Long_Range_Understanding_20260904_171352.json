@@ -1,0 +1,75 @@
+{
+  "judge_model": "gpt-4o-2024-05-13",
+  "scores": [
+    {
+      "sample_idx": 0,
+      "fluency": 1,
+      "recall": 0.08,
+      "precision": 0.2,
+      "f1": 0.11428571428571428
+    },
+    {
+      "sample_idx": 1,
+      "fluency": 1,
+      "recall": 0.0,
+      "precision": 0.0,
+      "f1": 0
+    },
+    {
+      "sample_idx": 2,
+      "fluency": 1,
+      "recall": 0.2857142857142857,
+      "precision": 0.23214285714285715,
+      "f1": 0.2561576354679803
+    },
+    {
+      "sample_idx": 3,
+      "fluency": 1,
+      "recall": 0.6666666666666666,
+      "precision": 0.5405405405405406,
+      "f1": 0.5970149253731343
+    },
+    {
+      "sample_idx": 4,
+      "fluency": 1,
+      "recall": 0.4230769230769231,
+      "precision": 0.4864864864864865,
+      "f1": 0.4525714285714286
+    },
+    {
+      "sample_idx": 5,
+      "fluency": 1,
+      "recall": 0.4230769230769231,
+      "precision": 0.425531914893617,
+      "f1": 0.42430086788813887
+    },
+    {
+      "sample_idx": 6,
+      "fluency": 1,
+      "recall": 0.0,
+      "precision": 0.0,
+      "f1": 0
+    },
+    {
+      "sample_idx": 7,
+      "fluency": 1,
+      "recall": 0.2,
+      "precision": 0.6470588235294118,
+      "f1": 0.3055555555555555
+    },
+    {
+      "sample_idx": 8,
+      "fluency": 1,
+      "recall": 0.23076923076923078,
+      "precision": 0.4634146341463415,
+      "f1": 0.3081081081081081
+    },
+    {
+      "sample_idx": 9,
+      "fluency": 1,
+      "recall": 0.0,
+      "precision": 0.0,
+      "f1": 0
+    }
+  ]
+}
