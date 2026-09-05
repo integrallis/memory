@@ -40,6 +40,12 @@ import tiktoken
 from datasets import load_dataset
 from openai import OpenAI
 
+# A generation on a long context legitimately takes tens of seconds; ten minutes is far beyond
+# that and only ever means the connection is dead. Bounded attempts, so a persistent failure ends
+# the arm with an error rather than looping.
+OPENAI_TIMEOUT_SECONDS = 600
+OPENAI_ATTEMPTS = 3
+
 COMPETENCIES = [
     "Accurate_Retrieval",
     "Test_Time_Learning",
@@ -140,7 +146,16 @@ class MemoryServerClient:
         self.vector_weight = weights["vectorWeight"]
         self.model = model
         self.retrieve_num = retrieve_num
-        self.openai = OpenAI()
+        # Timeout and retries explicit, and retries handled here rather than inside the SDK so
+        # they are VISIBLE. An untimed client blocks an arm forever on one hung connection: a
+        # conflict-resolution arm sat at 0% CPU for half an hour on 2026-09-05 and had to be
+        # diagnosed by thread dump to establish it was merely slow and not stuck.
+        #
+        # max_retries=0 disables the SDK's own silent retrying. A retry that nobody can see is a
+        # behavioural difference between arms that leaves no trace, and this file is read by arms
+        # that must be comparable.
+        self.openai = OpenAI(timeout=OPENAI_TIMEOUT_SECONDS, max_retries=0)
+        self.openai_retries = 0
 
     def healthy(self):
         try:
@@ -285,10 +300,31 @@ class MemoryServerClient:
             {"role": "system", "content": system},
             {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {query}"},
         ]
-        response = self.openai.chat.completions.create(
-            model=self.model, messages=messages, temperature=0.0, max_tokens=2000
-        )
-        return response.choices[0].message.content
+        return self._complete(messages)
+
+    def _complete(self, messages):
+        """One chat completion, retried on transport failure, loudly.
+
+        Every retry is printed and counted into the results file. If the count is zero the arm ran
+        exactly as an arm with no retry logic would have, which is what makes this safe to add
+        between arms of one comparison; if it is not zero, the run says so instead of quietly
+        differing.
+        """
+        for attempt in range(OPENAI_ATTEMPTS):
+            try:
+                response = self.openai.chat.completions.create(
+                    model=self.model, messages=messages, temperature=0.0, max_tokens=2000
+                )
+                return response.choices[0].message.content
+            except Exception as exc:  # noqa: BLE001 - transport faults are the point
+                self.openai_retries += 1
+                if attempt == OPENAI_ATTEMPTS - 1:
+                    print(f"    [openai] giving up after {OPENAI_ATTEMPTS} attempts: {exc}")
+                    raise
+                wait = 2 ** attempt
+                print(f"    [openai] attempt {attempt + 1} failed ({exc}); retrying in {wait}s")
+                time.sleep(wait)
+        raise RuntimeError("unreachable")
 
     def answer(self, query, context):
         """Base adapter generate_answer default arm (lines 707-712, 739-749)."""
@@ -299,10 +335,7 @@ class MemoryServerClient:
             },
             {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {query}"},
         ]
-        response = self.openai.chat.completions.create(
-            model=self.model, messages=messages, temperature=0.0, max_tokens=2000
-        )
-        return response.choices[0].message.content
+        return self._complete(messages)
 
 
 def run(args):
@@ -320,6 +353,7 @@ def run(args):
         "timestamp": datetime.now().isoformat(),
         "config": vars(args),
         "run_tag": run_tag,
+        "openai_retries": 0,  # replaced after the run; zero means no arm-to-arm difference
         "total_samples": len(samples),
         "individual_results": [],
         "metrics": defaultdict(list),
@@ -481,6 +515,14 @@ def run(args):
         results["per_source"][source] = entry
         print(f"  {source}: SubEM {entry['subem']:.2%} F1 {entry['f1']:.2%} (n={sn})"
               + ("  [UNSCORED-METRIC: needs Recall@5]" if "caveat" in entry else ""))
+
+    # Recorded beside the result, and stated aloud. Zero means this arm behaved exactly as one
+    # with no retry logic would have, which is what lets a retry-capable arm be compared against
+    # an earlier one that had none.
+    results["openai_retries"] = client.openai_retries
+    if client.openai_retries:
+        print(f"\n*** {client.openai_retries} OPENAI CALL(S) RETRIED — this arm is not "
+              f"byte-identical to one that saw no transport faults. ***")
 
     os.makedirs(args.output_dir, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
