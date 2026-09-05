@@ -102,8 +102,23 @@ public final class ClaimGraph {
     }
   }
 
-  private final Map<String, List<Edge>> bySubject = new LinkedHashMap<>();
-  private final Map<String, List<Edge>> byObject = new LinkedHashMap<>();
+  /**
+   * How many paths one walk may return, and how many edges it will follow out of any single entity.
+   *
+   * <p>Both bounds exist because a claim graph's natural shape is hub-heavy: many people are born
+   * in London, so {@code incoming("london")} can be enormous and two hops off a hub is
+   * combinatorial. Enumerating every path was a latent denial of service on any real corpus.
+   */
+  private static final int MAX_PATHS = 512;
+
+  private static final int MAX_DEGREE = 64;
+
+  // JGraphT, and a pseudograph specifically: two claims may assert different relations between the
+  // same pair (a director who is also its author), and a self-referential claim is a loop. A
+  // simple graph would silently drop both. No JGraphT type appears in a public signature here —
+  // the library is dual LGPL-2.1/EPL-2.0 while this project is Apache-2, so it stays internal.
+  private final org.jgrapht.Graph<String, Edge> graph =
+      new org.jgrapht.graph.DirectedPseudograph<>(Edge.class);
 
   private ClaimGraph() {}
 
@@ -129,21 +144,32 @@ public final class ClaimGraph {
       if (subject == null || predicate == null || object == null || object.isBlank()) {
         continue; // not an edge: a memory without a claim shape is still a memory
       }
-      var edge = new Edge(key(subject), predicate, object, record);
-      graph.bySubject.computeIfAbsent(edge.subject(), k -> new ArrayList<>()).add(edge);
-      graph.byObject.computeIfAbsent(key(object), k -> new ArrayList<>()).add(edge);
+      var from = key(subject);
+      var to = key(object);
+      var edge = new Edge(from, predicate, object, record);
+      graph.graph.addVertex(from);
+      graph.graph.addVertex(to);
+      graph.graph.addEdge(from, to, edge);
     }
     return graph;
   }
 
-  /** Edges asserted about an entity. */
+  /** Edges asserted about an entity, capped so one hub cannot dominate a walk. */
   public List<Edge> neighbours(String entity) {
-    return bySubject.getOrDefault(key(entity), List.of());
+    var vertex = key(entity);
+    if (!graph.containsVertex(vertex)) {
+      return List.of();
+    }
+    return graph.outgoingEdgesOf(vertex).stream().limit(MAX_DEGREE).toList();
   }
 
   /** Edges whose value is this entity — how a walk goes backwards, e.g. "who is married to X". */
   public List<Edge> incoming(String entity) {
-    return byObject.getOrDefault(key(entity), List.of());
+    var vertex = key(entity);
+    if (!graph.containsVertex(vertex)) {
+      return List.of();
+    }
+    return graph.incomingEdgesOf(vertex).stream().limit(MAX_DEGREE).toList();
   }
 
   /**
@@ -177,14 +203,66 @@ public final class ClaimGraph {
 
   /** Every entity the assembled view knows, as normalised keys. */
   public Set<String> entities() {
-    var all = new LinkedHashSet<>(bySubject.keySet());
-    all.addAll(byObject.keySet());
-    return all;
+    return new LinkedHashSet<>(graph.vertexSet());
   }
 
   /** How many edges the assembled view holds. */
   public int size() {
-    return bySubject.values().stream().mapToInt(List::size).sum();
+    return graph.edgeSet().size();
+  }
+
+  /**
+   * The entities this graph considers important, most important first.
+   *
+   * <p>PageRank over the claim graph, which asks a different question from "which entity does the
+   * question name": an entity many claims point at is a hub of the story, and one nothing points at
+   * is a leaf however prominently it is mentioned. Seeding by name alone gives every named entity
+   * equal standing and then walks them in whatever order the vocabulary happened to iterate.
+   *
+   * @param limit how many to return
+   */
+  public List<String> central(int limit) {
+    if (limit < 1) {
+      throw new IllegalArgumentException("limit must be positive: " + limit);
+    }
+    if (graph.vertexSet().isEmpty()) {
+      return List.of();
+    }
+    var ranks = new org.jgrapht.alg.scoring.PageRank<>(graph).getScores();
+    return ranks.entrySet().stream()
+        .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
+        .limit(limit)
+        .map(Map.Entry::getKey)
+        .toList();
+  }
+
+  /**
+   * The entities reachable from {@code entity}, and how many hops away each is.
+   *
+   * <p>A breadth-first sweep rather than path enumeration: when the question is "what is near
+   * this", the answer is a set of entities, and building every path to compute it is doing
+   * exponential work to produce a linear answer.
+   */
+  public Map<String, Integer> reachableFrom(String entity, int maxHops) {
+    if (maxHops < 1) {
+      throw new IllegalArgumentException("maxHops must be positive: " + maxHops);
+    }
+    var start = key(entity);
+    if (!graph.containsVertex(start)) {
+      return Map.of();
+    }
+    var undirected = new org.jgrapht.graph.AsUndirectedGraph<>(graph);
+    var iterator = new org.jgrapht.traverse.BreadthFirstIterator<>(undirected, start);
+    var depths = new LinkedHashMap<String, Integer>();
+    while (iterator.hasNext()) {
+      var reached = iterator.next();
+      var depth = iterator.getDepth(reached);
+      if (depth > maxHops) {
+        break; // breadth-first, so everything after this is at least as deep
+      }
+      depths.put(reached, depth);
+    }
+    return Map.copyOf(depths);
   }
 
   /**
@@ -203,11 +281,12 @@ public final class ClaimGraph {
     extend(
         key(entity), new ArrayList<>(), new LinkedHashSet<>(Set.of(key(entity))), maxHops, paths);
     return List.copyOf(paths);
+    // Bounded by MAX_PATHS inside extend(); see the field's note on hub shape.
   }
 
   private void extend(
       String entity, List<Edge> sofar, Set<String> visited, int remaining, List<Path> out) {
-    if (remaining == 0) {
+    if (remaining == 0 || out.size() >= MAX_PATHS) {
       return;
     }
     for (var edge : neighbours(entity)) {
@@ -220,6 +299,9 @@ public final class ClaimGraph {
       out.add(new Path(List.copyOf(extended)));
       extend(next, extended, visited, remaining - 1, out);
       visited.remove(next);
+      if (out.size() >= MAX_PATHS) {
+        return;
+      }
     }
     for (var edge : incoming(entity)) {
       var next = edge.subject();
@@ -233,6 +315,9 @@ public final class ClaimGraph {
       out.add(new Path(List.copyOf(extended)));
       extend(next, extended, visited, remaining - 1, out);
       visited.remove(next);
+      if (out.size() >= MAX_PATHS) {
+        return;
+      }
     }
   }
 

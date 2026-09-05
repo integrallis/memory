@@ -150,7 +150,9 @@ public final class LlmFactExtractor implements FactExtractor {
       // cardinality is a property of the relation, and guessing it wrong retires a fact that was
       // never contradicted.
       var singleValued =
-          predicates.singleValued(parts[1]).orElseGet(() -> !"many".equalsIgnoreCase(parts[2].trim()));
+          predicates
+              .singleValued(parts[1])
+              .orElseGet(() -> !"many".equalsIgnoreCase(parts[2].trim()));
       var object = parts[3].trim();
       var sentence = String.join("|", java.util.Arrays.copyOfRange(parts, 4, parts.length)).trim();
       if (subject.isBlank() || predicate.isBlank() || sentence.isBlank()) {

@@ -35,11 +35,11 @@ import java.util.ServiceLoader;
  * <p>{@link PredicateCanon} handles morphology — {@code is-married-to} and {@code married-to} are
  * one key — and that is all morphology can do. Measured 2026-09-05, the larger half of the problem
  * is <em>synonymy</em>: {@code spouse} and {@code married} name one relation while sharing no
- * letters, as do {@code birthplace} and {@code born-in}. No amount of affix stripping reaches those,
- * and measurement rules out the obvious library answer — OpenNLP's Porter stemmer makes three merges
- * where the affix rules make thirty-six, reaches none of the synonymy families, and mangles
- * ({@code founded} to {@code found}, {@code employer} to {@code employ} but {@code employed-by} to
- * {@code emploi-by}).
+ * letters, as do {@code birthplace} and {@code born-in}. No amount of affix stripping reaches
+ * those, and measurement rules out the obvious library answer — OpenNLP's Porter stemmer makes
+ * three merges where the affix rules make thirty-six, reaches none of the synonymy families, and
+ * mangles ({@code founded} to {@code found}, {@code employer} to {@code employ} but {@code
+ * employed-by} to {@code emploi-by}).
  *
  * <p>What closes it is knowing which words name the same relation, and that is knowledge about a
  * domain rather than about English. So it is supplied rather than inferred.
@@ -64,10 +64,11 @@ public interface PredicateVocabulary {
    * @param singleValued whether it holds one value at a time, when the vocabulary says. This
    *     belongs to the relation rather than to any claim about it — a marriage is single-valued
    *     because of what marriage is — and an extractor guessing it per-sentence gets it wrong in
-   *     both directions. Empty means the vocabulary has no opinion and the extractor's guess stands.
-   * @param inverse the relation naming the same fact from the other end, when there is one:
-   *     {@code spouse} is its own inverse, {@code parent} inverts to {@code child}. A walk that
-   *     crosses an edge backwards can then say what it crossed instead of inventing a label
+   *     both directions. Empty means the vocabulary has no opinion and the extractor's guess
+   *     stands.
+   * @param inverse the relation naming the same fact from the other end, when there is one: {@code
+   *     spouse} is its own inverse, {@code parent} inverts to {@code child}. A walk that crosses an
+   *     edge backwards can then say what it crossed instead of inventing a label
    */
   record Term(String canonical, Optional<Boolean> singleValued, Optional<String> inverse) {
 
