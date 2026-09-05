@@ -232,6 +232,19 @@ class MemoryServerClient:
             tier.extend(response.json().get("data", []))
         return tier
 
+    def config(self):
+        """What the server says it has switched on. Missing endpoint is a hard failure, not a
+        shrug: a jar old enough to lack it is a jar old enough to lack the stage under test."""
+        response = requests.get(f"{self.base_url}/api/v1/config", timeout=30)
+        if response.status_code == 404:
+            raise SystemExit(
+                "FATAL: the server has no /api/v1/config endpoint, so this build predates "
+                "configuration reporting and cannot be verified. Deploy a current jar. "
+                "(A stale jar silently ignoring a feature flag cost ~5h of box time on 2026-09-04.)"
+            )
+        response.raise_for_status()
+        return response.json().get("data", {}) or {}
+
     def rebuild_trunks(self, user_id, namespace):
         """Compact this segment's claims into trunks; returns the ids written."""
         response = requests.post(
@@ -343,16 +356,36 @@ def run(args):
     if not client.healthy():
         raise SystemExit(f"server at {args.base_url} failed the health check")
 
+    # Pre-flight: an arm must confirm the server is configured for what it claims to measure,
+    # before spending hours proving nothing. On 2026-09-04 a rerank arm ran to completion against
+    # a jar with no reranker in it and produced a number that read like a result.
+    server_config = client.config()
+    print("[config] " + "  ".join(f"{k}={v}" for k, v in server_config.items() if v != ""))
+    for requirement in args.require or []:
+        key, _, expected = requirement.partition("=")
+        actual = server_config.get(key)
+        if actual is None:
+            raise SystemExit(f"FATAL: server reports no setting named {key!r}; cannot verify arm")
+        if actual != expected:
+            raise SystemExit(
+                f"FATAL: arm requires {key}={expected!r} but the server reports {actual!r}. "
+                "Refusing to run — this arm would measure something other than what it claims."
+            )
+    if args.require:
+        print(f"[config] verified: {', '.join(args.require)}")
+
     samples = list(load_dataset("ai-hyz/MemoryAgentBench", split=args.competency))
     if args.max_samples:
         samples = samples[: args.max_samples]
 
     run_tag = args.run_tag or datetime.now().strftime("%Y%m%d%H%M%S")
+    question_failures = 0
     results = {
         "competency": args.competency,
         "timestamp": datetime.now().isoformat(),
         "config": vars(args),
         "run_tag": run_tag,
+        "server_config": server_config,
         "openai_retries": 0,  # replaced after the run; zero means no arm-to-arm difference
         "total_samples": len(samples),
         "individual_results": [],
@@ -392,6 +425,13 @@ def run(args):
             f"in {store_time:.0f}s ({args.store_workers} workers)"
         )
 
+        # Checkpoint before the questions for this sample. Arms that died mid-run discarded every
+        # completed sample because nothing was written until the end.
+        checkpoint = os.path.join(args.output_dir, f"partial_{args.competency}_{run_tag}.json")
+        os.makedirs(args.output_dir, exist_ok=True)
+        with open(checkpoint, "w") as f:
+            json.dump(results, f, indent=2, default=str)
+
         source = sample["metadata"].get("source", "") if isinstance(sample["metadata"], dict) else ""
         summarization = source.startswith("infbench_sum")
         if args.trunk:
@@ -413,78 +453,101 @@ def run(args):
 
         for q_idx, (question, expected) in enumerate(zip(questions, answers)):
             query_start = time.time()
-            if summarization:
-                # The A/B variable: constructed understanding (tier) vs top-k leaves (flat),
-                # identical prompt and generator either way, so the delta belongs to the tier.
-                hits = (
-                    client.summary_tier(question, user_id, args.competency)
-                    if args.lru_mode == "tier"
-                    else client.search(question, user_id, args.competency)
-                )
-                context = (
-                    "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits))
-                    if hits
-                    else "No relevant memories found."
-                )
-                predicted = client.answer_summarization(question, context)
-            elif args.trunk:
-                # The claim of trunk compaction: the hop happened at write time, so retrieval
-                # returns one dense record per entity instead of a pile of evidence to assemble.
-                hits = client.search_trunks(question, user_id, args.competency, args.retrieve_num)
-                context = (
-                    "\n\n".join(
+            try:
+                if summarization:
+                    # The A/B variable: constructed understanding (tier) vs top-k leaves (flat),
+                    # identical prompt and generator either way, so the delta belongs to the tier.
+                    hits = (
+                        client.summary_tier(question, user_id, args.competency)
+                        if args.lru_mode == "tier"
+                        else client.search(question, user_id, args.competency)
+                    )
+                    context = (
+                        "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits))
+                        if hits
+                        else "No relevant memories found."
+                    )
+                    predicted = client.answer_summarization(question, context)
+                elif args.trunk:
+                    # The claim of trunk compaction: the hop happened at write time, so retrieval
+                    # returns one dense record per entity instead of a pile of evidence to assemble.
+                    hits = client.search_trunks(question, user_id, args.competency, args.retrieve_num)
+                    context = (
+                        "\n\n".join(
+                            f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits)
+                        )
+                        if hits
+                        else "No relevant memories found."
+                    )
+                    predicted = client.answer(question, context)
+                elif args.graph_walk:
+                    # Conflict-resolution arm: the chain the graph found, plus the claims that
+                    # justify it, ahead of ordinary retrieval. The paths are what a flat search
+                    # cannot produce -- the second hop's entity is never in the question.
+                    walked = client.walk(question, user_id, args.competency)
+                    paths = walked.get("paths", [])
+                    hits = client.search(question, user_id, args.competency)
+                    pieces = []
+                    if paths:
+                        lines = []
+                        for p in paths[:12]:
+                            lines.append(f"{p['path']}")
+                            for evidence in p.get("evidence", []):
+                                lines.append(f"    evidence: {evidence}")
+                        pieces.append(
+                            "Chains found by walking stored facts (each chain's evidence is the"
+                            " stored claim it came from):\n" + "\n".join(lines)
+                        )
+                    pieces.extend(
                         f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits)
                     )
-                    if hits
-                    else "No relevant memories found."
-                )
-                predicted = client.answer(question, context)
-            elif args.graph_walk:
-                # Conflict-resolution arm: the chain the graph found, plus the claims that
-                # justify it, ahead of ordinary retrieval. The paths are what a flat search
-                # cannot produce -- the second hop's entity is never in the question.
-                walked = client.walk(question, user_id, args.competency)
-                paths = walked.get("paths", [])
-                hits = client.search(question, user_id, args.competency)
-                pieces = []
-                if paths:
-                    lines = []
-                    for p in paths[:12]:
-                        lines.append(f"{p['path']}")
-                        for evidence in p.get("evidence", []):
-                            lines.append(f"    evidence: {evidence}")
-                    pieces.append(
-                        "Chains found by walking stored facts (each chain's evidence is the"
-                        " stored claim it came from):\n" + "\n".join(lines)
+                    context = "\n\n".join(pieces) if pieces else "No relevant memories found."
+                    predicted = client.answer(question, context)
+                else:
+                    hits = client.search(question, user_id, args.competency)
+                    context = (
+                        "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits))
+                        if hits
+                        else "No relevant memories found."
                     )
-                pieces.extend(
-                    f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits)
+                    predicted = client.answer(question, context)
+                scores = evaluate_answer(predicted, expected)
+                results["individual_results"].append(
+                    {
+                        "sample_idx": idx,
+                        "question_idx": q_idx,
+                        "question": question,
+                        "expected": expected,
+                        "predicted": predicted,
+                        **scores,
+                        "store_time": store_time,
+                        "query_time": time.time() - query_start,
+                        "num_retrieved": len(hits),
+                        "store_failures": failures,
+                    }
                 )
-                context = "\n\n".join(pieces) if pieces else "No relevant memories found."
-                predicted = client.answer(question, context)
-            else:
-                hits = client.search(question, user_id, args.competency)
-                context = (
-                    "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits))
-                    if hits
-                    else "No relevant memories found."
+            except Exception as exc:  # noqa: BLE001 - a transport fault is not a result
+                # One failed request must not take the arm with it. Two arms died on
+                # 2026-09-05 to a single server timeout apiece, discarding three and four
+                # completed samples -- about ten hours thrown away to protect nothing.
+                question_failures += 1
+                print(f"    [sample {idx} q{q_idx}] FAILED, recorded, continuing: {exc}")
+                results["individual_results"].append(
+                    {
+                        "sample_idx": idx,
+                        "question_idx": q_idx,
+                        "question": question,
+                        "expected": expected,
+                        "predicted": "",
+                        "subem": 0.0,
+                        "f1": 0.0,
+                        "failed": str(exc)[:200],
+                        "store_time": store_time,
+                        "query_time": time.time() - query_start,
+                        "num_retrieved": 0,
+                        "store_failures": failures,
+                    }
                 )
-                predicted = client.answer(question, context)
-            scores = evaluate_answer(predicted, expected)
-            results["individual_results"].append(
-                {
-                    "sample_idx": idx,
-                    "question_idx": q_idx,
-                    "question": question,
-                    "expected": expected,
-                    "predicted": predicted,
-                    **scores,
-                    "store_time": store_time,
-                    "query_time": time.time() - query_start,
-                    "num_retrieved": len(hits),
-                    "store_failures": failures,
-                }
-            )
             results["metrics"]["subem"].append(scores["subem"])
             results["metrics"]["f1"].append(scores["f1"])
 
@@ -520,6 +583,10 @@ def run(args):
     # with no retry logic would have, which is what lets a retry-capable arm be compared against
     # an earlier one that had none.
     results["openai_retries"] = client.openai_retries
+    results["question_failures"] = question_failures
+    if question_failures:
+        print(f"\n*** {question_failures} QUESTION(S) FAILED and were scored zero. This arm is "
+              f"not comparable to one that saw none — check the 'failed' fields. ***")
     if client.openai_retries:
         print(f"\n*** {client.openai_retries} OPENAI CALL(S) RETRIED — this arm is not "
               f"byte-identical to one that saw no transport faults. ***")
@@ -547,6 +614,13 @@ def main():
         default=None,
         help="Scope suffix isolating this arm; defaults to a timestamp. Reuse one only to"
         " deliberately continue a previous run's store.",
+    )
+    parser.add_argument(
+        "--require",
+        action="append",
+        metavar="KEY=VALUE",
+        help="assert the server reports this setting before running; repeatable. "
+        "An arm that names what it needs cannot silently measure something else.",
     )
     parser.add_argument(
         "--trunk",
