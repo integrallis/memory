@@ -90,6 +90,7 @@ public class MemoryApiController {
   private final SubjectDirectory subjects;
   private final com.integrallis.memory.server.consolidation.ConsolidationService consolidation;
   private final com.integrallis.memory.mcp.MemoryTools tools;
+  private final com.integrallis.memory.server.trunk.TrunkService trunks;
   private final com.integrallis.memory.api.inference.FactExtractor factExtractor;
   private final org.springframework.beans.factory.ObjectProvider<
           com.integrallis.memory.api.inference.Summarizer>
@@ -103,6 +104,7 @@ public class MemoryApiController {
       SubjectDirectory subjects,
       com.integrallis.memory.server.consolidation.ConsolidationService consolidation,
       com.integrallis.memory.mcp.MemoryTools tools,
+      com.integrallis.memory.server.trunk.TrunkService trunks,
       com.integrallis.memory.api.inference.FactExtractor factExtractor,
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.inference.Summarizer>
@@ -113,6 +115,7 @@ public class MemoryApiController {
     this.subjects = subjects;
     this.consolidation = consolidation;
     this.tools = tools;
+    this.trunks = trunks;
     this.factExtractor = factExtractor;
     this.summarizers = summarizers;
     this.serverRetrievalMode = serverRetrievalMode;
@@ -202,6 +205,26 @@ public class MemoryApiController {
     var derived = consolidation.flush(scope, Instant.now());
     return ResponseEntity.ok(
         ApiResponse.success(derived, consolidation.enabled() ? "Flushed" : "Consolidation is off"));
+  }
+
+  /**
+   * Compacts this segment's claims into trunks and stores them, retrievable as {@code trunk}.
+   *
+   * <p>A separate pass for the same reason consolidation flushes rather than deriving per write:
+   * compaction only means anything once the claims that belong together have arrived.
+   */
+  @PostMapping("/trunks")
+  public ResponseEntity<ApiResponse<List<String>>> rebuildTrunks(
+      @RequestBody Map<String, String> request) {
+    var userId = request.get("userId");
+    if (userId == null || userId.isBlank()) {
+      throw new IllegalArgumentException("userId is required");
+    }
+    var tenant = namespaceOf(request.get("namespace"));
+    var scope = MemoryScope.of(tenant, userId);
+    var written = trunks.rebuild(scope, principalOf(userId, tenant), Instant.now());
+    return ResponseEntity.ok(
+        ApiResponse.success(written, "Compacted " + written.size() + " trunks"));
   }
 
   /**

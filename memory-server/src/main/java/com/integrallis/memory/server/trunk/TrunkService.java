@@ -1,0 +1,102 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server.trunk;
+
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.core.consolidation.Consolidation;
+import com.integrallis.memory.core.graph.ClaimTrunk;
+import com.integrallis.memory.facade.Memory;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/**
+ * Compacts a segment's claims into trunks and stores them, so they are retrievable as an ordinary
+ * memory type.
+ *
+ * <p>Deliberately a separate pass rather than a hook on every store. Compaction is only meaningful
+ * once the claims that belong together have all arrived, and re-deriving a trunk on each incoming
+ * claim would spend a rebuild per write to produce something that is thrown away by the next one.
+ * This is the same shape as the consolidation tier's flush.
+ *
+ * <p>Every trunk carries its {@code derivedFrom} trail, so a trunk can be checked against the
+ * claims it compacted and erasure's derivation-closure obligation still hangs off it. The raw
+ * claims stay exactly where they were — a trunk is a view that happens to be stored, never a
+ * replacement, and nothing here deletes.
+ */
+@Service
+public class TrunkService {
+
+  private final Memory memory;
+  private final int maxHops;
+  private final int maxClaims;
+
+  public TrunkService(
+      Memory memory,
+      @Value("${memory.server.trunk.max-hops:2}") int maxHops,
+      @Value("${memory.server.trunk.max-claims:40}") int maxClaims) {
+    this.memory = memory;
+    this.maxHops = maxHops;
+    this.maxClaims = maxClaims;
+  }
+
+  /**
+   * Rebuilds this segment's trunks and answers with the ids written.
+   *
+   * <p>Existing trunks are retired first. A trunk is a compaction of claims as they stood, so
+   * leaving the previous generation in place would let a stale rendering compete for retrieval with
+   * the fresh one — and both would look equally current to a reader. They retire by supersession
+   * rather than deletion, so an earlier compaction stays answerable as of when it was believed.
+   */
+  public List<String> rebuild(MemoryScope scope, Principal who, Instant now) {
+    for (var existing : memory.engine().records(scope)) {
+      if (ClaimTrunk.TRUNK_TYPE.equals(existing.typeId()) && existing.validity().isValidAt(now)) {
+        memory.invalidate(
+            who,
+            scope,
+            existing.id(),
+            com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED);
+      }
+    }
+
+    var written = new java.util.ArrayList<String>();
+    for (var trunk : ClaimTrunk.compact(memory.engine(), scope, maxHops, maxClaims, now)) {
+      var metadata = new LinkedHashMap<String, String>();
+      metadata.put(Consolidation.DERIVED_FROM_KEY, String.join(",", trunk.sourceIds()));
+      metadata.put(ClaimTrunk.ANCHOR_KEY, trunk.anchor());
+      var record =
+          MemoryRecord.create(
+              "trunk-" + UUID.randomUUID(),
+              scope,
+              ClaimTrunk.TRUNK_TYPE,
+              trunk.narrative(),
+              metadata,
+              now);
+      var decision = memory.remember(who, record);
+      written.add(
+          decision instanceof AdmissionDecision.ExactDuplicate duplicate
+              ? duplicate.existingId()
+              : record.id());
+    }
+    return List.copyOf(written);
+  }
+}

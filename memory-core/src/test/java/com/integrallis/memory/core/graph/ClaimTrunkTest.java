@@ -1,0 +1,160 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.graph;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.store.embedded.Bm25TextIndex;
+import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
+import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+/** Compacting a claim neighbourhood into one retrieval unit, history included. */
+class ClaimTrunkTest {
+
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "reader");
+  private static final Instant T0 = Instant.parse("2026-01-01T00:00:00Z");
+  private static final Instant NOW = Instant.parse("2026-06-01T00:00:00Z");
+
+  private final MemoryStore store =
+      new MemoryStore(
+          new InMemoryDocumentStore(),
+          new BruteForceVectorIndex(16),
+          new Bm25TextIndex(),
+          RetrievalSettings.defaults());
+
+  private int axis;
+
+  @AfterEach
+  void tearDown() {
+    store.close();
+  }
+
+  private void claim(
+      String id, String subject, String predicate, String object, String text, Instant at) {
+    var metadata = new LinkedHashMap<String, String>();
+    metadata.put(ClaimGraph.SUBJECT_KEY, subject);
+    metadata.put(ClaimGraph.PREDICATE_KEY, predicate);
+    metadata.put(ClaimGraph.OBJECT_KEY, object);
+    // A distinct axis per claim: identical vectors would be semantic duplicates and admission would
+    // reject them, so the fixture would be measuring dedup and reporting it as compaction.
+    var vector = new float[16];
+    vector[axis++ % 16] = 1.0f;
+    store.admit(
+        MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, text, metadata, at),
+        vector,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        at);
+  }
+
+  @Test
+  void aChangedValueIsNarratedAsAHistoryRatherThanAsAContradiction() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim(
+        "c2",
+        "igor-of-kiev",
+        "spouse",
+        "Nadia of Kiev",
+        "Igor married Nadia.",
+        T0.plus(Duration.ofDays(60)));
+
+    var trunk = trunkFor("igor-of-kiev");
+
+    // Both values in one line, in the order believed, with the superseded one bounded. Handing a
+    // model two claims that disagree gives it a puzzle; one line saying which held when is an
+    // answer.
+    assertThat(trunk.narrative())
+        .contains("spouse: Olga of Kiev [until", "then Nadia of Kiev [current]");
+    assertThat(trunk.claims()).hasSize(2); // the superseded claim is carried, not dropped
+  }
+
+  @Test
+  void aTrunkCarriesTheHopsAWalkWouldHaveHadToTake() {
+    // The multi-hop shape: the question names Igor, the answer is a property of someone else.
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga died in Rodez.", T0);
+
+    var trunk = trunkFor("igor-of-kiev");
+
+    // One retrieval unit holds both ends of the chain, so nothing has to be walked at query time.
+    assertThat(trunk.narrative()).contains("spouse: Olga of Kiev", "death-place: Rodez");
+    assertThat(trunk.sourceIds()).containsExactlyInAnyOrder("c1", "c2");
+  }
+
+  @Test
+  void everyClaimLandsInExactlyOneTrunk() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga died in Rodez.", T0);
+    claim("c3", "thomas-kyd", "birth-place", "London", "Thomas Kyd was born in London.", T0);
+
+    var trunks = ClaimTrunk.compact(store, SCOPE, 2, 50, NOW);
+    var assigned = trunks.stream().flatMap(trunk -> trunk.sourceIds().stream()).toList();
+
+    // Overlapping trunks would re-store the same claim under several anchors, which is duplication
+    // dressed up as compaction: the same fact would be retrieved twice and counted twice.
+    assertThat(assigned).containsExactlyInAnyOrder("c1", "c2", "c3");
+  }
+
+  @Test
+  void aHubEntityCannotSwallowTheCorpus() {
+    for (var i = 0; i < 12; i++) {
+      claim("c" + i, "hub", "relates-to", "thing" + i, "Hub relates to thing " + i + ".", T0);
+    }
+
+    var trunks = ClaimTrunk.compact(store, SCOPE, 3, 5, NOW);
+
+    // Connected components of a claim graph are usually one blob, so the bound is what makes a
+    // trunk a unit rather than the whole store rendered as a string.
+    assertThat(trunks).isNotEmpty();
+    assertThat(trunks).allSatisfy(trunk -> assertThat(trunk.claims()).hasSizeLessThanOrEqualTo(5));
+  }
+
+  @Test
+  void memoriesWithoutClaimShapeAreIgnoredNotBroken() {
+    store.admit(
+        MemoryRecord.create(
+            "prose", SCOPE, MemoryType.SEMANTIC, "A paragraph with no claim shape.", Map.of(), T0),
+        new float[16],
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0);
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+
+    assertThat(ClaimTrunk.compact(store, SCOPE, 2, 50, NOW))
+        .singleElement()
+        .satisfies(trunk -> assertThat(trunk.sourceIds()).containsExactly("c1"));
+  }
+
+  private ClaimTrunk.Trunk trunkFor(String anchor) {
+    return ClaimTrunk.compact(store, SCOPE, 2, 50, NOW).stream()
+        .filter(trunk -> trunk.anchor().equals(anchor))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("no trunk anchored on " + anchor));
+  }
+}

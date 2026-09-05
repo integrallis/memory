@@ -22,9 +22,10 @@ import com.integrallis.memory.api.types.TtlPolicy;
 import java.util.List;
 
 /**
- * Registers the consolidation tier's types. Summaries are timeless and never lifecycle-forgotten: a
- * stale summary retires by supersession when a fresher revision derives, which keeps the tier's
- * history time-travelable instead of decayed away.
+ * Registers the derived-memory types: the consolidation tier's summaries, and claim trunks.
+ * Summaries are timeless and never lifecycle-forgotten: a stale summary retires by supersession
+ * when a fresher revision derives, which keeps the tier's history time-travelable instead of
+ * decayed away.
  */
 public final class ConsolidationMemoryTypes implements MemoryTypeProvider {
 
@@ -35,6 +36,13 @@ public final class ConsolidationMemoryTypes implements MemoryTypeProvider {
     return List.of(
         MemoryTypeSpec.of(Consolidation.SECTION_TYPE, "Section summary", timeless, keep),
         MemoryTypeSpec.of(Consolidation.ARC_TYPE, "Arc summary", timeless, keep),
-        MemoryTypeSpec.of(Consolidation.GLOBAL_TYPE, "Global summary", timeless, keep));
+        MemoryTypeSpec.of(Consolidation.GLOBAL_TYPE, "Global summary", timeless, keep),
+        // A trunk is derived like a summary and retires like one, by supersession when its claims
+        // change — never by decay, or the compacted history would rot while its sources stayed.
+        MemoryTypeSpec.of(
+            com.integrallis.memory.core.graph.ClaimTrunk.TRUNK_TYPE,
+            "Claim trunk",
+            timeless,
+            keep));
   }
 }
