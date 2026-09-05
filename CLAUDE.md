@@ -61,6 +61,51 @@ base's `SUPPORTED_TYPES`; a missing given-name grounding rule) in a port made fr
 summary. Parametric knowledge of "how these systems usually work" is not evidence about how this
 one works.
 
+## Verify effects, never declarations
+
+Every expensive failure on this project has the same shape: a *declaration* was checked and the
+*effect* was not.
+
+- A property said `MEMORY_RERANK=true`, so the arm was a rerank arm. The jar had no reranker in it.
+  Five hours and two thousand model calls compared a baseline against itself.
+- `gradle.properties` said `vectorsVersion = 0.1.18`, so that is what we ran. Nothing referenced
+  the property; the jar shipped whatever modeljars dragged in.
+- `pgrep -f run_memory_bench` matched, so a benchmark was running. It matched a stale shell that
+  merely quoted the script name, and a gate waited forever.
+- Pool × threads ≤ physical cores was satisfied, so the box was sized right. The embedder's native
+  threads spin-wait, and 800% of six cores went to doing nothing.
+
+**So: assert the effect, from the thing itself, before spending anything.** Ask the running server
+what it has (`/api/v1/config`), not the launch command. Read the artifact (`zipfile`, `jar tf`), not
+the build file. Match a process by its executable, not by a string in somebody's command line.
+Measure CPU and dump threads, do not infer load from what you believe is running.
+
+## Nothing long-running starts unproven, and nothing long-running dies whole
+
+Two rules, both bought with about ten hours.
+
+**Prove it first.** A benchmark arm declares what it needs (`--require rerank=true`) and the harness
+verifies it against the server before storing a single document. A build too old to answer is a
+refusal, not a shrug — that case is exactly the one that happened. The check costs seconds; the
+thing it guards costs hours.
+
+**Contain the failure.** One timed-out request must not destroy an arm. Arms died on 2026-09-05
+having completed three and four samples, and threw all of them away, because results were written
+only at the end and one exception unwound everything. Checkpoint per sample; record a failed
+question as a failure and continue; report the count beside the result so a damaged run cannot be
+mistaken for a clean one.
+
+## Test at the size the data actually has
+
+Two quadratic defects were written on 2026-09-05 and neither existing test noticed, because every
+fixture holds a handful of records where n² and n are indistinguishable. Fact extraction turns one
+chunk into ~70 claims, so a 298-chunk sample is ~20,000 records in one segment — and code that was
+fine on four entities timed out at 900 seconds.
+
+`ScaleTest` and `AdmissionCostTest` exist for this. When a feature changes the *shape* of the data —
+more records, denser graphs, longer chains — that is the moment to add a case at the new size,
+before a benchmark finds it.
+
 ## Things that have already cost us something
 
 - A benchmark that must be recompiled to answer a new question stops being asked new questions.
