@@ -116,6 +116,20 @@ public final class Bm25TextIndex implements TextIndex {
     var corpusSize = entries.size();
     var averageLength = entries.values().stream().mapToInt(Entry::length).average().orElse(0.0);
 
+    // Inverse document frequency is a property of the corpus and the term — not of the document
+    // being scored — so it is computed once per query term here rather than once per (candidate,
+    // term) pair. It used to be called inside the loop below, and since each call scans the whole
+    // index the search cost was candidates x terms x corpus: O(n^2 . t).
+    //
+    // That was harmless while a document became a few chunks and a segment held hundreds of
+    // records. Fact extraction turns one chunk into roughly seventy claims, so a 298-chunk sample
+    // is ~20,000 records in one segment — 1.2 billion map lookups for a three-term query, and a
+    // benchmark arm that died on a 600-second search timeout on 2026-09-05.
+    var idf = new HashMap<String, Double>();
+    for (var term : queryTerms) {
+      idf.computeIfAbsent(term, t -> inverseDocumentFrequency(t, corpusSize));
+    }
+
     var hits = new ArrayList<ScoredId>(candidates.size());
     for (var candidate : candidates) {
       var score = 0.0;
@@ -124,9 +138,7 @@ public final class Bm25TextIndex implements TextIndex {
         if (frequency == 0) {
           continue;
         }
-        score +=
-            inverseDocumentFrequency(term, corpusSize)
-                * saturate(frequency, candidate, averageLength);
+        score += idf.get(term) * saturate(frequency, candidate, averageLength);
       }
       if (score > 0.0) {
         hits.add(new ScoredId(candidate.record().id(), (float) score));

@@ -22,6 +22,7 @@ import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
@@ -78,6 +79,60 @@ class AdmissionCostTest {
             T0.plus(Duration.ofSeconds(i)));
       }
       return System.nanoTime() - started;
+    }
+  }
+
+  @Test
+  @Timeout(value = 120, unit = TimeUnit.SECONDS)
+  void searchStaysFlatAsASegmentGrows() {
+    // The defect that killed a benchmark arm: BM25 recomputed inverse document frequency inside
+    // its loop over candidates, and each call scanned the whole index, so search cost
+    // candidates x terms x corpus. Measured before the fix: 519ms at 2,000 records and 21,922ms
+    // at 8,000 -- four times the records for forty-two times the time.
+    var small = searchCost(2000);
+    var large = searchCost(8000);
+    var ratio = (double) large / Math.max(small, 1);
+    System.out.printf(
+        "  search: 2000 records %.0fms, 8000 records %.0fms, ratio %.1fx (linear would be ~4x)%n",
+        small / 1e6, large / 1e6, ratio);
+
+    // Four times the records may cost four times the work. It must not cost forty.
+    assertThat(ratio)
+        .as("quadrupling a segment multiplied search cost by %.1fx", ratio)
+        .isLessThan(10.0);
+  }
+
+  private long searchCost(int count) {
+    try (var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(8),
+            new Bm25TextIndex(),
+            RetrievalSettings.defaults())) {
+      for (var i = 0; i < count; i++) {
+        var vector = new float[8];
+        vector[i % 8] = 1.0f;
+        // remember(), not admit(): this measures retrieval, not admission's separate cost.
+        store.remember(
+            MemoryRecord.create(
+                "c" + i,
+                SCOPE,
+                MemoryType.SEMANTIC,
+                "Claim number " + i + " about entity " + (i / 3) + " and its property.",
+                java.util.Map.of("subject", "entity-" + (i / 3)),
+                T0),
+            vector);
+      }
+      var query = new float[8];
+      query[1] = 1.0f;
+      for (var warm = 0; warm < 3; warm++) {
+        store.recall(SCOPE, "entity property claim", query, 10, MemoryFilter.any(), T0);
+      }
+      var started = System.nanoTime();
+      for (var i = 0; i < 5; i++) {
+        store.recall(SCOPE, "entity property claim", query, 10, MemoryFilter.any(), T0);
+      }
+      return (System.nanoTime() - started) / 5;
     }
   }
 
