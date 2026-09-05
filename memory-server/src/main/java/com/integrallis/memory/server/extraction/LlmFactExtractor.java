@@ -47,13 +47,14 @@ public final class LlmFactExtractor implements FactExtractor {
       subject | predicate | cardinality | object | sentence
 
       Rules:
-      - subject: the entity the claim is about, as written in the text
+      - subject: the ENTITY the claim is about, never a phrase describing a relation. Write the thing itself and put the relation in the predicate. A subject that reads "the <property> of <entity>" is always wrong: the subject is <entity> and the predicate is <property>. Two claims about the same property of the same entity must produce the same subject and predicate, or a later claim cannot correct an earlier one.
       - predicate: the property being asserted, as a short noun phrase (spouse, birthplace,\
        employer, capital, position, director, author)
       - cardinality: "one" if the subject can have only one such value at a time (employer, spouse, birthplace, capital, current position), "many" if it can have several (languages, skills, children, hobbies). This decides whether a later claim replaces this one, so an addition is never mistaken for a correction.
       - object: the asserted value
       - sentence: the claim as one readable sentence
       - One line per claim. No numbering, no commentary, no blank lines.
+      - Always assert in the same direction: the entity that owns the property is the subject. Never invert a relation to make the value the subject.
       - Extract only what the text asserts. Never add knowledge of your own, and never correct\
        the text when it disagrees with what you believe: the text is the truth here.
       - If the text asserts nothing factual, output nothing at all.
