@@ -183,6 +183,19 @@ public final class MemoryTools {
                     + " (very similar to existing memory "
                     + near.existingId()
                     + ")";
+            // Said plainly to the agent, because it is the one outcome where what it just wrote
+            // is NOT what the system now believes. Reporting this as an ordinary store would let
+            // an agent carry on as though it had corrected the record.
+            case AdmissionDecision.ContradictsUntrusted unseated ->
+                "Stored memory "
+                    + unseated.candidate().id()
+                    + " — it contradicts memory "
+                    + unseated.unseatedId()
+                    + ", which still stands: this claim is "
+                    + unseated.candidateTrust()
+                    + " and that one is "
+                    + unseated.incumbentTrust()
+                    + ". Both are readable; the earlier belief was not replaced.";
             case AdmissionDecision.Contradicts contradicts ->
                 "Stored memory "
                     + contradicts.candidate().id()

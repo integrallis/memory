@@ -48,6 +48,31 @@ public sealed interface AdmissionDecision {
   record Contradicts(MemoryRecord candidate, String invalidatedId) implements AdmissionDecision {}
 
   /**
+   * The candidate contradicts a memory it is not trusted enough to overturn.
+   *
+   * <p>Both survive and <b>neither is retired</b>. The candidate is written, because refusing it
+   * would discard raw memory and this store never does that; the incumbent keeps its validity,
+   * because letting a less-trusted claim close it is precisely the attack. The segment is left
+   * holding two claims that disagree, which is the honest state — something asserted this, we
+   * recorded it, and we did not believe it over what we had.
+   *
+   * <p>This is the difference between "the newest claim wins" and "the newest claim wins among
+   * equals". The first is what every shipping system does and what MINJA-class attacks exploit by
+   * writing last; the second costs an attacker the trust level they cannot forge.
+   *
+   * @param candidate the claim that was written but did not take effect as the current belief
+   * @param unseatedId the incumbent it failed to retire
+   * @param candidateTrust what the candidate brought
+   * @param incumbentTrust what it needed to beat
+   */
+  record ContradictsUntrusted(
+      MemoryRecord candidate,
+      String unseatedId,
+      com.integrallis.memory.api.provenance.Trust candidateTrust,
+      com.integrallis.memory.api.provenance.Trust incumbentTrust)
+      implements AdmissionDecision {}
+
+  /**
    * The candidate closely resembles an existing memory but was admitted anyway.
    *
    * <p>Consolidation is a curation decision to be made later with more evidence; dropping the new

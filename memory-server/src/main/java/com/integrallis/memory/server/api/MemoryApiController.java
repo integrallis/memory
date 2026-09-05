@@ -165,6 +165,9 @@ public class MemoryApiController {
     var stored =
         switch (decision) {
           case AdmissionDecision.Admitted admitted -> admitted.candidate();
+          // Written, so the caller gets its record back — but nothing was retired, and the
+          // response message says so rather than implying the belief moved.
+          case AdmissionDecision.ContradictsUntrusted unseated -> unseated.candidate();
           // The bytes already exist; answer with the record that holds them, as the rig does.
           case AdmissionDecision.ExactDuplicate duplicate ->
               memory
@@ -184,8 +187,19 @@ public class MemoryApiController {
       consolidation.onStored(scope, stored.typeId(), stored.id(), Instant.now());
     }
 
+    // The message distinguishes "we believe this now" from "we recorded this but did not believe
+    // it over what we had". A caller told only "created" would reasonably assume the former.
+    var message =
+        decision instanceof AdmissionDecision.ContradictsUntrusted unseated
+            ? "Memory created, but it did not supersede "
+                + unseated.unseatedId()
+                + ": this claim is "
+                + unseated.candidateTrust()
+                + " and that one is "
+                + unseated.incumbentTrust()
+            : "Memory created successfully";
     return ResponseEntity.status(HttpStatus.CREATED)
-        .body(ApiResponse.success(toResponse(stored), "Memory created successfully"));
+        .body(ApiResponse.success(toResponse(stored), message));
   }
 
   /**
