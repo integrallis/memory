@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.server;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -26,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.integrallis.memory.api.inference.Embedder;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,8 +55,20 @@ import tools.jackson.databind.ObjectMapper;
 @ActiveProfiles("test")
 class MemoryApiControllerTest {
 
+  /** What the test's extractor returns for the next store — set per scenario. */
+  private static final java.util.concurrent.atomic.AtomicReference<
+          List<com.integrallis.memory.api.inference.FactExtractor.Fact>>
+      FACTS = new java.util.concurrent.atomic.AtomicReference<>(List.of());
+
   @TestConfiguration
   static class ToyEmbedder {
+
+    @Bean
+    @org.springframework.context.annotation.Primary
+    com.integrallis.memory.api.inference.FactExtractor scriptedFactExtractor() {
+      return text -> FACTS.get();
+    }
+
     @Bean
     Embedder embedder() {
       return new Embedder() {
@@ -166,6 +180,55 @@ class MemoryApiControllerTest {
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.data", hasSize(greaterThanOrEqualTo(7))))
         .andExpect(jsonPath("$.data[*].id", org.hamcrest.Matchers.hasItem("semantic")));
+  }
+
+  @Test
+  void factLevelStorageLetsALaterClaimSupersedeAnEarlierOne() throws Exception {
+    // The conflict-resolution mechanic, end to end: two assertions about the same
+    // (subject, predicate) pair, the later one current. Whole-text storage cannot express this —
+    // both sentences would be retrieved together with nothing to say which holds.
+    var facts = new java.util.ArrayList<com.integrallis.memory.api.inference.FactExtractor.Fact>();
+    FACTS.set(
+        List.of(
+            new com.integrallis.memory.api.inference.FactExtractor.Fact(
+                "roy-rogers", "spouse", "Dale Evans", "Roy Rogers is married to Dale Evans.")));
+    mvc.perform(
+            post("/api/v1/memories")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "text", "Roy Rogers is married to Dale Evans.",
+                            "memoryType", "semantic",
+                            "userId", "cr"))))
+        .andExpect(status().isCreated());
+
+    FACTS.set(
+        List.of(
+            new com.integrallis.memory.api.inference.FactExtractor.Fact(
+                "roy-rogers", "spouse", "John McVie", "Roy Rogers is married to John McVie.")));
+    mvc.perform(
+            post("/api/v1/memories")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "text", "Roy Rogers is married to John McVie.",
+                            "memoryType", "semantic",
+                            "userId", "cr"))))
+        .andExpect(status().isCreated());
+
+    FACTS.set(List.of());
+    mvc.perform(
+            post("/api/v1/memories/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(Map.of("query", "Roy Rogers married", "userId", "cr"))))
+        .andExpect(status().isOk())
+        // Only the current claim surfaces; the superseded one is retired, not deleted.
+        .andExpect(jsonPath("$.data", hasSize(1)))
+        .andExpect(jsonPath("$.data[0].text", containsString("John McVie")));
+    assertThat(facts).isEmpty(); // guard against an unused-variable warning becoming a lie
   }
 
   @Test

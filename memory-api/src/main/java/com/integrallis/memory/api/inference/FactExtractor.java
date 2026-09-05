@@ -1,0 +1,68 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.api.inference;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Turns text into the atomic claims it asserts.
+ *
+ * <p>Storing a page of text as one memory makes a system unable to notice that one sentence in it
+ * has since been contradicted: retrieval returns the whole page, stale sentence included, and the
+ * model has no way to tell which half is current. Extracting facts is what makes contradiction a
+ * decidable question — {@code (subject, predicate)} identifies a claim, so a later assertion about
+ * the same pair can supersede an earlier one.
+ *
+ * <p>Whether extraction beats chunking is a measured question per corpus, not an article of faith:
+ * it costs a model call per document and it can drop nuance that whole-text retrieval keeps. The
+ * benchmark decides.
+ */
+public interface FactExtractor {
+
+  /**
+   * One atomic claim.
+   *
+   * @param subject what the claim is about, normalised enough that two statements about the same
+   *     thing agree on it
+   * @param predicate which property of the subject is being asserted
+   * @param object the asserted value
+   * @param text the claim as a readable sentence — what retrieval matches and a model reads
+   */
+  record Fact(String subject, String predicate, String object, String text) {
+
+    public Fact {
+      Objects.requireNonNull(subject, "subject");
+      Objects.requireNonNull(predicate, "predicate");
+      Objects.requireNonNull(object, "object");
+      Objects.requireNonNull(text, "text");
+      if (subject.isBlank() || predicate.isBlank() || text.isBlank()) {
+        throw new IllegalArgumentException("a fact needs a subject, a predicate and text");
+      }
+    }
+  }
+
+  /**
+   * @param text the document to read
+   * @return the claims it asserts, in the order they appear; empty when it asserts none
+   */
+  List<Fact> extract(String text);
+
+  /** Extracts nothing — the default wherever fact extraction is off. */
+  static FactExtractor none() {
+    return text -> List.of();
+  }
+}

@@ -104,6 +104,24 @@ public class MemoryServerConfig {
     return new com.integrallis.memory.server.consolidation.OpenAiSummarizer(model);
   }
 
+  /**
+   * Fact-level extraction at store time. Off by default — it costs a model call per document and
+   * whether it beats whole-text storage is a benchmark's decision, per corpus.
+   */
+  // No @ConditionalOnMissingBean here: it is only reliable inside auto-configuration classes, and
+  // trusting it in a plain @Configuration silently wins over a caller's own bean — found live when
+  // a test's extractor was ignored and the run measured the fallback path instead.
+  @Bean
+  public com.integrallis.memory.api.inference.FactExtractor factExtractor(
+      @Value("${memory.server.facts.enabled:false}") boolean enabled,
+      @Value("${memory.server.facts.model:gpt-4o-mini}") String model) {
+    if (!enabled) {
+      return com.integrallis.memory.api.inference.FactExtractor.none();
+    }
+    System.out.println("[memory-server] fact extraction: ON model=" + model);
+    return new com.integrallis.memory.server.extraction.LlmFactExtractor(model);
+  }
+
   @Bean
   public TypeRegistry typeRegistry() {
     return TypeRegistry.discover();
