@@ -241,3 +241,29 @@ This is precisely what trunk compaction is built to attack, and the prediction i
 the machine's load average to 159; sample 1 ingested in 556s where the comparable arm took 400s.
 Retrieval quality does not depend on CPU load, so the SubEM/F1 figures stand, but no ingestion
 timing from this run should be cited.
+
+
+## Long_Range_Understanding tier arm, re-run with the type filter fixed (2026-09-05)
+
+Paired on the same nine novels, same section=8/arc=6, same generator and judge; the only change is
+that search narrows retrieval by type instead of trimming its output afterwards.
+
+| | judged f1 | recall | precision |
+|---|---|---|---|
+| through the bug | 0.273 | 0.257 | 0.333 |
+| fixed | **0.379** | **0.392** | **0.445** |
+
+Summaries retrieved per novel went from `[2,0,3,4,3,4,0,2,2,0]` to `[19,13,16,13,13,14,14,13,16,23]`.
+The two novels that scored exactly 0.000 — because they retrieved nothing and the model answered
+from parametric memory — now score 0.297 and 0.394.
+
+**Read the paired figure, not the aggregate.** The earlier 0.246 was a mean over ten novels
+including one zero; against the same nine it was 0.273. The honest gain is +0.106, not +0.133.
+
+Novel 9 is missing because the *judge* returned unparseable output for it. Its prediction was
+fine — 23 summaries retrieved, 10361 characters. That is a harness gap (the judge needs a retry on
+malformed output) and not a property of the arm.
+
+**Novel 5 regressed and is worth keeping in view**: precision fell 0.426 to 0.167 while recall rose
+0.423 to 0.577. Giving a summariser nine times the context is not uniformly an improvement, and the
+tier's win is an average over novels that move in both directions.
