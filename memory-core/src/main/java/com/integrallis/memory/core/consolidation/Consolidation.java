@@ -22,6 +22,7 @@ import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.inference.Summarizer;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Trust;
 import com.integrallis.memory.api.temporal.InvalidationClaim;
 import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.core.MemoryStore;
@@ -286,6 +287,12 @@ public final class Consolidation {
     Map<String, String> metadata = new LinkedHashMap<>();
     metadata.put(DERIVED_FROM_KEY, String.join(",", sourceIds));
     metadata.put(LEVEL_KEY, level);
+    // A summary is only as trustworthy as its weakest source. Without this the tier is a
+    // laundering path: untrusted chunks go in, an unmarked memory comes out, and the taint is gone
+    // because a summariser was in the way -- nobody decided it should be, and no reader can tell.
+    // The ceiling rides on the derived record so it survives further consolidation, since an arc
+    // built from laundered sections would otherwise launder them a second time.
+    metadata.put(Trust.TRUST_KEY, weakestSourceTrust(sourceIds).declared());
     try {
       return backend.admit(MemoryRecord.create(id, scope, typeId, summary, metadata, now));
     } catch (IllegalArgumentException maybeTooLong) {
@@ -302,6 +309,22 @@ public final class Consolidation {
       }
       return backend.admit(MemoryRecord.create(id, scope, typeId, compressed, metadata, now));
     }
+  }
+
+  /**
+   * The weakest trust among a derivation's sources, and the ceiling on what it produces.
+   *
+   * <p>A source that can no longer be read is treated as untrusted rather than ignored: it was
+   * summarised into this text and its absence now is not evidence it was safe then.
+   */
+  private Trust weakestSourceTrust(List<String> sourceIds) {
+    var weakest = Trust.AUTHORITATIVE;
+    for (var sourceId : sourceIds) {
+      var source = backend.get(sourceId);
+      weakest =
+          weakest.and(source.map(record -> Trust.of(record.metadata())).orElse(Trust.UNTRUSTED));
+    }
+    return weakest;
   }
 
   private String contentHashOf(String id) {

@@ -227,6 +227,11 @@ public final class WorkingMemorySessions {
           contradictions++;
           byType.merge(promoted.typeId(), 1, Integer::sum);
         }
+        // Written, so it counts toward the type's total; it contradicted something it was not
+        // trusted enough to retire, so it is not counted as a resolved contradiction. Folding the
+        // two together would report a promotion that changed a belief when it did not.
+        case AdmissionDecision.ContradictsUntrusted ignored ->
+            byType.merge(promoted.typeId(), 1, Integer::sum);
         case AdmissionDecision.NearDuplicate ignored -> {
           nearDuplicates++;
           byType.merge(promoted.typeId(), 1, Integer::sum);

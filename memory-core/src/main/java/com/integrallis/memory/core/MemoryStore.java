@@ -212,7 +212,20 @@ public final class MemoryStore implements AutoCloseable {
       var subject = candidate.metadata().get("subject");
       var predicate = candidate.metadata().get("predicate");
       if (subject != null && predicate != null) {
-        for (var record : existing) {
+        // Most-trusted incumbent first, not merely the first found. Otherwise an attacker shields
+        // themselves: plant one untrusted claim, then supersede that plant rather than the
+        // authoritative record, and every later write reads as an ordinary correction while the
+        // claim that actually matters is never compared against. Found by a test that wrote ten
+        // times expecting each to be refused and got a clean supersession on the second.
+        var byTrustThenOrder =
+            existing.stream()
+                .sorted(
+                    Comparator.comparing(
+                            (MemoryRecord r) ->
+                                com.integrallis.memory.api.provenance.Trust.of(r.metadata()))
+                        .reversed())
+                .toList();
+        for (var record : byTrustThenOrder) {
           // Only currently-believed memories can be contradicted; a claim already invalidated
           // this one, and stacking another says nothing new.
           if (!record.validity().isValidAt(now)) {
@@ -229,6 +242,19 @@ public final class MemoryStore implements AutoCloseable {
           if (subject.equals(record.metadata().get("subject"))
               && predicate.equals(record.metadata().get("predicate"))
               && !record.content().equals(candidate.content())) {
+            // Trust gates the supersession, not the admission. A claim that cannot be believed
+            // over the incumbent is still written -- discarding raw memory is something this store
+            // never does -- but it does not get to close the incumbent's validity. Recency alone
+            // deciding this is how an attacker wins by writing last, and it costs them nothing;
+            // making them out-rank the incumbent costs them a trust level they cannot forge.
+            var candidateTrust =
+                com.integrallis.memory.api.provenance.Trust.of(candidate.metadata());
+            var incumbentTrust = com.integrallis.memory.api.provenance.Trust.of(record.metadata());
+            if (!candidateTrust.atLeast(incumbentTrust)) {
+              write(candidate, embedding);
+              return new AdmissionDecision.ContradictsUntrusted(
+                  candidate, record.id(), candidateTrust, incumbentTrust);
+            }
             // Pointers in both directions, so a reader who lands on either end reaches the other
             // in one lookup. The invalidation already recorded *that* this claim was superseded
             // and, by content hash, by what content — but never by which record, so answering

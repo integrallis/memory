@@ -95,6 +95,15 @@ public final class ClaimTrunk {
   /** Metadata key counting supersessions inside a trunk — how contested this neighbourhood is. */
   public static final String CHURN_KEY = "churn";
 
+  /**
+   * Metadata key carrying the weakest trust among the claims a trunk compacted.
+   *
+   * <p>A trunk is a derivation like any summary, and a more dangerous one: it merges claims from
+   * many sources into a single retrievable unit, so one untrusted claim inside it is no longer
+   * separable from the rest by any reader downstream.
+   */
+  public static final String TRUST_KEY = com.integrallis.memory.api.provenance.Trust.TRUST_KEY;
+
   private ClaimTrunk() {}
 
   /**
@@ -106,6 +115,8 @@ public final class ClaimTrunk {
    * @param entities every entity the trunk mentions, so it is findable by any of them
    * @param predicates the relations it asserts
    * @param churn how many of its claims have been superseded
+   * @param trust the weakest trust among the claims it compacted — a trunk cannot be believed more
+   *     than the least believable thing inside it
    */
   public record Trunk(
       String anchor,
@@ -113,7 +124,8 @@ public final class ClaimTrunk {
       String narrative,
       List<String> entities,
       List<String> predicates,
-      int churn) {
+      int churn,
+      com.integrallis.memory.api.provenance.Trust trust) {
 
     public Trunk {
       Objects.requireNonNull(anchor, "anchor");
@@ -127,6 +139,7 @@ public final class ClaimTrunk {
       if (churn < 0) {
         throw new IllegalArgumentException("churn cannot be negative: " + churn);
       }
+      Objects.requireNonNull(trust, "trust");
     }
 
     /** Whether any value in this trunk has been replaced — the contested-neighbourhood signal. */
@@ -220,7 +233,9 @@ public final class ClaimTrunk {
     var entities = new LinkedHashSet<String>();
     var predicates = new LinkedHashSet<String>();
     var churn = 0;
+    var trust = com.integrallis.memory.api.provenance.Trust.AUTHORITATIVE;
     for (var claim : claims) {
+      trust = trust.and(com.integrallis.memory.api.provenance.Trust.of(claim.metadata()));
       entities.add(key(claim.metadata().get(ClaimGraph.SUBJECT_KEY)));
       entities.add(key(claim.metadata().get(ClaimGraph.OBJECT_KEY)));
       predicates.add(claim.metadata().get(ClaimGraph.PREDICATE_KEY));
@@ -234,7 +249,8 @@ public final class ClaimTrunk {
         narrate(anchor, claims, asOf),
         List.copyOf(entities),
         List.copyOf(predicates),
-        churn);
+        churn,
+        trust);
   }
 
   /** The entities within {@code maxHops} of the anchor, the anchor first. */

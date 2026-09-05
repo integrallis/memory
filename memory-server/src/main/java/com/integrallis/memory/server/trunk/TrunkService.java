@@ -91,6 +91,7 @@ public class TrunkService {
       metadata.put(ClaimTrunk.PREDICATES_KEY, String.join(",", trunk.predicates()));
       metadata.put(ClaimTrunk.HAS_HISTORY_KEY, String.valueOf(trunk.hasHistory()));
       metadata.put(ClaimTrunk.CHURN_KEY, String.valueOf(trunk.churn()));
+      metadata.put(ClaimTrunk.TRUST_KEY, trunk.trust().declared());
       var record =
           MemoryRecord.create(
               "trunk-" + UUID.randomUUID(),
