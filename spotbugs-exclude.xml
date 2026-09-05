@@ -5,4 +5,58 @@
     <Match>
         <Class name="~.*\.package-info"/>
     </Match>
+
+    <!--
+      EI_EXPOSE_REP / EI_EXPOSE_REP2 on collaborator handoff.
+
+      The detector assumes a field holding a mutable object is state that ought to be copied. That
+      is right for value objects and wrong for services. Everything suppressed below hands over a
+      long-lived collaborator — a store, an index, an engine — whose whole purpose is to be shared:
+      it owns indexes, a write lock and access accounting, and a defensive copy would produce a
+      second component reading a snapshot that no write ever reaches. Sharing is the contract, so
+      copying would not harden these call sites, it would break them silently.
+
+      Each entry names its methods rather than blanket-excluding a class, so a genuine exposure in
+      new code on the same class still fails the build. Value types are NOT covered here: ClaimGraph
+      .Path copies its edge list in a compact constructor instead of being listed, which is the right
+      fix wherever the object really is state.
+    -->
+    <Match>
+        <!-- Boot binds nested configuration by mutating the object this getter returns, so a
+             defensive copy would silently discard every property under integrallis.memory.recall.* -->
+        <Class name="com.integrallis.memory.spring.ai.MemoryProperties"/>
+        <Method name="getRecall"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+    <Match>
+        <Class name="com.integrallis.memory.spring.ai.MemoryRecallAdvisor$Builder"/>
+        <Method name="store"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.integrallis.memory.langchain4j.MemoryContentRetriever$Builder"/>
+        <Method name="store"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <!-- The builder is told which stores and indexes to compose; composing them is the point. -->
+        <Class name="com.integrallis.memory.facade.Memory$Builder"/>
+        <Or>
+            <Method name="documentStore"/>
+            <Method name="sessionStore"/>
+            <Method name="vectorIndex"/>
+            <Method name="textIndex"/>
+        </Or>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <!-- The facade exists to give callers the components it composed. -->
+        <Class name="com.integrallis.memory.facade.Memory"/>
+        <Or>
+            <Method name="engine"/>
+            <Method name="secured"/>
+            <Method name="sessions"/>
+        </Or>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
 </FindBugsFilter>

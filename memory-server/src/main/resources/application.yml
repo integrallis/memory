@@ -12,6 +12,10 @@ memory:
     embedder-workers: ${MEMORY_EMBEDDER_WORKERS:0} # 0 = auto (cores/3); N model instances serve concurrent requests
     retrieval:
       mode: ${MEMORY_RETRIEVAL:hybrid} # hybrid | semantic | lexical
+      # Expand each result along claim edges, adding the memories a walk crosses. 0 retrieves flat.
+      # Only useful where documents were stored as facts: measured here 2026-09-04, facts retrieved
+      # flat score worse on multi-hop than plain chunks, and it is the walk that pays them back.
+      graph-hops: ${MEMORY_GRAPH_HOPS:0}
     facts:
       # Store extracted facts instead of whole chunks: gives contradiction detection the
       # (subject, predicate) keys it needs. Costs a model call per document.
