@@ -27,7 +27,9 @@ dependencies {
 
     // Spring AI chat via our own adapter over the in-process model — the family's Spring AI
     // support, dogfooded in its own flagship demo.
-    implementation("com.integrallis:models-spring-ai:0.3.24")
+    // Tracks modelsVersion rather than pinning: a hardcoded copy drifts from the runtime it is
+    // meant to match, and the two coming from one property is the point of having the property.
+    implementation("com.integrallis:models-spring-ai:${providers.gradleProperty("modelsVersion").get()}")
     implementation("org.springframework.ai:spring-ai-client-chat:${providers.gradleProperty("springAiVersion").get()}")
     implementation("org.springframework.ai:spring-ai-model:${providers.gradleProperty("springAiVersion").get()}")
     implementation("org.springframework.ai:spring-ai-openai:${providers.gradleProperty("springAiVersion").get()}")
