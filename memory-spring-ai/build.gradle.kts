@@ -13,9 +13,14 @@ dependencies {
     implementation(project(":memory-core"))
     implementation(project(":memory-security"))
 
+    api(project(":memory-facade"))
+
+    compileOnly("org.springframework.boot:spring-boot-autoconfigure:4.1.0")
     compileOnly("org.springframework.ai:spring-ai-client-chat:$springAiVersion")
     compileOnly("org.springframework.ai:spring-ai-model:$springAiVersion")
 
+    testImplementation("org.springframework.boot:spring-boot-autoconfigure:4.1.0")
+    testImplementation("org.springframework.boot:spring-boot-test:4.1.0")
     testImplementation("org.springframework.ai:spring-ai-client-chat:$springAiVersion")
     testImplementation("org.springframework.ai:spring-ai-model:$springAiVersion")
     testImplementation(project(":memory-store-embedded"))

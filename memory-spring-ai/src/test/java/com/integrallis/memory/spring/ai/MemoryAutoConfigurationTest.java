@@ -1,0 +1,163 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.spring.ai;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.facade.Memory;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/** What adding the dependency does, and — as importantly — what it declines to do on its own. */
+class MemoryAutoConfigurationTest {
+
+  @Configuration
+  static class WithEmbedder {
+    @Bean
+    Embedder embedder() {
+      return new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[8];
+          vector[Math.floorMod(text.hashCode(), 8)] = 1;
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 8;
+        }
+      };
+    }
+  }
+
+  @Configuration
+  static class WithOwnMemory {
+    @Bean
+    Embedder embedder() {
+      return new WithEmbedder().embedder();
+    }
+
+    @Bean
+    Memory memory(Embedder embedder) {
+      return Memory.builder().embedder(embedder).build();
+    }
+  }
+
+  private final ApplicationContextRunner runner =
+      new ApplicationContextRunner()
+          .withConfiguration(AutoConfigurations.of(MemoryAutoConfiguration.class));
+
+  @Test
+  void anEmbedderIsEnoughToGetAWorkingMemorySystem() {
+    runner
+        .withUserConfiguration(WithEmbedder.class)
+        .run(
+            context -> {
+              assertThat(context).hasSingleBean(Memory.class);
+              assertThat(context)
+                  .hasSingleBean(org.springframework.ai.chat.memory.ChatMemory.class);
+            });
+  }
+
+  @Test
+  void withoutAnEmbedderNothingIsConfiguredRatherThanFailing() {
+    // The embedder is the one argument the facade cannot default. An application that has not
+    // supplied one should start and say nothing was configured, not crash at context refresh.
+    runner.run(
+        context -> {
+          assertThat(context).hasNotFailed();
+          assertThat(context).doesNotHaveBean(Memory.class);
+        });
+  }
+
+  @Test
+  void theRecallAdvisorIsOptIn() {
+    // An advisor rewriting every prompt is a surprise; an application asks for it.
+    runner
+        .withUserConfiguration(WithEmbedder.class)
+        .run(context -> assertThat(context).doesNotHaveBean(MemoryRecallAdvisor.class));
+
+    runner
+        .withUserConfiguration(WithEmbedder.class)
+        .withPropertyValues("integrallis.memory.recall.enabled=true")
+        .run(context -> assertThat(context).hasSingleBean(MemoryRecallAdvisor.class));
+  }
+
+  @Test
+  void anApplicationThatBuildsItsOwnMemoryKeepsIt() {
+    // Someone with their own stores, evaluator or PII policy must not have it replaced.
+    runner
+        .withUserConfiguration(WithOwnMemory.class)
+        .run(
+            context -> {
+              // Exactly one Memory, and it is the application's own bean definition — the
+              // auto-configuration stepped aside rather than adding a second.
+              assertThat(context).hasSingleBean(Memory.class);
+              assertThat(context.getBeanFactory().getBeanDefinition("memory").getFactoryBeanName())
+                  .contains("WithOwnMemory");
+            });
+  }
+
+  @Test
+  void theWholeConfigurationCanBeSwitchedOff() {
+    runner
+        .withUserConfiguration(WithEmbedder.class)
+        .withPropertyValues("integrallis.memory.enabled=false")
+        .run(context -> assertThat(context).doesNotHaveBean(Memory.class));
+  }
+
+  @Test
+  void memoriesPersistWhenADataDirectoryIsConfigured(@TempDir java.nio.file.Path directory) {
+    runner
+        .withUserConfiguration(WithEmbedder.class)
+        .withPropertyValues("integrallis.memory.data-dir=" + directory)
+        .run(
+            context -> {
+              var memory = context.getBean(Memory.class);
+              memory.remember(
+                  com.integrallis.memory.api.security.Principal.user("default", "default"),
+                  com.integrallis.memory.api.model.MemoryRecord.create(
+                      "m1",
+                      com.integrallis.memory.api.model.MemoryScope.of("default", "default"),
+                      "semantic",
+                      "Persisted through auto-configuration.",
+                      java.util.Map.of(),
+                      java.time.Instant.now()));
+            });
+
+    // A second context over the same directory sees what the first wrote, re-indexed.
+    runner
+        .withUserConfiguration(WithEmbedder.class)
+        .withPropertyValues("integrallis.memory.data-dir=" + directory)
+        .run(
+            context -> {
+              var memory = context.getBean(Memory.class);
+              assertThat(
+                      memory.recall(
+                          com.integrallis.memory.api.security.Principal.user("default", "default"),
+                          com.integrallis.memory.api.model.MemoryScope.of("default", "default"),
+                          "Persisted through auto-configuration.",
+                          3))
+                  .isNotEmpty();
+            });
+  }
+}

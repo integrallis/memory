@@ -39,6 +39,7 @@ was accurate, and the port still drifted.
 | Working-memory summarization when over token budget | `WorkingMemorySessions.compact` | base `application.yml:95` (`memory.working.summarization`) and the `maxTokens`/summary slot in `model/WorkingMemory.java` | 2026-09-04 — the field was ported earlier, the behaviour was not; the budget described a policy that did not exist |
 | Importance as a ranking term beside relevance and recency | `RetrievalSettings.withImportance` + `MemoryStore.scoreOf` | base `module/search/SearchRequest.java:142–164` (`typeAwareScoring`, importance 0.2 / relevance 0.6 / recency 0.2) | 2026-09-04 — shape ported, weights NOT: ours defaults to zero pending an ablation |
 | Post-hoc compaction: deduplicate a segment, summarize old memories of a type | `Compaction` (`deduplicate`, `consolidateOlderThan`) + facade `deduplicate`/`consolidate` | base `service/MemoryCompactionService.java:41–63` and `service/impl/RedisMemoryCompactionService.java:109,158,234` (`compactUserMemories`, `compactOldEpisodicMemories`, `deduplicateMemories`, stats shape) | 2026-09-04 |
+| Spring Boot auto-configuration with a properties surface | `MemoryAutoConfiguration` + `MemoryProperties` (`integrallis.memory.*`) | base `autoconfigure/MemoryServerAutoConfiguration.java`, `autoconfigure/MemoryServerProperties.java` (nested enable-flags per subsystem), `META-INF/spring/...AutoConfiguration.imports` | 2026-09-04 |
 ## Deliberate improvements over the base (not divergences)
 
 Recorded so an auditor can tell drift from decision:
@@ -61,6 +62,11 @@ Recorded so an auditor can tell drift from decision:
 - **Parallel store phase in our harness copy** (`--store-workers`) — storing is order-free and
   embarrassingly parallel; scoring, retrieval and generation are untouched, so wall clock changes
   and measurements do not. The engine serializes writers internally; the server pools embedders.
+- **Auto-configuration defaults to restraint.** The base enabled its subsystems by default
+  (`mcp.enabled=true`, `restApi.enabled=true`, `deduplication.enabled=true`); ours registers only
+  what costs nothing to have — the facade and a ChatMemory — and makes anything that spends tokens
+  or rewrites prompts opt-in. Every bean is `@ConditionalOnMissingBean`, so an application with its
+  own stores, evaluator or PII policy keeps them and the configuration steps aside.
 - **Compaction retires; the base removed.** `deduplicateMemories` deleted duplicate rows and
   reported `bytesSaved`; ours invalidates the restatement under a SUPERSEDED claim naming the
   survivor, so an over-aggressive pass is reversible, the segment still answers as of earlier
