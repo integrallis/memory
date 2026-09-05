@@ -448,6 +448,63 @@ public class MemoryApiController {
     return ResponseEntity.ok(ApiResponse.success(report));
   }
 
+  /**
+   * Walks the claim graph assembled for this segment and answers with the paths it found, each
+   * carrying the memories that justify it.
+   *
+   * <p>The graph is assembled per request from currently-valid claims, so a superseded link cannot
+   * appear in a path — not filtered afterwards, never assembled. Seeds come from the graph's own
+   * entity vocabulary matched against the query, so no entity recogniser and no model are involved:
+   * this measures what structure alone contributes.
+   */
+  @PostMapping("/walk")
+  public ResponseEntity<ApiResponse<Map<String, Object>>> walk(
+      @RequestBody Map<String, Object> request) {
+    var userId = String.valueOf(request.getOrDefault("userId", ""));
+    if (userId.isBlank()) {
+      throw new IllegalArgumentException("userId is required");
+    }
+    var query = String.valueOf(request.getOrDefault("query", ""));
+    if (query.isBlank()) {
+      throw new IllegalArgumentException("query is required");
+    }
+    var tenant = namespaceOf((String) request.get("namespace"));
+    var scope = MemoryScope.of(tenant, userId);
+    var maxHops = Integer.parseInt(String.valueOf(request.getOrDefault("maxHops", "2")));
+    var maxSeeds = Integer.parseInt(String.valueOf(request.getOrDefault("maxSeeds", "4")));
+    var maxPaths = Integer.parseInt(String.valueOf(request.getOrDefault("maxPaths", "40")));
+
+    var graph =
+        com.integrallis.memory.core.graph.ClaimGraph.assemble(
+            memory.engine(), scope, Instant.now());
+    var seeds = graph.seedsIn(query, maxSeeds);
+    var paths = new ArrayList<Map<String, Object>>();
+    for (var seed : seeds) {
+      for (var path : graph.walk(seed, maxHops)) {
+        if (paths.size() >= maxPaths) {
+          break;
+        }
+        paths.add(
+            Map.of(
+                "path", path.toString(),
+                "end", path.end(),
+                "hops", path.edges().size(),
+                "evidence", path.evidence().stream().map(MemoryRecord::content).toList()));
+      }
+    }
+    return ResponseEntity.ok(
+        ApiResponse.success(
+            Map.of(
+                "edges",
+                graph.size(),
+                "entities",
+                graph.entities().size(),
+                "seeds",
+                seeds,
+                "paths",
+                paths)));
+  }
+
   // ------------------------------------------------------------------
   // Agent tools — the memory-mcp catalog over HTTP. An MCP transport binds the same specs;
   // exposing them here means an agent host without MCP can still call them.

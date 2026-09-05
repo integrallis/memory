@@ -20,6 +20,7 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.core.MemoryStore;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -134,6 +135,42 @@ public final class ClaimGraph {
   /** Edges whose value is this entity — how a walk goes backwards, e.g. "who is married to X". */
   public List<Edge> incoming(String entity) {
     return byObject.getOrDefault(key(entity), List.of());
+  }
+
+  /**
+   * The entities this graph mentions that also appear in {@code text} — how a walk finds its
+   * starting points.
+   *
+   * <p>No entity recogniser and no model: the graph already knows its own vocabulary, so seeding is
+   * "which of my entities does this question name?". That is narrower than general NER and better
+   * for the job, because an entity we hold no claims about is not a useful seed however confidently
+   * a recogniser finds it. Longest matches first, so "Igor of Kiev" wins over "Igor".
+   *
+   * @param text a question or passage
+   * @param limit how many seeds to return at most
+   */
+  public List<String> seedsIn(String text, int limit) {
+    Objects.requireNonNull(text, "text");
+    if (limit < 1) {
+      throw new IllegalArgumentException("limit must be positive: " + limit);
+    }
+    var haystack = key(text);
+    var matches = new ArrayList<String>();
+    for (var entity : entities()) {
+      // Keys are hyphenated, so a match is a substring match on the normalised forms.
+      if (entity.length() > 2 && haystack.contains(entity)) {
+        matches.add(entity);
+      }
+    }
+    matches.sort(Comparator.comparingInt(String::length).reversed());
+    return List.copyOf(matches.subList(0, Math.min(limit, matches.size())));
+  }
+
+  /** Every entity the assembled view knows, as normalised keys. */
+  public Set<String> entities() {
+    var all = new LinkedHashSet<>(bySubject.keySet());
+    all.addAll(byObject.keySet());
+    return all;
   }
 
   /** How many edges the assembled view holds. */
