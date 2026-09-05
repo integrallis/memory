@@ -232,6 +232,23 @@ public final class Memory implements AutoCloseable {
     sessions.delete(session);
   }
 
+  /**
+   * The working-memory sessions, for adapters that implement a framework's own conversation
+   * contract over them (Spring AI's ChatMemory, LangChain4j's ChatMemoryStore).
+   */
+  public WorkingMemorySessions sessions() {
+    return sessions;
+  }
+
+  /**
+   * The secured store, for adapters that must recall as a principal the facade cannot know — a
+   * request-scoped user, say. Everything reachable here still enforces access control; this is a
+   * narrower entry point, not a wider one.
+   */
+  public SecuredMemoryStore secured() {
+    return secured;
+  }
+
   /** The memory types this system knows — the built-ins plus whatever the classpath contributed. */
   public TypeRegistry types() {
     return types;
