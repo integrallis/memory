@@ -118,7 +118,8 @@ class PredicateVocabularyTest {
 
     assertThat(PredicateResolver.using(terms).resolve("is-married-to")).isEqualTo("spouse");
     // Vocabulary alone: no morphology, so the affixed spelling never reaches the lookup.
-    assertThat(PredicateResolver.of(false, terms).resolve("is-married-to")).isEqualTo("is-married-to");
+    assertThat(PredicateResolver.of(false, terms).resolve("is-married-to"))
+        .isEqualTo("is-married-to");
     assertThat(PredicateResolver.of(false, terms).resolve("married")).isEqualTo("spouse");
     // Neither: raw, but still lowercased and hyphenated — that is a key, not a technique.
     assertThat(PredicateResolver.passthrough().resolve("Is Married To")).isEqualTo("is-married-to");

@@ -3,6 +3,12 @@
 dependencies {
     api(project(":memory-api"))
 
+    // JGraphT for the claim-graph layer: traversal, connectivity and PageRank, rather than three
+    // hand-rolled mechanisms. `implementation` and not `api` on purpose — JGraphT is dual
+    // LGPL-2.1/EPL-2.0 (verified from its published POM, unlike the Apache-2 of everything else
+    // here), so no consumer compiles against it and no JGraphT type appears in a public signature.
+    implementation("org.jgrapht:jgrapht-core:1.5.2")
+
     // The embedded stores provide the reference implementations the engine is tested against.
     testImplementation(project(":memory-store-embedded"))
 }

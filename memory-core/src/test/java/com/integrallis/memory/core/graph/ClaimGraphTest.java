@@ -200,6 +200,59 @@ class ClaimGraphTest {
   }
 
   @Test
+  void aHubDoesNotMakeAWalkCombinatorial() {
+    // The shape a real corpus has and the fixtures did not: many people die in one city, so the
+    // inverse edges out of that city are enormous and two hops off it is a product, not a sum.
+    // Before bounding, this enumerated every path and was a latent denial of service.
+    for (var i = 0; i < 200; i++) {
+      claim(
+          "d" + i, "person-" + i, "death-place", "London", "Person " + i + " died in London.", T0);
+    }
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+
+    var walked = graph.walk("person-0", 3);
+
+    assertThat(walked).isNotEmpty();
+    assertThat(walked).hasSizeLessThanOrEqualTo(512); // bounded, and it returns at all
+  }
+
+  @Test
+  void centralityRanksHubsAboveLeaves() {
+    // A different question from "which entity does the question name": an entity many claims point
+    // at is a hub of the story, and seeding by name alone gives every mention equal standing.
+    for (var i = 0; i < 8; i++) {
+      claim(
+          "h" + i, "person-" + i, "death-place", "London", "Person " + i + " died in London.", T0);
+    }
+    claim("far", "obscure-person", "death-place", "Rodez", "An obscure person died in Rodez.", T0);
+
+    var central = ClaimGraph.assemble(store, SCOPE, NOW).central(20);
+
+    // London (eight claims point at it) outranks Rodez (one), and both outrank any person, who is
+    // only ever a subject and so is pointed at by nothing. Note Rodez still places well: PageRank
+    // rewards being *referred to*, so a rarely-mentioned object beats a frequently-writing subject.
+    // That is the intended behaviour and worth stating, because it is not what "importance" would
+    // suggest at a glance.
+    assertThat(central.indexOf("london")).isEqualTo(0);
+    assertThat(central.indexOf("rodez")).isLessThan(central.indexOf("person-0"));
+  }
+
+  @Test
+  void reachabilityAnswersWhatIsNearWithoutBuildingEveryPath() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga died in Rodez.", T0);
+    claim("c3", "thomas-kyd", "birth-place", "London", "Thomas Kyd was born in London.", T0);
+
+    var reachable = ClaimGraph.assemble(store, SCOPE, NOW).reachableFrom("igor-of-kiev", 2);
+
+    // A set and its distances, computed breadth-first — enumerating paths to derive it would be
+    // exponential work for a linear answer.
+    assertThat(reachable).containsEntry("igor-of-kiev", 0).containsEntry("olga-of-kiev", 1);
+    assertThat(reachable).containsEntry("rodez", 2);
+    assertThat(reachable).doesNotContainKey("thomas-kyd"); // a different component entirely
+  }
+
+  @Test
   void cyclesDoNotHangTheWalk() {
     claim("c1", "a", "knows", "B", "A knows B.", T0);
     claim("c2", "b", "knows", "A", "B knows A.", T0);
