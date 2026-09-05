@@ -91,6 +91,7 @@ public class MemoryApiController {
   private final com.integrallis.memory.server.consolidation.ConsolidationService consolidation;
   private final com.integrallis.memory.mcp.MemoryTools tools;
   private final com.integrallis.memory.server.trunk.TrunkService trunks;
+  private final com.integrallis.memory.api.provenance.TrustPolicy trustPolicy;
   private final com.integrallis.memory.api.inference.FactExtractor factExtractor;
   private final org.springframework.beans.factory.ObjectProvider<
           com.integrallis.memory.api.inference.Summarizer>
@@ -105,6 +106,7 @@ public class MemoryApiController {
       com.integrallis.memory.server.consolidation.ConsolidationService consolidation,
       com.integrallis.memory.mcp.MemoryTools tools,
       com.integrallis.memory.server.trunk.TrunkService trunks,
+      com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
       com.integrallis.memory.api.inference.FactExtractor factExtractor,
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.inference.Summarizer>
@@ -116,6 +118,7 @@ public class MemoryApiController {
     this.consolidation = consolidation;
     this.tools = tools;
     this.trunks = trunks;
+    this.trustPolicy = trustPolicy;
     this.factExtractor = factExtractor;
     this.summarizers = summarizers;
     this.serverRetrievalMode = serverRetrievalMode;
@@ -135,6 +138,19 @@ public class MemoryApiController {
     subjects.note(tenant, request.userId());
 
     var metadata = new HashMap<String, String>();
+    // The receiver decides how much this is believed. Anything the payload claimed is dropped
+    // first: honouring a caller-declared level would be an elaborate way of asking a hostile
+    // party how much to believe them, and it walks straight past the supersession gate.
+    // Keyed on where the CONTENT came from, not on who wrote the record. The attack this defends
+    // against induces the agent to store the poison itself, so writer identity is the attacker's
+    // identity too; the ingestion path is not.
+    var source =
+        request.source() == null || request.source().isBlank()
+            ? request.userId()
+            : request.source();
+    metadata.put(
+        com.integrallis.memory.api.provenance.Trust.TRUST_KEY,
+        trustPolicy.trustFor(tenant, source).declared());
     putCsv(metadata, "topics", request.topics());
     putCsv(metadata, "entities", request.entities());
     if (request.sessionId() != null && !request.sessionId().isBlank()) {
@@ -150,11 +166,13 @@ public class MemoryApiController {
     // contradiction detection needs, so a later claim about the same pair supersedes the earlier.
     var facts = factExtractor.extract(request.text());
     if (!facts.isEmpty()) {
+      var stored = storeFacts(request, scope, tenant, metadata, facts);
+      var note =
+          stored.unseated().isEmpty()
+              ? ""
+              : "; " + stored.unseated().size() + " did not supersede " + stored.unseated();
       return ResponseEntity.status(HttpStatus.CREATED)
-          .body(
-              ApiResponse.success(
-                  storeFacts(request, scope, tenant, metadata, facts),
-                  "Stored " + facts.size() + " facts"));
+          .body(ApiResponse.success(stored.last(), "Stored " + facts.size() + " facts" + note));
     }
 
     var record =
@@ -251,13 +269,16 @@ public class MemoryApiController {
    * move when they are not. Trust-conditional resolution is the open design question, not a settled
    * default.
    */
-  private MemoryResponse storeFacts(
+  private record FactsStored(MemoryResponse last, List<String> unseated) {}
+
+  private FactsStored storeFacts(
       MemoryRequest request,
       MemoryScope scope,
       String tenant,
       Map<String, String> baseMetadata,
       List<com.integrallis.memory.api.inference.FactExtractor.Fact> facts) {
     var who = principalOf(request.userId(), tenant);
+    var unseated = new ArrayList<String>();
     MemoryRecord last = null;
     for (var fact : facts) {
       var metadata = new HashMap<>(baseMetadata);
@@ -278,8 +299,16 @@ public class MemoryApiController {
       if (decision instanceof AdmissionDecision.Admitted) {
         consolidation.onStored(scope, record.typeId(), record.id(), Instant.now());
       }
+      // A fact that contradicted something it was not trusted to overturn is written and does not
+      // take effect. Reporting the batch as an ordinary store would let an ingestion believe it
+      // had corrected the record -- and this is the path real ingestion uses, so it matters more
+      // here than on the single-document one.
+      if (decision instanceof AdmissionDecision.ContradictsUntrusted blocked) {
+        unseated.add(blocked.unseatedId());
+      }
     }
-    return toResponse(Objects.requireNonNull(last, "facts was non-empty"));
+    return new FactsStored(
+        toResponse(Objects.requireNonNull(last, "facts was non-empty")), List.copyOf(unseated));
   }
 
   // ------------------------------------------------------------------

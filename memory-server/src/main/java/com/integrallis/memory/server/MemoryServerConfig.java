@@ -146,6 +146,42 @@ public class MemoryServerConfig {
     return new com.integrallis.memory.server.extraction.LlmFactExtractor(model, resolver);
   }
 
+  /**
+   * Which writers this deployment believes, from configuration the caller cannot reach.
+   *
+   * <p>Format: {@code memory.server.trust.authoritative=payroll,hr-system} and the same for {@code
+   * corroborated} and {@code untrusted}. Everything unnamed is REPORTED, so a deployment that
+   * declares nothing gets the behaviour it had before trust existed.
+   */
+  @Bean
+  public com.integrallis.memory.api.provenance.TrustPolicy trustPolicy(
+      @Value("${memory.server.trust.authoritative:}") String authoritative,
+      @Value("${memory.server.trust.corroborated:}") String corroborated,
+      @Value("${memory.server.trust.untrusted:}") String untrusted) {
+    var rules = new java.util.LinkedHashMap<String, com.integrallis.memory.api.provenance.Trust>();
+    record Level(String writers, com.integrallis.memory.api.provenance.Trust trust) {}
+    for (var level :
+        java.util.List.of(
+            new Level(authoritative, com.integrallis.memory.api.provenance.Trust.AUTHORITATIVE),
+            new Level(corroborated, com.integrallis.memory.api.provenance.Trust.CORROBORATED),
+            new Level(untrusted, com.integrallis.memory.api.provenance.Trust.UNTRUSTED))) {
+      if (level.writers() == null || level.writers().isBlank()) {
+        continue;
+      }
+      for (var writer : level.writers().split(",")) {
+        if (!writer.isBlank()) {
+          rules.put(writer.strip(), level.trust());
+        }
+      }
+    }
+    if (rules.isEmpty()) {
+      System.out.println("[memory-server] trust: uniform (everything REPORTED)");
+      return com.integrallis.memory.api.provenance.TrustPolicy.uniform();
+    }
+    System.out.println("[memory-server] trust: " + rules);
+    return com.integrallis.memory.api.provenance.TrustPolicy.of(rules);
+  }
+
   @Bean
   public TypeRegistry typeRegistry() {
     return TypeRegistry.discover();
