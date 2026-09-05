@@ -281,7 +281,10 @@ def main():
     parser.add_argument("--results", required=True)
     args = parser.parse_args()
 
-    client = OpenAI()
+    # Same hazard as the harness: an untimed client blocks the judge forever on one dead
+    # connection. Retries are handled by ask_parsed, which already logs each attempt, so the SDK's
+    # silent retrying stays off.
+    client = OpenAI(timeout=600, max_retries=0)
     results = json.load(open(args.results))
 
     dataset = load_dataset("ai-hyz/MemoryAgentBench", split="Long_Range_Understanding")
