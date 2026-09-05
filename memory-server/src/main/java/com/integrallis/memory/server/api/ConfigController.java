@@ -1,0 +1,131 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server.api;
+
+import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.server.api.dto.ApiResponse;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * What this server actually has switched on, asked of the server rather than assumed of it.
+ *
+ * <p>This exists because of a measurement that cost about five hours of a benchmark box and two
+ * thousand model calls and measured nothing. A bench box was provisioned with a jar built before
+ * the reranker existed. The arm was switched on by substituting {@code -DMEMORY_RERANK=true} into a
+ * start script — which sets a property and proves nothing — and a jar that has never heard of a
+ * property cannot fail on it. Both arms ran identically, and nothing said so, because {@link
+ * RetrievalSettings#describe()} does not mention the reranker and the two boot logs were therefore
+ * byte-identical.
+ *
+ * <p>The lesson is not "read the logs more carefully". It is that <b>a stale artifact cannot report
+ * a feature it does not contain</b>, so the check has to be made by the caller against a positive
+ * statement from the server, before the run rather than after it. A harness arm that requires
+ * reranking asks for this document and refuses to start unless it says so; against a jar too old to
+ * serve this endpoint at all, the request 404s and the arm still refuses. Either way the failure
+ * arrives in seconds instead of hours, and it arrives as a failure rather than as a number.
+ */
+@RestController
+@RequestMapping("/api/v1")
+public class ConfigController {
+
+  private final RetrievalSettings retrieval;
+  private final String embedder;
+  private final int embedderWorkers;
+  private final boolean rerank;
+  private final String rerankModel;
+  private final int rerankOverFetch;
+  private final boolean facts;
+  private final String factsModel;
+  private final boolean canonicalPredicates;
+  private final String vocabulary;
+  private final boolean summarizer;
+  private final boolean consolidation;
+  private final String dataDir;
+
+  @SuppressWarnings("checkstyle:ParameterNumber")
+  public ConfigController(
+      RetrievalSettings retrieval,
+      @Value("${memory.server.embedder:gemma}") String embedder,
+      @Value("${memory.server.embedder-workers:0}") int embedderWorkers,
+      @Value("${memory.server.rerank.enabled:false}") boolean rerank,
+      @Value("${memory.server.rerank.model:gpt-4o-mini}") String rerankModel,
+      @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
+      @Value("${memory.server.facts.enabled:false}") boolean facts,
+      @Value("${memory.server.facts.model:gpt-4o-mini}") String factsModel,
+      @Value("${memory.server.facts.canonical-predicates:true}") boolean canonicalPredicates,
+      @Value("${memory.server.facts.vocabulary:}") String vocabulary,
+      @Value("${memory.server.summarizer.enabled:false}") boolean summarizer,
+      @Value("${memory.server.consolidation.enabled:false}") boolean consolidation,
+      @Value("${memory.server.data-dir:}") String dataDir) {
+    this.retrieval = retrieval;
+    this.embedder = embedder;
+    this.embedderWorkers = embedderWorkers;
+    this.rerank = rerank;
+    this.rerankModel = rerankModel;
+    this.rerankOverFetch = rerankOverFetch;
+    this.facts = facts;
+    this.factsModel = factsModel;
+    this.canonicalPredicates = canonicalPredicates;
+    this.vocabulary = vocabulary;
+    this.summarizer = summarizer;
+    this.consolidation = consolidation;
+    this.dataDir = dataDir;
+  }
+
+  /**
+   * Every switch that changes what a measurement means, flat and machine-readable.
+   *
+   * <p>Flat and string-keyed on purpose: a harness asserts {@code rerank=true} without needing to
+   * know this class, and a new switch becomes assertable by appearing here.
+   */
+  @GetMapping("/config")
+  public ApiResponse<Map<String, String>> config() {
+    var config = new LinkedHashMap<String, String>();
+    config.put("build", buildVersion());
+    config.put("retrieval", retrieval.describe());
+    config.put("graphHops", String.valueOf(retrieval.graphHops()));
+    config.put("embedder", embedder);
+    config.put("embedderWorkers", String.valueOf(embedderWorkers));
+    config.put("rerank", String.valueOf(rerank));
+    config.put("rerankModel", rerank ? rerankModel : "");
+    config.put("rerankOverFetch", rerank ? String.valueOf(rerankOverFetch) : "");
+    config.put("facts", String.valueOf(facts));
+    config.put("factsModel", facts ? factsModel : "");
+    config.put("canonicalPredicates", String.valueOf(canonicalPredicates));
+    config.put("vocabulary", vocabulary == null || vocabulary.isBlank() ? "none" : vocabulary);
+    config.put("summarizer", String.valueOf(summarizer));
+    config.put("consolidation", String.valueOf(consolidation));
+    config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
+    return ApiResponse.success(config);
+  }
+
+  /**
+   * The build this server is running, so a result can name the artifact that produced it.
+   *
+   * <p>Reported as unknown rather than guessed when the jar carries no manifest — an invented
+   * version would be worse than none, since it is the one field whose whole job is to be checkable.
+   */
+  private String buildVersion() {
+    var pkg = ConfigController.class.getPackage();
+    var version = pkg == null ? null : pkg.getImplementationVersion();
+    return version == null || version.isBlank() ? "unknown" : version;
+  }
+}

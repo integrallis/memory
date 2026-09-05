@@ -195,6 +195,17 @@ public class MemoryServerConfig {
       builder.reranker(
           new com.integrallis.memory.server.rerank.OpenAiReranker(rerankModel), rerankOverFetch);
     }
+    // One line that fully identifies the arm. The reranker used to be absent from it -- described
+    // separately, in a comment, as something callers "must record beside" the retrieval line --
+    // and so a rerank arm and a plain arm produced byte-identical boot logs. Five hours of a bench
+    // box were spent before anyone could tell they were the same run twice.
+    System.out.println(
+        "[memory-server] CONFIG "
+            + retrieval.describe()
+            + " rerank="
+            + (rerank ? rerankModel + "/overFetch=" + rerankOverFetch : "off")
+            + " persistence="
+            + (dataDir == null || dataDir.isBlank() ? "off" : dataDir));
     var memory = builder.build();
     if (dataDir != null && !dataDir.isBlank()) {
       var restored = memory.reindexAll();

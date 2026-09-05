@@ -12,6 +12,8 @@
 #   ./bench-box.sh create <name> [deadline-utc]   # provision + deploy + start server
 #   ./bench-box.sh tunnel <name>                  # local :8080 -> box :8080 (runs until Ctrl-C)
 #   ./bench-box.sh key <name>                     # install the OpenAI key (scoped exception)
+#   ./bench-box.sh deploy <name>                  # rebuild + push the jar to an existing box
+#   ./bench-box.sh verify <name>                  # what jar is on it, and what the server says
 #   ./bench-box.sh delete <name>                  # DELETE the box (guarded)
 #   ./bench-box.sh list                           # what exists, with labels
 
@@ -47,7 +49,10 @@ case "${1:-}" in
     deadline=${3:-$(date -u -v+12H "+%Y-%m-%dT%H-%M-%SZ" 2>/dev/null || date -u -d "+12 hours" "+%Y-%m-%dT%H-%M-%SZ")}
     echo "building bootJar..."
     (cd "$REPO" && ./gradlew :memory-server:bootJar -q --console=plain)
-    jar=$(ls -t "$REPO"/memory-server/build/libs/memory-server-*.jar | head -1)
+    jar=$(ls -t "$REPO"/memory-server/build/libs/memory-server-*.jar | grep -v -- '-plain\.jar$' | head -1)
+    [[ -s "$jar" ]] || die "no bootJar found"
+    # The thin -plain jar sorts beside the real one and is a few tens of KB of nothing; picking it
+    # yields a server that will not start. Excluded above rather than left to timestamps.
     echo "creating $name ($TYPE, $LOCATION, delete-by $deadline)..."
     hcloud server create --name "$name" --type $TYPE --location $LOCATION --image $IMAGE \
       --label "$LABEL" --label "delete-by=$deadline" \
@@ -74,6 +79,39 @@ case "${1:-}" in
     done
     die "server did not come up; inspect: ssh root@$ip tail /root/server.log"
     ;;
+  deploy)
+    # The gap that cost a five-hour run: a box created days earlier kept serving its original jar
+    # while an arm was flipped on with a property that jar had never heard of. Reusing a box is
+    # fine; reusing its artifact silently is not.
+    name=${2:?usage: deploy <name>}
+    id=$(guard "$name")
+    echo "building bootJar..."
+    (cd "$REPO" && ./gradlew :memory-server:bootJar -q --console=plain)
+    jar=$(ls -t "$REPO"/memory-server/build/libs/memory-server-*.jar | grep -v -- '-plain\.jar$' | head -1)
+    [[ -s "$jar" ]] || die "no bootJar found"
+    ip=$(hcloud server ip "$name")
+    sum=$(shasum -a 256 "$jar" | cut -d" " -f1)
+    commit=$(cd "$REPO" && git rev-parse --short HEAD 2>/dev/null || echo unknown)
+    echo "deploying $(basename "$jar") sha256=${sum:0:12} commit=$commit -> $name ($ip)"
+    scp -q "$jar" root@"$ip":/root/memory-server.jar
+    # A manifest beside the jar, so any result can be traced to the artifact that produced it
+    # instead of to whatever was on the box at the time.
+    ssh root@"$ip" "printf '%s\n' 'sha256=$sum' 'commit=$commit' 'deployed=$(date -u +%FT%TZ)' \
+      > /root/deployed.txt; cat /root/deployed.txt"
+    echo "NOTE: restart the server for this to take effect."
+    ;;
+
+  verify)
+    # Cheap enough to run before every arm. The check that was never made.
+    name=${2:?usage: verify <name>}
+    guard "$name" >/dev/null
+    ip=$(hcloud server ip "$name")
+    echo "--- deployed artifact:"
+    ssh root@"$ip" 'cat /root/deployed.txt 2>/dev/null || echo "NO MANIFEST — jar provenance unknown"'
+    echo "--- server reports:"
+    ssh root@"$ip" 'curl -s -m 10 http://localhost:8080/api/v1/config || echo "no /config endpoint — build predates configuration reporting"'
+    ;;
+
   tunnel)
     name=${2:?usage: tunnel <name> [local-port]}
     local_port=${3:-8080}
@@ -101,6 +139,6 @@ case "${1:-}" in
     hcloud server list -o columns=id,name,type,status,labels
     ;;
   *)
-    die "usage: $0 create|tunnel|delete|list ..."
+    die "usage: $0 create|deploy|verify|tunnel|key|delete|list ..."
     ;;
 esac

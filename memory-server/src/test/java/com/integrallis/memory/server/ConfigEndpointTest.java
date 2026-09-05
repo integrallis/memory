@@ -1,0 +1,112 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server;
+
+import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.integrallis.memory.api.inference.Embedder;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * The server states its own configuration, so a benchmark arm can verify rather than assume.
+ *
+ * <p>Written after an arm spent about five hours and two thousand model calls measuring a stage
+ * that was not in the deployed jar. The property was set; the artifact had never heard of it.
+ */
+@SpringBootTest(
+    properties = {
+      "memory.server.facts.enabled=false",
+      "memory.server.retrieval.graph-hops=3",
+      "memory.server.facts.canonical-predicates=false"
+    })
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ConfigEndpointTest {
+
+  @TestConfiguration
+  static class Toys {
+    @Bean
+    Embedder embedder() {
+      return new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[8];
+          vector[Math.floorMod(text.hashCode(), 8)] = 1;
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 8;
+        }
+      };
+    }
+  }
+
+  @Autowired private MockMvc mvc;
+
+  @Test
+  void theServerReportsEverySwitchThatChangesWhatAMeasurementMeans() throws Exception {
+    mvc.perform(get("/api/v1/config"))
+        .andExpect(status().isOk())
+        // The switches that were invisible when this went wrong: whether the precision stage runs,
+        // whether claims are stored as facts, how far a walk may go, and which build is serving.
+        .andExpect(jsonPath("$.data.rerank", is("false")))
+        .andExpect(jsonPath("$.data.facts", is("false")))
+        .andExpect(jsonPath("$.data.graphHops", is("3")))
+        .andExpect(jsonPath("$.data.consolidation", is("false")))
+        .andExpect(jsonPath("$.data.canonicalPredicates", is("false")))
+        .andExpect(jsonPath("$.data.retrieval").exists())
+        .andExpect(jsonPath("$.data.build").exists());
+  }
+
+  @Test
+  void requestingAStageThatCannotRunStopsTheServerInsteadOfRunningWithoutIt() {
+    // Both hosted stages behave this way, which is what makes /config trustworthy: a running
+    // server reporting rerank=true or consolidation=true must really have them.
+    // The other half of the defence, and the one that makes the endpoint trustworthy: a server
+    // that is up and reports rerank=true must really have a reranker, because asking for one it
+    // cannot build refuses to construct rather than quietly degrading. Silent degradation is what
+    // turned five hours of benchmark into a comparison of a baseline against itself.
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        System.getenv("OPENAI_API_KEY") == null, "only meaningful without credentials");
+    org.assertj.core.api.Assertions.assertThatExceptionOfType(IllegalStateException.class)
+        .isThrownBy(() -> new com.integrallis.memory.server.rerank.OpenAiReranker("gpt-4o-mini"))
+        .withMessageContaining("OPENAI_API_KEY");
+    org.assertj.core.api.Assertions.assertThatExceptionOfType(IllegalStateException.class)
+        .isThrownBy(
+            () -> new com.integrallis.memory.server.consolidation.OpenAiSummarizer("gpt-4o-mini"))
+        .withMessageContaining("OPENAI_API_KEY");
+  }
+
+  @Test
+  void aStageThatIsOffReportsItselfOffRatherThanReportingItsUnusedSettings() throws Exception {
+    // facts is off here, so naming a model would suggest a stage that is not running.
+    mvc.perform(get("/api/v1/config"))
+        .andExpect(jsonPath("$.data.facts", is("false")))
+        .andExpect(jsonPath("$.data.factsModel", is("")));
+  }
+}
