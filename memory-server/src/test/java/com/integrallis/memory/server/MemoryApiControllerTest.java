@@ -18,6 +18,7 @@ package com.integrallis.memory.server;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -229,6 +230,53 @@ class MemoryApiControllerTest {
         .andExpect(jsonPath("$.data", hasSize(1)))
         .andExpect(jsonPath("$.data[0].text", containsString("John McVie")));
     assertThat(facts).isEmpty(); // guard against an unused-variable warning becoming a lie
+  }
+
+  @Test
+  void theWalkEndpointChainsClaimsWithoutAModelInTheLoop() throws Exception {
+    FACTS.set(
+        List.of(
+            com.integrallis.memory.api.inference.FactExtractor.Fact.single(
+                "igor-of-kiev", "spouse", "Olga of Kiev", "Igor of Kiev is married to Olga.")));
+    mvc.perform(
+            post("/api/v1/memories")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "text", "Igor of Kiev is married to Olga.",
+                            "memoryType", "semantic",
+                            "userId", "walk"))))
+        .andExpect(status().isCreated());
+    FACTS.set(
+        List.of(
+            com.integrallis.memory.api.inference.FactExtractor.Fact.single(
+                "olga-of-kiev", "death-place", "Rodez", "Olga of Kiev died in Rodez.")));
+    mvc.perform(
+            post("/api/v1/memories")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "text", "Olga of Kiev died in Rodez.",
+                            "memoryType", "semantic",
+                            "userId", "walk"))))
+        .andExpect(status().isCreated());
+    FACTS.set(List.of());
+
+    mvc.perform(
+            post("/api/v1/memories/walk")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "userId", "walk",
+                            "query", "In which location did the spouse of Igor of Kiev pass away?",
+                            "maxHops", 2))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.seeds", hasSize(greaterThanOrEqualTo(1))))
+        // The chain reaches the answer, and carries the claims that justify it.
+        .andExpect(jsonPath("$.data.paths[?(@.hops == 2)].end").value(hasItem("Rodez")));
   }
 
   @Test

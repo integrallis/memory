@@ -233,6 +233,15 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * The engine beneath the facade, for curation and analysis that reads the whole segment — the
+   * claim-graph assembler, chiefly. Not a way around access control for ordinary reads: callers
+   * doing user-facing retrieval use {@link #recall}, which enforces it.
+   */
+  public MemoryStore engine() {
+    return engine;
+  }
+
+  /**
    * The working-memory sessions, for adapters that implement a framework's own conversation
    * contract over them (Spring AI's ChatMemory, LangChain4j's ChatMemoryStore).
    */

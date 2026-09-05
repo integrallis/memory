@@ -169,6 +169,37 @@ class ClaimGraphTest {
   }
 
   @Test
+  void seedingNeedsNoRecogniserBecauseTheGraphKnowsItsOwnEntities() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor of Kiev is married to Olga.", T0);
+    claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga of Kiev died in Rodez.", T0);
+    claim("c3", "thomas-kyd", "birth-place", "London", "Thomas Kyd was born in London.", T0);
+
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var seeds = graph.seedsIn("In which location did the spouse of Igor of Kiev pass away?", 5);
+
+    // Only entities we hold claims about, and the longest match wins over its prefix.
+    assertThat(seeds).contains("igor-of-kiev").doesNotContain("thomas-kyd");
+  }
+
+  @Test
+  void seedingThenWalkingAnswersTheBenchmarksQuestionShape() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor of Kiev is married to Olga.", T0);
+    claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga of Kiev died in Rodez.", T0);
+
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var question = "In which location did the spouse of Igor of Kiev pass away?";
+    var answers =
+        graph.seedsIn(question, 3).stream()
+            .flatMap(seed -> graph.walk(seed, 2).stream())
+            .filter(path -> path.edges().size() == 2)
+            .map(ClaimGraph.Path::end)
+            .toList();
+
+    // The gold answer, reached with no model in the loop.
+    assertThat(answers).contains("Rodez");
+  }
+
+  @Test
   void cyclesDoNotHangTheWalk() {
     claim("c1", "a", "knows", "B", "A knows B.", T0);
     claim("c2", "b", "knows", "A", "B knows A.", T0);
