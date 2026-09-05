@@ -77,8 +77,10 @@ public final class ClaimTrunk {
    */
   public static final String ENTITIES_KEY = "entities";
 
-  /** Metadata key listing the predicates a trunk asserts, so a question can prefer trunks that hold
-   * the relation it asks about rather than ones that merely mention the entity. */
+  /**
+   * Metadata key listing the predicates a trunk asserts, so a question can prefer trunks that hold
+   * the relation it asks about rather than ones that merely mention the entity.
+   */
   public static final String PREDICATES_KEY = "predicates";
 
   /**

@@ -49,8 +49,10 @@ class PredicateCanonTest {
     // The safety property, and the reason this is morphological rather than stem-based: an agent
     // and a place are different claims, and fusing them would make a company's founder supersede
     // its founding city.
-    assertThat(PredicateCanon.canonical("founded-by")).isNotEqualTo(PredicateCanon.canonical("founded-in"));
-    assertThat(PredicateCanon.canonical("created-by")).isNotEqualTo(PredicateCanon.canonical("created-in"));
+    assertThat(PredicateCanon.canonical("founded-by"))
+        .isNotEqualTo(PredicateCanon.canonical("founded-in"));
+    assertThat(PredicateCanon.canonical("created-by"))
+        .isNotEqualTo(PredicateCanon.canonical("created-in"));
     assertThat(PredicateCanon.canonical("works-in"))
         .isNotEqualTo(PredicateCanon.canonical("works-in-the-field"));
   }

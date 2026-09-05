@@ -114,12 +114,14 @@ public class MemoryServerConfig {
   @Bean
   public com.integrallis.memory.api.inference.FactExtractor factExtractor(
       @Value("${memory.server.facts.enabled:false}") boolean enabled,
-      @Value("${memory.server.facts.model:gpt-4o-mini}") String model) {
+      @Value("${memory.server.facts.model:gpt-4o-mini}") String model,
+      @Value("${memory.server.facts.canonical-predicates:true}") boolean canonical) {
     if (!enabled) {
       return com.integrallis.memory.api.inference.FactExtractor.none();
     }
-    System.out.println("[memory-server] fact extraction: ON model=" + model);
-    return new com.integrallis.memory.server.extraction.LlmFactExtractor(model);
+    System.out.println(
+        "[memory-server] fact extraction: ON model=" + model + " canonicalPredicates=" + canonical);
+    return new com.integrallis.memory.server.extraction.LlmFactExtractor(model, canonical);
   }
 
   @Bean

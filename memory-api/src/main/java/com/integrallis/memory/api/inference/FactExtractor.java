@@ -60,12 +60,10 @@ public interface FactExtractor {
 
     public Fact {
       Objects.requireNonNull(subject, "subject");
-      // Canonicalised here rather than in each extractor, because the invariant belongs to the
-      // type: a claim is identified by (subject, predicate) compared literally, so an extractor
-      // that spells one relation three ways produces three claims that can never correct each
-      // other. Measured 2026-09-05 — 25 chunks yielded 109 distinct predicates, "married",
-      // "married-to" and "is-married-to" among them. The readable phrasing survives in `text`.
-      predicate = PredicateCanon.canonical(predicate);
+      // NOT canonicalised here. Enforcing it in the constructor made the stage unswitchable, and
+      // a stage that cannot be turned off cannot be attributed: the measurement would read "claim
+      // keying doesn't matter" when the truth is "it never varied". Extractors apply
+      // PredicateCanon under a recorded flag instead.
       Objects.requireNonNull(predicate, "predicate");
       Objects.requireNonNull(object, "object");
       Objects.requireNonNull(text, "text");
