@@ -188,6 +188,22 @@ class AdmissionTest {
   // --- the load-bearing ordering --------------------------------------------
 
   @Test
+  void supersessionLeavesAPointerAtBothEnds() {
+    var claimKey = Map.of("subject", "jordan", "predicate", "contact-preference");
+    admit(record("old", "Jordan prefers email.", claimKey, T0), 1, 0, 0);
+    admit(record("new", "Jordan prefers phone.", claimKey, T1), 0.9f, 0.1f, 0);
+
+    // The navigation step conflict resolution actually needs. The invalidation already recorded
+    // *that* the old claim was superseded, and by what content — but not by which record, so a
+    // reader who retrieved the stale claim could not reach the current one without re-deriving it
+    // from the whole segment.
+    assertThat(store.get(SCOPE, "old").orElseThrow().metadata())
+        .containsEntry(MemoryStore.SUPERSEDED_BY_KEY, "new");
+    assertThat(store.get(SCOPE, "new").orElseThrow().metadata())
+        .containsEntry(MemoryStore.SUPERSEDES_KEY, "old");
+  }
+
+  @Test
   void aSemanticallySimilarContradictionIsReportedAsContradictionNotNearDuplicate() {
     // The MemClaw correction: "prefers email" and "prefers phone" are semantically close, and a
     // pipeline that runs semantic dedup first swallows the contradiction as a near-duplicate.

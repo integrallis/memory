@@ -229,16 +229,30 @@ public final class MemoryStore implements AutoCloseable {
           if (subject.equals(record.metadata().get("subject"))
               && predicate.equals(record.metadata().get("predicate"))
               && !record.content().equals(candidate.content())) {
+            // Pointers in both directions, so a reader who lands on either end reaches the other
+            // in one lookup. The invalidation already recorded *that* this claim was superseded
+            // and, by content hash, by what content — but never by which record, so answering
+            // "this is stale, what replaced it?" meant re-deriving it from the whole segment. That
+            // question is the whole of conflict resolution, and it was the one navigation step a
+            // reader could not take.
+            //
+            // The superseding record is built before the claim, not after: contentHash covers
+            // metadata, so hashing the candidate and *then* adding a pointer to it would leave the
+            // claim naming content that was never stored.
+            var superseding = candidate.withMetadata(SUPERSEDES_KEY, record.id());
             var claim =
                 InvalidationClaim.causedBy(
                     now,
                     InvalidationReason.CONTRADICTED,
-                    candidate.contentHash(),
+                    superseding.contentHash(),
                     settings.writerId(),
                     now);
-            writeWithExistingEmbedding(record.withValidity(record.validity().invalidate(claim)));
-            write(candidate, embedding);
-            return new AdmissionDecision.Contradicts(candidate, record.id());
+            writeWithExistingEmbedding(
+                record
+                    .withValidity(record.validity().invalidate(claim))
+                    .withMetadata(SUPERSEDED_BY_KEY, superseding.id()));
+            write(superseding, embedding);
+            return new AdmissionDecision.Contradicts(superseding, record.id());
           }
         }
       }
@@ -600,6 +614,12 @@ public final class MemoryStore implements AutoCloseable {
     }
     return List.copyOf(expanded);
   }
+
+  /** Metadata key on a retired claim naming the record that replaced it. */
+  public static final String SUPERSEDED_BY_KEY = "supersededBy";
+
+  /** Metadata key on a current claim naming the record it replaced. */
+  public static final String SUPERSEDES_KEY = "supersedes";
 
   /**
    * Metadata key declaring how many values a predicate may hold at once: {@code one} or {@code

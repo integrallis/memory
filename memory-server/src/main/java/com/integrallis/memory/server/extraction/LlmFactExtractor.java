@@ -48,8 +48,12 @@ public final class LlmFactExtractor implements FactExtractor {
 
       Rules:
       - subject: the ENTITY the claim is about, never a phrase describing a relation. Write the thing itself and put the relation in the predicate. A subject that reads "the <property> of <entity>" is always wrong: the subject is <entity> and the predicate is <property>. Two claims about the same property of the same entity must produce the same subject and predicate, or a later claim cannot correct an earlier one.
-      - predicate: the property being asserted, as a short noun phrase (spouse, birthplace,\
-       employer, capital, position, director, author)
+      - predicate: the property being asserted, as a BARE noun phrase (spouse, birthplace,\
+       employer, capital, position, director, author). Never prefix it with is/was/has/are.\
+       Never suffix it with of/to. Never pad it with a type word: write "birthplace", not\
+       "born-in-the-city-of". Where a relation has a direction, keep the word that names the\
+       role: "founded-by" for a person, "founded-in" for a place — these are different claims.\
+       Prefer the shortest form that still names the role.
       - cardinality: "one" if the subject can have only one such value at a time (employer, spouse, birthplace, capital, current position), "many" if it can have several (languages, skills, children, hobbies). This decides whether a later claim replaces this one, so an addition is never mistaken for a correction.
       - object: the asserted value
       - sentence: the claim as one readable sentence

@@ -151,6 +151,40 @@ class ClaimTrunkTest {
         .satisfies(trunk -> assertThat(trunk.sourceIds()).containsExactly("c1"));
   }
 
+  @Test
+  void aTrunkIsFindableByEveryEntityItCoversNotOnlyItsAnchor() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga died in Rodez.", T0);
+
+    var trunk = trunkFor("igor-of-kiev");
+
+    // The inventory, and the header that makes it reachable. A question naming Olga or Rodez must
+    // be able to find Igor's trunk; the anchor is how claims were grouped, not how readers ask.
+    assertThat(trunk.entities()).contains("igor-of-kiev", "olga-of-kiev", "rodez");
+    assertThat(trunk.predicates()).containsExactlyInAnyOrder("spouse", "death-place");
+    assertThat(trunk.narrative().lines().findFirst().orElseThrow())
+        .contains("spouse", "death-place", "Olga of Kiev", "Rodez");
+  }
+
+  @Test
+  void aContestedTrunkSaysSoAndCountsHowContested() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim(
+        "c2",
+        "igor-of-kiev",
+        "spouse",
+        "Nadia of Kiev",
+        "Igor married Nadia.",
+        T0.plus(Duration.ofDays(60)));
+    claim("c3", "thomas-kyd", "birth-place", "London", "Thomas Kyd was born in London.", T0);
+
+    // A conflict-resolution question is by construction one where a value changed, so being able
+    // to prefer contested neighbourhoods is a signal only a store that keeps its history can give.
+    assertThat(trunkFor("igor-of-kiev").hasHistory()).isTrue();
+    assertThat(trunkFor("igor-of-kiev").churn()).isEqualTo(1);
+    assertThat(trunkFor("thomas-kyd").hasHistory()).isFalse();
+  }
+
   private ClaimTrunk.Trunk trunkFor(String anchor) {
     return ClaimTrunk.compact(store, SCOPE, 2, 50, NOW).stream()
         .filter(trunk -> trunk.anchor().equals(anchor))
