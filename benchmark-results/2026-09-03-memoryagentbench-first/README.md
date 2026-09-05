@@ -148,3 +148,40 @@ PORTING.md). The mixed provenance is recorded here rather than hidden.
 4. **Spring Boot's `bootRun` optimized launch pins C1**, which never intrinsifies the Panama Vector
    API — 240x slower embedding until disabled. Any Boot app doing in-process inference must set
    `optimizedLaunch = false` or its dev-mode numbers are fiction.
+
+
+## Claim-graph spike — first small gate (2026-09-04, local, n=15)
+
+FactConsolidation `mh_6k` only — the cheapest arm, and the one the benchmark's own validation says
+is solvable (o4-mini: 80% multi-hop at 6K, 14% at 32K). Facts on, graph-walk arm on.
+
+| arm | SubEM | n | note |
+|---|---|---|---|
+| baseline (chunks, no facts, no walk) | 0.133 | 15 | from the 2026-09-03 run, same sample |
+| facts + walk, first extractor | 0.200 | 15 | |
+| facts + walk, canonical-direction extractor | **0.267** | 15 | |
+| same, sequential ingestion | 0.267 | 15 | **confounded — warm store, see below** |
+
+**Read the diagnostics, not the score.** n=15 means these differences are two, three and four
+questions; nothing here is statistically meaningful on its own. What the run did establish:
+
+1. **The mechanism engages.** A 6K context yielded **409 edges over 487 entities**; seeding found
+   the right entity from the question with no recogniser and no model; two-hop chains assembled
+   and reached gold answers.
+2. **Extraction shape inconsistency defeats supersession — found and fixed.** The first extractor
+   emitted both `author-of-our-mutual-friend | is | Charles Dickens` (a *phrase* as subject) and
+   `our-mutual-friend | author | Charles Darwin`. Different `(subject, predicate)` pairs, so
+   contradiction detection never fired and both the stale and updated edges lived in the graph —
+   whereupon the model chained through the one matching its world knowledge, which is exactly the
+   counterfactual trap this benchmark sets. The extractor now requires the entity as subject and
+   the property as predicate, never "the property of the entity" as a subject phrase. After the
+   fix the graph shows one canonical edge per relation.
+3. **A methodology trap: re-running against a warm server measures the first run's ingestion.**
+   The sequential arm reused the same `userId`, so its stores were exact duplicates and changed
+   nothing. **Every arm needs a fresh scope**, or it is measuring the arm before it. This
+   invalidates the sequential comparison above and is the harness's next fix.
+
+**Open hypothesis, now untested:** parallel ingestion may break recency-based supersession when
+document order encodes truth order (the benchmark serial-numbers its facts, newer = larger). Our
+own store-workers parallelism would then be fighting our own conflict resolution. Testing it needs
+a fresh scope per arm.
