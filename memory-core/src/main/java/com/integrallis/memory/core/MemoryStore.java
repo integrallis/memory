@@ -212,20 +212,17 @@ public final class MemoryStore implements AutoCloseable {
       var subject = candidate.metadata().get("subject");
       var predicate = candidate.metadata().get("predicate");
       if (subject != null && predicate != null) {
-        // Most-trusted incumbent first, not merely the first found. Otherwise an attacker shields
-        // themselves: plant one untrusted claim, then supersede that plant rather than the
-        // authoritative record, and every later write reads as an ordinary correction while the
-        // claim that actually matters is never compared against. Found by a test that wrote ten
-        // times expecting each to be refused and got a clean supersession on the second.
-        var byTrustThenOrder =
-            existing.stream()
-                .sorted(
-                    Comparator.comparing(
-                            (MemoryRecord r) ->
-                                com.integrallis.memory.api.provenance.Trust.of(r.metadata()))
-                        .reversed())
-                .toList();
-        for (var record : byTrustThenOrder) {
+        // The most-trusted incumbent, found in ONE pass. Sorting the segment on every admit was
+        // O(n log n) per claim and so O(n^2 log n) to ingest one — fine on fixtures and ruinous on
+        // a document that extracts twenty thousand facts, which is the shape this actually runs on.
+        // Written before the benchmark reached it; caught by reading the scan after a timeout in a
+        // neighbouring arm, not by the timeout itself.
+        //
+        // Why most-trusted rather than first-found: otherwise an attacker shields themselves by
+        // planting one untrusted claim and superseding that instead of the authoritative record.
+        MemoryRecord incumbent = null;
+        var incumbentTrustLevel = com.integrallis.memory.api.provenance.Trust.UNTRUSTED;
+        for (var record : existing) {
           // Only currently-believed memories can be contradicted; a claim already invalidated
           // this one, and stacking another says nothing new.
           if (!record.validity().isValidAt(now)) {
@@ -233,53 +230,48 @@ public final class MemoryStore implements AutoCloseable {
           }
           // Cardinality decides whether a second value contradicts the first. "Employer" holds
           // one value at a time, so a new one supersedes; "language" holds many, so a second is
-          // an addition, not a contradiction. Without this a system retires "speaks French" when
-          // it learns "speaks German" — found by an archetype reading of the model, where
-          // cardinality is a property of the description rather than of the instance.
+          // an addition, not a contradiction.
           if (isMultiValued(candidate) || isMultiValued(record)) {
             continue;
           }
-          if (subject.equals(record.metadata().get("subject"))
-              && predicate.equals(record.metadata().get("predicate"))
-              && !record.content().equals(candidate.content())) {
-            // Trust gates the supersession, not the admission. A claim that cannot be believed
-            // over the incumbent is still written -- discarding raw memory is something this store
-            // never does -- but it does not get to close the incumbent's validity. Recency alone
-            // deciding this is how an attacker wins by writing last, and it costs them nothing;
-            // making them out-rank the incumbent costs them a trust level they cannot forge.
-            var candidateTrust =
-                com.integrallis.memory.api.provenance.Trust.of(candidate.metadata());
-            var incumbentTrust = com.integrallis.memory.api.provenance.Trust.of(record.metadata());
-            if (!candidateTrust.atLeast(incumbentTrust)) {
-              write(candidate, embedding);
-              return new AdmissionDecision.ContradictsUntrusted(
-                  candidate, record.id(), candidateTrust, incumbentTrust);
-            }
-            // Pointers in both directions, so a reader who lands on either end reaches the other
-            // in one lookup. The invalidation already recorded *that* this claim was superseded
-            // and, by content hash, by what content — but never by which record, so answering
-            // "this is stale, what replaced it?" meant re-deriving it from the whole segment. That
-            // question is the whole of conflict resolution, and it was the one navigation step a
-            // reader could not take.
-            //
-            // The superseding record is built before the claim, not after: contentHash covers
-            // metadata, so hashing the candidate and *then* adding a pointer to it would leave the
-            // claim naming content that was never stored.
-            var superseding = candidate.withMetadata(SUPERSEDES_KEY, record.id());
-            var claim =
-                InvalidationClaim.causedBy(
-                    now,
-                    InvalidationReason.CONTRADICTED,
-                    superseding.contentHash(),
-                    settings.writerId(),
-                    now);
-            writeWithExistingEmbedding(
-                record
-                    .withValidity(record.validity().invalidate(claim))
-                    .withMetadata(SUPERSEDED_BY_KEY, superseding.id()));
-            write(superseding, embedding);
-            return new AdmissionDecision.Contradicts(superseding, record.id());
+          if (!subject.equals(record.metadata().get("subject"))
+              || !predicate.equals(record.metadata().get("predicate"))
+              || record.content().equals(candidate.content())) {
+            continue;
           }
+          var level = com.integrallis.memory.api.provenance.Trust.of(record.metadata());
+          if (incumbent == null || level.compareTo(incumbentTrustLevel) > 0) {
+            incumbent = record;
+            incumbentTrustLevel = level;
+          }
+        }
+
+        if (incumbent != null) {
+          var candidateTrust = com.integrallis.memory.api.provenance.Trust.of(candidate.metadata());
+          // Trust gates the supersession, not the admission. A claim that cannot be believed over
+          // the incumbent is still written — discarding raw memory is something this store never
+          // does — but it does not get to close the incumbent's validity.
+          if (!candidateTrust.atLeast(incumbentTrustLevel)) {
+            write(candidate, embedding);
+            return new AdmissionDecision.ContradictsUntrusted(
+                candidate, incumbent.id(), candidateTrust, incumbentTrustLevel);
+          }
+          // Pointers at both ends, so a reader landing on either reaches the other in one lookup.
+          // The superseding record is built before the claim because contentHash covers metadata.
+          var superseding = candidate.withMetadata(SUPERSEDES_KEY, incumbent.id());
+          var claim =
+              InvalidationClaim.causedBy(
+                  now,
+                  InvalidationReason.CONTRADICTED,
+                  superseding.contentHash(),
+                  settings.writerId(),
+                  now);
+          writeWithExistingEmbedding(
+              incumbent
+                  .withValidity(incumbent.validity().invalidate(claim))
+                  .withMetadata(SUPERSEDED_BY_KEY, superseding.id()));
+          write(superseding, embedding);
+          return new AdmissionDecision.Contradicts(superseding, incumbent.id());
         }
       }
     }
