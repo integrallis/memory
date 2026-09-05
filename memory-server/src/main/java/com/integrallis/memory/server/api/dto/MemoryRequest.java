@@ -31,6 +31,11 @@ public record MemoryRequest(
     @NotBlank(message = "User ID is required") String userId,
     String namespace,
     String sessionId,
+    // Which ingestion path produced this text -- a connector, a tool, the user typing. NOT who
+    // wrote the record: an agent induced to store a poisoned page writes it under its own
+    // identity, so keying trust on the writer cannot see the attack at all. The source is set by
+    // the pipeline that fetched the content, and is the thing a deployment can actually rank.
+    String source,
     List<String> topics,
     List<String> entities,
     Boolean pinned) {

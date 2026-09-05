@@ -33,6 +33,16 @@ memory:
       # it was built from, and shipping that would raise our score and mean nothing. A deployment
       # supplies its own domain's — an org chart, a CRM schema, an issue taxonomy.
       vocabulary: ${MEMORY_FACTS_VOCABULARY:}
+    trust:
+      # Which INGESTION SOURCES this deployment believes, comma-separated, keyed on the request's
+      # `source` field (the connector or tool that fetched the text) — never on who wrote the
+      # record. An agent induced to store a poisoned page writes it under its own identity, so
+      # writer identity is the attacker's identity too. Unnamed sources are REPORTED, which leaves
+      # the supersession gate inert: a gate firing without anyone declaring a system of record
+      # would refuse corrections on a guess.
+      authoritative: ${MEMORY_TRUST_AUTHORITATIVE:}
+      corroborated: ${MEMORY_TRUST_CORROBORATED:}
+      untrusted: ${MEMORY_TRUST_UNTRUSTED:}
     summarizer:
       # Consolidation and old-memory folding need one; absent by default.
       enabled: ${MEMORY_SUMMARIZER:false}
