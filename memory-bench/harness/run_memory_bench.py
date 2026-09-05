@@ -217,6 +217,21 @@ class MemoryServerClient:
             tier.extend(response.json().get("data", []))
         return tier
 
+    def walk(self, query, user_id, namespace, max_hops=2):
+        """Claim-graph paths for a question — structure only, no model in the loop."""
+        response = requests.post(
+            f"{self.base_url}/api/v1/memories/walk",
+            json={
+                "userId": user_id,
+                "namespace": namespace,
+                "query": query,
+                "maxHops": max_hops,
+            },
+            timeout=600,
+        )
+        response.raise_for_status()
+        return response.json().get("data", {})
+
     def answer_summarization(self, query, context):
         """The reference adapter's entity-grounded summarization arm (lines 601-630, 675-706):
         capitalized-name extraction grounds the summary in exact character names."""
@@ -333,6 +348,29 @@ def run(args):
                     else "No relevant memories found."
                 )
                 predicted = client.answer_summarization(question, context)
+            elif args.graph_walk:
+                # Conflict-resolution arm: the chain the graph found, plus the claims that
+                # justify it, ahead of ordinary retrieval. The paths are what a flat search
+                # cannot produce -- the second hop's entity is never in the question.
+                walked = client.walk(question, user_id, args.competency)
+                paths = walked.get("paths", [])
+                hits = client.search(question, user_id, args.competency)
+                pieces = []
+                if paths:
+                    lines = []
+                    for p in paths[:12]:
+                        lines.append(f"{p['path']}")
+                        for evidence in p.get("evidence", []):
+                            lines.append(f"    evidence: {evidence}")
+                    pieces.append(
+                        "Chains found by walking stored facts (each chain's evidence is the"
+                        " stored claim it came from):\n" + "\n".join(lines)
+                    )
+                pieces.extend(
+                    f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits)
+                )
+                context = "\n\n".join(pieces) if pieces else "No relevant memories found."
+                predicted = client.answer(question, context)
             else:
                 hits = client.search(question, user_id, args.competency)
                 context = (
@@ -405,6 +443,11 @@ def main():
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--max-questions", type=int, default=None)
     parser.add_argument("--store-workers", type=int, default=4)
+    parser.add_argument(
+        "--graph-walk",
+        action="store_true",
+        help="Conflict-resolution arm: put claim-graph chains in context beside retrieval",
+    )
     parser.add_argument(
         "--lru-mode",
         choices=["flat", "tier"],
