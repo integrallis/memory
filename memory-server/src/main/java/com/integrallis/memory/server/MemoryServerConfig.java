@@ -115,13 +115,35 @@ public class MemoryServerConfig {
   public com.integrallis.memory.api.inference.FactExtractor factExtractor(
       @Value("${memory.server.facts.enabled:false}") boolean enabled,
       @Value("${memory.server.facts.model:gpt-4o-mini}") String model,
-      @Value("${memory.server.facts.canonical-predicates:true}") boolean canonical) {
+      @Value("${memory.server.facts.canonical-predicates:true}") boolean canonical,
+      @Value("${memory.server.facts.vocabulary:}") String vocabularyFile) {
     if (!enabled) {
       return com.integrallis.memory.api.inference.FactExtractor.none();
     }
+    // Discovered from the classpath, plus a file when one is named. Empty by default: the obvious
+    // vocabulary for our benchmark is the ontology the benchmark was built from, and shipping it
+    // would raise the score while saying nothing about anyone's real corpus.
+    var vocabularies =
+        new java.util.ArrayList<com.integrallis.memory.api.inference.PredicateVocabulary>();
+    vocabularies.add(com.integrallis.memory.api.inference.PredicateVocabulary.discover());
+    if (vocabularyFile != null && !vocabularyFile.isBlank()) {
+      vocabularies.add(
+          com.integrallis.memory.api.inference.PredicateVocabulary.fromTsv(
+              java.nio.file.Path.of(vocabularyFile)));
+    }
+    var resolver =
+        com.integrallis.memory.api.inference.PredicateResolver.of(
+            canonical,
+            com.integrallis.memory.api.inference.PredicateVocabulary.combined(vocabularies));
     System.out.println(
-        "[memory-server] fact extraction: ON model=" + model + " canonicalPredicates=" + canonical);
-    return new com.integrallis.memory.server.extraction.LlmFactExtractor(model, canonical);
+        "[memory-server] fact extraction: ON model="
+            + model
+            + " "
+            + resolver.describe()
+            + (vocabularyFile == null || vocabularyFile.isBlank()
+                ? " vocabulary=none"
+                : " vocabulary=" + vocabularyFile));
+    return new com.integrallis.memory.server.extraction.LlmFactExtractor(model, resolver);
   }
 
   @Bean

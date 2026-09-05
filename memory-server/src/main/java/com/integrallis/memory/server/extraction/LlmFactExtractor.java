@@ -16,6 +16,7 @@
 package com.integrallis.memory.server.extraction;
 
 import com.integrallis.memory.api.inference.FactExtractor;
+import com.integrallis.memory.api.inference.PredicateResolver;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -69,21 +70,22 @@ public final class LlmFactExtractor implements FactExtractor {
   private final ObjectMapper mapper = new ObjectMapper();
   private final String model;
   private final String key;
-  private final boolean canonicalPredicates;
+  private final PredicateResolver predicates;
 
   public LlmFactExtractor(String model) {
-    this(model, true);
+    this(model, PredicateResolver.morphologyOnly());
   }
 
   /**
-   * @param canonicalPredicates whether to reduce predicates to their contradiction key. On by
-   *     default and switchable so the stage can be ablated: measured 2026-09-05, it takes 69
-   *     distinct predicates to 63 on top of what the instruction already achieves, and whether that
-   *     buys accuracy is a separate question this switch exists to answer.
+   * @param predicates how a written predicate becomes the key claims are compared on. Supplied
+   *     rather than fixed so the stage can be ablated and so a deployment's own vocabulary reaches
+   *     it: measured 2026-09-05, morphology alone takes 69 distinct predicates to 63 on top of what
+   *     the instruction achieves, and leaves synonymy — {@code spouse} against {@code married} —
+   *     which only a vocabulary can close.
    */
-  public LlmFactExtractor(String model, boolean canonicalPredicates) {
+  public LlmFactExtractor(String model, PredicateResolver predicates) {
     this.model = model;
-    this.canonicalPredicates = canonicalPredicates;
+    this.predicates = java.util.Objects.requireNonNull(predicates, "predicates");
     this.key = System.getenv("OPENAI_API_KEY");
     if (key == null || key.isBlank()) {
       throw new IllegalStateException("OPENAI_API_KEY is not set; fact extraction cannot run");
@@ -143,11 +145,12 @@ public final class LlmFactExtractor implements FactExtractor {
         continue; // a malformed line costs its own fact, never the document's
       }
       var subject = normalise(parts[0]);
-      var predicate = normalise(parts[1]);
-      if (canonicalPredicates) {
-        predicate = com.integrallis.memory.api.inference.PredicateCanon.canonical(predicate);
-      }
-      var singleValued = !"many".equalsIgnoreCase(parts[2].trim());
+      var predicate = predicates.resolve(parts[1]);
+      // The vocabulary's declaration beats the model's per-sentence guess where it has one:
+      // cardinality is a property of the relation, and guessing it wrong retires a fact that was
+      // never contradicted.
+      var singleValued =
+          predicates.singleValued(parts[1]).orElseGet(() -> !"many".equalsIgnoreCase(parts[2].trim()));
       var object = parts[3].trim();
       var sentence = String.join("|", java.util.Arrays.copyOfRange(parts, 4, parts.length)).trim();
       if (subject.isBlank() || predicate.isBlank() || sentence.isBlank()) {

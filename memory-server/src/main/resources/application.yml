@@ -25,6 +25,11 @@ memory:
       # cannot become three claims that never correct each other. Switchable so the stage can be
       # ablated rather than assumed.
       canonical-predicates: ${MEMORY_FACTS_CANON:true}
+      # A tab-separated relation vocabulary (alias, canonical, one|many, inverse). Empty by
+      # default on purpose: the obvious vocabulary for FactConsolidation is the Wikidata ontology
+      # it was built from, and shipping that would raise our score and mean nothing. A deployment
+      # supplies its own domain's — an org chart, a CRM schema, an issue taxonomy.
+      vocabulary: ${MEMORY_FACTS_VOCABULARY:}
     summarizer:
       # Consolidation and old-memory folding need one; absent by default.
       enabled: ${MEMORY_SUMMARIZER:false}
