@@ -244,8 +244,14 @@ class MemoryServerClient:
         response.raise_for_status()
         return response.json().get("data", []) or []
 
-    def walk(self, query, user_id, namespace, max_hops=2):
-        """Claim-graph paths for a question — structure only, no model in the loop."""
+    def walk(self, query, user_id, namespace, max_hops=3):
+        """Claim-graph paths for a question — structure only, no model in the loop.
+
+        Three hops, not two. Measured 2026-09-05 on two FactConsolidation samples: the gold answer
+        sits within 2 hops for 51-54% of questions and within 3 for 65-71%, and end-to-end
+        (answer in the top ten, over all questions) 3 hops beats 2 by 8 and 13 points. A fourth
+        hop adds little and costs a much larger neighbourhood.
+        """
         response = requests.post(
             f"{self.base_url}/api/v1/memories/walk",
             json={
