@@ -15,6 +15,9 @@ memory:
       # Expand each result along claim edges, adding the memories a walk crosses. 0 retrieves flat.
       # Only useful where documents were stored as facts: measured here 2026-09-04, facts retrieved
       # flat score worse on multi-hop than plain chunks, and it is the walk that pays them back.
+      # Where it is on, 3 is the measured setting: answers sit within 2 hops for about half of
+      # multi-hop questions and within 3 for about 70%, and personalised PageRank keeps the larger
+      # neighbourhood rankable where a global score would not.
       graph-hops: ${MEMORY_GRAPH_HOPS:0}
     facts:
       # Store extracted facts instead of whole chunks: gives contradiction detection the
