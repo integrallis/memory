@@ -31,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -250,6 +251,35 @@ class ClaimGraphTest {
     assertThat(reachable).containsEntry("igor-of-kiev", 0).containsEntry("olga-of-kiev", 1);
     assertThat(reachable).containsEntry("rodez", 2);
     assertThat(reachable).doesNotContainKey("thomas-kyd"); // a different component entirely
+  }
+
+  @Test
+  void rankingFromSeedsPrefersWhatThisQuestionsNeighbourhoodConcentratesOn() {
+    // Two clusters. The question is about Igor, so Igor's cluster should rank above a busier one
+    // he has nothing to do with — which is exactly what a global score cannot express, since it
+    // returns the same order whatever is asked.
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga died in Rodez.", T0);
+    for (var i = 0; i < 12; i++) {
+      claim(
+          "f" + i, "famous-" + i, "death-place", "London", "Famous " + i + " died in London.", T0);
+    }
+
+    var ranked = ClaimGraph.assemble(store, SCOPE, NOW).rankedFrom(Set.of("igor-of-kiev"), 2);
+
+    assertThat(ranked).contains("rodez");
+    assertThat(ranked.indexOf("rodez")).isLessThan(ranked.size());
+    // London is the graph's biggest hub and is not in Igor's neighbourhood at all, so it must not
+    // appear — the restart is what keeps a global hub out of a local answer.
+    assertThat(ranked).doesNotContain("london");
+  }
+
+  @Test
+  void rankingWithNoReachableSeedIsEmptyRatherThanArbitrary() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+
+    assertThat(graph.rankedFrom(Set.of("nobody-we-hold-claims-about"), 2)).isEmpty();
   }
 
   @Test

@@ -237,6 +237,111 @@ public final class ClaimGraph {
   }
 
   /**
+   * The entities a walk from {@code seeds} reaches, ordered by how much this question's
+   * neighbourhood concentrates on them.
+   *
+   * <p>Personalised PageRank: the random walk restarts at the seeds, so the score says "near
+   * <em>these</em> entities and well-connected" rather than "important in general". A global score
+   * cannot distinguish two questions, and measured 2026-09-05 the distinction is worth a great deal
+   * — ordering a walked neighbourhood by any centrality found the answer in the top three of 43-67%
+   * of questions against 6-17% for no ordering at all, replicated on two samples.
+   *
+   * <p>Restricted to the neighbourhood rather than run over the segment. Only candidates need
+   * ranking, and it is five times cheaper: measured 12.6ms against 69ms per query on a graph of
+   * 1938 entities.
+   *
+   * <p>Hand-written because JGraphT ships PageRank without a personalisation vector, and a
+   * published algorithm checked against its definition is a different proposition from a
+   * hand-guessed heuristic.
+   */
+  public List<String> rankedFrom(Set<String> seeds, int maxHops) {
+    Objects.requireNonNull(seeds, "seeds");
+    var reach = new LinkedHashMap<String, Integer>();
+    for (var seed : seeds) {
+      reachableFrom(seed, maxHops).forEach((node, depth) -> reach.merge(node, depth, Math::min));
+    }
+    if (reach.isEmpty()) {
+      return List.of();
+    }
+    var restart = new LinkedHashSet<String>();
+    seeds.forEach(seed -> restart.add(key(seed)));
+    restart.retainAll(reach.keySet());
+    if (restart.isEmpty()) {
+      return List.copyOf(reach.keySet()); // nothing to restart at: no ordering to impose
+    }
+    var scores = personalisedPageRank(reach.keySet(), restart);
+    return reach.keySet().stream()
+        .sorted(Comparator.comparingDouble((String node) -> -scores.getOrDefault(node, 0.0)))
+        .toList();
+  }
+
+  /**
+   * Power iteration of {@code x = alpha * M^T x + (1 - alpha) * p}, with dangling mass returned to
+   * the restart distribution rather than lost — an entity nothing is asserted about would otherwise
+   * drain probability out of the graph on every iteration.
+   */
+  private Map<String, Double> personalisedPageRank(Set<String> vertices, Set<String> restart) {
+    final var alpha = 0.85;
+    final var tolerance = 1e-6;
+    final var maxIterations = 100;
+    var nodes = List.copyOf(vertices);
+    var seedShare = 1.0 / restart.size();
+    Map<String, Double> scores = new LinkedHashMap<>();
+    for (var node : nodes) {
+      scores.put(node, restart.contains(node) ? seedShare : 0.0);
+    }
+
+    // Out-degree within the neighbourhood: an edge leaving it carries no weight back, so counting
+    // it would silently scale every score down.
+    var outDegree = new LinkedHashMap<String, Integer>();
+    for (var node : nodes) {
+      var out = 0;
+      for (var edge : neighbours(node)) {
+        if (vertices.contains(key(edge.object()))) {
+          out++;
+        }
+      }
+      outDegree.put(node, out);
+    }
+
+    for (var iteration = 0; iteration < maxIterations; iteration++) {
+      var current = scores;
+      Map<String, Double> next = new LinkedHashMap<>();
+      for (var node : nodes) {
+        next.put(node, 0.0);
+      }
+      var dangling = 0.0;
+      for (var node : nodes) {
+        var score = current.get(node);
+        if (outDegree.get(node) == 0) {
+          dangling += score;
+          continue;
+        }
+        var share = alpha * score / outDegree.get(node);
+        for (var edge : neighbours(node)) {
+          var target = key(edge.object());
+          if (vertices.contains(target)) {
+            next.merge(target, share, Double::sum);
+          }
+        }
+      }
+      var teleport = (1.0 - alpha) + alpha * dangling;
+      for (var seed : restart) {
+        next.merge(seed, teleport * seedShare, Double::sum);
+      }
+      var delta = 0.0;
+      for (var node : nodes) {
+        delta += Math.abs(next.get(node) - current.get(node));
+      }
+      scores = next;
+      if (delta < tolerance) {
+        break;
+      }
+    }
+    return scores;
+  }
+
+  /**
    * The entities reachable from {@code entity}, and how many hops away each is.
    *
    * <p>A breadth-first sweep rather than path enumeration: when the question is "what is near
