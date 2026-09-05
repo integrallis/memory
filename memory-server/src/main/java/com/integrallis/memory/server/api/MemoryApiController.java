@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -88,6 +89,7 @@ public class MemoryApiController {
   private final SubjectDirectory subjects;
   private final com.integrallis.memory.server.consolidation.ConsolidationService consolidation;
   private final com.integrallis.memory.mcp.MemoryTools tools;
+  private final com.integrallis.memory.api.inference.FactExtractor factExtractor;
   private final org.springframework.beans.factory.ObjectProvider<
           com.integrallis.memory.api.inference.Summarizer>
       summarizers;
@@ -100,6 +102,7 @@ public class MemoryApiController {
       SubjectDirectory subjects,
       com.integrallis.memory.server.consolidation.ConsolidationService consolidation,
       com.integrallis.memory.mcp.MemoryTools tools,
+      com.integrallis.memory.api.inference.FactExtractor factExtractor,
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.inference.Summarizer>
           summarizers,
@@ -109,6 +112,7 @@ public class MemoryApiController {
     this.subjects = subjects;
     this.consolidation = consolidation;
     this.tools = tools;
+    this.factExtractor = factExtractor;
     this.summarizers = summarizers;
     this.serverRetrievalMode = serverRetrievalMode;
   }
@@ -134,6 +138,19 @@ public class MemoryApiController {
     }
     if (request.isPinned()) {
       metadata.put(LifecycleMaintenance.PINNED_KEY, "true");
+    }
+
+    // Fact-level storage, when configured: a page stored whole cannot notice that one sentence
+    // in it has since been contradicted, because retrieval returns the page and the model cannot
+    // tell which half is current. Extracted facts carry the (subject, predicate) keys admission's
+    // contradiction detection needs, so a later claim about the same pair supersedes the earlier.
+    var facts = factExtractor.extract(request.text());
+    if (!facts.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.CREATED)
+          .body(
+              ApiResponse.success(
+                  storeFacts(request, scope, tenant, metadata, facts),
+                  "Stored " + facts.size() + " facts"));
     }
 
     var record =
@@ -184,6 +201,44 @@ public class MemoryApiController {
     var derived = consolidation.flush(scope, Instant.now());
     return ResponseEntity.ok(
         ApiResponse.success(derived, consolidation.enabled() ? "Flushed" : "Consolidation is off"));
+  }
+
+  /**
+   * Admits each extracted fact as its own memory, and answers with the last one — the response
+   * shape the harness contract expects, with the count in the message.
+   *
+   * <p>A contradicting fact retires the claim it contradicts, by admission, which is exactly what a
+   * conflict-resolution workload needs. Note the tension recorded in the decision register:
+   * later-supersedes-earlier is correct when updates are trustworthy and is an attacker's winning
+   * move when they are not. Trust-conditional resolution is the open design question, not a settled
+   * default.
+   */
+  private MemoryResponse storeFacts(
+      MemoryRequest request,
+      MemoryScope scope,
+      String tenant,
+      Map<String, String> baseMetadata,
+      List<com.integrallis.memory.api.inference.FactExtractor.Fact> facts) {
+    var who = principalOf(request.userId(), tenant);
+    MemoryRecord last = null;
+    for (var fact : facts) {
+      var metadata = new HashMap<>(baseMetadata);
+      metadata.put("subject", fact.subject());
+      metadata.put("predicate", fact.predicate());
+      metadata.put("object", fact.object());
+      var record =
+          MemoryRecord.create(
+              newId(), scope, request.memoryType(), fact.text(), metadata, Instant.now());
+      var decision = memory.remember(who, record);
+      last =
+          decision instanceof AdmissionDecision.ExactDuplicate duplicate
+              ? memory.get(who, scope, duplicate.existingId()).orElse(record)
+              : record;
+      if (decision instanceof AdmissionDecision.Admitted) {
+        consolidation.onStored(scope, record.typeId(), record.id(), Instant.now());
+      }
+    }
+    return toResponse(Objects.requireNonNull(last, "facts was non-empty"));
   }
 
   // ------------------------------------------------------------------

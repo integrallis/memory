@@ -12,6 +12,11 @@ memory:
     embedder-workers: ${MEMORY_EMBEDDER_WORKERS:0} # 0 = auto (cores/3); N model instances serve concurrent requests
     retrieval:
       mode: ${MEMORY_RETRIEVAL:hybrid} # hybrid | semantic | lexical
+    facts:
+      # Store extracted facts instead of whole chunks: gives contradiction detection the
+      # (subject, predicate) keys it needs. Costs a model call per document.
+      enabled: ${MEMORY_FACTS:false}
+      model: ${MEMORY_FACTS_MODEL:gpt-4o-mini}
     summarizer:
       # Consolidation and old-memory folding need one; absent by default.
       enabled: ${MEMORY_SUMMARIZER:false}

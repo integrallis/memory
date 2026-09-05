@@ -1,0 +1,143 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server.extraction;
+
+import com.integrallis.memory.api.inference.FactExtractor;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Fact extraction with a hosted model, in a line format rather than JSON.
+ *
+ * <p>Line-oriented output degrades per line: a malformed line is skipped and the rest of the
+ * document still yields its facts, where a malformed JSON document yields nothing. That mattered
+ * enough in this project's extraction work to be worth repeating here.
+ *
+ * <p>Subjects and predicates are normalised — trimmed, lowercased, spaces to hyphens — because
+ * contradiction detection compares them literally: "Roy Rogers"/"roy rogers" naming the same person
+ * must produce the same key or the later claim will not supersede the earlier one, which is the
+ * whole point of extracting facts.
+ */
+public final class LlmFactExtractor implements FactExtractor {
+
+  private static final String INSTRUCTION =
+      """
+      Extract every factual claim in the text as one line each, in exactly this format:
+
+      subject | predicate | object | sentence
+
+      Rules:
+      - subject: the entity the claim is about, as written in the text
+      - predicate: the property being asserted, as a short noun phrase (spouse, birthplace,\
+       employer, capital, position, director, author)
+      - object: the asserted value
+      - sentence: the claim as one readable sentence
+      - One line per claim. No numbering, no commentary, no blank lines.
+      - Extract only what the text asserts. Never add knowledge of your own, and never correct\
+       the text when it disagrees with what you believe: the text is the truth here.
+      - If the text asserts nothing factual, output nothing at all.
+      """;
+
+  private final HttpClient client =
+      HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
+  private final ObjectMapper mapper = new ObjectMapper();
+  private final String model;
+  private final String key;
+
+  public LlmFactExtractor(String model) {
+    this.model = model;
+    this.key = System.getenv("OPENAI_API_KEY");
+    if (key == null || key.isBlank()) {
+      throw new IllegalStateException("OPENAI_API_KEY is not set; fact extraction cannot run");
+    }
+  }
+
+  @Override
+  public List<Fact> extract(String text) {
+    if (text == null || text.isBlank()) {
+      return List.of();
+    }
+    var body = mapper.createObjectNode();
+    body.put("model", model);
+    body.put("temperature", 0.0);
+    var messages = body.putArray("messages");
+    var system = messages.addObject();
+    system.put("role", "system");
+    system.put("content", INSTRUCTION);
+    var user = messages.addObject();
+    user.put("role", "user");
+    user.put("content", text);
+
+    String content;
+    try {
+      var request =
+          HttpRequest.newBuilder(URI.create("https://api.openai.com/v1/chat/completions"))
+              .header("Authorization", "Bearer " + key)
+              .header("Content-Type", "application/json")
+              .timeout(Duration.ofSeconds(180))
+              .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+              .build();
+      var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+      if (response.statusCode() != 200) {
+        // Extraction failing must not fail the store: the caller falls back to storing the text
+        // whole, which is worse retrieval but not lost data.
+        return List.of();
+      }
+      content =
+          mapper
+              .readTree(response.body())
+              .path("choices")
+              .get(0)
+              .path("message")
+              .path("content")
+              .asString();
+    } catch (Exception e) {
+      if (e instanceof InterruptedException) {
+        Thread.currentThread().interrupt();
+      }
+      return List.of();
+    }
+
+    var facts = new ArrayList<Fact>();
+    for (var line : content.split("\n")) {
+      var parts = line.split("\\|");
+      if (parts.length < 4) {
+        continue; // a malformed line costs its own fact, never the document's
+      }
+      var subject = normalise(parts[0]);
+      var predicate = normalise(parts[1]);
+      var object = parts[2].trim();
+      var sentence = String.join("|", java.util.Arrays.copyOfRange(parts, 3, parts.length)).trim();
+      if (subject.isBlank() || predicate.isBlank() || sentence.isBlank()) {
+        continue;
+      }
+      facts.add(new Fact(subject, predicate, object, sentence));
+    }
+    return List.copyOf(facts);
+  }
+
+  /** Contradiction detection compares keys literally, so they must agree on spelling and case. */
+  private static String normalise(String value) {
+    return value.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", "-");
+  }
+}
