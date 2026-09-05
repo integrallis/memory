@@ -18,6 +18,36 @@ allprojects {
     }
 }
 
+// vectors and models reach this library only through modeljars, so the versions in
+// gradle.properties describe rather than control them. That is a fine arrangement and a terrible
+// silent one: the properties said 0.1.18 and 0.3.23 for some time while the jar shipped
+// vectors-core 0.1.18 and models 0.3.21, and updating the properties changed nothing but the
+// properties. This makes the claim checkable.
+val declaredVectors = providers.gradleProperty("vectorsVersion").get()
+val declaredModels = providers.gradleProperty("modelsVersion").get()
+
+subprojects {
+    configurations.matching { it.name == "runtimeClasspath" }.configureEach {
+        incoming.afterResolve {
+            resolutionResult.allComponents {
+                val id = moduleVersion ?: return@allComponents
+                if (id.group != "com.integrallis") return@allComponents
+                val expected = when {
+                    id.name == "vectors-core" || id.name.startsWith("vectors") -> declaredVectors
+                    id.name.startsWith("models") || id.name.startsWith("backend") -> declaredModels
+                    else -> return@allComponents
+                }
+                check(id.version == expected) {
+                    "${id.name} resolves to ${id.version} but gradle.properties declares " +
+                        "$expected. The versions reach this build through modeljars; bump " +
+                        "modeljarsVersion to a release that carries the intended ones, or correct " +
+                        "the property. A version recorded but not resolved is worse than none."
+                }
+            }
+        }
+    }
+}
+
 // Runnable benchmark applications are held to the same formatting/license policy as library
 // sources but are excluded from the published-library gates.
 val benchmarkProjectNames = setOf("memory-bench", "demos", "workbench", "memory-server")
