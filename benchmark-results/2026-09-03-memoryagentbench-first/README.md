@@ -218,3 +218,26 @@ our conflict resolution on this sample.
 between D and A/B is large enough to act on; the C-vs-D difference is one question and is not.
 No arm is a claim about the axis — they are a decision about what to scale, and they say scale
 facts-plus-graph together, never facts alone.
+
+
+## Widened claim-graph result (2026-09-04, local, mh_6k, 3 samples x 25 questions, fresh scopes)
+
+| arm | storage | chaining | SubEM | F1 |
+|---|---|---|---|---|
+| chunks | 1000-token chunks | none | 0.053 | 0.012 |
+| facts + walk | extracted claims | two-hop claim walk | **0.187** | 0.024 |
+
+**The ordering from the n=15 ablation held; the magnitude did not.** That single sample read 0.400
+for facts+walk against 0.067 for chunks. Across three samples it is 0.187 against 0.053 — still
+roughly 3.5x, still the same direction, but the single-sample number was optimistic by more than
+double and must not be quoted as the effect size.
+
+**F1 is the standing problem in both arms** (0.024 and 0.012). SubEM says the answer is present;
+F1 says it arrives buried. For the graph arm that is walked evidence being dumped into context.
+This is precisely what trunk compaction is built to attack, and the prediction is recorded in
+`TRUNK-COMPACTION.md` before any trunk measurement exists.
+
+**Caveat on timings, not on accuracy.** Gradle builds ran concurrently with this benchmark and drove
+the machine's load average to 159; sample 1 ingested in 556s where the comparable arm took 400s.
+Retrieval quality does not depend on CPU load, so the SubEM/F1 figures stand, but no ingestion
+timing from this run should be cited.
