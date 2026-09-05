@@ -18,6 +18,8 @@ package com.integrallis.memory.core;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
@@ -99,7 +101,113 @@ class AblationTest {
     // Silently returning empty results would read as a measured zero rather than a broken setup.
     assertThatIllegalArgumentException()
         .isThrownBy(
-            () -> new RetrievalSettings(false, false, 0.0f, 4, 60, true, 0.8, false, 0.7, 0.0));
+            () -> new RetrievalSettings(false, false, 0.0f, 4, 60, true, 0.8, false, 0.7, 0.0, 0));
+  }
+
+  @Test
+  void switchingGraphExpansionOnReachesAHopSimilarityCannotSee() {
+    // The shape multi-hop questions actually have: the question names Igor, so the claim about his
+    // spouse is retrievable. The claim about where that spouse died is not — the question never
+    // says "Olga" — and no amount of over-fetching makes it similar. It is reachable, not similar.
+    var chain =
+        List.of(
+            claim("hop1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor of Kiev married Olga."),
+            claim("hop2", "olga-of-kiev", "death-place", "Rodez", "She died in Rodez."));
+
+    assertThat(chainRecall(RetrievalSettings.defaults().semanticOnly(), chain))
+        .containsExactly("hop1");
+    assertThat(chainRecall(RetrievalSettings.defaults().semanticOnly().withGraphHops(2), chain))
+        .containsExactly("hop1", "hop2");
+  }
+
+  @Test
+  void graphExpansionCannotWalkThroughASupersededClaim() {
+    // Expansion inherits the store's validity: a retired claim is not an edge, so the walk cannot
+    // reach what it used to lead to. This is the property that a maintained side-graph must
+    // remember to enforce and a derived one gets by construction.
+    var chain =
+        List.of(
+            claim("hop1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor of Kiev married Olga."),
+            claim("hop2", "olga-of-kiev", "death-place", "Rodez", "She died in Rodez."),
+            claim("hop3", "nadia-of-kiev", "death-place", "Pskov", "She died in Pskov."),
+            // Later claim on the same (subject, predicate): admission retires "Olga of Kiev".
+            claim(
+                "hop4", "igor-of-kiev", "spouse", "Nadia of Kiev", "Igor of Kiev married Nadia."));
+
+    var reached = chainRecall(RetrievalSettings.defaults().semanticOnly().withGraphHops(2), chain);
+
+    // Retrieval finds the current spouse; the walk reaches where *she* died. Olga's death claim is
+    // still stored and still true, but unreachable — the edge that led to it has been retired.
+    assertThat(reached).contains("hop4", "hop3").doesNotContain("hop2");
+  }
+
+  private record Claim(String id, String subject, String predicate, String object, String text) {}
+
+  /** The {@code axis}-th basis vector of a {@code dimensions}-dimensional space. */
+  private static float[] unit(int axis, int dimensions) {
+    var vector = new float[dimensions];
+    vector[axis] = 1.0f;
+    return vector;
+  }
+
+  private static Claim claim(
+      String id, String subject, String predicate, String object, String text) {
+    return new Claim(id, subject, predicate, object, text);
+  }
+
+  /**
+   * Recalls a claim chain where only the first hop resembles the query.
+   *
+   * <p>Only claims about the entity the query names get the query's own vector; every other claim
+   * gets an orthogonal one. So anything returned about another entity arrived by walking rather
+   * than by ranking, which is the whole assertion.
+   */
+  private List<String> chainRecall(RetrievalSettings settings, List<Claim> chain) {
+    // One dimension per claim plus one for the query. Giving two claims the same vector would make
+    // them exact semantic duplicates, and admission would reject the second before the walk ever
+    // got a say — the fixture would then be measuring dedup and reporting it as expansion.
+    var dimensions = chain.size() + 1;
+    try (var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(dimensions),
+            new Bm25TextIndex(),
+            settings)) {
+      for (var index = 0; index < chain.size(); index++) {
+        var link = chain.get(index);
+        // Admitted rather than remembered, and each an hour after the last: supersession is an
+        // admission-time decision over ordered claims, so the raw path would not exercise it.
+        var at = T0.plus(Duration.ofHours(index));
+        store.admit(
+            MemoryRecord.create(
+                link.id(),
+                SCOPE,
+                MemoryType.SEMANTIC,
+                link.text(),
+                Map.of(
+                    "subject", link.subject(),
+                    "predicate", link.predicate(),
+                    "object", link.object()),
+                at),
+            // Claims about the entity the query names point at the query; every other claim points
+            // somewhere orthogonal and unique, so it is unreachable by similarity but distinct.
+            unit(link.subject().equals("igor-of-kiev") ? 0 : index + 1, dimensions),
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            at);
+      }
+      return store
+          .recall(
+              SCOPE,
+              "who was the spouse of Igor of Kiev",
+              unit(0, dimensions),
+              1,
+              MemoryFilter.any(),
+              NOW)
+          .stream()
+          .map(MemoryRecord::id)
+          .toList();
+    }
   }
 
   @Test

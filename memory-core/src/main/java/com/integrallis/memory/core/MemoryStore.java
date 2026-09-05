@@ -135,6 +135,11 @@ public final class MemoryStore implements AutoCloseable {
     this.rerankOverFetch = rerankOverFetch;
   }
 
+  /** The retrieval configuration in force — part of the evidence for any measurement taken here. */
+  public RetrievalSettings settings() {
+    return settings;
+  }
+
   /**
    * Stores {@code record} with its {@code embedding}, replacing any memory with the same
    * identifier.
@@ -491,7 +496,7 @@ public final class MemoryStore implements AutoCloseable {
         rankings.size() == 1 ? capped(rankings.getFirst(), wanted) : fusion.fuse(rankings, wanted);
     var recalled = hydrateAndTouch(scope, fused, filter, now);
     if (reranker.isEmpty() || recalled.size() <= 1) {
-      return recalled;
+      return expandAlongClaims(scope, queryText, recalled, k, now);
     }
     // The precision stage: the reranker orders the survivors, and only its top k return. Note the
     // wider candidate set was touched above — a reranking arm perturbs access times more than a
@@ -518,7 +523,82 @@ public final class MemoryStore implements AutoCloseable {
         reranked.add(memory);
       }
     }
-    return List.copyOf(reranked);
+    return expandAlongClaims(scope, queryText, List.copyOf(reranked), k, now);
+  }
+
+  /**
+   * Adds the memories a claim walk crosses, when {@link RetrievalSettings#graphHops()} allows one.
+   *
+   * <p>Similarity retrieves the hop it can see. A question like "where did the spouse of X die"
+   * names X, so the claim about X's spouse ranks — and the claim about that spouse's death does
+   * not, because the question never names them. No amount of over-fetching fixes that: the second
+   * hop is not similar to the question, it is <em>reachable from</em> the first hop. Walking is how
+   * it arrives.
+   *
+   * <p>Seeds come from two places, and both matter. The query names entities the graph holds claims
+   * about, and the results just retrieved name more — a walk anchored only to the question misses
+   * chains that retrieval already half-found, and one anchored only to the results cannot start
+   * where the question points.
+   *
+   * <p>This returns <em>more</em> than {@code k}: the retrieved results in their ranked order,
+   * followed by the walked-in evidence. That is deliberate. Spending retrieval slots on walk
+   * evidence would displace the very results the walk started from, so expansion adds a second
+   * budget rather than competing for the first.
+   *
+   * <p>Cost is honest about what this is: assembling the view reads the segment's claims, which is
+   * right for a segment of thousands and wrong for one of millions. The production shape seeds and
+   * expands incrementally against an edge index rather than assembling first, and this is the spike
+   * that says whether that index is worth building.
+   */
+  private List<MemoryRecord> expandAlongClaims(
+      MemoryScope scope, String queryText, List<MemoryRecord> recalled, int k, Instant now) {
+    if (settings.graphHops() < 1) {
+      return recalled;
+    }
+    // Deliberately not short-circuiting on empty results. Seeding reads the question, not the
+    // results, so a walk can answer where retrieval returned nothing — which is exactly what
+    // happens when the only similar claim has since been superseded.
+    var graph = com.integrallis.memory.core.graph.ClaimGraph.assemble(this, scope, now);
+    if (graph.size() == 0) {
+      return recalled; // nothing carries claim shape: expansion is a no-op, not an error
+    }
+    var seeds = new java.util.LinkedHashSet<>(graph.seedsIn(queryText, 4));
+    for (var memory : recalled) {
+      var subject = memory.metadata().get(com.integrallis.memory.core.graph.ClaimGraph.SUBJECT_KEY);
+      if (subject != null && !subject.isBlank()) {
+        seeds.add(subject);
+      }
+    }
+    // The walk's evidence, deduplicated against what retrieval already returned.
+    var have = new java.util.LinkedHashSet<String>();
+    recalled.forEach(memory -> have.add(memory.id()));
+    var expanded = new ArrayList<>(recalled);
+    // Longest chains first, and each chain added whole or not at all. Half a chain is the worst
+    // thing to spend context on: the model pays for a hop that leads somewhere it cannot see, and
+    // a dangling link reads as evidence when it answers nothing. Under a tight budget the complete
+    // chain is the one worth having, so it goes in ahead of its own prefixes.
+    var paths = new ArrayList<com.integrallis.memory.core.graph.ClaimGraph.Path>();
+    for (var seed : seeds) {
+      paths.addAll(graph.walk(seed, settings.graphHops()));
+    }
+    paths.sort(
+        Comparator.comparingInt(
+                (com.integrallis.memory.core.graph.ClaimGraph.Path p) -> p.edges().size())
+            .reversed());
+    // One walked memory per requested result per hop: expansion may reach as wide as it was told
+    // it could walk deep, and no wider.
+    var budget = (int) Math.min((long) k * settings.graphHops(), Integer.MAX_VALUE);
+    var added = 0;
+    for (var path : paths) {
+      var fresh = path.evidence().stream().filter(memory -> !have.contains(memory.id())).toList();
+      if (fresh.isEmpty() || added + fresh.size() > budget) {
+        continue; // a chain that does not fit is skipped whole, never truncated
+      }
+      fresh.forEach(memory -> have.add(memory.id()));
+      expanded.addAll(fresh);
+      added += fresh.size();
+    }
+    return List.copyOf(expanded);
   }
 
   /**

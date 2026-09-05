@@ -70,6 +70,15 @@ public final class ClaimGraph {
   /** A path through the claims: the edges walked, in order. */
   public record Path(List<Edge> edges) {
 
+    public Path {
+      // The walk extends a working list as it recurses, so a path that aliased it would rewrite
+      // itself as the traversal continued.
+      edges = List.copyOf(edges);
+      if (edges.isEmpty()) {
+        throw new IllegalArgumentException("a path needs at least one edge");
+      }
+    }
+
     public String start() {
       return edges.getFirst().subject();
     }

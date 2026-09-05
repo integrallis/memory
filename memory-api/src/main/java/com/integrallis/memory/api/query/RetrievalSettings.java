@@ -50,7 +50,8 @@ public record RetrievalSettings(
     double semanticWeight,
     boolean diversityEnabled,
     double diversityLambda,
-    double importanceWeight) {
+    double importanceWeight,
+    int graphHops) {
 
   public RetrievalSettings {
     if (importanceWeight < 0.0 || importanceWeight > 1.0) {
@@ -70,6 +71,9 @@ public record RetrievalSettings(
     }
     requireUnitInterval(semanticWeight, "semanticWeight");
     requireUnitInterval(diversityLambda, "diversityLambda");
+    if (graphHops < 0) {
+      throw new IllegalArgumentException("graphHops must not be negative: " + graphHops);
+    }
   }
 
   /**
@@ -85,7 +89,7 @@ public record RetrievalSettings(
    * <p>The remaining values are starting points that measurement has not yet moved.
    */
   public static RetrievalSettings defaults() {
-    return new RetrievalSettings(true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0);
+    return new RetrievalSettings(true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0, 0);
   }
 
   // --- ablations ------------------------------------------------------------
@@ -116,7 +120,36 @@ public record RetrievalSettings(
         semanticWeight,
         diversityEnabled,
         diversityLambda,
-        importanceWeight);
+        importanceWeight,
+        graphHops);
+  }
+
+  /**
+   * Expand each result along claim edges, up to {@code hops}, adding the memories a walk crosses.
+   *
+   * <p>Off by default, and off is the honest default: measured here on 2026-09-04, atomising text
+   * into claims and retrieving them flat scored <em>worse</em> on multi-hop conflict resolution
+   * than leaving the text in chunks (0.000 against 0.067), because ten atomic facts almost never
+   * contain both ends of a two-hop chain where a chunk of fifty facts sometimes does by luck.
+   * Atomisation narrows retrieval. Expansion is what pays it back — the same sample scored 0.400
+   * with a two-hop walk — so the two are one technique, and this switch is the half that makes the
+   * other half worth having.
+   *
+   * @param hops how many claim edges a walk may cross, or 0 to retrieve flat
+   */
+  public RetrievalSettings withGraphHops(int hops) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        hops);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -140,7 +173,8 @@ public record RetrievalSettings(
         weight,
         diversityEnabled,
         diversityLambda,
-        importanceWeight);
+        importanceWeight,
+        graphHops);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -164,7 +198,8 @@ public record RetrievalSettings(
         semanticWeight,
         enabled,
         lambda,
-        importanceWeight);
+        importanceWeight,
+        graphHops);
   }
 
   /** The same settings with a different similarity floor. */
@@ -179,7 +214,8 @@ public record RetrievalSettings(
         semanticWeight,
         diversityEnabled,
         diversityLambda,
-        importanceWeight);
+        importanceWeight,
+        graphHops);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -194,7 +230,8 @@ public record RetrievalSettings(
         semanticWeight,
         diversityEnabled,
         diversityLambda,
-        importanceWeight);
+        importanceWeight,
+        graphHops);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -209,7 +246,8 @@ public record RetrievalSettings(
         semanticWeight,
         diversityEnabled,
         diversityLambda,
-        importanceWeight);
+        importanceWeight,
+        graphHops);
   }
 
   /**
@@ -230,7 +268,8 @@ public record RetrievalSettings(
         semanticWeight,
         diversityEnabled,
         diversityLambda,
-        weight);
+        weight,
+        graphHops);
   }
 
   /**
@@ -243,6 +282,7 @@ public record RetrievalSettings(
     var retrievers =
         semanticEnabled && lexicalEnabled ? "hybrid" : semanticEnabled ? "semantic" : "lexical";
     var importance = importanceWeight > 0 ? " importance=" + importanceWeight : "";
+    var graph = graphHops > 0 ? " graphHops=" + graphHops : "";
     return "%s floor=%.2f overFetch=%d rrfK=%d recency=%s diversity=%s"
             .formatted(
                 retrievers,
@@ -251,7 +291,8 @@ public record RetrievalSettings(
                 fusionSmoothing,
                 recencyEnabled ? "w=%.2f".formatted(semanticWeight) : "off",
                 diversityEnabled ? "λ=%.2f".formatted(diversityLambda) : "off")
-        + importance;
+        + importance
+        + graph;
   }
 
   private static void requireUnitInterval(double value, String name) {
