@@ -48,9 +48,35 @@ LRU:                           Deliberately not run — needs RAPTOR-equivalent 
 | axis | protocol | SubEM | token-F1 | judged (official metric) |
 |---|---|---|---|---|
 | Accurate_Retrieval | 5x15, base harness, sequential | **0.720** | 0.503 | n/a (SubEM is the axis metric) |
-| Conflict_Resolution | 5x15, base harness, sequential | 0.120 | 0.100 | n/a |
+| Conflict_Resolution | 5x15, base harness, sequential | 0.120 | 0.100 | n/a — **see the decomposition below; this aggregate is not comparable to published CR averages** |
 | Test_Time_Learning | 5x5, our harness, box | 0.080 | 0.000 | n/a — but see caveat |
 | Long_Range_Understanding (flat arm) | 10 novels x 1, our harness --lru-mode flat, box (gemma x5 pool, gguf.threads=3) | 0.00 (structural) | 0.186 | **f1 0.159** (fluency 1.000, recall 0.106, precision 0.449; gpt-4o judge, published protocol) |
+
+**CR correction (2026-09-04): the aggregate was mis-compared, and the split matters.** Our five CR
+samples are the first five of the dataset's eight, which are *not* balanced: `mh_6k`, `mh_32k`,
+`mh_64k`, `mh_262k`, `sh_6k`. So 0.120 is a 4:1 multi-hop-weighted number, and an earlier
+comparison of it against published *CR averages* (which balance single- and multi-hop) understated
+us. Decomposed:
+
+| arm | SubEM | n |
+|---|---|---|
+| multi-hop (6k/32k/64k/262k) | **0.067** | 60 |
+| single-hop (6k only) | **0.333** | 15 |
+
+Multi-hop at 6.7% sits at the top of a band where the entire field scores 1–7%, including a
+frontier model holding the whole document. Single-hop at 33% was measured only on the *easiest*
+(6K) context, so it is not comparable to published single-hop numbers measured at longer contexts.
+**Owed before any CR claim:** run all eight samples so single- and multi-hop are each measured at
+every context length, and pin the context length in the harness (it currently loads the whole split
+and takes the first N, which is how the imbalance happened unnoticed).
+
+**Why this axis is bottlenecked on retrieval, not reasoning** (read from the benchmark paper,
+arXiv 2507.05257, verified in its text): FactConsolidation is built from MQuAKE counterfactual
+edit pairs, serial-numbered so the newer fact has the larger number, and the prompt tells the agent
+to prefer the larger number. Their validation with o4-mini scores **100.0 → 61.0 single-hop and
+80.0 → 14.0 multi-hop from 6K to 32K context**. The task is solvable when the facts fit; what
+collapses is getting the right chain into context. That points at query decomposition per hop, not
+at better conflict reasoning.
 
 **TTL caveat (measured into the record):** sample 0 is RecSys/ReDial, whose gold answers are
 movie IDs while the generator answers with titles — SubEM/F1 structurally cannot score it (the
