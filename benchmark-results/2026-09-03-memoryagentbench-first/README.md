@@ -47,7 +47,8 @@ LRU:                           Deliberately not run — needs RAPTOR-equivalent 
 
 | axis | protocol | SubEM | token-F1 | judged (official metric) |
 |---|---|---|---|---|
-| Accurate_Retrieval | 5x15, base harness, sequential | **0.720** | 0.503 | n/a (SubEM is the axis metric) |
+| Accurate_Retrieval (FULL SPLIT, 2026-09-04) | 22 samples x 100q, our harness, box | **0.7885** | 0.669 | per-source: eventqa_65536 0.954, eventqa_131072 0.894, ruler_qa1 0.830, eventqa_full 0.768, ruler_qa2 0.630, longmemeval_s* 0.410 |
+| Accurate_Retrieval (subset) | 5x15, base harness, sequential | 0.720 | 0.503 | n/a (SubEM is the axis metric) |
 | Conflict_Resolution | 5x15, base harness, sequential | 0.120 | 0.100 | n/a — **see the decomposition below; this aggregate is not comparable to published CR averages** |
 | Test_Time_Learning | 5x5, our harness, box | 0.080 | 0.000 | n/a — but see caveat |
 | Long_Range_Understanding (flat arm) | 10 novels x 1, our harness --lru-mode flat, box (gemma x5 pool, gguf.threads=3) | 0.00 (structural) | 0.186 | **f1 0.159** (fluency 1.000, recall 0.106, precision 0.449; gpt-4o judge, published protocol) |
@@ -84,6 +85,33 @@ benchmark's own metric mapping uses Recall@5 for ReDial and EM for the ICL sourc
 aggregate is therefore a floor under the wrong metric for a fifth of its questions; per-source
 scoring is owed before TTL numbers are compared or optimized. Store side was clean: 2,113/2,113
 chunks, zero failures.
+
+## The LRU A/B — consolidation tier vs flat retrieval (2026-09-04)
+
+Same 10 novels, same entity-grounded prompt, same generator, same published judge. The only
+variable is whether the answer is written from top-k leaves or from the constructed summary tier.
+
+| arm | fluency | recall | precision | **judge f1** |
+|---|---|---|---|---|
+| flat (top-k leaves) | 1.000 | 0.106 | 0.449 | **0.159** |
+| **tier (constructed)** | 1.000 | **0.231** | 0.300 | **0.246** |
+
+**Recall more than doubled (+118%) and f1 rose 55%** — the tier did the job it was built for:
+covering the plot. Precision fell 0.449 → 0.300, which is also exactly as predicted: summarization
+introduces sentences the expert summary does not support. That trade is the Forge's brief — a
+citation-locked verifier attacks precisely the unsupported-sentence failure while the tier keeps
+the coverage — and it is why Stage C exists.
+
+Three of ten novels still score 0.000 recall; whether that is a tier failure, a generation failure
+or a judge artefact is not yet diagnosed and is owed before the next iteration.
+
+Against the field on this axis (the benchmark authors' numbers, gpt-4o-mini backbone, "Summ"
+column — directional, since their runs are theirs and ours is n=10): a proprietary full-context model 52.5,
+GPT-4o full-context 32.2, **GPT-4o-mini full-context 28.9**, BM25 19.0, embedding RAGs ~17–18,
+HippoRAG-v2 14.6, RAPTOR 13.4, MemoRAG 9.2, Mem0 4.8, Zep 4.2, cognee 2.3. At **24.6** the tier
+arm places above every memory system and every RAG agent measured — including RAPTOR, the
+hierarchy specialist — and reaches ~85% of what the same generator achieves while reading the
+entire novel, using constructed memories at a fraction of the tokens.
 
 **The LRU diagnosis, from the judge's two axes:** precision 0.449 — what the flat summaries say
 is fairly often supported; recall 0.106 — they cover almost none of the gold key points, with
