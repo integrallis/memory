@@ -172,6 +172,23 @@ public final class ClaimTrunk {
    */
   public static List<Trunk> compact(
       MemoryStore store, MemoryScope scope, int maxHops, int maxClaims, Instant asOf) {
+    return compact(store, scope, TrunkStrategy.fixed(maxHops), maxHops, maxClaims, asOf);
+  }
+
+  /**
+   * Compacts with a caller-chosen expansion strategy.
+   *
+   * @param strategy how deep to expand each anchor; see {@link TrunkStrategy} for why one fixed
+   *     depth cannot serve every anchor and why no build-time strategy can serve every question
+   */
+  public static List<Trunk> compact(
+      MemoryStore store,
+      MemoryScope scope,
+      TrunkStrategy strategy,
+      int maxHops,
+      int maxClaims,
+      Instant asOf) {
+    Objects.requireNonNull(strategy, "strategy");
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(asOf, "asOf");
@@ -209,9 +226,22 @@ public final class ClaimTrunk {
 
     var trunks = new ArrayList<Trunk>();
     for (var anchor : anchors) {
+      // The strategy sees how much lies within each depth and picks one. Counting is cheap
+      // because the neighbourhood walk is the same walk the expansion below performs.
+      var depth =
+          strategy.depthFor(
+              anchor,
+              hops -> {
+                var total = 0;
+                for (var entity : neighbourhood(anchor, edges, hops)) {
+                  total += bySubject.getOrDefault(entity, List.of()).size();
+                }
+                return total;
+              },
+              maxHops);
       var claims = new ArrayList<MemoryRecord>();
       var taken = new LinkedHashSet<String>();
-      for (var entity : neighbourhood(anchor, edges, maxHops)) {
+      for (var entity : neighbourhood(anchor, edges, depth)) {
         if (claims.size() >= maxClaims) {
           break;
         }
