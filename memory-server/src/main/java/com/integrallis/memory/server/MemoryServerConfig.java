@@ -190,7 +190,8 @@ public class MemoryServerConfig {
   @Bean
   public RetrievalSettings retrievalSettings(
       @Value("${memory.server.retrieval.mode:hybrid}") String mode,
-      @Value("${memory.server.retrieval.graph-hops:0}") int graphHops) {
+      @Value("${memory.server.retrieval.graph-hops:0}") int graphHops,
+      @Value("${memory.server.retrieval.narrate-expansion:true}") boolean narrateExpansion) {
     var settings =
         switch (mode) {
           case "hybrid" -> RetrievalSettings.defaults().hybrid();
@@ -200,7 +201,7 @@ public class MemoryServerConfig {
               throw new IllegalArgumentException(
                   "unknown retrieval mode '" + mode + "' — expected hybrid, semantic or lexical");
         };
-    settings = settings.withGraphHops(graphHops);
+    settings = settings.withGraphHops(graphHops).withNarratedExpansion(narrateExpansion);
     // The configuration is part of the evidence: record it beside anything this server produces.
     System.out.println("[memory-server] retrieval: " + settings.describe());
     return settings;

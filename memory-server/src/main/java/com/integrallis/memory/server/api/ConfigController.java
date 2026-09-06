@@ -102,6 +102,7 @@ public class ConfigController {
     config.put("build", buildVersion());
     config.put("retrieval", retrieval.describe());
     config.put("graphHops", String.valueOf(retrieval.graphHops()));
+    config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
     config.put("embedder", embedder);
     config.put("embedderWorkers", String.valueOf(embedderWorkers));
     config.put("rerank", String.valueOf(rerank));

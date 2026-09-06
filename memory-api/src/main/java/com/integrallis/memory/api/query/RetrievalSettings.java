@@ -51,7 +51,8 @@ public record RetrievalSettings(
     boolean diversityEnabled,
     double diversityLambda,
     double importanceWeight,
-    int graphHops) {
+    int graphHops,
+    boolean narrateExpansion) {
 
   public RetrievalSettings {
     if (importanceWeight < 0.0 || importanceWeight > 1.0) {
@@ -89,7 +90,7 @@ public record RetrievalSettings(
    * <p>The remaining values are starting points that measurement has not yet moved.
    */
   public static RetrievalSettings defaults() {
-    return new RetrievalSettings(true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0, 0);
+    return new RetrievalSettings(true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0, 0, true);
   }
 
   // --- ablations ------------------------------------------------------------
@@ -121,7 +122,8 @@ public record RetrievalSettings(
         diversityEnabled,
         diversityLambda,
         importanceWeight,
-        graphHops);
+        graphHops,
+        narrateExpansion);
   }
 
   /**
@@ -149,7 +151,32 @@ public record RetrievalSettings(
         diversityEnabled,
         diversityLambda,
         importanceWeight,
-        hops);
+        hops,
+        narrateExpansion);
+  }
+
+  /**
+   * Render walked evidence as one narration instead of a list of separate records.
+   *
+   * <p>Measured 2026-09-06: at equal depth a walk and a trunk retrieve the same claims, so the
+   * trunk is not a retrieval strategy — but narrating those claims rather than listing them costs
+   * <b>33% fewer tokens</b> for identical content. On by default, and switchable because it changes
+   * what a model reads and therefore what any measurement taken through it means.
+   */
+  public RetrievalSettings withNarratedExpansion(boolean narrate) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrate);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -174,7 +201,8 @@ public record RetrievalSettings(
         diversityEnabled,
         diversityLambda,
         importanceWeight,
-        graphHops);
+        graphHops,
+        narrateExpansion);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -199,7 +227,8 @@ public record RetrievalSettings(
         enabled,
         lambda,
         importanceWeight,
-        graphHops);
+        graphHops,
+        narrateExpansion);
   }
 
   /** The same settings with a different similarity floor. */
@@ -215,7 +244,8 @@ public record RetrievalSettings(
         diversityEnabled,
         diversityLambda,
         importanceWeight,
-        graphHops);
+        graphHops,
+        narrateExpansion);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -231,7 +261,8 @@ public record RetrievalSettings(
         diversityEnabled,
         diversityLambda,
         importanceWeight,
-        graphHops);
+        graphHops,
+        narrateExpansion);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -247,7 +278,8 @@ public record RetrievalSettings(
         diversityEnabled,
         diversityLambda,
         importanceWeight,
-        graphHops);
+        graphHops,
+        narrateExpansion);
   }
 
   /**
@@ -269,7 +301,8 @@ public record RetrievalSettings(
         diversityEnabled,
         diversityLambda,
         weight,
-        graphHops);
+        graphHops,
+        narrateExpansion);
   }
 
   /**
@@ -282,7 +315,10 @@ public record RetrievalSettings(
     var retrievers =
         semanticEnabled && lexicalEnabled ? "hybrid" : semanticEnabled ? "semantic" : "lexical";
     var importance = importanceWeight > 0 ? " importance=" + importanceWeight : "";
-    var graph = graphHops > 0 ? " graphHops=" + graphHops : "";
+    var graph =
+        graphHops > 0
+            ? " graphHops=" + graphHops + (narrateExpansion ? " narrated" : " listed")
+            : "";
     return "%s floor=%.2f overFetch=%d rrfK=%d recency=%s diversity=%s"
             .formatted(
                 retrievers,

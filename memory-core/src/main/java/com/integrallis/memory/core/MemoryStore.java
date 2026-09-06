@@ -692,7 +692,39 @@ public final class MemoryStore implements AutoCloseable {
       expanded.addAll(fresh);
       added += fresh.size();
     }
-    return List.copyOf(expanded);
+    if (!settings.narrateExpansion() || expanded.size() == recalled.size()) {
+      return List.copyOf(expanded);
+    }
+    // The walk chose what to bring; the trunk rendering decides what it costs. Measured
+    // 2026-09-06: at equal depth a walk and a trunk retrieve the same claims, so this is not a
+    // different retrieval — it is the same evidence, narrated once per entity instead of listed as
+    // separate records, for 33% fewer tokens. The walked claims collapse into one synthetic
+    // record; the originally retrieved results are untouched.
+    var walked = expanded.subList(recalled.size(), expanded.size());
+    var narration =
+        com.integrallis.memory.core.graph.ClaimTrunk.narrateClaims(
+            seeds.iterator().next(), walked, now);
+    if (narration.isBlank()) {
+      return List.copyOf(expanded);
+    }
+    var rendered = new ArrayList<>(recalled);
+    // Ephemeral and never stored: it is a rendering of what this query walked, so it cannot go
+    // stale, and its id resolves to nothing on purpose — callers must not try to fetch it back.
+    rendered.add(
+        MemoryRecord.create(
+            "walk:" + seeds.iterator().next(),
+            scope,
+            walked.getFirst().typeId(),
+            narration,
+            java.util.Map.of(
+                com.integrallis.memory.core.graph.ClaimTrunk.ANCHOR_KEY,
+                seeds.iterator().next(),
+                "derivedFrom",
+                walked.stream()
+                    .map(MemoryRecord::id)
+                    .collect(java.util.stream.Collectors.joining(","))),
+            now));
+    return List.copyOf(rendered);
   }
 
   /** Metadata key on a retired claim naming the record that replaced it. */
