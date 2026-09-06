@@ -18,6 +18,7 @@ import sys
 from collections import defaultdict
 
 HOPS = 3
+RELAXED = __import__('os').environ.get('RELAXED') == '1'
 
 
 def norm(v):
@@ -45,6 +46,24 @@ def seeds_in(question, entities, limit=3):
     return found[:limit]
 
 
+# Connectives that survive in the claim base as leftovers but are never a step in a question's
+# chain. Matching them turns "the religion associated with X" into a two-hop chain when it is one.
+CONNECTIVES = {"associated", "associated-with", "affiliated", "affiliated-with", "related",
+               "related-to", "is", "has", "connected", "linked", "involved", "part-of"}
+
+
+def stem(p):
+    """Crude relation identity: enough to make founded ~ founded-by and continent ~ continent-of.
+
+    This is a stand-in for the predicate vocabulary, which exists as an SPI and is empty. If chains
+    execute under it, relation normalisation is the missing piece and the SPI is where it belongs.
+    """
+    for tail in ("-by", "-of", "-in", "-at", "-to", "-with", "-from", "-for"):
+        if p.endswith(tail) and len(p) > len(tail) + 2:
+            p = p[: -len(tail)]
+    return p.rstrip("s")
+
+
 def chain_of(question, predicates, seed):
     """The predicates the question names, in reading order, reversed.
 
@@ -57,7 +76,7 @@ def chain_of(question, predicates, seed):
     hay = hay.replace(seed, " ")
     hits = []
     for p in predicates:
-        if len(p) < 5:
+        if len(p) < 5 or p in CONNECTIVES:
             continue
         start = hay.find(p)
         if start >= 0:
@@ -72,16 +91,18 @@ def chain_of(question, predicates, seed):
     return [p for _, p in reversed(kept)]
 
 
-def follow(current, predicate, forward, inverse):
+def follow(current, predicate, forward, inverse, relaxed=False):
     """One hop. Both directions, because extraction fixes a canonical direction and a question
-    may name the relation from either end."""
+    may name the relation from either end. `relaxed` compares relation stems instead of exact
+    strings — the job a supplied vocabulary would do properly."""
+    want = stem(predicate) if relaxed else predicate
     nxt = set()
     for node in current:
         for p, key, _ in forward.get(node, []):
-            if p == predicate:
+            if (stem(p) if relaxed else p) == want:
                 nxt.add(key)
         for p, key, _ in inverse.get(node, []):
-            if p == predicate:
+            if (stem(p) if relaxed else p) == want:
                 nxt.add(key)
     return nxt
 
@@ -133,7 +154,7 @@ for path in sys.argv[1:]:
             continue
         current = {seed}
         for predicate in chain[:HOPS]:
-            current = follow(current, predicate, forward, inverse)
+            current = follow(current, predicate, forward, inverse, relaxed=RELAXED)
             if not current:
                 break
         if current:

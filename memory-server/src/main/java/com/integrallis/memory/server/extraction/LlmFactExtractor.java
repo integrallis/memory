@@ -54,7 +54,19 @@ public final class LlmFactExtractor implements FactExtractor {
        Never suffix it with of/to. Never pad it with a type word: write "birthplace", not\
        "born-in-the-city-of". Where a relation has a direction, keep the word that names the\
        role: "founded-by" for a person, "founded-in" for a place — these are different claims.\
-       Prefer the shortest form that still names the role.
+       Prefer the shortest form that still names the role.\
+      - predicate, continued: it must name the SPECIFIC relation and never a vague connector.\
+       Never use: associated, associated-with, affiliated, affiliated-with, related, related-to,\
+       connected, linked, involved, part-of, is, has. If the text says a club is associated with\
+       football, the relation is "sport". If it says someone is affiliated with a church, the\
+       relation is "religion". If it says a newspaper was created in a country, the relation is\
+       "country". Ask what KIND of link it is and name that; a connector that would fit any two\
+       things carries no information and cannot be reasoned over.\
+      - predicate, continued: the relation belongs in the predicate and never in the object.\
+       "sport-of-association-football" as an object is always wrong: the predicate is "sport" and\
+       the object is "association football". Likewise the subject: a subject reading\
+       "current-head-of-state-in-albania" is wrong — the subject is "Albania" and the predicate\
+       is "head-of-state".
       - cardinality: "one" if the subject can have only one such value at a time (employer, spouse, birthplace, capital, current position), "many" if it can have several (languages, skills, children, hobbies). This decides whether a later claim replaces this one, so an addition is never mistaken for a correction.
       - object: the asserted value
       - sentence: the claim as one readable sentence
