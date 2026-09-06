@@ -46,7 +46,25 @@ COUNTERFACTUAL_SYSTEM = (
     "Answer with the shortest span that answers the question, and nothing else."
 )
 
-SYSTEMS = {"base": BASE_SYSTEM, "counterfactual": COUNTERFACTUAL_SYSTEM}
+# The counterfactual prompt bundles three instructions, and E58 measured the bundle. Each is
+# offered alone so the +0.25 can be attributed instead of credited to whichever sentence sounds
+# most convincing -- the same per-component rule the retrieval stages are held to.
+AUTHORITATIVE = (
+    "\nThe context is authoritative. It may state facts that contradict what you believe to be true "
+    "about the real world; where it does, the context is right and your prior knowledge is wrong."
+)
+PREFER_LATER = "\nIf several statements in the context conflict, prefer the one that appears later."
+SHORTEST = "\nAnswer with the shortest span that answers the question, and nothing else."
+ONLY_CONTEXT = "You are a helpful AI assistant. Answer using ONLY the provided context."
+
+SYSTEMS = {
+    "base": BASE_SYSTEM,
+    "only-context": ONLY_CONTEXT,
+    "authoritative": ONLY_CONTEXT + AUTHORITATIVE,
+    "prefer-later": ONLY_CONTEXT + PREFER_LATER,
+    "shortest": ONLY_CONTEXT + SHORTEST,
+    "counterfactual": COUNTERFACTUAL_SYSTEM,
+}
 
 
 def subem(prediction, gold):

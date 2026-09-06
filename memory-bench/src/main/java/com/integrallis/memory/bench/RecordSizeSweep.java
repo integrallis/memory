@@ -134,8 +134,21 @@ public final class RecordSizeSweep {
       // Every example is embedded once, and the per-size record vectors are built from the same
       // texts. Re-embedding per size would spend most of the run proving the embedder is
       // deterministic, which E7 already established.
-      var exampleVectors = embedder.embedAll(examples.stream().map(Example::text).toList());
-      var queryVectors = embedder.embedAll(questions.stream().map(Question::text).toList());
+      // Timed and printed as it goes. The first attempt at this sweep ran seventy-five minutes
+      // without emitting a row, and the reason was only visible from outside the JVM: load average
+      // 128 on six physical cores, because each embedder worker spins up its own native thread
+      // pool and those threads spin-wait. The working agreement already records that defect from a bench box.
+      // A long run that reports nothing cannot be told from a hung one, so it now reports.
+      var exampleVectors =
+          timed(
+              "examples",
+              examples.size(),
+              () -> embedder.embedAll(examples.stream().map(Example::text).toList()));
+      var queryVectors =
+          timed(
+              "questions",
+              questions.size(),
+              () -> embedder.embedAll(questions.stream().map(Question::text).toList()));
 
       // The globally-nearest ranking, used to resolve "best inside the retrieved records". It is
       // the same similarity the index uses, so a perfect reader is being modelled and not beaten.
@@ -151,7 +164,10 @@ public final class RecordSizeSweep {
         var records = pack(examples, size);
         var before = embedder instanceof ParallelEmbedder p ? p.truncatedCount() : 0;
         var recordVectors =
-            embedder.embedAll(records.stream().map(r -> render(examples, r)).toList());
+            timed(
+                "records@" + size,
+                records.size(),
+                () -> embedder.embedAll(records.stream().map(r -> render(examples, r)).toList()));
         var truncated =
             (embedder instanceof ParallelEmbedder p2 ? p2.truncatedCount() : 0) - before;
         var k = fixedK > 0 ? fixedK : Math.max(1, budget / size);
@@ -203,6 +219,16 @@ public final class RecordSizeSweep {
         }
       }
     }
+  }
+
+  /** One embedding stage, timed, so a slow run is distinguishable from a hung one. */
+  private static <T> T timed(String what, int count, java.util.function.Supplier<T> work) {
+    var start = System.nanoTime();
+    var result = work.get();
+    var seconds = (System.nanoTime() - start) / 1_000_000_000.0;
+    System.out.printf(
+        "  embedded %-14s %6d texts in %6.0fs (%.1f/s)%n", what, count, seconds, count / seconds);
+    return result;
   }
 
   /**
