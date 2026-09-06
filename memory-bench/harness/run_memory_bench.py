@@ -82,6 +82,23 @@ SYSTEM_PROMPTS = {
     ),
 }
 
+# The published protocol caps generated answers hard, per competency, and our port did not carry
+# it: MemoryAgentBench's data configs set generation_max_length to 10 for every FactConsolidation
+# file, 20-50 across Accurate_Retrieval, and 1200-2000 for Long_Range_Understanding, while this
+# harness used 2000 everywhere. That is not cosmetic. SubEM asks whether the gold is a SUBSTRING of
+# the prediction, so a longer answer is likelier to contain it by accident; re-scoring our own
+# 2026-09-06 arms truncated to 10 tokens drops them by 0.13 to 0.20 SubEM. Every
+# Conflict_Resolution and Accurate_Retrieval number this project has published is therefore
+# inflated relative to the protocol the published table was produced under.
+#
+# Values copied from configs/data_conf in the upstream repository, read 2026-09-06.
+PUBLISHED_ANSWER_TOKENS = {
+    "Conflict_Resolution": 10,
+    "Accurate_Retrieval": 50,
+    "Long_Range_Understanding": 2000,
+    "Test_Time_Learning": 20,
+}
+
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 100
 
@@ -157,7 +174,8 @@ def _extract_entities(context, max_entities=30):
 class MemoryServerClient:
     """The adapter's store/search/answer surface (base adapter lines 109-290)."""
 
-    def __init__(self, base_url, competency, model, retrieve_num, prompt="base"):
+    def __init__(self, base_url, competency, model, retrieve_num, prompt="base",
+                 max_answer_tokens=2000):
         self.base_url = base_url.rstrip("/")
         weights = COMPETENCY_WEIGHTS.get(competency, COMPETENCY_WEIGHTS["default"])
         self.text_weight = weights["textWeight"]
@@ -165,6 +183,7 @@ class MemoryServerClient:
         self.model = model
         self.retrieve_num = retrieve_num
         self.prompt = prompt
+        self.max_answer_tokens = max_answer_tokens
         # Timeout and retries explicit, and retries handled here rather than inside the SDK so
         # they are VISIBLE. An untimed client blocks an arm forever on one hung connection: a
         # conflict-resolution arm sat at 0% CPU for half an hour on 2026-09-05 and had to be
@@ -357,7 +376,10 @@ class MemoryServerClient:
         for attempt in range(OPENAI_ATTEMPTS):
             try:
                 response = self.openai.chat.completions.create(
-                    model=self.model, messages=messages, temperature=0.0, max_tokens=2000
+                    model=self.model,
+                    messages=messages,
+                    temperature=0.0,
+                    max_tokens=self.max_answer_tokens,
                 )
                 return response.choices[0].message.content
             except Exception as exc:  # noqa: BLE001 - transport faults are the point
@@ -392,8 +414,16 @@ class MemoryServerClient:
 
 
 def run(args):
+    answer_tokens = (
+        PUBLISHED_ANSWER_TOKENS[args.competency]
+        if args.max_answer_tokens == 0
+        else args.max_answer_tokens)
+    print(f"answer cap: {answer_tokens} tokens"
+          + ("  (the published protocol's value for this competency)"
+             if args.max_answer_tokens == 0 else "  (overridden)"))
     client = MemoryServerClient(
-        args.base_url, args.competency, args.model, args.retrieve_num, args.prompt)
+        args.base_url, args.competency, args.model, args.retrieve_num, args.prompt,
+        answer_tokens)
     if not client.healthy():
         raise SystemExit(f"server at {args.base_url} failed the health check")
 
@@ -681,6 +711,9 @@ def main():
     parser.add_argument("--sources", default="",
                         help="comma-separated substrings of metadata.source to include")
     parser.add_argument("--prompt", default="base", choices=sorted(SYSTEM_PROMPTS))
+    # 0 means "use the published protocol's cap for this competency". 2000 is what this harness
+    # used before the divergence was found, kept as an explicit nameable choice, not an accident.
+    parser.add_argument("--max-answer-tokens", type=int, default=2000)
     parser.add_argument("--chunk-size", type=int, default=CHUNK_SIZE)
     parser.add_argument("--chunk-overlap", type=int, default=CHUNK_OVERLAP)
     parser.add_argument(
