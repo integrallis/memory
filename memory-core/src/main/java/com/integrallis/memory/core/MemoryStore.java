@@ -247,9 +247,10 @@ public final class MemoryStore implements AutoCloseable {
         MemoryRecord incumbent = null;
         var incumbentTrustLevel = com.integrallis.memory.api.provenance.Trust.UNTRUSTED;
         for (var record : existing) {
-          // Only currently-believed memories can be contradicted; a claim already invalidated
-          // this one, and stacking another says nothing new.
-          if (!record.validity().isValidAt(now)) {
+          // Open-ended, not "believed right now". A claim whose validity begins LATER than this
+          // one is still a claim on the same key and still contradicts it; skipping it left two
+          // open-ended claims overlapping, both reading as current at query time.
+          if (!record.validity().isOpenValidity()) {
             continue;
           }
           // Cardinality decides whether a second value contradicts the first. "Employer" holds
@@ -271,6 +272,29 @@ public final class MemoryStore implements AutoCloseable {
         }
 
         if (incumbent != null) {
+          // Which claim is the correction is decided by when each was TRUE, not by which request
+          // arrived first. Arrival order is right for a stream and wrong for anything ingested
+          // concurrently: measured 2026-09-06, a document naming Dickens at item 107 and Darwin at
+          // item 146 ended with Dickens current because four workers raced.
+          //
+          // An earlier claim arriving late is history, not a correction. It is admitted and
+          // bounded where the later claim takes over, so the timeline stays ordered and the
+          // current answer is the later statement either way.
+          if (candidate.validity().validFrom().isBefore(incumbent.validity().validFrom())) {
+            var bounded =
+                candidate.withValidity(
+                    candidate
+                        .validity()
+                        .invalidate(
+                            InvalidationClaim.causedBy(
+                                incumbent.validity().validFrom(),
+                                InvalidationReason.SUPERSEDED,
+                                incumbent.contentHash(),
+                                settings.writerId(),
+                                now)));
+            write(bounded, embedding);
+            return new AdmissionDecision.Contradicts(bounded, incumbent.id());
+          }
           var candidateTrust = com.integrallis.memory.api.provenance.Trust.of(candidate.metadata());
           // Trust gates the supersession, not the admission. A claim that cannot be believed over
           // the incumbent is still written — discarding raw memory is something this store never

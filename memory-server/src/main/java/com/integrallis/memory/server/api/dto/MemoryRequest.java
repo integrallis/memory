@@ -36,6 +36,12 @@ public record MemoryRequest(
     // identity, so keying trust on the writer cannot see the attack at all. The source is set by
     // the pipeline that fetched the content, and is the thing a deployment can actually rank.
     String source,
+    // When the content was true, as opposed to when it reached us. Supersession asks which claim
+    // holds *now*, and answering that with arrival time is only right when arrival preserves
+    // source order — which concurrent ingestion does not. A document that states a fact and then
+    // corrects it encodes the correction in its ordering, and a caller that knows that ordering
+    // says so here. Absent, arrival time is used, which is the old behaviour.
+    String occurredAt,
     List<String> topics,
     List<String> entities,
     Boolean pinned) {
