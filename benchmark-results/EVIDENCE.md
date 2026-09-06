@@ -137,6 +137,25 @@ all-MiniLM's weakness on dialogue costs more than any retrieval knob tuned so fa
 LongMemEval paper's own ablation says a larger embedder reverses it. Gate #2 fires next — the JVM
 ladder plus the OpenAI ceiling oracle, budget approved.
 
+**D6. Accurate_Retrieval is a weak discriminator, and our benchmark strategy should stop treating
+it as the headline.** E54 is the argument. Three-quarters of that split is six-way multiple choice
+with the options printed in the question, and a further tenth is SQuAD, which gpt-4o-mini partly
+knows. A system with no memory at all scores 0.375. Every system compared on this split — ours and
+everyone else's — is therefore being ranked inside a 0.375-to-1.0 band, and a margin of a point or
+two between two published AR averages is even less informative than the general warning about
+self-reported scores already implies. **LongMemEval is the exception at a blind 0.060**, and
+Conflict_Resolution and Long_Range_Understanding have no printed options at all. Weight those when
+claiming a result, report AR with its floor beside it, and never quote an AR number as though the
+scale ran from zero.
+
+**D7. Record size is a first-class retrieval setting and is currently unset.** E51 and E53 measure
+it costing up to 0.25 accuracy and 0.30 containment at a fixed budget, in the same range as every
+retrieval knob this project has tuned, and it has never appeared in an ablation. It is not a
+property of the store — the client chooses it — which is exactly why it went unexamined: nothing in
+`RetrievalSettings.describe()` mentions it and no result file recorded it until now. The chunk size
+belongs beside the fusion weights and the over-fetch factor as something measured per genre, and
+the 1,000-token default belongs nowhere until it wins somewhere.
+
 **D5. Diversity is untested, not inert.** E-series data shows MMR changing recall by nothing, but
 curated candidate sets contain no near-duplicates. Conversational memory accumulates them by
 nature — the same preference stated five times across months. Judge it on LongMemEval, or on a

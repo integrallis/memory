@@ -136,7 +136,11 @@ public final class RecordSizeSweep {
           "tokens/record", "records", "k read", "examples seen", "best-in", "majority");
       for (var size : sizes) {
         var records = pack(examples, size);
+        var before =
+            embedder instanceof ParallelEmbedder p ? p.truncatedCount() : 0;
         var recordVectors = embedder.embedAll(records.stream().map(r -> render(examples, r)).toList());
+        var truncated =
+            (embedder instanceof ParallelEmbedder p2 ? p2.truncatedCount() : 0) - before;
         var k = fixedK > 0 ? fixedK : Math.max(1, budget / size);
 
         var best = 0;
@@ -174,6 +178,16 @@ public final class RecordSizeSweep {
         System.out.printf(
             "  %14d%10d%8d%16.0f%11.3f%11.3f%n",
             size, records.size(), k, (double) seen / n, (double) best / n, (double) majority / n);
+        // The largest records are the ones that can exceed the embedder's window, and they are
+        // also the row the whole sweep is about. A truncated record scores as "large records
+        // retrieve badly" when the truth is "the tail of the record was never embedded", which is
+        // a different finding with a different fix. Reported per row, loudly, never swallowed.
+        if (truncated > 0) {
+          System.out.printf(
+              "  ^^ %d of %d records at this size were TRUNCATED before embedding — this row"
+                  + " measures the embedder's window, not the record size%n",
+              truncated, records.size());
+        }
       }
     }
   }
