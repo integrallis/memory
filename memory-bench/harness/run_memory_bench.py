@@ -413,7 +413,7 @@ def run(args):
     # 2026-09-04, when a sequential-ingestion arm silently reproduced a parallel one's result.
     for idx, sample in enumerate(samples):
         user_id = f"bench_{args.competency}_{idx}_{run_tag}"
-        chunks = chunk_text(sample["context"])
+        chunks = chunk_text(sample["context"], args.chunk_size, args.chunk_overlap)
 
         store_start = time.time()
         # (position, chunk) pairs, not chunks: position is the document's own ordering, it must
@@ -636,6 +636,12 @@ def main():
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--max-questions", type=int, default=None)
     parser.add_argument("--store-workers", type=int, default=4)
+    # 1000/100 is the base runner's shape and is what every "chunks" arm has run at. E51 measures
+    # accuracy decaying monotonically past ~64-token records at a fixed budget, which makes that
+    # default the far right of a decay curve rather than a neutral control. Exposed here so the
+    # owed small-chunk arm is a flag rather than an edit.
+    parser.add_argument("--chunk-size", type=int, default=CHUNK_SIZE)
+    parser.add_argument("--chunk-overlap", type=int, default=CHUNK_OVERLAP)
     parser.add_argument(
         "--run-tag",
         default=None,
