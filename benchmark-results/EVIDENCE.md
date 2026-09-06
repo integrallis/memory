@@ -223,3 +223,11 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   recorded as missed, because it was made about the run that was executing and that run returned
   0.495; a prediction that only holds once the experiment is changed did not predict the
   experiment.
+
+- **2026-09-06, system-level record-size arm (owed arm A).** Budget-matched 2x2 against E63's
+  chunk-1000/k-4 arms (base 0.385, counterfactual 0.585): the same two samples at `--chunk-size 64
+  --retrieve-num 62`, both prompts. Offline (E59) 64-token records beat 1,000-token ones by 0.11 on
+  sh_6k and 0.06 on sh_32k with the counterfactual reader. **Predicted: chunk-64 counterfactual
+  lands between 0.62 and 0.68 SubEM (+0.035 to +0.095 over 0.585), and the chunk-64 base arm moves
+  by less than 0.04 in either direction, because E59 measured the size effect to be invisible to a
+  reader that answers from prior knowledge.**
