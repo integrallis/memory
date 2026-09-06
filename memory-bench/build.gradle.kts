@@ -71,9 +71,15 @@ tasks.withType<JavaExec> {
     // never as a system property, so it cannot appear in a process listing or a Gradle scan.
     System.getenv("OPENAI_API_KEY")?.let { environment("OPENAI_API_KEY", it) }
 
+    // `vectors.*` rides along with `memory.bench.*`. Without it the embedder's native thread count
+    // is unreachable from the command line, and it is not a detail: gguf parallelism defaults to
+    // the LOGICAL core count, so on a six-core machine one embedder worker spins twelve
+    // spin-waiting native threads and a sweep runs at a fraction of its speed while showing 800%
+    // CPU. Measured 2026-09-06, locally, after CLAUDE.md had already recorded the same defect on a
+    // bench box -- a toggle that cannot be set from the command line is a toggle nobody sets.
     for ((key, value) in System.getProperties()) {
         val name = key.toString()
-        if (name.startsWith("memory.bench.")) {
+        if (name.startsWith("memory.bench.") || name.startsWith("vectors.")) {
             systemProperty(name, value.toString())
         }
     }
