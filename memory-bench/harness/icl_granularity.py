@@ -23,8 +23,10 @@ a model then does with it:
 
   majority   the reader takes the most common label in the retrieved chunks — a reader that cannot
              tell the examples apart
-  best-in    the reader picks the single most similar example inside the retrieved chunks — a
-             strong reader, and an upper bound on what any prompt can extract from those chunks
+  best-in    the reader picks the single most similar example inside the retrieved chunks. This
+             was written as an upper bound on any prompt and E56 measured it to be the opposite:
+             a real reader beats it by 0.11 to 0.25, because it ranks within the retrieved set
+             using the same BM25 the index does. Read it as a floor on the reader, not a ceiling.
   oracle     the correct label if it appears anywhere in the retrieved chunks — not achievable,
              but it separates "retrieval missed it" from "the reader could not find it"
 
