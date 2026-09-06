@@ -86,6 +86,7 @@ def subem(prediction, gold):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--competency", default="Accurate_Retrieval")
     ap.add_argument("--sources", default="eventqa")
     ap.add_argument("--samples", type=int, default=2, help="samples per source")
     ap.add_argument("--questions", type=int, default=50)
@@ -94,7 +95,7 @@ def main():
     ap.add_argument("--workers", type=int, default=8)
     args = ap.parse_args()
 
-    data = [s for s in load_dataset("ai-hyz/MemoryAgentBench", split="Accurate_Retrieval")
+    data = [s for s in load_dataset("ai-hyz/MemoryAgentBench", split=args.competency)
             if args.sources in (s["metadata"].get("source") or "")]
     picked, per_source = [], {}
     for s in data:
