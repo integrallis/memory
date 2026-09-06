@@ -106,6 +106,40 @@ Directional. Do not design on these alone.
 |---|---|---|
 | ~~O1′~~ resolved 2026-09-02: semantic 0.544→0.801 on identical questions by swapping the embedder. It was capacity. Remaining question is where reachable in-process rungs land on that curve. Original: | **Our 22M quantized embedder underperforms on dialogue** (semantic 0.584 vs lexical 0.668 at n=479) — but the LongMemEval paper found large dense embedders *beating* BM25 here, so this is embedder capacity, not modality. The 12-question "collapse" and "fusion destroys information" scares were both sample-size artifacts, retired at n=479. | Resolves the old O1/O2. Decides nothing about the ceiling: that is the embedder-ladder run (gate #2). |
 
+## Owed arms
+
+Findings measured offline that have not yet been run through the actual system. Listed with the
+command, so that starting one is a decision about spending rather than a design exercise. Every one
+of them must clear `preflight.py` first.
+
+**A. Budget-matched small chunks (E51–E55).** Sixteen offline curves say the 1,000-token record is
+never the best size; no system-level arm has tested it through our hybrid, supersession or facts.
+
+    python run_memory_bench.py --competency Conflict_Resolution --chunk-size 64 --retrieve-num 160
+    python run_memory_bench.py --competency Conflict_Resolution --chunk-size 1000 --retrieve-num 10
+
+Budget-matched or it repeats the mistake E51 records: `--retrieve-num` rises by the factor the
+record shrinks. Ingest changes shape — a 262k-token sample becomes ~4,600 records instead of ~292 —
+which is affordable for a chunks arm and roughly sixteen times the model calls for a facts arm.
+
+**B. The reader prompt (E58, E60).** Offline this is +0.255 SubEM on single-hop, larger than any
+retrieval effect measured on that dataset, and it is one flag.
+
+    python run_memory_bench.py --competency Conflict_Resolution --prompt counterfactual
+
+Run against the same arm with `--prompt base`, never against an older result file, since E59 shows
+the reader changes how much every other stage appears to matter.
+
+**C. The reranker (E57).** Offline, a model reading a retrieved neighbourhood beats that
+neighbourhood's own ranking by +0.11 to +0.25. **Our reranker has still never been measured** — the
+arm meant to do it ran against a jar that did not contain it.
+
+    python run_memory_bench.py --competency Accurate_Retrieval --require rerank=true
+
+**D. Anything on Accurate_Retrieval reports its floor (E54).** A bare AR number is not
+interpretable; the blind baseline is 0.375 and belongs beside it.
+
+
 ## Ruled out
 
 Hypotheses tested here and found false. Recorded because the cost of re-proposing them is higher
