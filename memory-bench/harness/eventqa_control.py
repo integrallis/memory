@@ -123,32 +123,42 @@ def main():
 
         scored = [(q, g, options_of(q)) for q, g in zip(questions, golds)]
         mc = [(q, g, o) for q, g, o in scored if o]
+        multiple_choice = len(mc) == len(scored)
         print(f"\n=== {source}: {len(mc)}/{len(scored)} questions are multiple choice")
-        if not mc:
-            continue
-        if len(mc) < len(scored):
-            # Loud, not a footnote. A control whose parser silently drops most of the question set
+
+        if mc and not multiple_choice:
+            # Loud, not a footnote. A control whose parser silently drops part of the question set
             # is the exact failure this file was written to catch somewhere else.
             print(f"    WARNING: {len(scored) - len(mc)} question(s) had no parsable option list; "
-                  f"these numbers cover only the parsed subset")
-        sizes = sorted({len(o) for _, _, o in mc})
-        contained = sum(1 for q, g, _ in mc if g.strip().lower() in q.lower())
-        print(f"    options per question: {sizes};  gold printed in its own question: "
-              f"{contained}/{len(mc)}")
+                  f"the multiple-choice rows cover only the parsed subset")
 
-        # Random is reported as its expectation rather than sampled, so the floor does not wobble
-        # from run to run and get mistaken for a difference.
-        expected = sum(1.0 / len(o) for _, _, o in mc) / len(mc)
+        if mc:
+            sizes = sorted({len(o) for _, _, o in mc})
+            contained = sum(1 for q, g, _ in mc if g.strip().lower() in q.lower())
+            print(f"    options per question: {sizes};  gold printed in its own question: "
+                  f"{contained}/{len(mc)}")
 
-        lex = 0
-        for q, g, opts in mc:
-            index = Bm25(opts)
-            ranked = index.search(prior_events(q), 1)
-            pick = opts[ranked[0]] if ranked else opts[0]
-            lex += subem(pick, g)
+            # Random is reported as its expectation rather than sampled, so the floor does not
+            # wobble from run to run and get mistaken for a difference.
+            expected = sum(1.0 / len(o) for _, _, o in mc) / len(mc)
 
-        print(f"    random (expected)          {expected:.3f}")
-        print(f"    lexical, no book text      {lex/len(mc):.3f}")
+            lex = 0
+            for q, g, opts in mc:
+                index = Bm25(opts)
+                ranked = index.search(prior_events(q), 1)
+                pick = opts[ranked[0]] if ranked else opts[0]
+                lex += subem(pick, g)
+
+            print(f"    random (expected)          {expected:.3f}")
+            print(f"    lexical, no book text      {lex/len(mc):.3f}")
+        else:
+            # Free-text sources get the blind control too, and it is NOT safely assumed to be
+            # zero: RULER is built on SQuAD and LongMemEval on everyday dialogue, so a model with
+            # no memory at all still answers some of them out of what it already knows. Assuming
+            # zero here would have understated the floor and overstated our own margin.
+            print("    free-text source — random and lexical do not apply; blind is not zero")
+
+        blind_over = mc if mc else [(q, g, None) for q, g, _ in scored]
 
         if args.blind and client:
             def ask(item):
@@ -174,7 +184,7 @@ def main():
             # changes wall clock and nothing else. Failures return None and are counted rather
             # than scored as wrong -- a timeout is missing data, not a wrong answer.
             with ThreadPoolExecutor(max_workers=args.workers) as pool:
-                scores = list(pool.map(ask, enumerate(mc)))
+                scores = list(pool.map(ask, enumerate(blind_over)))
             got = [x for x in scores if x is not None]
             failed = len(scores) - len(got)
             print(f"    blind model, no context    {sum(got)/max(1, len(got)):.3f}"
