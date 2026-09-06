@@ -234,3 +234,12 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   reader that answers from prior knowledge.**
   → **BOTH HIT.** Counterfactual measured **0.625** (predicted 0.62–0.68); the base arm moved
   **−0.025** (predicted |move| < 0.04). See E64.
+
+- **2026-09-06, recency ablation (E62's surviving alternative).** The server re-ranks on
+  `occurredAt`, which the harness derives from chunk position, so on a corpus that corrects itself
+  later in the text this stage already does part of what `prefer-later` asks the reader to do.
+  Re-running E63's chunk-1000/k-4 pair with `MEMORY_RECENCY=off`. **Predicted: the base arm falls
+  to between 0.30 and 0.37 (from 0.385) because it loses the automatic later-bias, the
+  counterfactual arm stays between 0.55 and 0.62 (from 0.585) because the prompt supplies the same
+  bias, and the delta therefore widens from +0.200 to between +0.22 and +0.28.** If instead both
+  arms are unmoved, recency is not doing this job at all and E62's second candidate is dead.

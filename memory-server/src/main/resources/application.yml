@@ -23,6 +23,11 @@ memory:
       # 2026-09-06: identical claims either way -- at equal depth a walk and a trunk retrieve the
       # same thing -- for 33% fewer tokens. Switchable because it changes what the model reads.
       narrate-expansion: ${MEMORY_NARRATE_EXPANSION:true}
+      # Recency re-ranking: a weight on relevance in [0,1] -- 0.80 is the shipped balance, so the
+      # default here is a restatement and not a change -- or `off` to remove the stage. Exposed
+      # because E62 needs it ablatable: the harness derives occurredAt from chunk position, so on a
+      # self-correcting corpus this stage already favours later statements.
+      recency: ${MEMORY_RECENCY:0.80}
     facts:
       # Store extracted facts instead of whole chunks: gives contradiction detection the
       # (subject, predicate) keys it needs. Costs a model call per document.

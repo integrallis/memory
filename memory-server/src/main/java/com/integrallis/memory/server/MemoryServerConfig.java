@@ -191,7 +191,8 @@ public class MemoryServerConfig {
   public RetrievalSettings retrievalSettings(
       @Value("${memory.server.retrieval.mode:hybrid}") String mode,
       @Value("${memory.server.retrieval.graph-hops:0}") int graphHops,
-      @Value("${memory.server.retrieval.narrate-expansion:true}") boolean narrateExpansion) {
+      @Value("${memory.server.retrieval.narrate-expansion:true}") boolean narrateExpansion,
+      @Value("${memory.server.retrieval.recency:0.80}") String recency) {
     var settings =
         switch (mode) {
           case "hybrid" -> RetrievalSettings.defaults().hybrid();
@@ -202,6 +203,15 @@ public class MemoryServerConfig {
                   "unknown retrieval mode '" + mode + "' — expected hybrid, semantic or lexical");
         };
     settings = settings.withGraphHops(graphHops).withNarratedExpansion(narrateExpansion);
+    // Recency was reachable in the API and not from configuration, so it could not be ablated on a
+    // running server -- and E62 needs exactly that. It re-ranks on occurredAt, which the benchmark
+    // harness derives from a chunk's position in its document, so on a corpus that corrects itself
+    // later in the text this stage is already doing part of what "prefer the later statement" asks
+    // the reader to do. Whether those overlap is a measurement, and it needs a switch to take it.
+    settings =
+        "off".equalsIgnoreCase(recency)
+            ? settings.withoutRecency()
+            : settings.withRecency(Double.parseDouble(recency));
     // The configuration is part of the evidence: record it beside anything this server produces.
     System.out.println("[memory-server] retrieval: " + settings.describe());
     return settings;
