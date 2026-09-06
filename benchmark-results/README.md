@@ -19,3 +19,10 @@ other systems and must never be presented as if they were.
 Comparable results come from running MemoryAgentBench through its own harness against a server
 adapter, which is a separate exercise with its own evidence.
 
+
+## Lab logs
+
+`EVIDENCE.md` is the register: one row, one claim, one provenance. `lab-logs/` is the narrative —
+what was run in what order, what was predicted before the number arrived, what had to be retracted,
+and which method failures were hit. A register says what we believe; a log says how we got there
+and where the reasoning was weak. Start with `lab-logs/2026-09-06.md`.
