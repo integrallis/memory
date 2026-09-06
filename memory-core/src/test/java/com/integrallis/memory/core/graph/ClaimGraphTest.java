@@ -283,6 +283,24 @@ class ClaimGraphTest {
   }
 
   @Test
+  void depthComesFromTheQuestionRatherThanFromConfiguration() {
+    claim("c1", "our-mutual-friend", "author", "Charles Dickens", "Dickens wrote it.", T0);
+    claim("c2", "charles-dickens", "spouse", "Catherine Dickens", "He married Catherine.", T0);
+    claim("c3", "catherine-dickens", "citizen", "Belgium", "She is Belgian.", T0);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+
+    // Three relations named, so four hops are allowed — the count is a floor, because a chain
+    // routinely needs a hop the phrasing skips.
+    assertThat(graph.depthFor("the citizen of the spouse of the author of X", 5)).isEqualTo(4);
+    // One relation named: a shallow walk, which is what stops a one-hop question dragging in a
+    // neighbourhood of noise.
+    assertThat(graph.depthFor("who is the spouse of X", 5)).isEqualTo(2);
+    // Never deeper than the cap, and the cap of zero still switches the stage off entirely.
+    assertThat(graph.depthFor("the citizen of the spouse of the author of X", 2)).isEqualTo(2);
+    assertThat(graph.depthFor("anything at all", 0)).isEqualTo(0);
+  }
+
+  @Test
   void cyclesDoNotHangTheWalk() {
     claim("c1", "a", "knows", "B", "A knows B.", T0);
     claim("c2", "b", "knows", "A", "B knows A.", T0);

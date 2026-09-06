@@ -668,9 +668,12 @@ public final class MemoryStore implements AutoCloseable {
     // thing to spend context on: the model pays for a hop that leads somewhere it cannot see, and
     // a dangling link reads as evidence when it answers nothing. Under a tight budget the complete
     // chain is the one worth having, so it goes in ahead of its own prefixes.
+    // Depth comes from the question, capped by configuration. graphHops stops meaning "how deep"
+    // and starts meaning "no deeper than", which keeps the stage ablatable — 0 still disables it.
+    var depth = graph.depthFor(queryText, settings.graphHops());
     var paths = new ArrayList<com.integrallis.memory.core.graph.ClaimGraph.Path>();
     for (var seed : seeds) {
-      paths.addAll(graph.walk(seed, settings.graphHops()));
+      paths.addAll(graph.walk(seed, depth));
     }
     paths.sort(
         Comparator.comparingInt(
@@ -678,7 +681,7 @@ public final class MemoryStore implements AutoCloseable {
             .reversed());
     // One walked memory per requested result per hop: expansion may reach as wide as it was told
     // it could walk deep, and no wider.
-    var budget = (int) Math.min((long) k * settings.graphHops(), Integer.MAX_VALUE);
+    var budget = (int) Math.min((long) k * depth, Integer.MAX_VALUE);
     var added = 0;
     for (var path : paths) {
       var fresh = path.evidence().stream().filter(memory -> !have.contains(memory.id())).toList();
