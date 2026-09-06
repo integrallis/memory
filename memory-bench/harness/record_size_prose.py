@@ -9,9 +9,14 @@ haystacks up to about 790,000 tokens, and questions drawn from four unrelated bu
 LongMemEval, RULER qa1 and qa2).
 
 What is measured here is **containment, not accuracy**: whether the retrieved budget contains the
-gold answer string at all. That is a ceiling on what any reader could then do, and it is the honest
-limit of what can be measured with no model in the loop. A gain in containment does not promise a
-gain in answer accuracy; a loss in containment does bound it.
+gold answer string at all. That is a genuine ceiling — evidence never retrieved cannot be read —
+and it is the honest limit of what can be measured with no model in the loop. A gain in containment
+does not promise a gain in answer accuracy; a loss in containment does bound it.
+
+Note the difference from `best-in-record` in `icl_granularity.py`, which was also called a ceiling
+and was not one: that scored a *reader* by the index's own ranking function, and E56 measured a
+real reader beating it. Containment makes no claim about a reader at all, which is why it survives
+that correction.
 
 Two guards, because containment is easy to fake:
 

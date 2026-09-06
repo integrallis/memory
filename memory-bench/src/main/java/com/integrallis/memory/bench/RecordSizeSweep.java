@@ -25,7 +25,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -45,7 +44,12 @@ import java.util.stream.Collectors;
  * utterances whose gold answer is a class. Records are built by packing consecutive examples until
  * a token target is reached, k is derived from a fixed token budget rather than held constant, and
  * the score is <b>best-in-record</b> — the label of the most similar single example inside whatever
- * was retrieved. That is an upper bound on any reader, so a loss here is a loss no prompt recovers.
+ * was retrieved. That was written as an upper bound on any reader and E56 measured it to be a
+ * <b>lower</b> one: gpt-4o-mini beats it by 0.11 to 0.25 on the same evidence, because it ranks
+ * within the retrieved set using the very similarity the index already applied. The size penalty
+ * survives that correction — E56 measures the same magnitude with a real reader — but the reasoning
+ * behind it does not, so read this column as a floor and treat recovery as settled by E56 rather
+ * than by the definition of the metric.
  *
  * <p>Holding k constant instead of the budget is the version of this sweep that reports the
  * opposite result, because it hands the largest records sixty times the prompt. It is offered as
@@ -73,7 +77,8 @@ public final class RecordSizeSweep {
   public static void main(String[] args) throws IOException {
     var source = System.getProperty("memory.bench.icl");
     if (source == null || source.isBlank()) {
-      System.out.println("set -Dmemory.bench.icl=<exported sample>.json (see harness/export_icl.py)");
+      System.out.println(
+          "set -Dmemory.bench.icl=<exported sample>.json (see harness/export_icl.py)");
       return;
     }
     var sizes =
@@ -87,14 +92,19 @@ public final class RecordSizeSweep {
     var model = System.getProperty("memory.bench.model", GEMMA);
     var workers =
         Integer.getInteger(
-            "memory.bench.embedWorkers", Math.max(1, Runtime.getRuntime().availableProcessors() / 3));
+            "memory.bench.embedWorkers",
+            Math.max(1, Runtime.getRuntime().availableProcessors() / 3));
 
     var json = Files.readString(Path.of(source), StandardCharsets.UTF_8);
     var examples = parseExamples(json);
     var questions = parseQuestions(json);
     if (examples.isEmpty() || questions.isEmpty()) {
-      System.out.println("nothing to measure: " + examples.size() + " examples, " + questions.size()
-          + " questions");
+      System.out.println(
+          "nothing to measure: "
+              + examples.size()
+              + " examples, "
+              + questions.size()
+              + " questions");
       return;
     }
 
@@ -109,7 +119,10 @@ public final class RecordSizeSweep {
     try (embedder) {
       System.out.printf(
           "%s%n  %d labelled examples, %d questions, %d-d embedder, budget %d tokens%n",
-          Path.of(source).getFileName(), examples.size(), questions.size(), embedder.dimension(),
+          Path.of(source).getFileName(),
+          examples.size(),
+          questions.size(),
+          embedder.dimension(),
           budget);
       if (fixedK > 0) {
         System.out.printf(
@@ -136,9 +149,9 @@ public final class RecordSizeSweep {
           "tokens/record", "records", "k read", "examples seen", "best-in", "majority");
       for (var size : sizes) {
         var records = pack(examples, size);
-        var before =
-            embedder instanceof ParallelEmbedder p ? p.truncatedCount() : 0;
-        var recordVectors = embedder.embedAll(records.stream().map(r -> render(examples, r)).toList());
+        var before = embedder instanceof ParallelEmbedder p ? p.truncatedCount() : 0;
+        var recordVectors =
+            embedder.embedAll(records.stream().map(r -> render(examples, r)).toList());
         var truncated =
             (embedder instanceof ParallelEmbedder p2 ? p2.truncatedCount() : 0) - before;
         var k = fixedK > 0 ? fixedK : Math.max(1, budget / size);
