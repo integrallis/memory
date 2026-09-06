@@ -119,3 +119,18 @@ implementations — neither vectors nor models ships one.
 - Compaction and maintenance semantics (the base compaction service, `MemoryMaintenanceService`)
 - The security SPI shapes (`security/spi/*`) — ours were designed independently; a comparison pass
   is owed before claiming coverage of the base's surface
+
+## generation_max_length — omitted in the original port, restored 2026-09-06
+
+`MemoryAgentBench/configs/data_conf/*/*.yaml` carries `generation_max_length` per dataset, and
+`agent.py:54` assigns it straight to `self.max_tokens` for the answering call. The values are 10 for
+all eight FactConsolidation configs, 20–50 across Accurate_Retrieval, 1200–2000 for
+Long_Range_Understanding.
+
+Our `run_memory_bench.py` used `max_tokens=2000` everywhere. The omission is not cosmetic: SubEM
+tests whether the gold is a substring of the prediction, so a longer answer contains it more often
+by accident. Re-scoring our 2026-09-06 arms truncated to 10 tokens costs 0.13–0.20 SubEM (E66).
+
+Restored as `--max-answer-tokens`, where 0 selects the published value for the competency. The
+default stays 2000 so that every number measured before this date remains reproducible under the
+configuration that produced it.
