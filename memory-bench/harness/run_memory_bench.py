@@ -33,7 +33,7 @@ import os
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import requests
 import tiktoken
@@ -43,6 +43,10 @@ from openai import OpenAI
 # A generation on a long context legitimately takes tens of seconds; ten minutes is far beyond
 # that and only ever means the connection is dead. Bounded attempts, so a persistent failure ends
 # the arm with an error rather than looping.
+# An arbitrary fixed origin for document time. Only the ORDER matters -- one second per chunk is
+# enough to make position total and comparable, and anchoring it in the past keeps document time
+# clearly distinct from arrival time in any record anyone inspects.
+DOC_EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
 OPENAI_TIMEOUT_SECONDS = 600
 OPENAI_ATTEMPTS = 3
 
@@ -166,7 +170,15 @@ class MemoryServerClient:
         except Exception:
             return False
 
-    def store(self, text, user_id, namespace):
+    def store(self, text, user_id, namespace, position=None):
+        """Stores one chunk, carrying its position in the document as the time it was true.
+
+        Without this, supersession orders by arrival, and four concurrent workers make arrival
+        arbitrary. FactConsolidation numbers its statements and the higher number is the correction
+        — measured 2026-09-06, item 107 (Dickens) beat item 146 (Darwin) purely because its chunk
+        won the race. Chunk index is the document's own ordering and is what the claim's validity
+        should follow.
+        """
         payload = {
             "text": text,
             "memoryType": "semantic",
@@ -174,6 +186,10 @@ class MemoryServerClient:
             "topics": ["benchmark"],
             "namespace": namespace,
         }
+        if position is not None:
+            payload["occurredAt"] = (
+                DOC_EPOCH + timedelta(seconds=position)
+            ).isoformat().replace("+00:00", "Z")
         response = requests.post(
             f"{self.base_url}/api/v1/memories", json=payload, timeout=1800
         )
@@ -400,14 +416,18 @@ def run(args):
         chunks = chunk_text(sample["context"])
 
         store_start = time.time()
-        remaining = list(chunks)
+        # (position, chunk) pairs, not chunks: position is the document's own ordering, it must
+        # survive a retry, and two chunks with identical text must not collapse to one position.
+        remaining = list(enumerate(chunks))
         failures = 0
         for attempt in (1, 2):  # one retry round: a timed-out store often landed server-side
             failed = []
             with ThreadPoolExecutor(max_workers=args.store_workers) as pool:
                 futures = {
-                    pool.submit(client.store, chunk, user_id, args.competency): chunk
-                    for chunk in remaining
+                    pool.submit(
+                        client.store, chunk, user_id, args.competency, position
+                    ): (position, chunk)
+                    for position, chunk in remaining
                 }
                 for future in as_completed(futures):
                     if future.exception() is not None:

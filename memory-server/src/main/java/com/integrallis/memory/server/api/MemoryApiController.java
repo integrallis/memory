@@ -177,7 +177,7 @@ public class MemoryApiController {
 
     var record =
         MemoryRecord.create(
-            newId(), scope, request.memoryType(), request.text(), metadata, Instant.now());
+            newId(), scope, request.memoryType(), request.text(), metadata, occurredAt(request));
     var decision = memory.remember(principalOf(request.userId(), tenant), record);
 
     var stored =
@@ -290,7 +290,7 @@ public class MemoryApiController {
           fact.singleValued() ? "one" : "many");
       var record =
           MemoryRecord.create(
-              newId(), scope, request.memoryType(), fact.text(), metadata, Instant.now());
+              newId(), scope, request.memoryType(), fact.text(), metadata, occurredAt(request));
       var decision = memory.remember(who, record);
       last =
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
@@ -633,6 +633,30 @@ public class MemoryApiController {
   @ExceptionHandler(SecuredMemoryStore.AccessDeniedException.class)
   public ResponseEntity<ApiResponse<Void>> denied(SecuredMemoryStore.AccessDeniedException e) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
+  }
+
+  /**
+   * When this content was true, which is what supersession must order by.
+   *
+   * <p>Falls back to arrival. That is correct only when arrival preserves source order, and
+   * concurrent ingestion does not: measured 2026-09-06, a document stating "the author is Dickens"
+   * at item 107 and "the author is Darwin" at item 146 was stored with Dickens current, because
+   * four workers raced and the wall clock decided. The later statement is the correction and must
+   * win, so a caller that knows the source ordering sends it.
+   */
+  private static Instant occurredAt(MemoryRequest request) {
+    var declared = request.occurredAt();
+    if (declared == null || declared.isBlank()) {
+      return Instant.now();
+    }
+    try {
+      return Instant.parse(declared.trim());
+    } catch (java.time.format.DateTimeParseException malformed) {
+      // Loudly, not silently: a run that quietly fell back to arrival time would look exactly like
+      // a run that had ordered correctly and would be wrong in a way nothing reports.
+      throw new IllegalArgumentException(
+          "occurredAt must be an ISO-8601 instant, got '" + declared + "'", malformed);
+    }
   }
 
   private void requireKnownType(String typeId) {
