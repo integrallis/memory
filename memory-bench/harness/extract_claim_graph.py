@@ -15,7 +15,7 @@ import requests
 import tiktoken
 from datasets import load_dataset
 
-INSTRUCTION = open("/tmp/lru2/instruction.txt").read()
+INSTRUCTION = open("/tmp/lru2/instruction2.txt").read()
 KEY = os.environ["OPENAI_API_KEY"]
 SAMPLE = int(sys.argv[1]) if len(sys.argv) > 1 else 0
 CHUNKS = int(sys.argv[2]) if len(sys.argv) > 2 else 40
@@ -87,6 +87,6 @@ out = {
     "questions": sample["questions"],
     "answers": sample["answers"],
 }
-path = f"/tmp/lru2/claimgraph_{SAMPLE}.json"
+path = f"/tmp/lru2/claimgraph2_{SAMPLE}.json"
 json.dump(out, open(path, "w"), indent=1)
 print(f"\n{len(triples)} claims -> {path}")
