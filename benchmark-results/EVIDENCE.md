@@ -201,3 +201,14 @@ the 1,000-token default belongs nowhere until it wins somewhere.
 curated candidate sets contain no near-duplicates. Conversational memory accumulates them by
 nature — the same preference stated five times across months. Judge it on LongMemEval, or on a
 corpus built to contain redundancy, before concluding anything.
+
+## Predictions made before the measurement
+
+Recorded here before the run landed, so that a confirmation is worth something and a miss cannot be
+quietly reinterpreted. Struck through or corrected in place when the number arrives.
+
+- **2026-09-06, system-level prompt arm (owed arm B).** Offline (E58) the counterfactual prompt
+  scores 0.550 on sh_6k and 0.610 on sh_32k against a base of 0.270 / 0.380. Through the real
+  server the base arm measured **0.365** overall on the same two samples, +0.04 above the offline
+  proxy. **Predicted: counterfactual lands between 0.55 and 0.65 overall SubEM (+0.19 to +0.29), and
+  F1 roughly doubles from 0.066 to between 0.13 and 0.16.**
