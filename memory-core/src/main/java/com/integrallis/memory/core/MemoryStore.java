@@ -309,11 +309,16 @@ public final class MemoryStore implements AutoCloseable {
           var superseding = candidate.withMetadata(SUPERSEDES_KEY, incumbent.id());
           var claim =
               InvalidationClaim.causedBy(
-                  now,
+                  superseding.validity().validFrom(),
                   InvalidationReason.CONTRADICTED,
                   superseding.contentHash(),
                   settings.writerId(),
                   now);
+          // NOTE the two clocks above: the claim's `at` is when the incumbent stopped being true
+          // (the candidate's own validFrom, below), while `recordedAt` is when we learned it. They
+          // must not be swapped — closing an interval at wall-clock time while opening it at
+          // document time produces a record like "[until 2026-09-06T13:46]" beside one like
+          // "[until 2000-01-01T00:00:02]", which a preflight print caught.
           writeWithExistingEmbedding(
               incumbent
                   .withValidity(incumbent.validity().invalidate(claim))

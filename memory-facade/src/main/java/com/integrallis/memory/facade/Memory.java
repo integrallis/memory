@@ -102,7 +102,19 @@ public final class Memory implements AutoCloseable {
 
   /** Admits a memory as the caller: embedded here, deduplicated, contradiction-checked. */
   public AdmissionDecision remember(Principal who, MemoryRecord record) {
-    return secured.admit(who, record, embedder::embed, admission, governor, clock.instant());
+    return remember(who, record, admission);
+  }
+
+  /**
+   * Admits under caller-chosen admission settings.
+   *
+   * <p>For records this system derived rather than received. A summary or a trunk is addressed by
+   * what it was derived from, not by its text, and near-duplicate detection over it reports a
+   * resemblance that is intended — while costing a vector search over the whole segment per write.
+   */
+  public AdmissionDecision remember(
+      Principal who, MemoryRecord record, AdmissionSettings settings) {
+    return secured.admit(who, record, embedder::embed, settings, governor, clock.instant());
   }
 
   /** Hybrid recall (meaning and keywords) of what the caller may see. */
