@@ -97,6 +97,20 @@ Trunk compaction should:
 
 **If precision does not move, the idea is wrong** and should be dropped rather than tuned.
 
+### Correction, 2026-09-05: this prediction was aimed at the wrong lever
+
+Measured after writing the above (E37). F1 on this benchmark is bounded by *generation verbosity*,
+not by what retrieval returns: gold answers average 1.7 words against 20.6-word predictions, capping
+per-answer precision near 0.08, and the ported metric additionally scores `"France."` as zero
+against gold `"France"` for want of punctuation normalisation. With SubEM at 0.550 the terse-answer
+F1 ceiling is 0.550 against 0.177 achieved — 0.373 of that gap is how the model writes, and trunk
+compaction cannot touch it.
+
+So the honest restatement is: **trunks should raise SubEM, or raise the fraction of retrieved
+context that is on-topic, at equal or lower retrieved-token count.** F1 stays reported but is not
+the discriminator it was picked to be. The answer prompt is the F1 lever, and it is a separate
+experiment that should be run against *both* arms so it cannot flatter either.
+
 ## Known open tension, to be measured rather than argued
 
 A trunk includes a hop claim that is *independently* valid even when the edge that reached it has
