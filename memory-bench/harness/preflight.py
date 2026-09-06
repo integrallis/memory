@@ -49,6 +49,12 @@ def main():
     ap.add_argument("--arm", default="trunk", choices=["chunks", "walk", "trunk"])
     ap.add_argument("--require", action="append", default=[], metavar="KEY=VALUE")
     ap.add_argument("--sample", type=int, default=0)
+    # Must match the arm being gated. Preflight chunked at a fixed 1,000 while the harness gained
+    # --chunk-size, which would have made every projection, every retrieved record printed in
+    # stage 4 and the whole ordering check in stage 5 describe a configuration the arm does not
+    # run. A gate that previews a different configuration is worse than no gate.
+    ap.add_argument("--chunk-size", type=int, default=1000)
+    ap.add_argument("--chunk-overlap", type=int, default=100)
     ap.add_argument("--questions", type=int, default=3)
     args = ap.parse_args()
 
@@ -91,7 +97,8 @@ def main():
     sample = list(load_dataset("ai-hyz/MemoryAgentBench", split=args.competency))[args.sample]
     tok = tiktoken.encoding_for_model("gpt-4o-mini")
     ids = tok.encode(sample["context"])
-    chunks = [tok.decode(ids[i:i + 1000]) for i in range(0, len(ids), 900)]
+    stride = max(1, args.chunk_size - args.chunk_overlap)
+    chunks = [tok.decode(ids[i:i + args.chunk_size]) for i in range(0, len(ids), stride)]
     user = f"preflight_{args.arm}_{int(time.time())}"
 
     def store(item):
@@ -105,7 +112,8 @@ def main():
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(store, enumerate(chunks)))
     ingest = time.time() - t0
-    check(f"ingested {len(chunks)} chunks", True, f"{ingest:.0f}s ({ingest/len(chunks):.1f}s/chunk)")
+    check(f"ingested {len(chunks)} chunks of {args.chunk_size} tokens", True,
+          f"{ingest:.0f}s ({ingest/len(chunks):.1f}s/chunk)")
 
     build = 0.0
     if args.arm == "trunk":
