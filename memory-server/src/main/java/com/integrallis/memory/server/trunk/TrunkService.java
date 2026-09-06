@@ -67,6 +67,11 @@ public class TrunkService {
    * the fresh one — and both would look equally current to a reader. They retire by supersession
    * rather than deletion, so an earlier compaction stays answerable as of when it was believed.
    */
+  /** Admission for something we derived ourselves: still deduplicated exactly, never fuzzily. */
+  private static com.integrallis.memory.api.admission.AdmissionSettings derivedRecordSettings() {
+    return com.integrallis.memory.api.admission.AdmissionSettings.defaults().withoutSemanticDedup();
+  }
+
   public List<String> rebuild(MemoryScope scope, Principal who, Instant now) {
     for (var existing : memory.engine().records(scope)) {
       if (ClaimTrunk.TRUNK_TYPE.equals(existing.typeId()) && existing.validity().isValidAt(now)) {
@@ -100,7 +105,12 @@ public class TrunkService {
               trunk.narrative(),
               metadata,
               now);
-      var decision = memory.remember(who, record);
+      // Derived records skip near-duplicate detection. A trunk is addressed by its anchor, not by
+      // its text, and two trunks over overlapping neighbourhoods are *meant* to resemble each
+      // other — reporting that is noise. It also costs one brute-force vector search per trunk
+      // over the whole segment, which is what made rebuilding 277 trunks take 448 seconds and
+      // projected the largest sample past six hours.
+      var decision = memory.remember(who, record, derivedRecordSettings());
       written.add(
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
               ? duplicate.existingId()
