@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "memory-tool-fidelity-v1",
+  "provenance": "Authored control for the Memory runtime-composition experiment; not a published quality benchmark.",
+  "interactions": [
+    {
+      "id": "cold-prose",
+      "taskType": "chat",
+      "query": "Reply with only READY.",
+      "expectedRole": "prose",
+      "expectedTextFragments": ["ready"]
+    },
+    {
+      "id": "warm-prose",
+      "taskType": "chat",
+      "query": "In one short sentence, explain what long-term memory gives an assistant.",
+      "expectedRole": "prose",
+      "expectedTextFragments": ["memory"]
+    },
+    {
+      "id": "first-tool-switch",
+      "taskType": "tool-use",
+      "query": "Call remember with fact exactly \"I prefer aisle seats.\"",
+      "expectedRole": "tool",
+      "expectedTool": "remember",
+      "expectedArgumentsJson": "{\"fact\":\"I prefer aisle seats.\"}",
+      "toolResult": "{\"stored\":true,\"memoryId\":\"mem-2048\"}"
+    },
+    {
+      "id": "prose-switch-back",
+      "taskType": "chat",
+      "query": "What memory record id was assigned? Reply with only the id.",
+      "expectedRole": "prose",
+      "expectedTextFragments": ["mem-2048"]
+    },
+    {
+      "id": "tool-switch-back",
+      "taskType": "tool-use",
+      "query": "Call recall with query exactly \"seat preference\".",
+      "expectedRole": "tool",
+      "expectedTool": "recall",
+      "expectedArgumentsJson": "{\"query\":\"seat preference\"}",
+      "toolResult": "{\"matches\":[\"I prefer aisle seats.\"]}"
+    }
+  ]
+}

@@ -4,25 +4,57 @@ plugins {
     application
 }
 
+val runtimeCompositionClasspath by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    extendsFrom(configurations.implementation.get())
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+        attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
+        attribute(
+            TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+            objects.named(TargetJvmEnvironment.STANDARD_JVM),
+        )
+        attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
+    }
+}
+
 dependencies {
     implementation(project(":memory-core"))
     implementation(project(":memory-store-embedded"))
     implementation(project(":memory-inference"))
 
+    // Runtime-composition experiments belong in the harness, not the Memory API. ModelJars owns
+    // loading/session state; the provider-neutral router owns the explicit turn decision.
+    implementation("org.modeljars:modeljars:${providers.gradleProperty("modeljarsVersion").get()}")
+    implementation("com.integrallis:models-router:${providers.gradleProperty("modelsVersion").get()}")
+
     // Reading the published evaluation datasets. A benchmark-only dependency; nothing the library
     // publishes parses JSON.
     implementation("com.fasterxml.jackson.core:jackson-databind:2.21.4")
 
-    // The embedder ladder under comparison (gate #2). Marker jars only; weights resolve on
-    // first use and cache under ~/.modeljars.
+    // The embedder ladder under comparison (gate #2). ModelJars deliberately discovers model
+    // descriptors from these marker jars; weights resolve on first use and cache under
+    // ~/.modeljars. These stay on the general benchmark runtime, not the composition runtime.
     runtimeOnly(
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1"
     )
     runtimeOnly(
-        "org.modeljars.huggingface:bartowski.granite-embedding-107m-multilingual-gguf.q4_k_m:1.0.0-q4_k_m.1"
+        "org.modeljars.huggingface:bartowski.granite-embedding-107m-multilingual-gguf.q4_k_m:1.0.0-q4_k_m.2"
     )
     runtimeOnly("org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1")
     runtimeOnly("org.modeljars.huggingface:qwen.qwen3-embedding-0.6b-gguf.q8_0:3.0.0-q8_0.2")
+
+    // A separate runtime prevents unrelated experimental models from contaminating a clean-room
+    // composition run—or making it impossible when one of their marker coordinates is stale.
+    runtimeCompositionClasspath(
+        "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2"
+    )
+    runtimeCompositionClasspath(
+        "org.modeljars.huggingface:cactus-compute.needle2-cact.cq2_mixed:2.0.0-cq2_mixed.2"
+    )
 }
 
 application {
@@ -105,4 +137,17 @@ tasks.register<JavaExec>("recordSizeSweep") {
     description = "Measures what a stored record's size costs on the semantic channel."
     mainClass.set("com.integrallis.memory.bench.RecordSizeSweep")
     classpath = sourceSets["main"].runtimeClasspath
+}
+
+tasks.register<JavaExec>("runtimeCompositionSweep") {
+    group = "application"
+    description = "Measures one-model constrained decoding against two-model turn dispatch."
+    mainClass.set("com.integrallis.memory.bench.RuntimeCompositionSweep")
+    classpath = sourceSets["main"].output + runtimeCompositionClasspath
+    jvmArgs(
+        "--add-modules=jdk.incubator.vector",
+        "--enable-native-access=ALL-UNNAMED",
+        "-XX:NativeMemoryTracking=summary",
+        "-Xmx8g",
+    )
 }
