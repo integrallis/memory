@@ -311,6 +311,23 @@ public final class ClaimTrunk {
   }
 
   /**
+   * Renders any set of claims the way a trunk renders its own — entity named once, grouped by
+   * property, values inline with their intervals.
+   *
+   * <p>Public because the rendering turned out to be the part that pays. Measured 2026-09-06: at
+   * equal depth a trunk and a walk retrieve the same claims (E49), so a trunk is not a retrieval
+   * strategy; but narrating those claims instead of listing them as standalone records costs <b>33%
+   * fewer tokens</b> for identical content (E50). So the walk keeps its budget and its
+   * query-derived depth, and hands what it found to this.
+   */
+  public static String narrateClaims(String anchor, List<MemoryRecord> claims, Instant asOf) {
+    Objects.requireNonNull(anchor, "anchor");
+    Objects.requireNonNull(claims, "claims");
+    Objects.requireNonNull(asOf, "asOf");
+    return claims.isEmpty() ? "" : narrate(key(anchor), List.copyOf(claims), asOf);
+  }
+
+  /**
    * Renders a trunk: one line per property, values in the order they were believed.
    *
    * <p>A property whose value changed reads as a history rather than as a contradiction, which is

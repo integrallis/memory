@@ -19,6 +19,10 @@ memory:
       # multi-hop questions and within 3 for about 70%, and personalised PageRank keeps the larger
       # neighbourhood rankable where a global score would not.
       graph-hops: ${MEMORY_GRAPH_HOPS:0}
+      # Render walked evidence as one narration rather than a list of records. Measured
+      # 2026-09-06: identical claims either way -- at equal depth a walk and a trunk retrieve the
+      # same thing -- for 33% fewer tokens. Switchable because it changes what the model reads.
+      narrate-expansion: ${MEMORY_NARRATE_EXPANSION:true}
     facts:
       # Store extracted facts instead of whole chunks: gives contradiction detection the
       # (subject, predicate) keys it needs. Costs a model call per document.

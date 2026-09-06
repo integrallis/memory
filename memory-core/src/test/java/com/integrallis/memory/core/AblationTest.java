@@ -101,7 +101,40 @@ class AblationTest {
     // Silently returning empty results would read as a measured zero rather than a broken setup.
     assertThatIllegalArgumentException()
         .isThrownBy(
-            () -> new RetrievalSettings(false, false, 0.0f, 4, 60, true, 0.8, false, 0.7, 0.0, 0));
+            () ->
+                new RetrievalSettings(
+                    false, false, 0.0f, 4, 60, true, 0.8, false, 0.7, 0.0, 0, true));
+  }
+
+  @Test
+  void narratingTheExpansionReturnsTheSameEvidenceInOneRecord() {
+    // The walk decides WHAT to bring; the rendering decides what it costs. Same claims either way
+    // -- measured 33% fewer tokens narrated than listed -- so this switch must change the shape of
+    // the result and never its content.
+    var chain =
+        List.of(
+            claim("hop1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor of Kiev married Olga."),
+            claim("hop2", "olga-of-kiev", "death-place", "Rodez", "She died in Rodez."));
+
+    var listed =
+        chainRecall(
+            RetrievalSettings.defaults()
+                .semanticOnly()
+                .withGraphHops(2)
+                .withNarratedExpansion(false),
+            chain);
+    var narrated =
+        chainRecall(
+            RetrievalSettings.defaults()
+                .semanticOnly()
+                .withGraphHops(2)
+                .withNarratedExpansion(true),
+            chain);
+
+    assertThat(listed).containsExactly("hop1", "hop2");
+    // One synthetic record replaces the walked evidence; what retrieval itself found is untouched.
+    assertThat(narrated).hasSize(2).contains("hop1");
+    assertThat(narrated.get(1)).startsWith("walk:");
   }
 
   @Test
@@ -114,10 +147,11 @@ class AblationTest {
             claim("hop1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor of Kiev married Olga."),
             claim("hop2", "olga-of-kiev", "death-place", "Rodez", "She died in Rodez."));
 
-    assertThat(chainRecall(RetrievalSettings.defaults().semanticOnly(), chain))
-        .containsExactly("hop1");
-    assertThat(chainRecall(RetrievalSettings.defaults().semanticOnly().withGraphHops(2), chain))
-        .containsExactly("hop1", "hop2");
+    // Narration off: this test is about what the walk REACHES, and the ids are how that is seen.
+    // What the evidence then costs to render is a separate switch with its own test.
+    var reach = RetrievalSettings.defaults().semanticOnly().withNarratedExpansion(false);
+    assertThat(chainRecall(reach, chain)).containsExactly("hop1");
+    assertThat(chainRecall(reach.withGraphHops(2), chain)).containsExactly("hop1", "hop2");
   }
 
   @Test
@@ -134,7 +168,13 @@ class AblationTest {
             claim(
                 "hop4", "igor-of-kiev", "spouse", "Nadia of Kiev", "Igor of Kiev married Nadia."));
 
-    var reached = chainRecall(RetrievalSettings.defaults().semanticOnly().withGraphHops(2), chain);
+    var reached =
+        chainRecall(
+            RetrievalSettings.defaults()
+                .semanticOnly()
+                .withGraphHops(2)
+                .withNarratedExpansion(false),
+            chain);
 
     // Retrieval finds the current spouse; the walk reaches where *she* died. Olga's death claim is
     // still stored and still true, but unreachable — the edge that led to it has been retired.
