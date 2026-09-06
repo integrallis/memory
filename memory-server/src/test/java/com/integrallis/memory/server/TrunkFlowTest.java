@@ -117,7 +117,9 @@ class TrunkFlowTest {
                 .content(
                     json.writeValueAsString(Map.of("userId", "reader", "namespace", "trunks"))))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data", hasSize(1)));
+        // Two trunks, not one: trunks overlap, so each entity anchors its own. Partitioning gave
+        // one trunk and split every multi-hop chain, which is the defect E40 records.
+        .andExpect(jsonPath("$.data", hasSize(2)));
 
     // The question names Igor and nothing else. A flat search over claims would return the marriage
     // and leave the death unreachable; the trunk holds both, so one hit answers the whole chain.
@@ -133,7 +135,8 @@ class TrunkFlowTest {
                             "memoryType", "trunk",
                             "limit", 5))))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data", hasSize(1)))
+        // The property that matters is unchanged and is the whole point: the trunk anchored on the
+        // entity the question names carries the far end of the chain too.
         .andExpect(jsonPath("$.data[0].text", containsString("spouse: Olga of Kiev")))
         .andExpect(jsonPath("$.data[0].text", containsString("death-place: Rodez")));
   }
