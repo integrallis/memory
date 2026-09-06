@@ -261,6 +261,13 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   → **BOTH HIT.** Counterfactual measured **0.625** (predicted 0.62–0.68); the base arm moved
   **−0.025** (predicted |move| < 0.04). See E64.
 
+- **2026-09-06, walk-depth sweep (toward the moat).** E70 shows the walk earns +0.405 of multi-hop's
+  0.430 and says nothing about how much depth is needed. `graphHops` 0/1/2/3 with facts on and the
+  counterfactual prompt, capped, mh_6k + mh_32k. **Predicted: 0 scores ~0.03 (E70 measured 0.025 with
+  facts off; facts-on-walk-off should be close), 1 hop reaches 0.15–0.28, 2 hops 0.33–0.45, and
+  3 hops adds less than 0.05 over 2 — i.e. the curve saturates by 2 because the offline ceiling
+  analysis put ~half of multi-hop answers within 2 hops and ~70% within 3.**
+
 - **2026-09-06, recency ablation (E62's surviving alternative).** The server re-ranks on
   `occurredAt`, which the harness derives from chunk position, so on a corpus that corrects itself
   later in the text this stage already does part of what `prefer-later` asks the reader to do.
