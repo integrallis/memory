@@ -90,3 +90,13 @@ tasks.register<JavaExec>("runPoisoning") {
     mainClass.set("com.integrallis.memory.bench.PoisoningSweep")
     classpath = sourceSets["main"].runtimeClasspath
 }
+
+// The record-size sweep. Separate from `runDataset` because it does not use an EvalSet at all —
+// it reads one exported in-context-learning sample, where the answer is a class rather than a
+// passage, so retrieval accuracy can be measured with no reader in the loop.
+tasks.register<JavaExec>("recordSizeSweep") {
+    group = "application"
+    description = "Measures what a stored record's size costs on the semantic channel."
+    mainClass.set("com.integrallis.memory.bench.RecordSizeSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+}
