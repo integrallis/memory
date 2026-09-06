@@ -77,6 +77,25 @@ public final class MemoryStore implements AutoCloseable {
    */
   private final Object writeLock = new Object();
 
+  /**
+   * What admission needs to look up, kept as an index instead of re-derived by scanning.
+   *
+   * <p>{@code decide()} asks two questions of the segment — has this exact content been seen, and
+   * is there a claim on this {@code (subject, predicate)} — and both were answered by decoding
+   * every record in the segment. That is O(n) per admission and O(n^2) to ingest one document:
+   * measured 4.1x cost per doubling of claims, where linear is 2x. It was harmless while a document
+   * became a few chunks, and fatal once fact extraction turned one chunk into ~70 claims, timing
+   * out a benchmark arm that admitted 3,300 trunks into a 20,000-record segment.
+   *
+   * <p>Keyed by segment so one tenant's content can never answer another's lookup, which is the
+   * same reason {@code contentHash} folds the segment key in.
+   */
+  private final java.util.Map<String, java.util.Set<String>> idsByContentHash =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  private final java.util.Map<String, java.util.Set<String>> idsByClaimKey =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
   private final DocumentStore documents;
   private final VectorIndex index;
   private final Optional<TextIndex> textIndex;
@@ -197,12 +216,15 @@ public final class MemoryStore implements AutoCloseable {
 
   private AdmissionDecision decide(
       MemoryRecord candidate, float[] embedding, AdmissionSettings settings, Instant now) {
-    var existing = segmentRecords(candidate.scope());
-
+    // Both questions below are key lookups, and both used to be answered by decoding the whole
+    // segment. That cost O(n) per admission and O(n^2) to ingest one document — measured at 4.1x
+    // per doubling — which was invisible until fact extraction made a segment 20,000 records and
+    // a trunk rebuild admitting 3,300 records timed out at 900 seconds.
     if (settings.exactDedup()) {
-      var hash = candidate.contentHash();
-      for (var record : existing) {
-        if (record.contentHash().equals(hash)) {
+      for (var record : lookup(idsByContentHash, candidate.scope(), candidate.contentHash())) {
+        // The index may over-include after a metadata rewrite changed a hash, so the decoded
+        // record is still checked rather than trusted.
+        if (record.contentHash().equals(candidate.contentHash())) {
           return new AdmissionDecision.ExactDuplicate(candidate, record.id());
         }
       }
@@ -212,6 +234,8 @@ public final class MemoryStore implements AutoCloseable {
       var subject = candidate.metadata().get("subject");
       var predicate = candidate.metadata().get("predicate");
       if (subject != null && predicate != null) {
+        var existing =
+            lookup(idsByClaimKey, candidate.scope(), subject + KEY_SEPARATOR + predicate);
         // The most-trusted incumbent, found in ONE pass. Sorting the segment on every admit was
         // O(n log n) per claim and so O(n^2 log n) to ingest one — fine on fixtures and ruinous on
         // a document that extracts twenty thousand facts, which is the shape this actually runs on.
@@ -335,6 +359,12 @@ public final class MemoryStore implements AutoCloseable {
     synchronized (writeLock) {
       for (var scope : scopes) {
         for (var record : segmentRecords(scope)) {
+          // Unconditionally, and before the vector-index check: the admission lookups live only in
+          // memory, so a restored segment has none. Rebuilding them only for records missing from
+          // the vector index would leave a persistent store silently unable to detect duplicates
+          // or contradictions after a restart — the failure would look like a store that had
+          // simply never seen those claims.
+          reindexLookups(record);
           if (!index.contains(record.id())) {
             index.upsert(record, embed.apply(record.content()));
             textIndex.ifPresent(text -> text.index(record));
@@ -795,12 +825,14 @@ public final class MemoryStore implements AutoCloseable {
   /** Rewrites a record whose embedding is unchanged, in both stores. */
   private void writeWithExistingEmbedding(MemoryRecord record) {
     documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
+    reindexLookups(record);
     index.upsertRecord(record);
     textIndex.ifPresent(text -> text.index(record));
   }
 
   private void write(MemoryRecord record, float[] embedding) {
     documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
+    reindexLookups(record);
     index.upsert(record, embedding);
     textIndex.ifPresent(text -> text.index(record));
   }
@@ -823,6 +855,53 @@ public final class MemoryStore implements AutoCloseable {
 
   private static List<ScoredId> capped(List<ScoredId> hits, int k) {
     return hits.size() <= k ? hits : List.copyOf(hits.subList(0, k));
+  }
+
+  /**
+   * Records a written record in the admission lookups.
+   *
+   * <p>Rewrites are additive on purpose. A record's content hash changes when its metadata does —
+   * adding a {@code supersededBy} pointer is exactly that — so removing the old entry would need
+   * the previous version, which the caller no longer holds. A stale hash entry costs one extra
+   * candidate that the exact-duplicate check then rejects on the decoded record; a missing entry
+   * would cost a duplicate admitted as new. Over-inclusion is the safe direction.
+   */
+  private void reindexLookups(MemoryRecord record) {
+    var segment = record.scope().segmentKey();
+    idsByContentHash
+        .computeIfAbsent(segment + KEY_SEPARATOR + record.contentHash(), k -> newIdSet())
+        .add(record.id());
+    var claimKey = claimKeyOf(record);
+    if (claimKey != null) {
+      idsByClaimKey
+          .computeIfAbsent(segment + KEY_SEPARATOR + claimKey, k -> newIdSet())
+          .add(record.id());
+    }
+  }
+
+  private static java.util.Set<String> newIdSet() {
+    return java.util.concurrent.ConcurrentHashMap.newKeySet();
+  }
+
+  /** The {@code (subject, predicate)} pair that identifies a claim, or null for a non-claim. */
+  private static String claimKeyOf(MemoryRecord record) {
+    var subject = record.metadata().get("subject");
+    var predicate = record.metadata().get("predicate");
+    return subject == null || predicate == null ? null : subject + KEY_SEPARATOR + predicate;
+  }
+
+  /** The records a lookup names, decoded — a handful, not the segment. */
+  private List<MemoryRecord> lookup(
+      java.util.Map<String, java.util.Set<String>> from, MemoryScope scope, String key) {
+    var ids = from.get(scope.segmentKey() + KEY_SEPARATOR + key);
+    if (ids == null || ids.isEmpty()) {
+      return List.of();
+    }
+    var found = new ArrayList<MemoryRecord>(ids.size());
+    for (var id : ids) {
+      get(scope, id).ifPresent(found::add);
+    }
+    return found;
   }
 
   /**
