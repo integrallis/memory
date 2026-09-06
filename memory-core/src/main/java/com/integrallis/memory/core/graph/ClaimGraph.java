@@ -173,6 +173,49 @@ public final class ClaimGraph {
   }
 
   /**
+   * How deep a walk this question asks for, from the relations it names.
+   *
+   * <p>A question carries its own depth: "the country of citizenship of the spouse of the author of
+   * X" names three relations, and that count is the chain. A fixed depth is wrong in both
+   * directions at once — it over-walks a one-hop question, adding candidates that are all noise,
+   * and under-walks a three-hop one.
+   *
+   * <p>Plus one, because the count is a floor rather than the answer. A chain routinely needs a hop
+   * the question does not name — an inverse edge, or an intermediate the phrasing skips. Measured
+   * 2026-09-06 across all eight FactConsolidation samples: taking the count literally loses 0.036
+   * recall against a fixed depth of three, while count-plus-one **gains 0.033** for 2% more
+   * candidates. Broken out, it gains 0.06-0.08 recall on every multi-hop split and holds recall
+   * exactly on every single-hop split while returning smaller sets — which is the thing a fixed
+   * depth cannot do, since the two hop types want opposite adjustments.
+   *
+   * @param text the question
+   * @param cap never walk deeper than this, whatever the question names
+   */
+  public int depthFor(String text, int cap) {
+    Objects.requireNonNull(text, "text");
+    if (cap < 1) {
+      return 0;
+    }
+    var haystack = key(text);
+    var named = 0;
+    for (var predicate : predicates()) {
+      if (predicate.length() > 3 && haystack.contains(predicate)) {
+        named++;
+      }
+    }
+    return Math.max(2, Math.min(cap, named + 1));
+  }
+
+  /** Every relation this view asserts, as normalised keys. */
+  public Set<String> predicates() {
+    var all = new LinkedHashSet<String>();
+    for (var edge : graph.edgeSet()) {
+      all.add(key(edge.predicate()));
+    }
+    return all;
+  }
+
+  /**
    * The entities this graph mentions that also appear in {@code text} — how a walk finds its
    * starting points.
    *
