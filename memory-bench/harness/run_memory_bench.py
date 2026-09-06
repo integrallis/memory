@@ -416,8 +416,21 @@ def run(args):
         print(f"[config] verified: {', '.join(args.require)}")
 
     samples = list(load_dataset("ai-hyz/MemoryAgentBench", split=args.competency))
+    if args.sources:
+        # Select by what a sample IS, not by where it sits in the file. --max-samples takes a
+        # prefix, and E13 records what that cost: the first five Conflict_Resolution samples are
+        # four multi-hop and one single-hop, so an aggregate over them was compared against
+        # published balanced averages and meant something else entirely. Naming the sources makes
+        # the composition of a run visible in the command that started it.
+        wanted = [w.strip() for w in args.sources.split(",") if w.strip()]
+        samples = [s for s in samples
+                   if any(w in (s["metadata"].get("source") or "") for w in wanted)]
+        if not samples:
+            raise SystemExit(f"no sample in {args.competency} matches {wanted}")
     if args.max_samples:
         samples = samples[: args.max_samples]
+    chosen = [s["metadata"].get("source") or "(unlabelled)" for s in samples]
+    print(f"samples: {len(samples)} — {', '.join(chosen)}")
 
     run_tag = args.run_tag or datetime.now().strftime("%Y%m%d%H%M%S")
     question_failures = 0
@@ -665,6 +678,8 @@ def main():
     # accuracy decaying monotonically past ~64-token records at a fixed budget, which makes that
     # default the far right of a decay curve rather than a neutral control. Exposed here so the
     # owed small-chunk arm is a flag rather than an edit.
+    parser.add_argument("--sources", default="",
+                        help="comma-separated substrings of metadata.source to include")
     parser.add_argument("--prompt", default="base", choices=sorted(SYSTEM_PROMPTS))
     parser.add_argument("--chunk-size", type=int, default=CHUNK_SIZE)
     parser.add_argument("--chunk-overlap", type=int, default=CHUNK_OVERLAP)
