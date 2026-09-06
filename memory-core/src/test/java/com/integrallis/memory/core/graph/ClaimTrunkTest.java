@@ -108,17 +108,34 @@ class ClaimTrunkTest {
   }
 
   @Test
-  void everyClaimLandsInExactlyOneTrunk() {
+  void aChainStaysWholeInsideOneTrunk() {
+    // The property that decides whether a trunk is useful at all. Partitioning claims -- one claim,
+    // one trunk -- guarantees the opposite: each entity's claims go to its own trunk, so an n-hop
+    // chain is split across n trunks and retrieving the anchor's trunk yields hop one alone.
+    // Measured by hand on a real sample: the partitioned trunk for "Our Mutual Friend" held only
+    // its author, while the overlapping two-hop trunk held the chain through to the answer.
+    claim("c1", "our-mutual-friend", "author", "Charles Dickens", "Dickens wrote it.", T0);
+    claim("c2", "charles-dickens", "spouse", "Catherine Dickens", "Dickens married Catherine.", T0);
+    claim("c3", "catherine-dickens", "citizen", "Belgium", "Catherine is Belgian.", T0);
+
+    var trunk = trunkFor("our-mutual-friend");
+
+    assertThat(trunk.narrative()).contains("Charles Dickens", "Catherine Dickens", "Belgium");
+  }
+
+  @Test
+  void aClaimMayAppearInSeveralTrunksButOnlyOncePerTrunk() {
     claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
     claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga died in Rodez.", T0);
-    claim("c3", "thomas-kyd", "birth-place", "London", "Thomas Kyd was born in London.", T0);
 
     var trunks = ClaimTrunk.compact(store, SCOPE, 2, 50, NOW);
-    var assigned = trunks.stream().flatMap(trunk -> trunk.sourceIds().stream()).toList();
 
-    // Overlapping trunks would re-store the same claim under several anchors, which is duplication
-    // dressed up as compaction: the same fact would be retrieved twice and counted twice.
-    assertThat(assigned).containsExactlyInAnyOrder("c1", "c2", "c3");
+    // Duplication across trunks is the price of keeping chains whole, and is paid deliberately.
+    // Duplication *within* one trunk is just waste, and is not.
+    for (var trunk : trunks) {
+      assertThat(trunk.sourceIds()).doesNotHaveDuplicates();
+    }
+    assertThat(trunks.stream().anyMatch(t -> t.sourceIds().size() > 1)).isTrue();
   }
 
   @Test

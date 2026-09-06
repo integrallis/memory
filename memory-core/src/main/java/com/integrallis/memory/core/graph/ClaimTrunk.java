@@ -207,32 +207,20 @@ public final class ClaimTrunk {
             .reversed()
             .thenComparing(Comparator.naturalOrder()));
 
-    var spokenFor = new LinkedHashSet<String>();
     var trunks = new ArrayList<Trunk>();
     for (var anchor : anchors) {
-      // Skip anchors whose own claims are all already inside someone else's trunk, BEFORE paying
-      // for a breadth-first expansion. Without this the pass is O(anchors x neighbourhood): fine
-      // on a fixture with four entities, and a 900-second timeout on a document that extracts
-      // twenty thousand claims across thousands of anchors — which is what killed a benchmark arm
-      // on 2026-09-05. The check is a scan of one anchor's own claims and answers "is there
-      // anything here to build around" without touching the graph.
-      var hasUnclaimed = false;
-      for (var claim : bySubject.getOrDefault(anchor, List.of())) {
-        if (!spokenFor.contains(claim.id())) {
-          hasUnclaimed = true;
+      var claims = new ArrayList<MemoryRecord>();
+      var taken = new LinkedHashSet<String>();
+      for (var entity : neighbourhood(anchor, edges, maxHops)) {
+        if (claims.size() >= maxClaims) {
           break;
         }
-      }
-      if (!hasUnclaimed) {
-        continue;
-      }
-      var claims = new ArrayList<MemoryRecord>();
-      for (var entity : neighbourhood(anchor, edges, maxHops)) {
         for (var claim : bySubject.getOrDefault(entity, List.of())) {
           if (claims.size() >= maxClaims) {
             break;
           }
-          if (spokenFor.add(claim.id())) {
+          // Within one trunk a claim appears once; across trunks it may appear many times.
+          if (taken.add(claim.id())) {
             claims.add(claim);
           }
         }
