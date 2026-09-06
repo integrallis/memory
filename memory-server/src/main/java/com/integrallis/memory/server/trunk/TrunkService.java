@@ -48,14 +48,33 @@ public class TrunkService {
 
   private final Memory memory;
   private final int maxHops;
+  private final com.integrallis.memory.core.graph.TrunkStrategy strategy;
   private final int maxClaims;
 
   public TrunkService(
       Memory memory,
-      @Value("${memory.server.trunk.max-hops:2}") int maxHops,
+      @Value("${memory.server.trunk.max-hops:3}") int maxHops,
+      @Value("${memory.server.trunk.strategy:fixed}") String strategyName,
+      @Value("${memory.server.trunk.target-claims:8}") int targetClaims,
       @Value("${memory.server.trunk.max-claims:40}") int maxClaims) {
     this.memory = memory;
     this.maxHops = maxHops;
+    // Named, not injected: a deployment picks between measured strategies from configuration, and
+    // a learned one — which needs a query log to have a label at all — arrives as a bean later.
+    this.strategy =
+        switch (strategyName) {
+          case "fixed" -> com.integrallis.memory.core.graph.TrunkStrategy.fixed(maxHops);
+          case "grow" -> com.integrallis.memory.core.graph.TrunkStrategy.untilClaims(targetClaims);
+          default ->
+              throw new IllegalArgumentException(
+                  "unknown trunk strategy '" + strategyName + "' — expected fixed or grow");
+        };
+    System.out.println(
+        "[memory-server] trunks: strategy="
+            + strategyName
+            + " maxHops="
+            + maxHops
+            + (strategyName.equals("grow") ? " targetClaims=" + targetClaims : ""));
     this.maxClaims = maxClaims;
   }
 
@@ -84,7 +103,8 @@ public class TrunkService {
     }
 
     var written = new java.util.ArrayList<String>();
-    for (var trunk : ClaimTrunk.compact(memory.engine(), scope, maxHops, maxClaims, now)) {
+    for (var trunk :
+        ClaimTrunk.compact(memory.engine(), scope, strategy, maxHops, maxClaims, now)) {
       var metadata = new LinkedHashMap<String, String>();
       metadata.put(Consolidation.DERIVED_FROM_KEY, String.join(",", trunk.sourceIds()));
       metadata.put(ClaimTrunk.ANCHOR_KEY, trunk.anchor());

@@ -33,6 +33,15 @@ memory:
       # it was built from, and shipping that would raise our score and mean nothing. A deployment
       # supplies its own domain's — an org chart, a CRM schema, an issue taxonomy.
       vocabulary: ${MEMORY_FACTS_VOCABULARY:}
+    trunk:
+      # How far a trunk expands from its anchor. "fixed" uses max-hops for every anchor; "grow"
+      # deepens until the trunk holds target-claims, which measured better on multi-hop questions
+      # and over-expands single-hop ones. No build-time strategy can tell those apart, because the
+      # thing that separates them is the question, which does not exist yet. A learned strategy
+      # belongs here and needs a query log to have a label at all.
+      strategy: ${MEMORY_TRUNK_STRATEGY:fixed}
+      max-hops: ${MEMORY_TRUNK_MAX_HOPS:3}
+      target-claims: ${MEMORY_TRUNK_TARGET_CLAIMS:8}
     trust:
       # Which INGESTION SOURCES this deployment believes, comma-separated, keyed on the request's
       # `source` field (the connector or tool that fetched the text) — never on who wrote the
