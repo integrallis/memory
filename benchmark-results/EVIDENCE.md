@@ -274,6 +274,16 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   hit), 3 hops **0.425** (+0.010 over 2, saturation predicted and confirmed). The 0-hop miss is the
   finding: see E71, and it retracts a claim I had already stated.
 
+- **2026-09-06, retrieve-num sweep in FACTS mode (the shot at first place).** `num_retrieved` on the
+  full run is median 9. In facts mode a record is one atomic claim of ~15 tokens, so `k=10` puts
+  about **150 tokens** before the reader, where the published systems read ten 1,000-token chunks —
+  about **10,000**. E63's finding that raising `k` *hurts* was measured over 1,000-token records and
+  its mechanism (a slot spent on eighty irrelevant neighbours) does not transfer to atomic ones.
+  Sweeping k = 10 / 40 / 100 / 250 on mh_6k, mh_64k, sh_6k, sh_64k, facts+walk, capped.
+  **Predicted: monotone improvement to at least k=100, worth +0.05 to +0.15 on multi-hop where a
+  chain needs several claims present at once and less on single-hop where one claim suffices, with
+  the curve turning over by k=250 as distractor claims crowd out the true one.**
+
 - **2026-09-06, recency ablation (E62's surviving alternative).** The server re-ranks on
   `occurredAt`, which the harness derives from chunk position, so on a corpus that corrects itself
   later in the text this stage already does part of what `prefer-later` asks the reader to do.
