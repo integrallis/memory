@@ -435,11 +435,18 @@ def run(args):
         source = sample["metadata"].get("source", "") if isinstance(sample["metadata"], dict) else ""
         summarization = source.startswith("infbench_sum")
         if args.trunk:
+          # Wrapped for the same reason the question loop is: arm C died twice on this call and
+          # discarded three completed samples each time. Per-question containment did not cover it
+          # because it is a per-SAMPLE operation, which is a gap the first fix left open.
             # One pass after ingestion, for the same reason consolidation flushes rather than
             # deriving per write: compaction means nothing until the claims that belong together
             # have arrived.
-            written = client.rebuild_trunks(user_id, args.competency)
-            print(f"sample {idx}: compacted {len(written)} trunks")
+            try:
+                written = client.rebuild_trunks(user_id, args.competency)
+                print(f"sample {idx}: compacted {len(written)} trunks")
+            except Exception as exc:  # noqa: BLE001
+                question_failures += 1
+                print(f"    [sample {idx}] trunk rebuild FAILED, sample continues unbuilt: {exc}")
 
         if args.competency == "Long_Range_Understanding" and args.lru_mode == "tier":
             derived = client.consolidate(user_id, args.competency)
