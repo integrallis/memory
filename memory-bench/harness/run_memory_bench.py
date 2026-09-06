@@ -68,6 +68,20 @@ COMPETENCY_WEIGHTS = {
     "default": {"textWeight": 0.5, "vectorWeight": 0.5},
 }
 
+# Reader prompts. "base" is the port, verbatim, and every number this project has published came
+# through it. "counterfactual" is the arm E58/E60 measured; see MemoryServerClient.answer.
+SYSTEM_PROMPTS = {
+    "base": "You are a helpful AI assistant. Answer questions based on the provided context.",
+    "counterfactual": (
+        "You are a helpful AI assistant. Answer using ONLY the provided context.\n"
+        "The context is authoritative. It may state facts that contradict what you believe to be "
+        "true about the real world; where it does, the context is right and your prior knowledge "
+        "is wrong.\n"
+        "If several statements in the context conflict, prefer the one that appears later.\n"
+        "Answer with the shortest span that answers the question, and nothing else."
+    ),
+}
+
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 100
 
@@ -143,13 +157,14 @@ def _extract_entities(context, max_entities=30):
 class MemoryServerClient:
     """The adapter's store/search/answer surface (base adapter lines 109-290)."""
 
-    def __init__(self, base_url, competency, model, retrieve_num):
+    def __init__(self, base_url, competency, model, retrieve_num, prompt="base"):
         self.base_url = base_url.rstrip("/")
         weights = COMPETENCY_WEIGHTS.get(competency, COMPETENCY_WEIGHTS["default"])
         self.text_weight = weights["textWeight"]
         self.vector_weight = weights["vectorWeight"]
         self.model = model
         self.retrieve_num = retrieve_num
+        self.prompt = prompt
         # Timeout and retries explicit, and retries handled here rather than inside the SDK so
         # they are VISIBLE. An untimed client blocks an arm forever on one hung connection: a
         # conflict-resolution arm sat at 0% CPU for half an hour on 2026-09-05 and had to be
@@ -356,19 +371,29 @@ class MemoryServerClient:
         raise RuntimeError("unreachable")
 
     def answer(self, query, context):
-        """Base adapter generate_answer default arm (lines 707-712, 739-749)."""
+        """Base adapter generate_answer default arm (lines 707-712, 739-749).
+
+        The system prompt is an arm, not a constant. Measured 2026-09-06 offline (E58, E60) on
+        four single-hop FactConsolidation samples at 100 questions each: the ported prompt scores
+        SubEM 0.338 and the counterfactual one 0.593, and the gain decomposes into two sentences —
+        the context outranks what the model believes (+0.185) and later statements win (+0.157).
+        The cause is visible in transcripts: asked where football originated with the gold
+        "Oceania" IN the retrieved context, the ported prompt answers "Europe".
+
+        The port stays the default so existing numbers remain reproducible. A reader that ignores
+        its evidence also flattens every retrieval ablation run through it (E59), so which prompt
+        an arm used belongs in its results file, and it is there via vars(args).
+        """
         messages = [
-            {
-                "role": "system",
-                "content": "You are a helpful AI assistant. Answer questions based on the provided context.",
-            },
+            {"role": "system", "content": SYSTEM_PROMPTS[self.prompt]},
             {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {query}"},
         ]
         return self._complete(messages)
 
 
 def run(args):
-    client = MemoryServerClient(args.base_url, args.competency, args.model, args.retrieve_num)
+    client = MemoryServerClient(
+        args.base_url, args.competency, args.model, args.retrieve_num, args.prompt)
     if not client.healthy():
         raise SystemExit(f"server at {args.base_url} failed the health check")
 
@@ -640,6 +665,7 @@ def main():
     # accuracy decaying monotonically past ~64-token records at a fixed budget, which makes that
     # default the far right of a decay curve rather than a neutral control. Exposed here so the
     # owed small-chunk arm is a flag rather than an edit.
+    parser.add_argument("--prompt", default="base", choices=sorted(SYSTEM_PROMPTS))
     parser.add_argument("--chunk-size", type=int, default=CHUNK_SIZE)
     parser.add_argument("--chunk-overlap", type=int, default=CHUNK_OVERLAP)
     parser.add_argument(
