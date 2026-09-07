@@ -78,6 +78,59 @@ scales better than the architecture we thought we had.**
 
 ---
 
+## 2a. Independent corroboration: memory portability across model upgrades
+
+**Read, not measured here.** *Does Your Agent's Memory Survive a Model Upgrade? A Controlled Study
+of Memory Portability* — Goyal & Ray (LinkedIn), arXiv **2609.05339v1**, 4 Sep 2026. 48 synthetic
+histories x 160 questions, randomized answer codes so pretraining cannot leak, exact scoring, two
+open-weight models (Llama-3.1-8B-Instruct, Qwen2.5-7B-Instruct-1M). Four formats compared under the
+*same* migration: LC-RAW, RAG chunks, model-written NOTES, and **KG-fixed** (subject–predicate–object
+claims under a fixed schema).
+
+| format | after a writer swap | their characterisation |
+|---|---|---|
+| **KG-fixed** | **+0.0004 ± 0.0020** | *most portable* |
+| NOTES | **+9.91 or −13.28 points**, direction-dependent | *most writer-dependent* |
+| RAG | mixed 50/50 index recovers 4.96 of an 11.90-point gain | *most retrieval-dependent* |
+
+**This is a second, independent argument for the same architecture, from a different direction.** We
+measured that atomised claims plus supersession earn +0.335 on multi-hop *accuracy*. They measured
+that atomised claims are the only format that survives a model swap essentially unchanged. Accuracy
+and portability are different properties; the same design wins both.
+
+Four things that change what we build:
+
+**2a.1 Their KG-fixed uses a *fixed schema shared by every model*. Ours mints predicates
+dynamically — and that may be exactly where the portability comes from.** We measured our own
+fragility on 2026-09-07: one relation named `location` and `located-in` on different documents,
+supersession firing 3 of 6. A store whose relation names depend on which model wrote them is a store
+whose portability is untested. **This is a testable prediction and a risk we have not measured**: it
+argues directly for the declared-vocabulary path (`PredicateVocabulary`, `PredicateEquivalence`) over
+free minting.
+
+**2a.2 "Rebuild vector indexes completely."** Old and new embedding vectors occupy different spaces
+*even when dimensions match*, so a mixed index degrades silently — the service stays up and quality
+falls. Their remedy is strict embedding-space isolation. **Engine requirement**: tag every vector
+with its embedder identity and version, and refuse to serve a mixed space rather than blending it.
+
+**2a.3 "Do not discard raw history just because a compact store exists."** Store-only repair of NOTES
+reached the 90% threshold in **0 of 48** cases; retaining the raw source enabled recovery in **34 of
+48**. Repairs to structured data were far cheaper and more reliable — rebuilding KG-fixed records into
+the shared schema recovered **91–96 of 96 at near-zero cost**. They pair this with the obligation:
+a retained history is a privacy, retention and deletion liability, so keep it encrypted, access-
+limited, and on a stated deletion schedule.
+
+**2a.4 "Most memory loss happens upstream of the reader."** For NOTES, ~80% of the deficit is the
+*writing* stage; for RAG, ~81% is *retrieval*. That is the same conclusion our own E71/E82 reached
+from the other end — extraction is the ceiling, and the reader is usually not the thing to fix first.
+
+Two metrics worth adopting verbatim, because they are the enterprise question stated numerically:
+**RPAS** (retained performance after swap, 1.0 = nothing lost) and **CTR** (cost to recover to a
+threshold). *"Your memory survives a model upgrade at RPAS ≥ 0.99"* is a guarantee a NOTES-based or
+chunk-based competitor cannot make, and it is grounded in someone else's methodology rather than ours.
+
+---
+
 ## 3. Where the OSS/commercial line falls
 
 | layer | belongs in | why |

@@ -174,3 +174,20 @@ Knowledge Format v0.2 (spec under `GoogleCloudPlatform/knowledge-catalog`). Read
 Nothing ported. The granularity is the file: grepping `pkg/okf` for subject/predicate/triple/claim
 returns a single comment, so OKF has no fact-level supersession. That is the one part of its model
 we must not adopt — fact-level supersession is the measured +0.335 on multi-hop (E71).
+
+## Memory portability under model upgrade — read 2026-09-07
+
+Goyal & Ray, *Does Your Agent's Memory Survive a Model Upgrade? A Controlled Study of Memory
+Portability*, arXiv 2609.05339v1, 4 Sep 2026. Read for architecture, not ported.
+
+Four formats under one migration: LC-RAW, RAG, NOTES, KG-fixed (S-P-O claims, fixed schema).
+KG-fixed changes +0.0004 ± 0.0020 after a writer swap; NOTES shifts +9.91 / −13.28 by direction;
+a 50/50 mixed embedding index recovers 4.96 of an 11.90-point full-re-embedding gain. Store-only
+repair of NOTES reaches 90% in 0 of 48 histories; raw-retained repair succeeds in 34 of 48.
+Rebuilding KG-fixed into the shared schema recovers 91–96 of 96 at near-zero cost. Loss is upstream
+of the reader: ~80% of the NOTES deficit is the writing stage, ~81% of the RAG deficit is retrieval.
+
+Their KG-fixed uses a schema **shared by every model**; ours mints predicates per document, which is
+the fragility measured on 2026-09-07 (3/6 supersession). Their portability result may depend on the
+fixed schema, so it corroborates our claim architecture and simultaneously warns about our dynamic
+vocabulary. Recorded as a prediction we have not tested.
