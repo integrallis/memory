@@ -22,6 +22,8 @@ import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.erasure.ErasureCertificate;
 import com.integrallis.memory.api.erasure.ErasureMethod;
 import com.integrallis.memory.api.inference.PredicateEquivalence;
+import com.integrallis.memory.api.inference.PredicateResolver;
+import com.integrallis.memory.api.inference.PredicateVocabulary;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
@@ -115,6 +117,13 @@ public final class MemoryStore implements AutoCloseable {
   private volatile PredicateEquivalence equivalence = PredicateEquivalence.none();
 
   private volatile AdmissionJournal journal;
+
+  /**
+   * The declared relation schema. Empty by default, so cardinality falls back to what the extractor
+   * wrote and behaviour is unchanged until a deployment declares a vocabulary.
+   */
+  private volatile PredicateResolver predicates =
+      PredicateResolver.using(PredicateVocabulary.none());
 
   private final Optional<com.integrallis.memory.api.inference.Reranker> reranker;
   private final int rerankOverFetch;
@@ -875,13 +884,42 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * Whether a claim's predicate holds several values at once.
    *
-   * <p>Defaults to single-valued, because a caller who sets {@code subject}/{@code predicate} is
-   * asking for claim semantics and most such properties hold one value. A caller who knows better
-   * says {@code cardinality=many} — and the fact extractor decides this per predicate, which is
-   * where the knowledge belongs.
+   * <p><b>The declared vocabulary wins, and the extractor's guess is the fallback.</b> Cardinality
+   * is a property of the <em>relation</em>, not of one sentence about it — E14 recorded us learning
+   * that when "speaks German" retired "speaks French" — and yet it has been carried as per-record
+   * metadata written by a model on each extraction. That lets one predicate disagree with itself
+   * across records, which is the same fragmentation class E84 measured on predicate names: a
+   * relation the extractor called single-valued on Monday and multi-valued on Tuesday supersedes
+   * inconsistently, and the failure is silent.
+   *
+   * <p>Temporal databases put cardinality on the attribute and store it once ({@code
+   * docs/proposals/datomic-concepts.md} §2.4). {@link PredicateVocabulary} already carries {@code
+   * singleValued} per term and nothing consulted it, so a deployment could declare that {@code
+   * language} is multi-valued and watch the extractor overrule it every time.
+   *
+   * <p>Order: the vocabulary when it has an opinion, then the record's metadata, then
+   * single-valued. The default vocabulary is empty, so with none declared this is exactly the
+   * behaviour every measurement in {@code EVIDENCE.md} was taken under.
    */
-  private static boolean isMultiValued(MemoryRecord record) {
+  private boolean isMultiValued(MemoryRecord record) {
+    var predicate = record.metadata().get("predicate");
+    if (predicate != null && !predicate.isBlank()) {
+      var declared = predicates.singleValued(predicate);
+      if (declared.isPresent()) {
+        return !declared.get();
+      }
+    }
     return "many".equalsIgnoreCase(record.metadata().get(CARDINALITY_KEY));
+  }
+
+  /**
+   * Installs the declared relation schema used for cardinality.
+   *
+   * <p>Settable rather than constructor-injected for the same reason as the equivalence: a
+   * vocabulary is a file an administrator edits and may reload, not a property of construction.
+   */
+  public void predicateSchema(PredicateResolver value) {
+    this.predicates = value == null ? PredicateResolver.using(PredicateVocabulary.none()) : value;
   }
 
   /**
