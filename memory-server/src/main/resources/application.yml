@@ -9,6 +9,13 @@ memory:
     # Where memories live between restarts; empty = in-memory only.
     data-dir: ${MEMORY_DATA_DIR:}
     embedder: ${MEMORY_EMBEDDER:gemma} # gemma | minilm
+    types:
+      # Vertical memory types declared in a TSV file, so a deployment defines one without writing
+      # Java. Columns: typeId, displayName, ttl (none | ISO-8601), forgetting (never), and
+      # space-separated policy key=value pairs. An unknown key is a startup failure, never a shrug:
+      # a type that silently dropped a setting would behave like the server while reading as
+      # configured. Empty means built-ins only, which is what every measurement was taken under.
+      verticals: ${MEMORY_TYPE_VERTICALS:}
     embedder-workers: ${MEMORY_EMBEDDER_WORKERS:0} # 0 = auto (cores/3); N model instances serve concurrent requests
     retrieval:
       mode: ${MEMORY_RETRIEVAL:hybrid} # hybrid | semantic | lexical

@@ -1,0 +1,25 @@
+# Vertical memory types — a worked example. Point MEMORY_TYPE_VERTICALS at a file like this.
+#
+# Columns are tab-separated:
+#   typeId   displayName   ttl (none | ISO-8601)   forgetting (never)   policy (key=value ...)
+#
+# Policy keys are exactly those MemoryTypePolicy applies today. An unknown key is a startup
+# failure, not a warning: a type that silently dropped a setting would behave like the server
+# while reading as configured, and a benchmark against it would report that the setting does not
+# matter. Omit the policy column entirely to inherit everything, which is what the built-ins do.
+#
+# typeId	displayName	ttl	forgetting	policy
+
+# Contracts are the case atomisation was built for: clauses supersede, and a correction must be
+# able to find the clause it corrects. k=40 over atomic claims measured +0.110 on multi-hop (E75)
+# and still reads ~600 tokens against a chunk store's ~10,000.
+contract-clause	Contract clause	none	never	extractClaims=true retrieveNum=40
+
+# Support tickets are the case that needs the opposite. A ticket body is not a set of claims;
+# atomising it would invent facts and supersession over it would retire the wrong ones. Retention
+# is a fixed 90 days from creation, not from last read -- a ticket must not become immortal
+# because someone keeps opening it.
+support-ticket	Support ticket	P90D	never	extractClaims=false
+
+# Policy documents behave like contracts and are kept indefinitely.
+policy-document	Policy document	none	never	extractClaims=true retrieveNum=40

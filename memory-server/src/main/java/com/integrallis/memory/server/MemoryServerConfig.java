@@ -17,6 +17,7 @@ package com.integrallis.memory.server;
 
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.api.types.VerticalTypes;
 import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.inference.ModelJarsEmbedder;
@@ -183,8 +184,29 @@ public class MemoryServerConfig {
   }
 
   @Bean
-  public TypeRegistry typeRegistry() {
-    return TypeRegistry.discover();
+  public TypeRegistry typeRegistry(
+      @Value("${memory.server.types.verticals:}") String verticalsFile) {
+    var registry = TypeRegistry.discover();
+    if (verticalsFile == null || verticalsFile.isBlank()) {
+      return registry;
+    }
+    // Declared verticals, loaded from a file an administrator edits rather than a jar someone
+    // builds. Failure here is fatal on purpose: a definitions file that silently failed to load
+    // looks exactly like one that declared nothing, and the server would then serve the built-in
+    // behaviour while its operator believed a Contract type was in force.
+    var specs = VerticalTypes.fromTsv(java.nio.file.Path.of(verticalsFile));
+    for (var spec : specs) {
+      registry = registry.register(spec);
+    }
+    System.out.println(
+        "[memory-server] verticals: loaded "
+            + specs.size()
+            + " from "
+            + verticalsFile
+            + specs.stream()
+                .map(s2 -> "\n  " + s2.typeId() + " -> " + s2.policy().describe())
+                .reduce("", String::concat));
+    return registry;
   }
 
   @Bean
