@@ -639,12 +639,23 @@ public final class MemoryStore implements AutoCloseable {
     // contradicted, superseded — stops surfacing the moment its claim lands, unless the caller
     // explicitly asks for another instant, which is the bi-temporal time-travel query.
     var believedAt = filter.validAt().orElse(now);
+    // The OTHER temporal axis, and until 2026-09-07 it was declared and ignored. `validAt` asks
+    // what was TRUE at an instant; `knownAt` asks what the system KNEW at one. They differ exactly
+    // where an audit lives: a fact can have been true all along and only recorded on Tuesday, and
+    // "why did the agent not know this on Monday" is answerable only by the second question.
+    //
+    // MemoryFilter has carried `knownAt` since it was written and nothing consulted it, so a
+    // caller could set it and receive a confident answer to a question it had not asked. That is
+    // the same defect class as a stage that never runs, and it is why this is filtered here rather
+    // than left to a caller to remember.
+    var knownAt = filter.knownAt();
 
     var ranked = new ArrayList<Ranked>(hits.size());
     for (var hit : hits) {
       // A hit whose record has vanished is skipped rather than failing the whole recall.
       get(scope, hit.id())
           .filter(memory -> memory.validity().isValidAt(believedAt))
+          .filter(memory -> knownAt.map(memory.validity()::wasKnownAt).orElse(true))
           .ifPresent(memory -> ranked.add(new Ranked(memory, scoreOf(hit.score(), memory, now))));
     }
     ranked.sort(
