@@ -124,8 +124,6 @@ final class RuntimeCompositionProtocol {
   interface TurnPreparation {
     Preparation prepare(String selectedModelId, List<ChatMessage> history, boolean finalTurn);
 
-    default void complete(String selectedModelId, List<ChatMessage> history, boolean finalTurn) {}
-
     static TurnPreparation none() {
       return (selectedModelId, history, finalTurn) -> Preparation.none();
     }
@@ -298,10 +296,6 @@ final class RuntimeCompositionProtocol {
         Assessment assessment = assess(interaction, call);
         history.add(userMessage);
         appendResponse(history, interaction, call, assessment);
-        turnPreparation.complete(
-            selection.modelId(),
-            List.copyOf(history),
-            interactionIndex == fixture.interactions().size() - 1);
         long endToEndMillis = elapsedMillis(turnStarted);
         results.add(
             new TurnResult(

@@ -718,11 +718,6 @@ public final class RuntimeCompositionSweep {
       CompletableFuture<String> selectedPrefill = pending.remove(selectedModelId);
       String failure = selectedPrefill == null ? "" : selectedPrefill.join();
       long waitMillis = (System.nanoTime() - waitStarted) / 1_000_000L;
-      return new RuntimeCompositionProtocol.Preparation(waitMillis, failure);
-    }
-
-    @Override
-    public void complete(String selectedModelId, List<ChatMessage> history, boolean finalTurn) {
       if (!finalTurn) {
         parts.forEach(
             (id, part) -> {
@@ -731,6 +726,7 @@ public final class RuntimeCompositionSweep {
               }
             });
       }
+      return new RuntimeCompositionProtocol.Preparation(waitMillis, failure);
     }
 
     private void schedule(String id, LoadedPart part, List<ChatMessage> history) {
