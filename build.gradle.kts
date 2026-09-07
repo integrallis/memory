@@ -67,8 +67,6 @@ val publishedModuleNames =
     setOf(
         "memory-api",
         "memory-core",
-        "memory-store-vectors",
-        "memory-store-graph",
         "memory-store-embedded",
         "memory-inference",
         "memory-security",
@@ -149,8 +147,8 @@ configure(libraryProjects) {
             events("passed", "skipped", "failed")
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
-        // memory-store-vectors links the incubating Panama Vector API through the vectors library,
-        // so any test exercising a VectorCollection needs the module on the graph.
+        // The embedders reach Panama through models/modeljars, so any test that loads one needs
+        // the incubating module on the graph.
         jvmArgs("--add-modules", "jdk.incubator.vector")
     }
 

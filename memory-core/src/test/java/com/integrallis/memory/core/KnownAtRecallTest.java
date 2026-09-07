@@ -78,7 +78,7 @@ class KnownAtRecallTest {
               "quarterly revenue report",
               new float[] {0, 0, 1},
               10,
-              MemoryFilter.any().withKnownAt(knownAt),
+              MemoryFilter.any().knownAt(knownAt),
               WEDNESDAY)
           .stream()
           .map(MemoryRecord::id)

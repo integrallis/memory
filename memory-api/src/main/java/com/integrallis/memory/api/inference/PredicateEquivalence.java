@@ -74,12 +74,23 @@ public interface PredicateEquivalence {
   Set<String> alternativesFor(String predicate, List<String> known);
 
   /**
+   * The no-widening default, as a singleton so callers can test identity against it.
+   *
+   * <p>A constant rather than a fresh lambda per call because {@code MemoryStore.describeSeams}
+   * answers "did anyone install one of these" by asking {@code equivalence == none()}. With a new
+   * lambda each call that comparison is always false, so the store would have reported a seam
+   * installed on every deployment including the ones that installed nothing — a detector with the
+   * exact defect it exists to detect.
+   */
+  PredicateEquivalence NONE = (predicate, known) -> Set.of();
+
+  /**
    * Every relation is its own class — no widening, exactly today's behaviour.
    *
    * <p>The default, and the arm every existing measurement was taken under.
    */
   static PredicateEquivalence none() {
-    return (predicate, known) -> Set.of();
+    return NONE;
   }
 
   /**

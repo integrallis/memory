@@ -113,20 +113,21 @@ public class MemoryServerConfig {
   // trusting it in a plain @Configuration silently wins over a caller's own bean — found live when
   // a test's extractor was ignored and the run measured the fallback path instead.
   /**
-   * The declared relation schema, shared by everything that needs it.
-   *
-   * <p>One bean rather than one per consumer: extraction canonicalises predicates with it and the
-   * store reads cardinality from it, and two copies could disagree about what {@code language}
-   * means. Built even when fact extraction is off, because cardinality still governs supersession
-   * for claims a caller supplies directly.
+   * The declared relation vocabulary, shared by everything that needs it.
    *
    * <p>Discovered from the classpath, plus a file when one is named. Empty by default: the obvious
    * vocabulary for our benchmark is the ontology the benchmark was built from, and shipping it
    * would raise the score while saying nothing about anyone's real corpus.
+   *
+   * <p>Its own bean because <em>two</em> things need it and only one used to get it. The resolver
+   * reads it for canonicalisation and cardinality; {@link
+   * com.integrallis.memory.api.inference.PredicateEquivalence} needs it to widen a claim lookup
+   * across differently-named relations. Building it inside the resolver left the equivalence seam
+   * unable to reach it, so it was never installed and a declared vocabulary bought cardinality
+   * only.
    */
   @Bean
-  public com.integrallis.memory.api.inference.PredicateResolver predicateResolver(
-      @Value("${memory.server.facts.canonical-predicates:true}") boolean canonical,
+  public com.integrallis.memory.api.inference.PredicateVocabulary predicateVocabulary(
       @Value("${memory.server.facts.vocabulary:}") String vocabularyFile) {
     var vocabularies =
         new java.util.ArrayList<com.integrallis.memory.api.inference.PredicateVocabulary>();
@@ -136,8 +137,20 @@ public class MemoryServerConfig {
           com.integrallis.memory.api.inference.PredicateVocabulary.fromTsv(
               java.nio.file.Path.of(vocabularyFile)));
     }
-    return com.integrallis.memory.api.inference.PredicateResolver.of(
-        canonical, com.integrallis.memory.api.inference.PredicateVocabulary.combined(vocabularies));
+    return com.integrallis.memory.api.inference.PredicateVocabulary.combined(vocabularies);
+  }
+
+  /**
+   * The declared relation schema: one bean, because extraction canonicalises predicates with it and
+   * the store reads cardinality from it, and two copies could disagree about what {@code language}
+   * means. Built even when fact extraction is off, since cardinality still governs supersession for
+   * claims a caller supplies directly.
+   */
+  @Bean
+  public com.integrallis.memory.api.inference.PredicateResolver predicateResolver(
+      @Value("${memory.server.facts.canonical-predicates:true}") boolean canonical,
+      com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
+    return com.integrallis.memory.api.inference.PredicateResolver.of(canonical, vocabulary);
   }
 
   @Bean
@@ -297,7 +310,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.audit.journal:}") String journalFile,
-      com.integrallis.memory.api.inference.PredicateResolver predicateResolver) {
+      com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
+      com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
     var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
     // The audit trail. Off unless a path is given, because every row in EVIDENCE.md was measured
     // without one and a stage that starts writing to disk because it was merged is a stage that
@@ -307,8 +321,12 @@ public class MemoryServerConfig {
         journalFile == null || journalFile.isBlank()
             ? java.util.Optional.empty()
             : java.util.Optional.of(
-                com.integrallis.memory.api.admission.AdmissionJournal.toFile(
-                    java.nio.file.Path.of(journalFile)));
+                // quiet() per the SPI's own contract: losing an audit line is bad, losing the
+                // customer's memory because the audit disk filled is worse. This wiring path was
+                // the one place that did not honour it.
+                com.integrallis.memory.api.admission.AdmissionJournal.quiet(
+                    com.integrallis.memory.api.admission.AdmissionJournal.toFile(
+                        java.nio.file.Path.of(journalFile))));
     journal.ifPresent(j -> System.out.println("[memory-server] audit journal: " + journalFile));
     if (dataDir != null && !dataDir.isBlank()) {
       var directory = java.nio.file.Path.of(dataDir);
@@ -343,6 +361,14 @@ public class MemoryServerConfig {
     // a deployment could declare `language` multi-valued and be overruled every time -- see
     // docs/proposals/datomic-concepts.md 2.4.
     memory.engine().predicateSchema(predicateResolver);
+    // The other half of what a declared vocabulary buys, and until 2026-09-07 the seam existed,
+    // was tested, and was never installed: the store's equivalence stayed none() in every
+    // deployment, so a vocabulary gave cardinality but no cross-name correction. Inert without a
+    // vocabulary, since combined(discover()) then resolves nothing.
+    memory
+        .engine()
+        .predicateEquivalence(
+            com.integrallis.memory.api.inference.PredicateEquivalence.fromVocabulary(vocabulary));
     if (dataDir != null && !dataDir.isBlank()) {
       var restored = memory.reindexAll();
       if (restored > 0) {

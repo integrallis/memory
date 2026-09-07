@@ -99,14 +99,28 @@ public record MemoryFilter(
     return new MemoryFilter(scope, set, validAt, knownAt, minImportance, metadataEquals);
   }
 
-  /** Requires the memory to have been true in the world at {@code instant}. */
+  /**
+   * Ask what was TRUE at an instant — the event-time axis.
+   *
+   * <p>A claim retired by a later correction still surfaces here as of a time before the correction
+   * landed, which is how "what did the agent see when it decided" is answered.
+   */
   public MemoryFilter validAt(Instant instant) {
     Objects.requireNonNull(instant, "instant");
     return new MemoryFilter(
         scope, typeIds, Optional.of(instant), knownAt, minImportance, metadataEquals);
   }
 
-  /** Requires the memory to have been the system's current record at {@code instant}. */
+  /**
+   * Ask what the system KNEW at an instant — the transaction-time axis.
+   *
+   * <p>Distinct from {@link #validAt}: a fact can have been true all along and only have been
+   * recorded on Tuesday, and only this axis answers "why did the agent not know it on Monday".
+   *
+   * <p>This field existed on the record from the start and, until 2026-09-07, <b>no reader
+   * consulted it</b> — a caller could set it and get a confident answer to a question it had not
+   * asked. Pinned now by {@code KnownAtRecallTest}.
+   */
   public MemoryFilter knownAt(Instant instant) {
     Objects.requireNonNull(instant, "instant");
     return new MemoryFilter(
@@ -124,34 +138,6 @@ public record MemoryFilter(
   /** Requires importance at or above {@code threshold}. */
   public MemoryFilter minImportance(double threshold) {
     return new MemoryFilter(scope, typeIds, validAt, knownAt, threshold, metadataEquals);
-  }
-
-  /**
-   * Ask what was TRUE at an instant — the event-time axis.
-   *
-   * <p>A claim retired by a later correction still surfaces here as of a time before the correction
-   * landed, which is how "what did the agent see when it decided" is answered.
-   */
-  public MemoryFilter withValidAt(Instant eventTime) {
-    Objects.requireNonNull(eventTime, "eventTime");
-    return new MemoryFilter(
-        scope, typeIds, Optional.of(eventTime), knownAt, minImportance, metadataEquals);
-  }
-
-  /**
-   * Ask what the system KNEW at an instant — the transaction-time axis.
-   *
-   * <p>Distinct from {@link #withValidAt}: a fact can have been true all along and only have been
-   * recorded on Tuesday, and only this axis answers "why did the agent not know it on Monday".
-   *
-   * <p>This field existed on the record from the start and, until 2026-09-07, <b>no reader
-   * consulted it</b> — a caller could set it and get a confident answer to a question it had not
-   * asked. Pinned now by {@code KnownAtRecallTest}.
-   */
-  public MemoryFilter withKnownAt(Instant transactionTime) {
-    Objects.requireNonNull(transactionTime, "transactionTime");
-    return new MemoryFilter(
-        scope, typeIds, validAt, Optional.of(transactionTime), minImportance, metadataEquals);
   }
 
   /** Requires metadata to contain {@code key} with exactly {@code value}. */

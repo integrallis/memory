@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.server;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -81,6 +82,19 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.canonicalPredicates", is("false")))
         .andExpect(jsonPath("$.data.retrieval").exists())
         .andExpect(jsonPath("$.data.build").exists());
+  }
+
+  @org.junit.jupiter.api.Test
+  void everySeamTheStoreExposesIsActuallyInstalled(
+      @Autowired com.integrallis.memory.facade.Memory memory) {
+    // Written after an audit found PredicateEquivalence tested, documented, and never installed:
+    // the store's field stayed none() in every deployment, so a declared vocabulary bought
+    // cardinality and no cross-name correction. A seam that is wired nowhere is indistinguishable
+    // from one that does not work, and neither the unit tests nor /config could tell the
+    // difference. Asserting on the engine's own report, not on the wiring code.
+    assertThat(memory.engine().describeSeams())
+        .as("a seam left at its default is a feature nobody can reach")
+        .doesNotContain("equivalence=none");
   }
 
   @Test
