@@ -26,6 +26,8 @@ import com.integrallis.memory.api.inference.PredicateResolver;
 import com.integrallis.memory.api.inference.PredicateVocabulary;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Trust;
+import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.api.query.ScoredId;
@@ -1059,6 +1061,78 @@ public final class MemoryStore implements AutoCloseable {
             : retrievalScore;
     var weight = settings.importanceWeight();
     return weight <= 0.0 ? score : (1 - weight) * score + weight * memory.importance();
+  }
+
+  /**
+   * Records that someone checked a memory, and lifts its trust if the check earned it.
+   *
+   * <p>A2. {@link Trust} is a scalar and answers "how much is this believed"; compliance asks
+   * <em>who last verified this and when</em>, which a scalar cannot answer at all. The event is
+   * appended to the record — so it survives with the journal off — and mirrored into the trail.
+   *
+   * <p><b>The scalar stays the gate.</b> Trust decides supersession and caps derivation, and those
+   * paths must keep reading one comparable value. So a verification raises the level when it
+   * confers a higher one and never lowers it: this operation is evidence being added, and evidence
+   * accumulating cannot make a fact less checked than it already was. Withdrawing confidence is
+   * invalidation, which is a different operation with a different audit meaning, and conflating the
+   * two would let "I checked this and it is wrong" be recorded as a slightly weaker endorsement.
+   *
+   * <p><b>The consistency rule is OKF's, and it is free.</b> A verification that predates the
+   * memory's {@code recordedAt} is refused: nobody checked a fact before the system had it. This
+   * catches the ordinary clock and backfill errors that otherwise turn an audit trail into a
+   * confidently wrong one, and it costs one comparison.
+   *
+   * @param at when the check happened, which may be earlier than now but not earlier than the
+   *     memory
+   * @return the updated memory, or empty if there is none with that id
+   * @throws IllegalArgumentException if the verification predates the memory it describes
+   */
+  public Optional<MemoryRecord> verify(MemoryScope scope, String id, Verification verification) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(id, "id");
+    Objects.requireNonNull(verification, "verification");
+    synchronized (writeLock) {
+      var existing = get(scope, id);
+      if (existing.isEmpty()) {
+        return Optional.empty();
+      }
+      var record = existing.get();
+      var recordedAt = record.validity().recordedAt();
+      if (verification.at().isBefore(recordedAt)) {
+        throw new IllegalArgumentException(
+            "verification at "
+                + verification.at()
+                + " predates the memory it describes, recorded at "
+                + recordedAt
+                + "; a fact cannot have been checked before the system had it");
+      }
+
+      var events = Verification.appended(record.metadata(), verification);
+      var updated = record.withMetadata(Verification.VERIFIED_KEY, Verification.encode(events));
+      var current = Trust.of(record.metadata());
+      if (verification.conferred().compareTo(current) > 0) {
+        updated = updated.withMetadata(Trust.TRUST_KEY, verification.conferred().declared());
+      }
+      writeWithExistingEmbedding(updated);
+      commitIndexes();
+
+      var journalling = journal;
+      if (journalling != null) {
+        journalling.record(
+            entryFor(
+                updated,
+                AdmissionJournal.Outcome.VERIFIED,
+                null,
+                "verified by "
+                    + verification.by()
+                    + " at "
+                    + verification.at()
+                    + " as "
+                    + verification.conferred().declared(),
+                verification.at()));
+      }
+      return Optional.of(updated);
+    }
   }
 
   /**

@@ -87,7 +87,16 @@ public interface AdmissionJournal {
      * <p>This entry carries <b>no subject and no predicate</b>. The fact of the erasure is what
      * stays auditable; its content is what was erased.
      */
-    EXCISED
+    EXCISED,
+    /**
+     * Checked by someone, who is named on the record along with when and what it earned.
+     *
+     * <p>Not an admission decision — the memory was already stored — but it belongs in the same
+     * trail, because "who last verified this" and "what happened to my fact" are asked by the same
+     * person for the same reason. The event itself lives on the record so it survives with the
+     * journal off; this entry is what puts it in the ordered log beside everything else.
+     */
+    VERIFIED
   }
 
   /**
