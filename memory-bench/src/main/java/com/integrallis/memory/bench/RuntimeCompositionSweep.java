@@ -46,6 +46,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import javax.management.JMException;
@@ -110,10 +113,13 @@ public final class RuntimeCompositionSweep {
       MemorySnapshot afterLoad = captureMemory();
       var fixture = RuntimeCompositionProtocol.loadDefault();
       RuntimeCompositionProtocol.Selector selector = selector(arm, parts);
-      var run = RuntimeCompositionProtocol.run(fixture, arm, parts, selector);
+      RuntimeCompositionProtocol.Run run;
+      try (var preparation = new BackgroundPrefillCoordinator(arm, parts)) {
+        run = RuntimeCompositionProtocol.run(fixture, arm, parts, selector, preparation);
+      }
       var report =
           new Report(
-              3,
+              4,
               Instant.now().toString(),
               gitOutput("rev-parse", "HEAD"),
               harnessSha256(),
@@ -144,17 +150,19 @@ public final class RuntimeCompositionSweep {
       case "control" -> RuntimeCompositionProtocol.Arm.CONTROL;
       case "rung-1", "rung_1" -> RuntimeCompositionProtocol.Arm.RUNG_1;
       case "rung-2", "rung_2" -> RuntimeCompositionProtocol.Arm.RUNG_2;
+      case "rung-3", "rung_3" -> RuntimeCompositionProtocol.Arm.RUNG_3;
       default ->
           throw new IllegalArgumentException(
               "Set -D"
                   + ARM_PROPERTY
-                  + "=control|rung-1|rung-2; run one arm per process so cold measurements stay"
+                  + "=control|rung-1|rung-2|rung-3; run one arm per process so cold measurements stay"
                   + " attributable");
     };
   }
 
   static Map<String, String> modelCoordinates(RuntimeCompositionProtocol.Arm arm) {
-    if (arm == RuntimeCompositionProtocol.Arm.RUNG_2) {
+    if (arm == RuntimeCompositionProtocol.Arm.RUNG_2
+        || arm == RuntimeCompositionProtocol.Arm.RUNG_3) {
       Map<String, String> models = new LinkedHashMap<>();
       models.put("qwen-0.6b", QWEN_0_6B);
       models.put("qwen-1.7b", QWEN_1_7B);
@@ -217,7 +225,8 @@ public final class RuntimeCompositionSweep {
 
   private static RuntimeCompositionProtocol.Selector selector(
       RuntimeCompositionProtocol.Arm arm, Map<String, LoadedPart> parts) {
-    if (arm != RuntimeCompositionProtocol.Arm.RUNG_2) {
+    if (arm != RuntimeCompositionProtocol.Arm.RUNG_2
+        && arm != RuntimeCompositionProtocol.Arm.RUNG_3) {
       return ignored -> new RuntimeCompositionProtocol.Selection("qwen-1.7b", "single-model arm");
     }
     ModelFleet<LoadedPart> fleet =
@@ -570,7 +579,7 @@ public final class RuntimeCompositionSweep {
     private final TextGenerationSession session;
     private final SamplingOptions options;
     private final long loadMillis;
-    private int lastPromptTokens;
+    private volatile int lastPromptTokens;
 
     private LoadedPart(
         String id,
@@ -594,6 +603,12 @@ public final class RuntimeCompositionSweep {
 
     int lastPromptTokens() {
       return lastPromptTokens;
+    }
+
+    void prefill(List<ChatMessage> history) {
+      var prompt = runtime.chatTemplate().render(history, TOOLS);
+      var metrics = session.prefillPrompt(prompt);
+      lastPromptTokens = metrics.promptCache().inputTokens();
     }
 
     @Override
@@ -671,6 +686,73 @@ public final class RuntimeCompositionSweep {
         session.close();
       } finally {
         runtime.close();
+      }
+    }
+  }
+
+  private static final class BackgroundPrefillCoordinator
+      implements RuntimeCompositionProtocol.TurnPreparation, AutoCloseable {
+    private final boolean enabled;
+    private final Map<String, LoadedPart> parts;
+    private final Map<String, CompletableFuture<String>> pending = new LinkedHashMap<>();
+    private final ExecutorService executor;
+
+    private BackgroundPrefillCoordinator(
+        RuntimeCompositionProtocol.Arm arm, Map<String, LoadedPart> parts) {
+      enabled = arm == RuntimeCompositionProtocol.Arm.RUNG_3;
+      this.parts = parts;
+      executor =
+          enabled
+              ? Executors.newSingleThreadExecutor(
+                  Thread.ofPlatform().name("composition-prefill").factory())
+              : null;
+    }
+
+    @Override
+    public RuntimeCompositionProtocol.Preparation prepare(
+        String selectedModelId, List<ChatMessage> history, boolean finalTurn) {
+      if (!enabled) {
+        return RuntimeCompositionProtocol.Preparation.none();
+      }
+      long waitStarted = System.nanoTime();
+      CompletableFuture<String> selectedPrefill = pending.remove(selectedModelId);
+      String failure = selectedPrefill == null ? "" : selectedPrefill.join();
+      long waitMillis = (System.nanoTime() - waitStarted) / 1_000_000L;
+      if (!finalTurn) {
+        parts.forEach(
+            (id, part) -> {
+              if (!id.equals(selectedModelId)) {
+                schedule(id, part, history);
+              }
+            });
+      }
+      return new RuntimeCompositionProtocol.Preparation(waitMillis, failure);
+    }
+
+    private void schedule(String id, LoadedPart part, List<ChatMessage> history) {
+      CompletableFuture<String> previous =
+          pending.getOrDefault(id, CompletableFuture.completedFuture(""));
+      CompletableFuture<String> next =
+          previous
+              .handle((ignored, failure) -> "")
+              .thenApplyAsync(
+                  ignored -> {
+                    try {
+                      part.prefill(history);
+                      return "";
+                    } catch (RuntimeException failure) {
+                      return failure.getClass().getSimpleName() + ": " + failure.getMessage();
+                    }
+                  },
+                  executor);
+      pending.put(id, next);
+    }
+
+    @Override
+    public void close() {
+      if (executor != null) {
+        pending.values().forEach(future -> future.handle((ignored, failure) -> "").join());
+        executor.close();
       }
     }
   }

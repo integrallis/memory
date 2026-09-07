@@ -39,7 +39,8 @@ final class RuntimeCompositionProtocol {
   enum Arm {
     CONTROL(false),
     RUNG_1(true),
-    RUNG_2(true);
+    RUNG_2(true),
+    RUNG_3(true);
 
     private final boolean constrainedTools;
 
@@ -119,6 +120,28 @@ final class RuntimeCompositionProtocol {
     Selection select(Interaction interaction);
   }
 
+  @FunctionalInterface
+  interface TurnPreparation {
+    Preparation prepare(String selectedModelId, List<ChatMessage> history, boolean finalTurn);
+
+    static TurnPreparation none() {
+      return (selectedModelId, history, finalTurn) -> Preparation.none();
+    }
+  }
+
+  record Preparation(long waitMillis, String failure) {
+    Preparation {
+      if (waitMillis < 0) {
+        throw new IllegalArgumentException("waitMillis must not be negative");
+      }
+      failure = failure == null ? "" : failure;
+    }
+
+    static Preparation none() {
+      return new Preparation(0, "");
+    }
+  }
+
   interface ModelPart {
     String id();
 
@@ -176,6 +199,8 @@ final class RuntimeCompositionProtocol {
       Boundary boundary,
       boolean constrained,
       long routingMillis,
+      long backgroundPrefillWaitMillis,
+      String backgroundPrefillFailure,
       long constraintPreparationMillis,
       long invocationWallClockMillis,
       long endToEndMillis,
@@ -218,16 +243,29 @@ final class RuntimeCompositionProtocol {
 
   static Run run(
       Fixture fixture, Arm arm, Map<String, ? extends ModelPart> parts, Selector selector) {
+    return run(fixture, arm, parts, selector, TurnPreparation.none());
+  }
+
+  static Run run(
+      Fixture fixture,
+      Arm arm,
+      Map<String, ? extends ModelPart> parts,
+      Selector selector,
+      TurnPreparation turnPreparation) {
     Objects.requireNonNull(fixture, "fixture");
     Objects.requireNonNull(arm, "arm");
     Objects.requireNonNull(parts, "parts");
     Objects.requireNonNull(selector, "selector");
+    Objects.requireNonNull(turnPreparation, "turnPreparation");
     List<ChatMessage> history = new ArrayList<>();
     List<TurnResult> results = new ArrayList<>();
     Set<String> seen = new HashSet<>();
     String previous = null;
 
-    for (Interaction interaction : fixture.interactions()) {
+    for (int interactionIndex = 0;
+        interactionIndex < fixture.interactions().size();
+        interactionIndex++) {
+      Interaction interaction = fixture.interactions().get(interactionIndex);
       long turnStarted = System.nanoTime();
       long routingStarted = System.nanoTime();
       Selection selection = selector.select(interaction);
@@ -244,6 +282,13 @@ final class RuntimeCompositionProtocol {
       List<ChatMessage> promptHistory = new ArrayList<>(history);
       ChatMessage userMessage = ChatMessage.user(interaction.query());
       promptHistory.add(userMessage);
+      Preparation preparation =
+          Objects.requireNonNull(
+              turnPreparation.prepare(
+                  selection.modelId(),
+                  List.copyOf(promptHistory),
+                  interactionIndex == fixture.interactions().size() - 1),
+              "turn preparation");
       long invocationStarted = System.nanoTime();
       try {
         ModelCall call = part.invoke(interaction, List.copyOf(promptHistory), constrained);
@@ -261,6 +306,8 @@ final class RuntimeCompositionProtocol {
                 boundary,
                 constrained,
                 routingMillis,
+                preparation.waitMillis(),
+                preparation.failure(),
                 call.constraintPreparationMillis(),
                 invocationMillis,
                 endToEndMillis,
@@ -287,6 +334,8 @@ final class RuntimeCompositionProtocol {
                 boundary,
                 constrained,
                 routingMillis,
+                preparation.waitMillis(),
+                preparation.failure(),
                 0,
                 invocationMillis,
                 endToEndMillis,
