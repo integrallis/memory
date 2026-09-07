@@ -54,7 +54,7 @@ convergence, no extra call.
 **Gap it leaves:** capped at 80 by frequency, so the tail keeps fragmenting — and rare relations
 are exactly the ones with fewest claims to correct against.
 
-### B. Predicate equivalence classes — *HippoRAG's synonymy trick, applied to relations*
+### B. Predicate equivalence classes — *proposed, then REJECTED by its own gate; see 3a*
 At admission, look up the incumbent not only by the exact key but by **any predicate in the same
 equivalence class for that subject**. Classes are built by cosine-KNN over predicate embeddings,
 computed per scope and cached.
@@ -105,6 +105,49 @@ chains in a way that is far worse than a missed correction. In that case the ans
 customers with a schema, and D as the deferred fix, and we say so.
 
 ---
+
+## 3a. RESULT: the gate failed, and layer B does not ship as designed
+
+Measured 2026-09-07, `:memory-bench:predicateSweep`, gemma-300m over 44 relations taken from a real
+extraction run, against 20 hand-labelled must-merge pairs and 15 must-not-merge pairs.
+
+**`founded-by` / `founded-in` embeds at 0.889 — higher than 14 of the 20 pairs that must merge.**
+
+| threshold | caught (of 20) | bad (of 15) | verdict |
+|---|---|---|---|
+| 0.80 | 16 | 2 | corrupts |
+| 0.88 | 7 | 1 | corrupts |
+| **0.90** | **3** | 0 | clean but useless |
+| 0.92 | 1 | 0 | clean but useless |
+
+Templating the predicate into a sentence (`the founded-by of something`) does not fix it: the same
+pair still reads 0.882 and the first clean threshold still catches only 6 of 20. The overlap is not
+an artifact of embedding a bare token.
+
+**The kill criterion stated in section 3 fires.** An equivalence that merges `founded-by` with
+`founded-in` corrupts multi-hop chains, which is a worse failure than the missed correction it
+would fix. **Embedding similarity over predicate names is rejected.**
+
+Worth keeping the two rows that make the point: `located-in`/`located` at 0.939 is the highest
+must-merge pair, and `employer`/`employee` at 0.864 — an inverse, not a synonym — sits above eight
+pairs that must merge. Embedding a relation *name* measures how alike the words are, and the thing
+we need to know is what the relation *does*.
+
+### What the failure suggests instead — object-domain agreement
+
+The signal that separates `founded-by` from `founded-in` is not in the names. It is in the
+**values**: `founded-by` takes people, `founded-in` takes places. `location` and `located-in` both
+take continents. Two relations on the same subject are plausibly one relation when the objects
+already stored under them are drawn from the same domain.
+
+This is strictly better on three counts. It is a **data** signal rather than a language one, so it
+is i18n-neutral where a name-similarity rule is not. It needs no threshold on a name embedding. And
+it can only fire where the store already holds evidence, so it stays silent at cold start rather
+than guessing.
+
+**Not implemented and not yet measured.** It needs the same gate this one failed: a labelled sweep
+before any of it ships. Recorded here because it is what the negative result produced, and because
+the next person to have the name-similarity idea should find the measurement that rules it out.
 
 ## 4. The query-driven variant, recorded rather than proposed
 

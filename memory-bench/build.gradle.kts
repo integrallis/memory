@@ -151,3 +151,12 @@ tasks.register<JavaExec>("runtimeCompositionSweep") {
         "-Xmx8g",
     )
 }
+
+// The gate on the predicate-equivalence proposal: does any cosine threshold separate relations
+// that mean the same thing from relations that only look alike? Written to be able to fail.
+tasks.register<JavaExec>("predicateSweep") {
+    group = "application"
+    description = "Sweeps cosine thresholds for predicate equivalence against hand-labelled pairs."
+    mainClass.set("com.integrallis.memory.bench.PredicateEquivalenceSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+}
