@@ -63,6 +63,7 @@ public class ConfigController {
   private final boolean consolidation;
   private final String dataDir;
   private final String journalFile;
+  private final String index;
   private final boolean erasureEnabled;
   private final ErasureAuthority erasureAuthority;
 
@@ -83,8 +84,10 @@ public class ConfigController {
       @Value("${memory.server.consolidation.enabled:false}") boolean consolidation,
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.audit.journal:}") String journalFile,
+      @Value("${memory.server.index:brute}") String index,
       @Value("${memory.server.erasure.enabled:false}") boolean erasureEnabled,
       ErasureAuthority erasureAuthority) {
+    this.index = index;
     this.erasureEnabled = erasureEnabled;
     this.erasureAuthority = erasureAuthority;
     this.retrieval = retrieval;
@@ -129,6 +132,9 @@ public class ConfigController {
     config.put("summarizer", String.valueOf(summarizer));
     config.put("consolidation", String.valueOf(consolidation));
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
+    // Which index served a result decides whether that result is exact. A benchmark arm that
+    // cannot tell brute force from ANN is comparing two things it cannot name.
+    config.put("index", index);
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
     // Erasure is reported as two facts, not one, because either alone is misleading: a route can
     // be exposed with nothing able to authorise it, and an authority can be installed on a server

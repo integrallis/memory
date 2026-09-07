@@ -133,8 +133,9 @@ remains the highest-value scale item in the readiness plan.
 3. **Measure it against brute force** on the existing harness before making it the default. The
    mandate says ride vectors; it does not say skip the measurement, and an ANN index trades recall
    for speed — that trade has to be seen on our data, at our k, not assumed from HNSW's reputation.
-4. **Then** `storagePath` for MMAP persistence, retiring `FileDocumentStore` if §4 resolves to
-   option 1.
+4. ~~**Then** `storagePath` for MMAP persistence~~ — **done 2026-09-07**. `persistentIn` plus a
+   restart suite, and `memory.server.index=vectors` selects it. Retiring `FileDocumentStore`
+   still waits on §4.
 5. **Then** `objectStore` against DartVault, which is E2–E5.
 
 Steps 1 and 2 are **done, 2026-09-07**. Step 3 is the gate: brute force is exact, so any recall
@@ -166,6 +167,16 @@ weight by magnitude, so the binding normalises on write exactly as brute force d
 `CommitResult` promises a generation "increasing by one per commit" — the collection's own
 generation advances on its own schedule, so passing it through would satisfy the type and break the
 contract for any reader using it to tell whether it is behind.
+
+**A restart test caught the binding keeping a private copy of the library's state.** The first
+version held a `ConcurrentHashMap` of vectors by id and answered `size`, `contains` and search's
+empty-check from it. That is invisible in memory: the map is always warm. Reopen a *persistent*
+collection and the map is empty, every search short-circuits to no results, and a store with its
+data on disk reports itself empty. It is precisely the mistake the mandate exists to prevent —
+keeping a private copy of what the library already holds — committed by the binding written to
+honour the mandate. The collection is now authoritative for every question it can answer; the map
+survives only as a cache for `vectorOf`, which the library has no point lookup for, and is hydrated
+from `documents()` when cold.
 
 **The metric is not a default to leave to the builder.** Every threshold in `RetrievalSettings` —
 the similarity floor, the near-duplicate bound — is calibrated against cosine. A collection built

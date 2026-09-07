@@ -217,7 +217,14 @@ public final class MemoryStore implements AutoCloseable {
         + " schema="
         + predicates.describe()
         + " journal="
-        + (journal == null ? "none" : "installed");
+        + (journal == null ? "none" : "installed")
+        // The index by its class, because which one served a result decides whether that result
+        // is exact. Brute force and ANN return almost the same answers, so a run that believed it
+        // was on one while running the other would produce entirely plausible numbers.
+        + " index="
+        + index.getClass().getSimpleName()
+        + " textIndex="
+        + textIndex.map(t -> t.getClass().getSimpleName()).orElse("none");
   }
 
   /**

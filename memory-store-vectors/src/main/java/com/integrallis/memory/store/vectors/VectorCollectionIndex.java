@@ -64,12 +64,20 @@ public final class VectorCollectionIndex implements VectorIndex {
   private final int dimension;
 
   /**
-   * Vectors, kept alongside the collection so {@link #vectorOf} can answer without a search.
+   * A <em>cache</em> of vectors by id, because the collection has no point lookup.
    *
-   * <p>The SPI needs a vector back by id — {@code MaximalMarginalRelevance} diversifies on it — and
-   * a similarity search is the wrong instrument for a point lookup. Held here rather than pushed
-   * into the collection because {@code includeVector} on a search is a per-query cost paid by every
-   * caller, most of which never look.
+   * <p>The SPI must hand a vector back by id — {@code MaximalMarginalRelevance} diversifies by
+   * taking dot products between stored vectors — and {@link VectorCollection} exposes only {@code
+   * documents()}, a full scan. So one is kept here.
+   *
+   * <p><b>A cache, and nothing more.</b> The first version of this class treated it as the source
+   * of truth: {@code size}, {@code contains} and the empty-check in {@code search} all read it
+   * instead of the collection. That is invisible until a persistent collection is reopened, at
+   * which point the map is empty, every search short-circuits to no results, and a store that has
+   * its data on disk reports itself empty. It is exactly the mistake the mandate exists to prevent
+   * — keeping a private copy of what the library already holds — and it took a restart test to see
+   * it. Authoritative answers now come from the collection; this only accelerates the one question
+   * the collection cannot answer cheaply, and is hydrated from it when cold.
    */
   private final ConcurrentHashMap<String, float[]> vectors = new ConcurrentHashMap<>();
 
@@ -149,7 +157,7 @@ public final class VectorCollectionIndex implements VectorIndex {
   @Override
   public boolean upsertRecord(MemoryRecord record) {
     Objects.requireNonNull(record, "record");
-    var existing = vectors.get(record.id());
+    var existing = vectorOf(record.id()).orElse(null);
     if (existing == null) {
       return false;
     }
@@ -161,26 +169,52 @@ public final class VectorCollectionIndex implements VectorIndex {
   @Override
   public boolean delete(String id) {
     Objects.requireNonNull(id, "id");
-    var removed = vectors.remove(id) != null;
-    var deleted = collection.delete(id);
-    return deleted || removed;
+    vectors.remove(id);
+    return collection.delete(id);
   }
 
   @Override
   public boolean contains(String id) {
     Objects.requireNonNull(id, "id");
-    return vectors.containsKey(id);
+    return collection.contains(id);
   }
 
   @Override
   public Optional<float[]> vectorOf(String id) {
     Objects.requireNonNull(id, "id");
+    var cached = vectors.get(id);
+    if (cached != null) {
+      return Optional.of(cached.clone());
+    }
+    if (!collection.contains(id)) {
+      return Optional.empty();
+    }
+    // Present in the collection but not cached: a reopened persistent collection, whose vectors
+    // are on disk and whose cache is cold. Pay the one full scan and keep the result.
+    hydrate();
     return Optional.ofNullable(vectors.get(id)).map(float[]::clone);
   }
 
   @Override
   public int size() {
-    return vectors.size();
+    return collection.size();
+  }
+
+  /**
+   * Fills the cache from the collection, which is the only way to read vectors back by id.
+   *
+   * <p>{@code documents()} hydrates from the mapping for a persistent collection, so this is a real
+   * read of the whole generation. Done once on the first miss rather than eagerly at open, because
+   * a store that is only ever searched never needs it — and searching is what a memory server
+   * mostly does.
+   */
+  private void hydrate() {
+    for (var document : collection.documents()) {
+      var vector = document.vector();
+      if (vector != null) {
+        vectors.putIfAbsent(document.id(), vector.clone());
+      }
+    }
   }
 
   @Override
@@ -194,7 +228,7 @@ public final class VectorCollectionIndex implements VectorIndex {
       throw new IllegalArgumentException(
           "query has " + query.length + " dimensions, index has " + dimension);
     }
-    if (vectors.isEmpty()) {
+    if (collection.size() == 0) {
       return List.of();
     }
     // Over-fetch by exactly the tombstone count. A collection keeps superseded versions until it
@@ -279,8 +313,10 @@ public final class VectorCollectionIndex implements VectorIndex {
 
   @Override
   public void clear() {
-    for (var id : List.copyOf(vectors.keySet())) {
-      collection.delete(id);
+    // Ids from the collection, not the cache: after a reopen the cache is cold and clearing it
+    // would leave the collection full while reporting success.
+    for (var document : collection.documents()) {
+      collection.delete(document.id());
     }
     vectors.clear();
     collection.commit();
