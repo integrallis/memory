@@ -45,12 +45,15 @@ say that.** Re-run with a prompt carrying no dataset vocabulary — a worked cou
 | arm | FC-SH | FC-MH | SF avg |
 |---|---|---|---|
 | ours, benchmark prompt | 77.5 | 44.0 | 60.8 |
-| **ours, deployable prompt** | **74.5** | **40.8** | **57.6** |
+| ours, deployable prompt (before the vocabulary fix) | 74.5 | 40.8 | 57.6 |
+| **ours, deployable prompt + vocabulary fix** | **75.5** | **47.5** | **61.5** |
 | HippoRAG-v2, benchmark prompt | 56.3 | 8.3 | 32.3 |
 | HippoRAG-v2, deployable prompt | 36.3 | 2.2 | 19.2 |
 
-**57.6 still clears the best published row of any method** (GPT-5-mini at 400K context, 53.0) by
-**+4.6**, and beats HippoRAG-v2 on the identical prompt by **+38.4**.
+**61.5 clears the best published row of any method** (GPT-5-mini at 400K context, 53.0) by **+8.5**,
+beats HippoRAG-v2 on the identical prompt by **+42.3**, and exceeds our own benchmark-prompt arm by
+**+0.7** — so the best configuration we have no longer depends on an instruction a customer cannot
+give (E85).
 
 **The asymmetry is the finding.** Removing the conflict-resolution instruction costs us **3.1** and
 HippoRAG **13.0** — four times more. HippoRAG returns 4,096-token passages holding both the stale and

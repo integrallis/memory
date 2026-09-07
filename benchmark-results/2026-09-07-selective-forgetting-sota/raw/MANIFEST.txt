@@ -5,6 +5,7 @@ hipporag-v2_our-prompt_headtohead.json               n= 200  sha256:8b74cce5f3d4
 hipporag-v2_ported-prompt_headtohead.json            n= 200  sha256:a4d34cea88351318
 ours_bench-prompt_all8.json                          n= 800  sha256:bd70aefa8319b2c1
 ours_deployable-prompt_all8.json                     n= 800  sha256:3f9801c77d7708a2
+ours_deployable-prompt_vocabfix_all8.json            n= 800  sha256:145c13393af22487
 ours_myprompt_k10_all8.json                          n= 800  sha256:eef476fd65f7856a
 ours_myprompt_k40_all8.json                          n= 800  sha256:327125e847538200
 ours_production-prompt_all8.json                     n= 800  sha256:b3dbc010b3dd1051
