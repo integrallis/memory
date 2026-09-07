@@ -126,6 +126,32 @@ class RuntimeCompositionProtocolTest {
   }
 
   @Test
+  void backgroundPreparationRunsBeforeEveryInvocationAndKnowsTheFinalTurn() {
+    var protocol = RuntimeCompositionProtocol.loadDefault();
+    var qwen = new ScriptedPart("qwen");
+    List<String> prepared = new ArrayList<>();
+
+    var run =
+        RuntimeCompositionProtocol.run(
+            protocol,
+            RuntimeCompositionProtocol.Arm.RUNG_3,
+            Map.of("qwen", qwen),
+            interaction -> new RuntimeCompositionProtocol.Selection("qwen", "single-model"),
+            (selected, history, finalTurn) -> {
+              prepared.add(selected + ":" + history.getLast().text() + ":" + finalTurn);
+              return new RuntimeCompositionProtocol.Preparation(7, "");
+            });
+
+    assertThat(prepared).hasSize(5);
+    assertThat(prepared.getFirst()).endsWith(":false");
+    assertThat(prepared.getLast()).endsWith(":true");
+    assertThat(run.turns())
+        .extracting(RuntimeCompositionProtocol.TurnResult::backgroundPrefillWaitMillis)
+        .containsOnly(7L);
+    assertThat(run.passed()).isTrue();
+  }
+
+  @Test
   void aFailedTurnDoesNotAbortTheProtocolAndCannotPass() {
     var protocol = RuntimeCompositionProtocol.loadDefault();
     var failing = new ScriptedPart("qwen");
