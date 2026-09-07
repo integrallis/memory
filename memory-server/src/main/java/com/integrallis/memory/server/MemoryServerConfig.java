@@ -196,6 +196,41 @@ public class MemoryServerConfig {
     return com.integrallis.memory.api.provenance.TrustPolicy.of(rules);
   }
 
+  /**
+   * Who may authorise an erasure.
+   *
+   * <p>Resolution order is deliberately narrow: an authority on the classpath wins, otherwise a
+   * configured shared secret, otherwise nothing is authorised. There is no "allow all" to fall back
+   * to and none should be added — a deployment that has not decided who may destroy tenant data has
+   * decided nobody may.
+   *
+   * <p>Announced at startup so the answer to "is erasure reachable here" is in the log rather than
+   * inferred from configuration files, which is the same reason the verticals loader prints.
+   */
+  @Bean
+  public com.integrallis.memory.api.erasure.ErasureAuthority erasureAuthority(
+      @Value("${memory.server.erasure.enabled:false}") boolean enabled,
+      @Value("${memory.server.erasure.shared-secret:}") String sharedSecret) {
+    var discovered = com.integrallis.memory.api.erasure.ErasureAuthority.discover();
+    var authority =
+        discovered == com.integrallis.memory.api.erasure.ErasureAuthority.denyAll()
+            ? com.integrallis.memory.api.erasure.ErasureAuthority.sharedSecret(sharedSecret)
+            : discovered;
+    var kind =
+        authority == com.integrallis.memory.api.erasure.ErasureAuthority.denyAll()
+            ? "none (deny)"
+            : (authority == discovered ? discovered.getClass().getName() : "shared-secret");
+    System.out.println(
+        "[memory-server] erasure: endpoint="
+            + (enabled ? "enabled" : "disabled")
+            + ", authority="
+            + kind
+            + (enabled && "none (deny)".equals(kind)
+                ? "  <-- route is exposed but every call will be refused"
+                : ""));
+    return authority;
+  }
+
   @Bean
   public TypeRegistry typeRegistry(
       @Value("${memory.server.types.verticals:}") String verticalsFile) {

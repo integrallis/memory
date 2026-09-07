@@ -1,0 +1,231 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server.api;
+
+import com.integrallis.memory.api.erasure.ErasureAuthority;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.server.api.dto.ApiResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * The erasure endpoint: destroys one segment, on the record, or refuses.
+ *
+ * <p>Kept apart from {@code MemoryApiController} because it is a different kind of operation with a
+ * different caller. That controller serves agents and applications reading and writing memory; this
+ * one serves whoever runs the deletion side of a privacy process, and its only route destroys data
+ * irreversibly. Mixing them would mean one authorisation story covering both.
+ *
+ * <p><b>Note what {@code DELETE /memories/{type}/{id}} is not.</b> It retires a memory — a
+ * RETRACTED claim, history still answerable. That is the correct behaviour for an application
+ * deleting something, and it is <em>not</em> erasure. Anyone fulfilling a right-to-erasure request
+ * through that route would leave the data present and merely marked untrue. The two are separate
+ * endpoints because they are separate obligations.
+ *
+ * <h2>The gates, and why each one is here</h2>
+ *
+ * <ol>
+ *   <li><b>Disabled by default</b> ({@code memory.server.erasure.enabled}). A route that destroys
+ *       tenant data should not exist on a server nobody configured for it. When off it 404s rather
+ *       than 403s, so a scan cannot tell the feature apart from a build that lacks it.
+ *   <li><b>Authorised by an {@link ErasureAuthority}, which denies by default.</b> Enabling the
+ *       route grants nothing. The classic destructive-endpoint failure is a flag flipped to expose
+ *       a route with authorisation assumed to live somewhere else; here, exposing it and stopping
+ *       leaves every call refused.
+ *   <li><b>The caller must echo the segment it means to destroy</b>, written {@code tenant/subject}
+ *       ({@code confirmSegment}). This is the blast-radius control: erasure acts on a whole segment
+ *       and ignores narrowing, so a mis-scoped request destroys a tenant rather than a record.
+ *       Requiring the target to be stated twice turns a typo into a refusal. The echo is the
+ *       readable form and deliberately not {@code MemoryScope.segmentKey()}, which joins its parts
+ *       with 0x1F — a confirmation an operator cannot type is not a control.
+ *   <li><b>A request id is mandatory and is not generated here.</b> It correlates the erasure with
+ *       the demand that obliged it. A system that invents its own ticket numbers cannot show why
+ *       any particular erasure happened.
+ *   <li><b>Dry run</b> reports what would go without touching it, so an operator can confirm the
+ *       scope before an irreversible call rather than after.
+ * </ol>
+ *
+ * <p><b>What is deliberately not built here.</b> Dual control — two approvers for one erasure — is
+ * a real enterprise requirement and is <em>not</em> implemented: the confirmation echo above is one
+ * person typing something twice, which is protection against error and not against a single bad
+ * actor. That belongs in an {@link ErasureAuthority} implementation, which can hold a request open
+ * until a second approval arrives, and the SPI is shaped to allow it. Saying so plainly because a
+ * confirmation step is easy to mistake for four-eyes when it is nothing of the kind.
+ */
+@RestController
+@RequestMapping("/api/v1/admin/erasure")
+public class ErasureController {
+
+  private static final Logger log = LoggerFactory.getLogger(ErasureController.class);
+
+  private final Memory memory;
+  private final ErasureAuthority authority;
+  private final boolean enabled;
+
+  public ErasureController(
+      Memory memory,
+      ErasureAuthority authority,
+      @Value("${memory.server.erasure.enabled:false}") boolean enabled) {
+    this.memory = memory;
+    this.authority = authority;
+    this.enabled = enabled;
+  }
+
+  /**
+   * What the caller must supply.
+   *
+   * @param tenantId the tenant owning the segment
+   * @param subjectId the subject whose memories go
+   * @param requestId the erasure request being fulfilled, from the privacy process
+   * @param issuedBy who is performing it, for the certificate and the trail
+   * @param confirmSegment must equal {@code tenantId/subjectId}, restated by hand
+   * @param dryRun report the scope without erasing
+   */
+  public record ErasureCommand(
+      @NotBlank String tenantId,
+      @NotBlank String subjectId,
+      @NotBlank String requestId,
+      @NotBlank String issuedBy,
+      @NotBlank String confirmSegment,
+      boolean dryRun) {}
+
+  @PostMapping
+  public ResponseEntity<ApiResponse<Map<String, Object>>> erase(
+      @Valid @RequestBody ErasureCommand command,
+      @RequestHeader(value = "X-Erasure-Credential", required = false) String credential) {
+
+    if (!enabled) {
+      // 404, not 403: a disabled destructive route should be indistinguishable from one that does
+      // not exist in this build.
+      return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+    }
+
+    var scope = MemoryScope.of(command.tenantId(), command.subjectId());
+    // The human name for the segment, not MemoryScope.segmentKey(): that one joins the tenant and
+    // subject with 0x1F, which is not a character an operator can type, paste into a ticket, or put
+    // in a JSON string without escaping it. A confirmation nobody can produce is not a safety
+    // control, so the thing being confirmed has to be legible.
+    var label = command.tenantId() + "/" + command.subjectId();
+
+    if (!label.equals(command.confirmSegment())) {
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+          .body(
+              ApiResponse.error(
+                  "confirmSegment must equal the segment being erased; expected "
+                      + label
+                      + " and got "
+                      + command.confirmSegment()));
+    }
+
+    var request =
+        new ErasureAuthority.Request(
+            label,
+            command.requestId(),
+            command.issuedBy(),
+            Optional.ofNullable(credential).filter(value -> !value.isBlank()));
+
+    ErasureAuthority.Decision decision;
+    try {
+      decision = authority.authorize(request);
+    } catch (RuntimeException e) {
+      // An authority that fails is a denial, never an allowance. Logged without the request, whose
+      // toString withholds the credential anyway, because the message may carry its own detail.
+      log.warn("erasure authority threw; refusing request {}", command.requestId(), e);
+      decision = new ErasureAuthority.Decision.Denied("erasure authorisation failed");
+    }
+
+    if (decision instanceof ErasureAuthority.Decision.Denied denied) {
+      // Logged at warn: refused erasures are exactly as interesting to an auditor as granted ones,
+      // and a run of them is what an attack looks like.
+      log.warn("erasure refused for request {}: {}", command.requestId(), denied.reason());
+      return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(denied.reason()));
+    }
+    var approvedBy = ((ErasureAuthority.Decision.Allowed) decision).approvedBy();
+
+    if (command.dryRun()) {
+      var body = new LinkedHashMap<String, Object>();
+      body.put("segment", label);
+      body.put("requestId", command.requestId());
+      body.put("wouldEraseRecords", memory.engine().records(scope.segment()).size());
+      body.put("erased", false);
+      return ResponseEntity.ok(ApiResponse.success(body, "Dry run — nothing was erased"));
+    }
+
+    var certificate =
+        memory.erase(
+            com.integrallis.memory.api.security.Principal.user(
+                command.subjectId(), command.tenantId()),
+            scope,
+            command.requestId());
+
+    var body = new LinkedHashMap<String, Object>();
+    body.put("segment", label);
+    body.put("requestId", certificate.requestId());
+    body.put("erasedAt", certificate.erasedAt().toString());
+    body.put("recordsErased", certificate.recordsErased());
+    body.put("method", certificate.method().name());
+    body.put("issuedBy", certificate.issuedBy());
+    body.put("approvedBy", approvedBy);
+    body.put("complete", certificate.complete());
+    // Reported rather than hidden behind `complete`: an operator who has to finish the job by hand
+    // needs to know whether the trail was reached, and how much of it.
+    body.put(
+        "journalEntriesRedacted",
+        certificate.journalEntriesRedacted().isPresent()
+            ? certificate.journalEntriesRedacted().getAsInt()
+            : null);
+
+    if (!certificate.complete()) {
+      log.error(
+          "erasure for request {} destroyed {} records but could NOT redact the admission journal;"
+              + " entries naming segment {} may remain and need manual removal",
+          certificate.requestId(),
+          certificate.recordsErased(),
+          label);
+    } else {
+      log.info(
+          "erasure for request {} destroyed {} records in segment {}, approved by {}",
+          certificate.requestId(),
+          certificate.recordsErased(),
+          label,
+          approvedBy);
+    }
+
+    // 200 either way. The records are gone in both cases, and a non-2xx would invite a retry of an
+    // operation that has already happened. `complete` is the field that says whether anything is
+    // still owed.
+    return ResponseEntity.ok(
+        ApiResponse.success(
+            body,
+            certificate.complete()
+                ? "Segment erased"
+                : "Segment erased, but the admission journal could not be redacted"));
+  }
+}
