@@ -85,6 +85,14 @@ public class MemoryApiController {
   private static final Logger log = LoggerFactory.getLogger(MemoryApiController.class);
   private static final String DEFAULT_NAMESPACE = "default";
 
+  /**
+   * How many known relations to offer the extractor. Enough to cover a corpus's working vocabulary
+   * without turning the system prompt into the corpus: FactConsolidation settles around 60-70
+   * distinct predicates after canonicalisation (E18), so this holds the whole of one and truncates
+   * a sprawling one by frequency rather than by chance.
+   */
+  private static final int KNOWN_PREDICATE_LIMIT = 80;
+
   private final Memory memory;
   private final TypeRegistry types;
   private final SubjectDirectory subjects;
@@ -164,7 +172,12 @@ public class MemoryApiController {
     // in it has since been contradicted, because retrieval returns the page and the model cannot
     // tell which half is current. Extracted facts carry the (subject, predicate) keys admission's
     // contradiction detection needs, so a later claim about the same pair supersedes the earlier.
-    var facts = factExtractor.extract(request.text());
+    // The relations this scope already holds, so extraction converges on a vocabulary instead of
+    // renaming the same relation on every document. See FactExtractor.extract(String, List): a
+    // correction pair that extracts as `location` once and `located-in` the next time produces two
+    // claim keys, and the later claim then cannot supersede the earlier one.
+    var known = memory.engine().knownPredicates(scope, KNOWN_PREDICATE_LIMIT);
+    var facts = factExtractor.extract(request.text(), known);
     if (!facts.isEmpty()) {
       var stored = storeFacts(request, scope, tenant, metadata, facts);
       var note =

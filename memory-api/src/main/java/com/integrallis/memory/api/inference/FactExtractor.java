@@ -79,6 +79,29 @@ public interface FactExtractor {
    */
   List<Fact> extract(String text);
 
+  /**
+   * The claims a document asserts, given the relations this memory already uses.
+   *
+   * <p>Extraction is called once per document with no memory of the last call, so the same relation
+   * gets named differently on different documents and the two claims stop sharing a key.
+   * <b>Measured 2026-09-07</b>: "Bengaluru is located in the continent of Asia" and its later
+   * correction to Oceania extracted as {@code location} six times out of six and as {@code
+   * located-in} three times out of six, and supersession fired on only 3 of 6 repetitions because a
+   * claim can only correct one it shares a key with. Where the predicate was stable — {@code
+   * birthplace}, {@code capital} — supersession fired 6 times out of 6.
+   *
+   * <p>So the vocabulary has to converge as data accumulates rather than being re-invented per
+   * document. The known relations are a *preference*, not a closed set: a genuinely new relation
+   * must still be nameable, or the first document would fix the schema forever.
+   *
+   * @param text the document to read
+   * @param knownPredicates relations already used in this memory, most useful first; may be empty
+   * @return the claims it asserts, in the order they appear; empty when it asserts none
+   */
+  default List<Fact> extract(String text, List<String> knownPredicates) {
+    return extract(text);
+  }
+
   /** Extracts nothing — the default wherever fact extraction is off. */
   static FactExtractor none() {
     return text -> List.of();

@@ -106,6 +106,11 @@ public final class LlmFactExtractor implements FactExtractor {
 
   @Override
   public List<Fact> extract(String text) {
+    return extract(text, List.of());
+  }
+
+  @Override
+  public List<Fact> extract(String text, List<String> knownPredicates) {
     if (text == null || text.isBlank()) {
       return List.of();
     }
@@ -115,7 +120,23 @@ public final class LlmFactExtractor implements FactExtractor {
     var messages = body.putArray("messages");
     var system = messages.addObject();
     system.put("role", "system");
-    system.put("content", INSTRUCTION);
+    // Relations this memory already uses, offered as a preference and never as a closed set.
+    // Extraction is stateless per document, so without this the same relation is renamed on every
+    // call and two claims about one property stop sharing a key. Measured 2026-09-07: a correction
+    // pair extracted as `location` six times and `located-in` three times, and supersession fired
+    // on only 3 of 6 repetitions; predicates that came out stable superseded 6 of 6. A closed set
+    // would be worse than the disease -- the first document would fix the schema forever -- so the
+    // wording asks for reuse where the relation matches and leaves new names available.
+    system.put(
+        "content",
+        knownPredicates.isEmpty()
+            ? INSTRUCTION
+            : INSTRUCTION
+                + "\n      - predicate, continued: this memory already uses these relation names: "
+                + String.join(", ", knownPredicates)
+                + ". Reuse one exactly when it names the same relation as the claim you are"
+                + " writing, so a later claim can correct an earlier one. Introduce a new name"
+                + " only for a relation genuinely absent from that list.");
     var user = messages.addObject();
     user.put("role", "user");
     user.put("content", text);
