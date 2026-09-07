@@ -1052,11 +1052,12 @@ public final class MemoryStore implements AutoCloseable {
    * <em>incidentally</em>: each is written to the same scope as its sources, so a segment-wide
    * erasure sweeps them up without knowing they were derived.
    *
-   * <p>That is a load-bearing invariant nothing currently enforces. The first derived record
-   * written outside its sources' segment — a tenant rollup, an org-level insight — survives this
-   * erasure while restating what it erased, and no test would notice. See {@code
-   * docs/proposals/derived-memory-erasure.md}: the fix is to enforce the invariant, not to walk a
-   * closure that only becomes necessary once the invariant is broken.
+   * <p>That invariant is load-bearing, so since 2026-09-07 it is enforced rather than assumed: see
+   * {@link #requireDerivationWithinSegment}, which refuses a derived record whose sources live in
+   * another segment. While it holds, this erasure is complete by construction and needs no
+   * derivation walk — which is why there is none. {@code docs/proposals/derived-memory-erasure.md}
+   * records what would have to change to allow cross-segment rollups, and what erasure would then
+   * owe them.
    *
    * @param scope any scope in the segment to erase; narrowing is ignored
    * @param requestId the erasure request being fulfilled, for correlation
@@ -1189,10 +1190,59 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   private void write(MemoryRecord record, float[] embedding) {
+    requireDerivationWithinSegment(record);
     documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
     reindexLookups(record);
     index.upsert(record, embedding);
     textIndex.ifPresent(text -> text.index(record));
+  }
+
+  /**
+   * Refuses a derived memory whose sources live in another segment.
+   *
+   * <p><b>What this protects.</b> Erasure works by segment: it sweeps every key under the segment's
+   * prefix. Summaries, arcs, globals, compactions and trunks are all caught by that today, but only
+   * because each happens to be written into its sources' own scope — nothing made it so. The first
+   * derived record written outside that scope (a tenant rollup, a cohort summary) would survive an
+   * erasure while restating exactly what the erasure destroyed, and {@code ErasureCertificate}
+   * would still report {@code complete}. Nothing would fail; the guarantee would just quietly stop
+   * being true.
+   *
+   * <p>So the invariant is enforced rather than relied upon, and enforced <em>fatally</em>. A
+   * warning here would be the failure {@code AblationTest} exists to prevent, arriving through a
+   * feature instead of a bug: the system would keep working, keep reporting success, and be wrong.
+   * While this holds, segment erasure is complete by construction and needs no derivation walk.
+   *
+   * <p><b>Why absent sources are allowed.</b> Three states are distinguishable and only one is a
+   * violation: a source in this segment is fine; a source that resolves nowhere is a source that
+   * was legitimately forgotten or erased, and refusing that would break compaction over retired
+   * memories; a source that exists but is <em>not</em> in this segment is the leak. {@code
+   * VectorIndex.contains} answers the middle question globally in constant time, so the check costs
+   * a lookup per source rather than a scan.
+   *
+   * <p>Applied on admission only, not on the rewrite paths that bound validity or touch access
+   * times — admission is where a derivation enters the store, and re-checking an already-admitted
+   * record would only add a way for an unrelated erasure to break an unrelated write.
+   */
+  private void requireDerivationWithinSegment(MemoryRecord record) {
+    var sources = com.integrallis.memory.api.model.Derivation.sourceIdsOf(record);
+    if (sources.isEmpty()) {
+      return;
+    }
+    for (var sourceId : sources) {
+      if (documents.contains(keyOf(record.scope(), sourceId)) || !index.contains(sourceId)) {
+        continue;
+      }
+      throw new IllegalArgumentException(
+          "derived memory "
+              + record.id()
+              + " in segment "
+              + record.scope().segmentKey()
+              + " lists source "
+              + sourceId
+              + ", which exists in another segment; a derived memory must live in the same segment"
+              + " as its sources, or erasing that segment would leave this one restating it");
+    }
   }
 
   /**

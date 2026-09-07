@@ -64,8 +64,14 @@ public final class Consolidation {
   public static final String ARC_TYPE = "summary.arc";
   public static final String GLOBAL_TYPE = "summary.global";
 
-  /** Metadata key holding the CSV of source memory ids a derived record was built from. */
-  public static final String DERIVED_FROM_KEY = "derivedFrom";
+  /**
+   * Metadata key holding the CSV of source memory ids a derived record was built from.
+   *
+   * <p>An alias for {@link com.integrallis.memory.api.model.Derivation#DERIVED_FROM_KEY}; see the
+   * note on {@code Compaction.DERIVED_FROM_KEY}. One literal, several names.
+   */
+  public static final String DERIVED_FROM_KEY =
+      com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY;
 
   /** Metadata key holding the tier level: 1 = section, 2 = arc, 3 = global. */
   public static final String LEVEL_KEY = "summaryLevel";

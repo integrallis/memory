@@ -60,8 +60,16 @@ import java.util.function.Function;
  */
 public final class Compaction {
 
-  /** Metadata key on a consolidated summary listing the memories it was derived from. */
-  public static final String DERIVED_FROM_KEY = "derivedFrom";
+  /**
+   * Metadata key on a consolidated summary listing the memories it was derived from.
+   *
+   * <p>An alias for {@link com.integrallis.memory.api.model.Derivation#DERIVED_FROM_KEY}, which is
+   * the one definition. Kept as a name because callers and tests reference it here, but it no
+   * longer carries its own literal — this key and Consolidation's were separately declared copies
+   * of the same string, which is how one of them eventually changes and the other does not.
+   */
+  public static final String DERIVED_FROM_KEY =
+      com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY;
 
   /**
    * What a compaction pass did.

@@ -43,7 +43,7 @@ compensate for.
 
 ## 2. Recommended approach, in stages
 
-### Stage A — enforce the invariant that makes the walk unnecessary *(do this now, it is small)*
+### Stage A — enforce the invariant that makes the walk unnecessary — **done 2026-09-07**
 
 On write, a derived record must be in the same segment as every id in its `derivedFrom`. Violation
 is fatal at the write, not a warning: a cross-segment derivation admitted with a log line is exactly
@@ -65,6 +65,24 @@ obligations. `Consolidation` propagates a *trust ceiling* along `derivedFrom` �
 trustworthy as its weakest source" — precisely so a summariser cannot launder untrusted content.
 Erasure-reachability is the same argument with a different property: a summary must be no harder to
 erase than its most-erasable source.
+
+**As shipped.** `MemoryStore.requireDerivationWithinSegment` runs on the admission write path and
+throws. The check turned out to need three states rather than two, which is the part worth
+remembering:
+
+| source resolves… | verdict | why |
+|---|---|---|
+| in this segment | allowed | the normal case |
+| **in another segment** | **refused** | the leak: erasing there leaves this restating it |
+| nowhere at all | allowed | legitimately forgotten or erased; refusing would break compaction over retired memories |
+
+The middle question is answered by `VectorIndex.contains`, which is keyed by id globally, so the
+check costs one lookup per source rather than a scan. Applied on admission only — not on the rewrite
+paths that bound validity or touch access times, where re-checking would just add a way for an
+unrelated erasure to break an unrelated write.
+
+`Derivation` in `memory-api` now holds the one `derivedFrom` literal; `Compaction.DERIVED_FROM_KEY`
+and `Consolidation.DERIVED_FROM_KEY` are aliases of it, and a test asserts all three agree.
 
 ### Stage B — classify derived memory when cross-segment derivation is genuinely wanted
 
@@ -116,8 +134,12 @@ Whatever Stage B decides, erasure needs a third answer besides "deleted" and "le
 
 ## 4. Recommendation in one line
 
-**Do Stage A now** — enforce and test the same-segment invariant, unify the duplicated constant —
-because it is small, it closes the silent-failure path, and it makes the current certificate honest
-by construction. **Defer B and C** until a cross-segment derivation is actually wanted, and decide
-the cache-versus-record classification then, deliberately, rather than inheriting it from whatever
-the first rollup feature happens to do.
+Stage A is **done**: the same-segment invariant is enforced and tested, the duplicated constant is
+unified, and segment erasure is now complete by construction rather than by accident. **B and C stay
+deferred** until a cross-segment derivation is actually wanted — and the enforcement is what makes
+that deferral safe, because the first attempt at one now fails loudly instead of silently voiding
+the erasure guarantee.
+
+When that day comes, the decision to make first is the cache-versus-record classification in Stage
+B, deliberately, rather than inheriting it from whatever the first rollup feature happens to do.
+The refusal message is the prompt: someone will hit it, and it tells them what the trade is.
