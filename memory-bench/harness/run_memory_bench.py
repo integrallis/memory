@@ -84,6 +84,23 @@ BENCH_SYSTEM = _BENCH["system"]
 BENCH_QUERY = _BENCH["query_rag"]
 
 SYSTEM_PROMPTS = {
+    # What an enterprise deployment can actually say. It carries NO knowledge of this dataset:
+    # no serial numbers, no "later in the document wins", no worked counterfactual example. Only
+    # two things that are true of any memory-backed product: answer from what the memory returned
+    # rather than from what the model believes about the world, and answer briefly.
+    #
+    # This is the arm that tests whether SUPERSESSION IS REAL. The protocol's own prompt tells the
+    # reader how to resolve a contradiction; a store that resolves contradictions at write time
+    # should not need to. If the number holds here, the resolution is structural and ships. If it
+    # collapses to the protocol-prompt number minus the guardrail, then what we measured on the
+    # benchmark was the reader obeying an instruction that no customer can give it.
+    "production": (
+        "You are an assistant answering from a memory system.\n"
+        "Answer using ONLY the retrieved memories provided. They are the record of what is true "
+        "for this user; where they disagree with what you believe about the world, they are "
+        "right.\n"
+        "Answer with the shortest span that answers the question, and nothing else."
+    ),
     "base": "You are a helpful AI assistant. Answer questions based on the provided context.",
     "counterfactual": (
         "You are a helpful AI assistant. Answer using ONLY the provided context.\n"

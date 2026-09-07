@@ -15,7 +15,7 @@ prompt and answer cap.
 | system | provenance | FC-SH | FC-MH | SF avg |
 |---|---|---|---|---|
 | **ours** — facts + 3-hop walk, k=40 | **measured here** | **77.5** | **44.0** | **60.8** |
-| HippoRAG-v2 | **measured here** (2 runs: 31.8, 32.5) | 56.1 | 8.1 | 32.1 |
+| HippoRAG-v2 | **measured here** (3 runs: 31.8, 32.5, 32.4) | 56.3 | 8.3 | 32.3 |
 | HippoRAG-v2 | *published, Table 3* | 54.0 | 5.0 | 29.5 |
 | BM25 | *published* | 48.0 | 3.0 | 25.5 |
 | Cognee / MemGPT | *published* | 28.0 | 3.0 | 15.5 |
@@ -130,10 +130,16 @@ SHA-256 prefixes.
 | `hippo_arm.py` | the driver, including every local deviation, commented |
 | `factconsolidation_prompt_verbatim.json` | the protocol's prompt, as extracted |
 
-**Known gap in preservation.** The first completed HippoRAG run's per-question JSON was overwritten
-by a supervisor that restarted the job on a non-zero exit code after it had already succeeded. Its
-per-sample aggregates survive in the run log and are reported above as "run A"; the per-question
-rows for that run are gone. The regenerated file is a third run from the same cached indexes.
+**Known gap in preservation, and what it cost.** The first completed HippoRAG run's per-question
+JSON was overwritten by a supervisor that restarted the job on a non-zero exit code *after it had
+already succeeded and printed its summary*. Its per-sample aggregates survive in the run log and
+are reported as "run A"; the per-question rows for that run are gone. `hipporag-v2_bench-prompt_all8.json`
+is a third run from the same cached indexes — 800 rows, 0 failures.
+
+The accident produced the campaign's only replication: **three independent runs at SF average 31.8,
+32.5 and 32.4.** A 0.7 spread across full 800-question runs is the basis for treating any margin
+under ~1 point as noise, and it is why the deltas in this file are quoted to one decimal and never
+argued below that.
 
 ## 7. Local deviations to the reference system
 
