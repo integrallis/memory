@@ -19,11 +19,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.integrallis.memory.api.admission.AdmissionJournal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The audit trail, pinned at the properties that make it worth having.
@@ -128,9 +131,101 @@ class AdmissionJournalTest {
 
     // Five outcomes cover AdmissionDecision's five branches; the sixth is lifecycle retirement,
     // which does not come from a decision at all but from TTL, forgetting or an explicit
-    // retraction. An outcome added without a writer, or a decision added without an outcome, would
-    // leave an invisible hole in the trail -- exactly the failure an audit log must not have.
-    assertThat(AdmissionJournal.Outcome.values()).hasSize(6);
-    assertThat(sink).hasSize(6);
+    // retraction. The seventh is erasure, which is not a retirement -- retirement says "no longer
+    // true" and leaves history answerable, erasure destroys it. An outcome added without a writer,
+    // or a decision added without an outcome, would leave an invisible hole in the trail --
+    // exactly the failure an audit log must not have.
+    assertThat(AdmissionJournal.Outcome.values()).hasSize(7);
+    assertThat(sink).hasSize(7);
+  }
+
+  private static AdmissionJournal.Entry forScope(long sequence, String scope, String subject) {
+    return new AdmissionJournal.Entry(
+        sequence,
+        Instant.parse("2026-09-07T12:00:00Z"),
+        scope,
+        "rec-" + sequence,
+        AdmissionJournal.Outcome.ADMITTED,
+        Optional.of(subject),
+        Optional.of("diagnosis"),
+        Optional.empty(),
+        "stored");
+  }
+
+  @Test
+  @DisplayName("a file journal drops one segment's lines and keeps every other")
+  void fileJournalRedactsOneSegment(@TempDir Path dir) throws Exception {
+    var file = dir.resolve("nested").resolve("admissions.ndjson");
+    try (var journal = AdmissionJournal.toFile(file)) {
+      journal.record(forScope(0, "acme", "jordan-quill"));
+      journal.record(forScope(1, "globex", "sam-ridge"));
+      journal.record(forScope(2, "acme", "jordan-quill"));
+
+      assertThat(journal.redact("acme")).hasValue(2);
+
+      // The erased subject must be gone from the bytes on disk, not merely from a view of them.
+      var after = Files.readString(file);
+      assertThat(after).doesNotContain("jordan-quill").contains("sam-ridge");
+      assertThat(Files.readAllLines(file)).hasSize(1);
+
+      // Still appendable afterwards: redaction reopens the file, and a journal that silently
+      // stopped recording after an erasure would lose the trail from the erasure onward -- which
+      // is precisely the period an auditor asks about.
+      journal.record(forScope(3, "globex", "sam-ridge"));
+      assertThat(Files.readAllLines(file)).hasSize(2);
+    }
+    assertThat(Files.list(dir.resolve("nested")).map(Path::toString))
+        .withFailMessage("the rewrite temp file must not be left behind")
+        .noneMatch(name -> name.endsWith(".redacting"));
+  }
+
+  @Test
+  @DisplayName("redacting a segment the journal never saw removes nothing and still succeeds")
+  void fileJournalRedactsAbsentSegment(@TempDir Path dir) throws Exception {
+    var file = dir.resolve("admissions.ndjson");
+    try (var journal = AdmissionJournal.toFile(file)) {
+      journal.record(forScope(0, "globex", "sam-ridge"));
+
+      // Zero removed is a completed redaction, not a failed one -- the distinction the
+      // certificate's `complete()` rests on.
+      assertThat(journal.redact("acme")).hasValue(0);
+      assertThat(Files.readAllLines(file)).hasSize(1);
+    }
+  }
+
+  @Test
+  @DisplayName("an append-only journal reports that it cannot redact, rather than doing nothing")
+  void appendOnlyJournalCannotRedact() {
+    AdmissionJournal appendOnly = entry -> {};
+
+    // The default has to be "cannot". "Did nothing" and "cannot" are different facts, and a caller
+    // that conflates them attests to an erasure over a trail that still names the subject.
+    assertThat(appendOnly.redact("acme")).isEmpty();
+    assertThat(AdmissionJournal.none().redact("acme")).hasValue(0);
+  }
+
+  @Test
+  @DisplayName("quiet swallows a failed write but never a failed redaction")
+  void quietDoesNotSwallowRedactionFailure() {
+    AdmissionJournal broken =
+        new AdmissionJournal() {
+          @Override
+          public void record(AdmissionJournal.Entry entry) {
+            throw new IllegalStateException("audit disk full");
+          }
+
+          @Override
+          public java.util.OptionalInt redact(String segment) {
+            throw new IllegalStateException("audit disk full");
+          }
+        };
+
+    var quiet = AdmissionJournal.quiet(broken);
+
+    assertThatCode(() -> quiet.record(entry(AdmissionJournal.Outcome.ADMITTED, "stored")))
+        .doesNotThrowAnyException();
+    // Reported as "could not", which is what makes the erasure certificate honest. Swallowing this
+    // into a success would turn an IO failure into a false compliance attestation.
+    assertThat(quiet.redact("acme")).isEmpty();
   }
 }
