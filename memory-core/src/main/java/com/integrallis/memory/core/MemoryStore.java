@@ -119,6 +119,16 @@ public final class MemoryStore implements AutoCloseable {
   private volatile AdmissionJournal journal;
 
   /**
+   * A monotonic position per scope, so the journal is a log rather than a pile of lines.
+   *
+   * <p>Per scope rather than global: a tenant must be able to replay its own history from position
+   * N without reading anyone else's, and a global counter would leak the write rate of other
+   * tenants through the gaps in its own sequence.
+   */
+  private final java.util.Map<String, java.util.concurrent.atomic.AtomicLong> sequences =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
    * The declared relation schema. Empty by default, so cardinality falls back to what the extractor
    * wrote and behaviour is unchanged until a deployment declares a vocabulary.
    */
@@ -235,13 +245,14 @@ public final class MemoryStore implements AutoCloseable {
     current.record(entry);
   }
 
-  private static AdmissionJournal.Entry entryFor(
+  private AdmissionJournal.Entry entryFor(
       MemoryRecord record,
       AdmissionJournal.Outcome outcome,
       String otherId,
       String detail,
       Instant now) {
     return new AdmissionJournal.Entry(
+        nextSequence(record.scope()),
         now,
         record.scope().segmentKey(),
         record.id(),
@@ -250,6 +261,12 @@ public final class MemoryStore implements AutoCloseable {
         java.util.Optional.ofNullable(record.metadata().get("predicate")),
         java.util.Optional.ofNullable(otherId),
         detail);
+  }
+
+  private long nextSequence(MemoryScope scope) {
+    return sequences
+        .computeIfAbsent(scope.segmentKey(), k -> new java.util.concurrent.atomic.AtomicLong())
+        .getAndIncrement();
   }
 
   /**
@@ -583,6 +600,20 @@ public final class MemoryStore implements AutoCloseable {
       writeWithExistingEmbedding(
           record.get().withValidity(record.get().validity().invalidate(claim)));
       commitIndexes();
+      // Every lifecycle retirement passes through here -- TTL expiry, relevance forgetting, and an
+      // explicit retraction alike -- so journalling once at the chokepoint covers all three. A
+      // trail that recorded admissions but not disappearances would have a hole exactly where
+      // "why did this vanish?" is asked.
+      var current = journal;
+      if (current != null) {
+        current.record(
+            entryFor(
+                record.get(),
+                AdmissionJournal.Outcome.RETIRED,
+                null,
+                "retired by " + claim.reason() + " (writer " + claim.writerId() + ")",
+                claim.recordedAt()));
+      }
       return true;
     }
   }
