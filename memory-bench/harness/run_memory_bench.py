@@ -70,6 +70,19 @@ COMPETENCY_WEIGHTS = {
 
 # Reader prompts. "base" is the port, verbatim, and every number this project has published came
 # through it. "counterfactual" is the arm E58/E60 measured; see MemoryServerClient.answer.
+# The protocol's OWN FactConsolidation prompt, extracted verbatim from
+# MemoryAgentBench/utils/templates.py on 2026-09-06 and stored beside this file.
+# conversation_creator.py:184 formats it into the QUESTION, so it is not an optional system
+# message an adapter may substitute: every agent in the published table received the
+# serial-number guardrail, the instruction to answer only from the pool rather than the real
+# world, the "very concise answer" instruction, and a worked counterfactual example. Our port
+# carried none of it, so every Conflict_Resolution number this project has produced -- under
+# `base` AND under `counterfactual` -- was measured under a prompt the published table did not use.
+_BENCH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                     "fc_bench_tmpl.json")))
+BENCH_SYSTEM = _BENCH["system"]
+BENCH_QUERY = _BENCH["query_rag"]
+
 SYSTEM_PROMPTS = {
     "base": "You are a helpful AI assistant. Answer questions based on the provided context.",
     "counterfactual": (
@@ -406,10 +419,18 @@ class MemoryServerClient:
         its evidence also flattens every retrieval ablation run through it (E59), so which prompt
         an arm used belongs in its results file, and it is there via vars(args).
         """
-        messages = [
-            {"role": "system", "content": SYSTEM_PROMPTS[self.prompt]},
-            {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {query}"},
-        ]
+        if self.prompt == "bench":
+            # agent.py:884-889 exactly: retrieved memories, a newline, then the query already
+            # formatted with the FactConsolidation template, under the protocol's system message.
+            messages = [
+                {"role": "system", "content": BENCH_SYSTEM},
+                {"role": "user", "content": context + "\n" + BENCH_QUERY.format(question=query)},
+            ]
+        else:
+            messages = [
+                {"role": "system", "content": SYSTEM_PROMPTS[self.prompt]},
+                {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {query}"},
+            ]
         return self._complete(messages)
 
 
@@ -710,7 +731,8 @@ def main():
     # owed small-chunk arm is a flag rather than an edit.
     parser.add_argument("--sources", default="",
                         help="comma-separated substrings of metadata.source to include")
-    parser.add_argument("--prompt", default="base", choices=sorted(SYSTEM_PROMPTS))
+    parser.add_argument("--prompt", default="base",
+                        choices=sorted(list(SYSTEM_PROMPTS) + ["bench"]))
     # 0 means "use the published protocol's cap for this competency". 2000 is what this harness
     # used before the divergence was found, kept as an explicit nameable choice, not an accident.
     parser.add_argument("--max-answer-tokens", type=int, default=2000)
