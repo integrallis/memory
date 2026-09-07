@@ -35,6 +35,31 @@ Against the strongest published row of any kind: **+16.0 MH, +7.8 average, −0.
 
 ---
 
+## 1a. The deployable-prompt result — the number for an enterprise claim
+
+The headline above uses MemoryAgentBench's own FactConsolidation prompt, which tells the reader that
+facts carry serial numbers and that conflicts are resolved by taking the largest. **No deployment can
+say that.** Re-run with a prompt carrying no dataset vocabulary — a worked counterfactual example and
+"answer only from the retrieved memories" — 800 questions, 0 failures:
+
+| arm | FC-SH | FC-MH | SF avg |
+|---|---|---|---|
+| ours, benchmark prompt | 77.5 | 44.0 | 60.8 |
+| **ours, deployable prompt** | **74.5** | **40.8** | **57.6** |
+| HippoRAG-v2, benchmark prompt | 56.3 | 8.3 | 32.3 |
+| HippoRAG-v2, deployable prompt | 36.3 | 2.2 | 19.2 |
+
+**57.6 still clears the best published row of any method** (GPT-5-mini at 400K context, 53.0) by
+**+4.6**, and beats HippoRAG-v2 on the identical prompt by **+38.4**.
+
+**The asymmetry is the finding.** Removing the conflict-resolution instruction costs us **3.1** and
+HippoRAG **13.0** — four times more. HippoRAG returns 4,096-token passages holding both the stale and
+the current value, so its reader must be told which to prefer. A store that retired the stale claim
+at write time is far less sensitive to whether anyone says so. **That gap is what supersession is
+worth, measured rather than argued.**
+
+---
+
 ## 2. Protocol
 
 Both systems, identical:
