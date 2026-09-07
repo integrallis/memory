@@ -22,10 +22,28 @@ import com.integrallis.models.api.GenerationUsage;
 import com.integrallis.models.runtime.GenerationMetrics;
 import com.integrallis.models.runtime.PromptCacheMetrics;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class RuntimeCompositionSweepTest {
+
+  @Test
+  void comparesTheQualifiedQwenToolModelWithTheSmallerQwenChatModel() {
+    assertThat(RuntimeCompositionSweep.modelCoordinates(RuntimeCompositionProtocol.Arm.CONTROL))
+        .containsExactlyEntriesOf(
+            Map.of(
+                "qwen-1.7b",
+                "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2"));
+
+    assertThat(RuntimeCompositionSweep.modelCoordinates(RuntimeCompositionProtocol.Arm.RUNG_2))
+        .containsExactlyEntriesOf(
+            Map.of(
+                "qwen-0.6b",
+                "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+                "qwen-1.7b",
+                "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2"));
+  }
 
   @Test
   void requiresOneExplicitArmPerProcess() {
