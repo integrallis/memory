@@ -129,14 +129,15 @@ class AdmissionJournalTest {
       journal.record(entry(outcome, "d"));
     }
 
-    // Five outcomes cover AdmissionDecision's five branches; the sixth is lifecycle retirement,
-    // which does not come from a decision at all but from TTL, forgetting or an explicit
-    // retraction. The seventh is erasure, which is not a retirement -- retirement says "no longer
-    // true" and leaves history answerable, erasure destroys it. An outcome added without a writer,
-    // or a decision added without an outcome, would leave an invisible hole in the trail --
-    // exactly the failure an audit log must not have.
-    assertThat(AdmissionJournal.Outcome.values()).hasSize(7);
-    assertThat(sink).hasSize(7);
+    // Five outcomes cover AdmissionDecision's five branches. The sixth is lifecycle retirement,
+    // which comes from TTL, forgetting or an explicit retraction rather than from a decision. The
+    // seventh is erasure, which is not a retirement -- retirement says "no longer true" and leaves
+    // history answerable, erasure destroys it. The eighth is verification, which is not an
+    // admission at all: the memory was already stored, and someone checked it. An outcome added
+    // without a writer, or a decision added without an outcome, would leave an invisible hole in
+    // the trail -- exactly the failure an audit log must not have.
+    assertThat(AdmissionJournal.Outcome.values()).hasSize(8);
+    assertThat(sink).hasSize(8);
   }
 
   private static AdmissionJournal.Entry forScope(long sequence, String scope, String subject) {
