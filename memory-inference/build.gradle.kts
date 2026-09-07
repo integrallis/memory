@@ -14,6 +14,6 @@ dependencies {
     // A qualified embedding model, 384 dimensions — the smallest that ships. Present only for
     // tests; weights are fetched and verified on first use, and the test skips without them.
     testRuntimeOnly(
-        "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1"
+        "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2"
     )
 }

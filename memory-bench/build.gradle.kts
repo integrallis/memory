@@ -39,7 +39,7 @@ dependencies {
     // descriptors from these marker jars; weights resolve on first use and cache under
     // ~/.modeljars. These stay on the general benchmark runtime, not the composition runtime.
     runtimeOnly(
-        "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1"
+        "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2"
     )
     runtimeOnly(
         "org.modeljars.huggingface:bartowski.granite-embedding-107m-multilingual-gguf.q4_k_m:1.0.0-q4_k_m.2"
