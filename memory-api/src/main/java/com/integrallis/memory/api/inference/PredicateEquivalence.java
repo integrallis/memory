@@ -24,15 +24,15 @@ import java.util.Set;
 /**
  * Which stored relations should be treated as naming the same thing, for the purpose of correction.
  *
- * <p><b>The problem this exists for, measured.</b> A claim can only correct one it shares a
- * {@code (subject, predicate)} key with. Extraction runs once per document with no memory of the
- * last call, so the same relation is named differently on different documents and the correction is
+ * <p><b>The problem this exists for, measured.</b> A claim can only correct one it shares a {@code
+ * (subject, predicate)} key with. Extraction runs once per document with no memory of the last
+ * call, so the same relation is named differently on different documents and the correction is
  * silently lost. Measured 2026-09-07 against the live server, six repetitions per pair: "Bengaluru
- * is located in the continent of Asia" and its later correction to Oceania extracted as
- * {@code location} six times and {@code located-in} three times, and supersession fired on
- * <b>3 of 6</b>. Pairs whose predicate came out stable — {@code birthplace}, {@code capital} —
- * superseded 6 of 6. In a full Conflict_Resolution run this costs roughly 55 of 800 answers, each
- * one returning a value the corpus had already corrected.
+ * is located in the continent of Asia" and its later correction to Oceania extracted as {@code
+ * location} six times and {@code located-in} three times, and supersession fired on <b>3 of 6</b>.
+ * Pairs whose predicate came out stable — {@code birthplace}, {@code capital} — superseded 6 of 6.
+ * In a full Conflict_Resolution run this costs roughly 55 of 800 answers, each one returning a
+ * value the corpus had already corrected.
  *
  * <p><b>Why a lookup rather than a rewrite.</b> Read from source 2026-09-07, the field splits three
  * ways: Graphiti resolves every extracted edge against existing ones with an LLM call apiece
@@ -120,12 +120,12 @@ public interface PredicateEquivalence {
    *
    * <p>This is the enterprise path and it needs no embeddings, no threshold and no measurement to
    * justify — a deployment that says {@code reports-to} and {@code manager} are one relation is
-   * stating a fact about its own schema. It is also the i18n path: a vocabulary mapping
-   * {@code responsable-de} and {@code vorgesetzter} onto {@code manager} makes them equivalent
-   * here with no further work, because nothing in this interface is English.
+   * stating a fact about its own schema. It is also the i18n path: a vocabulary mapping {@code
+   * responsable-de} and {@code vorgesetzter} onto {@code manager} makes them equivalent here with
+   * no further work, because nothing in this interface is English.
    *
-   * @param vocabulary the declared vocabulary; {@link PredicateVocabulary#none()} yields
-   *     {@link #none()}
+   * @param vocabulary the declared vocabulary; {@link PredicateVocabulary#none()} yields {@link
+   *     #none()}
    */
   static PredicateEquivalence fromVocabulary(PredicateVocabulary vocabulary) {
     Objects.requireNonNull(vocabulary, "vocabulary");

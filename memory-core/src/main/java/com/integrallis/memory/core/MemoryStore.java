@@ -20,6 +20,7 @@ import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.erasure.ErasureCertificate;
 import com.integrallis.memory.api.erasure.ErasureMethod;
+import com.integrallis.memory.api.inference.PredicateEquivalence;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
@@ -102,6 +103,16 @@ public final class MemoryStore implements AutoCloseable {
   private final ReciprocalRankFusion fusion;
   private final RecencyModel recency = RecencyModel.defaults();
   private final RetrievalSettings settings;
+
+  /**
+   * Which relations may stand in for one another when looking for a claim to correct.
+   *
+   * <p>{@link PredicateEquivalence#none()} by default, so admission behaves exactly as it did
+   * before this seam existed. A deployment installs one by declaring a vocabulary — which is also
+   * the i18n path, since the equivalence is over canonical terms and nothing about it is English.
+   */
+  private volatile PredicateEquivalence equivalence = PredicateEquivalence.none();
+
   private final Optional<com.integrallis.memory.api.inference.Reranker> reranker;
   private final int rerankOverFetch;
 
@@ -152,6 +163,16 @@ public final class MemoryStore implements AutoCloseable {
       throw new IllegalArgumentException("rerankOverFetch must be at least 1");
     }
     this.rerankOverFetch = rerankOverFetch;
+  }
+
+  /**
+   * Installs the relation equivalence used when widening a claim lookup.
+   *
+   * <p>Settable rather than constructor-injected because it is a policy a deployment may reload — a
+   * vocabulary is a file an administrator edits, not a property of the store's construction.
+   */
+  public void predicateEquivalence(PredicateEquivalence value) {
+    this.equivalence = value == null ? PredicateEquivalence.none() : value;
   }
 
   /** The retrieval configuration in force — part of the evidence for any measurement taken here. */
@@ -236,6 +257,27 @@ public final class MemoryStore implements AutoCloseable {
       if (subject != null && predicate != null) {
         var existing =
             lookup(idsByClaimKey, candidate.scope(), subject + KEY_SEPARATOR + predicate);
+        // Widen to relations a declared vocabulary says name the same thing, and ONLY when the
+        // exact key found nothing. Extraction is stateless per document, so one relation acquires
+        // several names and a correction is then lost between them -- measured 2026-09-07, a
+        // correction pair extracted as `location` and as `located-in` superseded on 3 of 6
+        // repetitions where stable-predicate pairs managed 6 of 6.
+        //
+        // The default equivalence is none(), so this is exactly today's behaviour until a
+        // deployment declares a vocabulary. Inferring the equivalence from predicate-name
+        // similarity was measured and REJECTED: founded-by and founded-in embed at 0.889, above
+        // fourteen of twenty pairs that must merge (docs/proposals/predicate-vocabulary.md 3a).
+        if (existing.isEmpty()) {
+          for (var alternative :
+              equivalence.alternativesFor(predicate, knownPredicates(candidate.scope(), 256))) {
+            var widened =
+                lookup(idsByClaimKey, candidate.scope(), subject + KEY_SEPARATOR + alternative);
+            if (!widened.isEmpty()) {
+              existing = widened;
+              break;
+            }
+          }
+        }
         // The most-trusted incumbent, found in ONE pass. Sorting the segment on every admit was
         // O(n log n) per claim and so O(n^2 log n) to ingest one — fine on fixtures and ruinous on
         // a document that extracts twenty thousand facts, which is the shape this actually runs on.

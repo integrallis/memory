@@ -37,8 +37,8 @@ import java.util.concurrent.atomic.LongAdder;
  * <p><b>This is a seam, not a result.</b> The default records nothing and changes nothing, so a
  * deployment behaves exactly as it does today until an implementation is installed and measured.
  * The bundled counting implementation is an <em>experimental first cut</em>: it is deliberately the
- * simplest thing that could produce the signal, so that a benchmark comparing it against
- * {@link #none()} measures the idea and not an elaboration of it.
+ * simplest thing that could produce the signal, so that a benchmark comparing it against {@link
+ * #none()} measures the idea and not an elaboration of it.
  *
  * <p><b>The prerequisite, stated plainly.</b> Any query-derived ordering is empty at cold start and
  * only becomes useful once a deployment has served real questions. That is the same limitation
@@ -133,8 +133,9 @@ public interface QueryVocabularySignal {
       @Override
       public List<String> rankedByDemand(int limit) {
         return counts.entrySet().stream()
-            .sorted(Comparator.comparingLong((Map.Entry<String, LongAdder> e) -> e.getValue().sum())
-                .reversed())
+            .sorted(
+                Comparator.comparingLong((Map.Entry<String, LongAdder> e) -> e.getValue().sum())
+                    .reversed())
             .limit(Math.max(0, limit))
             .map(Map.Entry::getKey)
             .toList();

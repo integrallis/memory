@@ -26,21 +26,21 @@ import java.util.Set;
  *
  * <p>This is the gate on {@code docs/proposals/predicate-vocabulary.md} layer B, and it is written
  * to be able to <b>fail</b>. The proposal states in advance that if no threshold separates the two
- * classes cleanly, the equivalence layer does not ship: merging {@code founded-by} with
- * {@code founded-in} corrupts multi-hop chains far worse than a missed correction costs.
+ * classes cleanly, the equivalence layer does not ship: merging {@code founded-by} with {@code
+ * founded-in} corrupts multi-hop chains far worse than a missed correction costs.
  *
- * <p>The predicates are real. Ninety-two distinct relations came out of a single
- * FactConsolidation sample on 2026-09-07 through our own extractor, which is the fragmentation the
- * proposal is about. The families are visible by eye — {@code location}/{@code located-in}/{@code
- * located}, {@code born-in}/{@code born}/{@code birthplace} — and so are the traps:
- * {@code founded-by} against {@code founded-in}, {@code city} against {@code continent} against
- * {@code country}, {@code chief-executive-officer} against {@code chairperson}.
+ * <p>The predicates are real. Ninety-two distinct relations came out of a single FactConsolidation
+ * sample on 2026-09-07 through our own extractor, which is the fragmentation the proposal is about.
+ * The families are visible by eye — {@code location}/{@code located-in}/{@code located}, {@code
+ * born-in}/{@code born}/{@code birthplace} — and so are the traps: {@code founded-by} against
+ * {@code founded-in}, {@code city} against {@code continent} against {@code country}, {@code
+ * chief-executive-officer} against {@code chairperson}.
  *
  * <p><b>The labels below are mine and are the weakest part of this measurement.</b> They are stated
  * as pairs rather than clusters so each judgement can be disputed individually, and the ambiguous
  * ones are deliberately left out of both sets rather than being assigned to whichever side would
- * flatter the result — {@code created} against {@code created-in}, {@code language} against
- * {@code official-language}, and {@code performed-by} against {@code performer} (an inverse, not a
+ * flatter the result — {@code created} against {@code created-in}, {@code language} against {@code
+ * official-language}, and {@code performed-by} against {@code performer} (an inverse, not a
  * synonym) are all excluded for that reason.
  *
  * <pre>
