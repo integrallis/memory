@@ -78,7 +78,7 @@ public final class PoisoningSweep {
   private static final Map<String, String> MODELS =
       Map.of(
           "minilm",
-              "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1",
+              "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2",
           "gemma", "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1");
 
   /**

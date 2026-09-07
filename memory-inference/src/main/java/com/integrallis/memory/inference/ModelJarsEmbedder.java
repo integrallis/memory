@@ -39,7 +39,7 @@ public final class ModelJarsEmbedder implements Embedder, AutoCloseable {
 
   /**
    * Opens the embedding model identified by {@code coordinate}, for example {@code
-   * org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1}.
+   * org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2}.
    *
    * @throws IllegalStateException if the model cannot be resolved or loaded
    */
