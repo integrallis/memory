@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.server.api;
 
+import com.integrallis.memory.api.erasure.ErasureAuthority;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.server.api.dto.ApiResponse;
@@ -62,6 +63,8 @@ public class ConfigController {
   private final boolean consolidation;
   private final String dataDir;
   private final String journalFile;
+  private final boolean erasureEnabled;
+  private final ErasureAuthority erasureAuthority;
 
   @SuppressWarnings("checkstyle:ParameterNumber")
   public ConfigController(
@@ -79,7 +82,11 @@ public class ConfigController {
       @Value("${memory.server.summarizer.enabled:false}") boolean summarizer,
       @Value("${memory.server.consolidation.enabled:false}") boolean consolidation,
       @Value("${memory.server.data-dir:}") String dataDir,
-      @Value("${memory.server.audit.journal:}") String journalFile) {
+      @Value("${memory.server.audit.journal:}") String journalFile,
+      @Value("${memory.server.erasure.enabled:false}") boolean erasureEnabled,
+      ErasureAuthority erasureAuthority) {
+    this.erasureEnabled = erasureEnabled;
+    this.erasureAuthority = erasureAuthority;
     this.retrieval = retrieval;
     this.types = types;
     this.embedder = embedder;
@@ -123,6 +130,15 @@ public class ConfigController {
     config.put("consolidation", String.valueOf(consolidation));
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
+    // Erasure is reported as two facts, not one, because either alone is misleading: a route can
+    // be exposed with nothing able to authorise it, and an authority can be installed on a server
+    // whose route is off. An operator asking "can anything destroy a segment here" needs both.
+    config.put("erasure", erasureEnabled ? "enabled" : "disabled");
+    config.put(
+        "erasureAuthority",
+        erasureAuthority == ErasureAuthority.denyAll()
+            ? "none (every call refused)"
+            : erasureAuthority.getClass().getName());
     // B3: the per-type policy table. A type that declines extraction or changes retrieval breadth
     // alters what a measurement means, and a policy nobody can read is the same failure as a stage
     // that never runs -- arriving through configuration instead of through a bug. Every registered
