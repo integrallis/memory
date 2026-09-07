@@ -214,11 +214,6 @@ public final class FileDocumentStore implements DocumentStore {
     }
   }
 
-  /** Where this store's log lives. */
-  public Path logPath() {
-    return log;
-  }
-
   @Override
   public void close() {
     synchronized (writeLock) {

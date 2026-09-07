@@ -67,14 +67,6 @@ public record MemoryTypeSpec(
     return new MemoryTypeSpec(typeId, displayName, ttl, forgetting, policy);
   }
 
-  public MemoryTypeSpec withPolicy(MemoryTypePolicy newPolicy) {
-    return new MemoryTypeSpec(typeId, displayName, ttl, forgetting, newPolicy);
-  }
-
-  public MemoryTypeSpec withTtl(TtlPolicy newTtl) {
-    return new MemoryTypeSpec(typeId, displayName, newTtl, forgetting, policy);
-  }
-
   public MemoryTypeSpec withForgetting(ForgettingPolicy newForgetting) {
     return new MemoryTypeSpec(typeId, displayName, ttl, newForgetting, policy);
   }

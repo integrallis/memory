@@ -53,11 +53,6 @@ public interface FactExtractor {
       return new Fact(subject, predicate, object, text, true);
     }
 
-    /** A multi-valued claim — another value is an addition, not a contradiction. */
-    public static Fact many(String subject, String predicate, String object, String text) {
-      return new Fact(subject, predicate, object, text, false);
-    }
-
     public Fact {
       Objects.requireNonNull(subject, "subject");
       // NOT canonicalised here. Enforcing it in the constructor made the stage unswitchable, and

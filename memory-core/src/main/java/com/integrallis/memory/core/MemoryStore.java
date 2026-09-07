@@ -200,6 +200,27 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Which optional seams a deployment actually installed, for {@code /config} and for tests.
+   *
+   * <p>Exists because an audit on 2026-09-07 found {@link PredicateEquivalence} tested, documented
+   * and installed nowhere: the field stayed {@code none()} in every deployment, so a declared
+   * vocabulary bought cardinality and no cross-name correction. Nothing could see that. The seams
+   * are settable rather than constructor-injected, so "was one set" is genuinely runtime state, and
+   * the only honest way to answer it is to ask the store.
+   *
+   * <p>Reports identity, never configuration: an equivalence or a schema may be built from a
+   * customer's vocabulary file, and this string goes to an operator endpoint.
+   */
+  public String describeSeams() {
+    return "equivalence="
+        + (equivalence == PredicateEquivalence.none() ? "none" : "installed")
+        + " schema="
+        + predicates.describe()
+        + " journal="
+        + (journal == null ? "none" : "installed");
+  }
+
+  /**
    * Writes one admission decision to the journal, if a deployment installed one.
    *
    * <p>Recorded here rather than at the call sites so that every branch of {@code decide} is
