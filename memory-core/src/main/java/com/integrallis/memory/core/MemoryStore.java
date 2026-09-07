@@ -583,6 +583,91 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Every version a claim ever had, oldest first — the auditor's question.
+   *
+   * <p>Datomic's {@code history}, and the read half of what the admission journal made durable.
+   * {@link #recall} answers "what do you believe now"; this answers "what have you ever believed
+   * about this, and when did each version stop". Nothing is filtered: superseded versions, expired
+   * ones and invalidated ones are all present, because a history with the retracted parts removed
+   * is not a history.
+   *
+   * <p>Each returned record carries its own {@link
+   * com.integrallis.memory.api.temporal.TemporalValidity}, so the assertion and the retraction are
+   * both readable off it — {@code recordedAt} says when the system learned it, {@code validFrom}
+   * and {@code validTo()} when it was true, and {@code invalidations} carry who bounded it and why.
+   *
+   * <p>Ordered by transaction time, not valid time. "What did we know, in the order we knew it" is
+   * the question an incident review asks; a fact recorded late about an early event belongs where
+   * it was recorded, not where it claims to belong.
+   *
+   * <p>Read off the claim index, so it costs a lookup and a decode of a handful rather than a scan
+   * of the segment. That index accumulates and never drops an id, which is what makes it a history
+   * rather than a view of the current version — and {@link #reindex} rebuilds it unconditionally,
+   * so a restarted process can still answer this.
+   *
+   * @param subject the claim's subject
+   * @param predicate the claim's relation, exactly — no equivalence widening, because a history
+   *     that quietly folded in a differently-named relation would misattribute one claim's versions
+   *     to another
+   */
+  public List<MemoryRecord> history(MemoryScope scope, String subject, String predicate) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(subject, "subject");
+    Objects.requireNonNull(predicate, "predicate");
+    var found = lookup(idsByClaimKey, scope.segment(), subject + KEY_SEPARATOR + predicate);
+    return found.stream()
+        .sorted(
+            Comparator.comparing((MemoryRecord record) -> record.validity().recordedAt())
+                // Ties broken by id so the order is total and a diff of two histories is stable;
+                // bulk ingest routinely stamps many claims with one instant.
+                .thenComparing(MemoryRecord::id))
+        .toList();
+  }
+
+  /**
+   * Everything whose <em>transaction</em> time moved at or after an instant — "what changed since".
+   *
+   * <p>Datomic's {@code since}, and the mode that would have made our own cross-build confusion
+   * legible: after a migration, a model swap or a bad ingest, the question is not what the segment
+   * holds but what moved. Answering it by valid time instead would return facts that became true
+   * after the cutoff while missing the ones the migration itself rewrote, which is the opposite of
+   * what is being asked.
+   *
+   * <p>Three things count as a change, and a record qualifies on any of them: it was
+   * <b>recorded</b> then, it <b>stopped being current</b> then (superseded), or it was
+   * <b>invalidated</b> then (retracted, expired, forgotten). Leaving out the last two would report
+   * an ingest as the only kind of event and make a mass retraction invisible.
+   *
+   * <p>A scan of the segment, unlike {@link #history} — there is no index on transaction time, and
+   * adding one would cost every write to serve an audit query. Sized accordingly: this is an
+   * operator and harness surface, not a hot path.
+   *
+   * @param transactionTime inclusive lower bound
+   */
+  public List<MemoryRecord> since(MemoryScope scope, Instant transactionTime) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(transactionTime, "transactionTime");
+    return segmentRecords(scope).stream()
+        .filter(record -> changedAtOrAfter(record, transactionTime))
+        .sorted(
+            Comparator.comparing((MemoryRecord record) -> record.validity().recordedAt())
+                .thenComparing(MemoryRecord::id))
+        .toList();
+  }
+
+  /** Whether any transaction-time event on this record lands at or after the bound. */
+  private static boolean changedAtOrAfter(MemoryRecord record, Instant bound) {
+    var validity = record.validity();
+    if (!validity.recordedAt().isBefore(bound)) {
+      return true;
+    }
+    if (!validity.isCurrentRecord() && !validity.expiredAt().isBefore(bound)) {
+      return true;
+    }
+    return validity.invalidations().stream().anyMatch(claim -> !claim.recordedAt().isBefore(bound));
+  }
+
+  /**
    * Lands an invalidation claim on a stored record.
    *
    * <p>This is the lifecycle's write path: expiry and forgetting retire memories by claim, never by
@@ -980,22 +1065,26 @@ public final class MemoryStore implements AutoCloseable {
    * Closes the real-world validity of a memory at {@code at}: it stops being true from then on, but
    * remains retrievable as of an earlier instant. History is never deleted.
    *
+   * <p>Delegates to the claim overload rather than bounding the record directly, which fixes two
+   * holes this path used to have. It went through {@code TemporalValidity.invalidate(Instant)},
+   * whose convenience constructor stamps the claim's {@code recordedAt} from <em>the record being
+   * invalidated</em> — sensible for a synthesised bound with no transaction of its own, wrong here,
+   * where the store is retracting now and {@code at} is when. The retraction's transaction time was
+   * therefore lost, and {@link #since} could not see a retraction at all: a mass retirement after a
+   * bad migration was invisible to the exact query asked to find it. It also wrote the record
+   * directly and so never journalled, leaving a hole in the trail precisely where "why did this
+   * vanish?" gets asked.
+   *
    * @return {@code true} if a memory was found and invalidated
    */
   public boolean invalidate(MemoryScope scope, String id, Instant at) {
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(at, "at");
-    synchronized (writeLock) {
-      return get(scope, id)
-          .map(
-              record -> {
-                writeWithExistingEmbedding(record.invalidate(at));
-                commitIndexes();
-                return true;
-              })
-          .orElse(false);
-    }
+    // SUPERSEDED preserves what this overload has always meant; only the transaction time and the
+    // journalling change.
+    return invalidate(
+        scope, id, InvalidationClaim.of(at, InvalidationReason.SUPERSEDED, "unknown", at));
   }
 
   /**

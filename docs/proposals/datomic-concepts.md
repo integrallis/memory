@@ -42,16 +42,35 @@ subject, predicate and the superseded id. Treating it as the log rather than a s
 That is a genuine architectural improvement to the plan and it costs a reframing rather than a
 rewrite.
 
-### 2.2 `as-of`, `since`, `history` as first-class query modes
+### 2.2 `as-of`, `since`, `history` as first-class query modes — **shipped 2026-09-07**
 
-We have the predicate (`believedAt`) and no API. Datomic's three modes map onto three real
+We had the predicate (`believedAt`) and no API. Datomic's three modes map onto three real
 enterprise questions:
 
 - **`as-of t`** — *"what did the agent believe when it made that decision?"* Incident review.
+  Already threaded through recall, plus `MemoryFilter.withValidAt` / `withKnownAt`.
 - **`since t`** — *"what changed after the migration?"* Regression triage, and the thing that would
-  have made our own cross-build confusion legible.
-- **`history`** — *"every assertion and retraction this fact ever had."* The auditor's question,
-  half-answered by A1 already.
+  have made our own cross-build confusion legible. Now `MemoryStore.since(scope, t)`.
+- **`history`** — *"every assertion and retraction this fact ever had."* The auditor's question.
+  Now `MemoryStore.history(scope, subject, predicate)`.
+
+**Both read off state that was already stored** — every fact needed was on `TemporalValidity` and in
+the claim index — so this was an API gap, not a modelling one. `history` is an index lookup;
+`since` is a segment scan, because there is no index on transaction time and adding one would tax
+every write to serve an audit query.
+
+**Building `since` found a real defect.** `MemoryStore.invalidate(scope, id, Instant)` went through
+`TemporalValidity.invalidate(Instant)`, whose convenience constructor stamps the claim's
+`recordedAt` from *the record being invalidated* — right for a synthesised bound with no transaction
+of its own, wrong for a store retracting now. So the retraction's transaction time was lost, and
+`since` could not see a retraction at all: **a mass retirement after a bad migration was invisible
+to the exact query asked to find it.** The same path wrote the record directly and so never
+journalled, leaving a hole in the trail exactly where "why did this vanish?" is asked. It now
+delegates to the claim overload, which fixes both.
+
+That is the second time this campaign that adding a read surface exposed a write path that was
+quietly losing information. The pattern is worth naming: *a field nothing reads is a field nothing
+maintains.*
 
 ### 2.3 The database as a *value* — and this one has already cost us
 
@@ -145,8 +164,9 @@ a way that the vector-database literature is not.
 
 1. **Reframe A1 from audit artefact to authoritative log** — before E2 designs a sharded index, since
    it changes what E2 is sharding.
-2. **Add `as-of` / `since` / `history` query modes** (`memory`, Apache) — C-series, and the natural
-   surface for the admission log.
+2. ~~**Add `as-of` / `since` / `history` query modes**~~ — **done 2026-09-07** in the engine
+   (§2.2). Still owed: the facade and HTTP surfaces, so an operator can ask these without writing
+   Java, and A2 (trust as an event list) which `history` is the natural reader for.
 3. **Move cardinality from record metadata onto the predicate** (`memory`, Apache) — folds into A3/A4
    and makes the vocabulary a schema.
 4. ~~**Add excision as distinct from retraction**~~ — **done 2026-09-07** for the embedded tier; the
