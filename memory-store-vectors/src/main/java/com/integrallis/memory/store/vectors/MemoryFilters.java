@@ -1,0 +1,183 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.store.vectors;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.vectors.core.MetadataValue;
+import com.integrallis.vectors.core.filter.Filter;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Translates a {@link MemoryFilter} into the vectors library's filter algebra, and a {@link
+ * MemoryRecord} into the metadata that algebra reads.
+ *
+ * <p><b>Why this class is the whole point of the binding.</b> Memory copies a record's attributes
+ * into its index so a point-in-time query prunes <em>at the storage layer</em> rather than
+ * over-fetching and filtering in Java. Riding the vectors library must preserve that, which means
+ * both temporal axes have to survive the trip into a filter algebra that knows nothing about
+ * bi-temporality. They do: {@code Filter} offers {@code NumericRange}, and both axes are interval
+ * containment over epoch-millis.
+ *
+ * <p>The two halves here must agree exactly — {@link #metadataOf} writes the fields {@link
+ * #toFilter} reads — and the SPI conformance suite is what proves the pair agrees with {@link
+ * MemoryFilter#matches(MemoryRecord)}. A translation that is subtly wrong does not fail; it returns
+ * slightly incorrect results forever, which is why the contract tests matter more here than
+ * anywhere else in the binding.
+ */
+final class MemoryFilters {
+
+  /** The segment a record belongs to — the tenant isolation boundary. */
+  static final String SEGMENT = "_segment";
+
+  static final String AGENT = "_agent";
+  static final String SESSION = "_session";
+  static final String TYPE_ID = "_typeId";
+  static final String IMPORTANCE = "_importance";
+
+  /** Real-world validity, inclusive lower bound. */
+  static final String VALID_FROM = "_validFrom";
+
+  /** Real-world validity, exclusive upper bound; open windows sit at {@link #OPEN}. */
+  static final String VALID_TO = "_validTo";
+
+  /** Transaction time, inclusive lower bound. */
+  static final String RECORDED_AT = "_recordedAt";
+
+  /** Transaction time, exclusive upper bound; current records sit at {@link #OPEN}. */
+  static final String EXPIRED_AT = "_expiredAt";
+
+  /**
+   * Prefix for the record's own metadata.
+   *
+   * <p>Namespaced because a caller's metadata key is arbitrary and could otherwise collide with a
+   * reserved field — a memory tagged {@code _validTo=soon} would silently corrupt every temporal
+   * query in its segment. The reserved names lead with an underscore for the same reason, so the
+   * two spaces cannot meet even if the prefix were dropped.
+   */
+  static final String METADATA_PREFIX = "md.";
+
+  /**
+   * Where an open-ended interval sits, since {@code Instant.MAX} cannot be a number.
+   *
+   * <p>{@code TemporalValidity} represents "still true" and "still current" as {@link Instant#MAX},
+   * and {@code Instant.MAX.toEpochMilli()} throws — the value does not fit in a long, let alone the
+   * double that {@code MetadataValue.Num} carries. So open ends are clamped to a sentinel far above
+   * any real timestamp but exactly representable as a double, which keeps {@code t < validTo} true
+   * for every {@code t} a caller can express.
+   */
+  static final double OPEN = 4e15;
+
+  private MemoryFilters() {}
+
+  /**
+   * Epoch millis, with {@code Instant.MAX} and anything else out of range clamped to {@link #OPEN}.
+   */
+  static double epochMillis(Instant instant) {
+    try {
+      var millis = instant.toEpochMilli();
+      return millis >= (long) OPEN ? OPEN : millis;
+    } catch (ArithmeticException tooLarge) {
+      // Instant.MAX and its neighbours land here. An open interval, not an error.
+      return instant.isBefore(Instant.EPOCH) ? -OPEN : OPEN;
+    }
+  }
+
+  /** The metadata a record contributes to the collection, reserved fields and its own. */
+  static Map<String, MetadataValue> metadataOf(MemoryRecord record) {
+    var out = new LinkedHashMap<String, MetadataValue>();
+    var scope = record.scope();
+    out.put(SEGMENT, MetadataValue.of(scope.segmentKey()));
+    // Absent narrowing is stored as empty rather than omitted: an Eq against a missing field and an
+    // Eq against an empty one are not the same question, and MemoryFilter's own rule is that a
+    // required agent must equal the record's — including when the record has none.
+    out.put(AGENT, MetadataValue.of(scope.agentId().orElse("")));
+    out.put(SESSION, MetadataValue.of(scope.sessionId().orElse("")));
+    out.put(TYPE_ID, MetadataValue.of(record.typeId()));
+    out.put(IMPORTANCE, MetadataValue.of(record.importance()));
+
+    var validity = record.validity();
+    out.put(VALID_FROM, MetadataValue.of(epochMillis(validity.validFrom())));
+    out.put(VALID_TO, MetadataValue.of(epochMillis(validity.validTo())));
+    out.put(RECORDED_AT, MetadataValue.of(epochMillis(validity.recordedAt())));
+    out.put(EXPIRED_AT, MetadataValue.of(epochMillis(validity.expiredAt())));
+
+    record.metadata().forEach((k, v) -> out.put(METADATA_PREFIX + k, MetadataValue.of(v)));
+    return out;
+  }
+
+  /**
+   * The pushed-down equivalent of {@link MemoryFilter#matches(MemoryRecord)}.
+   *
+   * <p>Every clause mirrors one branch of {@code matches}, in the same order, so the two can be
+   * read side by side when one of them changes.
+   */
+  static Filter toFilter(MemoryFilter filter) {
+    var clauses = new ArrayList<Filter>();
+
+    filter
+        .scope()
+        .ifPresent(
+            required -> {
+              clauses.add(new Filter.Eq(SEGMENT, required.segmentKey()));
+              // An unset agent or session in the constraint means "any", so no clause at all.
+              required.agentId().ifPresent(agent -> clauses.add(new Filter.Eq(AGENT, agent)));
+              required
+                  .sessionId()
+                  .ifPresent(session -> clauses.add(new Filter.Eq(SESSION, session)));
+            });
+
+    if (!filter.typeIds().isEmpty()) {
+      clauses.add(new Filter.In(TYPE_ID, List.copyOf(filter.typeIds())));
+    }
+
+    // validFrom <= t < validTo, as two half-open ranges. The inclusivity flags are not decoration:
+    // an instant exactly at validFrom is inside the window and one exactly at validTo is outside,
+    // and getting either backwards produces an off-by-one nobody would see until an audit.
+    filter
+        .validAt()
+        .ifPresent(
+            at -> {
+              var t = epochMillis(at);
+              clauses.add(new Filter.NumericRange(VALID_FROM, null, false, t, true));
+              clauses.add(new Filter.NumericRange(VALID_TO, t, false, null, false));
+            });
+
+    filter
+        .knownAt()
+        .ifPresent(
+            at -> {
+              var t = epochMillis(at);
+              clauses.add(new Filter.NumericRange(RECORDED_AT, null, false, t, true));
+              clauses.add(new Filter.NumericRange(EXPIRED_AT, t, false, null, false));
+            });
+
+    if (filter.minImportance() > 0.0) {
+      clauses.add(new Filter.NumericRange(IMPORTANCE, filter.minImportance(), true, null, false));
+    }
+
+    filter.metadataEquals().forEach((k, v) -> clauses.add(new Filter.Eq(METADATA_PREFIX + k, v)));
+
+    if (clauses.isEmpty()) {
+      return new Filter.All();
+    }
+    return clauses.size() == 1 ? clauses.getFirst() : new Filter.And(List.copyOf(clauses));
+  }
+}

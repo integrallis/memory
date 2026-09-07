@@ -2,4 +2,6 @@
 
 dependencies {
     api(project(":memory-api"))
+
+    testImplementation(testFixtures(project(":memory-api")))
 }
