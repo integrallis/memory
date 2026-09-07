@@ -11,6 +11,7 @@ plugins {
 
 dependencies {
     implementation(project(":memory-facade")) // api-exposes memory-api, memory-core, memory-security
+    implementation(project(":memory-store-vectors"))
     implementation(project(":memory-mcp"))
     implementation(project(":memory-inference"))
 

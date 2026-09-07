@@ -309,6 +309,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.rerank.model:gpt-4o-mini}") String rerankModel,
       @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
       @Value("${memory.server.data-dir:}") String dataDir,
+      @Value("${memory.server.index:brute}") String indexKind,
       @Value("${memory.server.audit.journal:}") String journalFile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
@@ -335,6 +336,31 @@ public class MemoryServerConfig {
     } else {
       System.out.println("[memory-server] persistence: OFF (in-memory; restarts lose everything)");
     }
+    // The retrieval index, chosen explicitly and never switched by another setting. `brute` is an
+    // exact scan; `vectors` is the library's ANN over its own storage, memory-mapped when a data
+    // directory is set. Exactness is the thing being traded, so the trade is a property an operator
+    // types rather than a consequence of turning on persistence -- and until the recall comparison
+    // in docs/proposals/riding-vectors.md is run, `brute` stays the default.
+    switch (indexKind) {
+      case "brute" -> System.out.println("[memory-server] index: brute (exact scan, in-memory)");
+      case "vectors" -> {
+        var dimension = embedder.dimension();
+        var index =
+            dataDir == null || dataDir.isBlank()
+                ? com.integrallis.memory.store.vectors.VectorCollectionIndex.inMemory(dimension)
+                : com.integrallis.memory.store.vectors.VectorCollectionIndex.persistentIn(
+                    java.nio.file.Path.of(dataDir).toAbsolutePath().resolve("vectors"), dimension);
+        builder.vectorIndex(index);
+        System.out.println(
+            "[memory-server] index: vectors dim="
+                + dimension
+                + " storage="
+                + (dataDir == null || dataDir.isBlank() ? "in-memory" : "mmap"));
+      }
+      default ->
+          throw new IllegalArgumentException(
+              "unknown index '" + indexKind + "' — expected brute or vectors");
+    }
     if (rerank) {
       // The configuration is part of the evidence: a rerank arm and a plain arm must be
       // distinguishable from their boot logs alone.
@@ -353,7 +379,9 @@ public class MemoryServerConfig {
             + " rerank="
             + (rerank ? rerankModel + "/overFetch=" + rerankOverFetch : "off")
             + " persistence="
-            + (dataDir == null || dataDir.isBlank() ? "off" : dataDir));
+            + (dataDir == null || dataDir.isBlank() ? "off" : dataDir)
+            + " index="
+            + indexKind);
     var memory = builder.build();
     journal.ifPresent(memory.engine()::admissionJournal);
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
