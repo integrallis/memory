@@ -122,6 +122,7 @@ Directional. Do not design on these alone.
 | # | Observation | Why it is not yet evidence |
 |---|---|---|
 | ~~O1′~~ resolved 2026-09-02: semantic 0.544→0.801 on identical questions by swapping the embedder. It was capacity. Remaining question is where reachable in-process rungs land on that curve. Original: | **Our 22M quantized embedder underperforms on dialogue** (semantic 0.584 vs lexical 0.668 at n=479) — but the LongMemEval paper found large dense embedders *beating* BM25 here, so this is embedder capacity, not modality. The 12-question "collapse" and "fusion destroys information" scares were both sample-size artifacts, retired at n=479. | Resolves the old O1/O2. Decides nothing about the ceiling: that is the embedder-ladder run (gate #2). |
+| O2 | **The first measured Qwen + Needle turn-dispatch pair is worse than one Qwen session: 2/5 tasks against 5/5.** Needle refused the first Memory tool, so the otherwise-unavailable tool-result id never reached Qwen and the handoff turn correctly failed. Needle's first turn read zero cached tokens; Qwen's switch-back read 215 tokens from its own prefix, and Needle's later switch-back read 194 from its own. No KV state crossed identities. | Measured here 2026-09-06 on an authored five-interaction control, one process per arm. Strong enough to fire the pair's correctness stop gate; too small and not counterbalanced, so it establishes neither general Needle quality nor a latency distribution. Raw reports and exact protocol are in `2026-09-06-runtime-composition/`. |
 
 ## Owed arms
 
