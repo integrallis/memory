@@ -1033,10 +1033,23 @@ public final class MemoryStore implements AutoCloseable {
    * physically deleted; where a segment is encrypted, the same contract is met by destroying its
    * key, and the certificate is what stays constant between the two.
    *
-   * <p><b>Not yet handled:</b> derived memories. Once distillation and the knowledge graph exist, a
-   * summary built from an erased subject's memories can leak them, so erasure must walk the
-   * derivation closure. There is nothing derived to walk today, which is why this is complete now
-   * and will not stay complete.
+   * <p><b>What it has to reach.</b> Not only the records. The claim index is keyed by {@code
+   * segment ∥ subject ∥ predicate}, so the subject is inside a key and survives a deletion of the
+   * records it points at; and the admission journal records {@code subject} and {@code predicate}
+   * for every decision, which makes it the one place the erased subject is still written down. Both
+   * are cleared here. The claim graph needs no such handling because {@code ClaimGraph.assemble}
+   * rebuilds it per query from the records, so it empties when they go.
+   *
+   * <p>An {@link AdmissionJournal.Outcome#EXCISED} entry is written <em>after</em> the redaction,
+   * carrying no subject: the fact of the erasure stays auditable, its content does not. When the
+   * journal cannot redact, the records still go and {@link ErasureCertificate#complete()} reports
+   * false — an erasure is never blocked by an unredactable trail, and never silently claimed over
+   * one either.
+   *
+   * <p><b>Not yet handled:</b> derived memories. Once distillation exists, a summary built from an
+   * erased subject's memories can leak them, so erasure must walk the derivation closure. There is
+   * nothing persistently derived to walk today, which is why this is complete now and will not stay
+   * complete.
    *
    * @param scope any scope in the segment to erase; narrowing is ignored
    * @param requestId the erasure request being fulfilled, for correlation
@@ -1050,6 +1063,7 @@ public final class MemoryStore implements AutoCloseable {
 
     var segment = scope.segment();
     var prefix = keyPrefixOf(segment);
+    var segmentKey = segment.segmentKey();
     var erased = 0L;
     synchronized (writeLock) {
       for (var key : documents.keysWithPrefix(prefix)) {
@@ -1059,10 +1073,81 @@ public final class MemoryStore implements AutoCloseable {
         textIndex.ifPresent(text -> text.delete(id));
         erased++;
       }
+      // The derived lookups are not a cache here, they are a second copy of the subject: the claim
+      // index is keyed by `segment + subject + predicate`, so the erased person's name lives in the
+      // key itself and `knownPredicates` reads it back out. Deleting records and stopping would
+      // leave that standing.
+      var lookupPrefix = segmentKey + KEY_SEPARATOR;
+      idsByClaimKey.keySet().removeIf(key -> key.startsWith(lookupPrefix));
+      idsByContentHash.keySet().removeIf(key -> key.startsWith(lookupPrefix));
+      // The sequence goes too, so the segment's trail restarts at 0 with the excision entry below.
+      // Keeping it would let the count of a segment's prior decisions outlive the decisions
+      // themselves, which is a weak disclosure and leaves a reused key inheriting a position
+      // nothing ever wrote.
+      sequences.remove(segmentKey);
       commitIndexes();
     }
+
+    var redacted = redactJournal(segmentKey);
+    recordExcision(segment, requestId, at, issuedBy, erased, redacted);
     return new ErasureCertificate(
-        segment, requestId, at, erased, ErasureMethod.PHYSICAL_DELETE, issuedBy);
+        segment, requestId, at, erased, ErasureMethod.PHYSICAL_DELETE, issuedBy, redacted);
+  }
+
+  /** Removes the segment's entries from the trail, or reports that it could not. */
+  private java.util.OptionalInt redactJournal(String segmentKey) {
+    var current = journal;
+    if (current == null) {
+      // Never journalled, so there is nothing naming the subject -- a completed redaction of
+      // nothing, which is different from a redaction that failed.
+      return java.util.OptionalInt.of(0);
+    }
+    try {
+      return current.redact(segmentKey);
+    } catch (RuntimeException e) {
+      return java.util.OptionalInt.empty();
+    }
+  }
+
+  /**
+   * Writes the one entry that survives an erasure.
+   *
+   * <p>Written <em>after</em> redaction, or it would be redacted by it. It carries no subject and
+   * no predicate: the fact of the erasure is what stays auditable, and its content is what was
+   * erased.
+   */
+  private void recordExcision(
+      MemoryScope segment,
+      String requestId,
+      Instant at,
+      String issuedBy,
+      long erased,
+      java.util.OptionalInt redacted) {
+    var current = journal;
+    if (current == null) {
+      return;
+    }
+    var detail =
+        "erased "
+            + erased
+            + " memories for request "
+            + requestId
+            + " by "
+            + issuedBy
+            + (redacted.isPresent()
+                ? "; journal redacted (" + redacted.getAsInt() + " entries)"
+                : "; JOURNAL NOT REDACTED -- entries naming this segment may remain");
+    current.record(
+        new AdmissionJournal.Entry(
+            nextSequence(segment),
+            at,
+            segment.segmentKey(),
+            requestId,
+            AdmissionJournal.Outcome.EXCISED,
+            java.util.Optional.empty(),
+            java.util.Optional.empty(),
+            java.util.Optional.empty(),
+            detail));
   }
 
   /** The number of memories stored. */

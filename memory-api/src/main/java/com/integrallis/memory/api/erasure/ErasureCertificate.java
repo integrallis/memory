@@ -18,6 +18,7 @@ package com.integrallis.memory.api.erasure;
 import com.integrallis.memory.api.model.MemoryScope;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.OptionalInt;
 
 /**
  * Evidence that a subject's memories were erased: what was covered, when, how, and on whose
@@ -34,6 +35,11 @@ import java.util.Objects;
  * @param recordsErased how many memories were covered
  * @param method how the data was rendered unrecoverable
  * @param issuedBy who performed the erasure
+ * @param journalEntriesRedacted how many admission-journal entries naming the segment were removed,
+ *     or empty if the journal could not be redacted and may still name the subject. See {@link
+ *     #complete()} — this is the field that distinguishes a finished erasure from one with a manual
+ *     step outstanding, and it is reported rather than thrown because the records are already gone
+ *     by the time it is known.
  */
 public record ErasureCertificate(
     MemoryScope segment,
@@ -41,7 +47,8 @@ public record ErasureCertificate(
     Instant erasedAt,
     long recordsErased,
     ErasureMethod method,
-    String issuedBy) {
+    String issuedBy,
+    OptionalInt journalEntriesRedacted) {
 
   public ErasureCertificate {
     Objects.requireNonNull(segment, "segment");
@@ -52,6 +59,19 @@ public record ErasureCertificate(
     }
     Objects.requireNonNull(method, "method");
     issuedBy = requireNonBlank(issuedBy, "issuedBy");
+    Objects.requireNonNull(journalEntriesRedacted, "journalEntriesRedacted");
+  }
+
+  /**
+   * Whether every place the subject was written down was actually reached.
+   *
+   * <p>An erasure can destroy every record and still be incomplete, because the admission journal
+   * records {@code subject} and {@code predicate} for the decisions it describes. When this is
+   * false the records are gone and the trail is not, and the difference is exactly what an operator
+   * has to act on. It exists so that "we erased them" cannot be said without checking.
+   */
+  public boolean complete() {
+    return journalEntriesRedacted.isPresent();
   }
 
   private static String requireNonBlank(String value, String name) {

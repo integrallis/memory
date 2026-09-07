@@ -82,10 +82,36 @@ answers where a vertical type's vocabulary should live.
 Datomic distinguishes **retract** ("no longer true") from **excise** ("remove permanently"), and
 keeps excision rare, expensive and deliberately awkward.
 
-We have retraction and no excision. B1/B2 in the readiness plan commit us to retained raw history
-with a deletion schedule, and **an immutable store with no legal-erasure path is a compliance
-defect, not a design purity win**. Conflating the two would be worse: a GDPR erasure that is
-implemented as a retraction leaves the data present and merely marked untrue.
+**Shipped 2026-09-07, and the audit found more than the gap we predicted.** The prediction was that
+we had retraction and no excision. That was wrong in an interesting direction: `MemoryStore.erase`
+already existed, with an `ErasureCertificate`, and `MemoryStoreTest` already pinned that an erased
+record cannot be recovered by an as-of query. The distinction Datomic draws was **already
+implemented**. What was missing was that erasure did not reach far enough:
+
+1. **The claim index retains the subject in its key.** It is keyed `segment ∥ subject ∥ predicate`,
+   and `erase` deleted documents and both indexes and stopped. So the erased person's name stayed
+   resident in a live map, and their relation stayed readable through `knownPredicates`, which is
+   public and walks exactly those keys. No existing test caught this because every erasure fixture
+   stored records with no `subject` or `predicate`, leaving the structure under test empty.
+2. **The journal is the second place the subject is written down.** A1 records `subject` and
+   `predicate` per decision — that is what makes it worth reading — so shipping it the day before
+   *created* this exposure. An append-only audit log and a right to erasure are in genuine tension.
+   Datomic resolves it the same way: excision rewrites.
+
+Both are now closed: erasure purges the lookup keys and the per-scope sequence, redacts the journal,
+and then writes an `EXCISED` entry carrying no subject, so *that an erasure happened* survives while
+its content does not. `AdmissionJournal.redact` returns `OptionalInt` — **empty means "cannot", not
+"removed nothing"** — and `ErasureCertificate.complete()` is false when the trail could not be
+reached. An unredactable journal never blocks the erasure and never gets silently attested over.
+
+The general lesson is worth more than the fix: **adding an audit trail to a system with an erasure
+obligation adds a place the erased data lives.** Any future field on `Entry` inherits that.
+
+*Verified by disabling the purge and confirming the two residue tests go red, then restoring —
+the tests catch the defect rather than merely accompanying the fix.*
+
+**Still open:** erasure has no HTTP surface (deliberate — a destructive whole-segment operation
+should not be reachable by accident), and derived memories are unhandled once distillation exists.
 
 ---
 
@@ -123,8 +149,11 @@ a way that the vector-database literature is not.
    surface for the admission log.
 3. **Move cardinality from record metadata onto the predicate** (`memory`, Apache) — folds into A3/A4
    and makes the vocabulary a schema.
-4. **Add excision as distinct from retraction** (`memory` for the semantics, `dartvault` for the
-   distributed execution) — B-series; without it the retention commitment in B1/B2 is unfulfillable.
+4. ~~**Add excision as distinct from retraction**~~ — **done 2026-09-07** for the embedded tier; the
+   semantics were already there, the reach was not (§2.5). `dartvault` still owes the distributed
+   execution: on a sharded index derived from the log, an erasure has to reach every shard and every
+   replica of the log, and the certificate has to stay honest across all of them. That is the harder
+   half and it is now a defined E-series obligation rather than an open question.
 5. **Database-as-value for benchmark arms** (`memory-bench`) — removes a defect class we have
    already been bitten by.
 

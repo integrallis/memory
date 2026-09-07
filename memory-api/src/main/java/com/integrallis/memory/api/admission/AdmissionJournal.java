@@ -19,14 +19,17 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.ServiceLoader;
 
 /**
@@ -72,7 +75,19 @@ public interface AdmissionJournal {
      * <p>Without this the trail has a hole exactly where "why did this vanish?" is asked, and a
      * hole an auditor cannot see is worse than no trail.
      */
-    RETIRED
+    RETIRED,
+    /**
+     * Erased on compliance grounds — the segment's memories were destroyed, not retired.
+     *
+     * <p>Distinct from {@link #RETIRED} on purpose, and the distinction is the whole point:
+     * retirement says "no longer true" and leaves history answerable, erasure says "must not exist"
+     * and deliberately defeats that. An erasure implemented as a retraction would leave the data
+     * present and merely marked untrue, which is a compliance finding rather than a fix.
+     *
+     * <p>This entry carries <b>no subject and no predicate</b>. The fact of the erasure is what
+     * stays auditable; its content is what was erased.
+     */
+    EXCISED
   }
 
   /**
@@ -146,7 +161,8 @@ public interface AdmissionJournal {
       out.append(",\"").append(key).append("\":\"").append(escape(value)).append('"');
     }
 
-    private static String escape(String value) {
+    /** Package-private so {@link FileJournal} can build the same encoding when it matches lines. */
+    static String escape(String value) {
       var out = new StringBuilder(value.length() + 8);
       for (var i = 0; i < value.length(); i++) {
         var c = value.charAt(i);
@@ -172,15 +188,65 @@ public interface AdmissionJournal {
   /** Records one decision. Must not throw; see {@link #quiet}. */
   void record(Entry entry);
 
+  /**
+   * Removes every entry naming a segment, because that segment was erased.
+   *
+   * <p><b>Why a journal needs this at all.</b> The trail records {@code subject} and {@code
+   * predicate} — that is what makes it worth reading. Which means that after an erasure request the
+   * journal is the one place the erased subject is still written down. An append-only audit log and
+   * a right to erasure are in genuine tension, and the tension has to be resolved in the log's
+   * design rather than discovered during an audit. Datomic reaches the same conclusion: excision is
+   * rare, expensive, and it rewrites.
+   *
+   * <p>What survives is the {@link Outcome#EXCISED} entry written afterwards: <em>an erasure
+   * happened, fulfilling this request, at this time, by this person</em>. That is the part an
+   * auditor needs and the part no regulation asks to be destroyed.
+   *
+   * <p>The default is "cannot", not "did nothing", because those are different facts and a caller
+   * that confuses them reports a completed erasure over a journal that still names the subject.
+   *
+   * @param segment the segment key whose entries must go
+   * @return how many entries were removed, or empty if this journal cannot redact
+   */
+  default OptionalInt redact(String segment) {
+    Objects.requireNonNull(segment, "segment");
+    return OptionalInt.empty();
+  }
+
   /** Records nothing. The default, and the configuration every existing measurement used. */
   static AdmissionJournal none() {
-    return entry -> {};
+    return new AdmissionJournal() {
+      @Override
+      public void record(Entry entry) {}
+
+      @Override
+      public OptionalInt redact(String segment) {
+        Objects.requireNonNull(segment, "segment");
+        // Holds nothing, so it has nothing to redact -- which is a completed redaction of zero
+        // entries, not an inability. Reporting "cannot" here would make every erasure on a
+        // journal-less store look partially unfulfilled.
+        return OptionalInt.of(0);
+      }
+    };
   }
 
   /** Keeps entries in memory, newest last — for tests and for a bounded operator view. */
   static AdmissionJournal inMemory(List<Entry> sink) {
     Objects.requireNonNull(sink, "sink");
-    return sink::add;
+    return new AdmissionJournal() {
+      @Override
+      public void record(Entry entry) {
+        sink.add(entry);
+      }
+
+      @Override
+      public OptionalInt redact(String segment) {
+        Objects.requireNonNull(segment, "segment");
+        var before = sink.size();
+        sink.removeIf(entry -> entry.scope().equals(segment));
+        return OptionalInt.of(before - sink.size());
+      }
+    };
   }
 
   /**
@@ -207,7 +273,13 @@ public interface AdmissionJournal {
   final class FileJournal implements AdmissionJournal, AutoCloseable {
 
     private final Path file;
-    private final Writer writer;
+
+    /**
+     * Guards {@link #writer}, which {@link #redact} replaces — so the lock cannot be the writer.
+     */
+    private final Object lock = new Object();
+
+    private Writer writer;
 
     FileJournal(Path file) {
       this.file = Objects.requireNonNull(file, "file");
@@ -216,22 +288,25 @@ public interface AdmissionJournal {
         if (parent != null) {
           Files.createDirectories(parent);
         }
-        this.writer =
-            Files.newBufferedWriter(
-                file,
-                StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.WRITE,
-                StandardOpenOption.APPEND);
+        this.writer = open(file);
       } catch (IOException e) {
         throw new UncheckedIOException("cannot open admission journal: " + file, e);
       }
     }
 
+    private static Writer open(Path file) throws IOException {
+      return Files.newBufferedWriter(
+          file,
+          StandardCharsets.UTF_8,
+          StandardOpenOption.CREATE,
+          StandardOpenOption.WRITE,
+          StandardOpenOption.APPEND);
+    }
+
     @Override
     public void record(Entry entry) {
       try {
-        synchronized (writer) {
+        synchronized (lock) {
           writer.write(entry.toJsonLine());
           writer.write(System.lineSeparator());
           writer.flush();
@@ -241,10 +316,77 @@ public interface AdmissionJournal {
       }
     }
 
+    /**
+     * Rewrites the file without the segment's lines, then reopens for append.
+     *
+     * <p>Rewrite-and-swap rather than in-place editing: a partially rewritten audit log is worse
+     * than either outcome, so the replacement is only published once it is complete. The old file
+     * is replaced rather than truncated in place for the same reason.
+     *
+     * <p>Matching is on the encoded {@code "scope":"..."} field rather than a decode of each line.
+     * The journal is not a document store and a redaction should not need a parser; the field is
+     * written by {@link Entry#toJsonLine()} with the same escaping used here, and a subject or
+     * detail containing that text cannot forge a match because quotes are escaped on write.
+     */
+    @Override
+    public OptionalInt redact(String segment) {
+      Objects.requireNonNull(segment, "segment");
+      var marker = "\"scope\":\"" + Entry.escape(segment) + "\"";
+      var temp = file.resolveSibling(file.getFileName() + ".redacting");
+      synchronized (lock) {
+        try {
+          writer.flush();
+          var removed = 0;
+          try (var out =
+              Files.newBufferedWriter(
+                  temp,
+                  StandardCharsets.UTF_8,
+                  StandardOpenOption.CREATE,
+                  StandardOpenOption.TRUNCATE_EXISTING,
+                  StandardOpenOption.WRITE)) {
+            for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+              if (line.contains(marker)) {
+                removed++;
+                continue;
+              }
+              out.write(line);
+              out.write(System.lineSeparator());
+            }
+          }
+          replace(temp, file);
+          writer.close();
+          writer = open(file);
+          return OptionalInt.of(removed);
+        } catch (IOException e) {
+          // Reported, never thrown: the caller has to be able to say "the records are gone but the
+          // journal still names them", and an exception here would abort an erasure that had
+          // already destroyed the records.
+          deleteQuietly(temp);
+          return OptionalInt.empty();
+        }
+      }
+    }
+
+    private static void replace(Path from, Path to) throws IOException {
+      try {
+        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } catch (AtomicMoveNotSupportedException e) {
+        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+      }
+    }
+
+    private static void deleteQuietly(Path path) {
+      try {
+        Files.deleteIfExists(path);
+      } catch (IOException ignored) {
+        // nothing useful to do; the caller is already reporting failure
+      }
+    }
+
     @Override
     public void close() {
       try {
-        synchronized (writer) {
+        synchronized (lock) {
           writer.close();
         }
       } catch (IOException e) {
@@ -264,7 +406,30 @@ public interface AdmissionJournal {
       return found.getFirst();
     }
     var all = List.copyOf(found);
-    return entry -> all.forEach(journal -> journal.record(entry));
+    return new AdmissionJournal() {
+      @Override
+      public void record(Entry entry) {
+        all.forEach(journal -> journal.record(entry));
+      }
+
+      @Override
+      public OptionalInt redact(String segment) {
+        Objects.requireNonNull(segment, "segment");
+        var total = 0;
+        var complete = true;
+        for (var journal : all) {
+          // Every journal is asked even after one fails: redacting three of four is strictly
+          // better than redacting none, and the caller is told it was partial either way.
+          var redacted = journal.redact(segment);
+          if (redacted.isEmpty()) {
+            complete = false;
+          } else {
+            total += redacted.getAsInt();
+          }
+        }
+        return complete ? OptionalInt.of(total) : OptionalInt.empty();
+      }
+    };
   }
 
   /**
@@ -275,11 +440,32 @@ public interface AdmissionJournal {
    */
   static AdmissionJournal quiet(AdmissionJournal delegate) {
     Objects.requireNonNull(delegate, "delegate");
-    return entry -> {
-      try {
-        delegate.record(entry);
-      } catch (RuntimeException ignored) {
-        // deliberately swallowed; see the note above
+    return new AdmissionJournal() {
+      @Override
+      public void record(Entry entry) {
+        try {
+          delegate.record(entry);
+        } catch (RuntimeException ignored) {
+          // deliberately swallowed; see the note above
+        }
+      }
+
+      /**
+       * Reports a failed redaction rather than swallowing it — the opposite of {@link #record}.
+       *
+       * <p>The asymmetry is deliberate. A dropped audit line degrades a record of the past. A
+       * dropped redaction leaves the erased subject written down while the caller is told the
+       * erasure completed, which converts a recoverable IO failure into a false compliance
+       * attestation. Quiet means "never fail the write", never "never fail to mention it".
+       */
+      @Override
+      public OptionalInt redact(String segment) {
+        Objects.requireNonNull(segment, "segment");
+        try {
+          return delegate.redact(segment);
+        } catch (RuntimeException e) {
+          return OptionalInt.empty();
+        }
       }
     };
   }
