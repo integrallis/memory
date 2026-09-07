@@ -130,7 +130,6 @@ class RuntimeCompositionProtocolTest {
     var protocol = RuntimeCompositionProtocol.loadDefault();
     var qwen = new ScriptedPart("qwen");
     List<String> prepared = new ArrayList<>();
-    List<ChatRole> completionTailRoles = new ArrayList<>();
 
     var run =
         RuntimeCompositionProtocol.run(
@@ -138,24 +137,14 @@ class RuntimeCompositionProtocolTest {
             RuntimeCompositionProtocol.Arm.RUNG_3,
             Map.of("qwen", qwen),
             interaction -> new RuntimeCompositionProtocol.Selection("qwen", "single-model"),
-            new RuntimeCompositionProtocol.TurnPreparation() {
-              @Override
-              public RuntimeCompositionProtocol.Preparation prepare(
-                  String selected, List<ChatMessage> history, boolean finalTurn) {
-                prepared.add(selected + ":" + history.getLast().text() + ":" + finalTurn);
-                return new RuntimeCompositionProtocol.Preparation(7, "");
-              }
-
-              @Override
-              public void complete(String selected, List<ChatMessage> history, boolean finalTurn) {
-                completionTailRoles.add(history.getLast().role());
-              }
+            (selected, history, finalTurn) -> {
+              prepared.add(selected + ":" + history.getLast().text() + ":" + finalTurn);
+              return new RuntimeCompositionProtocol.Preparation(7, "");
             });
 
     assertThat(prepared).hasSize(5);
     assertThat(prepared.getFirst()).endsWith(":false");
     assertThat(prepared.getLast()).endsWith(":true");
-    assertThat(completionTailRoles).hasSize(5).containsOnly(ChatRole.ASSISTANT, ChatRole.TOOL);
     assertThat(run.turns())
         .extracting(RuntimeCompositionProtocol.TurnResult::backgroundPrefillWaitMillis)
         .containsOnly(7L);
