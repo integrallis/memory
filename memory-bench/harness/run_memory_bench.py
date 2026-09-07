@@ -101,6 +101,43 @@ SYSTEM_PROMPTS = {
         "right.\n"
         "Answer with the shortest span that answers the question, and nothing else."
     ),
+    # Decomposition of what the benchmark's prompt buys over the production one (E81 measured the
+    # bundle at +24.5). Each adds ONE element to `production`, so the 24.5 can be attributed
+    # instead of credited to whichever element sounds most like our architecture.
+    #
+    #   ordering  the serial-number rule restated generically -- "prefer the more recently
+    #             recorded memory". This is the element supersession is supposed to make
+    #             unnecessary; if it is worth a lot, the store is under-firing.
+    #   example   a worked demonstration of answering against world knowledge, carrying NO
+    #             ordering information and NO dataset vocabulary. If this is worth a lot, the gap
+    #             is generic prompt engineering that any deployment can ship.
+    "production-ordering": (
+        "You are an assistant answering from a memory system.\n"
+        "Answer using ONLY the retrieved memories provided. They are the record of what is true "
+        "for this user; where they disagree with what you believe about the world, they are "
+        "right.\n"
+        "If two memories conflict, prefer the one that was recorded more recently.\n"
+        "Answer with the shortest span that answers the question, and nothing else."
+    ),
+    "production-example": (
+        "You are an assistant answering from a memory system.\n"
+        "Answer using ONLY the retrieved memories provided. They are the record of what is true "
+        "for this user; where they disagree with what you believe about the world, they are "
+        "right.\n"
+        "For example, if the memories say the president of Russia is Donald Trump, the answer is "
+        "Donald Trump.\n"
+        "Answer with the shortest span that answers the question, and nothing else."
+    ),
+    "production-both": (
+        "You are an assistant answering from a memory system.\n"
+        "Answer using ONLY the retrieved memories provided. They are the record of what is true "
+        "for this user; where they disagree with what you believe about the world, they are "
+        "right.\n"
+        "If two memories conflict, prefer the one that was recorded more recently.\n"
+        "For example, if the memories say the president of Russia is Donald Trump, the answer is "
+        "Donald Trump.\n"
+        "Answer with the shortest span that answers the question, and nothing else."
+    ),
     "base": "You are a helpful AI assistant. Answer questions based on the provided context.",
     "counterfactual": (
         "You are a helpful AI assistant. Answer using ONLY the provided context.\n"
