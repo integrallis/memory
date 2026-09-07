@@ -16,6 +16,7 @@
 package com.integrallis.memory.server.api;
 
 import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.server.api.dto.ApiResponse;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -47,6 +48,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ConfigController {
 
   private final RetrievalSettings retrieval;
+  private final TypeRegistry types;
   private final String embedder;
   private final int embedderWorkers;
   private final boolean rerank;
@@ -63,6 +65,7 @@ public class ConfigController {
   @SuppressWarnings("checkstyle:ParameterNumber")
   public ConfigController(
       RetrievalSettings retrieval,
+      TypeRegistry types,
       @Value("${memory.server.embedder:gemma}") String embedder,
       @Value("${memory.server.embedder-workers:0}") int embedderWorkers,
       @Value("${memory.server.rerank.enabled:false}") boolean rerank,
@@ -76,6 +79,7 @@ public class ConfigController {
       @Value("${memory.server.consolidation.enabled:false}") boolean consolidation,
       @Value("${memory.server.data-dir:}") String dataDir) {
     this.retrieval = retrieval;
+    this.types = types;
     this.embedder = embedder;
     this.embedderWorkers = embedderWorkers;
     this.rerank = rerank;
@@ -115,6 +119,14 @@ public class ConfigController {
     config.put("summarizer", String.valueOf(summarizer));
     config.put("consolidation", String.valueOf(consolidation));
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
+    // B3: the per-type policy table. A type that declines extraction or changes retrieval breadth
+    // alters what a measurement means, and a policy nobody can read is the same failure as a stage
+    // that never runs -- arriving through configuration instead of through a bug. Every registered
+    // type is listed, including the ones that override nothing, so "inherits" is an assertion a
+    // harness can make rather than an absence it has to infer.
+    for (var spec : types.all()) {
+      config.put("type." + spec.typeId(), spec.policy().describe());
+    }
     return ApiResponse.success(config);
   }
 

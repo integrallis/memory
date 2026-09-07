@@ -21,6 +21,8 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.api.types.MemoryTypePolicy;
+import com.integrallis.memory.api.types.MemoryTypeSpec;
 import com.integrallis.memory.core.LifecycleMaintenance;
 import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.facade.Memory;
@@ -92,6 +94,20 @@ public class MemoryApiController {
    * a sprawling one by frequency rather than by chance.
    */
   private static final int KNOWN_PREDICATE_LIMIT = 80;
+
+  /**
+   * The policy for a type, or {@link MemoryTypePolicy#inherit()} for an unknown or absent one.
+   *
+   * <p>Unknown types never reach here — {@code requireKnownType} rejects them first — but
+   * inheriting is the safe answer either way: an unrecognised type must behave like the server,
+   * never like some default of its own.
+   */
+  private MemoryTypePolicy policyFor(String typeId) {
+    if (typeId == null || typeId.isBlank()) {
+      return MemoryTypePolicy.inherit();
+    }
+    return types.spec(typeId).map(MemoryTypeSpec::policy).orElseGet(MemoryTypePolicy::inherit);
+  }
 
   private final Memory memory;
   private final TypeRegistry types;
@@ -177,7 +193,15 @@ public class MemoryApiController {
     // correction pair that extracts as `location` once and `located-in` the next time produces two
     // claim keys, and the later claim then cannot supersede the earlier one.
     var known = memory.engine().knownPredicates(scope, KNOWN_PREDICATE_LIMIT);
-    var facts = factExtractor.extract(request.text(), known);
+    // A type may decline atomisation. The support-ticket case: a ticket body is not a set of
+    // claims and supersession over it would be wrong, so "do not extract" has to be expressible.
+    // Unset inherits the server's setting, which is what every built-in does and what every
+    // measurement in EVIDENCE.md was taken under.
+    var typePolicy = policyFor(request.memoryType());
+    var facts =
+        typePolicy.extractClaims().orElse(true)
+            ? factExtractor.extract(request.text(), known)
+            : java.util.List.<com.integrallis.memory.api.inference.FactExtractor.Fact>of();
     if (!facts.isEmpty()) {
       var stored = storeFacts(request, scope, tenant, metadata, facts);
       var note =
@@ -418,7 +442,13 @@ public class MemoryApiController {
     subjects.note(tenant, request.userId());
     var who = principalOf(request.userId(), tenant);
 
-    var fetch = request.effectiveOffset() + request.effectiveLimit();
+    // A type may widen or narrow its own retrieval. Measured worth: k=40 over atomic claims is
+    // +0.110 on multi-hop against the shipped k=10 (E75), and the right k differs by what a record
+    // IS -- forty atomic claims are ~600 tokens where forty 1000-token chunks are 40,000. Unset
+    // inherits the request, so this changes nothing until a type asks for it.
+    var searchPolicy = policyFor(request.memoryType());
+    var limit = searchPolicy.retrieveNum().orElse(request.effectiveLimit());
+    var fetch = request.effectiveOffset() + limit;
     // The type narrows retrieval rather than trimming its output. Filtering afterwards would ask
     // for a page of one type and answer with whatever of that type happened to out-rank everything
     // else — which measured as zero for three of ten novels, and read as "nothing was stored".
@@ -442,7 +472,7 @@ public class MemoryApiController {
     }
 
     var from = Math.min(request.effectiveOffset(), results.size());
-    var to = Math.min(from + request.effectiveLimit(), results.size());
+    var to = Math.min(from + limit, results.size());
     var page = results.subList(from, to).stream().map(this::toResponse).toList();
     return ResponseEntity.ok(ApiResponse.success(page));
   }

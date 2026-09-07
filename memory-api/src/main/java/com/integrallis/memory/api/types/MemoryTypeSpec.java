@@ -31,7 +31,11 @@ import java.util.Objects;
  * @param forgetting when its memories are retired for relevance
  */
 public record MemoryTypeSpec(
-    String typeId, String displayName, TtlPolicy ttl, ForgettingPolicy forgetting) {
+    String typeId,
+    String displayName,
+    TtlPolicy ttl,
+    ForgettingPolicy forgetting,
+    MemoryTypePolicy policy) {
 
   public MemoryTypeSpec {
     Objects.requireNonNull(typeId, "typeId");
@@ -41,18 +45,37 @@ public record MemoryTypeSpec(
     Objects.requireNonNull(displayName, "displayName");
     Objects.requireNonNull(ttl, "ttl");
     Objects.requireNonNull(forgetting, "forgetting");
+    Objects.requireNonNull(policy, "policy");
   }
 
+  /**
+   * A type that inherits every server setting — the shape every built-in has, and the shape every
+   * measurement in {@code EVIDENCE.md} was taken under.
+   */
   public static MemoryTypeSpec of(
       String typeId, String displayName, TtlPolicy ttl, ForgettingPolicy forgetting) {
-    return new MemoryTypeSpec(typeId, displayName, ttl, forgetting);
+    return new MemoryTypeSpec(typeId, displayName, ttl, forgetting, MemoryTypePolicy.inherit());
+  }
+
+  /** A vertical: the same lifecycle, plus a policy that parameterises how it is handled. */
+  public static MemoryTypeSpec of(
+      String typeId,
+      String displayName,
+      TtlPolicy ttl,
+      ForgettingPolicy forgetting,
+      MemoryTypePolicy policy) {
+    return new MemoryTypeSpec(typeId, displayName, ttl, forgetting, policy);
+  }
+
+  public MemoryTypeSpec withPolicy(MemoryTypePolicy newPolicy) {
+    return new MemoryTypeSpec(typeId, displayName, ttl, forgetting, newPolicy);
   }
 
   public MemoryTypeSpec withTtl(TtlPolicy newTtl) {
-    return new MemoryTypeSpec(typeId, displayName, newTtl, forgetting);
+    return new MemoryTypeSpec(typeId, displayName, newTtl, forgetting, policy);
   }
 
   public MemoryTypeSpec withForgetting(ForgettingPolicy newForgetting) {
-    return new MemoryTypeSpec(typeId, displayName, ttl, newForgetting);
+    return new MemoryTypeSpec(typeId, displayName, ttl, newForgetting, policy);
   }
 }
