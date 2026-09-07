@@ -65,10 +65,10 @@ public final class RuntimeCompositionSweep {
   private static final String ARM_PROPERTY = "memory.bench.composition.arm";
   private static final String OUTPUT_PROPERTY = "memory.bench.composition.output";
   private static final String MAX_TOKENS_PROPERTY = "memory.bench.composition.maxTokens";
-  private static final String QWEN =
+  private static final String QWEN_1_7B =
       "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2";
-  private static final String NEEDLE =
-      "org.modeljars.huggingface:cactus-compute.needle2-cact.cq2_mixed:2.0.0-cq2_mixed.2";
+  private static final String QWEN_0_6B =
+      "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1";
   private static final List<ToolSpec> TOOLS =
       List.of(
           new ToolSpec(
@@ -101,14 +101,11 @@ public final class RuntimeCompositionSweep {
     MemorySnapshot beforeLoad = captureMemory();
     List<LoadedPart> loaded = new ArrayList<>();
     try {
-      LoadedPart qwen = load("qwen", QWEN, maxTokens);
-      loaded.add(qwen);
       Map<String, LoadedPart> parts = new LinkedHashMap<>();
-      parts.put(qwen.id(), qwen);
-      if (arm == RuntimeCompositionProtocol.Arm.RUNG_2) {
-        LoadedPart needle = load("needle", NEEDLE, maxTokens);
-        loaded.add(needle);
-        parts.put(needle.id(), needle);
+      for (var model : modelCoordinates(arm).entrySet()) {
+        LoadedPart part = load(model.getKey(), model.getValue(), maxTokens);
+        loaded.add(part);
+        parts.put(part.id(), part);
       }
       MemorySnapshot afterLoad = captureMemory();
       var fixture = RuntimeCompositionProtocol.loadDefault();
@@ -116,7 +113,7 @@ public final class RuntimeCompositionSweep {
       var run = RuntimeCompositionProtocol.run(fixture, arm, parts, selector);
       var report =
           new Report(
-              2,
+              3,
               Instant.now().toString(),
               gitOutput("rev-parse", "HEAD"),
               harnessSha256(),
@@ -154,6 +151,16 @@ public final class RuntimeCompositionSweep {
                   + "=control|rung-1|rung-2; run one arm per process so cold measurements stay"
                   + " attributable");
     };
+  }
+
+  static Map<String, String> modelCoordinates(RuntimeCompositionProtocol.Arm arm) {
+    if (arm == RuntimeCompositionProtocol.Arm.RUNG_2) {
+      Map<String, String> models = new LinkedHashMap<>();
+      models.put("qwen-0.6b", QWEN_0_6B);
+      models.put("qwen-1.7b", QWEN_1_7B);
+      return Map.copyOf(models);
+    }
+    return Map.of("qwen-1.7b", QWEN_1_7B);
   }
 
   static RuntimeCompositionProtocol.CallMetrics toCallMetrics(
@@ -211,12 +218,12 @@ public final class RuntimeCompositionSweep {
   private static RuntimeCompositionProtocol.Selector selector(
       RuntimeCompositionProtocol.Arm arm, Map<String, LoadedPart> parts) {
     if (arm != RuntimeCompositionProtocol.Arm.RUNG_2) {
-      return ignored -> new RuntimeCompositionProtocol.Selection("qwen", "single-model arm");
+      return ignored -> new RuntimeCompositionProtocol.Selection("qwen-1.7b", "single-model arm");
     }
     ModelFleet<LoadedPart> fleet =
         ModelFleet.<LoadedPart>builder()
-            .model(candidate("qwen", "chat"), parts.get("qwen"))
-            .model(candidate("needle", "tool-use"), parts.get("needle"))
+            .model(candidate("qwen-0.6b", "chat"), parts.get("qwen-0.6b"))
+            .model(candidate("qwen-1.7b", "tool-use"), parts.get("qwen-1.7b"))
             .policy(RoutingPolicy.BALANCED)
             .build();
     return interaction -> {
@@ -230,7 +237,7 @@ public final class RuntimeCompositionSweep {
       var request =
           RoutingRequest.builder(interaction.query())
               .taskType(interaction.taskType())
-              .sessionId("memory-composition-v1")
+              .sessionId("memory-composition-qwen-v2")
               .build();
       var decision = fleet.decide(request, continuity.build());
       return new RuntimeCompositionProtocol.Selection(decision.modelId(), decision.explain());
