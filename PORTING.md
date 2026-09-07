@@ -155,3 +155,22 @@ survey is a lead and only an inspected file is evidence.
 
 Nothing was ported. The proposal borrows HippoRAG's synonymy idea and applies it to relations
 rather than entities, which is not what HippoRAG does and is recorded as our variation.
+
+## OKF Agent Memory — what was read, 2026-09-07
+
+`github.com/okf-memory/okf-agent-memory` @ `d4c523e`, MIT, Go, zero dependencies. Implements Open
+Knowledge Format v0.2 (spec under `GoogleCloudPlatform/knowledge-catalog`). Read while writing
+`docs/proposals/okf-interop.md`.
+
+- `pkg/okf/types.go:18-75` — the `Concept` model: `generated {by,at}`, `verified []{by,at}`,
+  `status`, `stale_after`, `sources[]` with `usage_count`, and `AttestedComputation{runtime,
+  computation, executor, attester, parameters}`.
+- `pkg/okf/search.go:1-30` — in-memory BM25 over concepts with inbound/outbound link lists.
+- `pkg/okf/mutate.go:30-141` — writes are `os.WriteFile`; no lock, no transaction. Git is the
+  concurrency and history story.
+- `d4c523e` — gates a verification older than the generation it verifies (`verified.at <
+  generated.at`) under `--strict`, and adds an opt-in `--stale` lifecycle gate.
+
+Nothing ported. The granularity is the file: grepping `pkg/okf` for subject/predicate/triple/claim
+returns a single comment, so OKF has no fact-level supersession. That is the one part of its model
+we must not adopt — fact-level supersession is the measured +0.335 on multi-hop (E71).
