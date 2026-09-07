@@ -134,3 +134,24 @@ by accident. Re-scoring our 2026-09-06 arms truncated to 10 tokens costs 0.13–
 Restored as `--max-answer-tokens`, where 0 selects the published value for the competency. The
 default stays 2000 so that every number measured before this date remains reproducible under the
 configuration that produced it.
+
+## Predicate vocabulary — what was read, 2026-09-07
+
+Read at source level while designing `docs/proposals/predicate-vocabulary.md`. Recorded because a
+survey is a lead and only an inspected file is evidence.
+
+- **Graphiti** `graphiti_core/utils/maintenance/edge_operations.py:122-163, 623-660` — optional
+  declared edge types as Pydantic models, constrained per `(source_type, target_type)` by
+  `edge_type_map`; `resolve_extracted_edge` makes one LLM call per extracted edge and returns
+  `(resolved, duplicates, invalidated)`.
+- **Cognee** `cognee/modules/ontology/matching_strategies.py`, `ontology_env_config.py:23`,
+  `get_default_ontology_resolver.py:41-58` — optional RDF/OWL ontology, `rdflib` resolver, fuzzy
+  `difflib` matching at cutoff 0.8, resolver is `None` when no ontology is configured.
+- **HippoRAG-v2** `src/hipporag/HippoRAG.py:321-323, 567-575, 1265-1277` — no vocabulary at all;
+  cosine-KNN **synonymy edges** between *entity* embeddings (`synonymy_edge_topk`,
+  `synonymy_edge_sim_threshold`, `cosine_knn_v1`). Adds edges rather than merging nodes.
+- **Knowl** `MemoryAgentBench/methods/knowl.py:1-18` — write-time supersession on
+  `subject + relation`, the same key we use, with a `KNOWL_SUPERSEDE=0` ablation.
+
+Nothing was ported. The proposal borrows HippoRAG's synonymy idea and applies it to relations
+rather than entities, which is not what HippoRAG does and is recorded as our variation.
