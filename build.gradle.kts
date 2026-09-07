@@ -7,13 +7,19 @@ plugins {
     jacoco
 }
 
+val releasedArtifactsOnly =
+    providers.gradleProperty("releasedArtifactsOnly").map(String::toBoolean).getOrElse(false)
+
 allprojects {
     group = "com.integrallis"
 
     repositories {
         // The Integrallis JVM-AI artifacts (vectors, models, modeljars) are published locally
-        // during development; mavenLocal is checked first so a working copy is picked up.
-        mavenLocal()
+        // during development. Evidence runs opt out explicitly so a same-version local build
+        // cannot masquerade as the release whose coordinate is recorded in the report.
+        if (!releasedArtifactsOnly) {
+            mavenLocal()
+        }
         mavenCentral()
     }
 }
