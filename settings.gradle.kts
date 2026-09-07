@@ -12,6 +12,7 @@ include("memory-api")
 include("memory-core")
 
 // --- Stores (SPI implementations) ---
+include("memory-store-vectors")
 // memory-store-vectors and memory-store-graph were module skeletons holding nothing but a
 // package-info: no VectorIndex over the vectors library, no GraphStore. Removed 2026-09-07 rather
 // than left in the build, because a module that names a binding it does not contain is a claim

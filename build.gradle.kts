@@ -67,6 +67,7 @@ val publishedModuleNames =
     setOf(
         "memory-api",
         "memory-core",
+        "memory-store-vectors",
         "memory-store-embedded",
         "memory-inference",
         "memory-security",

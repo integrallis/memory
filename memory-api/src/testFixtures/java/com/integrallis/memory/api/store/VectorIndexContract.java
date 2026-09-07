@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.integrallis.memory.store.embedded;
+package com.integrallis.memory.api.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -24,7 +24,6 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
-import com.integrallis.memory.api.store.VectorIndex;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -35,8 +34,17 @@ import org.junit.jupiter.api.Test;
 /**
  * The behaviour every {@link VectorIndex} implementation must exhibit, including that its filter
  * evaluation agrees with {@link MemoryFilter#matches(MemoryRecord)} however it is pushed down.
+ *
+ * <p>Published as a test fixture of {@code memory-api} rather than kept beside one implementation.
+ * It lived inside {@code memory-store-embedded} and was extended by exactly one class, which is
+ * fine right up until a second implementation exists — and then the question "does the new index
+ * behave like the old one" has no shared answer. An SPI's conformance suite belongs with the SPI.
+ *
+ * <p>The filter cases matter most here. Brute force evaluates {@link MemoryFilter} in Java; an
+ * index that pushes it down into a storage engine's own filter algebra is doing something visibly
+ * different, and these tests are what says the two agree.
  */
-abstract class VectorIndexContract {
+public abstract class VectorIndexContract {
 
   protected static final int DIMENSION = 3;
   protected static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");

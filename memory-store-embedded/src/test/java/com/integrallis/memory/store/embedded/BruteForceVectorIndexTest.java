@@ -24,7 +24,7 @@ import com.integrallis.memory.api.store.VectorIndex;
 import org.junit.jupiter.api.Test;
 
 /** Verifies {@link BruteForceVectorIndex} against the shared {@link VectorIndexContract}. */
-class BruteForceVectorIndexTest extends VectorIndexContract {
+class BruteForceVectorIndexTest extends com.integrallis.memory.api.store.VectorIndexContract {
 
   @Override
   protected VectorIndex createIndex(int dimension) {
