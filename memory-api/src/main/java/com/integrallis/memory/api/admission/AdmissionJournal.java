@@ -64,7 +64,15 @@ public interface AdmissionJournal {
     /** Stored, and an earlier claim about the same subject and relation was bounded. */
     SUPERSEDED,
     /** Stored, but the incumbent was left standing because the candidate was less trusted. */
-    SUPERSESSION_REFUSED
+    SUPERSESSION_REFUSED,
+    /**
+     * Retired by the lifecycle rather than by a competing claim — TTL expiry, relevance forgetting,
+     * or an explicit retraction.
+     *
+     * <p>Without this the trail has a hole exactly where "why did this vanish?" is asked, and a
+     * hole an auditor cannot see is worse than no trail.
+     */
+    RETIRED
   }
 
   /**
@@ -80,6 +88,7 @@ public interface AdmissionJournal {
    * @param detail a short human-readable reason
    */
   record Entry(
+      long sequence,
       Instant at,
       String scope,
       String recordId,
@@ -89,7 +98,13 @@ public interface AdmissionJournal {
       Optional<String> otherId,
       String detail) {
 
+    /** The line format's version. Bumped when a field changes meaning, never when one is added. */
+    public static final int FORMAT_VERSION = 1;
+
     public Entry {
+      if (sequence < 0) {
+        throw new IllegalArgumentException("sequence must not be negative: " + sequence);
+      }
       Objects.requireNonNull(at, "at");
       Objects.requireNonNull(scope, "scope");
       Objects.requireNonNull(recordId, "recordId");
@@ -110,8 +125,13 @@ public interface AdmissionJournal {
      * OKF-style review workflow possible against a database.
      */
     public String toJsonLine() {
-      var out = new StringBuilder(160);
-      out.append("{\"at\":\"").append(at).append('"');
+      var out = new StringBuilder(192);
+      // Version first, because anything downstream will parse this and a format that cannot say
+      // which format it is forces every reader to guess. Sequence is per scope and monotonic, so
+      // "replay from position N" is expressible and a gap is detectable rather than invisible.
+      out.append("{\"v\":").append(FORMAT_VERSION);
+      out.append(",\"seq\":").append(sequence);
+      out.append(",\"at\":\"").append(at).append('"');
       field(out, "scope", scope);
       field(out, "recordId", recordId);
       field(out, "outcome", outcome.name());

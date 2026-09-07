@@ -36,6 +36,7 @@ class AdmissionJournalTest {
 
   private static AdmissionJournal.Entry entry(AdmissionJournal.Outcome outcome, String detail) {
     return new AdmissionJournal.Entry(
+        7L,
         Instant.parse("2026-09-07T12:00:00Z"),
         "tenantuser",
         "rec-1",
@@ -54,6 +55,9 @@ class AdmissionJournalTest {
             .toJsonLine();
 
     assertThat(line).startsWith("{").endsWith("}");
+    // Version first, then position: a reader must be able to tell which format it is looking at,
+    // and a gap in the sequence must be detectable rather than invisible.
+    assertThat(line).startsWith("{\"v\":1,\"seq\":7,");
     assertThat(line).doesNotContain(System.lineSeparator());
     assertThat(line)
         .contains("\"outcome\":\"SUPERSEDED\"")
@@ -69,6 +73,7 @@ class AdmissionJournalTest {
     var tab = String.valueOf((char) 9);
     var nasty =
         new AdmissionJournal.Entry(
+            0L,
             Instant.parse("2026-09-07T12:00:00Z"),
             "s",
             "r",
@@ -121,10 +126,11 @@ class AdmissionJournalTest {
       journal.record(entry(outcome, "d"));
     }
 
-    // AdmissionDecision has five branches and this enum has five outcomes. A decision added
-    // without a matching outcome would leave an invisible hole in the trail, which is exactly the
-    // failure an audit log must not have.
-    assertThat(AdmissionJournal.Outcome.values()).hasSize(5);
-    assertThat(sink).hasSize(5);
+    // Five outcomes cover AdmissionDecision's five branches; the sixth is lifecycle retirement,
+    // which does not come from a decision at all but from TTL, forgetting or an explicit
+    // retraction. An outcome added without a writer, or a decision added without an outcome, would
+    // leave an invisible hole in the trail -- exactly the failure an audit log must not have.
+    assertThat(AdmissionJournal.Outcome.values()).hasSize(6);
+    assertThat(sink).hasSize(6);
   }
 }
