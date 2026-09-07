@@ -112,18 +112,22 @@ public class MemoryServerConfig {
   // No @ConditionalOnMissingBean here: it is only reliable inside auto-configuration classes, and
   // trusting it in a plain @Configuration silently wins over a caller's own bean — found live when
   // a test's extractor was ignored and the run measured the fallback path instead.
+  /**
+   * The declared relation schema, shared by everything that needs it.
+   *
+   * <p>One bean rather than one per consumer: extraction canonicalises predicates with it and the
+   * store reads cardinality from it, and two copies could disagree about what {@code language}
+   * means. Built even when fact extraction is off, because cardinality still governs supersession
+   * for claims a caller supplies directly.
+   *
+   * <p>Discovered from the classpath, plus a file when one is named. Empty by default: the obvious
+   * vocabulary for our benchmark is the ontology the benchmark was built from, and shipping it
+   * would raise the score while saying nothing about anyone's real corpus.
+   */
   @Bean
-  public com.integrallis.memory.api.inference.FactExtractor factExtractor(
-      @Value("${memory.server.facts.enabled:false}") boolean enabled,
-      @Value("${memory.server.facts.model:gpt-4o-mini}") String model,
+  public com.integrallis.memory.api.inference.PredicateResolver predicateResolver(
       @Value("${memory.server.facts.canonical-predicates:true}") boolean canonical,
       @Value("${memory.server.facts.vocabulary:}") String vocabularyFile) {
-    if (!enabled) {
-      return com.integrallis.memory.api.inference.FactExtractor.none();
-    }
-    // Discovered from the classpath, plus a file when one is named. Empty by default: the obvious
-    // vocabulary for our benchmark is the ontology the benchmark was built from, and shipping it
-    // would raise the score while saying nothing about anyone's real corpus.
     var vocabularies =
         new java.util.ArrayList<com.integrallis.memory.api.inference.PredicateVocabulary>();
     vocabularies.add(com.integrallis.memory.api.inference.PredicateVocabulary.discover());
@@ -132,10 +136,19 @@ public class MemoryServerConfig {
           com.integrallis.memory.api.inference.PredicateVocabulary.fromTsv(
               java.nio.file.Path.of(vocabularyFile)));
     }
-    var resolver =
-        com.integrallis.memory.api.inference.PredicateResolver.of(
-            canonical,
-            com.integrallis.memory.api.inference.PredicateVocabulary.combined(vocabularies));
+    return com.integrallis.memory.api.inference.PredicateResolver.of(
+        canonical, com.integrallis.memory.api.inference.PredicateVocabulary.combined(vocabularies));
+  }
+
+  @Bean
+  public com.integrallis.memory.api.inference.FactExtractor factExtractor(
+      @Value("${memory.server.facts.enabled:false}") boolean enabled,
+      @Value("${memory.server.facts.model:gpt-4o-mini}") String model,
+      @Value("${memory.server.facts.vocabulary:}") String vocabularyFile,
+      com.integrallis.memory.api.inference.PredicateResolver resolver) {
+    if (!enabled) {
+      return com.integrallis.memory.api.inference.FactExtractor.none();
+    }
     System.out.println(
         "[memory-server] fact extraction: ON model="
             + model
@@ -248,7 +261,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.rerank.model:gpt-4o-mini}") String rerankModel,
       @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
       @Value("${memory.server.data-dir:}") String dataDir,
-      @Value("${memory.server.audit.journal:}") String journalFile) {
+      @Value("${memory.server.audit.journal:}") String journalFile,
+      com.integrallis.memory.api.inference.PredicateResolver predicateResolver) {
     var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
     // The audit trail. Off unless a path is given, because every row in EVIDENCE.md was measured
     // without one and a stage that starts writing to disk because it was merged is a stage that
@@ -289,6 +303,11 @@ public class MemoryServerConfig {
             + (dataDir == null || dataDir.isBlank() ? "off" : dataDir));
     var memory = builder.build();
     journal.ifPresent(memory.engine()::admissionJournal);
+    // The declared relation schema is authoritative for cardinality, and the extractor's per-record
+    // guess is the fallback. Without this the store read only what a model wrote on each claim, so
+    // a deployment could declare `language` multi-valued and be overruled every time -- see
+    // docs/proposals/datomic-concepts.md 2.4.
+    memory.engine().predicateSchema(predicateResolver);
     if (dataDir != null && !dataDir.isBlank()) {
       var restored = memory.reindexAll();
       if (restored > 0) {
