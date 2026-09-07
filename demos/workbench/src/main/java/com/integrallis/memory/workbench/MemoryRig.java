@@ -60,7 +60,7 @@ import org.springframework.stereotype.Component;
 public class MemoryRig implements AutoCloseable {
 
   private static final String EMBEDDER_MODEL =
-      "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1";
+      "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2";
   private static final String CHAT_MODEL =
       "org.modeljars.huggingface:huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1";
 

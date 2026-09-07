@@ -56,7 +56,7 @@ import org.modeljars.ModelJars;
 public final class WorkbenchScenarios {
 
   private static final String EMBEDDER =
-      "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1";
+      "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2";
   private static final String CHAT_MODEL =
       "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1";
 

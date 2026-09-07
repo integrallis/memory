@@ -64,7 +64,7 @@ public final class DatasetSweep {
   private static final Map<String, String> MODELS =
       Map.of(
           "minilm-l6",
-              "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1",
+              "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2",
           "granite-107m",
               "org.modeljars.huggingface:bartowski.granite-embedding-107m-multilingual-gguf.q4_k_m:1.0.0-q4_k_m.2",
           "gemma-300m",

@@ -52,7 +52,7 @@ import java.util.Set;
 public final class RetrievalSweep {
 
   private static final String MODEL =
-      "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.1";
+      "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2";
   private static final MemoryScope SCOPE = MemoryScope.of("bench", "subject");
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
   private static final Instant NOW = Instant.parse("2026-03-02T00:00:00Z");
