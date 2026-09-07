@@ -247,8 +247,20 @@ public class MemoryServerConfig {
       @Value("${memory.server.rerank.enabled:false}") boolean rerank,
       @Value("${memory.server.rerank.model:gpt-4o-mini}") String rerankModel,
       @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
-      @Value("${memory.server.data-dir:}") String dataDir) {
+      @Value("${memory.server.data-dir:}") String dataDir,
+      @Value("${memory.server.audit.journal:}") String journalFile) {
     var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
+    // The audit trail. Off unless a path is given, because every row in EVIDENCE.md was measured
+    // without one and a stage that starts writing to disk because it was merged is a stage that
+    // changed a measurement nobody asked it to change. Opening is fatal on purpose: a journal that
+    // silently failed to open is indistinguishable from a store that made no decisions.
+    java.util.Optional<com.integrallis.memory.api.admission.AdmissionJournal> journal =
+        journalFile == null || journalFile.isBlank()
+            ? java.util.Optional.empty()
+            : java.util.Optional.of(
+                com.integrallis.memory.api.admission.AdmissionJournal.toFile(
+                    java.nio.file.Path.of(journalFile)));
+    journal.ifPresent(j -> System.out.println("[memory-server] audit journal: " + journalFile));
     if (dataDir != null && !dataDir.isBlank()) {
       var directory = java.nio.file.Path.of(dataDir);
       System.out.println("[memory-server] persistence: " + directory.toAbsolutePath());
@@ -276,6 +288,7 @@ public class MemoryServerConfig {
             + " persistence="
             + (dataDir == null || dataDir.isBlank() ? "off" : dataDir));
     var memory = builder.build();
+    journal.ifPresent(memory.engine()::admissionJournal);
     if (dataDir != null && !dataDir.isBlank()) {
       var restored = memory.reindexAll();
       if (restored > 0) {
