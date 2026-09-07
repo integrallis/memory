@@ -1046,10 +1046,17 @@ public final class MemoryStore implements AutoCloseable {
    * false — an erasure is never blocked by an unredactable trail, and never silently claimed over
    * one either.
    *
-   * <p><b>Not yet handled:</b> derived memories. Once distillation exists, a summary built from an
-   * erased subject's memories can leak them, so erasure must walk the derivation closure. There is
-   * nothing persistently derived to walk today, which is why this is complete now and will not stay
-   * complete.
+   * <p><b>Derived memories.</b> Distillation exists and persists: {@code Consolidation} stores
+   * sections, arcs and globals, {@code Compaction} stores summaries, and trunks are stored too —
+   * all carrying a {@code derivedFrom} edge to their sources. They are covered here, but only
+   * <em>incidentally</em>: each is written to the same scope as its sources, so a segment-wide
+   * erasure sweeps them up without knowing they were derived.
+   *
+   * <p>That is a load-bearing invariant nothing currently enforces. The first derived record
+   * written outside its sources' segment — a tenant rollup, an org-level insight — survives this
+   * erasure while restating what it erased, and no test would notice. See {@code
+   * docs/proposals/derived-memory-erasure.md}: the fix is to enforce the invariant, not to walk a
+   * closure that only becomes necessary once the invariant is broken.
    *
    * @param scope any scope in the segment to erase; narrowing is ignored
    * @param requestId the erasure request being fulfilled, for correlation
