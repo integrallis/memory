@@ -61,6 +61,7 @@ public class ConfigController {
   private final boolean summarizer;
   private final boolean consolidation;
   private final String dataDir;
+  private final String journalFile;
 
   @SuppressWarnings("checkstyle:ParameterNumber")
   public ConfigController(
@@ -77,7 +78,8 @@ public class ConfigController {
       @Value("${memory.server.facts.vocabulary:}") String vocabulary,
       @Value("${memory.server.summarizer.enabled:false}") boolean summarizer,
       @Value("${memory.server.consolidation.enabled:false}") boolean consolidation,
-      @Value("${memory.server.data-dir:}") String dataDir) {
+      @Value("${memory.server.data-dir:}") String dataDir,
+      @Value("${memory.server.audit.journal:}") String journalFile) {
     this.retrieval = retrieval;
     this.types = types;
     this.embedder = embedder;
@@ -92,6 +94,7 @@ public class ConfigController {
     this.summarizer = summarizer;
     this.consolidation = consolidation;
     this.dataDir = dataDir;
+    this.journalFile = journalFile;
   }
 
   /**
@@ -119,6 +122,7 @@ public class ConfigController {
     config.put("summarizer", String.valueOf(summarizer));
     config.put("consolidation", String.valueOf(consolidation));
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
+    config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
     // B3: the per-type policy table. A type that declines extraction or changes retrieval breadth
     // alters what a measurement means, and a policy nobody can read is the same failure as a stage
     // that never runs -- arriving through configuration instead of through a bug. Every registered

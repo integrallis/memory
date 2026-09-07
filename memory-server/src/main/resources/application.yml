@@ -9,6 +9,13 @@ memory:
     # Where memories live between restarts; empty = in-memory only.
     data-dir: ${MEMORY_DATA_DIR:}
     embedder: ${MEMORY_EMBEDDER:gemma} # gemma | minilm
+    audit:
+      # Newline-delimited JSON of every admission decision -- admitted, duplicate, superseded,
+      # supersession-refused. This is what answers "what happened to my fact?", which a store that
+      # forgets on purpose has to be able to answer. Empty means no journal, which is what every
+      # measurement in EVIDENCE.md was taken under. Flushed per entry: an audit trail that loses
+      # its tail on a crash is missing exactly the records around the incident being investigated.
+      journal: ${MEMORY_AUDIT_JOURNAL:}
     types:
       # Vertical memory types declared in a TSV file, so a deployment defines one without writing
       # Java. Columns: typeId, displayName, ttl (none | ISO-8601), forgetting (never), and

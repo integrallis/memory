@@ -16,6 +16,7 @@
 package com.integrallis.memory.core;
 
 import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.erasure.ErasureCertificate;
@@ -113,6 +114,8 @@ public final class MemoryStore implements AutoCloseable {
    */
   private volatile PredicateEquivalence equivalence = PredicateEquivalence.none();
 
+  private volatile AdmissionJournal journal;
+
   private final Optional<com.integrallis.memory.api.inference.Reranker> reranker;
   private final int rerankOverFetch;
 
@@ -175,6 +178,82 @@ public final class MemoryStore implements AutoCloseable {
     this.equivalence = value == null ? PredicateEquivalence.none() : value;
   }
 
+  /**
+   * Writes one admission decision to the journal, if a deployment installed one.
+   *
+   * <p>Recorded here rather than at the call sites so that every branch of {@code decide} is
+   * covered by construction: a decision that was added later and forgotten here would leave a gap
+   * in an audit trail, which is worse than having no trail at all because the gap is invisible.
+   */
+  private void journalOf(AdmissionDecision decision, Instant now) {
+    var current = journal;
+    if (current == null) {
+      return;
+    }
+    var entry =
+        switch (decision) {
+          case AdmissionDecision.Admitted a ->
+              entryFor(a.candidate(), AdmissionJournal.Outcome.ADMITTED, null, "stored", now);
+          case AdmissionDecision.ExactDuplicate d ->
+              entryFor(
+                  d.candidate(),
+                  AdmissionJournal.Outcome.EXACT_DUPLICATE,
+                  d.existingId(),
+                  "identical content already stored",
+                  now);
+          case AdmissionDecision.NearDuplicate d ->
+              entryFor(
+                  d.candidate(),
+                  AdmissionJournal.Outcome.NEAR_DUPLICATE,
+                  d.existingId(),
+                  "similarity " + String.format("%.3f", d.similarity()),
+                  now);
+          case AdmissionDecision.Contradicts c ->
+              entryFor(
+                  c.candidate(),
+                  AdmissionJournal.Outcome.SUPERSEDED,
+                  c.invalidatedId(),
+                  "later claim bounded the earlier one",
+                  now);
+          case AdmissionDecision.ContradictsUntrusted c ->
+              entryFor(
+                  c.candidate(),
+                  AdmissionJournal.Outcome.SUPERSESSION_REFUSED,
+                  null,
+                  "candidate less trusted than the incumbent",
+                  now);
+        };
+    current.record(entry);
+  }
+
+  private static AdmissionJournal.Entry entryFor(
+      MemoryRecord record,
+      AdmissionJournal.Outcome outcome,
+      String otherId,
+      String detail,
+      Instant now) {
+    return new AdmissionJournal.Entry(
+        now,
+        record.scope().segmentKey(),
+        record.id(),
+        outcome,
+        java.util.Optional.ofNullable(record.metadata().get("subject")),
+        java.util.Optional.ofNullable(record.metadata().get("predicate")),
+        java.util.Optional.ofNullable(otherId),
+        detail);
+  }
+
+  /**
+   * Where admission decisions are recorded, or null for nowhere.
+   *
+   * <p>Null rather than {@link AdmissionJournal#none()} so the hot path skips the call entirely
+   * when no deployment asked for a journal, which is the configuration every measurement in {@code
+   * EVIDENCE.md} was taken under.
+   */
+  public void admissionJournal(AdmissionJournal value) {
+    this.journal = value == null ? null : AdmissionJournal.quiet(value);
+  }
+
   /** The retrieval configuration in force — part of the evidence for any measurement taken here. */
   public RetrievalSettings settings() {
     return settings;
@@ -232,6 +311,7 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
     governor.onAdmission(decision);
+    journalOf(decision, now);
     return decision;
   }
 
