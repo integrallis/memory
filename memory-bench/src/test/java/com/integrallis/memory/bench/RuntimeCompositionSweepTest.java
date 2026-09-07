@@ -33,8 +33,7 @@ class RuntimeCompositionSweepTest {
     assertThat(RuntimeCompositionSweep.modelCoordinates(RuntimeCompositionProtocol.Arm.CONTROL))
         .containsExactlyEntriesOf(
             Map.of(
-                "qwen-1.7b",
-                "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2"));
+                "qwen-1.7b", "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2"));
 
     assertThat(RuntimeCompositionSweep.modelCoordinates(RuntimeCompositionProtocol.Arm.RUNG_2))
         .containsExactlyEntriesOf(
@@ -53,6 +52,8 @@ class RuntimeCompositionSweepTest {
         .isEqualTo(RuntimeCompositionProtocol.Arm.RUNG_1);
     assertThat(RuntimeCompositionSweep.parseArm("rung-2"))
         .isEqualTo(RuntimeCompositionProtocol.Arm.RUNG_2);
+    assertThat(RuntimeCompositionSweep.parseArm("rung-3"))
+        .isEqualTo(RuntimeCompositionProtocol.Arm.RUNG_3);
     assertThatIllegalArgumentException()
         .isThrownBy(() -> RuntimeCompositionSweep.parseArm("all"))
         .withMessageContaining("one arm per process");
