@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The gate the vectors index has to pass before it can be the default: how much exactness does it
@@ -145,6 +146,11 @@ public final class IndexRecallGate {
       }
       var started = Instant.now();
       var cache = EmbeddingCache.open(model, embedder.dimension());
+      var alreadyCached = cache.cachedCount(texts);
+      var distinct = Set.copyOf(texts).size();
+      System.out.printf(
+          "Resuming: %d of %d distinct texts already embedded, %d to compute%n",
+          alreadyCached, distinct, distinct - alreadyCached);
       var vectors = cache.embedAll(texts, embedder);
       var embeddings = new LinkedHashMap<String, float[]>();
       for (var i = 0; i < keys.size(); i++) {
@@ -192,6 +198,22 @@ public final class IndexRecallGate {
         return;
       }
 
+      // Per-query results, checkpointed as they are produced. The working agreement's rule about
+      // long runs: "Checkpoint per sample; record a failed question as a failure and continue;
+      // report the count beside the result so a damaged run cannot be mistaken for a clean one."
+      // Embedding already resumes through the cache; this is the other half, so a kill during
+      // measurement does not discard what was measured.
+      var checkpointFile =
+          java.nio.file.Path.of(
+              System.getProperty(
+                  "memory.bench.checkpoint",
+                  "../memory-datasets/cache/index-recall-" + datasetKey + "-k" + k + ".tsv"));
+      var done = readCheckpoint(checkpointFile);
+      if (!done.isEmpty()) {
+        System.out.printf(
+            "Resuming: %d queries already measured in %s%n", done.size(), checkpointFile);
+      }
+
       var totalRecall = 0.0;
       var perfect = 0;
       var measured = 0;
@@ -199,6 +221,7 @@ public final class IndexRecallGate {
       var worstQuery = "";
       var bruteNanos = 0L;
       var annNanos = 0L;
+      var resumed = 0;
 
       try (var brute = new BruteForceVectorIndex(embedder.dimension());
           var ann = VectorCollectionIndex.inMemory(embedder.dimension())) {
@@ -224,6 +247,24 @@ public final class IndexRecallGate {
         for (var query : queries) {
           var queryVector = embeddings.get(query.id());
           if (queryVector == null) {
+            continue;
+          }
+          var recorded = done.get(query.id());
+          if (recorded != null) {
+            // Latency is deliberately not resumed: a timing from another process on another load
+            // is not a measurement of this one, and mixing them would produce a number that
+            // describes no run that ever happened. Only recall, which is deterministic, carries
+            // over.
+            totalRecall += recorded;
+            measured++;
+            if (recorded >= 1.0) {
+              perfect++;
+            }
+            if (recorded < worst) {
+              worst = recorded;
+              worstQuery = query.id();
+            }
+            resumed++;
             continue;
           }
           var before = System.nanoTime();
@@ -253,6 +294,7 @@ public final class IndexRecallGate {
             worst = recall;
             worstQuery = query.id();
           }
+          appendCheckpoint(checkpointFile, query.id(), recall);
         }
       }
 
@@ -262,13 +304,25 @@ public final class IndexRecallGate {
       }
 
       System.out.printf("Corpus                     %d vectors%n", corpus.size());
-      System.out.printf("Queries measured           %d of %d%n", measured, queries.size());
+      System.out.printf(
+          "Queries measured           %d of %d%s%n",
+          measured,
+          queries.size(),
+          resumed > 0 ? " (" + resumed + " resumed from checkpoint)" : "");
       System.out.printf("Mean recall@%-14d %.4f%n", k, totalRecall / measured);
       System.out.printf(
           "Perfect queries            %d (%.1f%%)%n", perfect, 100.0 * perfect / measured);
       System.out.printf("Worst query                %.4f  (%s)%n", worst, worstQuery);
-      System.out.printf("Search latency, brute      %.3f ms/query%n", millis(bruteNanos, measured));
-      System.out.printf("Search latency, vectors    %.3f ms/query%n", millis(annNanos, measured));
+      var timed = measured - resumed;
+      if (timed > 0) {
+        System.out.printf("Search latency, brute      %.3f ms/query%n", millis(bruteNanos, timed));
+        System.out.printf("Search latency, vectors    %.3f ms/query%n", millis(annNanos, timed));
+        if (resumed > 0) {
+          System.out.printf("  (latency over the %d queries actually run here)%n", timed);
+        }
+      } else {
+        System.out.println("Search latency             not measured — every query was resumed");
+      }
       System.out.println();
       System.out.println(
           "Recall below 1.0 is exactness given up. Whether that is acceptable is a product"
@@ -280,6 +334,49 @@ public final class IndexRecallGate {
     var out = new LinkedHashSet<String>(hits.size());
     hits.forEach(hit -> out.add(hit.id()));
     return out;
+  }
+
+  /** Query id to recall, from a previous run of the same dataset and k. */
+  private static Map<String, Double> readCheckpoint(java.nio.file.Path file) {
+    if (!java.nio.file.Files.isRegularFile(file)) {
+      return new LinkedHashMap<>();
+    }
+    var out = new LinkedHashMap<String, Double>();
+    try {
+      for (var line : java.nio.file.Files.readAllLines(file)) {
+        var tab = line.indexOf('\t');
+        if (tab <= 0) {
+          continue;
+        }
+        try {
+          out.put(line.substring(0, tab), Double.parseDouble(line.substring(tab + 1)));
+        } catch (NumberFormatException malformed) {
+          // A torn last line from a kill mid-write. Skipped: the query simply gets re-measured,
+          // which is cheap, and refusing to read the file would throw away every good line in it.
+        }
+      }
+    } catch (java.io.IOException unreadable) {
+      return new LinkedHashMap<>();
+    }
+    return out;
+  }
+
+  /** Appends one result, flushed, so a kill costs at most the query in flight. */
+  private static void appendCheckpoint(java.nio.file.Path file, String queryId, double recall) {
+    try {
+      if (file.getParent() != null) {
+        java.nio.file.Files.createDirectories(file.getParent());
+      }
+      java.nio.file.Files.writeString(
+          file,
+          queryId + "\t" + recall + System.lineSeparator(),
+          java.nio.file.StandardOpenOption.CREATE,
+          java.nio.file.StandardOpenOption.APPEND);
+    } catch (java.io.IOException e) {
+      // Never fails the measurement it was describing: losing a checkpoint line costs a re-run of
+      // one query, losing the run costs everything before it.
+      System.out.println("checkpoint write failed for " + queryId + ": " + e.getMessage());
+    }
   }
 
   private static double millis(long nanos, int queries) {
