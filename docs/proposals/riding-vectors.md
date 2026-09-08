@@ -138,8 +138,11 @@ remains the highest-value scale item in the readiness plan.
    still waits on §4.
 5. **Then** `objectStore` against DartVault, which is E2–E5.
 
-Steps 1 and 2 are **done, 2026-09-07**. Step 3 is the gate: brute force is exact, so any recall
-loss is real loss and has to be quantified before the default moves.
+Steps 1, 2 and 4 are **done, 2026-09-07**. Step 3 has a **first number and not yet an answer**:
+recall@10 **0.9960** against exact, 1.9× faster, on 12,570 vectors at 384-d MiniLM, n=1 (E85). The
+binding is correct and the trade is small *at that scale, with that embedder*. The default has not
+moved, because the run that would justify moving it — production embedder, larger corpus, repeated
+— has not been done.
 
 ## 6. What building the binding actually taught us
 
