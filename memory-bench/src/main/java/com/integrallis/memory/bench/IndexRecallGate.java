@@ -95,6 +95,11 @@ public final class IndexRecallGate {
     // native threads is what has to stay near the core count, not worker count; raise this only
     // together with -Dvectors.gguf.threads so the product still fits.
     var workers = Integer.getInteger("memory.bench.embedderWorkers", 1);
+    // Repeats rebuild the index and re-run every query. Embedding is not repeated: it is
+    // deterministic and it is the expensive half, so the run pays for it once. What repeats
+    // actually probe is index construction -- a graph built under different thread interleavings
+    // is not the same graph -- which is the only place run-to-run variance can enter.
+    var repeats = Math.max(1, Integer.getInteger("memory.bench.repeats", 1));
 
     EvalSet evalSet;
     try {
@@ -205,96 +210,118 @@ public final class IndexRecallGate {
       // measurement does not discard what was measured.
       var checkpointFile =
           java.nio.file.Path.of(
-              System.getProperty(
-                  "memory.bench.checkpoint",
-                  "../memory-datasets/cache/index-recall-" + datasetKey + "-k" + k + ".tsv"));
+                  System.getProperty("memory.bench.checkpointDir", "../memory-datasets/cache"))
+              .resolve(
+                  "index-recall-"
+                      + datasetKey
+                      + "-k"
+                      + k
+                      + "-off"
+                      + Integer.getInteger("memory.bench.offset", 0)
+                      + ".tsv");
       var done = readCheckpoint(checkpointFile);
       if (!done.isEmpty()) {
+        // Counted as query-runs, which is what a repeat-prefixed key actually is. An earlier
+        // version printed the raw line count and so reported 25 queries "already measured" from a
+        // file whose keys no format in use could match -- a resume message for a resume that did
+        // not happen.
         System.out.printf(
-            "Resuming: %d queries already measured in %s%n", done.size(), checkpointFile);
+            "Checkpoint holds %d query-runs from a previous run of this slice (%s)%n",
+            done.size(), checkpointFile.getFileName());
       }
 
-      var totalRecall = 0.0;
-      var perfect = 0;
-      var measured = 0;
-      var worst = 1.0;
+      var recallPerRepeat = new java.util.ArrayList<Double>(repeats);
+      var perfectPerRepeat = new java.util.ArrayList<Integer>(repeats);
+      var worstOverall = 1.0;
       var worstQuery = "";
+      var measured = 0;
       var bruteNanos = 0L;
       var annNanos = 0L;
       var resumed = 0;
 
-      try (var brute = new BruteForceVectorIndex(embedder.dimension());
-          var ann = VectorCollectionIndex.inMemory(embedder.dimension())) {
-        var buildStarted = Instant.now();
-        for (var entry : corpus.entrySet()) {
-          var record =
-              MemoryRecord.create(
-                  entry.getKey(),
-                  SCOPE,
-                  MemoryType.SEMANTIC,
-                  contents.get(entry.getKey()),
-                  Map.of(),
-                  T0);
-          brute.upsert(record, entry.getValue());
-          ann.upsert(record, entry.getValue());
-        }
-        brute.commit();
-        ann.commit();
-        System.out.printf(
-            "Indexed %d vectors into both arms in %ds%n%n",
-            corpus.size(), Duration.between(buildStarted, Instant.now()).toSeconds());
+      for (var repeat = 1; repeat <= repeats; repeat++) {
+        var totalRecall = 0.0;
+        var perfect = 0;
+        var inThisRepeat = 0;
 
-        for (var query : queries) {
-          var queryVector = embeddings.get(query.id());
-          if (queryVector == null) {
-            continue;
+        try (var brute = new BruteForceVectorIndex(embedder.dimension());
+            var ann = VectorCollectionIndex.inMemory(embedder.dimension())) {
+          var buildStarted = Instant.now();
+          for (var entry : corpus.entrySet()) {
+            var record =
+                MemoryRecord.create(
+                    entry.getKey(),
+                    SCOPE,
+                    MemoryType.SEMANTIC,
+                    contents.get(entry.getKey()),
+                    Map.of(),
+                    T0);
+            brute.upsert(record, entry.getValue());
+            ann.upsert(record, entry.getValue());
           }
-          var recorded = done.get(query.id());
-          if (recorded != null) {
-            // Latency is deliberately not resumed: a timing from another process on another load
-            // is not a measurement of this one, and mixing them would produce a number that
-            // describes no run that ever happened. Only recall, which is deterministic, carries
-            // over.
-            totalRecall += recorded;
-            measured++;
-            if (recorded >= 1.0) {
+          brute.commit();
+          ann.commit();
+          System.out.printf(
+              "Repeat %d/%d — indexed %d vectors into both arms in %ds%n",
+              repeat,
+              repeats,
+              corpus.size(),
+              Duration.between(buildStarted, Instant.now()).toSeconds());
+
+          for (var query : queries) {
+            var queryVector = embeddings.get(query.id());
+            if (queryVector == null) {
+              continue;
+            }
+            var checkpointKey = repeat + "/" + query.id();
+            var recorded = done.get(checkpointKey);
+            if (recorded != null) {
+              totalRecall += recorded;
+              inThisRepeat++;
+              if (recorded >= 1.0) {
+                perfect++;
+              }
+              if (recorded < worstOverall) {
+                worstOverall = recorded;
+                worstQuery = query.id();
+              }
+              resumed++;
+              continue;
+            }
+            var before = System.nanoTime();
+            var exact = ids(brute.search(queryVector, k, MemoryFilter.any()));
+            bruteNanos += System.nanoTime() - before;
+
+            before = System.nanoTime();
+            var approximate = ids(ann.search(queryVector, k, MemoryFilter.any()));
+            annNanos += System.nanoTime() - before;
+
+            if (exact.isEmpty()) {
+              continue;
+            }
+            var hits = 0;
+            for (var id : approximate) {
+              if (exact.contains(id)) {
+                hits++;
+              }
+            }
+            var recall = (double) hits / exact.size();
+            totalRecall += recall;
+            inThisRepeat++;
+            if (recall >= 1.0) {
               perfect++;
             }
-            if (recorded < worst) {
-              worst = recorded;
+            if (recall < worstOverall) {
+              worstOverall = recall;
               worstQuery = query.id();
             }
-            resumed++;
-            continue;
+            appendCheckpoint(checkpointFile, checkpointKey, recall);
           }
-          var before = System.nanoTime();
-          var exact = ids(brute.search(queryVector, k, MemoryFilter.any()));
-          bruteNanos += System.nanoTime() - before;
-
-          before = System.nanoTime();
-          var approximate = ids(ann.search(queryVector, k, MemoryFilter.any()));
-          annNanos += System.nanoTime() - before;
-
-          if (exact.isEmpty()) {
-            continue;
-          }
-          var hits = 0;
-          for (var id : approximate) {
-            if (exact.contains(id)) {
-              hits++;
-            }
-          }
-          var recall = (double) hits / exact.size();
-          totalRecall += recall;
-          measured++;
-          if (recall >= 1.0) {
-            perfect++;
-          }
-          if (recall < worst) {
-            worst = recall;
-            worstQuery = query.id();
-          }
-          appendCheckpoint(checkpointFile, query.id(), recall);
+        }
+        if (inThisRepeat > 0) {
+          recallPerRepeat.add(totalRecall / inThisRepeat);
+          perfectPerRepeat.add(perfect);
+          measured = inThisRepeat;
         }
       }
 
@@ -303,25 +330,37 @@ public final class IndexRecallGate {
         return;
       }
 
-      System.out.printf("Corpus                     %d vectors%n", corpus.size());
+      var meanRecall =
+          recallPerRepeat.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+      var minRecall = recallPerRepeat.stream().mapToDouble(Double::doubleValue).min().orElse(0);
+      var maxRecall = recallPerRepeat.stream().mapToDouble(Double::doubleValue).max().orElse(0);
+
+      System.out.printf("%nCorpus                     %d vectors%n", corpus.size());
+      System.out.printf("Embedder                   %s (%d-d)%n", model, embedder.dimension());
       System.out.printf(
-          "Queries measured           %d of %d%s%n",
+          "Queries measured           %d of %d, x%d repeats%s%n",
           measured,
           queries.size(),
-          resumed > 0 ? " (" + resumed + " resumed from checkpoint)" : "");
-      System.out.printf("Mean recall@%-14d %.4f%n", k, totalRecall / measured);
+          repeats,
+          resumed > 0 ? " (" + resumed + " query-runs resumed)" : "");
+      System.out.printf("Mean recall@%-14d %.4f%n", k, meanRecall);
+      if (repeats > 1) {
+        // The spread is the point of repeating. A margin smaller than it is not a finding, and
+        // this project's rule is that no sub-point margin survives a single run.
+        System.out.printf(
+            "  across repeats           min %.4f  max %.4f  spread %.4f%n",
+            minRecall, maxRecall, maxRecall - minRecall);
+        System.out.printf("  per repeat               %s%n", recallPerRepeat);
+      }
       System.out.printf(
-          "Perfect queries            %d (%.1f%%)%n", perfect, 100.0 * perfect / measured);
-      System.out.printf("Worst query                %.4f  (%s)%n", worst, worstQuery);
-      var timed = measured - resumed;
+          "Perfect queries            %s of %d per repeat%n", perfectPerRepeat, measured);
+      System.out.printf("Worst query, any repeat    %.4f  (%s)%n", worstOverall, worstQuery);
+      var timed = (measured * repeats) - resumed;
       if (timed > 0) {
         System.out.printf("Search latency, brute      %.3f ms/query%n", millis(bruteNanos, timed));
         System.out.printf("Search latency, vectors    %.3f ms/query%n", millis(annNanos, timed));
-        if (resumed > 0) {
-          System.out.printf("  (latency over the %d queries actually run here)%n", timed);
-        }
       } else {
-        System.out.println("Search latency             not measured — every query was resumed");
+        System.out.println("Search latency             not measured — every run was resumed");
       }
       System.out.println();
       System.out.println(
