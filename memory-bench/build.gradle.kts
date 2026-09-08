@@ -24,6 +24,7 @@ val runtimeCompositionClasspath by configurations.creating {
 dependencies {
     implementation(project(":memory-core"))
     implementation(project(":memory-store-embedded"))
+    implementation(project(":memory-store-vectors"))
     implementation(project(":memory-inference"))
 
     // Runtime-composition experiments belong in the harness, not the Memory API. ModelJars owns
@@ -68,6 +69,13 @@ tasks.register<JavaExec>("runDataset") {
     group = "application"
     description = "Runs retrieval ablations against a published evaluation dataset."
     mainClass.set("com.integrallis.memory.bench.DatasetSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+}
+
+tasks.register<JavaExec>("runIndexRecall") {
+    group = "application"
+    description = "Measures what the vectors index gives up against exact brute-force search."
+    mainClass.set("com.integrallis.memory.bench.IndexRecallGate")
     classpath = sourceSets["main"].runtimeClasspath
 }
 
