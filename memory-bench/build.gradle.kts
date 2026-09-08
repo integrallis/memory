@@ -106,6 +106,14 @@ tasks.withType<JavaExec> {
         "memory.bench.embeddingCache",
         rootProject.projectDir.resolveSibling("memory-datasets/embeddings").absolutePath,
     )
+    // Same anchoring, same reason. Left relative, the recall gate's checkpoint resolved against
+    // the forked JVM's directory and created memory-datasets/ INSIDE the repository -- the exact
+    // incident the comment above records, repeated by a new property that did not copy the fix.
+    // .gitignore caught it, which is what a second line of defence is for.
+    systemProperty(
+        "memory.bench.checkpointDir",
+        rootProject.projectDir.resolveSibling("memory-datasets/cache").absolutePath,
+    )
 
     // The oracle adapter reads the key from the environment of the forked JVM. Passed as env,
     // never as a system property, so it cannot appear in a process listing or a Gradle scan.
