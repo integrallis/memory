@@ -1,0 +1,212 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server.api;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Trust;
+import com.integrallis.memory.api.provenance.Verification;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.server.api.dto.ApiResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * The three questions asked <em>about</em> a memory rather than of it.
+ *
+ * <p>{@code /memories} answers "what do you know". These answer "what have you ever believed about
+ * this", "what changed after the migration", and "who checked this and when" — the questions an
+ * auditor, an incident review and a compliance officer ask, and the ones a memory that forgets has
+ * to be able to answer or it cannot be trusted with anything that matters.
+ *
+ * <p>All three existed in the engine and nowhere else: {@code MemoryStore.history}, {@code since}
+ * and {@code verify} were reachable only by writing Java. Three engine capabilities with no product
+ * surface is the shape of debt that quietly accumulates — each one looked like a small follow-up on
+ * its own, and together they were most of the audit story being unreachable.
+ *
+ * <p>Read paths filter per record, not per request: {@code history} deliberately returns superseded
+ * and invalidated versions, so it is the one place a caller cleared for a memory's current version
+ * could otherwise see an earlier one they are not cleared for.
+ */
+@RestController
+@RequestMapping("/api/v1/audit")
+public class AuditController {
+
+  private final Memory memory;
+
+  public AuditController(Memory memory) {
+    this.memory = memory;
+  }
+
+  /**
+   * Every version of one claim, oldest first.
+   *
+   * <p>Ordered by transaction time — the order the system learned things, which is what an incident
+   * review reconstructs. A fact recorded late about an early event belongs where it was recorded.
+   */
+  @GetMapping("/history")
+  public ResponseEntity<ApiResponse<List<Map<String, Object>>>> history(
+      @RequestParam String tenantId,
+      @RequestParam String subjectId,
+      @RequestParam String subject,
+      @RequestParam String predicate) {
+    var scope = MemoryScope.of(tenantId, subjectId);
+    var who = Principal.user(subjectId, tenantId);
+    var versions = memory.history(who, scope, subject, predicate).stream().map(this::describe);
+    return ResponseEntity.ok(ApiResponse.success(versions.toList()));
+  }
+
+  /**
+   * Everything whose transaction time moved at or after {@code at}.
+   *
+   * <p>Three things count and a record qualifies on any: it was recorded then, it stopped being
+   * current then, or it was invalidated then. Counting only the first would report an ingest as the
+   * only kind of event and make a mass retraction invisible — which is the query someone runs
+   * precisely when a mass retraction is what they suspect.
+   */
+  @GetMapping("/since")
+  public ResponseEntity<ApiResponse<List<Map<String, Object>>>> since(
+      @RequestParam String tenantId, @RequestParam String subjectId, @RequestParam String at) {
+    Instant transactionTime;
+    try {
+      transactionTime = Instant.parse(at);
+    } catch (RuntimeException e) {
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+          .body(ApiResponse.error("'at' must be an ISO-8601 instant, e.g. 2026-09-07T00:00:00Z"));
+    }
+    var scope = MemoryScope.of(tenantId, subjectId);
+    var who = Principal.user(subjectId, tenantId);
+    var changed = memory.since(who, scope, transactionTime).stream().map(this::describe);
+    return ResponseEntity.ok(ApiResponse.success(changed.toList()));
+  }
+
+  /**
+   * @param by who checked it — recorded on the memory, so it has to be a real identity
+   * @param at when the check happened; may be earlier than now, never earlier than the memory
+   * @param conferred the trust level the check earns, if higher than the memory already holds
+   * @param note optional free text
+   */
+  public record VerifyCommand(
+      @NotBlank String tenantId,
+      @NotBlank String subjectId,
+      @NotBlank String memoryId,
+      @NotBlank String by,
+      @NotBlank String at,
+      @NotBlank String conferred,
+      String note) {}
+
+  /** Records a verification against a memory, lifting its trust if the check earned it. */
+  @PostMapping("/verify")
+  public ResponseEntity<ApiResponse<Map<String, Object>>> verify(
+      @Valid @RequestBody VerifyCommand command) {
+    Instant at;
+    Trust conferred;
+    try {
+      at = Instant.parse(command.at());
+      conferred = Trust.valueOf(command.conferred().toUpperCase(java.util.Locale.ROOT));
+    } catch (RuntimeException e) {
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+          .body(
+              ApiResponse.error(
+                  "'at' must be an ISO-8601 instant and 'conferred' one of "
+                      + java.util.Arrays.toString(Trust.values())));
+    }
+
+    var scope = MemoryScope.of(command.tenantId(), command.subjectId());
+    var who = Principal.user(command.subjectId(), command.tenantId());
+    var verification =
+        new Verification(
+            command.by(),
+            at,
+            conferred,
+            Optional.ofNullable(command.note()).filter(n -> !n.isBlank()));
+
+    Optional<MemoryRecord> updated;
+    try {
+      updated = memory.verify(who, scope, command.memoryId(), verification);
+    } catch (IllegalArgumentException tooEarly) {
+      // A verification that predates the memory it describes. Returned as a client error rather
+      // than a server one: the request is wrong, and it is the ordinary clock-and-backfill mistake
+      // that turns an audit trail into a confidently wrong one.
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+          .body(ApiResponse.error(tooEarly.getMessage()));
+    }
+    return updated
+        .map(
+            record ->
+                ResponseEntity.ok(ApiResponse.success(describe(record), "Verification recorded")))
+        .orElseGet(
+            () ->
+                ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error("Memory not found")));
+  }
+
+  /**
+   * A memory as an auditor reads it: what it says, when it was true, when it was known, and who has
+   * checked it.
+   *
+   * <p>Deliberately not {@code MemoryResponse}. That shape serves agents deciding what to say next
+   * and omits the validity window entirely, which is the only part of a record these three
+   * endpoints exist to expose.
+   */
+  private Map<String, Object> describe(MemoryRecord record) {
+    var validity = record.validity();
+    var out = new LinkedHashMap<String, Object>();
+    out.put("id", record.id());
+    out.put("content", record.content());
+    out.put("typeId", record.typeId());
+    out.put("trust", Trust.of(record.metadata()).declared());
+    out.put("validFrom", validity.validFrom().toString());
+    out.put("validTo", validity.isOpenValidity() ? null : validity.validTo().toString());
+    out.put("recordedAt", validity.recordedAt().toString());
+    out.put("current", validity.isCurrentRecord());
+    out.put(
+        "invalidations",
+        validity.invalidations().stream()
+            .map(
+                claim ->
+                    Map.of(
+                        "at", claim.at().toString(),
+                        "reason", claim.reason().name(),
+                        "writerId", claim.writerId()))
+            .toList());
+    out.put(
+        "verifications",
+        Verification.allOf(record.metadata()).stream()
+            .map(
+                v ->
+                    Map.of(
+                        "by", v.by(),
+                        "at", v.at().toString(),
+                        "conferred", v.conferred().declared()))
+            .toList());
+    return out;
+  }
+}

@@ -20,6 +20,7 @@ import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.Permission;
 import com.integrallis.memory.api.security.Principal;
@@ -121,6 +122,51 @@ public final class SecuredMemoryStore {
     return store.recall(scope, queryText, query, k, filter, now).stream()
         .filter(record -> evaluator.permits(principal, record, Permission.READ))
         .collect(Collectors.toList());
+  }
+
+  /**
+   * Every version a claim ever had, filtered to what the principal may read.
+   *
+   * <p>The per-record read check is not a formality here. {@code history} deliberately returns
+   * superseded and invalidated versions, so it is the one read path that can surface a memory whose
+   * <em>current</em> version a caller is allowed to see while an earlier one carried a sensitivity
+   * they are not cleared for. Filtering per version rather than per claim is what keeps history
+   * from being the way around a clearance.
+   */
+  public List<MemoryRecord> history(
+      Principal principal, MemoryScope scope, String subject, String predicate) {
+    requireTenant(principal, scope);
+    return store.history(scope, subject, predicate).stream()
+        .filter(record -> evaluator.permits(principal, record, Permission.READ))
+        .collect(Collectors.toList());
+  }
+
+  /** What changed at or after an instant, filtered to what the principal may read. */
+  public List<MemoryRecord> since(Principal principal, MemoryScope scope, Instant transactionTime) {
+    requireTenant(principal, scope);
+    return store.since(scope, transactionTime).stream()
+        .filter(record -> evaluator.permits(principal, record, Permission.READ))
+        .collect(Collectors.toList());
+  }
+
+  /**
+   * Records that someone checked a memory.
+   *
+   * <p>Guarded as a WRITE, not a READ. A verification changes a record's trust, and trust decides
+   * which claims may supersede which — so a principal who could verify anything they can read could
+   * raise the standing of a memory they may not modify, and then let admission act on it.
+   */
+  public Optional<MemoryRecord> verify(
+      Principal principal, MemoryScope scope, String id, Verification verification) {
+    requireTenant(principal, scope);
+    var existing = store.get(scope, id);
+    if (existing.isEmpty()) {
+      return Optional.empty();
+    }
+    if (!evaluator.permits(principal, existing.get(), Permission.WRITE)) {
+      throw new AccessDeniedException(principal, "verify memory " + id);
+    }
+    return store.verify(scope, id, verification);
   }
 
   /**
