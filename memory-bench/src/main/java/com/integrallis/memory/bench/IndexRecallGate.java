@@ -23,7 +23,6 @@ import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.memory.bench.dataset.DatasetSource;
 import com.integrallis.memory.bench.dataset.EvalSet;
 import com.integrallis.memory.bench.dataset.LongMemEvalEvalSet;
-import com.integrallis.memory.inference.ModelJarsEmbedder;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.vectors.VectorCollectionIndex;
 import java.time.Duration;
@@ -61,8 +60,22 @@ import java.util.Map;
  */
 public final class IndexRecallGate {
 
-  private static final String MODEL =
-      "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1";
+  /**
+   * MiniLM by default, not the measured-best embedder — deliberately.
+   *
+   * <p>This gate asks a geometric question: how much of the exact top-k does an approximate index
+   * miss? Answering it needs a lot of vectors in one index, and embedding LongMemEval-S with
+   * embeddinggemma took 30 minutes to reach 3% of the corpus — a seventeen-hour gate is a gate
+   * nobody runs, and one nobody runs answers nothing. MiniLM is small and fast and produces a real
+   * vector space to search.
+   *
+   * <p><b>Stated with the result, because it is a caveat and not a detail:</b> ANN recall depends
+   * on the geometry of the space, so a number measured at 384-d MiniLM does not transfer unchanged
+   * to 768-d gemma. Override with {@code -Dmemory.bench.model} to run the production embedder when
+   * the answer needs to be exact about production.
+   */
+  private static final String DEFAULT_MODEL =
+      "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2";
 
   private static final MemoryScope SCOPE = MemoryScope.of("bench", "subject");
   private static final Instant T0 = Instant.parse("2026-01-01T00:00:00Z");
@@ -73,6 +86,8 @@ public final class IndexRecallGate {
     var datasetKey = System.getProperty("memory.bench.dataset", "longmemeval-s");
     var limit = Integer.getInteger("memory.bench.limit", 100);
     var k = Integer.getInteger("memory.bench.k", 10);
+    var model = System.getProperty("memory.bench.model", DEFAULT_MODEL);
+    var workers = Integer.getInteger("memory.bench.embedderWorkers", 4);
 
     EvalSet evalSet;
     try {
@@ -89,9 +104,13 @@ public final class IndexRecallGate {
       return;
     }
 
-    ModelJarsEmbedder embedder;
+    ParallelEmbedder embedder;
     try {
-      embedder = ModelJarsEmbedder.open(MODEL);
+      // ParallelEmbedder, not ModelJarsEmbedder: it shortens an over-long passage to fit and
+      // counts how often it had to. The raw embedder throws instead, and on this corpus that
+      // killed a 31-minute run outright -- the same failure the working agreement already records
+      // as having silently cost two whole datasets.
+      embedder = ParallelEmbedder.open(model, workers);
     } catch (RuntimeException e) {
       System.out.println("Embedding model unavailable, nothing to measure: " + e.getMessage());
       return;
@@ -102,6 +121,7 @@ public final class IndexRecallGate {
       System.out.printf(
           "Index recall gate — dataset %s, %d queries, k=%d, model %d-d%n",
           datasetKey, queries.size(), k, embedder.dimension());
+      System.out.printf("Embedder: %s%n", model);
       System.out.println("Ground truth is brute force, which is exact by construction.\n");
 
       var keys = new ArrayList<String>();
@@ -118,15 +138,53 @@ public final class IndexRecallGate {
                 });
       }
       var started = Instant.now();
-      var cache = EmbeddingCache.open(MODEL, embedder.dimension());
+      var cache = EmbeddingCache.open(model, embedder.dimension());
       var vectors = cache.embedAll(texts, embedder);
       var embeddings = new LinkedHashMap<String, float[]>();
       for (var i = 0; i < keys.size(); i++) {
         embeddings.put(keys.get(i), vectors.get(i));
       }
       System.out.printf(
-          "Embedded %d texts in %ds (%d reused)%n%n",
+          "Embedded %d texts in %ds (%d reused)%n",
           texts.size(), Duration.between(started, Instant.now()).toSeconds(), cache.loadedCount());
+      if (embedder.truncatedCount() > 0) {
+        // Reported, never swallowed: a passage cut short is a different vector than the whole one,
+        // and both indexes see the same cut, so it does not bias the comparison -- but it changes
+        // what corpus was measured and that has to be on the record.
+        System.out.printf(
+            "%d texts exceeded the model's context window and were shortened to fit%n",
+            embedder.truncatedCount());
+      }
+      System.out.println();
+
+      // One index over every document from every query, not one index per query.
+      //
+      // Per-query corpora on this dataset are a few hundred vectors, and an approximate index over
+      // a few hundred vectors is effectively exact -- the measurement would report a reassuring
+      // 1.000 that says nothing about the regime the product runs in. A memory store holds
+      // everything at once anyway, so pooling is both the harder test and the more honest one.
+      var corpus = new LinkedHashMap<String, float[]>();
+      var contents = new LinkedHashMap<String, String>();
+      for (var query : queries) {
+        query
+            .documents()
+            .forEach(
+                (id, text) -> {
+                  var key = query.id() + "/" + id;
+                  var vector = embeddings.get(key);
+                  if (vector != null) {
+                    corpus.put(key, vector);
+                    contents.put(key, text);
+                  }
+                });
+      }
+      if (corpus.size() <= k) {
+        System.out.printf(
+            "Corpus is %d vectors, at or below k=%d, so both indexes must return all of them and"
+                + " nothing can be measured. A gate that cannot fail has not been passed.%n",
+            corpus.size(), k);
+        return;
+      }
 
       var totalRecall = 0.0;
       var perfect = 0;
@@ -136,34 +194,32 @@ public final class IndexRecallGate {
       var bruteNanos = 0L;
       var annNanos = 0L;
 
-      for (var query : queries) {
-        if (query.documents().size() <= k) {
-          // Every document fits in k, so both indexes must return all of them and the comparison
-          // measures nothing. Skipped and reported rather than counted as a perfect score, which
-          // would inflate the mean with queries that could not have failed.
-          continue;
+      try (var brute = new BruteForceVectorIndex(embedder.dimension());
+          var ann = VectorCollectionIndex.inMemory(embedder.dimension())) {
+        var buildStarted = Instant.now();
+        for (var entry : corpus.entrySet()) {
+          var record =
+              MemoryRecord.create(
+                  entry.getKey(),
+                  SCOPE,
+                  MemoryType.SEMANTIC,
+                  contents.get(entry.getKey()),
+                  Map.of(),
+                  T0);
+          brute.upsert(record, entry.getValue());
+          ann.upsert(record, entry.getValue());
         }
-        var queryVector = embeddings.get(query.id());
-        if (queryVector == null) {
-          continue;
-        }
+        brute.commit();
+        ann.commit();
+        System.out.printf(
+            "Indexed %d vectors into both arms in %ds%n%n",
+            corpus.size(), Duration.between(buildStarted, Instant.now()).toSeconds());
 
-        try (var brute = new BruteForceVectorIndex(embedder.dimension());
-            var ann = VectorCollectionIndex.inMemory(embedder.dimension())) {
-          for (var entry : query.documents().entrySet()) {
-            var vector = embeddings.get(query.id() + "/" + entry.getKey());
-            if (vector == null) {
-              continue;
-            }
-            var record =
-                MemoryRecord.create(
-                    entry.getKey(), SCOPE, MemoryType.SEMANTIC, entry.getValue(), Map.of(), T0);
-            brute.upsert(record, vector);
-            ann.upsert(record, vector);
+        for (var query : queries) {
+          var queryVector = embeddings.get(query.id());
+          if (queryVector == null) {
+            continue;
           }
-          brute.commit();
-          ann.commit();
-
           var before = System.nanoTime();
           var exact = ids(brute.search(queryVector, k, MemoryFilter.any()));
           bruteNanos += System.nanoTime() - before;
@@ -195,12 +251,11 @@ public final class IndexRecallGate {
       }
 
       if (measured == 0) {
-        System.out.println(
-            "No query had more than k documents, so nothing could be measured. Raise the corpus"
-                + " size or lower k — a gate that cannot fail has not been passed.");
+        System.out.println("No query could be scored; nothing was measured.");
         return;
       }
 
+      System.out.printf("Corpus                     %d vectors%n", corpus.size());
       System.out.printf("Queries measured           %d of %d%n", measured, queries.size());
       System.out.printf("Mean recall@%-14d %.4f%n", k, totalRecall / measured);
       System.out.printf(
