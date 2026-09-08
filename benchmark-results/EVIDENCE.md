@@ -316,3 +316,26 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   (predicted 0.30–0.37), counterfactual **0.580** (predicted 0.55–0.62), delta **+0.210** (predicted
   +0.22 to +0.28 — missed, just below). Both arms are essentially unmoved from E63's 0.385/0.585,
   so recency is not doing this job. E62's second candidate is dead; see E67.
+
+- **2026-09-07, E85: what does riding vectors cost in exactness?** The mandate is that memory rides
+  `vectors` rather than reimplementing it, and the server ran retrieval on `BruteForceVectorIndex`
+  — an exact scan. Brute force scores every candidate, so its top-k *is* the correct top-k by
+  construction, which makes this measurable with no judge and no labels: recall of the approximate
+  index against the exact one is exactly what the swap loses. **Measured here** on LongMemEval-S,
+  one pooled index of **12,570 vectors**, k=10, 25 queries, MiniLM 384-d (`all-MiniLM-L6-v2
+  q4_k_m`), n=1.
+  → **Mean recall@10 = 0.9960**, 24 of 25 queries perfect, worst query 0.900 (one hit of ten
+  missed). Latency **13.437 ms/query brute** against **7.078 ms/query vectors** — 1.9× faster.
+  1,112 of 12,595 texts (8.8%) exceeded the model's context window and were shortened; both arms
+  saw the identical cut, so the comparison is unaffected, but the corpus measured is not the whole
+  corpus and the number belongs to the truncated one.
+  → **Not sufficient to move the default, and the default has not moved.** Four reasons, each of
+  which could change the answer: it is **n=1** on **one dataset**; it is **MiniLM, not the
+  production embedder** — ANN recall is a property of the geometry, and 384-d MiniLM does not stand
+  in for 768-d embeddinggemma; **12,570 vectors is small** for an ANN index, and both the recall
+  loss and the speed advantage move with scale, plausibly in opposite directions; and a 1.9× gain
+  over an already-tolerable 13 ms is a weak reason to give up exactness. What this run establishes
+  is that the binding is correct and the trade is small at this scale — not that the trade is
+  worth taking.
+  → Reproduce: `./gradlew :memory-bench:runIndexRecall -Dmemory.bench.limit=25 -Dmemory.bench.k=10
+  -Dmemory.bench.embedderWorkers=6 -Dvectors.gguf.threads=1`
