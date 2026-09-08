@@ -89,6 +89,26 @@ final class EmbeddingCache {
   }
 
   /**
+   * How many distinct texts of {@code texts} are already held, so a caller can say what a run is
+   * resuming rather than leaving the operator to infer it from a shrinking total.
+   *
+   * <p>Counts distinct digests, matching what {@link #embedAll} would actually skip: a corpus with
+   * repeated passages costs one embedding each, and reporting the raw count would overstate the
+   * work saved.
+   */
+  int cachedCount(List<String> texts) {
+    var seen = new java.util.HashSet<String>();
+    var hits = 0;
+    for (var text : texts) {
+      var key = digest(text);
+      if (seen.add(key) && vectors.containsKey(key)) {
+        hits++;
+      }
+    }
+    return hits;
+  }
+
+  /**
    * Embeds every text, calling the model only for those not already cached, and persisting each
    * batch as it completes.
    *
