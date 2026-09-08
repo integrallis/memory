@@ -339,3 +339,33 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   worth taking.
   → Reproduce: `./gradlew :memory-bench:runIndexRecall -Dmemory.bench.limit=25 -Dmemory.bench.k=10
   -Dmemory.bench.embedderWorkers=6 -Dvectors.gguf.threads=1`
+
+- **2026-09-08, E86: the decisive index gate, production embedder.** E85 measured the vectors
+  index at 384-d MiniLM on 12,570 vectors and left four caveats, the sharpest being that ANN
+  recall is a property of the embedding geometry and a 384-d number does not transfer to the
+  768-d production space. This run closes that one. **Measured here**: LongMemEval-S, one
+  pooled index of **20,009 vectors**, k=10, 40 queries, **embeddinggemma-300m q8_0, 768-d**,
+  n=1. 9 of 20,049 texts (0.04%) exceeded the context window and were shortened — against
+  1,112 (8.8%) under MiniLM, because gemma's window is four times larger.
+  → **Mean recall@10 = 1.0000. 40 of 40 queries perfect. Worst query 1.0000.** Latency
+  **31.750 ms/query brute** against **8.605 ms/query vectors** — 3.7× faster, up from 1.9× at
+  the smaller corpus, which is the expected direction: brute force is linear in corpus size
+  and the approximate index is not.
+  → **The caveat that mattered did not bite, and it improved rather than held.** Two
+  independent corpora (12,570 vectors at 384-d; 20,009 at 768-d) and two embedders agree that
+  the vectors index costs nothing measurable in exactness at these scales.
+  → **What this does NOT establish, and the honest reading of a perfect score.** 40/40 perfect
+  means the index was never stressed. At 20k vectors these HNSW parameters are close enough to
+  exact that the gate could not have failed, and *a gate that cannot fail has not been passed*
+  — our own words in the harness. This result licenses the swap **at the scales measured**; it
+  says nothing about 10⁶ vectors, where both the recall loss and the speed advantage grow, and
+  in opposite directions. The gate must be re-run an order of magnitude larger before the claim
+  extends there.
+  → **Consequence: `memory.server.index` now defaults to `vectors`.** The pre-registered
+  condition was a measured recall comparison, and it has been run twice. The swap is safe for
+  continuity of measurement for a specific reason worth stating: recall@10 = 1.0000 means the
+  two indexes returned *the same ten records*, so no result measured on brute force is
+  invalidated by the change.
+  → Reproduce: `./gradlew :memory-bench:runIndexRecall -Dmemory.bench.limit=40
+  -Dmemory.bench.k=10 -Dmemory.bench.embedderWorkers=6 -Dvectors.gguf.threads=1
+  -Dmemory.bench.model=org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1`

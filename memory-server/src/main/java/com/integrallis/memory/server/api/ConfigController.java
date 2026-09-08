@@ -63,9 +63,9 @@ public class ConfigController {
   private final boolean consolidation;
   private final String dataDir;
   private final String journalFile;
-  private final String index;
   private final boolean erasureEnabled;
   private final ErasureAuthority erasureAuthority;
+  private final com.integrallis.memory.facade.Memory memory;
 
   @SuppressWarnings("checkstyle:ParameterNumber")
   public ConfigController(
@@ -84,12 +84,12 @@ public class ConfigController {
       @Value("${memory.server.consolidation.enabled:false}") boolean consolidation,
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.audit.journal:}") String journalFile,
-      @Value("${memory.server.index:brute}") String index,
       @Value("${memory.server.erasure.enabled:false}") boolean erasureEnabled,
-      ErasureAuthority erasureAuthority) {
-    this.index = index;
+      ErasureAuthority erasureAuthority,
+      com.integrallis.memory.facade.Memory memory) {
     this.erasureEnabled = erasureEnabled;
     this.erasureAuthority = erasureAuthority;
+    this.memory = memory;
     this.retrieval = retrieval;
     this.types = types;
     this.embedder = embedder;
@@ -113,6 +113,19 @@ public class ConfigController {
    * <p>Flat and string-keyed on purpose: a harness asserts {@code rerank=true} without needing to
    * know this class, and a new switch becomes assertable by appearing here.
    */
+  /** The index class the engine actually holds, extracted from its own seam report. */
+  private static String indexNameOf(com.integrallis.memory.facade.Memory memory) {
+    var seams = memory.engine().describeSeams();
+    var marker = "index=";
+    var from = seams.indexOf(marker);
+    if (from < 0) {
+      return "unknown";
+    }
+    var rest = seams.substring(from + marker.length());
+    var end = rest.indexOf(' ');
+    return end < 0 ? rest : rest.substring(0, end);
+  }
+
   @GetMapping("/config")
   public ApiResponse<Map<String, String>> config() {
     var config = new LinkedHashMap<String, String>();
@@ -134,7 +147,12 @@ public class ConfigController {
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
     // Which index served a result decides whether that result is exact. A benchmark arm that
     // cannot tell brute force from ANN is comparing two things it cannot name.
-    config.put("index", index);
+    // Read off the engine, never off the property. Flipping the default on 2026-09-08 (E86)
+    // immediately desynchronised the two -- the bean defaulted to `vectors` and this endpoint
+    // still defaulted to `brute`, so /config would have reported an index the server was not
+    // running. That is the declaration-without-effect failure this endpoint exists to prevent,
+    // committed by the endpoint itself. It now reports what is installed.
+    config.put("index", indexNameOf(this.memory));
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
     // Erasure is reported as two facts, not one, because either alone is misleading: a route can
     // be exposed with nothing able to authorise it, and an authority can be installed on a server
