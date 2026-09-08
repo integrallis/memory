@@ -87,7 +87,13 @@ public final class IndexRecallGate {
     var limit = Integer.getInteger("memory.bench.limit", 100);
     var k = Integer.getInteger("memory.bench.k", 10);
     var model = System.getProperty("memory.bench.model", DEFAULT_MODEL);
-    var workers = Integer.getInteger("memory.bench.embedderWorkers", 4);
+    // One worker by default, not four. Each ParallelEmbedder worker drives its own gguf thread
+    // pool, so four workers on this machine meant 4 x 12 = 48 native threads over 6 physical
+    // cores -- the exact thread-thrash the working agreement already records ("800% of six cores
+    // went to doing nothing"), reproduced with the same arithmetic on the same hardware. Total
+    // native threads is what has to stay near the core count, not worker count; raise this only
+    // together with -Dvectors.gguf.threads so the product still fits.
+    var workers = Integer.getInteger("memory.bench.embedderWorkers", 1);
 
     EvalSet evalSet;
     try {
