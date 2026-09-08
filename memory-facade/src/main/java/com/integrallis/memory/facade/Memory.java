@@ -26,6 +26,7 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.PromotionResult;
 import com.integrallis.memory.api.model.WorkingMemory;
+import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.api.security.Principal;
@@ -44,6 +45,7 @@ import com.integrallis.memory.security.PolicyAccessEvaluator;
 import com.integrallis.memory.security.RegexPiiProtector;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -140,6 +142,45 @@ public final class Memory implements AutoCloseable {
 
   public Optional<MemoryRecord> get(Principal who, MemoryScope scope, String id) {
     return secured.get(who, scope, id);
+  }
+
+  /**
+   * Every version a claim ever had, oldest first — <em>"what have you ever believed about
+   * this?"</em>
+   *
+   * <p>Nothing is filtered by validity: superseded, expired and invalidated versions are all
+   * present, because a history with the retracted parts removed is a view of the present wearing
+   * the word history. What <em>is</em> filtered is what the caller may read, per version.
+   */
+  public List<MemoryRecord> history(
+      Principal who, MemoryScope scope, String subject, String predicate) {
+    return secured.history(who, scope, subject, predicate);
+  }
+
+  /**
+   * Everything whose transaction time moved at or after an instant — <em>"what changed after the
+   * migration?"</em>
+   *
+   * <p>Transaction time, not validity: a record counts if it was recorded then, stopped being
+   * current then, or was invalidated then. Asking by validity instead would return facts that
+   * became true after the cutoff while missing the ones the migration itself rewrote.
+   */
+  public List<MemoryRecord> since(Principal who, MemoryScope scope, Instant transactionTime) {
+    return secured.since(who, scope, transactionTime);
+  }
+
+  /**
+   * Records that someone checked a memory, lifting its trust if the check earned it.
+   *
+   * <p>The event is appended to the record and mirrored into the audit trail, so <em>"who last
+   * verified this and when"</em> is answerable from the memory itself rather than only from a
+   * journal a deployment might not have enabled.
+   *
+   * @throws IllegalArgumentException if the verification predates the memory it describes
+   */
+  public Optional<MemoryRecord> verify(
+      Principal who, MemoryScope scope, String id, Verification verification) {
+    return secured.verify(who, scope, id, verification);
   }
 
   /**
