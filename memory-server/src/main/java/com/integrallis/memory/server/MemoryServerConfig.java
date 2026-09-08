@@ -309,7 +309,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.rerank.model:gpt-4o-mini}") String rerankModel,
       @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
       @Value("${memory.server.data-dir:}") String dataDir,
-      @Value("${memory.server.index:brute}") String indexKind,
+      @Value("${memory.server.index:vectors}") String indexKind,
       @Value("${memory.server.audit.journal:}") String journalFile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
@@ -338,9 +338,19 @@ public class MemoryServerConfig {
     }
     // The retrieval index, chosen explicitly and never switched by another setting. `brute` is an
     // exact scan; `vectors` is the library's ANN over its own storage, memory-mapped when a data
-    // directory is set. Exactness is the thing being traded, so the trade is a property an operator
-    // types rather than a consequence of turning on persistence -- and until the recall comparison
-    // in docs/proposals/riding-vectors.md is run, `brute` stays the default.
+    // directory is set. Exactness is what is being traded, so the trade stays a property an
+    // operator types rather than a consequence of turning on persistence.
+    //
+    // Default flipped to `vectors` on 2026-09-08 (E86). The pre-registered condition was a
+    // measured recall comparison against exact search, and it ran twice: recall@10 1.0000 on
+    // 20,009 vectors at 768-d, and 0.9960 on 12,570 at 384-d, with 1.9x-3.7x lower latency.
+    // Perfect recall is also what makes the swap safe for continuity: the two indexes returned
+    // the same ten records, so no earlier result measured on brute force is invalidated.
+    //
+    // What it does not license: 40/40 perfect means the index was never stressed at this size.
+    // `brute` remains available and remains the instrument to compare against when the corpus
+    // grows an order of magnitude, where the recall loss and the speed gain move in opposite
+    // directions.
     switch (indexKind) {
       case "brute" -> System.out.println("[memory-server] index: brute (exact scan, in-memory)");
       case "vectors" -> {

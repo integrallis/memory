@@ -138,11 +138,30 @@ remains the highest-value scale item in the readiness plan.
    still waits on §4.
 5. **Then** `objectStore` against DartVault, which is E2–E5.
 
-Steps 1, 2 and 4 are **done, 2026-09-07**. Step 3 has a **first number and not yet an answer**:
-recall@10 **0.9960** against exact, 1.9× faster, on 12,570 vectors at 384-d MiniLM, n=1 (E85). The
-binding is correct and the trade is small *at that scale, with that embedder*. The default has not
-moved, because the run that would justify moving it — production embedder, larger corpus, repeated
-— has not been done.
+Steps 1–4 are **done**. Step 3 ran twice and the default has moved.
+
+| | E85 (2026-09-07) | E86 (2026-09-08) |
+|---|---|---|
+| embedder | MiniLM, 384-d | **embeddinggemma-300m, 768-d** |
+| corpus | 12,570 vectors | **20,009 vectors** |
+| recall@10 vs exact | 0.9960 | **1.0000** |
+| perfect queries | 24/25 | **40/40** |
+| latency, brute → vectors | 13.4 → 7.1 ms (1.9×) | **31.8 → 8.6 ms (3.7×)** |
+| truncated | 1,112 of 12,595 (8.8%) | 9 of 20,049 (0.04%) |
+
+The caveat that mattered — that ANN recall is a property of the embedding geometry, so a 384-d
+number does not transfer to the 768-d production space — did not bite. It improved.
+`memory.server.index` now defaults to `vectors`.
+
+**Why flipping the default cannot invalidate earlier measurements:** recall@10 = 1.0000 means the
+two indexes returned *the same ten records*. Nothing measured on brute force is affected.
+
+**What a perfect score does not license.** 40/40 perfect means the index was never stressed. At
+20k vectors these parameters are close enough to exact that the gate could not have failed — and
+*a gate that cannot fail has not been passed*. This licenses the swap at the scales measured and
+says nothing about 10⁶ vectors, where the recall loss and the speed advantage grow in opposite
+directions. `brute` stays available as the instrument to compare against when the corpus grows an
+order of magnitude.
 
 ## 6. What building the binding actually taught us
 

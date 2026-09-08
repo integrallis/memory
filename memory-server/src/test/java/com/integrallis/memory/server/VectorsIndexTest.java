@@ -74,6 +74,10 @@ class VectorsIndexTest {
     assertThat(memory.engine().describeSeams())
         .as("the engine's own report of what is installed, not the property that asked for it")
         .contains("index=" + VectorCollectionIndex.class.getSimpleName());
-    mvc.perform(get("/api/v1/config")).andExpect(jsonPath("$.data.index", is("vectors")));
+    // /config reports the engine's own class, not the property that asked for it. The two
+    // desynchronised the moment the default flipped, which is why the endpoint stopped reading
+    // the property at all.
+    mvc.perform(get("/api/v1/config"))
+        .andExpect(jsonPath("$.data.index", is("VectorCollectionIndex")));
   }
 }
