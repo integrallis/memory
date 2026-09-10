@@ -66,6 +66,8 @@ public class ConfigController {
   private final boolean erasureEnabled;
   private final ErasureAuthority erasureAuthority;
   private final com.integrallis.memory.facade.Memory memory;
+  private final com.integrallis.memory.api.provenance.TrustPolicy trustPolicy;
+  private final com.integrallis.memory.server.trunk.TrunkService trunks;
 
   @SuppressWarnings("checkstyle:ParameterNumber")
   public ConfigController(
@@ -86,10 +88,14 @@ public class ConfigController {
       @Value("${memory.server.audit.journal:}") String journalFile,
       @Value("${memory.server.erasure.enabled:false}") boolean erasureEnabled,
       ErasureAuthority erasureAuthority,
-      com.integrallis.memory.facade.Memory memory) {
+      com.integrallis.memory.facade.Memory memory,
+      com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
+      com.integrallis.memory.server.trunk.TrunkService trunks) {
     this.erasureEnabled = erasureEnabled;
     this.erasureAuthority = erasureAuthority;
     this.memory = memory;
+    this.trustPolicy = trustPolicy;
+    this.trunks = trunks;
     this.retrieval = retrieval;
     this.types = types;
     this.embedder = embedder;
@@ -153,6 +159,13 @@ public class ConfigController {
     // running. That is the declaration-without-effect failure this endpoint exists to prevent,
     // committed by the endpoint itself. It now reports what is installed.
     config.put("index", indexNameOf(this.memory));
+    // B3, the two remaining invisible settings. Trust decides which claims may supersede which,
+    // and the trunk strategy decides how much of the graph reaches the reader -- both change what
+    // a result means, and neither was reportable. Asked of the beans, not of the properties: on
+    // 2026-09-08 the index default moved and /config kept reporting the old value because it was
+    // reading a property instead of the thing configured by it.
+    config.put("trust", trustPolicy.describe());
+    config.put("trunks", trunks.describe());
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
     // Erasure is reported as two facts, not one, because either alone is misleading: a route can
     // be exposed with nothing able to authorise it, and an authority can be installed on a server

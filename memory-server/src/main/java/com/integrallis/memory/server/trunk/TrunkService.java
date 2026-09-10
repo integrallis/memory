@@ -50,6 +50,7 @@ public class TrunkService {
   private final int maxHops;
   private final com.integrallis.memory.core.graph.TrunkStrategy strategy;
   private final int maxClaims;
+  private final String description;
 
   public TrunkService(
       Memory memory,
@@ -76,6 +77,25 @@ public class TrunkService {
             + maxHops
             + (strategyName.equals("grow") ? " targetClaims=" + targetClaims : ""));
     this.maxClaims = maxClaims;
+    this.description =
+        "strategy="
+            + strategyName
+            + " maxHops="
+            + maxHops
+            + (strategyName.equals("grow") ? " targetClaims=" + targetClaims : "")
+            + " maxClaims="
+            + maxClaims;
+  }
+
+  /**
+   * What trunk construction is configured to do, for {@code /config}.
+   *
+   * <p>The strategy and its bounds decide how much of the graph reaches the reader, so an arm that
+   * cannot report them cannot say what it measured. Captured at construction from the same values
+   * the strategy was built from, rather than re-read from properties.
+   */
+  public String describe() {
+    return description;
   }
 
   /**
