@@ -57,9 +57,34 @@ public interface TrustPolicy {
    */
   Trust trustFor(String tenant, String sourceId);
 
+  /**
+   * What this policy does, for {@code /config}.
+   *
+   * <p>Trust decides which claims may supersede which, so a benchmark arm that cannot see the trust
+   * rules cannot say what it measured. Answered by the policy rather than derived from the
+   * properties that built it: those two desynchronised once already, on the retrieval index, the
+   * day a default changed.
+   *
+   * <p>Reports the <em>shape</em> of the rules — how many sources at each level — not the source
+   * names. A deployment's connector inventory is its business, and this is an operator endpoint.
+   */
+  default String describe() {
+    return "uniform(REPORTED)";
+  }
+
   /** Everything is {@link Trust#REPORTED} — the default, and what runs unless configured. */
   static TrustPolicy uniform() {
-    return (tenant, sourceId) -> Trust.REPORTED;
+    return new TrustPolicy() {
+      @Override
+      public Trust trustFor(String tenant, String sourceId) {
+        return Trust.REPORTED;
+      }
+
+      @Override
+      public String describe() {
+        return "uniform(REPORTED)";
+      }
+    };
   }
 
   /**
@@ -76,13 +101,31 @@ public interface TrustPolicy {
     var index = new LinkedHashMap<String, Trust>();
     rules.forEach(
         (key, level) -> index.put(normalise(key), Objects.requireNonNull(level, "level")));
-    return (tenant, sourceId) -> {
-      var scoped = index.get(normalise(tenant + "/" + sourceId));
-      if (scoped != null) {
-        return scoped;
+    if (index.isEmpty()) {
+      return uniform();
+    }
+    var counts = new java.util.EnumMap<Trust, Integer>(Trust.class);
+    index.values().forEach(level -> counts.merge(level, 1, Integer::sum));
+    var summary =
+        counts.entrySet().stream()
+            .map(e -> e.getKey().declared() + "=" + e.getValue())
+            .reduce((a, b) -> a + "," + b)
+            .orElse("none");
+    return new TrustPolicy() {
+      @Override
+      public Trust trustFor(String tenant, String sourceId) {
+        var scoped = index.get(normalise(tenant + "/" + sourceId));
+        if (scoped != null) {
+          return scoped;
+        }
+        var bare = index.get(normalise(sourceId));
+        return bare == null ? Trust.REPORTED : bare;
       }
-      var bare = index.get(normalise(sourceId));
-      return bare == null ? Trust.REPORTED : bare;
+
+      @Override
+      public String describe() {
+        return "rules[" + summary + "] default=REPORTED";
+      }
     };
   }
 
