@@ -169,6 +169,11 @@ public class ConfigController {
     // kind of switch this project has previously reported from a property while the artifact did
     // something else.
     config.put("admission", memory.admissionSettings().describe());
+    // A bare boolean beside the describe string, because an arm asserts with an exact match
+    // (`--require supersede=false`) and matching against a whole settings description would break
+    // the moment an unrelated field is added to it. The assertion has to be robust or arms stop
+    // using it.
+    config.put("supersede", String.valueOf(memory.admissionSettings().contradictionDetection()));
     config.put("trust", trustPolicy.describe());
     config.put("trunks", trunks.describe());
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
