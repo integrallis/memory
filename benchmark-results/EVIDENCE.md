@@ -369,3 +369,49 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   → Reproduce: `./gradlew :memory-bench:runIndexRecall -Dmemory.bench.limit=40
   -Dmemory.bench.k=10 -Dmemory.bench.embedderWorkers=6 -Dvectors.gguf.threads=1
   -Dmemory.bench.model=org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1`
+
+- **2026-09-10, E90: the decisive cell — atomisation is not the mechanism; adjudication is.**
+  The attribution question the whole conflict-resolution claim rests on. Graph memory already
+  extracts $(subject, predicate, object)$ claims, so if extraction alone carries our margin the
+  contribution belongs to that line and not to this one. The arm that separates them is
+  **atomise-without-adjudicate**: claims extracted, predicates normalised, 3-hop graph walk —
+  everything except supersession.
+  → **That arm could not be run until today.** `AdmissionSettings.withoutContradictionDetection()`
+  existed and nothing outside a unit test could reach it; the facade defaulted and the server
+  never configured it. A toggle nobody can set is an experiment nobody can run, and this one sat
+  under the project's central claim. Now `memory.server.admission.supersede`, effect-verified and
+  asserted by the arm against `/config` before a document is stored.
+  → **One frozen build for both arms** — commit `2d99d81`, jar sha256 `1fb75b653f206703f19bb38f511b725b`. Same
+  deployable prompt, k=40, chunk 1000, 10-token cap, same reader, same embedder, same index.
+  **One property differs.** 800 questions per arm, 0 failures.
+
+  | sample | A: adjudicate | B: accumulate | Δ |
+  |---|---|---|---|
+  | mh_6k | 63.0 | 8.0 | **+55.0** |
+  | mh_32k | 44.0 | 21.0 | +23.0 |
+  | mh_64k | 53.0 | 17.0 | +36.0 |
+  | mh_262k | 33.0 | 9.0 | +24.0 |
+  | sh_6k | 85.0 | 49.0 | +36.0 |
+  | sh_32k | 77.0 | 55.0 | +22.0 |
+  | sh_64k | 85.0 | 56.0 | +29.0 |
+  | sh_262k | 73.0 | 49.0 | +24.0 |
+
+  → **FC-MH 48.25 vs 13.75 (+34.5). FC-SH 80.00 vs 52.25 (+27.75). SF average 64.12 vs 33.00
+  (+31.1).** Multi-hop, adjudication is **3.5×** accumulation. Monotone across all eight samples,
+  including the hardest.
+  → **Arm A also reproduces E85 on a frozen build** (+0.75 MH / +4.50 SH / +2.62 avg), retiring
+  the largest outstanding risk in the research plan: every prior headline number spanned builds
+  where the answer cap, the prompt or extraction had changed.
+  → **What it does not establish.** *n=1 per arm* — the margins are 22–55 points against a
+  same-config replication spread of 0.7, so they sit far outside noise, but far-outside-noise is
+  not replicated and the protocol asks n≥3. *Arm B is a strawman by construction* and is not a
+  competitor: no deployed system atomises and then accumulates. The competitive number remains
+  HippoRAG-v2 at 19.2 under the identical prompt (E83). *No comparison to TEPA* (arXiv 2608.07429)
+  is licensed — different reader (DeepSeek-v4-Flash), and prompt, cap, k and chunk unstated.
+  *The benchmark is favourable by construction*: a conflict-resolution split scores a technique
+  built to resolve conflicts, and generality on a non-conflict corpus is untested.
+  → **One result worth following up rather than claiming.** Arm B's mh_6k (8.0) is at or below
+  what plainer retrieval reaches on that sample, which would mean atomise-then-accumulate is
+  *worse* than not atomising — consistent with TEPA reporting append-only memory below
+  no-memory-at-all under reversal. This experiment was not designed to establish that and does
+  not.
