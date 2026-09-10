@@ -50,6 +50,24 @@ public record AdmissionSettings(
     }
   }
 
+  /**
+   * What this configuration admits and refuses, for {@code /config}.
+   *
+   * <p>{@code contradictionDetection} is the switch that decides whether a competing claim on a
+   * {@code (subject, predicate)} supersedes the incumbent or is stored beside it. It is the
+   * difference between a store that adjudicates and one that accumulates, so an arm that cannot
+   * report it cannot say which system it measured.
+   */
+  public String describe() {
+    return "exactDedup="
+        + exactDedup
+        + " contradictionDetection="
+        + contradictionDetection
+        + " semanticDedup="
+        + semanticDedup
+        + (semanticDedup ? "@" + nearDuplicateSimilarity : "");
+  }
+
   public static AdmissionSettings defaults() {
     return new AdmissionSettings(true, true, true, 0.90, "admission");
   }

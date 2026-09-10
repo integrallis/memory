@@ -164,6 +164,11 @@ public class ConfigController {
     // a result means, and neither was reportable. Asked of the beans, not of the properties: on
     // 2026-09-08 the index default moved and /config kept reporting the old value because it was
     // reading a property instead of the thing configured by it.
+    // Read from the facade's own settings object. The arm that distinguishes adjudicating from
+    // accumulating is the one a reader of these results most needs to know, and it is exactly the
+    // kind of switch this project has previously reported from a property while the artifact did
+    // something else.
+    config.put("admission", memory.admissionSettings().describe());
     config.put("trust", trustPolicy.describe());
     config.put("trunks", trunks.describe());
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);

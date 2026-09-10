@@ -301,6 +301,16 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * The admission configuration this facade applies by default.
+   *
+   * <p>Exposed so {@code /config} can report the arm from the object that will actually be used,
+   * rather than from the property that asked for it.
+   */
+  public AdmissionSettings admissionSettings() {
+    return admission;
+  }
+
+  /**
    * The engine beneath the facade, for curation and analysis that reads the whole segment — the
    * claim-graph assembler, chiefly. Not a way around access control for ordinary reads: callers
    * doing user-facing retrieval use {@link #recall}, which enforces it.
