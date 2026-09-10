@@ -310,10 +310,26 @@ public class MemoryServerConfig {
       @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.index:vectors}") String indexKind,
+      @Value("${memory.server.admission.supersede:true}") boolean supersede,
       @Value("${memory.server.audit.journal:}") String journalFile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
     var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
+    // Supersession, switchable. It was not, until 2026-09-10: AdmissionSettings carried
+    // withoutContradictionDetection() and nothing outside a unit test could reach it, so the
+    // server always adjudicated and the one arm that separates ATOMISING from ADJUDICATING could
+    // not be run at all. That arm is the decisive cell of the attribution question -- graph
+    // memory already extracts claims, so if extraction alone carries the effect the contribution
+    // belongs to that line and not to this one. A toggle nobody can set is an experiment nobody
+    // can run.
+    if (!supersede) {
+      builder.admission(
+          com.integrallis.memory.api.admission.AdmissionSettings.defaults()
+              .withoutContradictionDetection());
+      System.out.println(
+          "[memory-server] admission: supersession OFF — claims accumulate; this is the"
+              + " atomise-without-adjudicate arm, not a deployable configuration");
+    }
     // The audit trail. Off unless a path is given, because every row in EVIDENCE.md was measured
     // without one and a stage that starts writing to disk because it was merged is a stage that
     // changed a measurement nobody asked it to change. Opening is fatal on purpose: a journal that
