@@ -106,6 +106,24 @@ fine on four entities timed out at 900 seconds.
 more records, denser graphs, longer chains — that is the moment to add a case at the new size,
 before a benchmark finds it.
 
+## A long run must be observable and must not lie about how it ended
+
+Both halves have bitten repeatedly and both have one fix: `memory-bench/vps/runarm.sh`.
+
+**Observable.** `cmd | grep pattern` block-buffers when stdout is not a tty, so a long arm emits
+nothing for tens of minutes and cannot be distinguished from a hang. This happened three times in
+the 2026-09 campaign — a 67-minute embedding run, a 31-minute recall gate, an 8-hour benchmark
+queue — each killed and relaunched only to regain visibility. `stdbuf -oL` on the producer AND
+`grep --line-buffered` on the filter; fixing one end still buffers at the other.
+
+**Honest about failure.** In a pipeline the shell reports the *last* command's status, so
+`python run.py | grep ...` exits 0 when the Python raised. A competitor arm died after one of
+eight samples and reported success; the partial number it left was that arm's *best* sample, and
+it flattered us. Use `${PIPESTATUS[0]}`, and print a banner on failure so a partial log cannot be
+read as a result.
+
+Never pipe an arm's output through a filter without both.
+
 ## Things that have already cost us something
 
 - A benchmark that must be recompiled to answer a new question stops being asked new questions.
