@@ -1,0 +1,54 @@
+{
+  "arm": "hipporag-v2",
+  "config": {
+    "competency": "Conflict_Resolution",
+    "prompt": "production-example",
+    "retrieve_num": 40,
+    "chunk_size": 1000,
+    "chunk_overlap": 100,
+    "max_answer_tokens": 10,
+    "max_questions": 2,
+    "model": "gpt-4o-mini",
+    "hippo_llm": "gpt-4o-mini",
+    "hippo_embed": "text-embedding-3-large",
+    "sources": "mh_32k",
+    "run_tag": "probe",
+    "output_dir": "results/decisive",
+    "work_dir": "/tmp/hipporag-work"
+  },
+  "per_sample": {
+    "factconsolidation_mh_32k": {
+      "subem": 0.0,
+      "f1": 0.0,
+      "n": 2,
+      "failures": 0
+    }
+  },
+  "overall": {
+    "subem": 0.0,
+    "f1": 0.0,
+    "n": 2
+  },
+  "rows": [
+    {
+      "source": "factconsolidation_mh_32k",
+      "question": "Where did the religion associated with the Bagratuni Dynasty come into existence?",
+      "gold": [
+        "Taipei"
+      ],
+      "prediction": "Christianity.",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_32k",
+      "question": "From which continent does the sport of Haverfordwest County A.F.C. originally hail?",
+      "gold": [
+        "Oceania"
+      ],
+      "prediction": "Europe.",
+      "subem": 0.0,
+      "f1": 0.0
+    }
+  ]
+}

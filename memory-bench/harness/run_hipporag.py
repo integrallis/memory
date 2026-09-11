@@ -54,6 +54,13 @@ def build_index(chunks, work_dir, llm_model, embed_model):
         llm_name=llm_model,
         embedding_model_name=embed_model,
         response_format={"type": "json_object"},
+        # One chunk of sample 1 still failed NER with JSON mode on, deterministically (same chunk
+        # id, temperature 0, both prompts). HippoRAG raises on ANY failed chunk, so one bad chunk
+        # in 36 aborts the whole sample and would have scored it zero. The cause is the 512-token
+        # NER cap truncating a long entity list; the truncation repair path exists but does not
+        # always recover. Quadrupled, which is more headroom for the competitor, not less.
+        openie_ner_max_tokens=2048,
+        openie_triple_max_tokens=4096,
     )
     store = HippoRAG(global_config=config)
     store.index(docs=list(chunks))
