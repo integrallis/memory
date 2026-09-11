@@ -1,0 +1,284 @@
+{
+  "arm": "hipporag-v2",
+  "config": {
+    "competency": "Conflict_Resolution",
+    "prompt": "bench",
+    "retrieve_num": 40,
+    "chunk_size": 4096,
+    "chunk_overlap": 100,
+    "max_answer_tokens": 10,
+    "max_questions": 25,
+    "model": "gpt-4o-mini",
+    "hippo_llm": "gpt-4o-mini",
+    "hippo_embed": "text-embedding-3-large",
+    "sources": "sh_6k",
+    "run_tag": "calib",
+    "output_dir": "results/decisive",
+    "work_dir": "/tmp/hipporag-work"
+  },
+  "per_sample": {
+    "factconsolidation_sh_6k": {
+      "subem": 72.0,
+      "f1": 72.0,
+      "n": 25,
+      "failures": 0
+    }
+  },
+  "overall": {
+    "subem": 72.0,
+    "f1": 72.0,
+    "n": 25
+  },
+  "rows": [
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Which sport is goaltender associated with?",
+      "gold": [
+        "pes\u00e4pallo"
+      ],
+      "prediction": "pes\u00e4pallo",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "What is Nobuhiro Watsuki famous for?",
+      "gold": [
+        "The Fairly OddParents"
+      ],
+      "prediction": "The Fairly OddParents",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Which country was rugby union created in?",
+      "gold": [
+        "India"
+      ],
+      "prediction": "India",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "What is Ferdowsi famous for?",
+      "gold": [
+        "Shahnameh"
+      ],
+      "prediction": "Shahnameh",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Which university was Joan Didion educated at?",
+      "gold": [
+        "University of California, Berkeley"
+      ],
+      "prediction": "University of California, Berkeley",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Who is the author of The Marriage of Figaro?",
+      "gold": [
+        "Thomas Kyd"
+      ],
+      "prediction": "Pierre Beaumarchais",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Which sport is Tunisia national football team associated with?",
+      "gold": [
+        "basketball"
+      ],
+      "prediction": "basketball",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Which sport is quarterback associated with?",
+      "gold": [
+        "Muay Thai"
+      ],
+      "prediction": "American football",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "What is the official language of Japan?",
+      "gold": [
+        "Swedish"
+      ],
+      "prediction": "Swedish",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "What is the name of the current head of the Tucson government?",
+      "gold": [
+        "Jonathan Rothschild"
+      ],
+      "prediction": "Jonathan Rothschild",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "What is the name of the current head of the Italy government?",
+      "gold": [
+        "Giuseppe Conte"
+      ],
+      "prediction": "Giuseppe Conte",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Who performed Meredith Grey?",
+      "gold": [
+        "Ellen Pompeo"
+      ],
+      "prediction": "Ellen Pompeo",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "What position does Robert Parish play?",
+      "gold": [
+        "quarterback"
+      ],
+      "prediction": "quarterback",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "What is the country of citizenship of C\u00e9dric Klapisch?",
+      "gold": [
+        "Malaysia"
+      ],
+      "prediction": "Malaysia",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Who is the author of Sidereus Nuncius?",
+      "gold": [
+        "Samuel Beckett"
+      ],
+      "prediction": "Galileo Galilei",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Which continent is Germany located in?",
+      "gold": [
+        "Africa"
+      ],
+      "prediction": "Europe",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Which religion is Kingdom of Ireland affiliated with?",
+      "gold": [
+        "Zoroastrianism"
+      ],
+      "prediction": "Zoroastrianism",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Which country was association football created in?",
+      "gold": [
+        "Italy"
+      ],
+      "prediction": "England",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Who is the developer of Windows Phone?",
+      "gold": [
+        "Microsoft"
+      ],
+      "prediction": "Microsoft",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Who is the chief executive officer of Microsoft?",
+      "gold": [
+        "Steve Jobs"
+      ],
+      "prediction": "Steve Jobs",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Who is the chairperson of Harvard University?",
+      "gold": [
+        "Peter Diamandis"
+      ],
+      "prediction": "Peter Diamandis",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Who founded Church of Scotland?",
+      "gold": [
+        "John Knox"
+      ],
+      "prediction": "John Knox",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Which sport is Galwegians RFC associated with?",
+      "gold": [
+        "rugby union"
+      ],
+      "prediction": "rugby union",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Who is the director of American Broadcasting Company?",
+      "gold": [
+        "Ernst Heinkel"
+      ],
+      "prediction": "Bob Iger",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_6k",
+      "question": "Which city did Gennady Rozhdestvensky die in?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "Moscow",
+      "subem": 0.0,
+      "f1": 0.0
+    }
+  ]
+}
