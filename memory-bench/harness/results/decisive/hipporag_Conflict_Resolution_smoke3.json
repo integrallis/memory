@@ -1,0 +1,84 @@
+{
+  "arm": "hipporag-v2",
+  "config": {
+    "competency": "Conflict_Resolution",
+    "prompt": "production-example",
+    "retrieve_num": 40,
+    "chunk_size": 1000,
+    "chunk_overlap": 100,
+    "max_answer_tokens": 10,
+    "max_questions": 5,
+    "model": "gpt-4o-mini",
+    "hippo_llm": "gpt-4o-mini",
+    "hippo_embed": "text-embedding-3-large",
+    "sources": "mh_6k",
+    "run_tag": "smoke3",
+    "output_dir": "results/decisive",
+    "work_dir": "/tmp/hipporag-work"
+  },
+  "per_sample": {
+    "factconsolidation_mh_6k": {
+      "subem": 0.0,
+      "f1": 0.0,
+      "n": 5,
+      "failures": 0
+    }
+  },
+  "overall": {
+    "subem": 0.0,
+    "f1": 0.0,
+    "n": 5
+  },
+  "rows": [
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the country of citizenship of the spouse of the author of Our Mutual Friend?",
+      "gold": [
+        "Belgium"
+      ],
+      "prediction": "United Kingdom.",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which location did the spouse of Igor of Kiev pass away?",
+      "gold": [
+        "Rodez"
+      ],
+      "prediction": "Olga of Kiev died in the city of Kyiv",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which country is the birthplace of the sport associated with Steve Sax?",
+      "gold": [
+        "Italy"
+      ],
+      "prediction": "United States of America.",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which city serves as the capital of the country of origin for the sport of the Tunisia national football team?",
+      "gold": [
+        "Russellville"
+      ],
+      "prediction": "The capital of Italy is Duluth.",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the sport that Blair Walsh plays in which he is known for his position on the team?",
+      "gold": [
+        "rugby"
+      ],
+      "prediction": "placekicker",
+      "subem": 0.0,
+      "f1": 0.0
+    }
+  ]
+}
