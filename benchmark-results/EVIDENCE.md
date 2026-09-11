@@ -415,3 +415,43 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   *worse* than not atomising — consistent with TEPA reporting append-only memory below
   no-memory-at-all under reversal. This experiment was not designed to establish that and does
   not.
+
+- **2026-09-10, E91: the decisive cell replicated, n=3 per arm.** E90 established the effect at
+  n=1. This is the same two arms, three independent runs each — full re-ingest and re-extraction
+  every time, because fact extraction is an LLM call and is where the run-to-run variance lives.
+  **4,800 questions, 0 failures**, one frozen build (`2d99d81`, jar sha256 `1fb75b653f…`), the
+  setting asserted against `/config` before every run.
+
+  | sample | A mean ± sd | B mean ± sd | Δ |
+  |---|---|---|---|
+  | mh_6k | 65.67 ± 3.06 | 10.00 ± 1.73 | **+55.67** |
+  | mh_32k | 42.67 ± 1.53 | 20.00 ± 1.73 | +22.67 |
+  | mh_64k | 53.67 ± 2.08 | 15.67 ± 4.16 | +38.00 |
+  | mh_262k | 34.00 ± 1.73 | 8.67 ± 1.53 | +25.33 |
+  | sh_6k | 85.33 ± 0.58 | 51.33 ± 4.93 | +34.00 |
+  | sh_32k | 75.33 ± 1.53 | 57.33 ± 2.08 | +18.00 |
+  | sh_64k | 83.67 ± 2.31 | 58.00 ± 1.73 | +25.67 |
+  | sh_262k | 70.00 ± 4.36 | 46.00 ± 3.00 | +24.00 |
+
+  → **FC-MH 49.00 ± 0.66 vs 13.58 ± 0.29 (+35.42). FC-SH 78.58 ± 1.84 vs 53.17 ± 1.01 (+25.42).
+  SF average 63.79 ± 0.69 vs 33.38 ± 0.38 (+30.42).** The arms never overlap: A's worst run is
+  63.00, B's best is 33.75. All eight samples separate in the same direction in every pairing.
+  → **The aggregate is far more stable than the samples composing it.** SF average has sd 0.69
+  across three full re-ingests while `sh_262k` alone has sd 4.36 and a range of 8. Per-sample
+  noise averages out; the mean does not inherit it. The practical consequence, and it corrects a
+  figure this file has quoted: **the 0.7 spread previously cited applies to aggregates only.**
+  Any claim resting on one sample from one run carries ±3–6 points of run-to-run variation, which
+  is the trap behind the FC-MH-versus-MH-6k error recorded in the paper's comparability note.
+  → **Retires exactly one threat: n=1.** Untouched — the benchmark is favourable by construction;
+  arm B is a strawman and not a competitor (no deployed system atomises then accumulates); the
+  competitive figure remains HippoRAG-v2 at 19.2 (E83) and is still campaign data, not
+  frozen-build data; no comparison to TEPA is licensed; generality on a non-conflict corpus is
+  unrun.
+  → **Not claimed: a significance test.** t≈67 on n=3 assumes independence and normality across
+  runs sharing a dataset, a build and a reader. The defensible statement is the non-overlap and
+  the magnitude, not a p-value on three points.
+  → **A side observation now solid enough to name, and still not a claim.** Arm B's `mh_6k` at
+  10.00 ± 1.73 is at or below what plainer retrieval reaches on that sample, i.e. atomising and
+  then accumulating looks *worse than not atomising*. Three runs make it more than noise; it
+  independently echoes TEPA reporting append-only memory below no-memory under reversal. It
+  deserves its own arm and does not have one.
