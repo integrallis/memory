@@ -611,3 +611,32 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   → **Read together with E96 this bounds our own headline honestly:** three quarters of the keys
   in the larger corpus never meet a second claim, so adjudication never sees them. 63.79 is what
   the technique scores with most of its opportunities missing.
+
+- **2026-09-12, E97: the A11 closure is withdrawn — it was never reproducible.** On 2026-09-12 I
+  reported the false-functional question closed at "**0 of 239** supersessions retired a value
+  that is still a gold answer". **That claim is withdrawn.** The analysis was run against a live
+  server's in-memory state and never persisted. What survives on disk
+  (`results/a11/results_Conflict_Resolution_20260912_111553.json`) is an ordinary 200-question
+  scoring run at 75.50% over `mh_6k,sh_6k` containing **no supersession records at all**, and the
+  server exposes no history endpoint to re-derive them from.
+
+  → By this project's own rule — *the exact configuration recorded beside the result, or the
+  result is not reproducible* — it was never closed, and the number should not have been reported
+  as a closure. The failure is the one this file keeps recording in other forms: a result quoted
+  from something that was checked once and not written down.
+  → **The semantic half stands independently**: declaring a predicate functional is a strictly
+  stronger commitment than declaring it non-functional, so a deployment defaults to
+  non-functional under uncertainty. That is an argument, not a measurement, and it was never the
+  part in question.
+  → The reproducible replacement is `memory-bench/harness/false_functional_probe.py`. It reads
+  the **admission journal** — the only artifact that records what was bounded and why — filters
+  `SUPERSEDED` (not `RETIRED`, which is TTL/forgetting and would inflate the denominator with
+  unrelated events), fetches each bounded incumbent by `otherId`, and checks its object against
+  the sample's gold answers. It reports **supersessions / checked / unresolvable / false
+  positives** rather than a single rate, because dropping the unresolvable ones silently is the
+  direction that flatters us.
+  → **One caveat recorded in the script itself:** the journal is off in every headline run in
+  this file. Enabling it is a genuine configuration difference — a line per admission decision
+  goes to disk — so the probe's run is not byte-identical to the headline configuration and must
+  not be quoted as though it were.
+  → **Unrun.** Every box is committed to the LWW, HippoRAG and generality arms.
