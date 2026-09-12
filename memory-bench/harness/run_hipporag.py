@@ -43,6 +43,8 @@ def build_index(chunks, work_dir, llm_model, embed_model):
     from hipporag import HippoRAG
     from hipporag.utils.config_utils import BaseConfig
 
+    _install_ner_retry()
+
     # response_format defaults to None in HippoRAG's own BaseConfig, so OpenIE asks a chat model
     # for JSON without requesting JSON mode. On this stack every chunk then fails to parse
     # ("response does not contain a valid JSON object with 'named_entities'") and index() raises.
@@ -59,12 +61,91 @@ def build_index(chunks, work_dir, llm_model, embed_model):
         # in 36 aborts the whole sample and would have scored it zero. The cause is the 512-token
         # NER cap truncating a long entity list; the truncation repair path exists but does not
         # always recover. Quadrupled, which is more headroom for the competitor, not less.
-        openie_ner_max_tokens=2048,
-        openie_triple_max_tokens=4096,
+        # The failing chunks are dense lists of ~40 numbered facts; NER emits an entity list
+        # that overran the 512-token default AND the 2048 I first raised it to, truncating the
+        # JSON deterministically. Raised to the model's practical output ceiling so the cap is
+        # not the binding constraint. Retry cannot help a deterministic truncation -- that was a
+        # wrong diagnosis on our part, kept in DEVIATIONS.md rather than quietly dropped.
+        openie_ner_max_tokens=8192,
+        openie_triple_max_tokens=16000,
     )
     store = HippoRAG(global_config=config)
     store.index(docs=list(chunks))
     return store
+
+
+def _install_ner_retry(attempts: int = 5, base_delay: float = 5.0):
+    """Retry a chunk whose NER failed, instead of letting one chunk kill the sample.
+
+    HippoRAG raises if ANY chunk fails NER, so a single malformed model response aborts a whole
+    sample. Measured across four runs of the same eight samples: roughly half died this way, and
+    a DIFFERENT chunk id failed each time. That non-determinism is the important part — the
+    failure is a transient bad response, not a chunk the model cannot handle, so the correct fix
+    is to ask again rather than to drop evidence.
+
+    Dropping the chunk was the alternative and it is worse: it silently removes passages from the
+    competitor's index, biasing against them by an amount nobody can see. Retrying preserves every
+    chunk; if retries are exhausted the run still fails loudly, which is the honest outcome.
+
+    Patched here, in our driver, rather than in their source tree: their checkout stays pristine
+    and the deviation lives where a reader of this arm will find it.
+    """
+    from hipporag.information_extraction import openie_openai as oie
+
+    if getattr(oie.OpenIE, "_ner_retry_installed", False):
+        return
+    original = oie.OpenIE.ner
+
+    def _flatten(values):
+        """Flatten one level of nesting and drop anything unhashable."""
+        out = []
+        for value in values:
+            if isinstance(value, (list, tuple, set)):
+                out.extend(str(v) for v in value)
+            elif isinstance(value, (str, int, float)):
+                out.append(str(value))
+        return out
+
+    def ner_with_retry(self, chunk_key, passage):
+        result = original(self, chunk_key, passage)
+        for attempt in range(1, attempts):
+            error = result.metadata.get("error")
+            if not error:
+                return result
+
+            # The real defect, found only after printing the exception text instead of guessing
+            # at it three times. The model sometimes returns `named_entities` containing a NESTED
+            # LIST, and HippoRAG does `dict.fromkeys(entities)` on it, which raises TypeError:
+            # unhashable type: 'list'. finish_reason is 'stop', so the response is complete and
+            # well-formed JSON -- it simply has a shape their parser does not accept. No number of
+            # retries and no backoff can fix a deterministic type error.
+            if "unhashable" in str(error) and result.response:
+                try:
+                    payload = json.loads(result.response)
+                    entities = _flatten(payload.get("named_entities", []))
+                    fixed = list(dict.fromkeys(entities))
+                    print(f"    NER repaired {chunk_key}: flattened nested entity list "
+                          f"-> {len(fixed)} entities", flush=True)
+                    metadata = dict(result.metadata)
+                    metadata.pop("error", None)
+                    return type(result)(chunk_id=chunk_key, response=result.response,
+                                        unique_entities=fixed, metadata=metadata)
+                except Exception as repair_failed:  # noqa: BLE001
+                    print(f"    NER repair failed for {chunk_key}: {repair_failed!r}", flush=True)
+
+            delay = base_delay * (3 ** (attempt - 1))
+            print(f"    NER retry {attempt}/{attempts - 1} for {chunk_key} "
+                  f"after {delay:.0f}s: {error!r} "
+                  f"finish={result.metadata.get('finish_reason')!r}", flush=True)
+            time.sleep(delay)
+            result = original(self, chunk_key, passage)
+        if result.metadata.get("error"):
+            print(f"    NER EXHAUSTED for {chunk_key}: {result.metadata.get('error')!r}",
+                  flush=True)
+        return result
+
+    oie.OpenIE.ner = ner_with_retry
+    oie.OpenIE._ner_retry_installed = True
 
 
 def main():
