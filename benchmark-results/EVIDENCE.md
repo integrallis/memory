@@ -455,3 +455,46 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   then accumulating looks *worse than not atomising*. Three runs make it more than noise; it
   independently echoes TEPA reporting append-only memory below no-memory under reversal. It
   deserves its own arm and does not have one.
+
+- **2026-09-12, E92: every arm measured here, one protocol — the competitive table.** All arms on
+  the frozen build (commit `2d99d81`, jar sha256 `1fb75b653f…`), deployable prompt, k=40, chunk
+  1000, 10-token cap, same reader and scorer. 800 questions per run.
+
+  | arm | SF avg | n |
+  |---|---|---|
+  | CANTOR (atomise, normalise, adjudicate, traverse) | **63.79 ± 0.69** | 3 |
+  | CANTOR without adjudication | 33.38 ± 0.38 | 3 |
+  | Plain chunk retrieval (no facts, no graph) | 23.00 ± 0.65 | 3 |
+  | HippoRAG-v2, re-run and calibrated | 22.75 | 1 |
+  | Long context, no memory (gpt-4.1-mini, whole haystack) | 17.42 ± 0.14 | 3 |
+
+  → **Of the +40.8 between plain chunks and CANTOR, +10.4 is atomisation and traversal and
+  +30.4 is adjudication.** The structural machinery the field has worked on is the smaller half
+  by a factor of three, *on this competency*.
+  → **The long-context arm has no retrieval error by construction** — the entire corpus is in the
+  prompt, nothing was skipped, the largest haystack is 268,023 tokens — and it scores *below*
+  plain chunk retrieval. Per sample it is 3–4% on every multi-hop sample regardless of haystack
+  size against 29–37% on single-hop. A model holding both "Berlin" and "Lisbon" has no basis for
+  choosing and scale does not supply one.
+  → **HippoRAG-v2 at 22.75 is indistinguishable from plain chunks at 23.00 ± 0.65** on this
+  competency. That is not a criticism of it: it is a multi-hop reachability mechanism being
+  scored on a task whose difficulty is conflict. It is also why the ablation matters more than
+  the comparison.
+
+- **2026-09-12, E93: the affordance asymmetry, both sides measured.** The benchmark's
+  FactConsolidation prompt tells the reader the newer fact has the larger serial number — an
+  instruction no deployment can give. Cost of removing it:
+
+  | arm | benchmark prompt | deployable | cost |
+  |---|---|---|---|
+  | CANTOR | 65.63 ± 0.51 (n=3) | 63.79 ± 0.69 (n=3) | **−1.84** |
+  | Long context, no memory | 38.54 ± 0.68 (n=3) | 17.42 ± 0.14 (n=3) | **−21.12** |
+  | HippoRAG-v2 | 36.25 (n=1) | 23.88 (n=1) | **−12.37** |
+
+  → Systems that hand the reader both the stale and the current value depend on being told which
+  to prefer. A store that retired the stale claim at write time barely notices.
+  → **It also reframes the published leaderboard on this competency**: a long-context model
+  scoring well here is substantially scoring the benchmark's own hint, and under a prompt a
+  product could ship it falls below plain chunk retrieval.
+  → Supersedes the campaign's 3.1/13.0 figures, which spanned builds. Direction and order of
+  magnitude held; exact values did not.
