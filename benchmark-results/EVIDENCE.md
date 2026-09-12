@@ -498,3 +498,116 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   product could ship it falls below plain chunk retrieval.
   → Supersedes the campaign's 3.1/13.0 figures, which spanned builds. Direction and order of
   magnitude held; exact values did not.
+
+- **2026-09-12, E94: HippoRAG-v2 at n=3 — the competitor arm now has an error bar, and it lands
+  on plain chunk retrieval.** E92 carried HippoRAG at n=1, which was the largest outstanding
+  weakness in the competitive table: a single run of somebody else's system is the weakest kind
+  of number we permit ourselves to quote. Three runs now exist, all on the frozen build, all
+  under one config (`production-example` prompt, k=40, chunk 1000, 10-token cap, gpt-4o-mini),
+  all 8 samples, n=800 each, **0 failures in any of them**:
+
+  | run | SubEM |
+  |---|---|
+  | hippo-cfg-production-example | 23.88 |
+  | hippo-retry-r1 | 22.75 |
+  | hippo-fix-r2 | 23.25 |
+
+  **HippoRAG-v2 = 23.29 ± 0.57 (n=3).**
+
+  → **Plain chunk retrieval is 23.00 ± 0.65 (n=3). The gap is +0.30, a third of one standard
+  deviation.** On this competency, the entire graph apparatus — OpenIE extraction, synonymy
+  edges, personalised PageRank — buys nothing measurable over embedding the raw chunks. E92 said
+  this at n=1 for HippoRAG; it now holds with both arms at n=3.
+  → Per sample the two mechanisms are not the same shape even though the means coincide. HippoRAG
+  is 2.33–9.67 on every multi-hop sample and 36.33–47.67 on every single-hop one; the multi-hop
+  collapse is near-total. Its graph is doing work — it is simply not work this task rewards,
+  because the difficulty here is choosing between two reachable answers, not reaching them.
+  → The three runs differ in error-handling code only. `hippo-fix-r2` is the run in which the
+  nested-list NER repair actually fired (once, on `mh_262k`); in the other two the extractor
+  happened to return a flat list and the bug never triggered. All three therefore indexed every
+  chunk, and the spread across them is the LLM nondeterminism this arm carries, which is what
+  n=3 is for.
+  → **This closes the last n=1 in the competitive table.** Every arm in E92 now carries three
+  runs.
+
+- **2026-09-12, E95: FactConsolidation has four haystacks, not eight — and every "8 samples"
+  claim in this file needs reading accordingly.** Found while building the predicate-stability
+  probe: the chunk export for `sh_6k` produced a file byte-identical to `mh_6k`. It was not an
+  export bug. Context MD5s across the split:
+
+  | sample | context md5 | chars |
+  |---|---|---|
+  | mh_6k / **sh_6k** | `b4972e4b9c77` | 26,157 |
+  | mh_32k / **sh_32k** | `9730e34a9ab9` | 136,565 |
+  | mh_64k / **sh_64k** | `ab402bc256e4` | 273,473 |
+  | mh_262k / **sh_262k** | `b0839e8ae684` | 1,118,123 |
+
+  → The split is **4 corpora × 2 question types**, not 8 independent samples. The multi-hop and
+  single-hop arms at a given size read the same documents and differ only in what they are asked.
+  → **This weakens E91's "all eight samples separating in the same direction" as written.** The
+  correct statement is *all four corpora separate, under both question types*. That is still a
+  consistent result and the direction is unchanged, but the independence is half what the
+  sentence implies and the paper must not claim otherwise.
+  → It also explains a pattern visible all campaign and never explained: SH and MH at the same
+  size move together across configurations far more than SH and MH at different sizes do. Shared
+  documents, not a shared difficulty profile.
+  → Nothing is retracted. Every score stands; what changes is the effective $n$ of corpora behind
+  them, which was overstated.
+
+- **2026-09-12, E96: the supersession key fragments, morphology recovers ~3% of it, and there is
+  no vocabulary on the classpath at all.** E5 in the paper carried a provisional
+  "3 of 6 probe relations stable → 6 of 6 with a vocabulary" from the development campaign. That
+  design was rejected rather than reproduced: it would have required writing the paraphrases here
+  *and* labelling which predicate names mean the same relation, so both the corpus and the ground
+  truth would have been ours. `PredicateStabilityProbe` measures published haystack text instead
+  and needs no labels — it counts distinct `(subject, predicate)` keys and how many attract two
+  claims with **different objects**, which is an adjudication opportunity by construction.
+
+  One extraction pass, three resolvers applied to the same output, so arms carry no sampling noise
+  between them. `mh_6k`, 7 chunks, gpt-4o-mini, three repeats:
+
+  | arm | claims | keys | keys w/ conflict | orphan keys |
+  |---|---|---|---|---|
+  | passthrough | 495 / 495 / 496 | 354 / 355 / 354 | 113 / 110 / 115 | 241 / 245 / 239 |
+  | morphology only (the default) | — | 350 / 351 / 350 | 116 / 113 / 118 | 234 / 238 / 232 |
+  | morphology + declared vocabulary | — | **identical to morphology** | | |
+
+  → **−4 keys and +3 conflicted keys, in all three repeats, exactly.** Morphology buys about
+  **+2.7%** more adjudication opportunities. That is a real effect and a small one.
+  → **The vocabulary arm is byte-identical to the morphology arm because no vocabulary is on the
+  classpath**: 0 of ~60 distinct canonical relations are remapped by it. This independently
+  reproduces A10 from the extraction side — `vocabulary: none` is not a configuration choice we
+  made for the headline runs, it is the only thing available.
+  → **The fragmentation is visible and mostly unrepaired.** Among the ~60 canonical relations
+  surviving morphology: `birth-place` / `birthplace` / `born-in`; `citizen` / `citizenship`;
+  `educated` / `educated-at`; `employed-by` / `employer`; `death-place` / `died-in`;
+  `current-head` / `current-head-of-state`; `chairperson` / `chief-executive-officer`. Morphology
+  collapses 4 of these; the rest survive as separate keys and are never adjudicated.
+  → **The consequence is the honest one and it cuts toward us.** 63.79 was measured *with* this
+  fragmentation in place, not after fixing it. Roughly two thirds of the keys carry a single claim
+  and are invisible to adjudication. Whatever the technique is worth, this benchmark has not yet
+  shown its ceiling — and the paper's Stage 2 must say that instead of implying a vocabulary makes
+  the key stable.
+
+- **2026-09-12, E96b: the probe on a second, larger haystack — fragmentation grows with corpus
+  size.** E96 measured `mh_6k` (7 chunks). Repeated on `mh_32k`, a genuinely different corpus
+  (md5 `9730e34a9ab9`, 5× the size) — which matters because, per E95, `sh_6k` is *not* a second
+  corpus:
+
+  | corpus | claims | keys | conflict | orphan | orphan share | morphology gain |
+  |---|---|---|---|---|---|---|
+  | mh_6k (7 chunks) | 495 | 350 | 116 | 234 | **67%** | +2.7% |
+  | mh_32k (36 chunks) | 2,384 | 1,832 | 438 | 1,394 | **76%** | +1.2% |
+
+  → Direction holds on both: morphology helps, by a little; the vocabulary arm is byte-identical
+  to morphology because **0 of 92 distinct canonical relations are remapped**.
+  → **The orphan share rises with corpus size, 67% → 76%, and the morphology gain falls, 2.7% →
+  1.2%.** More text means more ways to name the same relation, and a purely morphological rule
+  cannot span synonymy — `spouse` and `married` share no letters. This is the direction that
+  matters for deployment and it is the unfavourable one.
+  → The 92 distinct relations independently reproduce the count recorded in
+  `PredicateEquivalenceSweep`'s header from 2026-09-07 ("ninety-two distinct relations came out
+  of a single FactConsolidation sample"), from a different code path and a different sitting.
+  → **Read together with E96 this bounds our own headline honestly:** three quarters of the keys
+  in the larger corpus never meet a second claim, so adjudication never sees them. 63.79 is what
+  the technique scores with most of its opportunities missing.
