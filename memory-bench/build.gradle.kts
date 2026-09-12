@@ -27,6 +27,21 @@ dependencies {
     implementation(project(":memory-store-vectors"))
     implementation(project(":memory-inference"))
 
+    // For the predicate-stability probe only, which drives the REAL LlmFactExtractor. That class
+    // lives in memory-server by history rather than by design — it is plain HTTP with no Spring in
+    // it — and the alternative was reimplementing its extraction prompt here. A second copy of a
+    // prompt is the "one setting, two code paths" failure this project has already paid for, so
+    // the dependency is the cheaper mistake. Nothing else in the bench module uses it.
+    // Spring is excluded because the probe never starts a context and the starters carry no
+    // version outside memory-server's dependency-management plugin, which this module does not
+    // apply. Jackson 3 is then declared explicitly: LlmFactExtractor parses responses with it, and
+    // it arrives transitively through the starter that is being excluded.
+    implementation(project(":memory-server")) {
+        exclude(group = "org.springframework.boot")
+        exclude(group = "org.springframework")
+    }
+    implementation("tools.jackson.core:jackson-databind:3.0.2")
+
     // Runtime-composition experiments belong in the harness, not the Memory API. ModelJars owns
     // loading/session state; the provider-neutral router owns the explicit turn decision.
     implementation("org.modeljars:modeljars:${providers.gradleProperty("modeljarsVersion").get()}")
@@ -69,6 +84,13 @@ tasks.register<JavaExec>("runDataset") {
     group = "application"
     description = "Runs retrieval ablations against a published evaluation dataset."
     mainClass.set("com.integrallis.memory.bench.DatasetSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+}
+
+tasks.register<JavaExec>("predicateStability") {
+    group = "application"
+    description = "Measures how far the supersession key fragments, and what canonicalisation recovers."
+    mainClass.set("com.integrallis.memory.bench.PredicateStabilityProbe")
     classpath = sourceSets["main"].runtimeClasspath
 }
 
