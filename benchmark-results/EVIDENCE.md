@@ -678,3 +678,59 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   single-valued; the false-functional rate is 0 for exactly the same reason. One property of this
   corpus makes two separate risks untestable, and both must be reported as bounded by the data
   rather than resolved by it.
+
+- **2026-09-12, E99: the published 53.0 row, run by us — it is 18.50, and the model's extra
+  capability buys about one point.** The strongest published figure on this competency is a
+  long-context model holding no memory, reported at **53.0** with GPT-5-mini at 400K context.
+  We had never reproduced it, so it could never enter a comparison. Now measured, whole haystack
+  in the prompt, no retrieval, no memory, our deployable prompt, our scorer, 8 samples, n=800,
+  **0 failures**:
+
+  | sample | SubEM | ctx tokens |
+  |---|---|---|
+  | mh_6k / mh_32k / mh_64k / mh_262k | **1 / 1 / 2 / 2** | 5,988 – 268,023 |
+  | sh_6k / sh_32k / sh_64k / sh_262k | 29 / 40 / 47 / 26 | — |
+  | **overall** | **18.50** | |
+
+  → Against our gpt-4.1-mini long-context arm at **17.42 ± 0.14** ($n{=}3$): **+1.08**. A
+  frontier reasoning model, given the entire corpus and **205× the answer budget**, gains about
+  one point over a smaller one. Long-context capability is not what this task is short of.
+  → **It fails by trusting its priors over the text, and we have the transcripts.** Asked which
+  sport Blair Walsh plays with the haystack saying *rugby*, it answers *American football*; asked
+  where Igor of Kiev's spouse died with the haystack saying *Rodez*, it answers *Kyiv*. The
+  answers are fluent, confident and drawn from world knowledge the corpus deliberately
+  contradicts. Multi-hop collapses to 1–2% for this reason while single-hop holds at 26–47%.
+  → **The 53.0 row is therefore not reproducible under a deployable prompt**, and the gap between
+  53.0 and 18.50 is the size of the benchmark's own affordance — its prompt tells the reader that
+  the newer fact carries the larger serial number. E93 measured that affordance to be worth
+  −21.12 to a long-context model; this is the same effect at a larger model scale.
+  → **CANTOR is +45.29 over it** (63.79 ± 0.69 vs 18.50).
+
+  **Protocol deviation, stated because it cuts our way and must not be hidden:** gpt-5-mini is a
+  reasoning model that spends its completion budget on hidden reasoning before emitting anything.
+  Measured here: it returns the empty string at caps of 10, 64 **and** 256, and answers only at
+  1024, having spent 192 reasoning tokens. At our protocol's 10-token cap it would score **0.00 on
+  every question by construction**, so running it that way would have manufactured a comparison
+  rather than measured one. It was given **2,048** tokens. This arm is *not* budget-matched to any
+  other arm in this file, and the harness prints that warning on every run.
+
+- **2026-09-12, E100: our error bars do not survive a change of machine, and a bridge arm proved
+  it by failing at its own job.** The last-write-wins arm (E-LWW) runs on jar `93fed1d1`, while
+  arm A's 63.79 ± 0.69 was measured on the frozen `1fb75b65`. Comparing across those is exactly
+  what A12 forbids, so a bridge was run: CANTOR config, `lastWriteWins=false`, on the LWW jar.
+
+  It scored **61.00**, against arm A's three runs of **63.00 / 64.25 / 64.13** (mean 63.79, sd
+  0.70) — below every one of them, and consistently so on **all eight samples**.
+
+  → **The bridge as executed cannot attribute that shift, because I changed three things at once:**
+  the jar, the machine (a fresh Hetzner cpx51 rather than the original host), and
+  `embedderWorkers` (6 → 4). That is a design error in the control, and it is recorded as one.
+  → **What it does establish is a threat to validity nobody had raised:** cross-environment
+  variance is at least **2.8 points**, four times the ±0.69 we quote from three same-environment
+  runs. Our published error bars describe run-to-run noise within one host and **must not be read
+  as reproducibility bounds**.
+  → **The 40-point result is untouched by this**; a 3-point environment shift cannot reach a gap
+  of 30–45 points. **Any sub-3-point claim across environments is not supportable**, which
+  specifically includes the LWW−CANTOR delta of −0.66.
+  → Bridge r2/r3 launched on the same box to separate a stable shift from one unlucky run. The
+  *valid* control for LWW remains the same-machine, same-jar, same-workers run queued locally.
