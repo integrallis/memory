@@ -640,3 +640,41 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   goes to disk — so the probe's run is not byte-identical to the headline configuration and must
   not be quoted as though it were.
   → **Unrun.** Every box is committed to the LWW, HippoRAG and generality arms.
+
+- **2026-09-12, E98: A11 re-measured reproducibly — 0 of 117, non-vacuous, and the benchmark
+  cannot produce a non-zero.** E97 withdrew the unreproducible "0 of 239". This replaces it with
+  a persisted measurement: server on jar `93fed1d1` with
+  `--memory.server.audit.journal`, `mh_6k` ingested, journal and probe both on disk.
+
+  | | |
+  |---|---|
+  | journal entries | 497 (291 ADMITTED, 117 SUPERSEDED, 70 NEAR_DUPLICATE, 19 EXACT_DUPLICATE) |
+  | supersessions | 117 |
+  | resolved to a record | **117 (0 unresolvable)** |
+  | false positive, loose rule | 28 (23.93%) — **over-counts, do not quote** |
+  | false positive, subject-tied | **0 (0.00%)** |
+
+  → **The loose rule is reported only to be discarded.** It asks whether a retired object appears
+  anywhere in the sample's 80 gold values. That pool is shared across 100 questions about
+  different subjects, and this benchmark is built from values that legitimately supersede one
+  another, so a correctly-retired value scores as a false positive whenever it happens to answer
+  an unrelated question. 23.93% is an artifact of the rule, not a rate.
+  → **The tied rule is not inert, and this was checked rather than assumed.** The subject gate
+  fires on **44 of 117 (37.6%)** supersessions, and in every inspected pair the value genuinely
+  changed: `the-birth-of-tragedy/author` friedrich nietzsche → stephen crane;
+  `fatah/chairperson` mahmoud abbas → moshe kahlon; `chanel/founder` coco chanel → andy warhol.
+  A zero from a predicate that never fires would have been worthless; this one fires 44 times and
+  returns zero.
+  → **But the benchmark cannot produce a non-zero, and that is the real result.** FactConsolidation
+  overwrites each fact with a later value and scores the *latest* as gold, so retiring the earlier
+  one is always correct. A false positive requires a relation that legitimately holds two values
+  at once, and the corpus contains none. **This is Proposition 2's inertness again, arriving from
+  a second direction.**
+  → **So A11 is closed as measured-and-inapplicable, not as safe.** The measured rate here is 0.
+  The rate in a corpus containing genuinely multi-valued relations is still unmeasured, and the
+  asymmetry argument — declaring functional is a strictly stronger commitment than declaring
+  non-functional — remains the only thing standing behind the design's default.
+  → **Same root cause as the last-write-wins result.** LWW ≈ CANTOR because every relation here is
+  single-valued; the false-functional rate is 0 for exactly the same reason. One property of this
+  corpus makes two separate risks untestable, and both must be reported as bounded by the data
+  rather than resolved by it.
