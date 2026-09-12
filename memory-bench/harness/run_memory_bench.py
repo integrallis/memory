@@ -242,8 +242,10 @@ class MemoryServerClient:
     """The adapter's store/search/answer surface (base adapter lines 109-290)."""
 
     def __init__(self, base_url, competency, model, retrieve_num, prompt="base",
-                 max_answer_tokens=2000):
+                 max_answer_tokens=2000, reasoning_answer_tokens=2048):
         self.base_url = base_url.rstrip("/")
+        # Used ONLY on the reasoning-model path in _complete; see the deviation note there.
+        self.reasoning_answer_tokens = reasoning_answer_tokens
         weights = COMPETENCY_WEIGHTS.get(competency, COMPETENCY_WEIGHTS["default"])
         self.text_weight = weights["textWeight"]
         self.vector_weight = weights["vectorWeight"]
@@ -439,15 +441,36 @@ class MemoryServerClient:
         exactly as an arm with no retry logic would have, which is what makes this safe to add
         between arms of one comparison; if it is not zero, the run says so instead of quietly
         differing.
+
+        REASONING MODELS TAKE A DIFFERENT PATH, AND IT IS A PROTOCOL DEVIATION.
+        A reasoning model (gpt-5, o1, o3) rejects both `temperature` and `max_tokens`, and spends
+        its completion budget on hidden reasoning before emitting anything. Measured here on
+        2026-09-12: gpt-5-mini asked "where was Thomas Kyd born" returns '' at caps of 10, 64 and
+        256 tokens — burning the entire budget on reasoning and stopping on `length` — and only
+        answers "London" at 1024, having spent 192 reasoning tokens first.
+
+        So our protocol's 10-token answer cap does not merely disadvantage such a model, it scores
+        it 0.00 on every question BY CONSTRUCTION. Running one at that cap would manufacture a
+        comparison rather than measure one. This branch therefore gives reasoning models the budget
+        they need and the run announces the deviation, because the resulting number is NOT
+        budget-matched to the arms around it and must never be quoted as though it were.
         """
+        reasoning = self.model.startswith(("gpt-5", "o1", "o3", "o4"))
         for attempt in range(OPENAI_ATTEMPTS):
             try:
-                response = self.openai.chat.completions.create(
-                    model=self.model,
-                    messages=messages,
-                    temperature=0.0,
-                    max_tokens=self.max_answer_tokens,
-                )
+                if reasoning:
+                    response = self.openai.chat.completions.create(
+                        model=self.model,
+                        messages=messages,
+                        max_completion_tokens=self.reasoning_answer_tokens,
+                    )
+                else:
+                    response = self.openai.chat.completions.create(
+                        model=self.model,
+                        messages=messages,
+                        temperature=0.0,
+                        max_tokens=self.max_answer_tokens,
+                    )
                 return response.choices[0].message.content
             except Exception as exc:  # noqa: BLE001 - transport faults are the point
                 self.openai_retries += 1

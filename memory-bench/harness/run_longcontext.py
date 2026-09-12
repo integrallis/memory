@@ -41,6 +41,13 @@ def main():
     parser.add_argument("--context-limit", type=int, default=900_000,
                         help="refuse a sample above this many tokens rather than truncate it")
     parser.add_argument("--max-answer-tokens", type=int, default=10)
+    parser.add_argument(
+        "--reasoning-answer-tokens", type=int, default=2048,
+        help="completion budget for reasoning models (gpt-5/o1/o3), which spend it on hidden "
+             "reasoning before answering. Measured 2026-09-12: gpt-5-mini returns '' at caps of "
+             "10, 64 and 256 and answers only at 1024. A reasoning model run at our 10-token cap "
+             "scores 0.00 by construction, so this budget is NOT matched to the other arms and "
+             "the resulting number must not be quoted as though it were.")
     parser.add_argument("--max-questions", type=int, default=100)
     parser.add_argument("--sources", default=None)
     parser.add_argument("--run-tag", default=None)
@@ -66,7 +73,15 @@ def main():
     reader = bench.MemoryServerClient(
         "http://localhost:0", args.competency, args.model, 0, args.prompt,
         max_answer_tokens=args.max_answer_tokens,
+        reasoning_answer_tokens=args.reasoning_answer_tokens,
     )
+    if args.model.startswith(("gpt-5", "o1", "o3", "o4")):
+        print(f"!!! PROTOCOL DEVIATION: {args.model} is a reasoning model. It is being given "
+              f"{args.reasoning_answer_tokens} completion tokens, not the {args.max_answer_tokens} "
+              f"this protocol's other arms receive, because at {args.max_answer_tokens} it returns "
+              f"an empty string and would score 0.00 by construction. This arm is NOT "
+              f"budget-matched and its number must carry that caveat wherever it is quoted.",
+              flush=True)
 
     per_sample = {}
     skipped = {}
