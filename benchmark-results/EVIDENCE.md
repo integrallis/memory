@@ -835,3 +835,34 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   1.53). Two more runs per prompt are queued on the gapclose box behind bridge r3. The added runs
   are on a different host, which *inflates* the pooled variance rather than flattering it, so a
   resolution obtained anyway is conservative.
+
+- **2026-09-13, E104: last-write-wins at n=3 — the null holds, and the resolution estimate of
+  E103 was itself too optimistic.** The LWW arm completed its third run.
+
+  | run | SubEM |
+  |---|---|
+  | lww-r1 | 63.12 |
+  | lww-r2 | 62.88 |
+  | lww-r3 | **66.00** |
+
+  **LWW = 64.00 ± 1.74 (n=3)** against CANTOR deployable **63.79 ± 0.69 (n=3)**.
+  **CANTOR − LWW = −0.21, 95% CI [−3.09, +2.67].** Consistent with zero, and the point estimate
+  now leans *toward* LWW. The role-typed rule is not distinguishable from a trivial last-write-wins
+  cache on this benchmark, now at n=3 per arm rather than 3-vs-2.
+
+  → **The arm's own sd went from 0.17 at n=2 to 1.74 at n=3** — a tenfold change from a single
+  additional run. That is the clearest illustration in this file of why a small-$n$ standard
+  deviation is not a precision estimate.
+  → Pooled sd across the three replicated arms rises **1.05 → 1.44** (df=5), and the 95% interval
+  for a 3-vs-3 comparison from **±2.66 → ±2.88**.
+  → **This retires the affordance experiment as specified in E103.** That entry claimed n=5 per
+  prompt would resolve the 1.84 affordance gap (half-width 1.53). At the corrected sd, **n=5 gives
+  ±2.10 and resolves nothing**; **n=8 is the first that does** (±1.55). The queued runs would have
+  spent roughly ten hours of box time and returned an unresolvable answer. They were killed to
+  free a box for A2 — the right action, reached for the wrong reason, and recorded as such.
+  → **Unchanged, at ≥20× the interval:** adjudication +30.4, HippoRAG +40.4, gpt-5-mini +45.3.
+  → **The pattern across tonight is consistent and worth naming.** Every claim attempted below
+  about 2 points — the LWW delta, a machine effect, a frontier-model gain, our own affordance cost
+  — has failed to survive additional runs, in both directions. Every claim above 20 points has
+  been untouched by any amount of additional measurement. This instrument resolves
+  mechanism-scale questions and nothing finer, and the paper should be read that way.
