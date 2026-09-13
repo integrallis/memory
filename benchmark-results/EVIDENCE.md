@@ -866,3 +866,41 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   — has failed to survive additional runs, in both directions. Every claim above 20 points has
   been untouched by any amount of additional measurement. This instrument resolves
   mechanism-scale questions and nothing finer, and the paper should be read that way.
+
+- **2026-09-13, E105: A2 — off a conflict corpus, adjudication makes no resolvable difference, and
+  the sign is negative.** The generality question, run on Accurate_Retrieval: 22 samples, both
+  arms, 5 shards across 5 boxes, every shard's `supersede` asserted against its own server's
+  `/config` before ingest, 0 failures, merge gated on shard completeness.
+
+  | arm | SubEM | questions |
+  |---|---|---|
+  | supersede = true | **67.60** | 2,000 |
+  | supersede = false | **69.50** | 2,000 |
+  | difference | **−1.90** | 95% CI [−4.78, +0.98] |
+
+  → **The pre-registered prediction was "no effect" and that is what the aggregate shows.**
+  Proposition 2 proves inertness without conflicting claims on a functional predicate;
+  Accurate_Retrieval contains none. −1.90 sits inside the question-level interval *and* inside the
+  ±2.88 run-to-run half-width measured on Conflict_Resolution (E104).
+  → **This is n=1 RUN per arm**, so run-to-run variance — the thing that has overturned four
+  claims in the last day — is not captured at all here.
+  → **The worry, stated rather than buried: the sign is negative in 5 of 6 sources.**
+
+  | source | true | false | diff |
+  |---|---|---|---|
+  | ruler_qa2_421K | 53.00 | 61.00 | **−8.00** |
+  | eventqa_65536 | 84.00 | 87.20 | −3.20 |
+  | eventqa_full | 70.40 | 72.40 | −2.00 |
+  | ruler_qa1_197K | 59.00 | 61.00 | −2.00 |
+  | eventqa_131072 | 77.80 | 79.00 | −1.20 |
+  | longmemeval_s* | 26.33 | 25.00 | +1.33 |
+
+  A consistent sign across sources is more concerning than the aggregate alone suggests, because
+  *"no effect"* and *"a small real cost"* are indistinguishable at this n. **This is recorded as
+  unresolved and leaning negative, not as flat.** r2 and r3 are running on the same shard layout.
+  → **Correction made during the analysis:** the first difference-of-means SE printed as
+  `0.00` and declared "EXCLUDES ZERO". For 0/1 outcomes the expression used reduces to exactly
+  zero. The binomial SE is **1.47**. Caught because a zero standard error is impossible, not
+  because the formula was re-derived with care.
+  → **Where this leaves the claim, bounded on both sides by measurement rather than argument:**
+  adjudication is worth **+30.4** on conflict-bearing memory and **nothing detectable** off it.
