@@ -768,3 +768,32 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   → **My earlier status reports said "generality: supersede on/off, n=3 each, running". That was
   wrong.** What was running was one arm, twice, sabotaging itself. I reported the launch and never
   verified the effect, which is the failure this working agreement names first.
+
+- **2026-09-13, E102: correcting E100 — there is no established jar or machine effect; what the
+  bridge actually found is that our error bars are too narrow.** E100 read a single bridge run of
+  **61.00** against arm A's 63.79 ± 0.69 and concluded "cross-environment variance is at least 2.8
+  points". A second run of the **same arm, same box, same jar, same config** scored **63.62**.
+
+  | arm | runs | spread |
+  |---|---|---|
+  | arm A (jar `1fb75b65`, original host) | 63.00 / 64.25 / 64.13 | 1.25, sd 0.69 |
+  | bridge (jar `93fed1d1`, gapclose box) | 61.00 / 63.62 | **2.62** |
+
+  → **63.62 sits inside arm A's observed range.** The 61.00 was not reproduced, so **no jar effect
+  and no machine effect is established**; the difference of means is −1.48 on n=2 against n=3 and
+  is not separable from noise.
+  → **The real finding is about our own error bars, and it is worse than a machine effect would
+  have been.** Two runs of one arm on one host spread **2.62 points** — nearly four times the
+  ±0.69 that three runs of arm A happened to show. Arm A's tight cluster was a small-sample
+  accident, not the measurement's true precision. **Every ±0.x in this file understates run-to-run
+  variance**, because three runs cannot estimate a spread this wide.
+  → **Consequence, stated once and applied everywhere:** no claim below roughly **3 points** is
+  supportable on this benchmark at n=3, regardless of environment. That specifically kills the
+  **LWW − CANTOR delta of −0.66** as a reportable number — it is noise, and the same-machine
+  control will not rescue it because the problem is variance, not confounding.
+  → **What is untouched:** adjudicate-vs-accumulate (+30.4), CANTOR vs HippoRAG (+40.4), CANTOR vs
+  gpt-5-mini long-context (+45.3). A 3-point noise floor cannot reach any of them.
+  → **This is the second revision of this point in one night.** E100 over-read one run; E102
+  corrects it with two. The lesson is the one already in this file under a different name — a
+  single run is not a measurement — and I applied it to competitors' numbers while quoting a
+  three-run sd of our own as though it were precision.
