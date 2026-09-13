@@ -734,3 +734,37 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   specifically includes the LWW−CANTOR delta of −0.66.
   → Bridge r2/r3 launched on the same box to separate a stable shift from one unlucky run. The
   *valid* control for LWW remains the same-machine, same-jar, same-workers run queued locally.
+
+- **2026-09-13, E101: the A2 generality campaign was racing itself for seven hours and its output
+  is discarded.** Found by asking why an arm that had been ingesting since ~18:00Z had printed no
+  score line. The absence was benign — per-sample scores print in one block after the whole loop —
+  but looking closer found three real faults:
+
+  1. **The launcher was started twice** (`run_generality.sh` and a copy, `run_gen2.sh`). Both used
+     **identical `--run-tag` values** and the same `--output-dir`, so each overwrote the other's
+     checkpoint. One file, two writers, alternating.
+  2. **`pkill -f "memory-server[.]jar"` sat inside the arm loop.** Each copy restarts the server
+     between the `supersede=true` and `supersede=false` phases — and with two copies running, one
+     script's restart SIGTERMs the server the *other* script's in-flight arm is talking to. The
+     `rc=143` entries in the old log are that, and `pkill -f` is a hazard this project has already
+     paid for twice.
+  3. Consequently two processes were running the **same** arm (`gen-sup-true-r1`, differing only
+     in `--store-workers`), while the `supersede=false` ablation — the entire point of A2 — had
+     not started, because it is sequenced after three `true` runs.
+
+  → **Seven hours of box time produced nothing usable.** The partial checkpoint has two authors
+  and at least one arm ran against a server that was killed under it, so no number from it is
+  reportable. Discarded rather than salvaged.
+  → **Relaunched as `gen_clean.sh`:** one process, two servers on **distinct ports started once**,
+  both arms **in parallel** rather than sequentially, distinct tags, distinct logs, distinct
+  output directories, and **nothing killed by pattern**. Running the arms concurrently also halves
+  the wall time the sequential design would have cost.
+  → **The ablation is observable, and that was checked at launch rather than assumed**: the
+  `supersede=false` server reports `admission=… contradictionDetection=false` in its own
+  `/config`, printed by the arm as `[config] verified: facts=true, supersede=false` before a
+  single document was stored. A toggle that silently did nothing would have produced "adjudication
+  doesn't matter on this competency" — the exact false conclusion this project's ablation rule
+  exists to prevent.
+  → **My earlier status reports said "generality: supersede on/off, n=3 each, running". That was
+  wrong.** What was running was one arm, twice, sabotaging itself. I reported the launch and never
+  verified the effect, which is the failure this working agreement names first.
