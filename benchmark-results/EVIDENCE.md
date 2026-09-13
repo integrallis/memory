@@ -797,3 +797,41 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   corrects it with two. The lesson is the one already in this file under a different name — a
   single run is not a measurement — and I applied it to competitors' numbers while quoting a
   three-run sd of our own as though it were precision.
+
+- **2026-09-13, E103: the "3-point noise floor" of E102 was reverse-engineered; here is the
+  computed resolution instead, and it retracts two claims of ours.** E102 observed a 2.62 spread
+  and asserted "roughly 3 points" as a floor below which nothing would be interpreted. That number
+  was chosen after seeing the data and rounded to something convenient, and "decline to interpret"
+  is the wrong posture besides — the scientific statement is the difference *and* its interval.
+
+  Pooling within-arm variance across the three replicated arms:
+
+  | arm | runs | sd |
+  |---|---|---|
+  | CANTOR arm A (jar `1fb75b65`) | 63.00 / 64.25 / 64.13 | 0.69 |
+  | CANTOR bridge (jar `93fed1d1`) | 61.00 / 63.62 | 1.85 |
+  | LWW (jar `93fed1d1`) | 63.12 / 62.88 | 0.17 |
+
+  **Pooled sd = 1.05 on 4 df.** For a 3-run arm against a 2-run arm the 95% interval on a
+  difference of means is **±2.66**.
+
+  → **CANTOR − LWW = +0.79, interval [−1.87, +3.45].** Consistent with zero. Unchanged conclusion,
+  now derived rather than declared.
+  → **This is a property of how often we ran each arm, not of the benchmark.** The interval
+  narrows with more runs. E102's "floor" framing made a small-$n$ consequence sound permanent,
+  which is exactly how a convenient threshold gets built and is why it was challenged.
+  → **Applied consistently it retracts two claims we had made in our own favour:**
+    - *"A frontier reasoning model gains about one point."* The gpt-5-mini/gpt-4.1-mini difference
+      is **+1.08**, inside the interval. They are **indistinguishable** — which is the stronger
+      statement anyway, and should have been reached by measurement rather than rhetoric.
+    - *"A store that retired the stale claim barely notices the affordance removal."* CANTOR's own
+      cost is **−1.84**, inside the interval. **Not established.** The affordance asymmetry now
+      rests only on the arms that lose **12.37** and **21.12**, which are resolved. We can say
+      removing the hint is demonstrably costly to systems that retrieve both values; we cannot yet
+      say it is cheap for ours.
+  → **Untouched**, at more than ten times the interval: adjudication **+30.4**, HippoRAG **+40.4**,
+  gpt-5-mini **+45.3**.
+  → **Queued to close the affordance claim properly:** n=3→5 per prompt resolves 1.84 (half-width
+  1.53). Two more runs per prompt are queued on the gapclose box behind bridge r3. The added runs
+  are on a different host, which *inflates* the pooled variance rather than flattering it, so a
+  resolution obtained anyway is conservative.
