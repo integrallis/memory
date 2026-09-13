@@ -1,0 +1,65 @@
+=== 2026-09-12T18:04:03Z START: /root/hippo-venv/bin/python -u run_hipporag.py --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --hippo-llm gpt-4o-mini --run-tag hippo-fix-r2 --output-dir /root/results ===
+HippoRAG-v2 arm — reader gpt-4o-mini, prompt production-example, k=40, chunk=1000, cap=10
+retrieve() only; rag_qa is not called, so the reader is held identical to our arms.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+{'num_phrase_nodes': 427, 'num_passage_nodes': 7, 'num_total_nodes': 434, 'num_extracted_triples': 471, 'num_triples_with_passage_node': 830, 'num_synonymy_triples': 4, 'num_total_triples': 1286}
+sample 0 (factconsolidation_mh_6k): indexed 7 chunks in 62s
+  factconsolidation_mh_6k: SubEM 8.00% F1 3.92% (n=100, failures=0)
+{'num_phrase_nodes': 1840, 'num_passage_nodes': 36, 'num_total_nodes': 1876, 'num_extracted_triples': 2293, 'num_triples_with_passage_node': 4462, 'num_synonymy_triples': 23, 'num_total_triples': 6731}
+sample 1 (factconsolidation_mh_32k): indexed 36 chunks in 248s
+  factconsolidation_mh_32k: SubEM 3.00% F1 1.60% (n=100, failures=0)
+{'num_phrase_nodes': 3402, 'num_passage_nodes': 73, 'num_total_nodes': 3475, 'num_extracted_triples': 4674, 'num_triples_with_passage_node': 8994, 'num_synonymy_triples': 60, 'num_total_triples': 13576}
+sample 2 (factconsolidation_mh_64k): indexed 73 chunks in 476s
+  factconsolidation_mh_64k: SubEM 5.00% F1 3.86% (n=100, failures=0)
+{'num_phrase_nodes': 11245, 'num_passage_nodes': 298, 'num_total_nodes': 11543, 'num_extracted_triples': 18749, 'num_triples_with_passage_node': 36164, 'num_synonymy_triples': 413, 'num_total_triples': 54618}
+sample 3 (factconsolidation_mh_262k): indexed 298 chunks in 2030s
+  factconsolidation_mh_262k: SubEM 3.00% F1 2.44% (n=100, failures=0)
+{'num_phrase_nodes': 416, 'num_passage_nodes': 7, 'num_total_nodes': 423, 'num_extracted_triples': 468, 'num_triples_with_passage_node': 819, 'num_synonymy_triples': 3, 'num_total_triples': 1273}
+sample 4 (factconsolidation_sh_6k): indexed 7 chunks in 71s
+  factconsolidation_sh_6k: SubEM 38.00% F1 16.83% (n=100, failures=0)
+{'num_phrase_nodes': 1835, 'num_passage_nodes': 36, 'num_total_nodes': 1871, 'num_extracted_triples': 2312, 'num_triples_with_passage_node': 4493, 'num_synonymy_triples': 36, 'num_total_triples': 6789}
+sample 5 (factconsolidation_sh_32k): indexed 36 chunks in 243s
+  factconsolidation_sh_32k: SubEM 48.00% F1 20.87% (n=100, failures=0)
+{'num_phrase_nodes': 3410, 'num_passage_nodes': 73, 'num_total_nodes': 3483, 'num_extracted_triples': 4714, 'num_triples_with_passage_node': 9084, 'num_synonymy_triples': 62, 'num_total_triples': 13701}
+sample 6 (factconsolidation_sh_64k): indexed 73 chunks in 483s
+  factconsolidation_sh_64k: SubEM 43.00% F1 18.82% (n=100, failures=0)
+{'num_phrase_nodes': 11202, 'num_passage_nodes': 298, 'num_total_nodes': 11500, 'num_extracted_triples': 18739, 'num_triples_with_passage_node': 36114, 'num_synonymy_triples': 411, 'num_total_triples': 54543}
+sample 7 (factconsolidation_sh_262k): indexed 298 chunks in 2242s
+  factconsolidation_sh_262k: SubEM 38.00% F1 18.38% (n=100, failures=0)
+
+Conflict_Resolution: SubEM 23.25%  F1 10.84%  (n=800)
+saved: /root/results/hipporag_Conflict_Resolution_hippo-fix-r2.json
+=== 2026-09-12T20:16:56Z OK: /root/hippo-venv/bin/python -u run_hipporag.py --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --hippo-llm gpt-4o-mini --run-tag hippo-fix-r2 --output-dir /root/results ===
+=== 2026-09-12T20:16:56Z START: /root/hippo-venv/bin/python -u run_hipporag.py --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --hippo-llm gpt-4o-mini --run-tag hippo-fix-r3 --output-dir /root/results ===
+HippoRAG-v2 arm — reader gpt-4o-mini, prompt production-example, k=40, chunk=1000, cap=10
+retrieve() only; rag_qa is not called, so the reader is held identical to our arms.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+{'num_phrase_nodes': 417, 'num_passage_nodes': 7, 'num_total_nodes': 424, 'num_extracted_triples': 465, 'num_triples_with_passage_node': 827, 'num_synonymy_triples': 4, 'num_total_triples': 1286}
+sample 0 (factconsolidation_mh_6k): indexed 7 chunks in 82s
+  factconsolidation_mh_6k: SubEM 10.00% F1 4.15% (n=100, failures=0)
+{'num_phrase_nodes': 1798, 'num_passage_nodes': 36, 'num_total_nodes': 1834, 'num_extracted_triples': 2288, 'num_triples_with_passage_node': 4449, 'num_synonymy_triples': 17, 'num_total_triples': 6698}
+sample 1 (factconsolidation_mh_32k): indexed 36 chunks in 343s
+  factconsolidation_mh_32k: SubEM 4.00% F1 1.82% (n=100, failures=0)
+{'num_phrase_nodes': 3412, 'num_passage_nodes': 73, 'num_total_nodes': 3485, 'num_extracted_triples': 4672, 'num_triples_with_passage_node': 8998, 'num_synonymy_triples': 67, 'num_total_triples': 13583}
+sample 2 (factconsolidation_mh_64k): indexed 73 chunks in 581s
+  factconsolidation_mh_64k: SubEM 5.00% F1 3.36% (n=100, failures=0)
+{'num_phrase_nodes': 11223, 'num_passage_nodes': 298, 'num_total_nodes': 11521, 'num_extracted_triples': 18762, 'num_triples_with_passage_node': 36191, 'num_synonymy_triples': 418, 'num_total_triples': 54651}
+sample 3 (factconsolidation_mh_262k): indexed 298 chunks in 2111s
+  factconsolidation_mh_262k: SubEM 4.00% F1 1.77% (n=100, failures=0)
+{'num_phrase_nodes': 413, 'num_passage_nodes': 7, 'num_total_nodes': 420, 'num_extracted_triples': 465, 'num_triples_with_passage_node': 815, 'num_synonymy_triples': 4, 'num_total_triples': 1264}
+sample 4 (factconsolidation_sh_6k): indexed 7 chunks in 60s
+  factconsolidation_sh_6k: SubEM 42.00% F1 16.20% (n=100, failures=0)
+{'num_phrase_nodes': 1802, 'num_passage_nodes': 36, 'num_total_nodes': 1838, 'num_extracted_triples': 2296, 'num_triples_with_passage_node': 4469, 'num_synonymy_triples': 16, 'num_total_triples': 6728}
+sample 5 (factconsolidation_sh_32k): indexed 36 chunks in 271s
+  factconsolidation_sh_32k: SubEM 46.00% F1 19.63% (n=100, failures=0)
+{'num_phrase_nodes': 3395, 'num_passage_nodes': 73, 'num_total_nodes': 3468, 'num_extracted_triples': 4665, 'num_triples_with_passage_node': 8987, 'num_synonymy_triples': 61, 'num_total_triples': 13557}
+sample 6 (factconsolidation_sh_64k): indexed 73 chunks in 515s
+  factconsolidation_sh_64k: SubEM 42.00% F1 18.98% (n=100, failures=0)
+{'num_phrase_nodes': 11206, 'num_passage_nodes': 298, 'num_total_nodes': 11504, 'num_extracted_triples': 18768, 'num_triples_with_passage_node': 36178, 'num_synonymy_triples': 405, 'num_total_triples': 54623}
+sample 7 (factconsolidation_sh_262k): indexed 298 chunks in 1708s
+  factconsolidation_sh_262k: SubEM 37.00% F1 18.88% (n=100, failures=0)
+
+Conflict_Resolution: SubEM 23.75%  F1 10.60%  (n=800)
+saved: /root/results/hipporag_Conflict_Resolution_hippo-fix-r3.json
+=== 2026-09-12T22:26:08Z OK: /root/hippo-venv/bin/python -u run_hipporag.py --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --hippo-llm gpt-4o-mini --run-tag hippo-fix-r3 --output-dir /root/results ===
+HIPPO FIX DONE 2026-09-12T22:26:08Z

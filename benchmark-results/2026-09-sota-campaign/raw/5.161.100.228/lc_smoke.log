@@ -1,0 +1,9 @@
+=== 2026-09-11T23:42:14Z START: /root/hippo-venv/bin/python -u run_longcontext.py --sources mh_6k --max-questions 3 --run-tag lcsmoke --output-dir /root/results ===
+Long-context arm — model gpt-4.1-mini, prompt production-example, cap 10, limit 900000 tokens
+No memory, no retrieval, no index: the whole haystack is the context.
+samples: 1 — factconsolidation_mh_6k
+  factconsolidation_mh_6k: SubEM 0.00% F1 0.00% (n=3, failures=0, 5988 ctx tokens)
+
+Conflict_Resolution: SubEM 0.00%  F1 0.00%  (n=3)
+saved: /root/results/longcontext_Conflict_Resolution_lcsmoke.json
+=== 2026-09-11T23:42:19Z OK: /root/hippo-venv/bin/python -u run_longcontext.py --sources mh_6k --max-questions 3 --run-tag lcsmoke --output-dir /root/results ===

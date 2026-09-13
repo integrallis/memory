@@ -1,0 +1,17 @@
+=== 2026-09-12T17:34:30Z START: /root/hippo-venv/bin/python -u run_hipporag.py --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --hippo-llm gpt-4o-mini --run-tag hippo-backoff-r2 --output-dir /root/results ===
+HippoRAG-v2 arm — reader gpt-4o-mini, prompt production-example, k=40, chunk=1000, cap=10
+retrieve() only; rag_qa is not called, so the reader is held identical to our arms.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+{'num_phrase_nodes': 418, 'num_passage_nodes': 7, 'num_total_nodes': 425, 'num_extracted_triples': 463, 'num_triples_with_passage_node': 827, 'num_synonymy_triples': 4, 'num_total_triples': 1286}
+sample 0 (factconsolidation_mh_6k): indexed 7 chunks in 61s
+  factconsolidation_mh_6k: SubEM 9.00% F1 4.29% (n=100, failures=0)
+{'num_phrase_nodes': 1827, 'num_passage_nodes': 36, 'num_total_nodes': 1863, 'num_extracted_triples': 2313, 'num_triples_with_passage_node': 4488, 'num_synonymy_triples': 28, 'num_total_triples': 6771}
+sample 1 (factconsolidation_mh_32k): indexed 36 chunks in 263s
+  factconsolidation_mh_32k: SubEM 4.00% F1 2.35% (n=100, failures=0)
+{'num_phrase_nodes': 3402, 'num_passage_nodes': 73, 'num_total_nodes': 3475, 'num_extracted_triples': 4701, 'num_triples_with_passage_node': 9052, 'num_synonymy_triples': 62, 'num_total_triples': 13653}
+sample 2 (factconsolidation_mh_64k): indexed 73 chunks in 489s
+  factconsolidation_mh_64k: SubEM 3.00% F1 3.64% (n=100, failures=0)
+    NER retry 1/4 for chunk-ba3943d034e531f5c6b62f1e2004c234 after 5s: "unhashable type: 'list'" finish='stop'
+    NER retry 2/4 for chunk-ba3943d034e531f5c6b62f1e2004c234 after 15s: "unhashable type: 'list'" finish='stop'
+    NER retry 3/4 for chunk-ba3943d034e531f5c6b62f1e2004c234 after 45s: "unhashable type: 'list'" finish='stop'
+    NER retry 4/4 for chunk-ba3943d034e531f5c6b62f1e2004c234 after 135s: "unhashable type: 'list'" finish='stop'

@@ -1,0 +1,3 @@
+using interpreter: /root/hippo-venv/bin/python
+asserted: "facts":"true" "supersede":"true" 
+launched gen-true-s1o3

@@ -1,0 +1,55 @@
+=== 2026-09-13T08:32:35Z START: /root/venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 4 --shard 1/2 --require facts=true --require supersede=false --run-tag gen-false-r2-s1o2 --output-dir /root/results/a2rep ===
+answer cap: 2000 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=4  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=false semanticDedup=true@0.9  supersede=false  lastWriteWins=false  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, supersede=false
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+SHARD 1/2: 11 of 22 samples, full-list indices [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20]
+samples: 11 — ruler_qa1_197K, eventqa_full, eventqa_full, eventqa_full, eventqa_65536, eventqa_65536, eventqa_131072, eventqa_131072, eventqa_131072, longmemeval_s*, longmemeval_s*
+sample 0: stored 225/225 chunks in 832s (4 workers)
+sample 1: stored 596/596 chunks in 1802s (4 workers)
+sample 2: 1/670 chunk stores FAILED
+sample 2: stored 669/670 chunks in 2294s (4 workers)
+sample 3: stored 500/500 chunks in 1676s (4 workers)
+sample 4: stored 73/73 chunks in 496s (4 workers)
+sample 5: stored 73/73 chunks in 247s (4 workers)
+sample 6: stored 146/146 chunks in 658s (4 workers)
+sample 7: stored 146/146 chunks in 627s (4 workers)
+sample 8: stored 146/146 chunks in 596s (4 workers)
+sample 9: stored 393/393 chunks in 893s (4 workers)
+sample 10: stored 394/394 chunks in 993s (4 workers)
+  eventqa_131072: SubEM 82.33% F1 88.22% (n=300)
+  eventqa_65536: SubEM 89.50% F1 92.98% (n=200)
+  eventqa_full: SubEM 71.00% F1 82.05% (n=300)
+  longmemeval_s*: SubEM 25.83% F1 16.33% (n=120)
+  ruler_qa1_197K: SubEM 64.00% F1 33.41% (n=100)
+
+Accurate_Retrieval: SubEM 71.96%  F1 73.51%  (n=1020)
+saved: /root/results/a2rep/results_Accurate_Retrieval_20260913_125207.json
+=== 2026-09-13T12:52:08Z OK: /root/venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 4 --shard 1/2 --require facts=true --require supersede=false --run-tag gen-false-r2-s1o2 --output-dir /root/results/a2rep ===
+=== 2026-09-13T12:52:08Z START: /root/venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 4 --shard 1/2 --require facts=true --require supersede=false --run-tag gen-false-r3-s1o2 --output-dir /root/results/a2rep ===
+answer cap: 2000 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=4  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=false semanticDedup=true@0.9  supersede=false  lastWriteWins=false  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, supersede=false
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+SHARD 1/2: 11 of 22 samples, full-list indices [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20]
+samples: 11 — ruler_qa1_197K, eventqa_full, eventqa_full, eventqa_full, eventqa_65536, eventqa_65536, eventqa_131072, eventqa_131072, eventqa_131072, longmemeval_s*, longmemeval_s*
+sample 0: stored 225/225 chunks in 1209s (4 workers)
+sample 1: stored 596/596 chunks in 2947s (4 workers)
+sample 2: stored 670/670 chunks in 3237s (4 workers)
+sample 3: stored 500/500 chunks in 2413s (4 workers)
+sample 4: stored 73/73 chunks in 468s (4 workers)
+sample 5: stored 73/73 chunks in 346s (4 workers)
+sample 6: stored 146/146 chunks in 806s (4 workers)
+sample 7: stored 146/146 chunks in 915s (4 workers)
+sample 8: stored 146/146 chunks in 827s (4 workers)
+sample 9: stored 393/393 chunks in 1215s (4 workers)
+sample 10: stored 394/394 chunks in 1416s (4 workers)
+  eventqa_131072: SubEM 76.33% F1 84.82% (n=300)
+  eventqa_65536: SubEM 88.00% F1 91.61% (n=200)
+  eventqa_full: SubEM 69.00% F1 80.14% (n=300)
+  longmemeval_s*: SubEM 25.83% F1 16.75% (n=120)
+  ruler_qa1_197K: SubEM 62.00% F1 30.83% (n=100)
+
+Accurate_Retrieval: SubEM 69.12%  F1 71.47%  (n=1020)
+saved: /root/results/a2rep/results_Accurate_Retrieval_20260913_190042.json
+=== 2026-09-13T19:00:42Z OK: /root/venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 4 --shard 1/2 --require facts=true --require supersede=false --run-tag gen-false-r3-s1o2 --output-dir /root/results/a2rep ===

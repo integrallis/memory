@@ -1,0 +1,37 @@
+=== 2026-09-12T23:48:42Z START: /root/venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --base-url http://localhost:8080 --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --graph-walk --store-workers 4 --require supersede=true --require lastWriteWins=false --run-tag bridge-cantor-newjar-r2 --output-dir /root/results ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=4  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  lastWriteWins=false  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: supersede=true, lastWriteWins=false
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 46s (4 workers)
+sample 1: stored 36/36 chunks in 201s (4 workers)
+sample 2: stored 73/73 chunks in 418s (4 workers)
+sample 3: stored 298/298 chunks in 1732s (4 workers)
+sample 4: stored 7/7 chunks in 57s (4 workers)
+sample 5: stored 36/36 chunks in 263s (4 workers)
+sample 6: stored 73/73 chunks in 487s (4 workers)
+sample 7: stored 298/298 chunks in 2117s (4 workers)
+  factconsolidation_mh_262k: SubEM 31.00% F1 18.58% (n=100)
+  factconsolidation_mh_32k: SubEM 38.00% F1 27.92% (n=100)
+  factconsolidation_mh_64k: SubEM 52.00% F1 33.33% (n=100)
+  factconsolidation_mh_6k: SubEM 62.00% F1 43.35% (n=100)
+  factconsolidation_sh_262k: SubEM 77.00% F1 37.16% (n=100)
+  factconsolidation_sh_32k: SubEM 79.00% F1 36.40% (n=100)
+  factconsolidation_sh_64k: SubEM 81.00% F1 44.32% (n=100)
+  factconsolidation_sh_6k: SubEM 89.00% F1 42.08% (n=100)
+
+Conflict_Resolution: SubEM 63.62%  F1 35.39%  (n=800)
+saved: /root/results/results_Conflict_Resolution_20260913_013208.json
+=== 2026-09-13T01:32:08Z OK: /root/venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --base-url http://localhost:8080 --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --graph-walk --store-workers 4 --require supersede=true --require lastWriteWins=false --run-tag bridge-cantor-newjar-r2 --output-dir /root/results ===
+=== 2026-09-13T01:32:08Z START: /root/venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --base-url http://localhost:8080 --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --graph-walk --store-workers 4 --require supersede=true --require lastWriteWins=false --run-tag bridge-cantor-newjar-r3 --output-dir /root/results ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=4  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  lastWriteWins=false  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: supersede=true, lastWriteWins=false
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 71s (4 workers)
+sample 1: stored 36/36 chunks in 306s (4 workers)
+sample 2: stored 73/73 chunks in 615s (4 workers)
+sample 3: stored 298/298 chunks in 2585s (4 workers)
+sample 4: stored 7/7 chunks in 84s (4 workers)

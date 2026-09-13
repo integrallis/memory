@@ -1,0 +1,31 @@
+=== 2026-09-13T02:47:45Z START: /root/venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 4 --shard 2/2 --require facts=true --require supersede=false --run-tag gen-false-s2o2 --output-dir /root/results/a2 ===
+answer cap: 2000 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=4  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=false semanticDedup=true@0.9  supersede=false  lastWriteWins=false  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, supersede=false
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Generating Accurate_Retrieval split:   0%|          | 0/22 [00:00<?, ? examples/s]Generating Accurate_Retrieval split: 100%|██████████| 22/22 [00:00<00:00, 217.54 examples/s]Generating Accurate_Retrieval split: 100%|██████████| 22/22 [00:00<00:00, 214.71 examples/s]
+Generating Test_Time_Learning split:   0%|          | 0/6 [00:00<?, ? examples/s]Generating Test_Time_Learning split: 100%|██████████| 6/6 [00:00<00:00, 207.66 examples/s]
+Generating Long_Range_Understanding split:   0%|          | 0/110 [00:00<?, ? examples/s]Generating Long_Range_Understanding split: 100%|██████████| 110/110 [00:00<00:00, 382.91 examples/s]Generating Long_Range_Understanding split: 100%|██████████| 110/110 [00:00<00:00, 380.54 examples/s]
+Generating Conflict_Resolution split:   0%|          | 0/8 [00:00<?, ? examples/s]Generating Conflict_Resolution split: 100%|██████████| 8/8 [00:00<00:00, 702.98 examples/s]
+SHARD 2/2: 11 of 22 samples, full-list indices [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21]
+samples: 11 — ruler_qa2_421K, eventqa_full, eventqa_full, eventqa_65536, eventqa_65536, eventqa_65536, eventqa_131072, eventqa_131072, longmemeval_s*, longmemeval_s*, longmemeval_s*
+sample 0: stored 478/478 chunks in 1883s (4 workers)
+sample 1: stored 818/818 chunks in 1897s (4 workers)
+sample 2: stored 449/449 chunks in 954s (4 workers)
+sample 3: stored 73/73 chunks in 164s (4 workers)
+sample 4: stored 73/73 chunks in 216s (4 workers)
+sample 5: stored 73/73 chunks in 267s (4 workers)
+sample 6: stored 146/146 chunks in 458s (4 workers)
+sample 7: stored 146/146 chunks in 346s (4 workers)
+sample 8: stored 395/395 chunks in 729s (4 workers)
+sample 9: stored 428/428 chunks in 773s (4 workers)
+sample 10: stored 403/403 chunks in 774s (4 workers)
+  eventqa_131072: SubEM 81.00% F1 87.93% (n=200)
+  eventqa_65536: SubEM 86.67% F1 90.98% (n=300)
+  eventqa_full: SubEM 77.00% F1 85.98% (n=200)
+  longmemeval_s*: SubEM 26.11% F1 18.10% (n=180)
+  ruler_qa2_421K: SubEM 61.00% F1 31.21% (n=100)
+
+Accurate_Retrieval: SubEM 69.80%  F1 69.85%  (n=980)
+saved: /root/results/a2/results_Accurate_Retrieval_20260913_055052.json
+=== 2026-09-13T05:50:52Z OK: /root/venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 4 --shard 2/2 --require facts=true --require supersede=false --run-tag gen-false-s2o2 --output-dir /root/results/a2 ===
