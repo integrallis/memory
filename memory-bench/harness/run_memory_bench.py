@@ -557,6 +557,30 @@ def run(args):
             raise SystemExit(f"no sample in {args.competency} matches {wanted}")
     if args.max_samples:
         samples = samples[: args.max_samples]
+
+    # Sharding, so one arm can be spread across several boxes. Ingestion is CPU-bound in the local
+    # embedder -- measured 2026-09-13 at 1584% of 1600% on one box -- so an arm's wall time falls
+    # only with more cores, and this account has no dedicated-CPU quota. Splitting the sample list
+    # across boxes is the remaining lever.
+    #
+    # Stride, not contiguous blocks: the Accurate_Retrieval split is ordered by source family
+    # (ruler, then eventqa_full x5, then eventqa_65536 x5, ...), so contiguous blocks would give
+    # one shard all the small haystacks and another all the large ones -- unequal work AND, if a
+    # shard were ever lost, a systematically biased remainder. Every shard's sample_idx is the
+    # index in the FULL list, so shards concatenate without renumbering.
+    shard_of = None
+    if args.shard:
+        i, n = (int(x) for x in args.shard.split("/"))
+        if not (1 <= i <= n):
+            raise SystemExit(f"--shard i/n needs 1 <= i <= n, got {args.shard}")
+        indexed = list(enumerate(samples))
+        picked = [(idx, smp) for k, (idx, smp) in enumerate(indexed) if k % n == (i - 1)]
+        shard_of = (i, n, len(samples))
+        sample_index = {id(smp): idx for idx, smp in picked}
+        samples = [smp for _, smp in picked]
+        print(f"SHARD {i}/{n}: {len(samples)} of {shard_of[2]} samples, "
+              f"full-list indices {[sample_index[id(s)] for s in samples]}")
+
     chosen = [s["metadata"].get("source") or "(unlabelled)" for s in samples]
     print(f"samples: {len(samples)} — {', '.join(chosen)}")
 
@@ -808,6 +832,11 @@ def main():
     # owed small-chunk arm is a flag rather than an edit.
     parser.add_argument("--sources", default="",
                         help="comma-separated substrings of metadata.source to include")
+    parser.add_argument("--shard", default=None, metavar="i/n",
+                        help="run only shard i of n, striding through the sample list. Lets one "
+                             "arm be split across boxes when ingestion is CPU-bound. Shards are "
+                             "disjoint and cover the list exactly; sample_idx stays the index in "
+                             "the full list so shard results concatenate without renumbering.")
     parser.add_argument("--prompt", default="base",
                         choices=sorted(list(SYSTEM_PROMPTS) + ["bench"]))
     # 0 means "use the published protocol's cap for this competency". 2000 is what this harness

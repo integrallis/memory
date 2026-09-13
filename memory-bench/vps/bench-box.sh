@@ -26,8 +26,12 @@ fi
 
 PROTECTED_ID=147840357
 LABEL="purpose=memory-bench"
-TYPE=cpx51
-LOCATION=ash
+# Overridable so a compute-bound arm can be given a dedicated box without editing this file.
+# Measured 2026-09-13: two servers on one cpx51 (16 SHARED cores) saturated at 1584% CPU in the
+# gemma embedder with 24 gguf threads oversubscribed across 16 cores -- the spin-wait pathology
+# this project has already paid for once. Dedicated cores are the fix; more workers are not.
+TYPE=${BENCH_BOX_TYPE:-cpx51}
+LOCATION=${BENCH_BOX_LOCATION:-ash}
 IMAGE=ubuntu-24.04
 REPO=/Users/briansam-bodden/Code/java-ai/projects/memory
 
