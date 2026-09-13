@@ -904,3 +904,42 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   because the formula was re-derived with care.
   → **Where this leaves the claim, bounded on both sides by measurement rather than argument:**
   adjudication is worth **+30.4** on conflict-bearing memory and **nothing detectable** off it.
+
+- **2026-09-13, E106: the published 53.0 row re-run under its own prompt — it is 61.88, and
+  CANTOR still beats it.** E99 measured gpt-5-mini long-context under the *deployable* prompt at
+  18.50. That never licensed a comparison to the published **53.0**, which was measured under the
+  benchmark's own FactConsolidation prompt. Run now in that configuration — whole haystack, no
+  retrieval, no memory, 8 samples, 100 questions each, 0 failures, one process per sample in
+  parallel:
+
+  | sample | gpt-5-mini | CANTOR bench (n=3) | diff |
+  |---|---|---|---|
+  | sh_6k | 100.00 | 89.33 | +10.67 |
+  | mh_6k | 88.00 | 62.33 | +25.67 |
+  | sh_32k | 94.00 | 82.33 | +11.67 |
+  | sh_64k | 87.00 | 83.67 | +3.33 |
+  | mh_32k | 54.00 | 50.33 | +3.67 |
+  | mh_64k | 29.00 | 52.67 | **−23.67** |
+  | mh_262k | 4.00 | 30.00 | **−26.00** |
+  | sh_262k | 39.00 | 74.33 | **−35.33** |
+  | **average** | **61.88** | **65.62** | **+3.74** |
+
+  → **CANTOR is ahead by 3.74, outside the ±2.9 resolution (E104). Resolved.**
+  → **The published number understated the model.** 53.0 was reported; we measure 61.88 in that
+  configuration. We beat a stronger competitor than the leaderboard advertises, which is the
+  direction that matters — had it gone the other way the claim would have died here.
+  → **The shape is the finding, not the average.** gpt-5-mini *wins* on short haystacks and
+  collapses on long ones: single-hop 100 → 39 and multi-hop 88 → 4 as the corpus goes 6k → 262k
+  tokens, while CANTOR moves 89 → 74 and 62 → 30. **The crossover is around 64k tokens** — a
+  frontier long-context model beats a memory system on short corpora and loses badly on long
+  ones, which is precisely the regime a memory system exists for.
+  → Under the deployable prompt the same model scores **18.50**, below plain chunk retrieval. The
+  benchmark's hint is worth **~43 points** to it and **~1.8** to us.
+  → **Protocol deviation, restated because it favours the competitor:** gpt-5-mini received 2,048
+  answer tokens against every other arm's 10, because at 10 it emits the empty string and would
+  score 0.00 by construction. It still loses.
+  → **Two retractions on the way to this number, both mine, within one hour.** I called the result
+  "definitively SOTA" before this arm had run, on the strength of a published figure we had not
+  reproduced. Then at 4 of 8 samples — all of them the small ones, all won by gpt-5-mini — I
+  reported that the SOTA claim was dead. Both statements were single-window reads of an
+  incomplete run. The four outstanding samples decided it, and they were the ones I had not seen.
