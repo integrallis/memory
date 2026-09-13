@@ -943,3 +943,39 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   reproduced. Then at 4 of 8 samples — all of them the small ones, all won by gpt-5-mini — I
   reported that the SOTA claim was dead. Both statements were single-window reads of an
   incomplete run. The four outstanding samples decided it, and they were the ones I had not seen.
+
+- **2026-09-13, E107: A2 at n=3 — adjudication does not go inert off a conflict corpus, it costs
+  2.6 points, and Proposition 2's prediction is wrong.** Accurate_Retrieval, both arms, 3 runs
+  each, 5 shards per run, 30 shard-runs, 12,000 questions, **0 failures**, every shard's
+  `supersede` asserted against its own server's `/config` before ingest, merge gated on shard
+  completeness *and* on the asserted config matching the arm.
+
+  | arm | mean | sd | runs |
+  |---|---|---|---|
+  | supersede = true | **66.83** | 0.68 | 67.60 / 66.60 / 66.30 |
+  | supersede = false | **69.43** | 0.90 | 69.50 / 70.30 / 68.50 |
+
+  **Difference −2.60, 95% CI [−4.41, −0.79]. Excludes zero.** The arms do not overlap: true spans
+  66.30–67.60, false spans 68.50–70.30. **All six sources are negative**: eventqa_full −3.67,
+  ruler_qa1_197K −3.67, eventqa_131072 −2.80, eventqa_65536 −2.40, ruler_qa2_421K −2.33,
+  longmemeval_s* −0.56.
+
+  → **This is the pre-registered damaging outcome.** The registered prediction was *no effect*,
+  from Proposition 2: on a corpus with no conflicting claims on a functional predicate the store
+  is identical to an accumulate-only one. The measurement says otherwise.
+  → **The proposition is not false; its premise never holds in deployment.** Adjudication keys on
+  whether a predicate is *functional*, and with `vocabulary: none` — which is every run in this
+  file (E96, A10) — `isMultiValued` falls back to the **extraction model's per-claim
+  `cardinality` guess**. Any relation the model happens to mark `one` is treated as functional. So
+  the store does not sit inert on a conflict-free corpus: **the extractor manufactures the
+  conflicts**, and supersession retires claims that nothing in the corpus contradicts.
+  → **This is A11's false-functional risk, finally measured.** E98 found 0 of 117 on
+  FactConsolidation and said plainly that the corpus could not produce a non-zero because it
+  scores the latest value as gold. Accurate_Retrieval can, and the cost shows up as a
+  **2.6-point aggregate loss**. The risk was never hypothetical; the earlier benchmark was
+  incapable of exposing it.
+  → **It got worse with more data, not better.** At n=1 (E105) this read −1.90 and was recorded as
+  unresolved and leaning negative. At n=3 it is −2.60 and resolved.
+  → **Consequence for the claim.** Adjudication is worth **+30.4** on conflict-bearing memory and
+  **−2.6** where conflicts are absent. It must be scoped rather than switched on by default, and
+  that is a shipping constraint, not a footnote.
