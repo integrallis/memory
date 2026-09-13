@@ -1,0 +1,45 @@
+=== hipporag STOCK prompt=production-example 10:39:30Z ===
+HippoRAG-v2 arm — reader gpt-4o-mini, prompt production-example, k=40, chunk=1000, cap=10
+retrieve() only; rag_qa is not called, so the reader is held identical to our arms.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+{'num_phrase_nodes': 399, 'num_passage_nodes': 7, 'num_total_nodes': 406, 'num_extracted_triples': 416, 'num_triples_with_passage_node': 727, 'num_synonymy_triples': 4, 'num_total_triples': 1133}
+sample 0 (factconsolidation_mh_6k): indexed 7 chunks in 49s
+  factconsolidation_mh_6k: SubEM 9.00% F1 2.54% (n=100, failures=0)
+Traceback (most recent call last):
+  File "/root/harness/run_hipporag_stock.py", line 173, in <module>
+    main()
+  File "/root/harness/run_hipporag_stock.py", line 123, in main
+    store = build_index(chunks, work, args.hippo_llm, args.hippo_embed)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/harness/run_hipporag_stock.py", line 65, in build_index
+    store.index(docs=list(chunks))
+  File "/root/HippoRAG/src/hipporag/HippoRAG.py", line 536, in index
+    new_ner_results_dict, new_triple_results_dict = self.openie.batch_openie(new_openie_rows)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/HippoRAG/src/hipporag/information_extraction/openie_openai.py", line 216, in batch_openie
+    raise RuntimeError(f"NER failed for {len(failed_ner_chunk_ids)} chunk(s): {failed_ner_chunk_ids}")
+RuntimeError: NER failed for 3 chunk(s): ['chunk-fe04b0625b6a98bf12d186a2e6f6d2c1', 'chunk-36981b31987c15e33b1796844a52e4f6', 'chunk-88d174e5bc10086216c85d843e42890d']
+rc=1
+=== hipporag STOCK prompt=bench 10:44:02Z ===
+HippoRAG-v2 arm — reader gpt-4o-mini, prompt bench, k=40, chunk=1000, cap=10
+retrieve() only; rag_qa is not called, so the reader is held identical to our arms.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+{'num_phrase_nodes': 411, 'num_passage_nodes': 7, 'num_total_nodes': 418, 'num_extracted_triples': 445, 'num_triples_with_passage_node': 786, 'num_synonymy_triples': 5, 'num_total_triples': 1225}
+sample 0 (factconsolidation_mh_6k): indexed 7 chunks in 60s
+  factconsolidation_mh_6k: SubEM 14.00% F1 14.33% (n=100, failures=0)
+Traceback (most recent call last):
+  File "/root/harness/run_hipporag_stock.py", line 173, in <module>
+    main()
+  File "/root/harness/run_hipporag_stock.py", line 123, in main
+    store = build_index(chunks, work, args.hippo_llm, args.hippo_embed)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/harness/run_hipporag_stock.py", line 65, in build_index
+    store.index(docs=list(chunks))
+  File "/root/HippoRAG/src/hipporag/HippoRAG.py", line 536, in index
+    new_ner_results_dict, new_triple_results_dict = self.openie.batch_openie(new_openie_rows)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/HippoRAG/src/hipporag/information_extraction/openie_openai.py", line 216, in batch_openie
+    raise RuntimeError(f"NER failed for {len(failed_ner_chunk_ids)} chunk(s): {failed_ner_chunk_ids}")
+RuntimeError: NER failed for 2 chunk(s): ['chunk-88d174e5bc10086216c85d843e42890d', 'chunk-36981b31987c15e33b1796844a52e4f6']
+rc=1
+ALL DONE 10:48:42Z

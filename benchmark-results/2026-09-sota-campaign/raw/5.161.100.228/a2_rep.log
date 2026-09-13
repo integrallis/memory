@@ -1,0 +1,47 @@
+=== 2026-09-13T08:32:26Z START: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 4 --shard 1/3 --require facts=true --require supersede=true --run-tag gen-true-r2-s1o3 --output-dir /root/results/a2rep ===
+answer cap: 2000 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=4  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, supersede=true
+SHARD 1/3: 8 of 22 samples, full-list indices [0, 3, 6, 9, 12, 15, 18, 21]
+samples: 8 — ruler_qa1_197K, eventqa_full, eventqa_full, eventqa_65536, eventqa_131072, eventqa_131072, longmemeval_s*, longmemeval_s*
+sample 0: stored 225/225 chunks in 800s (4 workers)
+sample 1: stored 818/818 chunks in 2577s (4 workers)
+sample 2: stored 500/500 chunks in 1541s (4 workers)
+sample 3: stored 73/73 chunks in 390s (4 workers)
+sample 4: stored 146/146 chunks in 622s (4 workers)
+sample 5: stored 146/146 chunks in 441s (4 workers)
+sample 6: stored 393/393 chunks in 814s (4 workers)
+sample 7: stored 403/403 chunks in 943s (4 workers)
+  eventqa_131072: SubEM 75.50% F1 85.10% (n=200)
+  eventqa_65536: SubEM 86.00% F1 90.59% (n=100)
+  eventqa_full: SubEM 72.00% F1 81.88% (n=200)
+  longmemeval_s*: SubEM 21.67% F1 19.24% (n=120)
+  ruler_qa1_197K: SubEM 56.00% F1 29.20% (n=100)
+
+Accurate_Retrieval: SubEM 64.31%  F1 66.23%  (n=720)
+saved: /root/results/a2rep/results_Accurate_Retrieval_20260913_113423.json
+=== 2026-09-13T11:34:23Z OK: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 4 --shard 1/3 --require facts=true --require supersede=true --run-tag gen-true-r2-s1o3 --output-dir /root/results/a2rep ===
+=== 2026-09-13T11:34:23Z START: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 4 --shard 1/3 --require facts=true --require supersede=true --run-tag gen-true-r3-s1o3 --output-dir /root/results/a2rep ===
+answer cap: 2000 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=4  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, supersede=true
+SHARD 1/3: 8 of 22 samples, full-list indices [0, 3, 6, 9, 12, 15, 18, 21]
+samples: 8 — ruler_qa1_197K, eventqa_full, eventqa_full, eventqa_65536, eventqa_131072, eventqa_131072, longmemeval_s*, longmemeval_s*
+sample 0: stored 225/225 chunks in 1088s (4 workers)
+sample 1: 1/818 chunk stores FAILED
+sample 1: stored 817/818 chunks in 3459s (4 workers)
+sample 2: stored 500/500 chunks in 1849s (4 workers)
+sample 3: stored 73/73 chunks in 382s (4 workers)
+sample 4: stored 146/146 chunks in 688s (4 workers)
+sample 5: stored 146/146 chunks in 544s (4 workers)
+sample 6: stored 393/393 chunks in 1064s (4 workers)
+sample 7: stored 403/403 chunks in 1263s (4 workers)
+  eventqa_131072: SubEM 74.50% F1 83.93% (n=200)
+  eventqa_65536: SubEM 81.00% F1 88.44% (n=100)
+  eventqa_full: SubEM 71.00% F1 82.03% (n=200)
+  longmemeval_s*: SubEM 20.83% F1 18.95% (n=120)
+  ruler_qa1_197K: SubEM 61.00% F1 28.48% (n=100)
+
+Accurate_Retrieval: SubEM 63.61%  F1 65.50%  (n=720)
+saved: /root/results/a2rep/results_Accurate_Retrieval_20260913_153031.json
+=== 2026-09-13T15:30:32Z OK: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 4 --shard 1/3 --require facts=true --require supersede=true --run-tag gen-true-r3-s1o3 --output-dir /root/results/a2rep ===

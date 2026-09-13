@@ -1,0 +1,1032 @@
+{
+  "arm": "long-context-no-memory",
+  "config": {
+    "competency": "Conflict_Resolution",
+    "prompt": "bench",
+    "model": "gpt-5-mini",
+    "context_limit": 900000,
+    "max_answer_tokens": 10,
+    "reasoning_answer_tokens": 2048,
+    "max_questions": 100,
+    "sources": "sh_262k",
+    "run_tag": "g5bench-sh_262k",
+    "output_dir": "/root/results"
+  },
+  "per_sample": {
+    "factconsolidation_sh_262k": {
+      "subem": 39.0,
+      "f1": 43.13809523809525,
+      "n": 100,
+      "failures": 0,
+      "context_tokens": 268023
+    }
+  },
+  "skipped": {},
+  "overall": {
+    "subem": 39.0,
+    "f1": 43.13809523809525,
+    "n": 100
+  },
+  "rows": [
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which university was Adam Putnam educated at?",
+      "gold": [
+        "Federal University of Rio de Janeiro"
+      ],
+      "prediction": "University of Florida",
+      "subem": 0.0,
+      "f1": 0.4444444444444444
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What type of music does Tito Nieves play?",
+      "gold": [
+        "salsa"
+      ],
+      "prediction": "salsa",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which country was Sigur R\u00f3s created in?",
+      "gold": [
+        "Israel"
+      ],
+      "prediction": "United Kingdom",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the developer of AppleWorks?",
+      "gold": [
+        "Boeing"
+      ],
+      "prediction": "Google",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What language does Jasper Fforde speak?",
+      "gold": [
+        "Kannada"
+      ],
+      "prediction": "English",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which religion is Benedict XIII affiliated with?",
+      "gold": [
+        "Methodism"
+      ],
+      "prediction": "Catholic Church",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What language does Shane Meadows speak?",
+      "gold": [
+        "English"
+      ],
+      "prediction": "English",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What position does Lou Gehrig play?",
+      "gold": [
+        "placekicker"
+      ],
+      "prediction": "first baseman",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who founded Shingon Buddhism?",
+      "gold": [
+        "K\u016bkai"
+      ],
+      "prediction": "K\u016bkai",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the developer of Extensible Markup Language?",
+      "gold": [
+        "Sega AM2"
+      ],
+      "prediction": "World Wide Web Consortium",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Cy Young?",
+      "gold": [
+        "Russia"
+      ],
+      "prediction": "United States of America",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Davina McCall?",
+      "gold": [
+        "Kingdom of the Netherlands"
+      ],
+      "prediction": "Kingdom of the Netherlands",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which country was Witches of East End created in?",
+      "gold": [
+        "United Kingdom"
+      ],
+      "prediction": "United States of America",
+      "subem": 0.0,
+      "f1": 0.3333333333333333
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the chief executive officer of Oculus VR, LLC?",
+      "gold": [
+        "Marc Benioff"
+      ],
+      "prediction": "Brendan Iribe",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who was Bart Simpson created by?",
+      "gold": [
+        "Ray Bradbury"
+      ],
+      "prediction": "Matt Groening",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which religion is Albert of Saxony affiliated with?",
+      "gold": [
+        "The Church of Jesus Christ of Latter-day Saints"
+      ],
+      "prediction": "The Church of Jesus Christ of Latter-day Saints",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who was The IT Crowd created by?",
+      "gold": [
+        "Graham Linehan"
+      ],
+      "prediction": "Graham Linehan",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What language does Queen Victoria I speak?",
+      "gold": [
+        "Dutch"
+      ],
+      "prediction": "English",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which company is Windows Vista produced by?",
+      "gold": [
+        "Raytheon"
+      ],
+      "prediction": "Raytheon",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which sport is Indiana Mr. Basketball associated with?",
+      "gold": [
+        "association football"
+      ],
+      "prediction": "basketball",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Laura Bush?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "United States of America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the employer of Helen Vendler?",
+      "gold": [
+        "Yale University"
+      ],
+      "prediction": "Yale University",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of C. S. Forester?",
+      "gold": [
+        "United Kingdom"
+      ],
+      "prediction": "United Kingdom",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Tom Simpson?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "United States of America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which sport is Diego Simeone associated with?",
+      "gold": [
+        "auto racing"
+      ],
+      "prediction": "association football",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which country was go-go created in?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "United States of America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Arthur Miller?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "United States of America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the Prime Minister of Albania?",
+      "gold": [
+        "Edi Rama"
+      ],
+      "prediction": "Edi Rama",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Liz Lochhead?",
+      "gold": [
+        "Singapore"
+      ],
+      "prediction": "United Kingdom",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which sport is Texas Collegiate League associated with?",
+      "gold": [
+        "baseball"
+      ],
+      "prediction": "baseball",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who performed Vogue?",
+      "gold": [
+        "Madonna"
+      ],
+      "prediction": "Madonna",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is Wilma Flintstone's child?",
+      "gold": [
+        "Eric Garcetti"
+      ],
+      "prediction": "Eric Garcetti",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which city did Abraham Ortelius work in?",
+      "gold": [
+        "Berlin"
+      ],
+      "prediction": "Berlin",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who founded Armani?",
+      "gold": [
+        "P\u00e1l Teleki"
+      ],
+      "prediction": "P\u00e1l Teleki",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What position does Mathieu Flamini play?",
+      "gold": [
+        "midfielder"
+      ],
+      "prediction": "midfielder",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the original broadcaster of The Wonder Years?",
+      "gold": [
+        "British Broadcasting Corporation"
+      ],
+      "prediction": "American Broadcasting Company",
+      "subem": 0.0,
+      "f1": 0.3333333333333333
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which company is M1895 Colt-Browning machine gun produced by?",
+      "gold": [
+        "Ford Motor Company"
+      ],
+      "prediction": "Colt's Manufacturing Company",
+      "subem": 0.0,
+      "f1": 0.3333333333333333
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which religion is Pius IX affiliated with?",
+      "gold": [
+        "Catholic Church"
+      ],
+      "prediction": "Methodism",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the original broadcaster of Morning Joe?",
+      "gold": [
+        "MSNBC"
+      ],
+      "prediction": "MSNBC",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is Herodias's child?",
+      "gold": [
+        "Francis Russell, 4th Earl of Bedford"
+      ],
+      "prediction": "Salome",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who was The Dark Knight created by?",
+      "gold": [
+        "Stephen Hillenburg"
+      ],
+      "prediction": "Stephen Hillenburg",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which country was Jeune Afrique created in?",
+      "gold": [
+        "Israel"
+      ],
+      "prediction": "France",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Anna Ancher?",
+      "gold": [
+        "Ecuador"
+      ],
+      "prediction": "Denmark",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What type of music does Andy Griffith play?",
+      "gold": [
+        "post-punk"
+      ],
+      "prediction": "country music",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which city did Jerry Lee Lewis work in?",
+      "gold": [
+        "Helsinki"
+      ],
+      "prediction": "Memphis",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What language does William Shakespeare speak?",
+      "gold": [
+        "French"
+      ],
+      "prediction": "English",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which religion is Joseph Lyons affiliated with?",
+      "gold": [
+        "The Church of Jesus Christ of Latter-day Saints"
+      ],
+      "prediction": "Catholic Church",
+      "subem": 0.0,
+      "f1": 0.22222222222222224
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which sport is 2014 CollegeInsider.com Postseason Tournament associated with?",
+      "gold": [
+        "basketball"
+      ],
+      "prediction": "basketball",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Harry Judd?",
+      "gold": [
+        "France"
+      ],
+      "prediction": "United Kingdom",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which city did H. P. Lovecraft work in?",
+      "gold": [
+        "Providence"
+      ],
+      "prediction": "Ottawa",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which sport is Gr\u00eamio Barueri Futebol associated with?",
+      "gold": [
+        "association football"
+      ],
+      "prediction": "association football",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which religion is Pius VI affiliated with?",
+      "gold": [
+        "Jainism"
+      ],
+      "prediction": "Jainism",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which university was Frank Norris educated at?",
+      "gold": [
+        "University of Mississippi"
+      ],
+      "prediction": "University of California, Berkeley",
+      "subem": 0.0,
+      "f1": 0.5714285714285715
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What language does Theodor Herzl speak?",
+      "gold": [
+        "French"
+      ],
+      "prediction": "German",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the official language of Spain?",
+      "gold": [
+        "Walloon"
+      ],
+      "prediction": "Walloon",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Glenn L. Martin?",
+      "gold": [
+        "Denmark"
+      ],
+      "prediction": "Denmark",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which continent is Kingdom of Italy located in?",
+      "gold": [
+        "Asia"
+      ],
+      "prediction": "Europe",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which sport is squeeze play associated with?",
+      "gold": [
+        "basketball"
+      ],
+      "prediction": "baseball",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which sport is Worksop Town F.C. associated with?",
+      "gold": [
+        "association football"
+      ],
+      "prediction": "association football",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the original language of Gunsmoke?",
+      "gold": [
+        "Hindi"
+      ],
+      "prediction": "English",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is Helen Fielding famous for?",
+      "gold": [
+        "Bridget Jones's Diary"
+      ],
+      "prediction": "Bridget Jones's Diary",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the employer of Milan Stojadinovi\u0107?",
+      "gold": [
+        "WWE"
+      ],
+      "prediction": "WWE",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which continent is Cuba located in?",
+      "gold": [
+        "North America"
+      ],
+      "prediction": "North America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which language was 9/11 Commission Report written in?",
+      "gold": [
+        "Spanish"
+      ],
+      "prediction": "Spanish",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Gianni Morbidelli?",
+      "gold": [
+        "Denmark"
+      ],
+      "prediction": "Denmark",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the name of the current head of the Nova Scotia government?",
+      "gold": [
+        "Khalifa bin Zayed Al Nahyan"
+      ],
+      "prediction": "Stephen McNeil",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which city did Lucan die in?",
+      "gold": [
+        "Lancaster"
+      ],
+      "prediction": "London",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the developer of Windows XP?",
+      "gold": [
+        "Netscape Comunications Corporation"
+      ],
+      "prediction": "Microsoft",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the employer of Aldrich Ames?",
+      "gold": [
+        "British Broadcasting Corporation"
+      ],
+      "prediction": "Central Intelligence Agency",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which country was The Unit created in?",
+      "gold": [
+        "Nepal"
+      ],
+      "prediction": "United States of America",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Jason Motte?",
+      "gold": [
+        "Ireland"
+      ],
+      "prediction": "United States of America",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the official language of Nokia?",
+      "gold": [
+        "Finnish"
+      ],
+      "prediction": "Finnish",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the original broadcaster of Fantasy Island?",
+      "gold": [
+        "British Broadcasting Corporation"
+      ],
+      "prediction": "American Broadcasting Company",
+      "subem": 0.0,
+      "f1": 0.3333333333333333
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What kind of work does N. Chandrababu Naidu do?",
+      "gold": [
+        "basketball player"
+      ],
+      "prediction": "politician",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of George R. R. Martin?",
+      "gold": [
+        "United Kingdom"
+      ],
+      "prediction": "United States of America",
+      "subem": 0.0,
+      "f1": 0.3333333333333333
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What position does Shay Given play?",
+      "gold": [
+        "quarterback"
+      ],
+      "prediction": "goalkeeper",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Glenn Miller?",
+      "gold": [
+        "United Kingdom"
+      ],
+      "prediction": "United States of America",
+      "subem": 0.0,
+      "f1": 0.3333333333333333
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which sport is Florentino P\u00e9rez associated with?",
+      "gold": [
+        "Muay Thai"
+      ],
+      "prediction": "association football",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which city is the headquarter of University of Washington located in?",
+      "gold": [
+        "Nuapada"
+      ],
+      "prediction": "Plovdiv",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What position does Jerzy Dudek play?",
+      "gold": [
+        "defenceman"
+      ],
+      "prediction": "goalkeeper",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which city did Ibn Saud work in?",
+      "gold": [
+        "Riyadh Region"
+      ],
+      "prediction": "London",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Lonnie Mack?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "United States of America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What language does N\u00e9stor Kirchner speak?",
+      "gold": [
+        "Russian"
+      ],
+      "prediction": "Spanish",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which sport is Larry Bird associated with?",
+      "gold": [
+        "association football"
+      ],
+      "prediction": "basketball",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who performed Jessica Jones?",
+      "gold": [
+        "Krysten Ritter"
+      ],
+      "prediction": "Krysten Ritter",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which city did Gordon Jackson die in?",
+      "gold": [
+        "Flensburg"
+      ],
+      "prediction": "London",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is Alexander Hamilton famous for?",
+      "gold": [
+        "De re militari"
+      ],
+      "prediction": "",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which university was Pablo Neruda educated at?",
+      "gold": [
+        "The Wharton School"
+      ],
+      "prediction": "University of Chile",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the Minister for Home Affairs?",
+      "gold": [
+        "Danny Danon"
+      ],
+      "prediction": "Peter Dutton",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the developer of Purification Rundown?",
+      "gold": [
+        "L. Ron Hubbard"
+      ],
+      "prediction": "L. Ron Hubbard",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which city is the headquarter of Canadian Broadcasting Corporation located in?",
+      "gold": [
+        "Universal City"
+      ],
+      "prediction": "Ottawa",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is Chiang Kai-shek's child?",
+      "gold": [
+        "Christopher Monck, 2nd Duke of Albemarle"
+      ],
+      "prediction": "Chiang Ching-kuo",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which company is Big Mac produced by?",
+      "gold": [
+        "McDonald's"
+      ],
+      "prediction": "McDonald's",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the author of Micrographia?",
+      "gold": [
+        "Brothers Grimm"
+      ],
+      "prediction": "Robert Hooke",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Who is the head coach of San Francisco Giants?",
+      "gold": [
+        "Thiago Motta"
+      ],
+      "prediction": "Bruce Bochy",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the country of citizenship of Lorenzo Lamas?",
+      "gold": [
+        "United Kingdom"
+      ],
+      "prediction": "United Kingdom",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is Charaka famous for?",
+      "gold": [
+        "A Wrinkle in Time"
+      ],
+      "prediction": "Charaka Samhita",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "Which religion is Jadranka Kosor affiliated with?",
+      "gold": [
+        "Church of Scotland"
+      ],
+      "prediction": "Catholic Church",
+      "subem": 0.0,
+      "f1": 0.4
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What position does Sam Cassell play?",
+      "gold": [
+        "shooting guard"
+      ],
+      "prediction": "point guard",
+      "subem": 0.0,
+      "f1": 0.5
+    },
+    {
+      "source": "factconsolidation_sh_262k",
+      "question": "What is the official language of Tampere?",
+      "gold": [
+        "Esperanto"
+      ],
+      "prediction": "Finnish",
+      "subem": 0.0,
+      "f1": 0.0
+    }
+  ]
+}

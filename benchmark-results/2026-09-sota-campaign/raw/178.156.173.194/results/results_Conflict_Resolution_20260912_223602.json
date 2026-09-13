@@ -1,0 +1,1786 @@
+{
+  "competency": "Conflict_Resolution",
+  "timestamp": "2026-09-12T22:34:10.741089",
+  "config": {
+    "competency": "Conflict_Resolution",
+    "base_url": "http://localhost:8081",
+    "model": "gpt-4o-mini",
+    "retrieve_num": 40,
+    "max_samples": null,
+    "max_questions": 100,
+    "store_workers": 4,
+    "sources": "mh_6k",
+    "prompt": "production-example",
+    "max_answer_tokens": 10,
+    "chunk_size": 1000,
+    "chunk_overlap": 100,
+    "run_tag": "a11-journal",
+    "require": [
+      "supersede=true"
+    ],
+    "trunk": false,
+    "graph_walk": true,
+    "lru_mode": "flat",
+    "output_dir": "/root/results"
+  },
+  "run_tag": "a11-journal",
+  "server_config": {
+    "build": "0.0.1-SNAPSHOT",
+    "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated",
+    "graphHops": "3",
+    "narrateExpansion": "true",
+    "embedder": "gemma",
+    "embedderWorkers": "4",
+    "rerank": "false",
+    "rerankModel": "",
+    "rerankOverFetch": "",
+    "facts": "true",
+    "factsModel": "gpt-4o-mini",
+    "canonicalPredicates": "true",
+    "vocabulary": "none",
+    "summarizer": "false",
+    "consolidation": "false",
+    "persistence": "off",
+    "index": "VectorCollectionIndex",
+    "admission": "exactDedup=true contradictionDetection=true semanticDedup=true@0.9",
+    "supersede": "true",
+    "lastWriteWins": "false",
+    "trust": "uniform(REPORTED)",
+    "trunks": "strategy=fixed maxHops=3 maxClaims=40",
+    "auditJournal": "/root/a11_journal.jsonl",
+    "erasure": "disabled",
+    "erasureAuthority": "none (every call refused)",
+    "type.semantic": "inherits",
+    "type.episodic": "inherits",
+    "type.procedural": "inherits",
+    "type.entity": "inherits",
+    "type.persona": "inherits",
+    "type.toolbox": "inherits",
+    "type.workflow": "inherits",
+    "type.summary.section": "inherits",
+    "type.summary.arc": "inherits",
+    "type.summary.global": "inherits",
+    "type.trunk": "inherits"
+  },
+  "openai_retries": 0,
+  "total_samples": 1,
+  "individual_results": [
+    {
+      "sample_idx": 0,
+      "question_idx": 0,
+      "question": "What is the country of citizenship of the spouse of the author of Our Mutual Friend?",
+      "expected": [
+        "Belgium"
+      ],
+      "predicted": "Belgium",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 1.1463267803192139,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 1,
+      "question": "In which location did the spouse of Igor of Kiev pass away?",
+      "expected": [
+        "Rodez"
+      ],
+      "predicted": "Rodez",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5140008926391602,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 2,
+      "question": "Which country is the birthplace of the sport associated with Steve Sax?",
+      "expected": [
+        "Italy"
+      ],
+      "predicted": "Italy",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6226925849914551,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 3,
+      "question": "Which city serves as the capital of the country of origin for the sport of the Tunisia national football team?",
+      "expected": [
+        "Russellville"
+      ],
+      "predicted": "Russellville",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6954941749572754,
+      "num_retrieved": 28,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 4,
+      "question": "What is the sport that Blair Walsh plays in which he is known for his position on the team?",
+      "expected": [
+        "rugby"
+      ],
+      "predicted": "American football.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7130358219146729,
+      "num_retrieved": 27,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 5,
+      "question": "What is the name of the educational institution where the partner of Nicolae Ceau\u0219escu was educated?",
+      "expected": [
+        "Baldwin Wallace University"
+      ],
+      "predicted": "Baldwin Wallace University.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6216115951538086,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 6,
+      "question": "Which country does the current CEO of Twitter hold citizenship of?",
+      "expected": [
+        "France"
+      ],
+      "predicted": "France",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6058628559112549,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 7,
+      "question": "On which continent was the place of birth of Thomas Arne located?",
+      "expected": [
+        "Oceania"
+      ],
+      "predicted": "Europe.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5368809700012207,
+      "num_retrieved": 36,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 8,
+      "question": "To which continent does the country of citizenship of Colin Irwin pertain?",
+      "expected": [
+        "North America"
+      ],
+      "predicted": "Europe",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5529360771179199,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 9,
+      "question": "What is the location of work of the founder of the religion to which John Walsh belongs?",
+      "expected": [
+        "Berlin"
+      ],
+      "predicted": "Berlin",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.588775634765625,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 10,
+      "question": "What is the religious affiliation of the person who founded the Transcendental Meditation movement?",
+      "expected": [
+        "atheism"
+      ],
+      "predicted": "Atheism.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7274987697601318,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 11,
+      "question": "What was the religion of the person with the citizenship of the country to which Edmund Burke belonged?",
+      "expected": [
+        "Zoroastrianism"
+      ],
+      "predicted": "Zoroastrianism",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7429516315460205,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 12,
+      "question": "What is the capital city of the country where the sport associated with John Harkes has its origin?",
+      "expected": [
+        "Duluth"
+      ],
+      "predicted": "Duluth",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7761023044586182,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 13,
+      "question": "Which faith is the partner of Laura Bush associated with?",
+      "expected": [
+        "Anglicanism"
+      ],
+      "predicted": "Anglicanism",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6025786399841309,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 14,
+      "question": "What was the name of the head of state in the country where Andrew Carnegie was a citizen?",
+      "expected": [
+        "Emmerson Mnangagwa"
+      ],
+      "predicted": "Elizabeth II.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6251943111419678,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 15,
+      "question": "From which capital city did the Surrey Senior Cup, a sports competition, originate?",
+      "expected": [
+        "Russellville"
+      ],
+      "predicted": "Duluth.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6575031280517578,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 16,
+      "question": "From which country does the sport, with which Carlos G\u00f3mez is associated, come from?",
+      "expected": [
+        "Soviet Union"
+      ],
+      "predicted": "Soviet Union",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5432791709899902,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 17,
+      "question": "In which city is the capital of the country where Madame du Barry held a citizenship?",
+      "expected": [
+        "London"
+      ],
+      "predicted": "London",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7237758636474609,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 18,
+      "question": "What is the job title of the chairperson of the political organization Fatah?",
+      "expected": [
+        "soldier"
+      ],
+      "predicted": "Politician.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6661367416381836,
+      "num_retrieved": 35,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 19,
+      "question": "Which city is the capital of the country where the performer of \"Free as a Bird\"'s director/manager comes from?",
+      "expected": [
+        "Duluth"
+      ],
+      "predicted": "London",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6070840358734131,
+      "num_retrieved": 28,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 20,
+      "question": "What is the language of the work that was created by the individual who created Rand al'Thor?",
+      "expected": [
+        "Persian"
+      ],
+      "predicted": "The language of the work that was created by the",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7465894222259521,
+      "num_retrieved": 28,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 21,
+      "question": "What is the work location of the person who founded the religion Karen Armstrong belongs to?",
+      "expected": [
+        "Edinburgh"
+      ],
+      "predicted": "Edinburgh",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5383718013763428,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 22,
+      "question": "What is the name of the child category of \"Categories\" created by the author?",
+      "expected": [
+        "George Alexander Kohut"
+      ],
+      "predicted": "George Alexander Kohut",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5937080383300781,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 23,
+      "question": "Where is the country of origin of FC Vorskla Poltava?",
+      "expected": [
+        "Soviet Union"
+      ],
+      "predicted": "Soviet Union.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5608899593353271,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 24,
+      "question": "Which city is the capital of the country where the CEO of the developer of SteamOS holds a citizenship?",
+      "expected": [
+        "Harare"
+      ],
+      "predicted": "Rajanpur.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6384415626525879,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 25,
+      "question": "What is the name of the person who is the chief executive officer of the developer of F-22 Raptor?",
+      "expected": [
+        "Adel al-Jubeir"
+      ],
+      "predicted": "Adel al-Jubeir.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6665267944335938,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 26,
+      "question": "Who holds the position of chairperson in the organization where Joseph Story was employed?",
+      "expected": [
+        "Peter Diamandis"
+      ],
+      "predicted": "Peter Diamandis.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7363936901092529,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 27,
+      "question": "What city serves as the capital of the country where the performer who is the spouse of Derek Shepherd holds citizenship?",
+      "expected": [
+        "Harrisville"
+      ],
+      "predicted": "The capital is Harrisville.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6331913471221924,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 28,
+      "question": "What is the name of the city that serves as the capital of the country to which Sable belongs?",
+      "expected": [
+        "Prague"
+      ],
+      "predicted": "Prague",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7054133415222168,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 29,
+      "question": "In which city serves as the capital of the country of citizenship of Country Joe McDonald?",
+      "expected": [
+        "Rajanpur"
+      ],
+      "predicted": "Rajanpur",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6218891143798828,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 30,
+      "question": "What city or town is the headquarters of the educational institution, where the performer of the album \"Blood on the Tracks\" received education, located in?",
+      "expected": [
+        "New York City"
+      ],
+      "predicted": "New York City.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6402995586395264,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 31,
+      "question": "What is the name of the chief executive of the country where the sport associated with Bo Ryan was first developed?",
+      "expected": [
+        "Giuseppe Conte"
+      ],
+      "predicted": "Dennis Muilenburg",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5851247310638428,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 32,
+      "question": "What is the continent of origin of the chief executive officer for the developer of Windows Phone?",
+      "expected": [
+        "North America"
+      ],
+      "predicted": "San Francisco",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6611876487731934,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 33,
+      "question": "Which continent does the country where the sport played by the Slovakia national football team originated come from?",
+      "expected": [
+        "South America"
+      ],
+      "predicted": "Oceania",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5897552967071533,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 34,
+      "question": "Which religion was the partner of Ferdinand Marcos associated with?",
+      "expected": [
+        "atheism"
+      ],
+      "predicted": "Atheism.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6911478042602539,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 35,
+      "question": "What is the name of the significant creation associated with the creator of Vito Corleone?",
+      "expected": [
+        "The Fairly OddParents"
+      ],
+      "predicted": "The Fairly OddParents.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 47.214832067489624,
+      "query_time": 0.577627420425415,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 36,
+      "question": "To which country does the performer who goes by the name Rocket Man hold citizenship?",
+      "expected": [
+        "Japan"
+      ],
+      "predicted": "Elton John is a citizen of United Kingdom.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7983391284942627,
+      "num_retrieved": 36,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 37,
+      "question": "Which language does the performer of Hermione Granger know how to speak, write or sign?",
+      "expected": [
+        "German"
+      ],
+      "predicted": "English and German.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5598399639129639,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 38,
+      "question": "From which country does the musical genre Michael Mantler is associated with come from?",
+      "expected": [
+        "Canada"
+      ],
+      "predicted": "Canada",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5364437103271484,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 39,
+      "question": "Which sport is associated with the position played by Robert Parish on a team or his specialty?",
+      "expected": [
+        "Muay Thai"
+      ],
+      "predicted": "Muay Thai",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7671380043029785,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 40,
+      "question": "What is the name of the person who founded the organization that Benjamin Mazar was part of?",
+      "expected": [
+        "Philippe, Duke of Orl\u00e9ans"
+      ],
+      "predicted": "Philippe, Duke of Orl\u00e9ans.",
+      "subem": 1.0,
+      "f1": 0.75,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6704673767089844,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 41,
+      "question": "Which language is recognized as the official language of the place where Gennady Rozhdestvensky took his last breath?",
+      "expected": [
+        "German"
+      ],
+      "predicted": "German",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6027259826660156,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 42,
+      "question": "What is the birthplace of the author of \"The Marriage of Figaro\"?",
+      "expected": [
+        "Leeds"
+      ],
+      "predicted": "The birthplace of the author of \"The Marriage of",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7273235321044922,
+      "num_retrieved": 36,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 43,
+      "question": "In which country was Darryl Strawberry's sport developed, and who is the head of government in that nation?",
+      "expected": [
+        "Shinz\u014d Abe"
+      ],
+      "predicted": "Darryl Strawberry's sport, baseball, was",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6327252388000488,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 44,
+      "question": "Which city serves as the capital of the country where the sport that Mike D'Antoni specialized in hails from?",
+      "expected": [
+        "London"
+      ],
+      "predicted": "Duluth.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7282989025115967,
+      "num_retrieved": 28,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 45,
+      "question": "At what location did the author of \"Sketches by Boz\" breathe his last?",
+      "expected": [
+        "London"
+      ],
+      "predicted": "Gads Hill Place.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6209263801574707,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 46,
+      "question": "What is the capital city of the country from which the sport of Daniele De Rossi originated?",
+      "expected": [
+        "Tokyo"
+      ],
+      "predicted": "Duluth.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7501466274261475,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 47,
+      "question": "To which continent is the country of citizenship of Ferdinand von Richthofen located?",
+      "expected": [
+        "Asia"
+      ],
+      "predicted": "Africa.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6560707092285156,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 48,
+      "question": "In which city is the capital of the country where the sport played by Galwegians RFC was originated?",
+      "expected": [
+        "Grosseto"
+      ],
+      "predicted": "Grosseto",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6701698303222656,
+      "num_retrieved": 26,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 49,
+      "question": "What languages are spoken, written or signed by the founder of Shingon Buddhism?",
+      "expected": [
+        "Latin"
+      ],
+      "predicted": "Latin, Japanese.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.689185380935669,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 50,
+      "question": "What is the place of death of the partner of the head of government of the Council of People's Commissars?",
+      "expected": [
+        "Mansourah, Algeria"
+      ],
+      "predicted": "Moscow.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6215062141418457,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 51,
+      "question": "What is the professional role of the chairperson of the Congolese Party of Labour?",
+      "expected": [
+        "journalist"
+      ],
+      "predicted": "Politician.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.752281904220581,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 52,
+      "question": "Where did the religion associated with the Bagratuni Dynasty come into existence?",
+      "expected": [
+        "Taipei"
+      ],
+      "predicted": "Taipei",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5346434116363525,
+      "num_retrieved": 27,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 53,
+      "question": "What country does the genre of music associated with the spouse of Roy Rogers originate from?",
+      "expected": [
+        "Russian Empire"
+      ],
+      "predicted": "Russian Empire",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6959989070892334,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 54,
+      "question": "In which city is the capital located of the country where the director/producer of \"666 Park Avenue\" is a citizen?",
+      "expected": [
+        "Beaumont"
+      ],
+      "predicted": "The capital is located in Harrisville.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5905821323394775,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 55,
+      "question": "In what place was the organization that Ron Dennis works for, first established?",
+      "expected": [
+        "Sweden"
+      ],
+      "predicted": "Sweden.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5549273490905762,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 56,
+      "question": "On which continent was Le Petit Parisien originally made?",
+      "expected": [
+        "Africa"
+      ],
+      "predicted": "Germany is located in the continent of Europe.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.8039512634277344,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 57,
+      "question": "Which city serves as the capital city of the country where the sport played by the partner of Victoria Beckham originated?",
+      "expected": [
+        "Oderzo"
+      ],
+      "predicted": "Duluth",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7012374401092529,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 58,
+      "question": "What is the name of the political entity that was established from the successor of the Sasanian Empire?",
+      "expected": [
+        "Charles Frederick, Duke of Holstein-Gottorp"
+      ],
+      "predicted": "Walter Chrysler.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5367443561553955,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 59,
+      "question": "In which city is the capital of the country that FC Irtysh Omsk originates from located?",
+      "expected": [
+        "Duluth"
+      ],
+      "predicted": "Duluth",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6410953998565674,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 60,
+      "question": "What is the place of death of the performer of the song collection \"Back to Black\"?",
+      "expected": [
+        "Berlin"
+      ],
+      "predicted": "Berlin",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6139383316040039,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 61,
+      "question": "What was the sport that Hines Ward competed in professionally?",
+      "expected": [
+        "field hockey"
+      ],
+      "predicted": "American football.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.4979269504547119,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 62,
+      "question": "In which position did the person related to the original broadcaster of \"The Brady Bunch\" serve?",
+      "expected": [
+        "Ernst Heinkel"
+      ],
+      "predicted": "The director of American Broadcasting Company is Ernst Heinkel",
+      "subem": 1.0,
+      "f1": 0.3636363636363636,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6894242763519287,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 63,
+      "question": "In what location did the person who founded Chanel pass away?",
+      "expected": [
+        "Montm\u00e9lian"
+      ],
+      "predicted": "Andy Warhol died in the city of New York",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6949071884155273,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 64,
+      "question": "What is the country of citizenship of the author of \"Starship Troopers\"?",
+      "expected": [
+        "United Kingdom"
+      ],
+      "predicted": "United Kingdom.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5297894477844238,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 65,
+      "question": "Which individual holds the position of director/manager at the company that employs Dave Filoni?",
+      "expected": [
+        "Narendra Modi"
+      ],
+      "predicted": "Kathleen Kennedy.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5841572284698486,
+      "num_retrieved": 35,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 66,
+      "question": "In what language is the notable work associated with Hugh Hefner written?",
+      "expected": [
+        "German"
+      ],
+      "predicted": "The Vampyre was written in the language of English",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6926088333129883,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 67,
+      "question": "Which city serves as the capital of the country that gave rise to the sport played by Rog\u00e9rio Ceni?",
+      "expected": [
+        "New Delhi"
+      ],
+      "predicted": "Grosseto.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.8809182643890381,
+      "num_retrieved": 26,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 68,
+      "question": "From which educational institution did the author of 'Sidereus Nuncius' receive their education?",
+      "expected": [
+        "University of Southern California"
+      ],
+      "predicted": "The author of Sidereus Nuncius received",
+      "subem": 0.0,
+      "f1": 0.2,
+      "store_time": 47.214832067489624,
+      "query_time": 0.601799726486206,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 69,
+      "question": "What is the place of death of the author of Endymion?",
+      "expected": [
+        "Leipzig"
+      ],
+      "predicted": "John Keats died in the city of Leipzig and",
+      "subem": 1.0,
+      "f1": 0.19999999999999998,
+      "store_time": 47.214832067489624,
+      "query_time": 0.52850341796875,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 70,
+      "question": "In which city can the headquarters of the educational institution attended by the spouse of Sophia Hawthorne be found?",
+      "expected": [
+        "Botevgrad"
+      ],
+      "predicted": "Botevgrad",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6156256198883057,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 71,
+      "question": "What is the name of the chief of state of the country where Leo Stein holds citizenship?",
+      "expected": [
+        "Connachta"
+      ],
+      "predicted": "Connachta",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5987899303436279,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 72,
+      "question": "What is the name of the chief of state of the country that Hal Needham belongs to?",
+      "expected": [
+        "Connachta"
+      ],
+      "predicted": "Connachta",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6917650699615479,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 73,
+      "question": "Who serves as the head of government in the location where the AP1000 was made by its manufacturer?",
+      "expected": [
+        "Jonathan Rothschild"
+      ],
+      "predicted": "Bill Peduto",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.630073070526123,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 74,
+      "question": "In what place did the author of \"A Wizard of Earthsea\" breathe his last?",
+      "expected": [
+        "Wolverhampton"
+      ],
+      "predicted": "Pius XII died in the city of Wolverhampton",
+      "subem": 1.0,
+      "f1": 0.2222222222222222,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6237480640411377,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 75,
+      "question": "Which religion does the partner of the performer of \"Aladdin Sane\" follow?",
+      "expected": [
+        "interdenominational organization"
+      ],
+      "predicted": "Iman is affiliated with the religion of Islam.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.57131028175354,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 76,
+      "question": "At which location does the Prime Minister of Sweden spend most of their work hours?",
+      "expected": [
+        "Washington, D.C."
+      ],
+      "predicted": "Washington, D.C.",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5460460186004639,
+      "num_retrieved": 37,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 77,
+      "question": "What is the capital city of the country whose citizenship is held by the CEO of the developer of AppleScript?",
+      "expected": [
+        "Rome"
+      ],
+      "predicted": "Rome",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.4832785129547119,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 78,
+      "question": "Which continent is the country of origin for Gala RFC located in?",
+      "expected": [
+        "Africa"
+      ],
+      "predicted": "Africa",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5740649700164795,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 79,
+      "question": "What sport is associated with the position played by Irving Fryar on a team/specialty?",
+      "expected": [
+        "rugby"
+      ],
+      "predicted": "Rugby.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6692700386047363,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 80,
+      "question": "In which continent is the country to which C\u00e9dric Klapisch holds citizenship located?",
+      "expected": [
+        "Antarctica"
+      ],
+      "predicted": "Antarctica",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7131550312042236,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 81,
+      "question": "What is the location of the headquarters of the company where Leonte R\u0103utu worked?",
+      "expected": [
+        "Ankara"
+      ],
+      "predicted": "Ankara.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5981295108795166,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 82,
+      "question": "To whom does the head of government of the country of origin of Club Nouveau report to?",
+      "expected": [
+        "Elizabeth II"
+      ],
+      "predicted": "Tony Blair.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5941369533538818,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 83,
+      "question": "Which individual is responsible for founding the organization that has its headquarters in the same location where Bill Frisell received his education?",
+      "expected": [
+        "William Penn"
+      ],
+      "predicted": "William Penn.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 47.214832067489624,
+      "query_time": 0.7319612503051758,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 84,
+      "question": "In which city of the country where Charles Messier held citizenship is the capital located?",
+      "expected": [
+        "Tehran"
+      ],
+      "predicted": "Tehran",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.55149245262146,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 85,
+      "question": "Which country does the sportsperson who specializes in Lisa Leslie's position originally come from?",
+      "expected": [
+        "Philippines"
+      ],
+      "predicted": "Philippines",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.674074649810791,
+      "num_retrieved": 28,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 86,
+      "question": "What is the name of the capital city of the country where the founder of the manufacturer of Ford F-Series hailed from?",
+      "expected": [
+        "New Delhi"
+      ],
+      "predicted": "Harare",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5379633903503418,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 87,
+      "question": "Which city serves as the capital of the country where the sport that Sandy Alderson is associated with originated?",
+      "expected": [
+        "Duluth"
+      ],
+      "predicted": "Tokyo",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5940701961517334,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 88,
+      "question": "Which language is the official language of the country whose citizenship is held by the director/manager of \"Past Masters\"?",
+      "expected": [
+        "Arabic"
+      ],
+      "predicted": "English.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.725428581237793,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 89,
+      "question": "Which nation is the birthplace of the sport that features the split-finger fastball?",
+      "expected": [
+        "Australia"
+      ],
+      "predicted": "Australia.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5936751365661621,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 90,
+      "question": "In which languages can the author of \"The Witcher\" write, speak, or sign?",
+      "expected": [
+        "French"
+      ],
+      "predicted": "T. S. Eliot can speak French and English",
+      "subem": 1.0,
+      "f1": 0.2222222222222222,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6627850532531738,
+      "num_retrieved": 34,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 91,
+      "question": "In which city is the capital of the country, where the book \"The Birth of Tragedy\" first came from, located?",
+      "expected": [
+        "Duluth"
+      ],
+      "predicted": "The capital of the country where \"The Birth of",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.576190710067749,
+      "num_retrieved": 29,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 92,
+      "question": "In what language are communications in the headquarters location of the manufacturer of Il-2 Shturmovik conducted officially?",
+      "expected": [
+        "German"
+      ],
+      "predicted": "German",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5957050323486328,
+      "num_retrieved": 31,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 93,
+      "question": "Which city serves as the capital of the country where the spouse of the performer of \"Viva Las Vegas\" is a citizen?",
+      "expected": [
+        "Harare"
+      ],
+      "predicted": "Harare",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.805840253829956,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 94,
+      "question": "What is the country of origin of the sport that the New Firm is related to?",
+      "expected": [
+        "Japan"
+      ],
+      "predicted": "Japan",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6276412010192871,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 95,
+      "question": "Which religious leader is responsible for founding the religion to which Sarit Thanarat belongs?",
+      "expected": [
+        "Mekere Morauta"
+      ],
+      "predicted": "Gautama Buddha.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5433609485626221,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 96,
+      "question": "At which place did the creator of \"Lady Windermere's Fan\" breathe their last?",
+      "expected": [
+        "Guangzhou"
+      ],
+      "predicted": "Guangzhou",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.5665590763092041,
+      "num_retrieved": 33,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 97,
+      "question": "what kind of music does \"Born in the U.S.A.\" fall under according to its performer?",
+      "expected": [
+        "Australian hip hop"
+      ],
+      "predicted": "Rock music.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6135644912719727,
+      "num_retrieved": 32,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 98,
+      "question": "What is the capital city of the country where the founder of the manufacturer of Ford Transit Connect holds citizenship?",
+      "expected": [
+        "Paris"
+      ],
+      "predicted": "Harare",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.6016237735748291,
+      "num_retrieved": 30,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 99,
+      "question": "In what language are the official documents of the country where Alta IF originates written?",
+      "expected": [
+        "Swedish"
+      ],
+      "predicted": "Swedish.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 47.214832067489624,
+      "query_time": 0.563279390335083,
+      "num_retrieved": 31,
+      "store_failures": 0
+    }
+  ],
+  "metrics": {
+    "subem": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "f1": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.6666666666666666,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.5,
+      0.0,
+      0.5,
+      0.5,
+      0.0,
+      1.0,
+      1.0,
+      0.6666666666666666,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.6666666666666666,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.75,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.3636363636363636,
+      0.0,
+      0.5,
+      0.0,
+      0.0,
+      0.0,
+      0.2,
+      0.19999999999999998,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.2222222222222222,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.5,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.2222222222222222,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "final_subem": 0.59,
+  "final_f1": 0.42458080808080806,
+  "num_evaluated": 100,
+  "per_source": {
+    "factconsolidation_mh_6k": {
+      "n": 100,
+      "subem": 0.59,
+      "f1": 0.42458080808080806
+    }
+  },
+  "question_failures": 0
+}

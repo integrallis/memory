@@ -1,0 +1,42 @@
+=== 2026-09-12T17:33:41Z START: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 5 --require facts=true --require supersede=true --run-tag gen-sup-true-r1 --output-dir /root/results ===
+answer cap: 2000 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, supersede=true
+samples: 22 — ruler_qa1_197K, ruler_qa2_421K, eventqa_full, eventqa_full, eventqa_full, eventqa_full, eventqa_full, eventqa_65536, eventqa_65536, eventqa_65536, eventqa_65536, eventqa_65536, eventqa_131072, eventqa_131072, eventqa_131072, eventqa_131072, eventqa_131072, longmemeval_s*, longmemeval_s*, longmemeval_s*, longmemeval_s*, longmemeval_s*
+sample 0: stored 225/225 chunks in 556s (5 workers)
+=== 2026-09-12T18:06:54Z START: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 3 --require facts=true --require supersede=true --run-tag gen-sup-true-r1 --output-dir /root/results ===
+answer cap: 2000 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=3  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, supersede=true
+samples: 22 — ruler_qa1_197K, ruler_qa2_421K, eventqa_full, eventqa_full, eventqa_full, eventqa_full, eventqa_full, eventqa_65536, eventqa_65536, eventqa_65536, eventqa_65536, eventqa_65536, eventqa_131072, eventqa_131072, eventqa_131072, eventqa_131072, eventqa_131072, longmemeval_s*, longmemeval_s*, longmemeval_s*, longmemeval_s*, longmemeval_s*
+sample 1: stored 478/478 chunks in 1559s (5 workers)
+sample 0: stored 225/225 chunks in 1034s (3 workers)
+sample 2: stored 596/596 chunks in 1457s (5 workers)
+sample 3: stored 818/818 chunks in 2270s (5 workers)
+sample 1: stored 478/478 chunks in 3209s (3 workers)
+sample 4: stored 670/670 chunks in 1774s (5 workers)
+sample 2: stored 596/596 chunks in 2517s (3 workers)
+sample 5: stored 449/449 chunks in 1240s (5 workers)
+sample 6: stored 500/500 chunks in 1751s (5 workers)
+sample 7: stored 73/73 chunks in 366s (5 workers)
+sample 3: stored 818/818 chunks in 4275s (3 workers)
+sample 8: stored 73/73 chunks in 335s (5 workers)
+sample 9: stored 73/73 chunks in 461s (5 workers)
+sample 10: stored 73/73 chunks in 390s (5 workers)
+sample 4: stored 670/670 chunks in 2561s (3 workers)
+sample 11: stored 73/73 chunks in 339s (5 workers)
+sample 12: stored 146/146 chunks in 763s (5 workers)
+sample 5: stored 449/449 chunks in 2399s (3 workers)
+sample 13: stored 146/146 chunks in 790s (5 workers)
+sample 14: stored 146/146 chunks in 772s (5 workers)
+sample 15: stored 146/146 chunks in 783s (5 workers)
+sample 6: stored 500/500 chunks in 2866s (3 workers)
+sample 16: stored 146/146 chunks in 674s (5 workers)
+sample 7: stored 73/73 chunks in 430s (3 workers)
+=== 2026-09-13T00:56:20Z FAILED rc=143: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 3 --require facts=true --require supersede=true --run-tag gen-sup-true-r1 --output-dir /root/results ===
+!!! ARM FAILED — any partial result in this log is NOT a result !!!
+=== 2026-09-13T00:56:20Z START: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Accurate_Retrieval --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-questions 100 --graph-walk --store-workers 3 --require facts=true --require supersede=true --run-tag gen-sup-true-r2 --output-dir /root/results ===
+answer cap: 2000 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=3  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, supersede=true
+samples: 22 — ruler_qa1_197K, ruler_qa2_421K, eventqa_full, eventqa_full, eventqa_full, eventqa_full, eventqa_full, eventqa_65536, eventqa_65536, eventqa_65536, eventqa_65536, eventqa_65536, eventqa_131072, eventqa_131072, eventqa_131072, eventqa_131072, eventqa_131072, longmemeval_s*, longmemeval_s*, longmemeval_s*, longmemeval_s*, longmemeval_s*

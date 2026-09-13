@@ -1,0 +1,144 @@
+=== ours bench-prompt r1 22:03:40Z ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, graphHops=3, supersede=true
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 39s (5 workers)
+sample 1: stored 36/36 chunks in 128s (5 workers)
+sample 2: stored 73/73 chunks in 254s (5 workers)
+sample 3: stored 298/298 chunks in 1025s (5 workers)
+sample 4: stored 7/7 chunks in 37s (5 workers)
+sample 5: stored 36/36 chunks in 137s (5 workers)
+sample 6: stored 73/73 chunks in 274s (5 workers)
+sample 7: stored 298/298 chunks in 1203s (5 workers)
+  factconsolidation_mh_262k: SubEM 32.00% F1 32.50% (n=100)
+  factconsolidation_mh_32k: SubEM 52.00% F1 52.40% (n=100)
+  factconsolidation_mh_64k: SubEM 48.00% F1 48.90% (n=100)
+  factconsolidation_mh_6k: SubEM 62.00% F1 62.37% (n=100)
+  factconsolidation_sh_262k: SubEM 77.00% F1 79.46% (n=100)
+  factconsolidation_sh_32k: SubEM 84.00% F1 84.07% (n=100)
+  factconsolidation_sh_64k: SubEM 83.00% F1 83.90% (n=100)
+  factconsolidation_sh_6k: SubEM 90.00% F1 90.00% (n=100)
+
+Conflict_Resolution: SubEM 66.00%  F1 66.70%  (n=800)
+saved: /root/results/results_Conflict_Resolution_20260911_230653.json
+rc=0
+=== ours bench-prompt r2 23:06:53Z ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, graphHops=3, supersede=true
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 48s (5 workers)
+sample 1: stored 36/36 chunks in 191s (5 workers)
+sample 2: stored 73/73 chunks in 361s (5 workers)
+sample 3: stored 298/298 chunks in 1557s (5 workers)
+sample 4: stored 7/7 chunks in 57s (5 workers)
+sample 5: stored 36/36 chunks in 244s (5 workers)
+sample 6: stored 73/73 chunks in 468s (5 workers)
+sample 7: stored 298/298 chunks in 2027s (5 workers)
+  factconsolidation_mh_262k: SubEM 26.00% F1 27.57% (n=100)
+  factconsolidation_mh_32k: SubEM 45.00% F1 44.00% (n=100)
+  factconsolidation_mh_64k: SubEM 60.00% F1 60.90% (n=100)
+  factconsolidation_mh_6k: SubEM 64.00% F1 64.04% (n=100)
+  factconsolidation_sh_262k: SubEM 71.00% F1 73.57% (n=100)
+  factconsolidation_sh_32k: SubEM 83.00% F1 82.96% (n=100)
+  factconsolidation_sh_64k: SubEM 82.00% F1 82.65% (n=100)
+  factconsolidation_sh_6k: SubEM 89.00% F1 89.00% (n=100)
+
+Conflict_Resolution: SubEM 65.00%  F1 65.59%  (n=800)
+saved: /root/results/results_Conflict_Resolution_20260912_004415.json
+rc=0
+=== ours bench-prompt r3 00:44:16Z ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, graphHops=3, supersede=true
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 72s (5 workers)
+sample 1: stored 36/36 chunks in 302s (5 workers)
+sample 2: stored 73/73 chunks in 579s (5 workers)
+sample 3: stored 298/298 chunks in 2464s (5 workers)
+sample 4: stored 7/7 chunks in 84s (5 workers)
+sample 5: stored 36/36 chunks in 349s (5 workers)
+sample 6: stored 73/73 chunks in 694s (5 workers)
+sample 7: stored 298/298 chunks in 2918s (5 workers)
+  factconsolidation_mh_262k: SubEM 32.00% F1 33.47% (n=100)
+  factconsolidation_mh_32k: SubEM 54.00% F1 54.40% (n=100)
+  factconsolidation_mh_64k: SubEM 50.00% F1 50.90% (n=100)
+  factconsolidation_mh_6k: SubEM 61.00% F1 61.70% (n=100)
+  factconsolidation_sh_262k: SubEM 75.00% F1 78.18% (n=100)
+  factconsolidation_sh_32k: SubEM 80.00% F1 80.57% (n=100)
+  factconsolidation_sh_64k: SubEM 86.00% F1 86.58% (n=100)
+  factconsolidation_sh_6k: SubEM 89.00% F1 89.40% (n=100)
+
+Conflict_Resolution: SubEM 65.88%  F1 66.90%  (n=800)
+saved: /root/results/results_Conflict_Resolution_20260912_030657.json
+rc=0
+=== hipporag deployable r2 03:06:58Z ===
+HippoRAG-v2 arm — reader gpt-4o-mini, prompt production-example, k=40, chunk=1000, cap=10
+retrieve() only; rag_qa is not called, so the reader is held identical to our arms.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+{'num_phrase_nodes': 424, 'num_passage_nodes': 7, 'num_total_nodes': 431, 'num_extracted_triples': 462, 'num_triples_with_passage_node': 829, 'num_synonymy_triples': 7, 'num_total_triples': 1291}
+sample 0 (factconsolidation_mh_6k): indexed 7 chunks in 73s
+  factconsolidation_mh_6k: SubEM 10.00% F1 3.29% (n=100, failures=0)
+{'num_phrase_nodes': 1817, 'num_passage_nodes': 36, 'num_total_nodes': 1853, 'num_extracted_triples': 2306, 'num_triples_with_passage_node': 4492, 'num_synonymy_triples': 18, 'num_total_triples': 6765}
+sample 1 (factconsolidation_mh_32k): indexed 36 chunks in 283s
+  factconsolidation_mh_32k: SubEM 4.00% F1 1.60% (n=100, failures=0)
+{'num_phrase_nodes': 3406, 'num_passage_nodes': 73, 'num_total_nodes': 3479, 'num_extracted_triples': 4708, 'num_triples_with_passage_node': 9076, 'num_synonymy_triples': 62, 'num_total_triples': 13687}
+sample 2 (factconsolidation_mh_64k): indexed 73 chunks in 518s
+  factconsolidation_mh_64k: SubEM 5.00% F1 4.64% (n=100, failures=0)
+Traceback (most recent call last):
+  File "/root/harness/run_hipporag.py", line 174, in <module>
+    main()
+  File "/root/harness/run_hipporag.py", line 124, in main
+    store = build_index(chunks, work, args.hippo_llm, args.hippo_embed)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/harness/run_hipporag.py", line 66, in build_index
+    store.index(docs=list(chunks))
+  File "/root/HippoRAG/src/hipporag/HippoRAG.py", line 536, in index
+    new_ner_results_dict, new_triple_results_dict = self.openie.batch_openie(new_openie_rows)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/HippoRAG/src/hipporag/information_extraction/openie_openai.py", line 216, in batch_openie
+    raise RuntimeError(f"NER failed for {len(failed_ner_chunk_ids)} chunk(s): {failed_ner_chunk_ids}")
+RuntimeError: NER failed for 1 chunk(s): ['chunk-ba3943d034e531f5c6b62f1e2004c234']
+rc=1
+=== hipporag deployable r3 03:38:39Z ===
+HippoRAG-v2 arm — reader gpt-4o-mini, prompt production-example, k=40, chunk=1000, cap=10
+retrieve() only; rag_qa is not called, so the reader is held identical to our arms.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+{'num_phrase_nodes': 415, 'num_passage_nodes': 7, 'num_total_nodes': 422, 'num_extracted_triples': 464, 'num_triples_with_passage_node': 828, 'num_synonymy_triples': 4, 'num_total_triples': 1284}
+sample 0 (factconsolidation_mh_6k): indexed 7 chunks in 60s
+  factconsolidation_mh_6k: SubEM 11.00% F1 4.04% (n=100, failures=0)
+{'num_phrase_nodes': 1827, 'num_passage_nodes': 36, 'num_total_nodes': 1863, 'num_extracted_triples': 2318, 'num_triples_with_passage_node': 4504, 'num_synonymy_triples': 25, 'num_total_triples': 6792}
+sample 1 (factconsolidation_mh_32k): indexed 36 chunks in 254s
+  factconsolidation_mh_32k: SubEM 4.00% F1 1.60% (n=100, failures=0)
+{'num_phrase_nodes': 3368, 'num_passage_nodes': 73, 'num_total_nodes': 3441, 'num_extracted_triples': 4694, 'num_triples_with_passage_node': 9032, 'num_synonymy_triples': 56, 'num_total_triples': 13624}
+sample 2 (factconsolidation_mh_64k): indexed 73 chunks in 474s
+  factconsolidation_mh_64k: SubEM 5.00% F1 4.64% (n=100, failures=0)
+{'num_phrase_nodes': 11257, 'num_passage_nodes': 298, 'num_total_nodes': 11555, 'num_extracted_triples': 18742, 'num_triples_with_passage_node': 36142, 'num_synonymy_triples': 420, 'num_total_triples': 54609}
+sample 3 (factconsolidation_mh_262k): indexed 298 chunks in 1838s
+  factconsolidation_mh_262k: SubEM 4.00% F1 2.44% (n=100, failures=0)
+{'num_phrase_nodes': 417, 'num_passage_nodes': 7, 'num_total_nodes': 424, 'num_extracted_triples': 459, 'num_triples_with_passage_node': 820, 'num_synonymy_triples': 3, 'num_total_triples': 1272}
+sample 4 (factconsolidation_sh_6k): indexed 7 chunks in 52s
+  factconsolidation_sh_6k: SubEM 38.00% F1 16.92% (n=100, failures=0)
+{'num_phrase_nodes': 1806, 'num_passage_nodes': 36, 'num_total_nodes': 1842, 'num_extracted_triples': 2301, 'num_triples_with_passage_node': 4483, 'num_synonymy_triples': 18, 'num_total_triples': 6753}
+sample 5 (factconsolidation_sh_32k): indexed 36 chunks in 255s
+  factconsolidation_sh_32k: SubEM 49.00% F1 22.29% (n=100, failures=0)
+{'num_phrase_nodes': 3399, 'num_passage_nodes': 73, 'num_total_nodes': 3472, 'num_extracted_triples': 4675, 'num_triples_with_passage_node': 9004, 'num_synonymy_triples': 60, 'num_total_triples': 13580}
+sample 6 (factconsolidation_sh_64k): indexed 73 chunks in 504s
+  factconsolidation_sh_64k: SubEM 44.00% F1 19.73% (n=100, failures=0)
+Traceback (most recent call last):
+  File "/root/harness/run_hipporag.py", line 174, in <module>
+    main()
+  File "/root/harness/run_hipporag.py", line 124, in main
+    store = build_index(chunks, work, args.hippo_llm, args.hippo_embed)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/harness/run_hipporag.py", line 66, in build_index
+    store.index(docs=list(chunks))
+  File "/root/HippoRAG/src/hipporag/HippoRAG.py", line 536, in index
+    new_ner_results_dict, new_triple_results_dict = self.openie.batch_openie(new_openie_rows)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/HippoRAG/src/hipporag/information_extraction/openie_openai.py", line 216, in batch_openie
+    raise RuntimeError(f"NER failed for {len(failed_ner_chunk_ids)} chunk(s): {failed_ner_chunk_ids}")
+RuntimeError: NER failed for 1 chunk(s): ['chunk-ba3943d034e531f5c6b62f1e2004c234']
+rc=1
+ALL DONE 05:08:11Z

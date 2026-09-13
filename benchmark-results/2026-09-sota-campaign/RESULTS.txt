@@ -1,0 +1,26 @@
+CONFLICT_RESOLUTION
+==============================================================================
+arm                                               mean     sd   n
+CANTOR, benchmark prompt                         65.62   0.54   3
+CANTOR, deployable prompt                        63.79   0.69   3
+Last-write-wins                                  64.00   1.74   3
+CANTOR, second host (bridge)                     62.31   1.86   2
+CANTOR without adjudication                      33.38   0.38   3
+Plain chunk retrieval                            23.00   0.65   3
+HippoRAG-v2, deployable                          23.35   0.46   5
+HippoRAG-v2, benchmark prompt                    36.25     --   1
+Long context gpt-4.1-mini, deployable            17.42   0.14   3
+Long context gpt-4.1-mini, benchmark             38.54   0.69   3
+Long context gpt-5-mini, deployable*             18.50     --   1
+CANTOR, canonicalisation off (2 samples)         70.67   1.26   3
+Long context gpt-5-mini, benchmark*              61.88     --   1   (8 samples x 100 q, single run)
+
+ACCURATE_RETRIEVAL (A2 generality)
+==============================================================================
+  supersede=true  mean= 66.83 sd=0.68 n=3 runs=[66.6, 66.3, 67.6]
+  supersede=false mean= 69.43 sd=0.90 n=3 runs=[68.5, 70.3, 69.5]
+  difference -2.60  95% CI [-4.41, -0.79]
+
+* gpt-5-mini arms received 2048 answer tokens, not 10. Not budget-matched.
+
+total completed runs archived: 59

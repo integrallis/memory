@@ -1,0 +1,61 @@
+{
+  "arm": "long-context-no-memory",
+  "config": {
+    "competency": "Conflict_Resolution",
+    "prompt": "production-example",
+    "model": "gpt-4.1-mini",
+    "context_limit": 900000,
+    "max_answer_tokens": 10,
+    "max_questions": 3,
+    "sources": "mh_6k",
+    "run_tag": "lcsmoke",
+    "output_dir": "/root/results"
+  },
+  "per_sample": {
+    "factconsolidation_mh_6k": {
+      "subem": 0.0,
+      "f1": 0.0,
+      "n": 3,
+      "failures": 0,
+      "context_tokens": 5988
+    }
+  },
+  "skipped": {},
+  "overall": {
+    "subem": 0.0,
+    "f1": 0.0,
+    "n": 3
+  },
+  "rows": [
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the country of citizenship of the spouse of the author of Our Mutual Friend?",
+      "gold": [
+        "Belgium"
+      ],
+      "prediction": "United Kingdom",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which location did the spouse of Igor of Kiev pass away?",
+      "gold": [
+        "Rodez"
+      ],
+      "prediction": "Olga of Kiev died in the city of Kyiv",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which country is the birthplace of the sport associated with Steve Sax?",
+      "gold": [
+        "Italy"
+      ],
+      "prediction": "United States of America",
+      "subem": 0.0,
+      "f1": 0.0
+    }
+  ]
+}

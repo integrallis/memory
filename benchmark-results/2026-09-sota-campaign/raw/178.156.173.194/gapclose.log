@@ -1,0 +1,11 @@
+server up on 8080
+"vocabulary":"none"
+"supersede":"true"
+"lastWriteWins":"false"
+"auditJournal":"off"
+server up on 8081
+"vocabulary":"none"
+"supersede":"true"
+"lastWriteWins":"false"
+"auditJournal":"/root/a11_journal.jsonl"
+ALL THREE LAUNCHED

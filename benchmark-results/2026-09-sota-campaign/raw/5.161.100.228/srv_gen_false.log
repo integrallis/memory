@@ -1,0 +1,70 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-09-13T00:59:05.556Z  INFO 195703 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : Starting MemoryServerApplication v0.0.1-SNAPSHOT using Java 25.0.4 with PID 195703 (/root/memory-server.jar started by root in /root/harness)
+2026-09-13T00:59:05.561Z  INFO 195703 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-09-13T00:59:06.639Z  INFO 195703 --- [memory-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8082 (http)
+2026-09-13T00:59:06.655Z  INFO 195703 --- [memory-server] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-09-13T00:59:06.656Z  INFO 195703 --- [memory-server] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-09-13T00:59:06.682Z  INFO 195703 --- [memory-server] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 1048 ms
+2026-09-13T00:59:06.839Z  INFO 195703 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+2026-09-13T00:59:07.140Z  INFO 195703 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2026-09-13T00:59:07.199Z  INFO 195703 --- [memory-server] [           main] c.i.v.c.PanamaVectorUtilSupportProvider  : vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+2026-09-13T00:59:07.201Z  INFO 195703 --- [memory-server] [           main] c.i.vectors.core.VectorizationProvider   : vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=3 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=3]
+2026-09-13T00:59:07.519Z  INFO 195703 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+2026-09-13T00:59:07.795Z  INFO 195703 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2026-09-13T00:59:07.924Z  INFO 195703 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+2026-09-13T00:59:08.199Z  INFO 195703 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2026-09-13T00:59:08.338Z  INFO 195703 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+2026-09-13T00:59:08.624Z  INFO 195703 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+[memory-server] embedder tier: gemma x4 pooled (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated
+[memory-server] admission: supersession OFF — claims accumulate; this is the atomise-without-adjudicate arm, not a deployable configuration
+[memory-server] persistence: OFF (in-memory; restarts lose everything)
+[memory-server] index: vectors dim=768 storage=in-memory
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated rerank=off persistence=off index=vectors
+[memory-server] erasure: endpoint=disabled, authority=none (deny)
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] fact extraction: ON model=gpt-4o-mini predicates=canon+vocabulary vocabulary=none
+2026-09-13T00:59:09.265Z  INFO 195703 --- [memory-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8082 (http) with context path '/'
+2026-09-13T00:59:09.272Z  INFO 195703 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : Started MemoryServerApplication in 4.261 seconds (process running for 4.76)
+2026-09-13T00:59:09.573Z  INFO 195703 --- [memory-server] [nio-8082-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-09-13T00:59:09.574Z  INFO 195703 --- [memory-server] [nio-8082-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-09-13T00:59:09.575Z  INFO 195703 --- [memory-server] [nio-8082-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+2026-09-13T01:10:47.909Z  WARN 195703 --- [memory-server] [nio-8082-exec-9] c.i.m.server.api.MemoryApiController     : [ignored-field] textWeight/vectorWeight ignored — this engine fuses channels by reciprocal rank, not weighted sum (fusion smoothing is the analogous knob, fixed per server run)
+2026-09-13T02:25:49.601Z ERROR 195703 --- [memory-server] [nio-8082-exec-7] o.a.c.c.C.[.[.[/].[dispatcherServlet]    : Servlet.service() for servlet [dispatcherServlet] in context with path [] threw exception [Request processing failed: java.lang.ArrayIndexOutOfBoundsException: Index 65537 out of bounds for length 65537] with root cause
+
+java.lang.ArrayIndexOutOfBoundsException: Index 65537 out of bounds for length 65537
+	at com.integrallis.models.backend.purejava.ops.TensorOps.tableTanh(TensorOps.java:1605) ~[backend-java-0.3.31.jar!/:na]
+	at com.integrallis.models.backend.purejava.ops.TensorOps.geluGlu(TensorOps.java:1590) ~[backend-java-0.3.31.jar!/:na]
+	at com.integrallis.models.backend.purejava.ops.TensorOps.geluGlu(TensorOps.java:1524) ~[backend-java-0.3.31.jar!/:na]
+	at com.integrallis.models.backend.purejava.llama.EncoderForwardPass.lambda$applyAttentionAndFeedForward$0(EncoderForwardPass.java:503) ~[backend-java-0.3.31.jar!/:na]
+	at com.integrallis.models.backend.purejava.llama.EncoderForwardPass.lambda$forEachPosition$0(EncoderForwardPass.java:223) ~[backend-java-0.3.31.jar!/:na]
+	at java.base/java.lang.VirtualThread.run(VirtualThread.java:460) ~[na:na]
+
+2026-09-13T03:10:42.596Z  INFO 195703 --- [memory-server] [nio-8082-exec-3] o.apache.coyote.http11.Http11Processor   : Error parsing HTTP request header
+ Note: further occurrences of HTTP request parsing errors will be logged at DEBUG level.
+
+java.lang.IllegalArgumentException: Invalid character found in method name [0x160x030x010x010x000x010x000x000xfc0x030x030x900x050xe50x900x970xa80x800x000x920x010x930xea0xf50xbc0xa6=80x9a0xea\0x950xc10x800xf8K|z0xb4X0xc40x09# ]. HTTP method names must be tokens
+	at org.apache.coyote.http11.Http11InputBuffer.parseRequestLine(Http11InputBuffer.java:391) ~[tomcat-embed-core-11.0.22.jar!/:na]
+	at org.apache.coyote.http11.Http11Processor.service(Http11Processor.java:270) ~[tomcat-embed-core-11.0.22.jar!/:na]
+	at org.apache.coyote.AbstractProcessorLight.process(AbstractProcessorLight.java:63) ~[tomcat-embed-core-11.0.22.jar!/:na]
+	at org.apache.coyote.AbstractProtocol$ConnectionHandler.process(AbstractProtocol.java:1272) ~[tomcat-embed-core-11.0.22.jar!/:na]
+	at org.apache.tomcat.util.net.NioEndpoint$SocketProcessor.doRun(NioEndpoint.java:1801) ~[tomcat-embed-core-11.0.22.jar!/:na]
+	at org.apache.tomcat.util.net.SocketProcessorBase.run(SocketProcessorBase.java:52) ~[tomcat-embed-core-11.0.22.jar!/:na]
+	at org.apache.tomcat.util.threads.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:946) ~[tomcat-embed-core-11.0.22.jar!/:na]
+	at org.apache.tomcat.util.threads.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:480) ~[tomcat-embed-core-11.0.22.jar!/:na]
+	at org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run(TaskThread.java:57) ~[tomcat-embed-core-11.0.22.jar!/:na]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[na:na]
+
+2026-09-13T03:46:56.374Z  INFO 195703 --- [memory-server] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-09-13T03:46:56.379Z  INFO 195703 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete

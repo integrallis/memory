@@ -1,0 +1,97 @@
+=== 2026-09-12T07:57:45Z START: /root/hippo-venv/bin/python -u run_longcontext.py --prompt production-example --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-production-example-r1 --output-dir /root/results ===
+Long-context arm — model gpt-4.1-mini, prompt production-example, cap 10, limit 900000 tokens
+No memory, no retrieval, no index: the whole haystack is the context.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+  factconsolidation_mh_6k: SubEM 3.00% F1 3.93% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_mh_32k: SubEM 3.00% F1 1.72% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_mh_64k: SubEM 3.00% F1 3.62% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_mh_262k: SubEM 3.00% F1 4.42% (n=100, failures=0, 268023 ctx tokens)
+  factconsolidation_sh_6k: SubEM 29.00% F1 29.36% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_sh_32k: SubEM 37.00% F1 37.67% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_sh_64k: SubEM 37.00% F1 30.82% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_sh_262k: SubEM 23.00% F1 26.49% (n=100, failures=0, 268023 ctx tokens)
+
+Conflict_Resolution: SubEM 17.25%  F1 17.25%  (n=800)
+saved: /root/results/longcontext_Conflict_Resolution_lc-production-example-r1.json
+=== 2026-09-12T08:09:48Z OK: /root/hippo-venv/bin/python -u run_longcontext.py --prompt production-example --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-production-example-r1 --output-dir /root/results ===
+=== 2026-09-12T08:09:48Z START: /root/hippo-venv/bin/python -u run_longcontext.py --prompt production-example --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-production-example-r2 --output-dir /root/results ===
+Long-context arm — model gpt-4.1-mini, prompt production-example, cap 10, limit 900000 tokens
+No memory, no retrieval, no index: the whole haystack is the context.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+  factconsolidation_mh_6k: SubEM 4.00% F1 5.10% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_mh_32k: SubEM 3.00% F1 1.72% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_mh_64k: SubEM 3.00% F1 3.62% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_mh_262k: SubEM 3.00% F1 4.42% (n=100, failures=0, 268023 ctx tokens)
+  factconsolidation_sh_6k: SubEM 29.00% F1 29.36% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_sh_32k: SubEM 37.00% F1 37.00% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_sh_64k: SubEM 37.00% F1 30.82% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_sh_262k: SubEM 24.00% F1 26.88% (n=100, failures=0, 268023 ctx tokens)
+
+Conflict_Resolution: SubEM 17.50%  F1 17.36%  (n=800)
+saved: /root/results/longcontext_Conflict_Resolution_lc-production-example-r2.json
+=== 2026-09-12T08:19:56Z OK: /root/hippo-venv/bin/python -u run_longcontext.py --prompt production-example --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-production-example-r2 --output-dir /root/results ===
+=== 2026-09-12T08:19:56Z START: /root/hippo-venv/bin/python -u run_longcontext.py --prompt production-example --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-production-example-r3 --output-dir /root/results ===
+Long-context arm — model gpt-4.1-mini, prompt production-example, cap 10, limit 900000 tokens
+No memory, no retrieval, no index: the whole haystack is the context.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+  factconsolidation_mh_6k: SubEM 2.00% F1 3.10% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_mh_32k: SubEM 4.00% F1 2.72% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_mh_64k: SubEM 4.00% F1 4.62% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_mh_262k: SubEM 3.00% F1 4.23% (n=100, failures=0, 268023 ctx tokens)
+  factconsolidation_sh_6k: SubEM 29.00% F1 30.03% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_sh_32k: SubEM 37.00% F1 37.67% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_sh_64k: SubEM 38.00% F1 31.50% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_sh_262k: SubEM 23.00% F1 25.58% (n=100, failures=0, 268023 ctx tokens)
+
+Conflict_Resolution: SubEM 17.50%  F1 17.43%  (n=800)
+saved: /root/results/longcontext_Conflict_Resolution_lc-production-example-r3.json
+=== 2026-09-12T08:29:37Z OK: /root/hippo-venv/bin/python -u run_longcontext.py --prompt production-example --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-production-example-r3 --output-dir /root/results ===
+=== 2026-09-12T08:29:37Z START: /root/hippo-venv/bin/python -u run_longcontext.py --prompt bench --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-bench-r1 --output-dir /root/results ===
+Long-context arm — model gpt-4.1-mini, prompt bench, cap 10, limit 900000 tokens
+No memory, no retrieval, no index: the whole haystack is the context.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+  factconsolidation_mh_6k: SubEM 16.00% F1 14.76% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_mh_32k: SubEM 10.00% F1 9.83% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_mh_64k: SubEM 8.00% F1 9.97% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_mh_262k: SubEM 5.00% F1 6.47% (n=100, failures=0, 268023 ctx tokens)
+  factconsolidation_sh_6k: SubEM 74.00% F1 74.90% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_sh_32k: SubEM 80.00% F1 79.27% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_sh_64k: SubEM 72.00% F1 71.07% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_sh_262k: SubEM 46.00% F1 50.08% (n=100, failures=0, 268023 ctx tokens)
+
+Conflict_Resolution: SubEM 38.88%  F1 39.54%  (n=800)
+saved: /root/results/longcontext_Conflict_Resolution_lc-bench-r1.json
+=== 2026-09-12T08:40:53Z OK: /root/hippo-venv/bin/python -u run_longcontext.py --prompt bench --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-bench-r1 --output-dir /root/results ===
+=== 2026-09-12T08:40:53Z START: /root/hippo-venv/bin/python -u run_longcontext.py --prompt bench --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-bench-r2 --output-dir /root/results ===
+Long-context arm — model gpt-4.1-mini, prompt bench, cap 10, limit 900000 tokens
+No memory, no retrieval, no index: the whole haystack is the context.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+  factconsolidation_mh_6k: SubEM 17.00% F1 14.36% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_mh_32k: SubEM 9.00% F1 8.50% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_mh_64k: SubEM 8.00% F1 9.97% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_mh_262k: SubEM 4.00% F1 5.47% (n=100, failures=0, 268023 ctx tokens)
+  factconsolidation_sh_6k: SubEM 75.00% F1 75.90% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_sh_32k: SubEM 79.00% F1 78.47% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_sh_64k: SubEM 73.00% F1 72.63% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_sh_262k: SubEM 47.00% F1 50.08% (n=100, failures=0, 268023 ctx tokens)
+
+Conflict_Resolution: SubEM 39.00%  F1 39.42%  (n=800)
+saved: /root/results/longcontext_Conflict_Resolution_lc-bench-r2.json
+=== 2026-09-12T08:50:09Z OK: /root/hippo-venv/bin/python -u run_longcontext.py --prompt bench --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-bench-r2 --output-dir /root/results ===
+=== 2026-09-12T08:50:09Z START: /root/hippo-venv/bin/python -u run_longcontext.py --prompt bench --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-bench-r3 --output-dir /root/results ===
+Long-context arm — model gpt-4.1-mini, prompt bench, cap 10, limit 900000 tokens
+No memory, no retrieval, no index: the whole haystack is the context.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+  factconsolidation_mh_6k: SubEM 16.00% F1 14.36% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_mh_32k: SubEM 8.00% F1 7.83% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_mh_64k: SubEM 7.00% F1 8.97% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_mh_262k: SubEM 4.00% F1 5.47% (n=100, failures=0, 268023 ctx tokens)
+  factconsolidation_sh_6k: SubEM 73.00% F1 73.90% (n=100, failures=0, 5988 ctx tokens)
+  factconsolidation_sh_32k: SubEM 79.00% F1 78.47% (n=100, failures=0, 32330 ctx tokens)
+  factconsolidation_sh_64k: SubEM 71.00% F1 70.77% (n=100, failures=0, 65462 ctx tokens)
+  factconsolidation_sh_262k: SubEM 44.00% F1 47.75% (n=100, failures=0, 268023 ctx tokens)
+
+Conflict_Resolution: SubEM 37.75%  F1 38.44%  (n=800)
+saved: /root/results/longcontext_Conflict_Resolution_lc-bench-r3.json
+=== 2026-09-12T08:59:43Z OK: /root/hippo-venv/bin/python -u run_longcontext.py --prompt bench --max-answer-tokens 10 --max-questions 100 --model gpt-4.1-mini --run-tag lc-bench-r3 --output-dir /root/results ===
+LONGCONTEXT DONE 2026-09-12T08:59:43Z

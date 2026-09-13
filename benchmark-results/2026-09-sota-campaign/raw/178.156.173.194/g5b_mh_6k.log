@@ -1,0 +1,11 @@
+=== 2026-09-13T09:14:47Z START: /root/venv/bin/python -u run_longcontext.py --competency Conflict_Resolution --prompt bench --sources mh_6k --model gpt-5-mini --max-answer-tokens 10 --reasoning-answer-tokens 2048 --max-questions 100 --run-tag g5bench-mh_6k --output-dir /root/results ===
+Long-context arm — model gpt-5-mini, prompt bench, cap 10, limit 900000 tokens
+No memory, no retrieval, no index: the whole haystack is the context.
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+samples: 1 — factconsolidation_mh_6k
+!!! PROTOCOL DEVIATION: gpt-5-mini is a reasoning model. It is being given 2048 completion tokens, not the 10 this protocol's other arms receive, because at 10 it returns an empty string and would score 0.00 by construction. This arm is NOT budget-matched and its number must carry that caveat wherever it is quoted.
+  factconsolidation_mh_6k: SubEM 88.00% F1 86.83% (n=100, failures=0, 5988 ctx tokens)
+
+Conflict_Resolution: SubEM 88.00%  F1 86.83%  (n=100)
+saved: /root/results/longcontext_Conflict_Resolution_g5bench-mh_6k.json
+=== 2026-09-13T09:28:40Z OK: /root/venv/bin/python -u run_longcontext.py --competency Conflict_Resolution --prompt bench --sources mh_6k --model gpt-5-mini --max-answer-tokens 10 --reasoning-answer-tokens 2048 --max-questions 100 --run-tag g5bench-mh_6k --output-dir /root/results ===

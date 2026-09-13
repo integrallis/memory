@@ -1,0 +1,3680 @@
+{
+  "competency": "Accurate_Retrieval",
+  "timestamp": "2026-09-13T00:59:12.748762",
+  "config": {
+    "competency": "Accurate_Retrieval",
+    "base_url": "http://localhost:8082",
+    "model": "gpt-4o-mini",
+    "retrieve_num": 40,
+    "max_samples": null,
+    "max_questions": 100,
+    "store_workers": 4,
+    "sources": "",
+    "prompt": "production-example",
+    "max_answer_tokens": 2000,
+    "chunk_size": 1000,
+    "chunk_overlap": 100,
+    "run_tag": "gen-false-r1",
+    "require": [
+      "facts=true",
+      "supersede=false"
+    ],
+    "trunk": false,
+    "graph_walk": true,
+    "lru_mode": "flat",
+    "output_dir": "/root/results/gen_false"
+  },
+  "run_tag": "gen-false-r1",
+  "server_config": {
+    "build": "0.0.1-SNAPSHOT",
+    "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated",
+    "graphHops": "3",
+    "narrateExpansion": "true",
+    "embedder": "gemma",
+    "embedderWorkers": "4",
+    "rerank": "false",
+    "rerankModel": "",
+    "rerankOverFetch": "",
+    "facts": "true",
+    "factsModel": "gpt-4o-mini",
+    "canonicalPredicates": "true",
+    "vocabulary": "none",
+    "summarizer": "false",
+    "consolidation": "false",
+    "persistence": "off",
+    "index": "VectorCollectionIndex",
+    "admission": "exactDedup=true contradictionDetection=false semanticDedup=true@0.9",
+    "supersede": "false",
+    "trust": "uniform(REPORTED)",
+    "trunks": "strategy=fixed maxHops=3 maxClaims=40",
+    "auditJournal": "off",
+    "erasure": "disabled",
+    "erasureAuthority": "none (every call refused)",
+    "type.semantic": "inherits",
+    "type.episodic": "inherits",
+    "type.procedural": "inherits",
+    "type.entity": "inherits",
+    "type.persona": "inherits",
+    "type.toolbox": "inherits",
+    "type.workflow": "inherits",
+    "type.summary.section": "inherits",
+    "type.summary.arc": "inherits",
+    "type.summary.global": "inherits",
+    "type.trunk": "inherits"
+  },
+  "openai_retries": 0,
+  "total_samples": 22,
+  "individual_results": [
+    {
+      "sample_idx": 0,
+      "question_idx": 0,
+      "question": "In what country is Normandy located?",
+      "expected": [
+        "France",
+        "France",
+        "France",
+        "France"
+      ],
+      "predicted": "France.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 1.6671841144561768,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 1,
+      "question": "When were the Normans in Normandy?",
+      "expected": [
+        "10th and 11th centuries",
+        "in the 10th and 11th centuries",
+        "10th and 11th centuries",
+        "10th and 11th centuries"
+      ],
+      "predicted": "The Normans were in Normandy from the first half of the 10th century.",
+      "subem": 0.0,
+      "f1": 0.3529411764705882,
+      "store_time": 694.846932888031,
+      "query_time": 0.789438009262085,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 2,
+      "question": "From which countries did the Norse originate?",
+      "expected": [
+        "Denmark, Iceland and Norway",
+        "Denmark, Iceland and Norway",
+        "Denmark, Iceland and Norway",
+        "Denmark, Iceland and Norway"
+      ],
+      "predicted": "Denmark, Iceland, and Norway.",
+      "subem": 0.0,
+      "f1": 0.5,
+      "store_time": 694.846932888031,
+      "query_time": 0.7786829471588135,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 3,
+      "question": "Who was the Norse leader?",
+      "expected": [
+        "Rollo",
+        "Rollo",
+        "Rollo",
+        "Rollo"
+      ],
+      "predicted": "Rollo.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7259964942932129,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 4,
+      "question": "What century did the Normans first gain their separate identity?",
+      "expected": [
+        "10th century",
+        "the first half of the 10th century",
+        "10th",
+        "10th"
+      ],
+      "predicted": "The first half of the 10th century.",
+      "subem": 1.0,
+      "f1": 0.8333333333333334,
+      "store_time": 694.846932888031,
+      "query_time": 0.7797558307647705,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 5,
+      "question": "Who was the duke in the battle of Hastings?",
+      "expected": [
+        "William the Conqueror",
+        "William the Conqueror",
+        "William the Conqueror"
+      ],
+      "predicted": "Duke William II of Normandy.",
+      "subem": 0.0,
+      "f1": 0.25,
+      "store_time": 694.846932888031,
+      "query_time": 0.7860524654388428,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 6,
+      "question": "Who ruled the duchy of Normandy",
+      "expected": [
+        "Richard I",
+        "Richard I",
+        "Richard I"
+      ],
+      "predicted": "The dukes of Normandy.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6426045894622803,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 7,
+      "question": "What religion were the Normans",
+      "expected": [
+        "Catholic",
+        "Catholic orthodoxy",
+        "Catholic"
+      ],
+      "predicted": "The Normans replaced the Norse religion with Catholicism.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7326080799102783,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 8,
+      "question": "What is the original meaning of the word Norman?",
+      "expected": [
+        "Viking",
+        "Norseman, Viking",
+        "Norseman, Viking"
+      ],
+      "predicted": "The original meaning of the word Norman is \"Northman.\"",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7310283184051514,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 9,
+      "question": "When was the Latin version of the word Norman first recorded?",
+      "expected": [
+        "9th century",
+        "9th century",
+        "9th century"
+      ],
+      "predicted": "The memories do not provide information on when the Latin version of the word Norman was first recorded.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.9477183818817139,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 10,
+      "question": "When was the Duchy of Normandy founded?",
+      "expected": [
+        "911",
+        "911",
+        "911"
+      ],
+      "predicted": "The Duchy of Normandy was founded in 911.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8311419486999512,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 11,
+      "question": "Who did Rollo sign the treaty of Saint-Clair-sur-Epte with?",
+      "expected": [
+        "King Charles III",
+        "King Charles III",
+        "King Charles III"
+      ],
+      "predicted": "King Charles III of West Francia.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.7523806095123291,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 12,
+      "question": "What river originally bounded the Duchy",
+      "expected": [
+        "Seine",
+        "Epte",
+        "Seine"
+      ],
+      "predicted": "Seine",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7647695541381836,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 13,
+      "question": "Who upon arriving gave the original viking settlers a common identity?",
+      "expected": [
+        "Rollo",
+        "Rollo",
+        "Rollo"
+      ],
+      "predicted": "The Normans.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7132079601287842,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 14,
+      "question": "What was the Norman religion?",
+      "expected": [
+        "Catholicism",
+        "Catholicism",
+        "Catholicism"
+      ],
+      "predicted": "The Normans replaced the Norse religion with Catholicism.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 1.0703859329223633,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 15,
+      "question": "What part of France were the Normans located?",
+      "expected": [
+        "north",
+        "the north",
+        "north"
+      ],
+      "predicted": "Normandy.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8336601257324219,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 16,
+      "question": "What was one of the Norman's major exports?",
+      "expected": [
+        "fighting horsemen",
+        "fighting horsemen",
+        "fighting horsemen"
+      ],
+      "predicted": "Fighting horsemen.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 694.846932888031,
+      "query_time": 0.8457798957824707,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 17,
+      "question": "Who was the Normans' main enemy in Italy, the Byzantine Empire and Armenia?",
+      "expected": [
+        "Seljuk Turks",
+        "the Pechenegs, the Bulgars, and especially the Seljuk Turks",
+        "the Seljuk Turks"
+      ],
+      "predicted": "The Seljuk Turks.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.7726781368255615,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 18,
+      "question": "When did Herve serve as a Byzantine general?",
+      "expected": [
+        "1050s",
+        "in the 1050s",
+        "in the 1050s"
+      ],
+      "predicted": "In the 1050s.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.8527467250823975,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 19,
+      "question": "When did Robert Crispin go up against the Turks?",
+      "expected": [
+        "1060s",
+        "In the 1060s",
+        "In the 1060s"
+      ],
+      "predicted": "In the 1060s.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.6779322624206543,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 20,
+      "question": "Who ruined Roussel de Bailleul's plans for an independent state?",
+      "expected": [
+        "Alexius Komnenos",
+        "Alexius Komnenos",
+        "Alexius Komnenos"
+      ],
+      "predicted": "Byzantine general Alexius Komnenos.",
+      "subem": 1.0,
+      "f1": 0.3333333333333333,
+      "store_time": 694.846932888031,
+      "query_time": 0.7987055778503418,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 21,
+      "question": "What was the name of the Norman castle?",
+      "expected": [
+        "Afranji",
+        "Afranji",
+        "Afranji"
+      ],
+      "predicted": "Afranji",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6443243026733398,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 22,
+      "question": "Who was the leader when the Franks entered the Euphrates valley?",
+      "expected": [
+        "Oursel",
+        "Oursel",
+        "Oursel"
+      ],
+      "predicted": "A Norman named Oursel.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7353911399841309,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 23,
+      "question": "Who did the Normans team up with in Anatolia?",
+      "expected": [
+        "Turkish forces",
+        "Turkish forces",
+        "Turkish forces"
+      ],
+      "predicted": "Turkish forces.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 694.846932888031,
+      "query_time": 0.7074635028839111,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 24,
+      "question": "What were the origins of the Raouliii family?",
+      "expected": [
+        "Norman mercenary",
+        "an Italo-Norman named Raoul",
+        "descended from an Italo-Norman named Raoul"
+      ],
+      "predicted": "The Raoulii were descended from an Italo-Norman named Raoul.",
+      "subem": 1.0,
+      "f1": 0.6666666666666667,
+      "store_time": 694.846932888031,
+      "query_time": 0.7166504859924316,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 25,
+      "question": "What was the name of the count of Apulia",
+      "expected": [
+        "Robert Guiscard",
+        "Robert Guiscard",
+        "Robert Guiscard"
+      ],
+      "predicted": "Robert Guiscard",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7071518898010254,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 26,
+      "question": "When did Dyrrachium  fall to the Normans?",
+      "expected": [
+        "1082",
+        "February 1082",
+        "February 1082"
+      ],
+      "predicted": "February 1082.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 694.846932888031,
+      "query_time": 0.8553552627563477,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 27,
+      "question": "How many men were in Robert's army?",
+      "expected": [
+        "30,000",
+        "30,000",
+        "30,000"
+      ],
+      "predicted": "The memory does not provide information about the number of men in Robert's army.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8641111850738525,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 28,
+      "question": "Where did the Normans and Byzantines sign the peace treaty?",
+      "expected": [
+        "Deabolis",
+        "Deabolis",
+        "Deabolis"
+      ],
+      "predicted": "The memories do not provide information about a peace treaty between the Normans and Byzantines.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8213334083557129,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 29,
+      "question": "Who was Robert's son?",
+      "expected": [
+        "Bohemond",
+        "Bohemond",
+        "Bohemond"
+      ],
+      "predicted": "Duncan.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7382349967956543,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 30,
+      "question": "What river was Petrela located by?",
+      "expected": [
+        "Deabolis",
+        "the river Deabolis",
+        "Deabolis"
+      ],
+      "predicted": "The St. Johns River.",
+      "subem": 0.0,
+      "f1": 0.28571428571428575,
+      "store_time": 694.846932888031,
+      "query_time": 0.7110216617584229,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 31,
+      "question": "When did the Normans attack Dyrrachium?",
+      "expected": [
+        "1185",
+        "in 1185",
+        "1185"
+      ],
+      "predicted": "In February 1082.",
+      "subem": 0.0,
+      "f1": 0.4,
+      "store_time": 694.846932888031,
+      "query_time": 0.6553528308868408,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 32,
+      "question": "What was the naval base called?",
+      "expected": [
+        "Dyrrachium",
+        "Dyrrachium",
+        "Dyrrachium"
+      ],
+      "predicted": "Fort Caroline.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6680068969726562,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 33,
+      "question": "Where was Dyrrachium located?",
+      "expected": [
+        "the Adriatic",
+        "the Adriatic",
+        "Adriatic"
+      ],
+      "predicted": "Dyrrachium was one of the most important naval bases of the Adriatic.",
+      "subem": 1.0,
+      "f1": 0.16666666666666669,
+      "store_time": 694.846932888031,
+      "query_time": 1.0549068450927734,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 34,
+      "question": "Who did Emma Marry?",
+      "expected": [
+        "King Ethelred II",
+        "Ethelred II",
+        "King Ethelred II"
+      ],
+      "predicted": "The memories do not provide information about who Emma married.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8211064338684082,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 35,
+      "question": "Who was Emma's brother?",
+      "expected": [
+        "Duke Richard II",
+        "Duke Richard II",
+        "Duke Richard II"
+      ],
+      "predicted": "The memories do not provide information about Emma or her brother.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.60369873046875,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 36,
+      "question": "To where did Ethelred flee?",
+      "expected": [
+        "Normandy",
+        "Normandy",
+        "Normandy"
+      ],
+      "predicted": "The memories do not contain information about Ethelred fleeing anywhere.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7604978084564209,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 37,
+      "question": "Who kicked Ethelred out?",
+      "expected": [
+        "Sweyn Forkbeard",
+        "Sweyn Forkbeard",
+        "Sweyn Forkbeard"
+      ],
+      "predicted": "The event resulted in the greatest of early conflicts between Saxon and Norman.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6624548435211182,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 38,
+      "question": "Who was Edward the Confessor's half-brother?",
+      "expected": [
+        "Harthacnut",
+        "Harthacnut",
+        "Harthacnut"
+      ],
+      "predicted": "Harthacnut.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.702394962310791,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 39,
+      "question": "When did Edward return?",
+      "expected": [
+        "1041",
+        "in 1041",
+        "1041"
+      ],
+      "predicted": "Edward returned in 1041.",
+      "subem": 1.0,
+      "f1": 0.3333333333333333,
+      "store_time": 694.846932888031,
+      "query_time": 0.6848695278167725,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 40,
+      "question": "Who did Edward make archbishop of Canterbury?",
+      "expected": [
+        "Robert of Jumi\u00e8ges",
+        "Robert of Jumi\u00e8ges",
+        "Robert of Jumi\u00e8ges"
+      ],
+      "predicted": "Robert of Jumi\u00e8ges.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.738492488861084,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 41,
+      "question": "Where did Harold II die?",
+      "expected": [
+        "Battle of Hastings",
+        "the Battle of Hastings",
+        "at the Battle of Hastings"
+      ],
+      "predicted": "At the Battle of Hastings.",
+      "subem": 1.0,
+      "f1": 0.8000000000000002,
+      "store_time": 694.846932888031,
+      "query_time": 0.6796791553497314,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 42,
+      "question": "Who killed Harold II?",
+      "expected": [
+        "William II",
+        "Duke William II",
+        "Duke William II"
+      ],
+      "predicted": "Duke William II of Normandy.",
+      "subem": 1.0,
+      "f1": 0.7499999999999999,
+      "store_time": 694.846932888031,
+      "query_time": 0.6354718208312988,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 43,
+      "question": "When was the Battle of Hastings?",
+      "expected": [
+        "1066",
+        "In 1066",
+        "1066"
+      ],
+      "predicted": "1066",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6979544162750244,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 44,
+      "question": "Who was the ruling class ahead of the Normans?",
+      "expected": [
+        "Anglo-Saxons",
+        "the Anglo-Saxons",
+        "Anglo-Saxons"
+      ],
+      "predicted": "The Anglo-Saxons.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 694.846932888031,
+      "query_time": 0.6869893074035645,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 45,
+      "question": "What was the Anglo-Norman language's final form?",
+      "expected": [
+        "Modern English",
+        "Modern English",
+        "Modern English"
+      ],
+      "predicted": "The Anglo-Norman language was eventually absorbed into the Anglo-Saxon language.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8384256362915039,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 46,
+      "question": "In what year did the Norman's invade at Bannow Bay?",
+      "expected": [
+        "1169",
+        "1169",
+        "1169"
+      ],
+      "predicted": "1169",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8043651580810547,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 47,
+      "question": "What country did the Normans invade in 1169?",
+      "expected": [
+        "Ireland",
+        "Ireland",
+        "Ireland"
+      ],
+      "predicted": "Ireland.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.728708028793335,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 48,
+      "question": "What culture did the Normans combine with in Ireland?",
+      "expected": [
+        "Irish",
+        "Irish",
+        "Irish"
+      ],
+      "predicted": "Irish culture.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.6679592132568359,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 49,
+      "question": "Who was Margaret's brother?",
+      "expected": [
+        "Edgar",
+        "Edgar",
+        "Edgar Atheling"
+      ],
+      "predicted": "Edgar.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.5406947135925293,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 50,
+      "question": "Who was Margaret's husband?",
+      "expected": [
+        "King Malcolm III of Scotland",
+        "King Malcolm III",
+        "King Malcolm III"
+      ],
+      "predicted": "King Malcolm III of Scotland.",
+      "subem": 1.0,
+      "f1": 0.8000000000000002,
+      "store_time": 694.846932888031,
+      "query_time": 0.7078018188476562,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 51,
+      "question": "When was Scotland invaded by William?",
+      "expected": [
+        "1072",
+        "1072",
+        "1072"
+      ],
+      "predicted": "In 1072.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6448516845703125,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 52,
+      "question": "Who was the hostage?",
+      "expected": [
+        "Duncan",
+        "Duncan",
+        "Duncan"
+      ],
+      "predicted": "Duncan.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6103086471557617,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 53,
+      "question": "Who did Alexander I marry?",
+      "expected": [
+        "Sybilla of Normandy",
+        "Sybilla of Normandy",
+        "Sybilla"
+      ],
+      "predicted": "The memories do not provide information about Alexander I's marriage.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7142207622528076,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 54,
+      "question": "What culture's arrival in Scotland is know as the \"Davidian Revolution\"?",
+      "expected": [
+        "Norman",
+        "Norman",
+        "Norman"
+      ],
+      "predicted": "The Norman culture's arrival in Scotland is known as the \"Davidian Revolution.\"",
+      "subem": 1.0,
+      "f1": 0.16666666666666669,
+      "store_time": 694.846932888031,
+      "query_time": 0.866389274597168,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 55,
+      "question": "Where was Ralph earl of?",
+      "expected": [
+        "Hereford",
+        "Hereford",
+        "Hereford"
+      ],
+      "predicted": "Hereford",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6080124378204346,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 56,
+      "question": "Who was Ralph in charge of being at war with?",
+      "expected": [
+        "the Welsh",
+        "the Welsh",
+        "the Welsh"
+      ],
+      "predicted": "the Welsh",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6512987613677979,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 57,
+      "question": "Who made Ralph earl?",
+      "expected": [
+        "Edward the Confessor",
+        "Edward the Confessor",
+        "Edward the Confessor"
+      ],
+      "predicted": "Edward the Confessor.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.7411878108978271,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 58,
+      "question": "What country was under the control of Norman barons?",
+      "expected": [
+        "Wales",
+        "Wales",
+        "Wales"
+      ],
+      "predicted": "Scotland.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7283523082733154,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 59,
+      "question": "What year did Roger de Tosny fail to accomplish what he set out to do?",
+      "expected": [
+        "1018",
+        "1064",
+        "1018"
+      ],
+      "predicted": "1018",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6823256015777588,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 60,
+      "question": "Who was in charge of the papal army in the War of Barbastro?",
+      "expected": [
+        "William of Montreuil",
+        "William of Montreuil",
+        "William of Montreuil"
+      ],
+      "predicted": "William of Montreuil.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.7298526763916016,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 61,
+      "question": "When did the Siege of Antioch take place?",
+      "expected": [
+        "1097",
+        "1097",
+        "1097"
+      ],
+      "predicted": "The Siege of Antioch took place in 1097.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8239784240722656,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 62,
+      "question": "What was the name of Bohemond's nephew?",
+      "expected": [
+        "Tancred",
+        "Tancred",
+        "Tancred"
+      ],
+      "predicted": "Tancred.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6781175136566162,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 63,
+      "question": "What major conquest did Tancred play a roll in?",
+      "expected": [
+        "Jerusalem",
+        "Jerusalem",
+        "Jerusalem"
+      ],
+      "predicted": "The conquest of Jerusalem.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7800567150115967,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 64,
+      "question": "How long did Western Europe control Cyprus?",
+      "expected": [
+        "380 years",
+        "380 years",
+        "380 years"
+      ],
+      "predicted": "For 380 years.",
+      "subem": 1.0,
+      "f1": 0.4,
+      "store_time": 694.846932888031,
+      "query_time": 0.7154901027679443,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 65,
+      "question": "What ruined Richard's plans to reach Acre?",
+      "expected": [
+        "a storm",
+        "a storm",
+        "a storm"
+      ],
+      "predicted": "Richard's plans to reach Acre were ruined by the expedition being a disaster.",
+      "subem": 0.0,
+      "f1": 0.13333333333333336,
+      "store_time": 694.846932888031,
+      "query_time": 0.7133285999298096,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 66,
+      "question": "Who was Richard's fiancee?",
+      "expected": [
+        "Berengaria",
+        "Berengaria",
+        "Berengaria"
+      ],
+      "predicted": "The memories do not provide information about Richard's fianc\u00e9e.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.774803638458252,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 67,
+      "question": "What year did the storm hit Richard's fleet?",
+      "expected": [
+        "1191",
+        "1191",
+        "1191"
+      ],
+      "predicted": "1191",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7004735469818115,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 68,
+      "question": "Who ruled Cyprus in 1191?",
+      "expected": [
+        "Isaac Komnenos",
+        "Isaac",
+        "Isaac Komnenos"
+      ],
+      "predicted": "Richard the Lion-hearted.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7216799259185791,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 69,
+      "question": "Who was Guy's Rival?",
+      "expected": [
+        "Conrad of Montferrat",
+        "Conrad of Montferrat",
+        "Conrad of Montferrat"
+      ],
+      "predicted": "Ariq B\u00f6ke.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7451770305633545,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 70,
+      "question": "What were Isaac's chains made out of?",
+      "expected": [
+        "silver",
+        "silver",
+        "silver"
+      ],
+      "predicted": "The memories do not provide information about Isaac's chains.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8017141819000244,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 71,
+      "question": "Who led Richard's troops when Cyprus was conquered?",
+      "expected": [
+        "Guy de Lusignan",
+        "Guy de Lusignan",
+        "Guy de Lusignan"
+      ],
+      "predicted": "Guy de Lusignan.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.6259932518005371,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 72,
+      "question": "What continent are the Canarian Islands off the coast of?",
+      "expected": [
+        "Africa",
+        "Africa",
+        "Africa"
+      ],
+      "predicted": "Africa.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6966676712036133,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 73,
+      "question": "Who became the King of the Canary Islands?",
+      "expected": [
+        "Bethencourt",
+        "Bethencourt",
+        "Bethencourt"
+      ],
+      "predicted": "The memories do not provide information about a King of the Canary Islands.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.757115364074707,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 74,
+      "question": "Who bought the rights?",
+      "expected": [
+        "Enrique P\u00e9rez de Guzm\u00e1n",
+        "Enrique P\u00e9rez de Guzm\u00e1n",
+        "Enrique P\u00e9rez de Guzm\u00e1n"
+      ],
+      "predicted": "ITV.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7392501831054688,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 75,
+      "question": "Who sold the rights?",
+      "expected": [
+        "Maciot de Bethencourt",
+        "Maciot de Bethencourt",
+        "Maciot de Bethencourt"
+      ],
+      "predicted": "ITV.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.73799729347229,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 76,
+      "question": "Where are Jersey and Guernsey",
+      "expected": [
+        "Channel Islands",
+        "the Channel Islands",
+        "the Channel Islands"
+      ],
+      "predicted": "In the Channel Islands.",
+      "subem": 1.0,
+      "f1": 0.5714285714285715,
+      "store_time": 694.846932888031,
+      "query_time": 0.7567751407623291,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 77,
+      "question": "How many customaries does Norman customary law have?",
+      "expected": [
+        "two",
+        "two",
+        "two"
+      ],
+      "predicted": "Two customaries.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.7331387996673584,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 78,
+      "question": "What is the Norman architecture idiom?",
+      "expected": [
+        "Romanesque",
+        "Romanesque",
+        "Romanesque"
+      ],
+      "predicted": "A unique Romanesque idiom.",
+      "subem": 1.0,
+      "f1": 0.4,
+      "store_time": 694.846932888031,
+      "query_time": 0.7443094253540039,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 79,
+      "question": "What kind of arches does Norman architecture have?",
+      "expected": [
+        "rounded",
+        "rounded",
+        "rounded"
+      ],
+      "predicted": "Rounded arches.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.6574738025665283,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 80,
+      "question": "What architecture type came after Norman in England?",
+      "expected": [
+        "Early Gothic",
+        "Early Gothic",
+        "Early Gothic"
+      ],
+      "predicted": "Early Gothic.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 694.846932888031,
+      "query_time": 0.7438087463378906,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 81,
+      "question": "What architecture type came before Norman in England?",
+      "expected": [
+        "Anglo-Saxon",
+        "Anglo-Saxon",
+        "Anglo-Saxon"
+      ],
+      "predicted": "Anglo-Saxon architecture.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.723505973815918,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 82,
+      "question": "What place had the Norman Arab architectural style?",
+      "expected": [
+        "Sicily",
+        "Sicily",
+        "Kingdom of Sicily"
+      ],
+      "predicted": "The Kingdom of Sicily.",
+      "subem": 1.0,
+      "f1": 0.5714285714285715,
+      "store_time": 694.846932888031,
+      "query_time": 0.7234663963317871,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 83,
+      "question": "When did the church reform begin?",
+      "expected": [
+        "early 11th century",
+        "11th century",
+        "in the early 11th century"
+      ],
+      "predicted": "In the early 11th century.",
+      "subem": 1.0,
+      "f1": 0.8000000000000002,
+      "store_time": 694.846932888031,
+      "query_time": 0.6824748516082764,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 84,
+      "question": "Who used the church to unify themselves?",
+      "expected": [
+        "dukes",
+        "the dukes",
+        "dukes"
+      ],
+      "predicted": "The dukes.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 694.846932888031,
+      "query_time": 0.6665909290313721,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 85,
+      "question": "When were the French wars of religion?",
+      "expected": [
+        "16th century",
+        "the 16th century",
+        "in the 16th century"
+      ],
+      "predicted": "Fought intermittently from 1562 to 1598.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.674353837966919,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 86,
+      "question": "What kind of needlework was used in the creation of the Bayeux Tapestry?",
+      "expected": [
+        "embroidery",
+        "embroidery",
+        "embroidery"
+      ],
+      "predicted": "It is a work of embroidery.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.6900687217712402,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 87,
+      "question": "What is Norman art's most well known piece?",
+      "expected": [
+        "Bayeux Tapestry",
+        "the Bayeux Tapestry",
+        "the Bayeux Tapestry"
+      ],
+      "predicted": "The Bayeux Tapestry.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.7006330490112305,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 88,
+      "question": "Who commissioned the Tapestry?",
+      "expected": [
+        "Odo",
+        "Odo",
+        "Odo"
+      ],
+      "predicted": "Odo, the Bishop of Bayeux.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8020584583282471,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 89,
+      "question": "What is the most important type of Norman art preserved in churches?",
+      "expected": [
+        "mosaics",
+        "mosaics",
+        "mosaics"
+      ],
+      "predicted": "Sculptured fonts, capitals, and mosaics.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.9669215679168701,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 90,
+      "question": "In what century did important classical music developments occur in Normandy?",
+      "expected": [
+        "11th",
+        "the 11th",
+        "11th"
+      ],
+      "predicted": "11th century.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.5768108367919922,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 91,
+      "question": "Who were the two abbots at F\u00e9camp Abbey?",
+      "expected": [
+        "William of Volpiano and John of Ravenna",
+        "William of Volpiano and John of Ravenna",
+        "William of Volpiano and John of Ravenna"
+      ],
+      "predicted": "William of Volpiano and John of Ravenna.",
+      "subem": 1.0,
+      "f1": 0.8333333333333334,
+      "store_time": 694.846932888031,
+      "query_time": 0.6175415515899658,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 92,
+      "question": "Where did the monks flee to?",
+      "expected": [
+        "southern Italy",
+        "southern Italy",
+        "southern Italy"
+      ],
+      "predicted": "The memories do not specify where the monks fled to.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7979927062988281,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 93,
+      "question": "What monastery did the Saint-Evroul monks establish in Italy?",
+      "expected": [
+        "Latin monastery at Sant'Eufemia.",
+        "a Latin monastery at Sant'Eufemia",
+        "Sant'Eufemia"
+      ],
+      "predicted": "The memories do not provide information about a monastery established by the Saint-Evroul monks in Italy.",
+      "subem": 0.0,
+      "f1": 0.2,
+      "store_time": 694.846932888031,
+      "query_time": 0.8355648517608643,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 94,
+      "question": "Who patronized the monks in Italy?",
+      "expected": [
+        "Robert Guiscard",
+        "Robert Guiscard",
+        "Robert Guiscard"
+      ],
+      "predicted": "The dukes.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7247087955474854,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 95,
+      "question": "What tradition were the Saint-Evroul monks known for?",
+      "expected": [
+        "singing",
+        "singing",
+        "singing"
+      ],
+      "predicted": "The tradition of musical production and education.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.8061962127685547,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 96,
+      "question": "What branch of theoretical computer science deals with broadly classifying computational problems by difficulty and class of relationship?",
+      "expected": [
+        "Computational complexity theory",
+        "Computational complexity theory",
+        "Computational complexity theory"
+      ],
+      "predicted": "Computational complexity theory.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.7418444156646729,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 97,
+      "question": "By what main attribute are computational problems classified utilizing computational complexity theory?",
+      "expected": [
+        "inherent difficulty",
+        "their inherent difficulty",
+        "inherent difficulty"
+      ],
+      "predicted": "By their inherent difficulty.",
+      "subem": 1.0,
+      "f1": 0.5714285714285715,
+      "store_time": 694.846932888031,
+      "query_time": 0.7121460437774658,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 98,
+      "question": "What is the term for a task that generally lends itself to being solved by a computer?",
+      "expected": [
+        "computational problems",
+        "A computational problem",
+        "computational problem"
+      ],
+      "predicted": "A computational problem.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 694.846932888031,
+      "query_time": 0.7381637096405029,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 0,
+      "question_idx": 99,
+      "question": "What measure of a computational problem broadly defines the inherent difficulty of the solution?",
+      "expected": [
+        "if its solution requires significant resources",
+        "its solution requires significant resources",
+        "if its solution requires significant resources"
+      ],
+      "predicted": "Computational complexity theory.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 694.846932888031,
+      "query_time": 0.7909739017486572,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 0,
+      "question": "Were Scott Derrickson and Ed Wood of the same nationality?",
+      "expected": [
+        "yes"
+      ],
+      "predicted": "No.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0503323078155518,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 1,
+      "question": "What government position was held by the woman who portrayed Corliss Archer in the film Kiss and Tell?",
+      "expected": [
+        "Chief of Protocol"
+      ],
+      "predicted": "She was named United States ambassador to Ghana and to Czechoslovakia and also served as Chief of Protocol of the United States.",
+      "subem": 1.0,
+      "f1": 0.2857142857142857,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.315356731414795,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 2,
+      "question": "What science fantasy young adult series, told in first person, has a set of companion books narrating the stories of enslaved worlds and alien species?",
+      "expected": [
+        "Animorphs"
+      ],
+      "predicted": "Animorphs",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.174917459487915,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 3,
+      "question": "Are the Laleli Mosque and Esma Sultan Mansion located in the same neighborhood?",
+      "expected": [
+        "no"
+      ],
+      "predicted": "The memories do not provide information about the location of the Laleli Mosque.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 0.9743516445159912,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 4,
+      "question": "The director of the romantic comedy \"Big Stone Gap\" is based in what New York city?",
+      "expected": [
+        "Greenwich Village, New York City"
+      ],
+      "predicted": "Greenwich Village, New York City.",
+      "subem": 1.0,
+      "f1": 0.8000000000000002,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.167098045349121,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 5,
+      "question": "2014 S/S is the debut album of a South Korean boy group that was formed by who?",
+      "expected": [
+        "YG Entertainment"
+      ],
+      "predicted": "YG Entertainment.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0908377170562744,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 6,
+      "question": "Who was known by his stage name Aladin and helped organizations improve their performance as a consultant?",
+      "expected": [
+        "Eenasul Fateh"
+      ],
+      "predicted": "Eenasul Fateh.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2384347915649414,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 7,
+      "question": "The arena where the Lewiston Maineiacs played their home games can seat how many people?",
+      "expected": [
+        "3,677 seated"
+      ],
+      "predicted": "3677",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0073983669281006,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 8,
+      "question": "Who is older, Annie Morton or Terry Richardson?",
+      "expected": [
+        "Terry Richardson"
+      ],
+      "predicted": "Terry Richardson.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0187923908233643,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 9,
+      "question": "Are Local H and For Against both from the United States?",
+      "expected": [
+        "yes"
+      ],
+      "predicted": "Yes.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 0.9719758033752441,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 10,
+      "question": "What is the name of the fight song of the university whose main campus is in Lawrence, Kansas and whose branch campuses are in the Kansas City metropolitan area?",
+      "expected": [
+        "Kansas Song"
+      ],
+      "predicted": "The name of the fight song is \"I'm a Jayhawk.\"",
+      "subem": 0.0,
+      "f1": 0.1818181818181818,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.5812861919403076,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 11,
+      "question": "What screenwriter with credits for \"Evolution\" co-wrote a film starring Nicolas Cage and T\u00e9a Leoni?",
+      "expected": [
+        "David Weissman"
+      ],
+      "predicted": "Scott Rosenberg.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0914099216461182,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 12,
+      "question": "What year did Guns N Roses perform a promo for a movie starring Arnold Schwarzenegger as a former New York Police detective?",
+      "expected": [
+        "1999"
+      ],
+      "predicted": "1999",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.095212697982788,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 13,
+      "question": "Are Random House Tower and 888 7th Avenue both used for real estate?",
+      "expected": [
+        "no"
+      ],
+      "predicted": "Yes.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1306078433990479,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 14,
+      "question": "The football manager who recruited David Beckham managed Manchester United during what timeframe?",
+      "expected": [
+        "from 1986 to 2013"
+      ],
+      "predicted": "1992 to 2013.",
+      "subem": 0.0,
+      "f1": 0.28571428571428575,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0205168724060059,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 15,
+      "question": "Brown State Fishing Lake is in a country that has a population of how many inhabitants ?",
+      "expected": [
+        "9,984"
+      ],
+      "predicted": "The population of the United States is 9,984.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1501920223236084,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 16,
+      "question": "The Vermont Catamounts men's soccer team currently competes in a conference that was formerly known as what from 1988 to 1996?",
+      "expected": [
+        "the North Atlantic Conference"
+      ],
+      "predicted": "North Atlantic Conference",
+      "subem": 0.0,
+      "f1": 0.8571428571428571,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.320631742477417,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 17,
+      "question": "Are Giuseppe Verdi and Ambroise Thomas both Opera composers ?",
+      "expected": [
+        "yes"
+      ],
+      "predicted": "Yes.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0321755409240723,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 18,
+      "question": "Roger O. Egeberg was Assistant Secretary for Health and Scientific Affairs during the administration of a president that served during what years?",
+      "expected": [
+        "1969 until 1974"
+      ],
+      "predicted": "Nixon administration.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0811543464660645,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 19,
+      "question": "Which writer was from England, Henry Roth or Robert Erskine Childers?",
+      "expected": [
+        "Robert Erskine Childers DSC"
+      ],
+      "predicted": "Robert Erskine Childers.",
+      "subem": 0.0,
+      "f1": 0.5714285714285715,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0617449283599854,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 20,
+      "question": "Which other Mexican Formula One race car driver has held the podium besides the Force India driver born in 1990?",
+      "expected": [
+        "Pedro Rodr\u00edguez"
+      ],
+      "predicted": "Pedro Rodr\u00edguez.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.321319341659546,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 21,
+      "question": "This singer of A Rather Blustery Day also voiced what hedgehog?",
+      "expected": [
+        "Sonic"
+      ],
+      "predicted": "Miles \"Tails\" Prower.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0442478656768799,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 22,
+      "question": "Aside from the Apple Remote, what other device can control the program Apple Remote was originally designed to interact with?",
+      "expected": [
+        "keyboard function keys"
+      ],
+      "predicted": "The Siri Remote.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2077155113220215,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 23,
+      "question": "Which performance act has a higher instrument to person ratio, Badly Drawn Boy or Wolf Alice? ",
+      "expected": [
+        "Badly Drawn Boy"
+      ],
+      "predicted": "Badly Drawn Boy.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1488580703735352,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 24,
+      "question": "What was the father of Kasper Schmeichel voted to be by the IFFHS in 1992?",
+      "expected": [
+        "World's Best Goalkeeper"
+      ],
+      "predicted": "World Player of the Century.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1936519145965576,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 25,
+      "question": "Who was the writer of These Boots Are Made for Walkin' and who died in 2007?",
+      "expected": [
+        "Barton Lee Hazlewood"
+      ],
+      "predicted": "Lee Hazlewood.",
+      "subem": 0.0,
+      "f1": 0.4,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1432604789733887,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 26,
+      "question": "The 2011\u201312 VCU Rams men's basketball team, led by third year head coach Shaka Smart, represented Virginia Commonwealth University which was founded in what year?",
+      "expected": [
+        "1838"
+      ],
+      "predicted": "Virginia Commonwealth University (VCU) was founded in 1968.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.3837335109710693,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 27,
+      "question": "Are both Dictyosperma, and Huernia described as a genus?",
+      "expected": [
+        "yes"
+      ],
+      "predicted": "Yes.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.139859676361084,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 28,
+      "question": "Kaiser Ventures corporation was founded by an American industrialist who became known as the father of modern American shipbuilding?",
+      "expected": [
+        "Henry J. Kaiser"
+      ],
+      "predicted": "Henry John Kaiser.",
+      "subem": 0.0,
+      "f1": 0.3333333333333333,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.303664207458496,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 29,
+      "question": "What is the name for the adventure in \"Tunnels and Trolls\", a game designed by Ken St. Andre?",
+      "expected": [
+        "Arena of Khazan"
+      ],
+      "predicted": "Tunnels & Trolls",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.4393725395202637,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 30,
+      "question": "When was Poison's album \"Shut Up, Make Love\" released?",
+      "expected": [
+        "2000"
+      ],
+      "predicted": "2000",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0861213207244873,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 31,
+      "question": "Hayden is a singer-songwriter from Canada, but where does Buck-Tick hail from?",
+      "expected": [
+        "Fujioka, Gunma"
+      ],
+      "predicted": "Buck-Tick is from Fujioka, Gunma, Japan.",
+      "subem": 1.0,
+      "f1": 0.25,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1250951290130615,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 32,
+      "question": "Which  French ace pilot and adventurer fly L'Oiseau Blanc",
+      "expected": [
+        "Charles Eug\u00e8ne"
+      ],
+      "predicted": "Charles Nungesser.",
+      "subem": 0.0,
+      "f1": 0.5,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0794026851654053,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 33,
+      "question": "Are Freakonomics and In the Realm of the Hackers both American documentaries?",
+      "expected": [
+        "no"
+      ],
+      "predicted": "No.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1559405326843262,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 34,
+      "question": "Which band, Letters to Cleo or Screaming Trees, had more members?",
+      "expected": [
+        "Letters to Cleo"
+      ],
+      "predicted": "Screaming Trees had more members.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1559200286865234,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 35,
+      "question": "Alexander Kerensky was defeated and destroyed by the Bolsheviks in the course of a civil war that ended when ?",
+      "expected": [
+        "October 1922"
+      ],
+      "predicted": "The conflict ended in February 1920.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1326689720153809,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 36,
+      "question": "Seven Brief Lessons on Physics was written by an Italian physicist that has worked in France since what year?",
+      "expected": [
+        "2000"
+      ],
+      "predicted": "Carlo Rovelli has worked in Italy, the United States, and France.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.222550868988037,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 37,
+      "question": "The Livesey Hal War Memorial commemorates the fallen of which war, that had over 60 million casualties?",
+      "expected": [
+        "World War II"
+      ],
+      "predicted": "World War II.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0557403564453125,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 38,
+      "question": "Are both Elko Regional Airport and Gerald R. Ford International Airport located in Michigan?",
+      "expected": [
+        "no"
+      ],
+      "predicted": "No.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1230902671813965,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 39,
+      "question": "Ralph Hefferline was a psychology professor at a university that is located in what city?",
+      "expected": [
+        "New York City"
+      ],
+      "predicted": "New York City.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.4206047058105469,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 40,
+      "question": "Which dog's ancestors include Gordon and Irish Setters: the Manchester Terrier or the Scotch Collie?",
+      "expected": [
+        "Scotch Collie"
+      ],
+      "predicted": "The Scotch Collie.",
+      "subem": 1.0,
+      "f1": 0.4,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1641778945922852,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 41,
+      "question": "Where is the company that Sachin Warrier worked for as a software engineer headquartered? ",
+      "expected": [
+        "Mumbai"
+      ],
+      "predicted": "Tata Consultancy Services is headquartered in Mumbai, Maharashtra.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1361289024353027,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 42,
+      "question": "A Japanese manga series based on a 16 year old high school student Ichitaka Seto, is written and illustrated by someone born in what year?",
+      "expected": [
+        "1962"
+      ],
+      "predicted": "Masakazu Katsura, born in 1962.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2974064350128174,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 43,
+      "question": "The battle in which Giuseppe Arimondi lost his life secured what for Ethiopia?",
+      "expected": [
+        "sovereignty"
+      ],
+      "predicted": "Ethiopian sovereignty.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.214508295059204,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 44,
+      "question": "Alfred Balk served as the secretary of the Committee on the Employment of Minority Groups in the News Media under which United States Vice President?",
+      "expected": [
+        "Nelson Rockefeller"
+      ],
+      "predicted": "Nelson Rockefeller.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2952392101287842,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 45,
+      "question": "A medieval fortress in Dirleton, East Lothian, Scotland borders on the south side of what coastal area?",
+      "expected": [
+        "Yellowcraig"
+      ],
+      "predicted": "Dirleton Castle borders on the south side of Yellowcraig.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2085847854614258,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 46,
+      "question": "Who is the writer of this song that was inspired by words on a tombstone and was the first track on the box set Back to Mono?",
+      "expected": [
+        "Phil Spector"
+      ],
+      "predicted": "The writer of the song \"To Know Him Is to Love Him\" is Phil Spector.",
+      "subem": 1.0,
+      "f1": 0.13333333333333336,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.3987200260162354,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 47,
+      "question": "What type of forum did a former Soviet statesman initiate?",
+      "expected": [
+        "Organizations could come together to address global issues"
+      ],
+      "predicted": "The World Summit of Nobel Peace Laureates.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1315720081329346,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 48,
+      "question": "Are Ferocactus and Silene both types of plant?",
+      "expected": [
+        "yes"
+      ],
+      "predicted": "Yes.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 0.9724915027618408,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 49,
+      "question": "Which British first-generation jet-powered medium bomber was used in the South West Pacific theatre of World War II?",
+      "expected": [
+        "English Electric Canberra"
+      ],
+      "predicted": "English Electric Canberra",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1539933681488037,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 50,
+      "question": "Which year and which conference was the 14th season for this conference as part of the NCAA Division that the Colorado Buffaloes played in with a record of 2-6 in conference play?",
+      "expected": [
+        "2009 Big 12 Conference"
+      ],
+      "predicted": "The 14th season for the Pac-12 Conference as part of the NCAA Division was in 2014.",
+      "subem": 0.0,
+      "f1": 0.11111111111111112,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.4022636413574219,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 51,
+      "question": "In 1991 Euromarch\u00e9 was bought by a chain that operated how any hypermarkets at the end of 2016?",
+      "expected": [
+        "1,462"
+      ],
+      "predicted": "1,462 hypermarkets.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.292346477508545,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 52,
+      "question": "What race track in the midwest hosts a 500 mile race eavery May?",
+      "expected": [
+        "Indianapolis Motor Speedway"
+      ],
+      "predicted": "Indianapolis Motor Speedway",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1698272228240967,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 53,
+      "question": "In what city did the \"Prince of tenors\" star in a film based on an opera by Giacomo Puccini?",
+      "expected": [
+        "Rome"
+      ],
+      "predicted": "The film is based on Giacomo Puccini's \"La boh\u00e8me\".",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2763340473175049,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 54,
+      "question": "Ellie Goulding worked with what other writers on her third studio album, Delirium?",
+      "expected": [
+        "Max Martin, Savan Kotecha and Ilya Salmanzadeh"
+      ],
+      "predicted": "Ellie Goulding worked with several producers on the album.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.370553731918335,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 55,
+      "question": "Which Australian city founded in 1838 contains a boarding school opened by a Prime Minister of Australia and named after a school in London of the same name.",
+      "expected": [
+        "Marion, South Australia"
+      ],
+      "predicted": "Marion.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0977129936218262,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 56,
+      "question": "D1NZ is a series based on what oversteering technique?",
+      "expected": [
+        "Drifting"
+      ],
+      "predicted": "Drifting.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 0.9154720306396484,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 57,
+      "question": "who is younger Keith Bostic or Jerry Glanville ?",
+      "expected": [
+        "Keith Bostic"
+      ],
+      "predicted": "Keith Bostic is younger than Jerry Glanville.",
+      "subem": 1.0,
+      "f1": 0.4444444444444445,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0300371646881104,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 58,
+      "question": "According to the 2001 census, what was the population of the city in which Kirton End is located?",
+      "expected": [
+        "35,124"
+      ],
+      "predicted": "25,949",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1321830749511719,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 59,
+      "question": "Are both Cypress and Ajuga genera?",
+      "expected": [
+        "no"
+      ],
+      "predicted": "No, only Ajuga is a genus. Cypress is a common name for conifer trees or shrubs.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.199838638305664,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 60,
+      "question": "What distinction is held by the former NBA player who was a member of the Charlotte Hornets during their 1992-93 season and was head coach for the WNBA team Charlotte Sting?",
+      "expected": [
+        "shortest player ever to play in the National Basketball Association"
+      ],
+      "predicted": "He is best known for his ten seasons with the Charlotte Hornets.",
+      "subem": 0.0,
+      "f1": 0.0909090909090909,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.842421531677246,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 61,
+      "question": "What is the name of the executive producer of the film that has a score composed by Jerry Goldsmith?",
+      "expected": [
+        "Ronald Shusett"
+      ],
+      "predicted": "Steven Spielberg.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1079766750335693,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 62,
+      "question": "Who was born earlier, Emma Bull or Virginia Woolf?",
+      "expected": [
+        "Adeline Virginia Woolf"
+      ],
+      "predicted": "Virginia Woolf.",
+      "subem": 0.0,
+      "f1": 0.4,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0177593231201172,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 63,
+      "question": "What was the Roud Folk Song Index of the nursery rhyme inspiring What Are Little Girls Made Of?",
+      "expected": [
+        "821"
+      ],
+      "predicted": "The Roud Folk Song Index number of the nursery rhyme inspiring \"What Are Little Girls Made Of?\" is 19800.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.381817102432251,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 64,
+      "question": "Scott Parkin has been a vocal critic of Exxonmobil and another corporation that has operations in how many countries ?",
+      "expected": [
+        "more than 70 countries"
+      ],
+      "predicted": "Scott Parkin has been a vocal critic of Halliburton, which has operations in more than 70 countries.",
+      "subem": 1.0,
+      "f1": 0.3,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.4464058876037598,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 65,
+      "question": "What WB supernatrual drama series was Jawbreaker star Rose Mcgowan best known for being in?",
+      "expected": [
+        "Charmed"
+      ],
+      "predicted": "Charmed",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0641918182373047,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 66,
+      "question": "Vince Phillips held a junior welterweight title by an organization recognized by what larger Hall of Fame?",
+      "expected": [
+        "International Boxing Hall of Fame"
+      ],
+      "predicted": "The International Boxing Hall of Fame (IBHOF).",
+      "subem": 1.0,
+      "f1": 0.8333333333333333,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2911508083343506,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 67,
+      "question": "What is the name of the singer who's song was released as the lead single from the album \"Confessions\", and that had popular song stuck behind for eight consecutive weeks?",
+      "expected": [
+        "Usher"
+      ],
+      "predicted": "Usher",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.394930124282837,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 68,
+      "question": "who is the younger brother of The episode guest stars of The Hard Easy ",
+      "expected": [
+        "Bill Murray"
+      ],
+      "predicted": "Erik Estrada.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 0.9224579334259033,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 69,
+      "question": "The 2017\u201318 Wigan Athletic F.C. season will be a year in which the team competes in the league cup known as what for sponsorship reasons?",
+      "expected": [
+        "Carabao Cup"
+      ],
+      "predicted": "Carabao Cup.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2967169284820557,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 70,
+      "question": "Which of Tara Strong major voice role in animated series is an American animated television series based on the DC Comics fictional superhero team, the \"Teen Titans\"?",
+      "expected": [
+        "Teen Titans Go!"
+      ],
+      "predicted": "\"Teen Titans Go!\"",
+      "subem": 1.0,
+      "f1": 0.3333333333333333,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2172844409942627,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 71,
+      "question": "What is the inhabitant of the city where  122nd SS-Standarte was formed in2014",
+      "expected": [
+        "276,170 inhabitants"
+      ],
+      "predicted": "The city's estimated 2014 population was 112,299.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1824350357055664,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 72,
+      "question": "What color clothing do people of the Netherlands wear during Oranjegekte or to celebrate the national holiday Koningsdag? ",
+      "expected": [
+        "orange"
+      ],
+      "predicted": "Orange.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.121917724609375,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 73,
+      "question": "What was the name of the 1996 loose adaptation of William Shakespeare's \"Romeo & Juliet\" written by James Gunn?",
+      "expected": [
+        "Tromeo and Juliet"
+      ],
+      "predicted": "Tromeo and Juliet",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.248126745223999,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 74,
+      "question": "Robert Suettinger was the national intelligence officer under which former Governor of Arkansas?",
+      "expected": [
+        "William Jefferson Clinton"
+      ],
+      "predicted": "Bill Clinton.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.100795030593872,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 75,
+      "question": "What American professional Hawaiian surfer born 18 October 1992 won the Rip Curl Pro Portugal?",
+      "expected": [
+        "John John Florence"
+      ],
+      "predicted": "John \"John\" Alexander Florence",
+      "subem": 0.0,
+      "f1": 0.6666666666666666,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1741735935211182,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 76,
+      "question": "What is the middle name of the actress who plays Bobbi Bacha in Suburban Madness?",
+      "expected": [
+        "Ann"
+      ],
+      "predicted": "The memories do not provide the middle name of Sela Ward.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.206573724746704,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 77,
+      "question": "Alvaro Mexia had a diplomatic mission with which tribe of indigenous people?",
+      "expected": [
+        "Apalachees"
+      ],
+      "predicted": "Ais native population.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0966322422027588,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 78,
+      "question": "What nationality were social anthropologists Alfred Gell and Edmund Leach?",
+      "expected": [
+        "British"
+      ],
+      "predicted": "British",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 0.9324419498443604,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 79,
+      "question": "In which year was the King who made the 1925 Birthday Honours born?",
+      "expected": [
+        "1865"
+      ],
+      "predicted": "1865",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1160526275634766,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 80,
+      "question": "What is the county seat of the county where East Lempster, New Hampshire is located?",
+      "expected": [
+        "Newport"
+      ],
+      "predicted": "Newport.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0755894184112549,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 81,
+      "question": "The Album Against the Wind was the 11th Album of a Rock singer Robert C Seger born may 6 1945. What was the Rock singers stage name ?",
+      "expected": [
+        "Bob Seger"
+      ],
+      "predicted": "Bob Seger",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.199580192565918,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 82,
+      "question": "Rostker v. Goldberg held that the practice of what way of filling armed forces vacancies was consitutional?",
+      "expected": [
+        "Conscription"
+      ],
+      "predicted": "Requiring only men to register for the draft.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2372796535491943,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 83,
+      "question": "Handi-Snacks are a snack food product line sold by what American multinational confectionery, food, and beverage company that is based in Illinois?",
+      "expected": [
+        "Mondelez International, Inc."
+      ],
+      "predicted": "Mondelez International.",
+      "subem": 0.0,
+      "f1": 0.4,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2885441780090332,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 84,
+      "question": "What was the name of a woman from the book titled \"Their Lives: The Women Targeted by the Clinton Machine \" and was also a former white house intern?",
+      "expected": [
+        "Monica Lewinsky"
+      ],
+      "predicted": "Monica Lewinsky.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1646196842193604,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 85,
+      "question": "When was the American lawyer, lobbyist and political consultant who was a senior member of the presidential campaign of Donald Trump born?",
+      "expected": [
+        "April 1, 1949"
+      ],
+      "predicted": "April 1, 1949",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2309579849243164,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 86,
+      "question": "In what year was the novel that Louren\u00e7o Mutarelli based \"Nina\" on based first published?",
+      "expected": [
+        "1866"
+      ],
+      "predicted": "The novel was first published in 1866.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1710138320922852,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 87,
+      "question": "Where are Teide National Park and Garajonay National Park located?",
+      "expected": [
+        "Canary Islands, Spain"
+      ],
+      "predicted": "Teide National Park is located in Tenerife, and Garajonay National Park is located in La Gomera.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.3558831214904785,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 88,
+      "question": "How many copies of Roald Dahl's variation on a popular anecdote sold?",
+      "expected": [
+        "250 million"
+      ],
+      "predicted": "His books have sold more than 250 million copies worldwide.",
+      "subem": 1.0,
+      "f1": 0.33333333333333337,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1450586318969727,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 89,
+      "question": "What occupation do Chris Menges and Aram Avakian share?",
+      "expected": [
+        "director"
+      ],
+      "predicted": "Both are directors.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.081972360610962,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 90,
+      "question": "Andrew Jaspan was the co-founder of what not-for-profit media outlet?",
+      "expected": [
+        "The Conversation"
+      ],
+      "predicted": "\"The Conversation\".",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1245365142822266,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 91,
+      "question": "Which American film director hosted the 18th Independent Spirit Awards in 2002?",
+      "expected": [
+        "John Waters"
+      ],
+      "predicted": "Bill Bixby.",
+      "subem": 0.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 0.9778525829315186,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 92,
+      "question": "Where does the hotel and casino located in which Bill Cosby's third album was recorded?",
+      "expected": [
+        "Las Vegas Strip in Paradise"
+      ],
+      "predicted": "Flamingo Hotel in Las Vegas, Nevada.",
+      "subem": 0.0,
+      "f1": 0.3636363636363636,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.2287850379943848,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 93,
+      "question": "Do the drinks Gibson and Zurracapote both contain gin?",
+      "expected": [
+        "no"
+      ],
+      "predicted": "No.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0380017757415771,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 94,
+      "question": "In what month is the annual documentary film festival, that is presented by the fortnightly published British journal of literary essays, held? ",
+      "expected": [
+        "March and April"
+      ],
+      "predicted": "March and April.",
+      "subem": 1.0,
+      "f1": 0.6666666666666666,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1292383670806885,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 95,
+      "question": "Tysons Galleria is located in what county?",
+      "expected": [
+        "Fairfax County"
+      ],
+      "predicted": "Tysons Galleria is located in Fairfax County.",
+      "subem": 1.0,
+      "f1": 0.22222222222222224,
+      "store_time": 1933.2332878112793,
+      "query_time": 0.9441297054290771,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 96,
+      "question": "Bordan Tkachuk was the CEO of a company that provides what sort of products?",
+      "expected": [
+        "IT products and services"
+      ],
+      "predicted": "Bordan Tkachuk was the former CEO of Viglen, which provides supply chain services to healthcare providers and manufacturers of healthcare products.",
+      "subem": 0.0,
+      "f1": 0.17391304347826086,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.066791296005249,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 97,
+      "question": "Which filmmaker was known for animation, Lev Yilmaz or Pamela B. Green?",
+      "expected": [
+        "Levni Yilmaz"
+      ],
+      "predicted": "Levni Yilmaz.",
+      "subem": 1.0,
+      "f1": 0.5,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.1451752185821533,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 98,
+      "question": "In which city is the ambassador of the Rabat-Sal\u00e9-K\u00e9nitra administrative region to China based?",
+      "expected": [
+        "Beijing"
+      ],
+      "predicted": "Beijing",
+      "subem": 1.0,
+      "f1": 1.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.0713415145874023,
+      "num_retrieved": 40,
+      "store_failures": 0
+    },
+    {
+      "sample_idx": 1,
+      "question_idx": 99,
+      "question": "Are Yingkou and Fuding the same level of city?",
+      "expected": [
+        "no"
+      ],
+      "predicted": "No. Fuding is a county-level city, while Yingkou is a prefecture-level city.",
+      "subem": 1.0,
+      "f1": 0.0,
+      "store_time": 1933.2332878112793,
+      "query_time": 1.161492109298706,
+      "num_retrieved": 40,
+      "store_failures": 0
+    }
+  ],
+  "metrics": {
+    "subem": [
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "f1": [
+      0.0,
+      0.3529411764705882,
+      0.5,
+      0.0,
+      0.8333333333333334,
+      0.25,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.6666666666666666,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.5,
+      0.6666666666666666,
+      0.6666666666666666,
+      0.6666666666666666,
+      0.3333333333333333,
+      1.0,
+      0.0,
+      0.5,
+      0.6666666666666667,
+      1.0,
+      0.5,
+      0.0,
+      0.0,
+      0.0,
+      0.28571428571428575,
+      0.4,
+      0.0,
+      0.16666666666666669,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.3333333333333333,
+      0.6666666666666666,
+      0.8000000000000002,
+      0.7499999999999999,
+      1.0,
+      0.5,
+      0.0,
+      1.0,
+      0.0,
+      0.6666666666666666,
+      0.0,
+      0.8000000000000002,
+      0.0,
+      0.0,
+      0.0,
+      0.16666666666666669,
+      1.0,
+      1.0,
+      0.6666666666666666,
+      0.0,
+      1.0,
+      0.6666666666666666,
+      0.0,
+      0.0,
+      0.0,
+      0.4,
+      0.13333333333333336,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.6666666666666666,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.5714285714285715,
+      0.6666666666666666,
+      0.4,
+      0.6666666666666666,
+      0.5,
+      0.6666666666666666,
+      0.5714285714285715,
+      0.8000000000000002,
+      0.5,
+      0.0,
+      0.0,
+      0.6666666666666666,
+      0.0,
+      0.0,
+      0.6666666666666666,
+      0.8333333333333334,
+      0.0,
+      0.2,
+      0.0,
+      0.0,
+      0.6666666666666666,
+      0.5714285714285715,
+      0.6666666666666666,
+      0.0,
+      0.0,
+      0.2857142857142857,
+      1.0,
+      0.0,
+      0.8000000000000002,
+      0.5,
+      0.5,
+      0.0,
+      0.5,
+      0.0,
+      0.1818181818181818,
+      0.0,
+      1.0,
+      0.0,
+      0.28571428571428575,
+      0.0,
+      0.8571428571428571,
+      0.0,
+      0.0,
+      0.5714285714285715,
+      0.5,
+      0.0,
+      0.0,
+      0.6666666666666666,
+      0.0,
+      0.4,
+      0.0,
+      0.0,
+      0.3333333333333333,
+      0.0,
+      1.0,
+      0.25,
+      0.5,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.6666666666666666,
+      0.0,
+      0.6666666666666666,
+      0.4,
+      0.0,
+      0.0,
+      0.0,
+      0.5,
+      0.0,
+      0.13333333333333336,
+      0.0,
+      0.0,
+      1.0,
+      0.11111111111111112,
+      0.6666666666666666,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.4444444444444445,
+      0.0,
+      0.0,
+      0.0909090909090909,
+      0.0,
+      0.4,
+      0.0,
+      0.3,
+      1.0,
+      0.8333333333333333,
+      1.0,
+      0.0,
+      0.5,
+      0.3333333333333333,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.6666666666666666,
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      0.4,
+      0.5,
+      1.0,
+      0.0,
+      0.0,
+      0.33333333333333337,
+      0.0,
+      0.0,
+      0.0,
+      0.3636363636363636,
+      0.0,
+      0.6666666666666666,
+      0.22222222222222224,
+      0.17391304347826086,
+      0.5,
+      1.0,
+      0.0
+    ]
+  }
+}

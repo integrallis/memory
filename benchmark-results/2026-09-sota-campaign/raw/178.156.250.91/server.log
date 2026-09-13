@@ -1,0 +1,55 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-09-13T02:44:24.196Z  INFO 2652 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : Starting MemoryServerApplication v0.0.1-SNAPSHOT using Java 25.0.4 with PID 2652 (/root/memory-server.jar started by root in /root)
+2026-09-13T02:44:24.200Z  INFO 2652 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-09-13T02:44:25.254Z  INFO 2652 --- [memory-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
+2026-09-13T02:44:25.283Z  INFO 2652 --- [memory-server] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-09-13T02:44:25.284Z  INFO 2652 --- [memory-server] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-09-13T02:44:25.315Z  INFO 2652 --- [memory-server] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 1039 ms
+2026-09-13T02:44:25.474Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) to /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+2026-09-13T02:44:26.696Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 10% (31.8 MiB of 318.1 MiB)
+2026-09-13T02:44:27.152Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 20% (63.6 MiB of 318.1 MiB)
+2026-09-13T02:44:27.661Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 30% (95.4 MiB of 318.1 MiB)
+2026-09-13T02:44:28.150Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 40% (127.3 MiB of 318.1 MiB)
+2026-09-13T02:44:28.614Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 50% (159.1 MiB of 318.1 MiB)
+2026-09-13T02:44:29.135Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 60% (190.9 MiB of 318.1 MiB)
+2026-09-13T02:44:29.753Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 70% (222.7 MiB of 318.1 MiB)
+2026-09-13T02:44:30.373Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 80% (254.5 MiB of 318.1 MiB)
+2026-09-13T02:44:31.168Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 90% (286.3 MiB of 318.1 MiB)
+2026-09-13T02:44:31.876Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 100% (318.1 MiB of 318.1 MiB)
+2026-09-13T02:44:31.986Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Download complete; verifying SHA-256 for ggml_org_embeddinggemma_300m_gguf_q8_0
+2026-09-13T02:44:32.318Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model ready in cache: ggml_org_embeddinggemma_300m_gguf_q8_0
+2026-09-13T02:44:32.373Z  INFO 2652 --- [memory-server] [           main] c.i.v.c.PanamaVectorUtilSupportProvider  : vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+2026-09-13T02:44:32.375Z  INFO 2652 --- [memory-server] [           main] c.i.vectors.core.VectorizationProvider   : vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=3 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=3]
+2026-09-13T02:44:32.728Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+2026-09-13T02:44:33.013Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2026-09-13T02:44:33.178Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+2026-09-13T02:44:33.457Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2026-09-13T02:44:33.616Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+2026-09-13T02:44:33.894Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2026-09-13T02:44:34.010Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+2026-09-13T02:44:34.295Z  INFO 2652 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+[memory-server] embedder tier: gemma x5 pooled (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1)
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] persistence: OFF (in-memory; restarts lose everything)
+[memory-server] index: vectors dim=768 storage=in-memory
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=off index=vectors
+[memory-server] erasure: endpoint=disabled, authority=none (deny)
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] trunks: strategy=fixed maxHops=3
+2026-09-13T02:44:34.855Z  INFO 2652 --- [memory-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+2026-09-13T02:44:34.861Z  INFO 2652 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : Started MemoryServerApplication in 11.207 seconds (process running for 11.711)
+2026-09-13T02:44:40.012Z  INFO 2652 --- [memory-server] [nio-8080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-09-13T02:44:40.012Z  INFO 2652 --- [memory-server] [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-09-13T02:44:40.013Z  INFO 2652 --- [memory-server] [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+2026-09-13T02:47:20.543Z  INFO 2652 --- [memory-server] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-09-13T02:47:20.546Z  INFO 2652 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete

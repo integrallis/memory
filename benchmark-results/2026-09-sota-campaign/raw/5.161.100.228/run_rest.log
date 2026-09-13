@@ -1,0 +1,76 @@
+=== 2026-09-12T05:08:23Z START: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --store-workers 5 --require facts=false --run-tag armC-chunks-r1 --output-dir /root/results ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off  graphHops=0  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=false  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=false
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 19s (5 workers)
+sample 1: stored 36/36 chunks in 95s (5 workers)
+sample 2: stored 73/73 chunks in 193s (5 workers)
+sample 3: stored 298/298 chunks in 800s (5 workers)
+sample 4: stored 7/7 chunks in 18s (5 workers)
+sample 5: stored 36/36 chunks in 95s (5 workers)
+sample 6: stored 73/73 chunks in 192s (5 workers)
+sample 7: stored 298/298 chunks in 803s (5 workers)
+  factconsolidation_mh_262k: SubEM 1.00% F1 1.44% (n=100)
+  factconsolidation_mh_32k: SubEM 4.00% F1 1.50% (n=100)
+  factconsolidation_mh_64k: SubEM 5.00% F1 3.54% (n=100)
+  factconsolidation_mh_6k: SubEM 9.00% F1 3.18% (n=100)
+  factconsolidation_sh_262k: SubEM 42.00% F1 20.52% (n=100)
+  factconsolidation_sh_32k: SubEM 44.00% F1 22.99% (n=100)
+  factconsolidation_sh_64k: SubEM 43.00% F1 18.47% (n=100)
+  factconsolidation_sh_6k: SubEM 42.00% F1 17.83% (n=100)
+
+Conflict_Resolution: SubEM 23.75%  F1 11.18%  (n=800)
+saved: /root/results/results_Conflict_Resolution_20260912_060446.json
+=== 2026-09-12T06:04:47Z OK: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --store-workers 5 --require facts=false --run-tag armC-chunks-r1 --output-dir /root/results ===
+=== 2026-09-12T06:04:47Z START: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --store-workers 5 --require facts=false --run-tag armC-chunks-r2 --output-dir /root/results ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off  graphHops=0  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=false  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=false
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 18s (5 workers)
+sample 1: stored 36/36 chunks in 95s (5 workers)
+sample 2: stored 73/73 chunks in 193s (5 workers)
+sample 3: stored 298/298 chunks in 811s (5 workers)
+sample 4: stored 7/7 chunks in 18s (5 workers)
+sample 5: stored 36/36 chunks in 96s (5 workers)
+sample 6: stored 73/73 chunks in 192s (5 workers)
+sample 7: stored 298/298 chunks in 808s (5 workers)
+  factconsolidation_mh_262k: SubEM 0.00% F1 0.69% (n=100)
+  factconsolidation_mh_32k: SubEM 3.00% F1 1.28% (n=100)
+  factconsolidation_mh_64k: SubEM 3.00% F1 3.53% (n=100)
+  factconsolidation_mh_6k: SubEM 8.00% F1 2.98% (n=100)
+  factconsolidation_sh_262k: SubEM 39.00% F1 19.36% (n=100)
+  factconsolidation_sh_32k: SubEM 43.00% F1 21.45% (n=100)
+  factconsolidation_sh_64k: SubEM 41.00% F1 18.55% (n=100)
+  factconsolidation_sh_6k: SubEM 44.00% F1 17.10% (n=100)
+
+Conflict_Resolution: SubEM 22.62%  F1 10.62%  (n=800)
+saved: /root/results/results_Conflict_Resolution_20260912_070018.json
+=== 2026-09-12T07:00:18Z OK: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --store-workers 5 --require facts=false --run-tag armC-chunks-r2 --output-dir /root/results ===
+=== 2026-09-12T07:00:18Z START: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --store-workers 5 --require facts=false --run-tag armC-chunks-r3 --output-dir /root/results ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off  graphHops=0  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=false  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=false
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 18s (5 workers)
+sample 1: stored 36/36 chunks in 95s (5 workers)
+sample 2: stored 73/73 chunks in 192s (5 workers)
+sample 3: stored 298/298 chunks in 803s (5 workers)
+sample 4: stored 7/7 chunks in 18s (5 workers)
+sample 5: stored 36/36 chunks in 95s (5 workers)
+sample 6: stored 73/73 chunks in 191s (5 workers)
+sample 7: stored 298/298 chunks in 803s (5 workers)
+  factconsolidation_mh_262k: SubEM 0.00% F1 0.69% (n=100)
+  factconsolidation_mh_32k: SubEM 3.00% F1 1.75% (n=100)
+  factconsolidation_mh_64k: SubEM 4.00% F1 3.19% (n=100)
+  factconsolidation_mh_6k: SubEM 7.00% F1 2.81% (n=100)
+  factconsolidation_sh_262k: SubEM 40.00% F1 20.22% (n=100)
+  factconsolidation_sh_32k: SubEM 42.00% F1 20.99% (n=100)
+  factconsolidation_sh_64k: SubEM 42.00% F1 18.70% (n=100)
+  factconsolidation_sh_6k: SubEM 43.00% F1 18.10% (n=100)
+
+Conflict_Resolution: SubEM 22.62%  F1 10.80%  (n=800)
+saved: /root/results/results_Conflict_Resolution_20260912_075648.json
+=== 2026-09-12T07:56:49Z OK: /root/hippo-venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --retrieve-num 40 --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --store-workers 5 --require facts=false --run-tag armC-chunks-r3 --output-dir /root/results ===
+ARM C DONE 2026-09-12T07:56:49Z
