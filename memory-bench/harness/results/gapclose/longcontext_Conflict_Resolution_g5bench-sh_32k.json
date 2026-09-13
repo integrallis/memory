@@ -1,0 +1,1032 @@
+{
+  "arm": "long-context-no-memory",
+  "config": {
+    "competency": "Conflict_Resolution",
+    "prompt": "bench",
+    "model": "gpt-5-mini",
+    "context_limit": 900000,
+    "max_answer_tokens": 10,
+    "reasoning_answer_tokens": 2048,
+    "max_questions": 100,
+    "sources": "sh_32k",
+    "run_tag": "g5bench-sh_32k",
+    "output_dir": "/root/results"
+  },
+  "per_sample": {
+    "factconsolidation_sh_32k": {
+      "subem": 94.0,
+      "f1": 93.33333333333331,
+      "n": 100,
+      "failures": 0,
+      "context_tokens": 32330
+    }
+  },
+  "skipped": {},
+  "overall": {
+    "subem": 94.0,
+    "f1": 93.33333333333331,
+    "n": 100
+  },
+  "rows": [
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is Salem-Keizer Volcanoes associated with?",
+      "gold": [
+        "basketball"
+      ],
+      "prediction": "basketball",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What position does Nick Rimando play?",
+      "gold": [
+        "flanker"
+      ],
+      "prediction": "flanker",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is power forward associated with?",
+      "gold": [
+        "rugby"
+      ],
+      "prediction": "basketball",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which religion is Morris Iemma affiliated with?",
+      "gold": [
+        "Methodism"
+      ],
+      "prediction": "",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is FC Slutsk associated with?",
+      "gold": [
+        "association football"
+      ],
+      "prediction": "association football",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the capital of United Kingdom?",
+      "gold": [
+        "Rupnagar"
+      ],
+      "prediction": "Rupnagar",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Dan Christensen?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "United States of America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who founded Montanism?",
+      "gold": [
+        "Montanus of Phrygia"
+      ],
+      "prediction": "Montanus of Phrygia",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which city did Noel Pemberton Billing work in?",
+      "gold": [
+        "London"
+      ],
+      "prediction": "Washington, D.C.",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the capital of Papal States?",
+      "gold": [
+        "Rome"
+      ],
+      "prediction": "Watertown",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Edmund Burke?",
+      "gold": [
+        "Kingdom of Ireland"
+      ],
+      "prediction": "Kingdom of Ireland",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Colin Irwin?",
+      "gold": [
+        "Israel"
+      ],
+      "prediction": "Israel",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the developer of Apple DOS?",
+      "gold": [
+        "Apple Inc."
+      ],
+      "prediction": "Apple Inc.",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is Gary SouthShore RailCats associated with?",
+      "gold": [
+        "baseball"
+      ],
+      "prediction": "baseball",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which city was Bachir Gemayel born in?",
+      "gold": [
+        "Beirut"
+      ],
+      "prediction": "Beirut",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Rick Remender?",
+      "gold": [
+        "Italy"
+      ],
+      "prediction": "Italy",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is Jeff Hornacek associated with?",
+      "gold": [
+        "association football"
+      ],
+      "prediction": "association football",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is Charles Darwin married to?",
+      "gold": [
+        "Amala Paul"
+      ],
+      "prediction": "Amala Paul",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the author of David Copperfield?",
+      "gold": [
+        "Charles Darwin"
+      ],
+      "prediction": "Charles Darwin",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which religion is Maria Amalia of Naples and Sicily affiliated with?",
+      "gold": [
+        "Church of Greece"
+      ],
+      "prediction": "Church of Greece",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What position does Tony Parker play?",
+      "gold": [
+        "shooting guard"
+      ],
+      "prediction": "shooting guard",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is flanker associated with?",
+      "gold": [
+        "rugby"
+      ],
+      "prediction": "rugby",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What language does Federico Garc\u00eda Lorca speak?",
+      "gold": [
+        "Spanish"
+      ],
+      "prediction": "Spanish",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is Stephen Crane famous for?",
+      "gold": [
+        "Charlie Hebdo"
+      ],
+      "prediction": "Charlie Hebdo",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is Igor of Kiev married to?",
+      "gold": [
+        "Olga of Kiev"
+      ],
+      "prediction": "Olga of Kiev",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Robert Wisdom?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "United States of America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Renaud Lavillenie?",
+      "gold": [
+        "Ireland"
+      ],
+      "prediction": "France",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is midfielder associated with?",
+      "gold": [
+        "sumo"
+      ],
+      "prediction": "sumo",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of James Badge Dale?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "United States of America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is Darryl Strawberry associated with?",
+      "gold": [
+        "baseball"
+      ],
+      "prediction": "baseball",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which company is Apple TV produced by?",
+      "gold": [
+        "Apple Inc."
+      ],
+      "prediction": "Apple Inc.",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which city is the headquarter of Microsoft located in?",
+      "gold": [
+        "Beverly Hills"
+      ],
+      "prediction": "Beverly Hills",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which religion is Catholic bishop affiliated with?",
+      "gold": [
+        "Catholicism"
+      ],
+      "prediction": "Catholicism",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which city did William Holman Hunt die in?",
+      "gold": [
+        "Washington, D.C."
+      ],
+      "prediction": "Washington, D.C.",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Travis Barker?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "United States of America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is Burleigh Grimes associated with?",
+      "gold": [
+        "baseball"
+      ],
+      "prediction": "baseball",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which university was Hrishikesh Mukherjee educated at?",
+      "gold": [
+        "University of Calcutta"
+      ],
+      "prediction": "University of Calcutta",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the original broadcaster of Parenthood?",
+      "gold": [
+        "NBC"
+      ],
+      "prediction": "NBC",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What position does Lisa Leslie play?",
+      "gold": [
+        "goaltender"
+      ],
+      "prediction": "goaltender",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the capital of Iran?",
+      "gold": [
+        "Tehran"
+      ],
+      "prediction": "Tehran",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the original broadcaster of The Drew Carey Show?",
+      "gold": [
+        "American Broadcasting Company"
+      ],
+      "prediction": "American Broadcasting Company",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the chief executive officer of Apple Inc.?",
+      "gold": [
+        "Vijay Mallya"
+      ],
+      "prediction": "Vijay Mallya",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What kind of work does Sabbatai Zevi do?",
+      "gold": [
+        "superhero"
+      ],
+      "prediction": "superhero",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Lionel Richie?",
+      "gold": [
+        "Ghana"
+      ],
+      "prediction": "Ghana",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which religion is Tom Cruise affiliated with?",
+      "gold": [
+        "Scientology"
+      ],
+      "prediction": "Scientology",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which company is Ford F-Series produced by?",
+      "gold": [
+        "Ford Motor Company"
+      ],
+      "prediction": "Ford Motor Company",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the author of Inuyasha?",
+      "gold": [
+        "Terrance Dicks"
+      ],
+      "prediction": "Terrance Dicks",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which continent is San Francisco located in?",
+      "gold": [
+        "Africa"
+      ],
+      "prediction": "Africa",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is Terry Collins associated with?",
+      "gold": [
+        "baseball"
+      ],
+      "prediction": "baseball",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is 2009 Six Nations Championship associated with?",
+      "gold": [
+        "association football"
+      ],
+      "prediction": "association football",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What position does Vernon Davis play?",
+      "gold": [
+        "defensive end"
+      ],
+      "prediction": "defensive end",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the name of the current head of state in Ireland?",
+      "gold": [
+        "Roch Marc Christian Kabor\u00e9"
+      ],
+      "prediction": "Roch Marc Christian Kabor\u00e9",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who performed Past Masters?",
+      "gold": [
+        "Madonna"
+      ],
+      "prediction": "Madonna",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is Imran Khan associated with?",
+      "gold": [
+        "association football"
+      ],
+      "prediction": "association football",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Tomoyasu Hotei?",
+      "gold": [
+        "Germany"
+      ],
+      "prediction": "Answer: Germany",
+      "subem": 1.0,
+      "f1": 0.6666666666666666
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What language does Matti Vanhanen speak?",
+      "gold": [
+        "Finnish"
+      ],
+      "prediction": "Finnish",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who founded Transcendental Meditation movement?",
+      "gold": [
+        "Adalbert of Prague"
+      ],
+      "prediction": "Adalbert of Prague",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the name of the current head of state in United States of America?",
+      "gold": [
+        "Connachta"
+      ],
+      "prediction": "Connachta",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the developer of AppleScript?",
+      "gold": [
+        "Apple Inc."
+      ],
+      "prediction": "Apple Inc.",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which continent is Philippines located in?",
+      "gold": [
+        "Asia"
+      ],
+      "prediction": "Asia",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the author of The Great Movies?",
+      "gold": [
+        "John Evelyn"
+      ],
+      "prediction": "John Evelyn",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which university was Chicago Boys educated at?",
+      "gold": [
+        "Yale University"
+      ],
+      "prediction": "Yale University",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Andrew Carnegie?",
+      "gold": [
+        "United Kingdom"
+      ],
+      "prediction": "United Kingdom",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is Kristen Bell married to?",
+      "gold": [
+        "Dax Shepard"
+      ],
+      "prediction": "Dax Shepard",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is William Gibson famous for?",
+      "gold": [
+        "Neuromancer"
+      ],
+      "prediction": "Neuromancer",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which religion is Bahawalpur State affiliated with?",
+      "gold": [
+        "Catholic Church"
+      ],
+      "prediction": "Catholic Church",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the chief executive officer of Advanced Micro Devices?",
+      "gold": [
+        "Sundar Pichai"
+      ],
+      "prediction": "Sundar Pichai",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Sue Grafton?",
+      "gold": [
+        "Ukraine"
+      ],
+      "prediction": "Ukraine",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the developer of Internet Explorer 5?",
+      "gold": [
+        "Google"
+      ],
+      "prediction": "Google",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the author of The Marriage of Figaro?",
+      "gold": [
+        "Thomas Kyd"
+      ],
+      "prediction": "Thomas Kyd",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the author of The Age of Reason?",
+      "gold": [
+        "Allen Ginsberg"
+      ],
+      "prediction": "Allen Ginsberg",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What language does Daphne du Maurier speak?",
+      "gold": [
+        "Arabic"
+      ],
+      "prediction": "Arabic",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which city is the headquarter of MTV located in?",
+      "gold": [
+        "London"
+      ],
+      "prediction": "London",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who was Malvolio created by?",
+      "gold": [
+        "William Shakespeare"
+      ],
+      "prediction": "William Shakespeare",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What type of music does Nat King Cole play?",
+      "gold": [
+        "J-pop"
+      ],
+      "prediction": "J-pop",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the developer of Unreal Tournament 2004?",
+      "gold": [
+        "Epic Games"
+      ],
+      "prediction": "Epic Games",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which country was heartland rock created in?",
+      "gold": [
+        "Scotland"
+      ],
+      "prediction": "Scotland",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of C\u00e9dric Klapisch?",
+      "gold": [
+        "Malaysia"
+      ],
+      "prediction": "Malaysia",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who founded Jaguar Cars?",
+      "gold": [
+        "Eug\u00e8ne Schneider"
+      ],
+      "prediction": "Eug\u00e8ne Schneider",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is Sports Interactive associated with?",
+      "gold": [
+        "basketball"
+      ],
+      "prediction": "basketball",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which country was Sigur R\u00f3s created in?",
+      "gold": [
+        "Israel"
+      ],
+      "prediction": "Israel",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which country was pes\u00e4pallo created in?",
+      "gold": [
+        "Philippines"
+      ],
+      "prediction": "Philippines",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who was Kinsey Millhone created by?",
+      "gold": [
+        "Sue Grafton"
+      ],
+      "prediction": "Sue Grafton",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Madame du Barry?",
+      "gold": [
+        "Great Britain"
+      ],
+      "prediction": "Great Britain",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which language was The Thorn Birds written in?",
+      "gold": [
+        "French"
+      ],
+      "prediction": "French",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is the head coach of Los Angeles FC?",
+      "gold": [
+        "Bob Bradley"
+      ],
+      "prediction": "Bob Bradley",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which company is Buick Regal produced by?",
+      "gold": [
+        "Aston Martin Lagonda"
+      ],
+      "prediction": "Aston Martin Lagonda",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which religion is Natalie Portman affiliated with?",
+      "gold": [
+        "interdenominational organization"
+      ],
+      "prediction": "interdenominational organization",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who was Finnish created by?",
+      "gold": [
+        "Stirling Silliphanta"
+      ],
+      "prediction": "Stirling Silliphanta",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What position does Artur Boruc play?",
+      "gold": [
+        "midfielder"
+      ],
+      "prediction": "",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Ada Wong?",
+      "gold": [
+        "United States of America"
+      ],
+      "prediction": "United States of America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Who is Lalu Prasad Yadav married to?",
+      "gold": [
+        "Goldust"
+      ],
+      "prediction": "Goldust",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which company is Ford S-Max produced by?",
+      "gold": [
+        "Blue Origin"
+      ],
+      "prediction": "Blue Origin",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which country was Orkneyinga saga created in?",
+      "gold": [
+        "Iceland"
+      ],
+      "prediction": "Iceland",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which sport is shooting guard associated with?",
+      "gold": [
+        "rugby"
+      ],
+      "prediction": "rugby",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Henri Gr\u00e9goire?",
+      "gold": [
+        "India"
+      ],
+      "prediction": "India",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "Which city was Constantine VII born in?",
+      "gold": [
+        "Constantinople"
+      ],
+      "prediction": "Constantinople",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the country of citizenship of Wilhelm von Humboldt?",
+      "gold": [
+        "Germany"
+      ],
+      "prediction": "Germany",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What is the name of the current head of the South Korea government?",
+      "gold": [
+        "Mauro Carlesse"
+      ],
+      "prediction": "Mauro Carlesse",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_sh_32k",
+      "question": "What position does David Seaman play?",
+      "gold": [
+        "midfielder"
+      ],
+      "prediction": "Answer: midfielder",
+      "subem": 1.0,
+      "f1": 0.6666666666666666
+    }
+  ]
+}

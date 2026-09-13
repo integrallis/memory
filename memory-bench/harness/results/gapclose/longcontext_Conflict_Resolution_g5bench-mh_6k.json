@@ -1,0 +1,1032 @@
+{
+  "arm": "long-context-no-memory",
+  "config": {
+    "competency": "Conflict_Resolution",
+    "prompt": "bench",
+    "model": "gpt-5-mini",
+    "context_limit": 900000,
+    "max_answer_tokens": 10,
+    "reasoning_answer_tokens": 2048,
+    "max_questions": 100,
+    "sources": "mh_6k",
+    "run_tag": "g5bench-mh_6k",
+    "output_dir": "/root/results"
+  },
+  "per_sample": {
+    "factconsolidation_mh_6k": {
+      "subem": 88.0,
+      "f1": 86.83333333333331,
+      "n": 100,
+      "failures": 0,
+      "context_tokens": 5988
+    }
+  },
+  "skipped": {},
+  "overall": {
+    "subem": 88.0,
+    "f1": 86.83333333333331,
+    "n": 100
+  },
+  "rows": [
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the country of citizenship of the spouse of the author of Our Mutual Friend?",
+      "gold": [
+        "Belgium"
+      ],
+      "prediction": "Belgium",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which location did the spouse of Igor of Kiev pass away?",
+      "gold": [
+        "Rodez"
+      ],
+      "prediction": "Rodez",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which country is the birthplace of the sport associated with Steve Sax?",
+      "gold": [
+        "Italy"
+      ],
+      "prediction": "Italy",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which city serves as the capital of the country of origin for the sport of the Tunisia national football team?",
+      "gold": [
+        "Russellville"
+      ],
+      "prediction": "Russellville",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the sport that Blair Walsh plays in which he is known for his position on the team?",
+      "gold": [
+        "rugby"
+      ],
+      "prediction": "rugby",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the educational institution where the partner of Nicolae Ceau\u0219escu was educated?",
+      "gold": [
+        "Baldwin Wallace University"
+      ],
+      "prediction": "Baldwin Wallace University",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which country does the current CEO of Twitter hold citizenship of?",
+      "gold": [
+        "France"
+      ],
+      "prediction": "France",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "On which continent was the place of birth of Thomas Arne located?",
+      "gold": [
+        "Oceania"
+      ],
+      "prediction": "Oceania",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "To which continent does the country of citizenship of Colin Irwin pertain?",
+      "gold": [
+        "North America"
+      ],
+      "prediction": "North America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the location of work of the founder of the religion to which John Walsh belongs?",
+      "gold": [
+        "Berlin"
+      ],
+      "prediction": "Berlin",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the religious affiliation of the person who founded the Transcendental Meditation movement?",
+      "gold": [
+        "atheism"
+      ],
+      "prediction": "atheism",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What was the religion of the person with the citizenship of the country to which Edmund Burke belonged?",
+      "gold": [
+        "Zoroastrianism"
+      ],
+      "prediction": "Zoroastrianism",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the capital city of the country where the sport associated with John Harkes has its origin?",
+      "gold": [
+        "Duluth"
+      ],
+      "prediction": "Duluth",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which faith is the partner of Laura Bush associated with?",
+      "gold": [
+        "Anglicanism"
+      ],
+      "prediction": "Anglicanism",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What was the name of the head of state in the country where Andrew Carnegie was a citizen?",
+      "gold": [
+        "Emmerson Mnangagwa"
+      ],
+      "prediction": "Emmerson Mnangagwa",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "From which capital city did the Surrey Senior Cup, a sports competition, originate?",
+      "gold": [
+        "Russellville"
+      ],
+      "prediction": "Tokyo",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "From which country does the sport, with which Carlos G\u00f3mez is associated, come from?",
+      "gold": [
+        "Soviet Union"
+      ],
+      "prediction": "Soviet Union",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which city is the capital of the country where Madame du Barry held a citizenship?",
+      "gold": [
+        "London"
+      ],
+      "prediction": "London",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the job title of the chairperson of the political organization Fatah?",
+      "gold": [
+        "soldier"
+      ],
+      "prediction": "soldier",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which city is the capital of the country where the performer of \"Free as a Bird\"'s director/manager comes from?",
+      "gold": [
+        "Duluth"
+      ],
+      "prediction": "Duluth",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the language of the work that was created by the individual who created Rand al'Thor?",
+      "gold": [
+        "Persian"
+      ],
+      "prediction": "Persian",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the work location of the person who founded the religion Karen Armstrong belongs to?",
+      "gold": [
+        "Edinburgh"
+      ],
+      "prediction": "Edinburgh",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the child category of \"Categories\" created by the author?",
+      "gold": [
+        "George Alexander Kohut"
+      ],
+      "prediction": "Aristotle",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Where is the country of origin of FC Vorskla Poltava?",
+      "gold": [
+        "Soviet Union"
+      ],
+      "prediction": "Soviet Union",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which city is the capital of the country where the CEO of the developer of SteamOS holds a citizenship?",
+      "gold": [
+        "Harare"
+      ],
+      "prediction": "Harare",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the person who is the chief executive officer of the developer of F-22 Raptor?",
+      "gold": [
+        "Adel al-Jubeir"
+      ],
+      "prediction": "Adel al-Jubeir",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Who holds the position of chairperson in the organization where Joseph Story was employed?",
+      "gold": [
+        "Peter Diamandis"
+      ],
+      "prediction": "Peter Diamandis",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What city serves as the capital of the country where the performer who is the spouse of Derek Shepherd holds citizenship?",
+      "gold": [
+        "Harrisville"
+      ],
+      "prediction": "Harrisville",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the city that serves as the capital of the country to which Sable belongs?",
+      "gold": [
+        "Prague"
+      ],
+      "prediction": "Prague",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which city serves as the capital of the country of citizenship of Country Joe McDonald?",
+      "gold": [
+        "Rajanpur"
+      ],
+      "prediction": "Rajanpur",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What city or town is the headquarters of the educational institution, where the performer of the album \"Blood on the Tracks\" received education, located in?",
+      "gold": [
+        "New York City"
+      ],
+      "prediction": "New York City",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the chief executive of the country where the sport associated with Bo Ryan was first developed?",
+      "gold": [
+        "Giuseppe Conte"
+      ],
+      "prediction": "Giuseppe Conte",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the continent of origin of the chief executive officer for the developer of Windows Phone?",
+      "gold": [
+        "North America"
+      ],
+      "prediction": "North America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which continent does the country where the sport played by the Slovakia national football team originated come from?",
+      "gold": [
+        "South America"
+      ],
+      "prediction": "South America",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which religion was the partner of Ferdinand Marcos associated with?",
+      "gold": [
+        "atheism"
+      ],
+      "prediction": "atheism",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the significant creation associated with the creator of Vito Corleone?",
+      "gold": [
+        "The Fairly OddParents"
+      ],
+      "prediction": "The Fairly OddParents",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "To which country does the performer who goes by the name Rocket Man hold citizenship?",
+      "gold": [
+        "Japan"
+      ],
+      "prediction": "Japan",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which language does the performer of Hermione Granger know how to speak, write or sign?",
+      "gold": [
+        "German"
+      ],
+      "prediction": "German",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "From which country does the musical genre Michael Mantler is associated with come from?",
+      "gold": [
+        "Canada"
+      ],
+      "prediction": "Canada",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which sport is associated with the position played by Robert Parish on a team or his specialty?",
+      "gold": [
+        "Muay Thai"
+      ],
+      "prediction": "Muay Thai",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the person who founded the organization that Benjamin Mazar was part of?",
+      "gold": [
+        "Philippe, Duke of Orl\u00e9ans"
+      ],
+      "prediction": "Philippe, Duke of Orl\u00e9ans",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which language is recognized as the official language of the place where Gennady Rozhdestvensky took his last breath?",
+      "gold": [
+        "German"
+      ],
+      "prediction": "German",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the birthplace of the author of \"The Marriage of Figaro\"?",
+      "gold": [
+        "Leeds"
+      ],
+      "prediction": "Leeds",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which country was Darryl Strawberry's sport developed, and who is the head of government in that nation?",
+      "gold": [
+        "Shinz\u014d Abe"
+      ],
+      "prediction": "Answer: Japan, Shinz\u014d Abe",
+      "subem": 1.0,
+      "f1": 0.6666666666666666
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which city serves as the capital of the country where the sport that Mike D'Antoni specialized in hails from?",
+      "gold": [
+        "London"
+      ],
+      "prediction": "Oderzo",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "At what location did the author of \"Sketches by Boz\" breathe his last?",
+      "gold": [
+        "London"
+      ],
+      "prediction": "London",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the capital city of the country from which the sport of Daniele De Rossi originated?",
+      "gold": [
+        "Tokyo"
+      ],
+      "prediction": "Tokyo",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "To which continent is the country of citizenship of Ferdinand von Richthofen located?",
+      "gold": [
+        "Asia"
+      ],
+      "prediction": "Asia",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which city is the capital of the country where the sport played by Galwegians RFC was originated?",
+      "gold": [
+        "Grosseto"
+      ],
+      "prediction": "Grosseto",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What languages are spoken, written or signed by the founder of Shingon Buddhism?",
+      "gold": [
+        "Latin"
+      ],
+      "prediction": "Latin",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the place of death of the partner of the head of government of the Council of People's Commissars?",
+      "gold": [
+        "Mansourah, Algeria"
+      ],
+      "prediction": "Mansourah, Algeria",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the professional role of the chairperson of the Congolese Party of Labour?",
+      "gold": [
+        "journalist"
+      ],
+      "prediction": "journalist",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Where did the religion associated with the Bagratuni Dynasty come into existence?",
+      "gold": [
+        "Taipei"
+      ],
+      "prediction": "Taipei",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What country does the genre of music associated with the spouse of Roy Rogers originate from?",
+      "gold": [
+        "Russian Empire"
+      ],
+      "prediction": "Russian Empire",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which city is the capital located of the country where the director/producer of \"666 Park Avenue\" is a citizen?",
+      "gold": [
+        "Beaumont"
+      ],
+      "prediction": "Beaumont",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In what place was the organization that Ron Dennis works for, first established?",
+      "gold": [
+        "Sweden"
+      ],
+      "prediction": "Sweden",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "On which continent was Le Petit Parisien originally made?",
+      "gold": [
+        "Africa"
+      ],
+      "prediction": "Africa",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which city serves as the capital city of the country where the sport played by the partner of Victoria Beckham originated?",
+      "gold": [
+        "Oderzo"
+      ],
+      "prediction": "Oderzo",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the political entity that was established from the successor of the Sasanian Empire?",
+      "gold": [
+        "Charles Frederick, Duke of Holstein-Gottorp"
+      ],
+      "prediction": "Papal States",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which city is the capital of the country that FC Irtysh Omsk originates from located?",
+      "gold": [
+        "Duluth"
+      ],
+      "prediction": "Moscow",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the place of death of the performer of the song collection \"Back to Black\"?",
+      "gold": [
+        "Berlin"
+      ],
+      "prediction": "Berlin",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What was the sport that Hines Ward competed in professionally?",
+      "gold": [
+        "field hockey"
+      ],
+      "prediction": "field hockey",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which position did the person related to the original broadcaster of \"The Brady Bunch\" serve?",
+      "gold": [
+        "Ernst Heinkel"
+      ],
+      "prediction": "Director",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In what location did the person who founded Chanel pass away?",
+      "gold": [
+        "Montm\u00e9lian"
+      ],
+      "prediction": "Montm\u00e9lian",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the country of citizenship of the author of \"Starship Troopers\"?",
+      "gold": [
+        "United Kingdom"
+      ],
+      "prediction": "United Kingdom",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which individual holds the position of director/manager at the company that employs Dave Filoni?",
+      "gold": [
+        "Narendra Modi"
+      ],
+      "prediction": "Narendra Modi",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In what language is the notable work associated with Hugh Hefner written?",
+      "gold": [
+        "German"
+      ],
+      "prediction": "German",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which city serves as the capital of the country that gave rise to the sport played by Rog\u00e9rio Ceni?",
+      "gold": [
+        "New Delhi"
+      ],
+      "prediction": "Grosseto",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "From which educational institution did the author of 'Sidereus Nuncius' receive their education?",
+      "gold": [
+        "University of Southern California"
+      ],
+      "prediction": "University of Southern California",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the place of death of the author of Endymion?",
+      "gold": [
+        "Leipzig"
+      ],
+      "prediction": "Answer: Leipzig",
+      "subem": 1.0,
+      "f1": 0.6666666666666666
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which city can the headquarters of the educational institution attended by the spouse of Sophia Hawthorne be found?",
+      "gold": [
+        "Botevgrad"
+      ],
+      "prediction": "Botevgrad",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the chief of state of the country where Leo Stein holds citizenship?",
+      "gold": [
+        "Connachta"
+      ],
+      "prediction": "Connachta",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the chief of state of the country that Hal Needham belongs to?",
+      "gold": [
+        "Connachta"
+      ],
+      "prediction": "Connachta",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Who serves as the head of government in the location where the AP1000 was made by its manufacturer?",
+      "gold": [
+        "Jonathan Rothschild"
+      ],
+      "prediction": "Jonathan Rothschild",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In what place did the author of \"A Wizard of Earthsea\" breathe his last?",
+      "gold": [
+        "Wolverhampton"
+      ],
+      "prediction": "Wolverhampton",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which religion does the partner of the performer of \"Aladdin Sane\" follow?",
+      "gold": [
+        "interdenominational organization"
+      ],
+      "prediction": "interdenominational organization",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "At which location does the Prime Minister of Sweden spend most of their work hours?",
+      "gold": [
+        "Washington, D.C."
+      ],
+      "prediction": "Washington, D.C.",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the capital city of the country whose citizenship is held by the CEO of the developer of AppleScript?",
+      "gold": [
+        "Rome"
+      ],
+      "prediction": "Rome",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which continent is the country of origin for Gala RFC located in?",
+      "gold": [
+        "Africa"
+      ],
+      "prediction": "Africa",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What sport is associated with the position played by Irving Fryar on a team/specialty?",
+      "gold": [
+        "rugby"
+      ],
+      "prediction": "rugby",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which continent is the country to which C\u00e9dric Klapisch holds citizenship located?",
+      "gold": [
+        "Antarctica"
+      ],
+      "prediction": "Antarctica",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the location of the headquarters of the company where Leonte R\u0103utu worked?",
+      "gold": [
+        "Ankara"
+      ],
+      "prediction": "Ankara",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "To whom does the head of government of the country of origin of Club Nouveau report to?",
+      "gold": [
+        "Elizabeth II"
+      ],
+      "prediction": "Elizabeth II",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which individual is responsible for founding the organization that has its headquarters in the same location where Bill Frisell received his education?",
+      "gold": [
+        "William Penn"
+      ],
+      "prediction": "",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which city of the country where Charles Messier held citizenship is the capital located?",
+      "gold": [
+        "Tehran"
+      ],
+      "prediction": "Tehran",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which country does the sportsperson who specializes in Lisa Leslie's position originally come from?",
+      "gold": [
+        "Philippines"
+      ],
+      "prediction": "Philippines",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the name of the capital city of the country where the founder of the manufacturer of Ford F-Series hailed from?",
+      "gold": [
+        "New Delhi"
+      ],
+      "prediction": "Grosseto",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which city serves as the capital of the country where the sport that Sandy Alderson is associated with originated?",
+      "gold": [
+        "Duluth"
+      ],
+      "prediction": "Duluth",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which language is the official language of the country whose citizenship is held by the director/manager of \"Past Masters\"?",
+      "gold": [
+        "Arabic"
+      ],
+      "prediction": "",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which nation is the birthplace of the sport that features the split-finger fastball?",
+      "gold": [
+        "Australia"
+      ],
+      "prediction": "Australia",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which languages can the author of \"The Witcher\" write, speak, or sign?",
+      "gold": [
+        "French"
+      ],
+      "prediction": "English and French",
+      "subem": 1.0,
+      "f1": 0.5
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In which city is the capital of the country, where the book \"The Birth of Tragedy\" first came from, located?",
+      "gold": [
+        "Duluth"
+      ],
+      "prediction": "",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In what language are communications in the headquarters location of the manufacturer of Il-2 Shturmovik conducted officially?",
+      "gold": [
+        "German"
+      ],
+      "prediction": "German",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which city serves as the capital of the country where the spouse of the performer of \"Viva Las Vegas\" is a citizen?",
+      "gold": [
+        "Harare"
+      ],
+      "prediction": "Harare",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the country of origin of the sport that the New Firm is related to?",
+      "gold": [
+        "Japan"
+      ],
+      "prediction": "Japan",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "Which religious leader is responsible for founding the religion to which Sarit Thanarat belongs?",
+      "gold": [
+        "Mekere Morauta"
+      ],
+      "prediction": "Mekere Morauta",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "At which place did the creator of \"Lady Windermere's Fan\" breathe their last?",
+      "gold": [
+        "Guangzhou"
+      ],
+      "prediction": "Guangzhou",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "what kind of music does \"Born in the U.S.A.\" fall under according to its performer?",
+      "gold": [
+        "Australian hip hop"
+      ],
+      "prediction": "Australian hip hop",
+      "subem": 1.0,
+      "f1": 1.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "What is the capital city of the country where the founder of the manufacturer of Ford Transit Connect holds citizenship?",
+      "gold": [
+        "Paris"
+      ],
+      "prediction": "Grosseto",
+      "subem": 0.0,
+      "f1": 0.0
+    },
+    {
+      "source": "factconsolidation_mh_6k",
+      "question": "In what language are the official documents of the country where Alta IF originates written?",
+      "gold": [
+        "Swedish"
+      ],
+      "prediction": "Swedish",
+      "subem": 1.0,
+      "f1": 1.0
+    }
+  ]
+}
