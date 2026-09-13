@@ -566,8 +566,14 @@ def run(args):
     # Stride, not contiguous blocks: the Accurate_Retrieval split is ordered by source family
     # (ruler, then eventqa_full x5, then eventqa_65536 x5, ...), so contiguous blocks would give
     # one shard all the small haystacks and another all the large ones -- unequal work AND, if a
-    # shard were ever lost, a systematically biased remainder. Every shard's sample_idx is the
-    # index in the FULL list, so shards concatenate without renumbering.
+    # shard were ever lost, a systematically biased remainder.
+    #
+    # NOTE, because an earlier version of this comment said the opposite and was wrong: the
+    # sample_idx recorded on each result row is SHARD-LOCAL, because the main loop enumerates the
+    # filtered list. Shard 1 and shard 2 both contain a sample_idx 0. Merging shards must therefore
+    # aggregate over QUESTIONS (every sample appears exactly once across shards, so the pooled
+    # question set is exactly the unsharded one) or key on run_tag+sample_idx -- never on
+    # sample_idx alone. The full-list indices are printed below so a merge can be audited.
     shard_of = None
     if args.shard:
         i, n = (int(x) for x in args.shard.split("/"))
