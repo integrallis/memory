@@ -5,6 +5,7 @@
 
 plugins {
     java
+    jacoco
     id("org.springframework.boot") version "4.1.0"
     id("io.spring.dependency-management") version "1.1.7"
 }
@@ -13,6 +14,7 @@ dependencies {
     implementation(project(":memory-facade")) // api-exposes memory-api, memory-core, memory-security
     implementation(project(":memory-store-vectors"))
     implementation(project(":memory-mcp"))
+    implementation(project(":memory-store-embedded"))
     implementation(project(":memory-inference"))
 
     implementation("org.springframework.boot:spring-boot-starter-web")
@@ -50,4 +52,15 @@ tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    doFirst {
+        systemProperty("structured.test.classpath", sourceSets.test.get().runtimeClasspath.asPath)
+    }
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required = true
+        html.required = true
+    }
 }
