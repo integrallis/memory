@@ -1,0 +1,7 @@
+# Graph narration in bounded search responses
+
+`POST /api/v1/memories/search` returns at most the effective `limit` (a type-specific retrieval count, when configured, otherwise the requested count). With graph narration enabled, the core may append one ephemeral `walk:` record containing evidence reached through claims. The HTTP endpoint retains that narration in the last available page slot, displacing the lowest-ranked base hit when the page is full. At limit 1 the narration can be the entire response. Its `derivedFrom` metadata identifies the source records; the synthetic identifier is not a stored record that can be fetched later.
+
+Offsets continue to select the ordinary ranked page before the final-slot replacement. Consequently the same query-scoped narration may occur on successive pages; paging is not a way to enumerate every displaced base hit. Empty and out-of-range pages stay empty. Without narration the existing pagination is unchanged. Type, topic and entity filtering still occurs before page assembly and can remove the narration. Non-narrated graph expansion retains its existing truncation behavior.
+
+The limit bounds response records, not text tokens or the internal graph traversal work. `GraphNarrationHttpTest` uses an actual loopback HTTP server with deterministic local inference fixtures to exercise admission, graph expansion, full pages at limits 1/2/40, offsets and ordinary pagination. It makes no model-service calls.
