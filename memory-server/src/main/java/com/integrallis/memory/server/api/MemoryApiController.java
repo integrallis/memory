@@ -473,7 +473,22 @@ public class MemoryApiController {
 
     var from = Math.min(request.effectiveOffset(), results.size());
     var to = Math.min(from + limit, results.size());
-    var page = results.subList(from, to).stream().map(this::toResponse).toList();
+    var selected = new ArrayList<>(results.subList(from, to));
+    // Core expansion appends one ephemeral narration after the ranked base hits. A full REST
+    // page would otherwise discard all of that evidence. Keep the ordinary offset and ranking,
+    // but reserve the page's last slot for this narration, displacing its lowest-ranked base hit.
+    // Filtering above still applies; empty/out-of-range pages and non-narrated expansion retain
+    // their existing pagination. The same query-scoped narration may appear on successive pages.
+    if (!selected.isEmpty() && !results.isEmpty()) {
+      var last = results.getLast();
+      if (last.id().startsWith("walk:")
+          && last.metadata().containsKey(com.integrallis.memory.core.graph.ClaimTrunk.ANCHOR_KEY)
+          && last.metadata().containsKey("derivedFrom")
+          && !selected.contains(last)) {
+        selected.set(selected.size() - 1, last);
+      }
+    }
+    var page = selected.stream().map(this::toResponse).toList();
     return ResponseEntity.ok(ApiResponse.success(page));
   }
 
