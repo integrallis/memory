@@ -1,0 +1,4749 @@
+{
+  "cases": [
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": []
+      },
+      "id": "v1_without_resolvers",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [
+              "old"
+            ],
+            "pending_evidence": [],
+            "resolution_audit": [],
+            "review": []
+          },
+          "k": 3,
+          "known_at": 3,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 3
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "pending"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "receipt": {
+              "id": "pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [],
+              "source": "reviewer",
+              "valid_from": 1,
+              "valid_to": 4
+            },
+            "receipt": {
+              "id": "resolution",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "resolution"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": [
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [],
+              "source": "reviewer",
+              "valid_from": 1,
+              "valid_to": 4
+            },
+            "reasons": [],
+            "status": "accepted"
+          }
+        ]
+      },
+      "id": "bounded_dismissal",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "pending",
+            "key": "payment",
+            "metadata_status": "uncertain",
+            "quote": "Use Bank 2220.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 2220.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Bank 2220"
+          },
+          "expected_receipt": {
+            "id": "pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "decision": "dismiss",
+            "id": "resolution",
+            "key": "payment",
+            "pending_ids": [
+              "pending"
+            ],
+            "recorded_at": 5,
+            "replacement_ids": [],
+            "source": "reviewer",
+            "valid_from": 1,
+            "valid_to": 4
+          },
+          "expected_receipt": {
+            "id": "resolution",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "resolution"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 4,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 2
+        },
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [
+              "old"
+            ],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "applied",
+                "applied_pending_ids": [
+                  "pending"
+                ],
+                "event": {
+                  "decision": "dismiss",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [],
+                  "source": "reviewer",
+                  "valid_from": 1,
+                  "valid_to": 4
+                },
+                "reasons": [],
+                "status": "accepted"
+              }
+            ],
+            "review": []
+          },
+          "k": 3,
+          "known_at": 5,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 2
+        },
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "outside_effective_interval",
+                "applied_pending_ids": [],
+                "event": {
+                  "decision": "dismiss",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [],
+                  "source": "reviewer",
+                  "valid_from": 1,
+                  "valid_to": 4
+                },
+                "reasons": [],
+                "status": "accepted"
+              }
+            ],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 5,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 4
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "pending"
+          },
+          {
+            "event": {
+              "id": "new",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 3330.",
+              "recorded_at": 3,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 3330.",
+              "valid_from": 2,
+              "valid_to": null,
+              "value": "Bank 3330"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "receipt": {
+              "id": "pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "new",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 3330.",
+              "recorded_at": 3,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 3330.",
+              "valid_from": 2,
+              "valid_to": null,
+              "value": "Bank 3330"
+            },
+            "receipt": {
+              "id": "new",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "decision": "replace",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [
+                "new"
+              ],
+              "source": "reviewer",
+              "valid_from": 2,
+              "valid_to": null
+            },
+            "receipt": {
+              "id": "resolution",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "resolution"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": [
+          {
+            "event": {
+              "decision": "replace",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [
+                "new"
+              ],
+              "source": "reviewer",
+              "valid_from": 2,
+              "valid_to": null
+            },
+            "reasons": [],
+            "status": "accepted"
+          }
+        ]
+      },
+      "id": "verified_replacement",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "pending",
+            "key": "payment",
+            "metadata_status": "uncertain",
+            "quote": "Use Bank 2220.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 2220.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Bank 2220"
+          },
+          "expected_receipt": {
+            "id": "pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "new",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 3330.",
+            "recorded_at": 3,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 3330.",
+            "valid_from": 2,
+            "valid_to": null,
+            "value": "Bank 3330"
+          },
+          "expected_receipt": {
+            "id": "new",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "decision": "replace",
+            "id": "resolution",
+            "key": "payment",
+            "pending_ids": [
+              "pending"
+            ],
+            "recorded_at": 5,
+            "replacement_ids": [
+              "new"
+            ],
+            "source": "reviewer",
+            "valid_from": 2,
+            "valid_to": null
+          },
+          "expected_receipt": {
+            "id": "resolution",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "resolution"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 4,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 3
+        },
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [
+              "new"
+            ],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "applied",
+                "applied_pending_ids": [
+                  "pending"
+                ],
+                "event": {
+                  "decision": "replace",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [
+                    "new"
+                  ],
+                  "source": "reviewer",
+                  "valid_from": 2,
+                  "valid_to": null
+                },
+                "reasons": [],
+                "status": "accepted"
+              }
+            ],
+            "review": []
+          },
+          "k": 3,
+          "known_at": 5,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 3
+        },
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "outside_effective_interval",
+                "applied_pending_ids": [],
+                "event": {
+                  "decision": "replace",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [
+                    "new"
+                  ],
+                  "source": "reviewer",
+                  "valid_from": 2,
+                  "valid_to": null
+                },
+                "reasons": [],
+                "status": "accepted"
+              }
+            ],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 5,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 1
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "Use Bank 3330.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "pending"
+          },
+          {
+            "event": {
+              "id": "new",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 3330.",
+              "recorded_at": 3,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 3330.",
+              "valid_from": 2,
+              "valid_to": null,
+              "value": "Bank 3330"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "latest",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 4440.",
+              "recorded_at": 7,
+              "source": "writer",
+              "supersedes": [
+                "new"
+              ],
+              "text": "Use Bank 4440.",
+              "valid_from": 7,
+              "valid_to": null,
+              "value": "Bank 4440"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "receipt": {
+              "id": "pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "new",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 3330.",
+              "recorded_at": 3,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 3330.",
+              "valid_from": 2,
+              "valid_to": null,
+              "value": "Bank 3330"
+            },
+            "receipt": {
+              "id": "new",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "decision": "replace",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [
+                "new"
+              ],
+              "source": "reviewer",
+              "valid_from": 2,
+              "valid_to": null
+            },
+            "receipt": {
+              "id": "resolution",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "resolution"
+          },
+          {
+            "event": {
+              "id": "latest",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 4440.",
+              "recorded_at": 7,
+              "source": "writer",
+              "supersedes": [
+                "new"
+              ],
+              "text": "Use Bank 4440.",
+              "valid_from": 7,
+              "valid_to": null,
+              "value": "Bank 4440"
+            },
+            "receipt": {
+              "id": "latest",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": [
+          {
+            "event": {
+              "decision": "replace",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [
+                "new"
+              ],
+              "source": "reviewer",
+              "valid_from": 2,
+              "valid_to": null
+            },
+            "reasons": [],
+            "status": "accepted"
+          }
+        ]
+      },
+      "id": "superseded_replacement",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "pending",
+            "key": "payment",
+            "metadata_status": "uncertain",
+            "quote": "Use Bank 2220.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 2220.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Bank 2220"
+          },
+          "expected_receipt": {
+            "id": "pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "new",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 3330.",
+            "recorded_at": 3,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 3330.",
+            "valid_from": 2,
+            "valid_to": null,
+            "value": "Bank 3330"
+          },
+          "expected_receipt": {
+            "id": "new",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "decision": "replace",
+            "id": "resolution",
+            "key": "payment",
+            "pending_ids": [
+              "pending"
+            ],
+            "recorded_at": 5,
+            "replacement_ids": [
+              "new"
+            ],
+            "source": "reviewer",
+            "valid_from": 2,
+            "valid_to": null
+          },
+          "expected_receipt": {
+            "id": "resolution",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "resolution"
+        },
+        {
+          "event": {
+            "id": "latest",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 4440.",
+            "recorded_at": 7,
+            "source": "writer",
+            "supersedes": [
+              "new"
+            ],
+            "text": "Use Bank 4440.",
+            "valid_from": 7,
+            "valid_to": null,
+            "value": "Bank 4440"
+          },
+          "expected_receipt": {
+            "id": "latest",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "replacement_unavailable",
+                "applied_pending_ids": [],
+                "event": {
+                  "decision": "replace",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [
+                    "new"
+                  ],
+                  "source": "reviewer",
+                  "valid_from": 2,
+                  "valid_to": null
+                },
+                "reasons": [],
+                "status": "accepted"
+              }
+            ],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 8,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 8
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "Use Bank 3330.": [
+          1,
+          0
+        ],
+        "Use Bank 4440.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": null,
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata",
+              "unknown_key"
+            ],
+            "review_key": "payment",
+            "routing_basis": [
+              "old"
+            ],
+            "status": "pending"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": null,
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "receipt": {
+              "id": "pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata",
+                "unknown_key"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [],
+              "source": "reviewer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "receipt": {
+              "id": "resolution",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "resolution"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": [
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [],
+              "source": "reviewer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "reasons": [],
+            "status": "accepted"
+          }
+        ]
+      },
+      "id": "missing_key_resolution",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "pending",
+            "key": null,
+            "metadata_status": "uncertain",
+            "quote": "Use Bank 2220.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 2220.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Bank 2220"
+          },
+          "expected_receipt": {
+            "id": "pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata",
+              "unknown_key"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "decision": "dismiss",
+            "id": "resolution",
+            "key": "payment",
+            "pending_ids": [
+              "pending"
+            ],
+            "recorded_at": 5,
+            "replacement_ids": [],
+            "source": "reviewer",
+            "valid_from": 0,
+            "valid_to": null
+          },
+          "expected_receipt": {
+            "id": "resolution",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "resolution"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": null,
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata",
+                  "unknown_key"
+                ],
+                "review_key": "payment",
+                "routing_basis": [
+                  "old"
+                ]
+              }
+            ],
+            "resolution_audit": [],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 4,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 3
+        },
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [
+              "old"
+            ],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": null,
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata",
+                  "unknown_key"
+                ],
+                "review_key": "payment",
+                "routing_basis": [
+                  "old"
+                ]
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "applied",
+                "applied_pending_ids": [
+                  "pending"
+                ],
+                "event": {
+                  "decision": "dismiss",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [],
+                  "source": "reviewer",
+                  "valid_from": 0,
+                  "valid_to": null
+                },
+                "reasons": [],
+                "status": "accepted"
+              }
+            ],
+            "review": []
+          },
+          "k": 3,
+          "known_at": 5,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 3
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "pending"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "receipt": {
+              "id": "pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [],
+              "source": "writer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "receipt": {
+              "id": "resolution",
+              "reasons": [
+                "unauthorized_resolver"
+              ],
+              "replayed": false,
+              "status": "rejected"
+            },
+            "type": "resolution"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": [
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [],
+              "source": "writer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "reasons": [
+              "unauthorized_resolver"
+            ],
+            "status": "rejected"
+          }
+        ]
+      },
+      "id": "unauthorized_resolver",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "pending",
+            "key": "payment",
+            "metadata_status": "uncertain",
+            "quote": "Use Bank 2220.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 2220.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Bank 2220"
+          },
+          "expected_receipt": {
+            "id": "pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "decision": "dismiss",
+            "id": "resolution",
+            "key": "payment",
+            "pending_ids": [
+              "pending"
+            ],
+            "recorded_at": 5,
+            "replacement_ids": [],
+            "source": "writer",
+            "valid_from": 0,
+            "valid_to": null
+          },
+          "expected_receipt": {
+            "id": "resolution",
+            "reasons": [
+              "unauthorized_resolver"
+            ],
+            "replayed": false,
+            "status": "rejected"
+          },
+          "type": "resolution"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "rejected",
+                "applied_pending_ids": [],
+                "event": {
+                  "decision": "dismiss",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [],
+                  "source": "writer",
+                  "valid_from": 0,
+                  "valid_to": null
+                },
+                "reasons": [
+                  "unauthorized_resolver"
+                ],
+                "status": "rejected"
+              }
+            ],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 6,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 6
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "pending"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "receipt": {
+              "id": "pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 1,
+              "replacement_ids": [],
+              "source": "reviewer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "receipt": {
+              "id": "resolution",
+              "reasons": [
+                "future_pending_target"
+              ],
+              "replayed": false,
+              "status": "rejected"
+            },
+            "type": "resolution"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": [
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 1,
+              "replacement_ids": [],
+              "source": "reviewer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "reasons": [
+              "future_pending_target"
+            ],
+            "status": "rejected"
+          }
+        ]
+      },
+      "id": "future_pending_target",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "pending",
+            "key": "payment",
+            "metadata_status": "uncertain",
+            "quote": "Use Bank 2220.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 2220.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Bank 2220"
+          },
+          "expected_receipt": {
+            "id": "pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "decision": "dismiss",
+            "id": "resolution",
+            "key": "payment",
+            "pending_ids": [
+              "pending"
+            ],
+            "recorded_at": 1,
+            "replacement_ids": [],
+            "source": "reviewer",
+            "valid_from": 0,
+            "valid_to": null
+          },
+          "expected_receipt": {
+            "id": "resolution",
+            "reasons": [
+              "future_pending_target"
+            ],
+            "replayed": false,
+            "status": "rejected"
+          },
+          "type": "resolution"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "rejected",
+                "applied_pending_ids": [],
+                "event": {
+                  "decision": "dismiss",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 1,
+                  "replacement_ids": [],
+                  "source": "reviewer",
+                  "valid_from": 0,
+                  "valid_to": null
+                },
+                "reasons": [
+                  "future_pending_target"
+                ],
+                "status": "rejected"
+              }
+            ],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 6,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 6
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "pending"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "receipt": {
+              "id": "pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "missing"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [],
+              "source": "reviewer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "receipt": {
+              "id": "resolution",
+              "reasons": [
+                "target_not_pending"
+              ],
+              "replayed": false,
+              "status": "rejected"
+            },
+            "type": "resolution"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": [
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "missing"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [],
+              "source": "reviewer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "reasons": [
+              "target_not_pending"
+            ],
+            "status": "rejected"
+          }
+        ]
+      },
+      "id": "unknown_pending_target",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "pending",
+            "key": "payment",
+            "metadata_status": "uncertain",
+            "quote": "Use Bank 2220.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 2220.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Bank 2220"
+          },
+          "expected_receipt": {
+            "id": "pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "decision": "dismiss",
+            "id": "resolution",
+            "key": "payment",
+            "pending_ids": [
+              "missing"
+            ],
+            "recorded_at": 5,
+            "replacement_ids": [],
+            "source": "reviewer",
+            "valid_from": 0,
+            "valid_to": null
+          },
+          "expected_receipt": {
+            "id": "resolution",
+            "reasons": [
+              "target_not_pending"
+            ],
+            "replayed": false,
+            "status": "rejected"
+          },
+          "type": "resolution"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "rejected",
+                "applied_pending_ids": [],
+                "event": {
+                  "decision": "dismiss",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "missing"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [],
+                  "source": "reviewer",
+                  "valid_from": 0,
+                  "valid_to": null
+                },
+                "reasons": [
+                  "target_not_pending"
+                ],
+                "status": "rejected"
+              }
+            ],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 6,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 6
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "pending"
+          },
+          {
+            "event": {
+              "id": "other-old",
+              "key": "other",
+              "metadata_status": "verified",
+              "quote": "Use Other.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Other.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Other"
+            },
+            "reasons": [],
+            "review_key": "other",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "other-pending",
+              "key": "other",
+              "metadata_status": "uncertain",
+              "quote": "Use Maybe.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "other-old"
+              ],
+              "text": "Use Maybe.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Maybe"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "review_key": "other",
+            "routing_basis": [],
+            "status": "pending"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "receipt": {
+              "id": "pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "other-old",
+              "key": "other",
+              "metadata_status": "verified",
+              "quote": "Use Other.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Other.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Other"
+            },
+            "receipt": {
+              "id": "other-old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "other-pending",
+              "key": "other",
+              "metadata_status": "uncertain",
+              "quote": "Use Maybe.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "other-old"
+              ],
+              "text": "Use Maybe.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Maybe"
+            },
+            "receipt": {
+              "id": "other-pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending",
+                "other-pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [],
+              "source": "reviewer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "receipt": {
+              "id": "resolution",
+              "reasons": [
+                "pending_key_mismatch"
+              ],
+              "replayed": false,
+              "status": "rejected"
+            },
+            "type": "resolution"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": [
+          {
+            "event": {
+              "decision": "dismiss",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending",
+                "other-pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [],
+              "source": "reviewer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "reasons": [
+              "pending_key_mismatch"
+            ],
+            "status": "rejected"
+          }
+        ]
+      },
+      "id": "mixed_pending_keys",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "pending",
+            "key": "payment",
+            "metadata_status": "uncertain",
+            "quote": "Use Bank 2220.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 2220.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Bank 2220"
+          },
+          "expected_receipt": {
+            "id": "pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "other-old",
+            "key": "other",
+            "metadata_status": "verified",
+            "quote": "Use Other.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Other.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Other"
+          },
+          "expected_receipt": {
+            "id": "other-old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "other-pending",
+            "key": "other",
+            "metadata_status": "uncertain",
+            "quote": "Use Maybe.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "other-old"
+            ],
+            "text": "Use Maybe.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Maybe"
+          },
+          "expected_receipt": {
+            "id": "other-pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "decision": "dismiss",
+            "id": "resolution",
+            "key": "payment",
+            "pending_ids": [
+              "pending",
+              "other-pending"
+            ],
+            "recorded_at": 5,
+            "replacement_ids": [],
+            "source": "reviewer",
+            "valid_from": 0,
+            "valid_to": null
+          },
+          "expected_receipt": {
+            "id": "resolution",
+            "reasons": [
+              "pending_key_mismatch"
+            ],
+            "replayed": false,
+            "status": "rejected"
+          },
+          "type": "resolution"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              },
+              {
+                "event": {
+                  "id": "other-pending",
+                  "key": "other",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Maybe.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "other-old"
+                  ],
+                  "text": "Use Maybe.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Maybe"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "other",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "rejected",
+                "applied_pending_ids": [],
+                "event": {
+                  "decision": "dismiss",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending",
+                    "other-pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [],
+                  "source": "reviewer",
+                  "valid_from": 0,
+                  "valid_to": null
+                },
+                "reasons": [
+                  "pending_key_mismatch"
+                ],
+                "status": "rejected"
+              }
+            ],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              },
+              {
+                "key": "other",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 6,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 6
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "Use Other.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "pending"
+          },
+          {
+            "event": {
+              "id": "new",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 3330.",
+              "recorded_at": 7,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 3330.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 3330"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "receipt": {
+              "id": "pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "new",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 3330.",
+              "recorded_at": 7,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 3330.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 3330"
+            },
+            "receipt": {
+              "id": "new",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "decision": "replace",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [
+                "new"
+              ],
+              "source": "reviewer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "receipt": {
+              "id": "resolution",
+              "reasons": [
+                "future_replacement"
+              ],
+              "replayed": false,
+              "status": "rejected"
+            },
+            "type": "resolution"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": [
+          {
+            "event": {
+              "decision": "replace",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [
+                "new"
+              ],
+              "source": "reviewer",
+              "valid_from": 0,
+              "valid_to": null
+            },
+            "reasons": [
+              "future_replacement"
+            ],
+            "status": "rejected"
+          }
+        ]
+      },
+      "id": "future_replacement",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "pending",
+            "key": "payment",
+            "metadata_status": "uncertain",
+            "quote": "Use Bank 2220.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 2220.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Bank 2220"
+          },
+          "expected_receipt": {
+            "id": "pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "new",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 3330.",
+            "recorded_at": 7,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 3330.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 3330"
+          },
+          "expected_receipt": {
+            "id": "new",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "decision": "replace",
+            "id": "resolution",
+            "key": "payment",
+            "pending_ids": [
+              "pending"
+            ],
+            "recorded_at": 5,
+            "replacement_ids": [
+              "new"
+            ],
+            "source": "reviewer",
+            "valid_from": 0,
+            "valid_to": null
+          },
+          "expected_receipt": {
+            "id": "resolution",
+            "reasons": [
+              "future_replacement"
+            ],
+            "replayed": false,
+            "status": "rejected"
+          },
+          "type": "resolution"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "rejected",
+                "applied_pending_ids": [],
+                "event": {
+                  "decision": "replace",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [
+                    "new"
+                  ],
+                  "source": "reviewer",
+                  "valid_from": 0,
+                  "valid_to": null
+                },
+                "reasons": [
+                  "future_replacement"
+                ],
+                "status": "rejected"
+              }
+            ],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 8,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 8
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "Use Bank 3330.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "pending"
+          },
+          {
+            "event": {
+              "id": "new",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 3330.",
+              "recorded_at": 3,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 3330.",
+              "valid_from": 8,
+              "valid_to": 12,
+              "value": "Bank 3330"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "pending",
+              "key": "payment",
+              "metadata_status": "uncertain",
+              "quote": "Use Bank 2220.",
+              "recorded_at": 2,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 2220.",
+              "valid_from": null,
+              "valid_to": null,
+              "value": "Bank 2220"
+            },
+            "receipt": {
+              "id": "pending",
+              "reasons": [
+                "uncertain_interval",
+                "uncertain_metadata"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "new",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 3330.",
+              "recorded_at": 3,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Use Bank 3330.",
+              "valid_from": 8,
+              "valid_to": 12,
+              "value": "Bank 3330"
+            },
+            "receipt": {
+              "id": "new",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "decision": "replace",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [
+                "new"
+              ],
+              "source": "reviewer",
+              "valid_from": 8,
+              "valid_to": 12
+            },
+            "receipt": {
+              "id": "resolution",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "resolution"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": [
+          {
+            "event": {
+              "decision": "replace",
+              "id": "resolution",
+              "key": "payment",
+              "pending_ids": [
+                "pending"
+              ],
+              "recorded_at": 5,
+              "replacement_ids": [
+                "new"
+              ],
+              "source": "reviewer",
+              "valid_from": 8,
+              "valid_to": 12
+            },
+            "reasons": [],
+            "status": "accepted"
+          }
+        ]
+      },
+      "id": "scheduled_replacement",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "pending",
+            "key": "payment",
+            "metadata_status": "uncertain",
+            "quote": "Use Bank 2220.",
+            "recorded_at": 2,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 2220.",
+            "valid_from": null,
+            "valid_to": null,
+            "value": "Bank 2220"
+          },
+          "expected_receipt": {
+            "id": "pending",
+            "reasons": [
+              "uncertain_interval",
+              "uncertain_metadata"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "new",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 3330.",
+            "recorded_at": 3,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Use Bank 3330.",
+            "valid_from": 8,
+            "valid_to": 12,
+            "value": "Bank 3330"
+          },
+          "expected_receipt": {
+            "id": "new",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "decision": "replace",
+            "id": "resolution",
+            "key": "payment",
+            "pending_ids": [
+              "pending"
+            ],
+            "recorded_at": 5,
+            "replacement_ids": [
+              "new"
+            ],
+            "source": "reviewer",
+            "valid_from": 8,
+            "valid_to": 12
+          },
+          "expected_receipt": {
+            "id": "resolution",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "resolution"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "outside_effective_interval",
+                "applied_pending_ids": [],
+                "event": {
+                  "decision": "replace",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [
+                    "new"
+                  ],
+                  "source": "reviewer",
+                  "valid_from": 8,
+                  "valid_to": 12
+                },
+                "reasons": [],
+                "status": "accepted"
+              }
+            ],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 10,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 7
+        },
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [
+              "new"
+            ],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "applied",
+                "applied_pending_ids": [
+                  "pending"
+                ],
+                "event": {
+                  "decision": "replace",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [
+                    "new"
+                  ],
+                  "source": "reviewer",
+                  "valid_from": 8,
+                  "valid_to": 12
+                },
+                "reasons": [],
+                "status": "accepted"
+              }
+            ],
+            "review": []
+          },
+          "k": 3,
+          "known_at": 10,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 8
+        },
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "pending",
+                  "key": "payment",
+                  "metadata_status": "uncertain",
+                  "quote": "Use Bank 2220.",
+                  "recorded_at": 2,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Use Bank 2220.",
+                  "valid_from": null,
+                  "valid_to": null,
+                  "value": "Bank 2220"
+                },
+                "reasons": [
+                  "uncertain_interval",
+                  "uncertain_metadata"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [
+              {
+                "applicability": "outside_effective_interval",
+                "applied_pending_ids": [],
+                "event": {
+                  "decision": "replace",
+                  "id": "resolution",
+                  "key": "payment",
+                  "pending_ids": [
+                    "pending"
+                  ],
+                  "recorded_at": 5,
+                  "replacement_ids": [
+                    "new"
+                  ],
+                  "source": "reviewer",
+                  "valid_from": 8,
+                  "valid_to": 12
+                },
+                "reasons": [],
+                "status": "accepted"
+              }
+            ],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 12,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 12
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "Use Bank 3330.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "expected_snapshot": {
+        "admissions": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "reasons": [],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "accepted"
+          },
+          {
+            "event": {
+              "id": "bad",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Pay Bank 6840.",
+              "recorded_at": 1,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Pay Bank 6840.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 684"
+            },
+            "reasons": [
+              "value_boundary_mismatch"
+            ],
+            "review_key": "payment",
+            "routing_basis": [],
+            "status": "pending"
+          }
+        ],
+        "format": "cantor-lifecycle-memory-v1",
+        "operations": [
+          {
+            "event": {
+              "id": "old",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Use Bank 1120.",
+              "recorded_at": 0,
+              "source": "writer",
+              "supersedes": [],
+              "text": "Use Bank 1120.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 1120"
+            },
+            "receipt": {
+              "id": "old",
+              "reasons": [],
+              "replayed": false,
+              "status": "accepted"
+            },
+            "type": "evidence"
+          },
+          {
+            "event": {
+              "id": "bad",
+              "key": "payment",
+              "metadata_status": "verified",
+              "quote": "Pay Bank 6840.",
+              "recorded_at": 1,
+              "source": "writer",
+              "supersedes": [
+                "old"
+              ],
+              "text": "Pay Bank 6840.",
+              "valid_from": 0,
+              "valid_to": null,
+              "value": "Bank 684"
+            },
+            "receipt": {
+              "id": "bad",
+              "reasons": [
+                "value_boundary_mismatch"
+              ],
+              "replayed": false,
+              "status": "pending"
+            },
+            "type": "evidence"
+          }
+        ],
+        "policies": {
+          "other": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          },
+          "payment": {
+            "cardinality": "one",
+            "resolvers": [
+              "reviewer"
+            ],
+            "writers": [
+              "writer"
+            ]
+          }
+        },
+        "resolutions": []
+      },
+      "id": "partial_account_identifier",
+      "operations": [
+        {
+          "event": {
+            "id": "old",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Use Bank 1120.",
+            "recorded_at": 0,
+            "source": "writer",
+            "supersedes": [],
+            "text": "Use Bank 1120.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 1120"
+          },
+          "expected_receipt": {
+            "id": "old",
+            "reasons": [],
+            "replayed": false,
+            "status": "accepted"
+          },
+          "type": "evidence"
+        },
+        {
+          "event": {
+            "id": "bad",
+            "key": "payment",
+            "metadata_status": "verified",
+            "quote": "Pay Bank 6840.",
+            "recorded_at": 1,
+            "source": "writer",
+            "supersedes": [
+              "old"
+            ],
+            "text": "Pay Bank 6840.",
+            "valid_from": 0,
+            "valid_to": null,
+            "value": "Bank 684"
+          },
+          "expected_receipt": {
+            "id": "bad",
+            "reasons": [
+              "value_boundary_mismatch"
+            ],
+            "replayed": false,
+            "status": "pending"
+          },
+          "type": "evidence"
+        }
+      ],
+      "policies": {
+        "other": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        },
+        "payment": {
+          "cardinality": "one",
+          "resolvers": [
+            "reviewer"
+          ],
+          "writers": [
+            "writer"
+          ]
+        }
+      },
+      "queries": [
+        {
+          "candidate_limit": 6,
+          "expected": {
+            "hits": [],
+            "pending_evidence": [
+              {
+                "event": {
+                  "id": "bad",
+                  "key": "payment",
+                  "metadata_status": "verified",
+                  "quote": "Pay Bank 6840.",
+                  "recorded_at": 1,
+                  "source": "writer",
+                  "supersedes": [
+                    "old"
+                  ],
+                  "text": "Pay Bank 6840.",
+                  "valid_from": 0,
+                  "valid_to": null,
+                  "value": "Bank 684"
+                },
+                "reasons": [
+                  "value_boundary_mismatch"
+                ],
+                "review_key": "payment",
+                "routing_basis": []
+              }
+            ],
+            "resolution_audit": [],
+            "review": [
+              {
+                "key": "payment",
+                "reasons": [
+                  "pending_authorized_metadata"
+                ],
+                "status": "needs_review"
+              }
+            ]
+          },
+          "k": 3,
+          "known_at": 3,
+          "mode": "alias",
+          "question": "payment",
+          "valid_at": 3
+        }
+      ],
+      "vectors": {
+        "Use Bank 1120.": [
+          1,
+          0
+        ],
+        "payment": [
+          1,
+          0
+        ]
+      }
+    }
+  ],
+  "format": "cantor-lifecycle-conformance-v1",
+  "scope": "Deterministic functional conformance with synthetic vectors, not benchmark quality evidence.",
+  "source_hashes": {
+    "memory.py": "93bfd754dc8f9eeb8ea3cd373d26e2a0f5ab58a9bf64ceba625673696be8e376",
+    "test_memory.py": "e6397b78b30f73d07a73fc3a1602b7db10bff0eb47ef12379e88f1cea3695df5"
+  }
+}
