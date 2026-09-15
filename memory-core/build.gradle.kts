@@ -11,4 +11,6 @@ dependencies {
 
     // The embedded stores provide the reference implementations the engine is tested against.
     testImplementation(project(":memory-store-embedded"))
+    // Test-only decoding of the pinned cross-language structured-memory conformance fixtures.
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.19.4")
 }
