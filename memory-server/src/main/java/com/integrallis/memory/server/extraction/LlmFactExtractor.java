@@ -17,6 +17,7 @@ package com.integrallis.memory.server.extraction;
 
 import com.integrallis.memory.api.inference.FactExtractor;
 import com.integrallis.memory.api.inference.PredicateResolver;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -25,6 +26,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Properties;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -83,6 +86,9 @@ public final class LlmFactExtractor implements FactExtractor {
   private final String model;
   private final String key;
   private final PredicateResolver predicates;
+  private final URI endpoint;
+  private final int maxOutputTokens;
+  private final boolean failOnError;
 
   public LlmFactExtractor(String model) {
     this(model, PredicateResolver.morphologyOnly());
@@ -96,12 +102,44 @@ public final class LlmFactExtractor implements FactExtractor {
    *     which only a vocabulary can close.
    */
   public LlmFactExtractor(String model, PredicateResolver predicates) {
+    this(model, predicates, System.getProperties(), System.getenv());
+  }
+
+  // Explicit settings make transport tests independent of the developer's environment and keys.
+  LlmFactExtractor(
+      String model,
+      PredicateResolver predicates,
+      Properties properties,
+      Map<String, String> environment) {
     this.model = model;
     this.predicates = java.util.Objects.requireNonNull(predicates, "predicates");
-    this.key = System.getenv("OPENAI_API_KEY");
+    this.key = environment.get("OPENAI_API_KEY");
     if (key == null || key.isBlank()) {
       throw new IllegalStateException("OPENAI_API_KEY is not set; fact extraction cannot run");
     }
+    var base =
+        URI.create(
+            properties.getProperty(
+                "memory.facts.base-url",
+                environment.getOrDefault("OPENAI_BASE_URL", "https://api.openai.com/v1")));
+    if (!("https".equals(base.getScheme()) || "http".equals(base.getScheme()))
+        || base.getHost() == null
+        || base.getUserInfo() != null
+        || base.getQuery() != null
+        || base.getFragment() != null) {
+      throw new IllegalArgumentException("Fact extraction base URL must be an HTTP(S) API base");
+    }
+    this.endpoint = URI.create(base.toString().replaceAll("/+$", "") + "/chat/completions");
+    var configuredCap = properties.getProperty("memory.facts.max-output-tokens");
+    this.maxOutputTokens = configuredCap == null ? 0 : Integer.parseInt(configuredCap);
+    if (configuredCap != null && maxOutputTokens < 1) {
+      throw new IllegalArgumentException("memory.facts.max-output-tokens must be positive");
+    }
+    var configuredFailure = properties.getProperty("memory.facts.fail-on-error", "false");
+    if (!"true".equals(configuredFailure) && !"false".equals(configuredFailure)) {
+      throw new IllegalArgumentException("memory.facts.fail-on-error must be true or false");
+    }
+    this.failOnError = Boolean.parseBoolean(configuredFailure);
   }
 
   @Override
@@ -117,6 +155,9 @@ public final class LlmFactExtractor implements FactExtractor {
     var body = mapper.createObjectNode();
     body.put("model", model);
     body.put("temperature", 0.0);
+    if (maxOutputTokens > 0) {
+      body.put("max_tokens", maxOutputTokens);
+    }
     var messages = body.putArray("messages");
     var system = messages.addObject();
     system.put("role", "system");
@@ -142,9 +183,10 @@ public final class LlmFactExtractor implements FactExtractor {
     user.put("content", text);
 
     String content;
+    String failure = "transport or response decoding";
     try {
       var request =
-          HttpRequest.newBuilder(URI.create("https://api.openai.com/v1/chat/completions"))
+          HttpRequest.newBuilder(endpoint)
               .header("Authorization", "Bearer " + key)
               .header("Content-Type", "application/json")
               .timeout(Duration.ofSeconds(180))
@@ -152,22 +194,28 @@ public final class LlmFactExtractor implements FactExtractor {
               .build();
       var response = client.send(request, HttpResponse.BodyHandlers.ofString());
       if (response.statusCode() != 200) {
-        // Extraction failing must not fail the store: the caller falls back to storing the text
-        // whole, which is worse retrieval but not lost data.
-        return List.of();
+        failure = "HTTP " + response.statusCode();
+        throw new IOException(failure);
       }
-      content =
-          mapper
-              .readTree(response.body())
-              .path("choices")
-              .get(0)
-              .path("message")
-              .path("content")
-              .asString();
+      var choice = mapper.readTree(response.body()).path("choices").get(0);
+      if (failOnError && "length".equals(choice.path("finish_reason").asString())) {
+        failure = "output limit reached";
+        throw new IOException(failure);
+      }
+      var returnedContent = choice.path("message").path("content");
+      if (failOnError && !returnedContent.isString()) {
+        failure = "response content is not a string";
+        throw new IOException(failure);
+      }
+      content = returnedContent.asString();
     } catch (Exception e) {
       if (e instanceof InterruptedException) {
         Thread.currentThread().interrupt();
       }
+      if (failOnError) {
+        throw new IllegalStateException("Fact extraction failed: " + failure, e);
+      }
+      // Preserve the legacy caller's whole-text storage fallback unless explicitly disabled.
       return List.of();
     }
 

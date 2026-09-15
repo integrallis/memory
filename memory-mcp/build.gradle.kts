@@ -3,4 +3,5 @@
 
 dependencies {
     api(project(":memory-facade"))
+    testImplementation(project(":memory-store-embedded"))
 }

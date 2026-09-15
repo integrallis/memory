@@ -64,6 +64,7 @@ public final class FileDocumentStore implements DocumentStore {
   private final Object writeLock = new Object();
   private BufferedWriter writer;
   private volatile boolean syncEveryWrite;
+  private final boolean strictReplay;
 
   private record Entry(String value, Instant expiresAt) {
     boolean isExpiredAt(Instant now) {
@@ -77,8 +78,18 @@ public final class FileDocumentStore implements DocumentStore {
   }
 
   public FileDocumentStore(Path log, Supplier<Instant> clock) {
+    this(log, clock, false);
+  }
+
+  /** Opens a log without silently dropping malformed trailing records. */
+  public static FileDocumentStore strict(Path log) {
+    return new FileDocumentStore(log, Instant::now, true);
+  }
+
+  private FileDocumentStore(Path log, Supplier<Instant> clock, boolean strictReplay) {
     this.log = Objects.requireNonNull(log, "log");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.strictReplay = strictReplay;
     try {
       var parent = log.toAbsolutePath().getParent();
       if (parent != null) {
@@ -365,6 +376,15 @@ public final class FileDocumentStore implements DocumentStore {
   }
 
   private void replay() throws IOException {
+    if (strictReplay && Files.size(log) > 0) {
+      try (var input = java.nio.channels.FileChannel.open(log, StandardOpenOption.READ)) {
+        var last = java.nio.ByteBuffer.allocate(1);
+        input.read(last, input.size() - 1);
+        if (last.array()[0] != '\n') {
+          throw new IllegalStateException("Structured document log has an unterminated record");
+        }
+      }
+    }
     var lines = Files.readAllLines(log, StandardCharsets.UTF_8);
     var replayed = 0;
     for (var line : lines) {
@@ -377,6 +397,10 @@ public final class FileDocumentStore implements DocumentStore {
         var key = cursor.next();
         var expiry = cursor.next();
         var value = cursor.next();
+        if (strictReplay
+            && (!(PUT.equals(kind) || DELETE.equals(kind)) || cursor.at != line.length())) {
+          throw new IllegalArgumentException("Unknown operation or trailing record data");
+        }
         if (DELETE.equals(kind)) {
           entries.remove(key);
         } else {
@@ -385,7 +409,7 @@ public final class FileDocumentStore implements DocumentStore {
         replayed++;
       } catch (RuntimeException torn) {
         // A crash can only tear the final record; anything earlier failing means real corruption.
-        if (replayed < lines.size() - 1) {
+        if (strictReplay || replayed < lines.size() - 1) {
           throw new IllegalStateException(
               "document log corrupt at record " + (replayed + 1) + " of " + log, torn);
         }
