@@ -35,6 +35,7 @@ import java.util.TreeSet;
 final class TemporalRetrieval {
   private final Map<String, Object> policies;
   private final TemporalQuery query;
+  private final Set<String> explicitKeys;
   private final List<Map<String, Object>> admitted;
   private final List<EvidenceAdmission> pending;
   private final List<EvidenceAdmission> resolutions;
@@ -49,8 +50,18 @@ final class TemporalRetrieval {
       Map<String, EvidenceAdmission> evidence,
       Map<String, EvidenceAdmission> decisions,
       TemporalQuery query) {
+    this(policies, evidence, decisions, query, Set.of());
+  }
+
+  TemporalRetrieval(
+      Map<String, Object> policies,
+      Map<String, EvidenceAdmission> evidence,
+      Map<String, EvidenceAdmission> decisions,
+      TemporalQuery query,
+      Set<String> explicitKeys) {
     this.policies = policies;
     this.query = query;
+    this.explicitKeys = Set.copyOf(explicitKeys);
     var visible =
         evidence.values().stream()
             .filter(a -> time(a.event(), "recorded_at") <= query.knownAt())
@@ -150,6 +161,7 @@ final class TemporalRetrieval {
     admitted.forEach(event -> index.put((String) event.get("id"), event));
     var keys = new LinkedHashSet<String>();
     anchors.forEach(id -> keys.add((String) index.get(id).get("key")));
+    keys.addAll(explicitKeys);
     diagnostics.putAll(
         fields(
             "documents_scored",
@@ -174,6 +186,9 @@ final class TemporalRetrieval {
         if (view.get("status").equals("needs_review")) {
           review.add(
               fields("key", key, "status", view.get("status"), "reasons", view.get("reasons")));
+          continue;
+        }
+        if (objects(view.get("survivors")).isEmpty()) {
           continue;
         }
         Double inherited =

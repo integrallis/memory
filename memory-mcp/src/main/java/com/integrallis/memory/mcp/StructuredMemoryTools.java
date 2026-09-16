@@ -114,7 +114,8 @@ public final class StructuredMemoryTools {
     throw new IllegalArgumentException("Time and limits must be JSON integers");
   }
 
-  private static List<Map<String, Object>> events(Map<String, Object> args, String key) {
+  /** Parses the shared bounded structured event-list contract without coercing JSON fields. */
+  public static List<Map<String, Object>> events(Map<String, Object> args, String key) {
     if (!(args.get(key) instanceof List<?> list) || list.isEmpty() || list.size() > 256) {
       throw new IllegalArgumentException("Require 1..256 records");
     }
@@ -123,7 +124,8 @@ public final class StructuredMemoryTools {
     return result;
   }
 
-  private static Map<String, Object> object(Object value) {
+  /** Copies a JSON-shaped object while rejecting non-string field names. */
+  public static Map<String, Object> object(Object value) {
     if (!(value instanceof Map<?, ?> map)
         || map.keySet().stream().anyMatch(key -> !(key instanceof String))) {
       throw new IllegalArgumentException("Expected a JSON object");

@@ -134,17 +134,24 @@ final class EvidenceRules {
     for (int position = source.indexOf(value);
         position >= 0;
         position = source.indexOf(value, position + 1)) {
-      int end = position + value.length();
-      boolean left =
-          position == 0 || !(word(source.codePointBefore(position)) && word(value.codePointAt(0)));
-      boolean right =
-          end == source.length()
-              || !(word(value.codePointBefore(value.length())) && word(source.codePointAt(end)));
-      if (left && right) {
+      if (groundedAt(value, source, position)) {
         return true;
       }
     }
     return false;
+  }
+
+  static boolean groundedAt(String value, String source, int position) {
+    if (!text(value) || source == null || position < 0 || !source.startsWith(value, position)) {
+      return false;
+    }
+    int end = position + value.length();
+    boolean left =
+        position == 0 || !(word(source.codePointBefore(position)) && word(value.codePointAt(0)));
+    boolean right =
+        end == source.length()
+            || !(word(value.codePointBefore(value.length())) && word(source.codePointAt(end)));
+    return left && right;
   }
 
   private static boolean word(int codepoint) {
