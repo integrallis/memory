@@ -26,16 +26,31 @@ record EvidenceAdmission(
     String status,
     List<String> reasons,
     String reviewKey,
-    List<String> routingBasis) {
+    List<String> routingBasis,
+    Map<String, Object> guard) {
+  EvidenceAdmission(
+      Map<String, Object> event,
+      String status,
+      List<String> reasons,
+      String reviewKey,
+      List<String> routingBasis) {
+    this(event, status, reasons, reviewKey, routingBasis, Map.of());
+  }
+
   EvidenceAdmission {
     event = StructuredData.copyMap(event);
     reasons = List.copyOf(reasons);
     routingBasis = List.copyOf(routingBasis);
+    guard = StructuredData.copyMap(guard);
   }
 
   Map<String, Object> receipt(boolean replayed) {
-    return fields(
-        "id", event.get("id"), "status", status, "reasons", reasons, "replayed", replayed);
+    var result =
+        fields("id", event.get("id"), "status", status, "reasons", reasons, "replayed", replayed);
+    if (!guard.isEmpty()) {
+      result.put("guard", guard);
+    }
+    return result;
   }
 
   Map<String, Object> audit(boolean includeRoute) {
@@ -43,6 +58,9 @@ record EvidenceAdmission(
     if (includeRoute) {
       result.put("review_key", reviewKey);
       result.put("routing_basis", routingBasis);
+    }
+    if (!guard.isEmpty()) {
+      result.put("guard", guard);
     }
     return result;
   }

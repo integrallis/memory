@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Synchronous opt-in structured evidence with immutable admission and review-resolution histories.
@@ -33,13 +34,19 @@ import java.util.Map;
  */
 public final class StructuredTemporalMemory implements StructuredMemory {
   private final Map<String, Object> policies;
+  private final GuardValidation guard;
   private Map<String, EvidenceAdmission> evidence = new LinkedHashMap<>();
   private Map<String, EvidenceAdmission> resolutions = new LinkedHashMap<>();
   private final List<Operation> operations = new ArrayList<>();
 
   public StructuredTemporalMemory(Map<String, Object> policies) {
+    this(policies, null);
+  }
+
+  StructuredTemporalMemory(Map<String, Object> policies, GuardValidation guard) {
     this.policies = StructuredData.copyMap(policies);
     EvidenceRules.policies(this.policies);
+    this.guard = guard;
   }
 
   @Override
@@ -77,6 +84,9 @@ public final class StructuredTemporalMemory implements StructuredMemory {
           isEvidence
               ? EvidenceRules.admit(event, policies, staged)
               : ResolutionRules.admit(event, policies, evidence);
+      if (guard != null) {
+        admission = guard.apply(admission, isEvidence);
+      }
       staged.put(id, admission);
       receipts.add(StructuredData.copyMap(admission.receipt(false)));
     }
@@ -108,7 +118,7 @@ public final class StructuredTemporalMemory implements StructuredMemory {
               "receipt",
               admission.receipt(false)));
     }
-    return StructuredData.copyMap(
+    var result =
         fields(
             "format",
             "cantor-lifecycle-memory-v1",
@@ -119,7 +129,13 @@ public final class StructuredTemporalMemory implements StructuredMemory {
             "admissions",
             evidence.values().stream().map(a -> a.audit(true)).toList(),
             "resolutions",
-            resolutions.values().stream().map(a -> a.audit(false)).toList()));
+            resolutions.values().stream().map(a -> a.audit(false)).toList());
+    if (guard != null) {
+      result.put("format", "cantor-guarded-lifecycle-v1");
+      result.put("guard_contract", guard.contract().asData());
+      result.put("guard_contract_sha256", guard.digest());
+    }
+    return StructuredData.copyMap(result);
   }
 
   @Override
@@ -134,6 +150,28 @@ public final class StructuredTemporalMemory implements StructuredMemory {
   public synchronized Map<String, Object> retrieve(
       TemporalQuery query, Map<String, double[]> vectors) {
     return new TemporalRetrieval(policies, evidence, resolutions, query).retrieve(vectors);
+  }
+
+  synchronized Map<String, Object> retrieveScoped(
+      TemporalQuery query, Set<String> keys, Map<String, double[]> vectors) {
+    var scopedPolicies = new LinkedHashMap<String, Object>();
+    keys.forEach(key -> scopedPolicies.put(key, policies.get(key)));
+    return new TemporalRetrieval(
+            scopedPolicies, scoped(evidence, keys), scoped(resolutions, keys), query, keys)
+        .retrieve(vectors);
+  }
+
+  private static Map<String, EvidenceAdmission> scoped(
+      Map<String, EvidenceAdmission> source, Set<String> keys) {
+    var result = new LinkedHashMap<String, EvidenceAdmission>();
+    source.forEach(
+        (id, admission) -> {
+          if (keys.contains(admission.event().get("key"))
+              || (admission.reviewKey() != null && keys.contains(admission.reviewKey()))) {
+            result.put(id, admission);
+          }
+        });
+    return result;
   }
 
   private record Operation(String kind, String id) {}
