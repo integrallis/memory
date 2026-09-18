@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -47,6 +48,17 @@ public final class CantorAnswerer {
   static final int RECALL_ENTITIES = 8;
   static final int RECALL_EVIDENCE = 80;
 
+  /**
+   * Neighbourhood confirmation bounds. A completed chain commits to whatever its last hop yielded,
+   * and a single wrong intermediate value is invisible: the chain still reports full support. The
+   * reachable neighbourhood of a question is small, so it can be enumerated and offered back with
+   * the chain's own answer, letting the stored facts as a whole confirm or correct that answer.
+   */
+  static final int CONFIRM_ROUNDS = 4;
+
+  static final int CONFIRM_ENTITIES = 16;
+  static final int CONFIRM_EVIDENCE = 120;
+
   /** Strict-path stops that a broader recall pass may still answer from stored evidence. */
   private static final List<String> RECALLABLE =
       List.of(
@@ -60,10 +72,22 @@ public final class CantorAnswerer {
 
   private final CantorCatalog catalog;
   private final CantorModel model;
+  private final boolean confirmFromNeighbourhood;
 
   public CantorAnswerer(CantorCatalog catalog, CantorModel model) {
+    this(catalog, model, false);
+  }
+
+  public CantorAnswerer(
+      CantorCatalog catalog, CantorModel model, boolean confirmFromNeighbourhood) {
     this.catalog = Objects.requireNonNull(catalog, "catalog");
     this.model = Objects.requireNonNull(model, "model");
+    this.confirmFromNeighbourhood = confirmFromNeighbourhood;
+  }
+
+  /** Whether a completed chain is offered back its own neighbourhood before it answers. */
+  public boolean confirmsFromNeighbourhood() {
+    return confirmFromNeighbourhood;
   }
 
   /** Answers at explicit valid/known coordinates and refuses any observed journal change. */
@@ -341,6 +365,83 @@ public final class CantorAnswerer {
    */
   private record Recalled(List<Object> values, List<String> evidenceIds) {}
 
+  /**
+   * Stored facts reachable from the seed entities, one declared relation at a time.
+   *
+   * <p>Each step asks the store for the current support of a declared relation, so nothing here
+   * invents an edge; the walk only follows values that memory already holds. It returns null the
+   * moment the durable snapshot moves, because an answer assembled across two states is not an
+   * answer about either.
+   */
+  private LinkedHashMap<String, Map<String, Object>> neighbourhood(
+      GuardedMemorySession session,
+      Principal principal,
+      Options options,
+      Map<String, Object> durable,
+      Collection<String> seeds,
+      int rounds,
+      int entitiesPerRound,
+      int evidenceCap) {
+    var evidence = new LinkedHashMap<String, Map<String, Object>>();
+    var visited = new LinkedHashSet<String>();
+    var frontier = new ArrayList<>(seeds);
+    for (int round = 0; round < rounds && !frontier.isEmpty(); round++) {
+      var next = new LinkedHashSet<String>();
+      for (String entity : frontier.subList(0, Math.min(frontier.size(), entitiesPerRound))) {
+        if (!visited.add(entity)) continue;
+        for (String relation :
+            catalog.relationsOf(entity, options.resourceId(), options.environment())) {
+          if (evidence.size() >= evidenceCap) break;
+          if (!durable.equals(session.snapshot(principal))) return null;
+          String key = catalog.key(entity, relation, options.resourceId(), options.environment());
+          var descriptor = catalog.settings().contract().descriptors().get(key);
+          var query =
+              new TemporalQuery(
+                  entity + " " + relation + "\n" + options.question(),
+                  options.validAt(),
+                  options.knownAt(),
+                  options.k(),
+                  options.candidateLimit(),
+                  "alias_bm25");
+          var packet =
+              readerPacket(
+                  session.retrieveScoped(
+                      principal,
+                      new ScopedTemporalQuery(
+                          query, catalog.settings().contract().catalogVersion(), descriptor)));
+          if (!"support_available".equals(packet.get("status"))) continue;
+          for (var support : objects(packet.get("current_support"))) {
+            var item = new LinkedHashMap<String, Object>();
+            item.put("id", support.get("id"));
+            item.put("entity", entity);
+            item.put("relation", relation);
+            item.put("value", support.get("value"));
+            item.put("text", support.get("text"));
+            evidence.put(text(support, "id"), StructuredData.copyMap(item));
+            if (support.get("value") instanceof String value && !value.isBlank()) {
+              next.add(catalog.canonicalEntity(value));
+            }
+          }
+        }
+      }
+      frontier = new ArrayList<>(next);
+      frontier.removeAll(visited);
+    }
+    return evidence;
+  }
+
+  private LinkedHashSet<String> seedsFrom(Options options, List<Map<String, Object>> trace) {
+    var seeds = new LinkedHashSet<String>(catalog.mentionedEntities(options.question()));
+    for (var hop : trace) {
+      if (hop.get("entity") instanceof String entity) seeds.add(entity);
+      for (var value : values(objects(hop.getOrDefault("evidence", List.of())))) {
+        if (value instanceof String text && !text.isBlank())
+          seeds.add(catalog.canonicalEntity(text));
+      }
+    }
+    return seeds;
+  }
+
   private Recalled recall(
       GuardedMemorySession session,
       Principal principal,
@@ -349,60 +450,18 @@ public final class CantorAnswerer {
       List<Map<String, Object>> trace,
       String reason) {
     try {
-      var seeds = new LinkedHashSet<String>(catalog.mentionedEntities(options.question()));
-      for (var hop : trace) {
-        if (hop.get("entity") instanceof String entity) seeds.add(entity);
-        for (var value : values(objects(hop.getOrDefault("evidence", List.of())))) {
-          if (value instanceof String text && !text.isBlank())
-            seeds.add(catalog.canonicalEntity(text));
-        }
-      }
-      var evidence = new LinkedHashMap<String, Map<String, Object>>();
-      var visited = new LinkedHashSet<String>();
-      var frontier = new ArrayList<>(seeds);
-      for (int round = 0; round < RECALL_ROUNDS && !frontier.isEmpty(); round++) {
-        var next = new LinkedHashSet<String>();
-        for (String entity : frontier.subList(0, Math.min(frontier.size(), RECALL_ENTITIES))) {
-          if (!visited.add(entity)) continue;
-          for (String relation :
-              catalog.relationsOf(entity, options.resourceId(), options.environment())) {
-            if (evidence.size() >= RECALL_EVIDENCE) break;
-            if (!durable.equals(session.snapshot(principal))) return null;
-            String key = catalog.key(entity, relation, options.resourceId(), options.environment());
-            var descriptor = catalog.settings().contract().descriptors().get(key);
-            var query =
-                new TemporalQuery(
-                    entity + " " + relation + "\n" + options.question(),
-                    options.validAt(),
-                    options.knownAt(),
-                    options.k(),
-                    options.candidateLimit(),
-                    "alias_bm25");
-            var packet =
-                readerPacket(
-                    session.retrieveScoped(
-                        principal,
-                        new ScopedTemporalQuery(
-                            query, catalog.settings().contract().catalogVersion(), descriptor)));
-            if (!"support_available".equals(packet.get("status"))) continue;
-            for (var support : objects(packet.get("current_support"))) {
-              var item = new LinkedHashMap<String, Object>();
-              item.put("id", support.get("id"));
-              item.put("entity", entity);
-              item.put("relation", relation);
-              item.put("value", support.get("value"));
-              item.put("text", support.get("text"));
-              evidence.put(text(support, "id"), StructuredData.copyMap(item));
-              if (support.get("value") instanceof String value && !value.isBlank()) {
-                next.add(catalog.canonicalEntity(value));
-              }
-            }
-          }
-        }
-        frontier = new ArrayList<>(next);
-        frontier.removeAll(visited);
-      }
-      if (evidence.isEmpty()) return null;
+      var seeds = seedsFrom(options, trace);
+      var evidence =
+          neighbourhood(
+              session,
+              principal,
+              options,
+              durable,
+              seeds,
+              RECALL_ROUNDS,
+              RECALL_ENTITIES,
+              RECALL_EVIDENCE);
+      if (evidence == null || evidence.isEmpty()) return null;
       var choice =
           model.complete(
               "recall",
@@ -429,6 +488,72 @@ public final class CantorAnswerer {
       record.put("values", values);
       trace.add(StructuredData.copyMap(record));
       return new Recalled(List.copyOf(values), ids);
+    } catch (RuntimeException error) {
+      return null;
+    }
+  }
+
+  /**
+   * Offer a completed chain its own neighbourhood before it answers.
+   *
+   * <p>The chain commits hop by hop and reports support at every step, so a single wrong
+   * intermediate value produces a confident wrong answer with nothing to show for it. This gathers
+   * the stored facts reachable from the entities the chain touched, hands them back together with
+   * the answer the chain reached, and lets the stage keep that answer or cite different stored
+   * evidence. Only stored values are ever returned, so a correction is as grounded as the original.
+   * Null means the chain's own answer stands.
+   */
+  private Recalled confirm(
+      GuardedMemorySession session,
+      Principal principal,
+      Options options,
+      Map<String, Object> durable,
+      List<Map<String, Object>> trace,
+      List<Object> values,
+      List<String> ids) {
+    if (!confirmFromNeighbourhood || session == null || trace.size() < 2) return null;
+    try {
+      var evidence =
+          neighbourhood(
+              session,
+              principal,
+              options,
+              durable,
+              seedsFrom(options, trace),
+              CONFIRM_ROUNDS,
+              CONFIRM_ENTITIES,
+              CONFIRM_EVIDENCE);
+      if (evidence == null || evidence.isEmpty()) return null;
+      var choice =
+          model.complete(
+              "confirm",
+              StructuredData.copyMap(
+                  Map.of(
+                      "question",
+                      options.question(),
+                      "chainAnswer",
+                      values,
+                      "chainEvidenceIds",
+                      ids,
+                      "evidence",
+                      List.copyOf(evidence.values()))));
+      if (!durable.equals(session.snapshot(principal))) return null;
+      if (choice == null || !"answer".equals(choice.get("status"))) return null;
+      var chosen = strings(choice.get("evidenceIds"));
+      if (chosen.isEmpty() || !evidence.keySet().containsAll(chosen)) return null;
+      if (chosen.equals(ids)) return null;
+      var corrected = new ArrayList<Object>();
+      for (String id : chosen) corrected.add(evidence.get(id).get("value"));
+      if (corrected.equals(values)) return null;
+      var record = new LinkedHashMap<String, Object>();
+      record.put("assurance", "confirmed");
+      record.put("chainAnswer", values);
+      record.put("evidenceConsidered", evidence.size());
+      record.put("evidenceIds", chosen);
+      record.put("evidence", chosen.stream().map(evidence::get).toList());
+      record.put("values", corrected);
+      trace.add(StructuredData.copyMap(record));
+      return new Recalled(List.copyOf(corrected), chosen);
     } catch (RuntimeException error) {
       return null;
     }
@@ -744,6 +869,17 @@ public final class CantorAnswerer {
     }
 
     Map<String, Object> finish(List<Object> values, List<String> ids) {
+      var corrected = confirm(session, principal, options, durable, trace, values, ids);
+      if (corrected != null) {
+        var changed = base("answer", true);
+        changed.put(
+            "answer",
+            corrected.values().size() == 1 ? corrected.values().getFirst() : corrected.values());
+        changed.put("values", corrected.values());
+        changed.put("evidenceIds", corrected.evidenceIds());
+        changed.put("assurance", "confirmed");
+        return StructuredData.copyMap(changed);
+      }
       var result = base("answer", true);
       result.put("answer", values.size() == 1 ? values.getFirst() : values);
       result.put("values", values);

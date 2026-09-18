@@ -97,6 +97,7 @@ public class CantorController {
         "templateAuthority",
         admission.templateAuthority().name().toLowerCase(java.util.Locale.ROOT));
     report.put("declaredWordings", admission.declaredWordings());
+    report.put("confirmFromNeighbourhood", answerer.confirmsFromNeighbourhood());
     report.put("classSha256", classHashes());
     return ApiResponse.success(Map.copyOf(report));
   }
