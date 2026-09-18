@@ -47,6 +47,8 @@ public final class GroundedAdmission {
   private static final Pattern SERIAL = Pattern.compile("^\\s*([0-9]+)[.)]\\s+");
   private final CantorCatalog catalog;
   private final CantorModel model;
+  private final RelationTemplates templates;
+  private final RelationTemplates.Authority templateAuthority;
 
   /** Incremental admission state per session, valid only at its recorded journal position. */
   private final Map<GuardedMemorySession, AdmissionIndex> indexes =
@@ -109,8 +111,28 @@ public final class GroundedAdmission {
   }
 
   public GroundedAdmission(CantorCatalog catalog, CantorModel model) {
+    this(catalog, model, RelationTemplates.of(Map.of()), RelationTemplates.Authority.CORRECTING);
+  }
+
+  public GroundedAdmission(
+      CantorCatalog catalog,
+      CantorModel model,
+      RelationTemplates templates,
+      RelationTemplates.Authority templateAuthority) {
     this.catalog = Objects.requireNonNull(catalog, "catalog");
     this.model = Objects.requireNonNull(model, "model");
+    this.templates = Objects.requireNonNull(templates, "templates");
+    this.templateAuthority = Objects.requireNonNull(templateAuthority, "templateAuthority");
+  }
+
+  /** How far a declared wording may override an extracted claim, for the capability report. */
+  public RelationTemplates.Authority templateAuthority() {
+    return templateAuthority;
+  }
+
+  /** How many relations declare a wording, so a run records the configuration it ingested under. */
+  public int declaredWordings() {
+    return templates.declared().values().stream().mapToInt(java.util.List::size).sum();
   }
 
   /** Times are epoch-day integers under the deployment contract, explicitly caller-attested. */
@@ -337,9 +359,6 @@ public final class GroundedAdmission {
   private Claim prepare(Map<String, Object> input, Map<String, Object> proposal, int index) {
     if (!proposal.keySet().equals(CLAIM_FIELDS))
       throw new IllegalArgumentException("unexpected_or_missing_claim_fields");
-    String subject = text(proposal, "subject"),
-        relation = text(proposal, "relation"),
-        value = text(proposal, "value");
     String operation = text(proposal, "operation");
     if (!Set.of("assert", "replace", "add").contains(operation))
       throw new IllegalArgumentException("unknown_operation");
@@ -350,12 +369,104 @@ public final class GroundedAdmission {
       throw new IllegalArgumentException("invalid_unicode_codepoint_span");
     int lo = source.offsetByCodePoints(0, Math.toIntExact(start));
     int hi = source.offsetByCodePoints(0, Math.toIntExact(end));
+    // A span that begins or ends inside a word is the proposer's arithmetic, not missing evidence:
+    // complete that word from the source itself. The repair only finishes a word the span already
+    // covers in part, never crosses a line, and adds no text the span did not already touch. The
+    // grounding checks below then run against the repaired quote, so evidence stays source-exact.
+    int repairedLo = lo, repairedHi = hi;
+    while (repairedLo > 0
+        && word(source.codePointBefore(repairedLo))
+        && word(source.codePointAt(repairedLo)))
+      repairedLo = source.offsetByCodePoints(repairedLo, -1);
+    while (repairedHi < source.length()
+        && word(source.codePointBefore(repairedHi))
+        && word(source.codePointAt(repairedHi)))
+      repairedHi = source.offsetByCodePoints(repairedHi, 1);
+    boolean spanRepaired = repairedLo != lo || repairedHi != hi;
+    if (spanRepaired) {
+      lo = repairedLo;
+      hi = repairedHi;
+    }
+    // A deployment that declares how its records are worded lets the sentence name the relation and
+    // the side that bears it, rather than leaving both to the extractor. Under AUTHORITATIVE a
+    // matched wording decides; under CORRECTING it is consulted only to recover a claim the catalog
+    // would otherwise refuse, so an already admissible proposal is never rewritten.
+    if (templateAuthority == RelationTemplates.Authority.AUTHORITATIVE) {
+      Claim resolved = fromWording(input, source, lo, operation, index);
+      if (resolved != null) return resolved;
+    }
+    try {
+      return fromProposal(input, proposal, source, lo, hi, operation, spanRepaired, index, null);
+    } catch (IllegalArgumentException refused) {
+      if (templateAuthority == RelationTemplates.Authority.OFF) throw refused;
+      Claim resolved = fromWording(input, source, lo, operation, index);
+      if (resolved == null) throw refused;
+      return resolved;
+    }
+  }
+
+  /** The line the span sits on, which is the record a declared wording is matched against. */
+  private static String lineAt(String source, int position) {
+    int lineStart = source.lastIndexOf('\n', Math.max(0, position - 1)) + 1;
+    int newline = source.indexOf('\n', lineStart);
+    return source.substring(lineStart, newline < 0 ? source.length() : newline);
+  }
+
+  private static int lineStartAt(String source, int position) {
+    return source.lastIndexOf('\n', Math.max(0, position - 1)) + 1;
+  }
+
+  /**
+   * Read the record against the declared wordings and keep the most specific reading the catalog
+   * declares. Ambiguity is resolved by specificity alone, and a reading whose sides are not
+   * grounded in the record, or whose binding is undeclared, is passed over rather than forced.
+   */
+  private Claim fromWording(
+      Map<String, Object> input, String source, int position, String operation, int index) {
+    if (templates.isEmpty()) return null;
+    int lineStart = lineStartAt(source, position);
+    var readings = templates.resolve(lineAt(source, position));
+    if (readings.isEmpty()) return null;
+    // Only the most specific wording is a candidate. A shorter wording that the sentence also
+    // satisfies states something else, so falling back to it would admit a different claim than the
+    // record makes. Within that tier the catalog must declare exactly one reading: two declared
+    // readings of the same words disagree about direction, and guessing between them is the failure
+    // this feature exists to remove.
+    int best = readings.getFirst().specificity();
+    Claim only = null;
+    for (RelationTemplates.Resolution reading : readings) {
+      if (reading.specificity() < best) break;
+      int lo = lineStart + reading.start(), hi = lineStart + reading.end();
+      var slots = new LinkedHashMap<String, Object>();
+      slots.put("subject", reading.subject());
+      slots.put("relation", reading.relation());
+      slots.put("value", reading.value());
+      try {
+        Claim resolved =
+            fromProposal(input, slots, source, lo, hi, operation, false, index, reading.pattern());
+        if (only != null) return null;
+        only = resolved;
+      } catch (IllegalArgumentException unusable) {
+        // This reading is not admissible; another at the same specificity may be.
+      }
+    }
+    return only;
+  }
+
+  private Claim fromProposal(
+      Map<String, Object> input,
+      Map<String, Object> proposal,
+      String source,
+      int lo,
+      int hi,
+      String operation,
+      boolean spanRepaired,
+      int index,
+      String wording) {
+    String subject = text(proposal, "subject"),
+        relation = text(proposal, "relation"),
+        value = text(proposal, "value");
     String quote = source.substring(lo, hi);
-    if ((lo > 0 && word(source.codePointBefore(lo)) && word(quote.codePointAt(0)))
-        || (hi < source.length()
-            && word(quote.codePointBefore(quote.length()))
-            && word(source.codePointAt(hi))))
-      throw new IllegalArgumentException("claim_span_boundary_mismatch");
     if (!grounded(value, quote))
       throw new IllegalArgumentException("value_not_grounded_in_exact_span");
     if (!catalog.entityMention(subject, quote))
@@ -374,10 +485,7 @@ public final class GroundedAdmission {
       throw new IllegalArgumentException("add_requires_declared_many");
     if ("replace".equals(operation) && !"one".equals(cardinality))
       throw new IllegalArgumentException("collection_replacement_requires_explicit_contract");
-    int lineStart = source.lastIndexOf('\n', Math.max(0, lo - 1)) + 1;
-    int newline = source.indexOf('\n', lineStart);
-    String sourceLine = source.substring(lineStart, newline < 0 ? source.length() : newline);
-    var match = SERIAL.matcher(sourceLine);
+    var match = SERIAL.matcher(lineAt(source, lo));
     Long serial = null;
     if (match.find()) {
       try {
@@ -393,9 +501,11 @@ public final class GroundedAdmission {
         value,
         operation,
         cardinality,
-        start,
-        end,
+        source.codePointCount(0, lo),
+        source.codePointCount(0, hi),
         quote,
+        spanRepaired,
+        wording,
         serial,
         index);
   }
@@ -439,7 +549,18 @@ public final class GroundedAdmission {
     grounding.put("doc_id", input.get("docId"));
     grounding.put("source_sha256", hash(text(input, "text")));
     grounding.put(
-        "source_span", Map.of("start", claim.start(), "end", claim.end(), "text", claim.quote()));
+        "source_span",
+        Map.of(
+            "start",
+            claim.start(),
+            "end",
+            claim.end(),
+            "text",
+            claim.quote(),
+            "boundary_repaired",
+            claim.spanRepaired()));
+    grounding.put("relation_source", claim.wording() == null ? "extraction" : "declared_wording");
+    if (claim.wording() != null) grounding.put("relation_wording", claim.wording());
     grounding.put("source_serial", claim.serial());
     grounding.put("claim_order", order);
     grounding.put("proposal_index", claim.proposalIndex());
@@ -614,6 +735,8 @@ public final class GroundedAdmission {
       long start,
       long end,
       String quote,
+      boolean spanRepaired,
+      String wording,
       Long serial,
       int proposalIndex) {}
 

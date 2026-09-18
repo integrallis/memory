@@ -46,8 +46,8 @@ import org.springframework.test.context.ActiveProfiles;
  * <p>The separating case is a multi-valued relation. A person may speak several languages, so
  * {@code speaks(u, German)} must not retire {@code speaks(u, French)}. Role-typed adjudication
  * admits the second; last-write-wins destroys the first. On a benchmark whose relations are
- * single-valued by construction the two are indistinguishable, which is exactly why the
- * distinction has to be pinned by a test rather than left to a benchmark that cannot see it.
+ * single-valued by construction the two are indistinguishable, which is exactly why the distinction
+ * has to be pinned by a test rather than left to a benchmark that cannot see it.
  */
 @SpringBootTest(
     properties = {

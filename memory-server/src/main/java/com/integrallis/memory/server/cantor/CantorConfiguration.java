@@ -106,8 +106,18 @@ public class CantorConfiguration {
   }
 
   @Bean
-  GroundedAdmission groundedAdmission(CantorCatalog catalog, CantorModel model) {
-    return new GroundedAdmission(catalog, model);
+  RelationTemplates relationTemplates(CantorCatalog catalog) {
+    return RelationTemplates.of(catalog.relationTemplates());
+  }
+
+  @Bean
+  GroundedAdmission groundedAdmission(
+      CantorCatalog catalog,
+      CantorModel model,
+      RelationTemplates templates,
+      @Value("${memory.server.cantor.template-authority:correcting}") String templateAuthority) {
+    return new GroundedAdmission(
+        catalog, model, templates, RelationTemplates.Authority.of(templateAuthority));
   }
 
   @Bean
