@@ -311,6 +311,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.index:vectors}") String indexKind,
       @Value("${memory.server.admission.supersede:true}") boolean supersede,
+      @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
       @Value("${memory.server.audit.journal:}") String journalFile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
@@ -415,6 +416,12 @@ public class MemoryServerConfig {
     // a deployment could declare `language` multi-valued and be overruled every time -- see
     // docs/proposals/datomic-concepts.md 2.4.
     memory.engine().predicateSchema(predicateResolver);
+    if (lastWriteWins) {
+      memory.engine().lastWriteWins(true);
+      System.out.println(
+          "[memory-server] admission: LAST-WRITE-WINS — cardinality ignored; every new value"
+              + " retires the incumbent. An arm, not a deployable configuration.");
+    }
     // The other half of what a declared vocabulary buys, and until 2026-09-07 the seam existed,
     // was tested, and was never installed: the store's equivalence stayed none() in every
     // deployment, so a vocabulary gave cardinality but no cross-name correction. Inert without a

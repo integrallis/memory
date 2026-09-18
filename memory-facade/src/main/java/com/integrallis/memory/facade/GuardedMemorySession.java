@@ -73,6 +73,12 @@ public final class GuardedMemorySession {
     return journal.append(scope, events, type);
   }
 
+  /** Number of persisted operations for this scope; changes exactly when the journal advances. */
+  public synchronized long journalPosition(Principal who) {
+    authorize(who);
+    return journal.replay(scope).next();
+  }
+
   /** Replays and returns immutable audit state with scope and journal configuration identity. */
   public synchronized Map<String, Object> snapshot(Principal who) {
     authorize(who);
@@ -93,6 +99,9 @@ public final class GuardedMemorySession {
     if (!journal.contract().catalogVersion().equals(query.catalogVersion()))
       throw new IllegalArgumentException("Query catalog version differs from journal contract");
     var state = journal.replay(scope).memory();
+    if (query.query().mode().equals("alias_bm25")) {
+      return state.retrieveScoped(query, Map.of());
+    }
     var selected =
         journal.contract().descriptors().entrySet().stream()
             .filter(entry -> entry.getValue().equals(query.resource()))

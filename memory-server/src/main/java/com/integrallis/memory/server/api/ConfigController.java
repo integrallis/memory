@@ -174,6 +174,12 @@ public class ConfigController {
     // the moment an unrelated field is added to it. The assertion has to be robust or arms stop
     // using it.
     config.put("supersede", String.valueOf(memory.admissionSettings().contradictionDetection()));
+    // The rule, not just whether adjudication is on. last-write-wins revokes on any new value and
+    // ignores cardinality; role-typed adjudication consults the relation. An arm that cannot
+    // report WHICH rule it ran cannot say what it measured -- and this key was missing on the
+    // first attempt while the server was already running in that mode, which is the same
+    // declaration-without-effect gap /config exists to prevent.
+    config.put("lastWriteWins", String.valueOf(memory.engine().isLastWriteWins()));
     config.put("trust", trustPolicy.describe());
     config.put("trunks", trunks.describe());
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);

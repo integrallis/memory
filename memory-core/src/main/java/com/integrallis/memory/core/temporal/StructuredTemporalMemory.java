@@ -138,6 +138,12 @@ public final class StructuredTemporalMemory implements StructuredMemory {
     return StructuredData.copyMap(result);
   }
 
+  /** The persisted-form receipt of one evidence admission, or null when the id is unknown. */
+  public synchronized Map<String, Object> evidenceReceipt(String id) {
+    var admission = evidence.get(id);
+    return admission == null ? null : StructuredData.copyMap(admission.receipt(false));
+  }
+
   @Override
   public synchronized List<Map<String, Object>> acceptedEvents() {
     return evidence.values().stream()

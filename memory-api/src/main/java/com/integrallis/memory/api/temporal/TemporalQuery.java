@@ -27,7 +27,8 @@ public record TemporalQuery(
     if (question == null || question.isBlank()) {
       throw new IllegalArgumentException("Question must be nonempty");
     }
-    if (mode == null || !Set.of("admitted_hybrid", "projected", "alias").contains(mode)) {
+    if (mode == null
+        || !Set.of("admitted_hybrid", "projected", "alias", "alias_bm25").contains(mode)) {
       throw new IllegalArgumentException("Unknown structured retrieval mode");
     }
     if (k < 1 || candidateLimit < k) {

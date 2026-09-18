@@ -62,6 +62,16 @@ public final class GuardedJournal {
   private boolean failed;
 
   /**
+   * Verified replay state per scope with the exact persisted bytes it was built from. The state is
+   * reused only while every stored operation still equals those bytes and no operation was added or
+   * removed; otherwise the scope is fully replayed and verified again. Only this journal's own
+   * successful appends advance a cached state, and any failed append discards it.
+   */
+  private final Map<String, Replay> replays = new java.util.HashMap<>();
+
+  private final Map<String, List<String>> replayedBytes = new java.util.HashMap<>();
+
+  /**
    * Opens a dedicated store under an immutable policy and guard contract. Only an empty store may
    * acquire a first header; an existing journal must match exactly. Store ownership stays with the
    * caller, including closing and reopening it after a storage failure.
@@ -125,12 +135,39 @@ public final class GuardedJournal {
   synchronized Replay replay(MemoryScope scope) {
     checkHeader();
     checkScope(scope);
+    var cached = replays.get(scopeId(scope));
+    var bytes = replayedBytes.get(scopeId(scope));
+    if (cached != null && bytes != null && unchanged(scope, bytes)) {
+      return cached;
+    }
+    var raw = new ArrayList<String>();
+    var fresh = fullReplay(scope, raw);
+    replays.put(scopeId(scope), fresh);
+    replayedBytes.put(scopeId(scope), raw);
+    return fresh;
+  }
+
+  private boolean unchanged(MemoryScope scope, List<String> bytes) {
+    var keys = documents.keysWithPrefix(operationPrefix(scope));
+    if (keys.size() != bytes.size()) return false;
+    int position = 0;
+    for (String key : keys) {
+      if (!key.equals(operationKey(scope, position))
+          || !documents.get(key).orElse("").equals(bytes.get(position))) return false;
+      position++;
+    }
+    return true;
+  }
+
+  private Replay fullReplay(MemoryScope scope, List<String> raw) {
     var memory = new GuardedTemporalMemory(policies, contract);
     long next = 0;
     for (String key : documents.keysWithPrefix(operationPrefix(scope))) {
       if (!key.equals(operationKey(scope, next)))
         throw new IllegalStateException("Guarded journal has a gap or invalid ordering");
-      var record = StructuredCodec.decode(documents.get(key).orElseThrow());
+      String stored = documents.get(key).orElseThrow();
+      raw.add(stored);
+      var record = StructuredCodec.decode(stored);
       if (!record
               .keySet()
               .equals(Set.of("format", "configuration_sha256", "type", "events", "receipts"))
@@ -149,6 +186,20 @@ public final class GuardedJournal {
   synchronized List<Map<String, Object>> append(
       MemoryScope scope, List<Map<String, Object>> events, String type) {
     var state = replay(scope);
+    try {
+      return appendTo(scope, state, events, type);
+    } catch (RuntimeException error) {
+      replays.remove(scopeId(scope));
+      replayedBytes.remove(scopeId(scope));
+      throw error;
+    }
+  }
+
+  private List<Map<String, Object>> appendTo(
+      MemoryScope scope, Replay state, List<Map<String, Object>> supplied, String type) {
+    // Apply events in their canonical persisted form, so a cached state is byte-identical to the
+    // state a later full replay reconstructs from the stored record.
+    var events = maps(StructuredCodec.decode(StructuredCodec.encode(Map.of("events", supplied))).get("events"));
     var receipts = apply(state.memory(), events, type);
     if (receipts.stream().allMatch(receipt -> Boolean.TRUE.equals(receipt.get("replayed"))))
       return receipts;
@@ -168,6 +219,8 @@ public final class GuardedJournal {
     if (!putAbsent(operationKey(scope, state.next()), value))
       throw new IllegalStateException(
           "Concurrent guarded writer won this position; inspect before retrying");
+    replays.put(scopeId(scope), new Replay(state.memory(), state.next() + 1));
+    replayedBytes.get(scopeId(scope)).add(value);
     return receipts;
   }
 
