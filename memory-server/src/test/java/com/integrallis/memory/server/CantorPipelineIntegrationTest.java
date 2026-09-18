@@ -283,7 +283,10 @@ class CantorPipelineIntegrationTest {
         assertThat(capabilities.path("catalogSha256").asString()).matches("[a-f0-9]{64}");
         assertThat(Files.readString(directory.resolve("data/cantor-catalog.json")))
             .contains(capabilities.path("catalogSha256").asString());
-        assertThat(capabilities.path("classSha256").size()).isEqualTo(12);
+        assertThat(capabilities.path("classSha256").size()).isEqualTo(13);
+        // The ingesting configuration is part of what a run must be able to record.
+        assertThat(capabilities.path("templateAuthority").asString()).isEqualTo("correcting");
+        assertThat(capabilities.path("declaredWordings").asInt()).isZero();
         var admission =
             call(port, "tenant/subject/documents", doc, StructuredServerIntegrationTest.OWNER);
         assertThat(admission.statusCode()).isEqualTo(200);

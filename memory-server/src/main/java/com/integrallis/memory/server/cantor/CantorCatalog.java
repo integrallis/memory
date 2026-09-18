@@ -180,6 +180,11 @@ public final class CantorCatalog {
     return settings;
   }
 
+  /** The deployment's declared wordings per canonical relation, empty when none are configured. */
+  public Map<String, java.util.List<String>> relationTemplates() {
+    return relationTemplates;
+  }
+
   public SourceUpdatePolicy sourceUpdatePolicy() {
     return sourceUpdatePolicy;
   }

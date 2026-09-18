@@ -83,28 +83,22 @@ public class CantorController {
       @PathVariable String subject) {
     var who = access.authenticate(auth);
     var snapshot = sessions.session(who, tenant, subject).snapshot(who);
-    return ApiResponse.success(
-        Map.of(
-            "pipeline",
-            "cantor-integrated-v1",
-            "retrievalMode",
-            "alias_bm25",
-            "perHopRetrieval",
-            true,
-            "sourceGrounding",
-            true,
-            "guardedAdmission",
-            true,
-            "finalVerifier",
-            false,
-            "catalogVersion",
-            catalog.settings().contract().catalogVersion(),
-            "catalogSha256",
-            CatalogBinding.schemaSha256(catalog),
-            "journalConfigurationSha256",
-            snapshot.get("journal_configuration_sha256"),
-            "classSha256",
-            classHashes()));
+    var report = new LinkedHashMap<String, Object>();
+    report.put("pipeline", "cantor-integrated-v1");
+    report.put("retrievalMode", "alias_bm25");
+    report.put("perHopRetrieval", true);
+    report.put("sourceGrounding", true);
+    report.put("guardedAdmission", true);
+    report.put("finalVerifier", false);
+    report.put("catalogVersion", catalog.settings().contract().catalogVersion());
+    report.put("catalogSha256", CatalogBinding.schemaSha256(catalog));
+    report.put("journalConfigurationSha256", snapshot.get("journal_configuration_sha256"));
+    report.put(
+        "templateAuthority",
+        admission.templateAuthority().name().toLowerCase(java.util.Locale.ROOT));
+    report.put("declaredWordings", admission.declaredWordings());
+    report.put("classSha256", classHashes());
+    return ApiResponse.success(Map.copyOf(report));
   }
 
   private static Map<String, String> classHashes() {
@@ -117,6 +111,7 @@ public class CantorController {
             "com.integrallis.memory.server.cantor.CantorController",
             "com.integrallis.memory.server.cantor.RecordedCantorModel",
             "com.integrallis.memory.server.cantor.GroundedAdmission",
+            "com.integrallis.memory.server.cantor.RelationTemplates",
             "com.integrallis.memory.server.cantor.CantorAnswerer",
             "com.integrallis.memory.facade.GuardedMemorySession",
             "com.integrallis.memory.core.temporal.GuardedTemporalMemory",
