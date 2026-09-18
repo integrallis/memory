@@ -199,7 +199,10 @@ public final class GuardedJournal {
       MemoryScope scope, Replay state, List<Map<String, Object>> supplied, String type) {
     // Apply events in their canonical persisted form, so a cached state is byte-identical to the
     // state a later full replay reconstructs from the stored record.
-    var events = maps(StructuredCodec.decode(StructuredCodec.encode(Map.of("events", supplied))).get("events"));
+    var events =
+        maps(
+            StructuredCodec.decode(StructuredCodec.encode(Map.of("events", supplied)))
+                .get("events"));
     var receipts = apply(state.memory(), events, type);
     if (receipts.stream().allMatch(receipt -> Boolean.TRUE.equals(receipt.get("replayed"))))
       return receipts;
