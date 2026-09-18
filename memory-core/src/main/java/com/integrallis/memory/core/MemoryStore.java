@@ -120,6 +120,9 @@ public final class MemoryStore implements AutoCloseable {
 
   private volatile AdmissionJournal journal;
 
+  /** See {@link #lastWriteWins(boolean)} — the unconditional revoke-under-key arm. */
+  private volatile boolean lastWriteWins;
+
   /**
    * A monotonic position per scope, so the journal is a log rather than a pile of lines.
    *
@@ -770,7 +773,8 @@ public final class MemoryStore implements AutoCloseable {
     // Isolation is applied here rather than trusted to the caller: a recall that forgot to scope
     // its filter would otherwise read across tenants. It is enforced at the *segment*, so agents
     // sharing a subject read each other's memories; narrowing by agent is an explicit filter.
-    var scoped = filter.inScope(scope.segment());
+    // Apply the same default time as hydration before either index spends its hit budget.
+    var scoped = filter.validAt(filter.validAt().orElse(now)).inScope(scope.segment());
     return hydrateAndTouch(scope, semanticCandidates(query, k, scoped), filter, now);
   }
 
@@ -857,7 +861,8 @@ public final class MemoryStore implements AutoCloseable {
     if (k <= 0) {
       throw new IllegalArgumentException("k must be positive: " + k);
     }
-    var scoped = filter.inScope(scope.segment());
+    // Apply the same default time as hydration before either index spends its hit budget.
+    var scoped = filter.validAt(filter.validAt().orElse(now)).inScope(scope.segment());
     // Callers legitimately pass huge k to mean "everything"; k * overFetch must saturate, not
     // overflow into a negative candidate count that silently returns nothing (found live when a
     // list-all through search produced an empty explorer).
@@ -1048,6 +1053,14 @@ public final class MemoryStore implements AutoCloseable {
    * behaviour every measurement in {@code EVIDENCE.md} was taken under.
    */
   private boolean isMultiValued(MemoryRecord record) {
+    if (lastWriteWins) {
+      // Every relation treated as single-valued, so any new value on a (subject, predicate)
+      // retires the incumbent. This is the rule a cache implements and the rule concurrent work
+      // implements, and it is what role-typing is claimed to improve on. Kept as a first-class
+      // arm rather than described in prose, because a claimed differentiator that is never run
+      // against the thing it differs from is an assertion.
+      return false;
+    }
     var predicate = record.metadata().get("predicate");
     if (predicate != null && !predicate.isBlank()) {
       var declared = predicates.singleValued(predicate);
@@ -1056,6 +1069,22 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
     return "many".equalsIgnoreCase(record.metadata().get(CARDINALITY_KEY));
+  }
+
+  /**
+   * Whether supersession ignores cardinality entirely — the last-write-wins arm.
+   *
+   * <p>Off by default. On, the store behaves as an unconditional revoke-under-key: correct exactly
+   * when every relation is functional, and destructive otherwise, which is the claim
+   * \textsc{Cantor}'s role-typing rests on.
+   */
+  public void lastWriteWins(boolean value) {
+    this.lastWriteWins = value;
+  }
+
+  /** Whether this store is configured as last-write-wins rather than role-typed. */
+  public boolean isLastWriteWins() {
+    return lastWriteWins;
   }
 
   /**

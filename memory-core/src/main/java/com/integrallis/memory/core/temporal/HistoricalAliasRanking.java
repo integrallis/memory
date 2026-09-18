@@ -48,6 +48,20 @@ final class HistoricalAliasRanking {
       String question,
       Map<String, double[]> vectors,
       int limit) {
+    return rank(documents, question, vectors, limit, true);
+  }
+
+  /** Pure BM25 scores over historical anchors; no vector lookup or reciprocal-rank fusion. */
+  static Ranking rankBm25(List<Map<String, Object>> documents, String question, int limit) {
+    return rank(documents, question, Map.of(), limit, false);
+  }
+
+  private static Ranking rank(
+      List<Map<String, Object>> documents,
+      String question,
+      Map<String, double[]> vectors,
+      int limit,
+      boolean includeDense) {
     if (documents.isEmpty()) {
       return new Ranking(Map.of(), TemporalFields.fields("bm25", List.of(), "dense", List.of()));
     }
@@ -64,7 +78,7 @@ final class HistoricalAliasRanking {
       long frequency = counts.stream().filter(c -> c.containsKey(term)).count();
       idf.put(term, Math.log(1 + (documents.size() - frequency + 0.5) / (frequency + 0.5)));
     }
-    var queryVector = unit(vectors.get(question));
+    var queryVector = includeDense ? unit(vectors.get(question)) : new double[0];
     var lexical = new LinkedHashMap<String, Double>();
     var dense = new LinkedHashMap<String, Double>();
     for (int n = 0; n < documents.size(); n++) {
@@ -85,6 +99,9 @@ final class HistoricalAliasRanking {
       if (score > 0) {
         lexical.put(id, score);
       }
+      if (!includeDense) {
+        continue;
+      }
       var vector = unit(vectors.get((String) document.get("text")));
       if (vector.length != queryVector.length) {
         throw new IllegalArgumentException("Query and evidence vector dimensions disagree");
@@ -96,6 +113,11 @@ final class HistoricalAliasRanking {
       dense.put(id, cosine);
     }
     var lexicalIds = ordered(lexical, limit);
+    if (!includeDense) {
+      var scores = new LinkedHashMap<String, Double>();
+      lexicalIds.forEach(id -> scores.put(id, lexical.get(id)));
+      return new Ranking(scores, TemporalFields.fields("bm25", lexicalIds, "dense", List.of()));
+    }
     var denseIds = ordered(dense, limit);
     var fused = new LinkedHashMap<String, Double>();
     for (var channel : List.of(lexicalIds, denseIds)) {

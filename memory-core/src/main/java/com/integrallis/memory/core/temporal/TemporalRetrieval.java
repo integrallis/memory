@@ -154,8 +154,18 @@ final class TemporalRetrieval {
               .flatMap(key -> objects(project(key).get("survivors")).stream())
               .toList();
     }
+    boolean bm25Only = query.mode().equals("alias_bm25");
+    boolean aliases = query.mode().equals("alias") || bm25Only;
     var ranking =
-        HistoricalAliasRanking.rank(corpus, query.question(), vectors, query.candidateLimit());
+        bm25Only
+            ? HistoricalAliasRanking.rankBm25(corpus, query.question(), query.candidateLimit())
+            : HistoricalAliasRanking.rank(
+                corpus, query.question(), vectors, query.candidateLimit());
+    if (bm25Only) {
+      diagnostics.put("rrf_k", 0);
+      diagnostics.put("ranking_mode", "bm25");
+      diagnostics.put("channels_used", List.of("bm25"));
+    }
     var anchors = HistoricalAliasRanking.ordered(ranking.scores(), query.candidateLimit());
     var index = new LinkedHashMap<String, Map<String, Object>>();
     admitted.forEach(event -> index.put((String) event.get("id"), event));
@@ -169,7 +179,7 @@ final class TemporalRetrieval {
             "bm25_documents_scored",
             corpus.size(),
             "dense_documents_scored",
-            corpus.size(),
+            bm25Only ? 0 : corpus.size(),
             "anchor_ids",
             anchors,
             "selected_keys",
@@ -196,11 +206,11 @@ final class TemporalRetrieval {
                 .filter(id -> index.get(id).get("key").equals(key))
                 .mapToDouble(id -> ranking.scores().get(id))
                 .max()
-                .orElseThrow();
+                .orElse(0.0);
         for (var event : objects(view.get("survivors"))) {
           String id = (String) event.get("id");
-          if (query.mode().equals("alias") || anchors.contains(id)) {
-            candidates.put(id, query.mode().equals("alias") ? inherited : ranking.scores().get(id));
+          if (aliases || anchors.contains(id)) {
+            candidates.put(id, aliases ? inherited : ranking.scores().get(id));
           }
         }
       }
@@ -210,7 +220,11 @@ final class TemporalRetrieval {
     if (!query.mode().equals("admitted_hybrid")) {
       var represented = new TreeSet<String>(TemporalFields::compareUnicode);
       hits.forEach(id -> represented.add((String) index.get(id).get("key")));
-      for (String key : represented) {
+      // BM25 may select a key without a lexical match through an explicit resource binding.
+      // Count entirely omitted selected keys as incomplete, not only partially returned keys.
+      var completenessKeys = new TreeSet<String>(TemporalFields::compareUnicode);
+      completenessKeys.addAll(bm25Only ? keys : represented);
+      for (String key : completenessKeys) {
         var retained = new LinkedHashSet<Object>();
         hits.stream()
             .map(index::get)

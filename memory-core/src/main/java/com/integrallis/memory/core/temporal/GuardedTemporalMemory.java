@@ -98,12 +98,46 @@ public final class GuardedTemporalMemory implements GuardedStructuredMemory {
             "scores")) {
       packet.put(field, audit.get(field));
     }
+    // Durable audit events may contain full documents and raw extraction proposals. Reader
+    // support carries only the admitted claim and its bounded provenance, never arbitrary extras.
+    var support =
+        TemporalFields.objects(audit.get("current_support")).stream()
+            .map(
+                event -> {
+                  var selected = new LinkedHashMap<String, Object>();
+                  for (String field :
+                      List.of(
+                          "id",
+                          "key",
+                          "value",
+                          "text",
+                          "source",
+                          "recorded_at",
+                          "valid_from",
+                          "valid_to",
+                          "metadata_status",
+                          "supersedes",
+                          "quote",
+                          "temporal_basis",
+                          "descriptor_ref",
+                          "grounding")) {
+                    if (event.containsKey(field)) selected.put(field, event.get(field));
+                  }
+                  return selected;
+                })
+            .toList();
+    packet.put("current_support", support);
     var counters = new LinkedHashMap<String, Object>();
     if (audit.get("diagnostics") instanceof Map<?, ?> diagnostics) {
       diagnostics.forEach(
           (key, value) -> {
             if (key instanceof String name && value instanceof Number) counters.put(name, value);
           });
+    }
+    if (audit.get("mode").equals("alias_bm25")) {
+      // Channel names describe the algorithm without leaking historical or pending evidence.
+      counters.put("ranking_mode", "bm25");
+      counters.put("channels_used", List.of("bm25"));
     }
     packet.put("diagnostics", counters);
     return packet;
@@ -112,6 +146,11 @@ public final class GuardedTemporalMemory implements GuardedStructuredMemory {
   @Override
   public Map<String, Object> snapshot() {
     return memory.snapshot();
+  }
+
+  /** The persisted-form receipt of one evidence admission, or null when the id is unknown. */
+  public Map<String, Object> evidenceReceipt(String id) {
+    return memory.evidenceReceipt(id);
   }
 
   @Override

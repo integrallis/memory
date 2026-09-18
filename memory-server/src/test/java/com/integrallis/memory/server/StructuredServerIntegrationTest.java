@@ -329,12 +329,14 @@ class StructuredServerIntegrationTest {
 
   private static int ready(Process process, Path ready, Path log) throws Exception {
     long deadline = System.nanoTime() + Duration.ofSeconds(45).toNanos();
-    while (!Files.exists(ready) && process.isAlive() && System.nanoTime() < deadline)
-      Thread.sleep(50);
-    assertThat(Files.exists(ready))
+    // The child creates the file before writing the port; wait for a complete non-blank value.
+    while ((!Files.exists(ready) || Files.readString(ready).isBlank())
+        && process.isAlive()
+        && System.nanoTime() < deadline) Thread.sleep(50);
+    assertThat(Files.exists(ready) && !Files.readString(ready).isBlank())
         .withFailMessage("Child did not become ready: %s", Files.readString(log))
         .isTrue();
-    return Integer.parseInt(Files.readString(ready));
+    return Integer.parseInt(Files.readString(ready).strip());
   }
 
   @Test

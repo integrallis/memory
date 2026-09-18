@@ -91,6 +91,9 @@ public final class StructuredMemorySession {
   public synchronized Map<String, Object> retrieve(Principal who, TemporalQuery query) {
     authorize(who);
     var state = replay().memory();
+    if (query.mode().equals("alias_bm25")) {
+      return state.retrieve(query, Map.of());
+    }
     var vectors = new LinkedHashMap<String, double[]>();
     for (var event : state.acceptedEvents()) {
       String text = (String) event.get("text");
