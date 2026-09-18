@@ -121,8 +121,12 @@ public class CantorConfiguration {
   }
 
   @Bean
-  CantorAnswerer cantorAnswerer(CantorCatalog catalog, CantorModel model) {
-    return new CantorAnswerer(catalog, model);
+  CantorAnswerer cantorAnswerer(
+      CantorCatalog catalog,
+      CantorModel model,
+      @Value("${memory.server.cantor.confirm-from-neighbourhood:false}")
+          boolean confirmFromNeighbourhood) {
+    return new CantorAnswerer(catalog, model, confirmFromNeighbourhood);
   }
 
   private static Map<String, String> names(Map<String, Object> all, String key) {

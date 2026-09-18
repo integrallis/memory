@@ -472,6 +472,115 @@ class CantorAnswererTest {
   }
 
   @Test
+  void aCompletedChainIsOfferedItsNeighbourhoodAndKeepsItsAnswerWhenNothingBetterIsStored() {
+    try (var fixture = new Fixture("one")) {
+      fixture.ingest(
+          event("employer", "alice-employer", "Birch", 0, 0),
+          event("city", "birch-city", "Cedar", 0, 0));
+      var stages = new ArrayList<String>();
+      var relations = List.of("works for", "city");
+      CantorModel model =
+          (stage, request) -> {
+            stages.add(stage);
+            if (stage.equals("plan")) return decomposition("Ali", relations);
+            if (stage.equals("select")) return selection(request, relations);
+            if (stage.equals("confirm")) {
+              // The chain is right, so the pass keeps it by citing the same stored evidence.
+              assertThat(request.get("chainAnswer")).isEqualTo(List.of("Cedar"));
+              assertThat(objects(request.get("evidence"))).isNotEmpty();
+              return Map.of("status", "answer", "evidenceIds", request.get("chainEvidenceIds"));
+            }
+            return selectAll(request);
+          };
+      var result = fixture.answerConfirming(model, request());
+      assertThat(result.get("answer")).isEqualTo("Cedar");
+      assertThat(result.get("assurance")).isNull();
+      assertThat(stages).contains("confirm");
+      assertThat(objects(result.get("trace"))).hasSize(2);
+    }
+  }
+
+  @Test
+  void theNeighbourhoodCorrectsAChainThatCommittedToAWrongIntermediateValue() {
+    try (var fixture = new Fixture("one")) {
+      fixture.ingest(
+          event("employer", "alice-employer", "Birch", 0, 0),
+          event("city", "birch-city", "Cedar", 0, 0));
+      var relations = List.of("works for", "city");
+      CantorModel model =
+          (stage, request) -> {
+            if (stage.equals("plan")) return decomposition("Ali", relations);
+            if (stage.equals("select")) return selection(request, relations);
+            if (stage.equals("confirm")) {
+              // A stored item the chain did not cite answers the question instead.
+              var other =
+                  objects(request.get("evidence")).stream()
+                      .filter(item -> "Birch".equals(item.get("value")))
+                      .findFirst()
+                      .orElseThrow();
+              return Map.of("status", "answer", "evidenceIds", List.of(other.get("id")));
+            }
+            return selectAll(request);
+          };
+      var result = fixture.answerConfirming(model, request());
+      assertThat(result.get("answer")).isEqualTo("Birch");
+      assertThat(result.get("assurance")).isEqualTo("confirmed");
+      assertThat(result.get("evidenceIds")).isEqualTo(List.of("employer"));
+      var last = objects(result.get("trace")).getLast();
+      assertThat(last.get("assurance")).isEqualTo("confirmed");
+      assertThat(last.get("chainAnswer")).isEqualTo(List.of("Cedar"));
+    }
+  }
+
+  @Test
+  void confirmationIsOffByDefaultAndNeverInventsOrRunsOnASingleHop() {
+    try (var fixture = new Fixture("one")) {
+      fixture.ingest(
+          event("employer", "alice-employer", "Birch", 0, 0),
+          event("city", "birch-city", "Cedar", 0, 0));
+      var relations = List.of("works for", "city");
+      // Off by default: the stage is never reached, so the chain's answer stands.
+      var stages = new ArrayList<String>();
+      CantorModel plain =
+          (stage, request) -> {
+            stages.add(stage);
+            if (stage.equals("plan")) return decomposition("Ali", relations);
+            if (stage.equals("select")) return selection(request, relations);
+            if (stage.equals("confirm")) throw new AssertionError("confirmation is not enabled");
+            return selectAll(request);
+          };
+      assertThat(fixture.answer(plain, request()).get("answer")).isEqualTo("Cedar");
+      assertThat(stages).doesNotContain("confirm");
+
+      // A cited id that is not stored evidence is refused and the chain's answer stands.
+      CantorModel invented =
+          (stage, request) -> {
+            if (stage.equals("plan")) return decomposition("Ali", relations);
+            if (stage.equals("select")) return selection(request, relations);
+            if (stage.equals("confirm"))
+              return Map.of("status", "answer", "evidenceIds", List.of("not-stored"));
+            return selectAll(request);
+          };
+      var result = fixture.answerConfirming(invented, request());
+      assertThat(result.get("answer")).isEqualTo("Cedar");
+      assertThat(result.get("assurance")).isNull();
+
+      // A single-hop question never pays for the pass.
+      var single = new ArrayList<String>();
+      CantorModel oneHop =
+          (stage, request) -> {
+            single.add(stage);
+            if (stage.equals("plan")) return decomposition("Ali", List.of("works for"));
+            if (stage.equals("select")) return selection(request, List.of("works for"));
+            if (stage.equals("confirm")) throw new AssertionError("single hop must not confirm");
+            return selectAll(request);
+          };
+      assertThat(fixture.answerConfirming(oneHop, request()).get("answer")).isEqualTo("Birch");
+      assertThat(single).doesNotContain("confirm");
+    }
+  }
+
+  @Test
   void requestBoundsAndAuthorizationAreCheckedBeforeAnyModelCall() {
     try (var fixture = new Fixture("one")) {
       var answerer =
@@ -746,6 +855,10 @@ class CantorAnswererTest {
 
     Map<String, Object> answer(CantorModel model, Map<String, Object> request) {
       return new CantorAnswerer(catalog, model).answer(session, OWNER, request);
+    }
+
+    Map<String, Object> answerConfirming(CantorModel model, Map<String, Object> request) {
+      return new CantorAnswerer(catalog, model, true).answer(session, OWNER, request);
     }
 
     @Override
