@@ -324,6 +324,52 @@ class CantorAnswererTest {
   }
 
   @Test
+  void detourBudgetIsObservableAndZeroRefusesInsteadOfWandering() {
+    // An ablation whose switch silently does nothing measures "this stage does not matter" when the
+    // truth is "this stage never ran". The same fixture is answered at both budgets, so the switch
+    // is shown to change the outcome rather than merely being accepted.
+    try (var fixture = new Fixture("one")) {
+      fixture.ingest(
+          event("fact", "alice-employer", "Birch", 0, 0),
+          event("city", "birch-city", "Cedar", 0, 0));
+      CantorModel model =
+          (stage, request) -> {
+            if (stage.equals("plan"))
+              return Map.of(
+                  "entity", "Alice", "hops", List.of(hop("Which city is Alice in?", "city")));
+            if (stage.equals("select"))
+              return request.get("entity").equals("Alice")
+                  ? Map.of("relation", "employer", "answers", false)
+                  : Map.of("relation", "city", "answers", true);
+            return selectAll(request);
+          };
+      var wandering = fixture.answerWithDetours(model, request(), 2);
+      assertThat(wandering.get("answer")).isEqualTo("Cedar");
+      assertThat(objects(wandering.get("trace")).getFirst().get("detour")).isEqualTo(true);
+
+      var refused = fixture.answerWithDetours(model, request(), 0);
+      assertThat(refused.get("status")).isEqualTo("review");
+      assertThat(refused.get("reason")).isEqualTo("undeclared_hop");
+      var trace = objects(refused.get("trace"));
+      assertThat(trace).hasSize(1);
+      assertThat(trace.getFirst()).doesNotContainKey("detour");
+    }
+  }
+
+  @Test
+  void detourBudgetIsReportedAndRefusesANegativeBound() {
+    try (var fixture = new Fixture("one")) {
+      CantorModel idle = (stage, request) -> Map.of();
+      assertThat(new CantorAnswerer(fixture.catalog, idle).maxDetours())
+          .isEqualTo(CantorAnswerer.MAX_DETOURS);
+      assertThat(new CantorAnswerer(fixture.catalog, idle, false, 0).maxDetours()).isZero();
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> new CantorAnswerer(fixture.catalog, idle, false, -1))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
   void detourIntoALeafValueAnswersTheFinalPendingPropertyAndSinglePathsAreFollowed() {
     try (var fixture = new Fixture("one")) {
       fixture.ingest(event("fact", "alice-employer", "Zed", 0, 0));
@@ -859,6 +905,11 @@ class CantorAnswererTest {
 
     Map<String, Object> answerConfirming(CantorModel model, Map<String, Object> request) {
       return new CantorAnswerer(catalog, model, true).answer(session, OWNER, request);
+    }
+
+    Map<String, Object> answerWithDetours(
+        CantorModel model, Map<String, Object> request, int maxDetours) {
+      return new CantorAnswerer(catalog, model, false, maxDetours).answer(session, OWNER, request);
     }
 
     @Override
