@@ -99,6 +99,7 @@ public class CantorController {
     report.put("declaredWordings", admission.declaredWordings());
     report.put("confirmFromNeighbourhood", answerer.confirmsFromNeighbourhood());
     report.put("maxDetours", answerer.maxDetours());
+    report.put("beamWidth", answerer.beamWidth());
     report.put("classSha256", classHashes());
     return ApiResponse.success(Map.copyOf(report));
   }

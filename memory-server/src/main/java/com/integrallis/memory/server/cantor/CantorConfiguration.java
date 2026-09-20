@@ -126,8 +126,9 @@ public class CantorConfiguration {
       CantorModel model,
       @Value("${memory.server.cantor.confirm-from-neighbourhood:false}")
           boolean confirmFromNeighbourhood,
-      @Value("${memory.server.cantor.max-detours:2}") int maxDetours) {
-    return new CantorAnswerer(catalog, model, confirmFromNeighbourhood, maxDetours);
+      @Value("${memory.server.cantor.max-detours:2}") int maxDetours,
+      @Value("${memory.server.cantor.beam-width:1}") int beamWidth) {
+    return new CantorAnswerer(catalog, model, confirmFromNeighbourhood, maxDetours, beamWidth);
   }
 
   private static Map<String, String> names(Map<String, Object> all, String key) {
