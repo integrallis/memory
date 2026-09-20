@@ -979,3 +979,102 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   → **Consequence for the claim.** Adjudication is worth **+30.4** on conflict-bearing memory and
   **−2.6** where conflicts are absent. It must be scoped rather than switched on by default, and
   that is a shipping constraint, not a footnote.
+
+- **2026-09-18, E108: the integrated CANTOR answering path on all eight FactConsolidation cells —
+  705 of 800 against the reproduced comparator's 598.** A different arm from every row above: those
+  measure retrieval feeding an external reader, this answers from memory alone by planning a
+  question into ordered subquestions, selecting one declared relation per hop, matching evidence for
+  that hop and carrying the resolved value onward. A hop no declared relation states is detoured or
+  refused, and a refusal scores wrong rather than leaving the denominator. Official normalized
+  SubEM, 100 questions per cell, one candidate jar
+  `eae1d472a4030a89814fada00a0b58cad16a24e36c3bb02307a09fed78859f56`, both arms
+  `gpt-4o-2024-08-06`, pinned official scorer `d77976be…`.
+
+  | History | SH CANTOR | SH CAR | MH CANTOR | MH CAR |
+  |---|---|---|---|---|
+  | 6K | 100 | 100 | 92 | 52 |
+  | 32K | 98 | 98 | 83 | 55 |
+  | 64K | 96 | 96 | 81 | 57 |
+  | 262K | 97 | 96 | 58 | 44 |
+  | Pooled | 391 | 390 | **314** | 208 |
+
+  → **Single-hop is parity, multi-hop is the whole margin**: 88.12% against 74.75% pooled, and every
+  point of it comes from the multi-hop cells. Single-hop was already saturated for both arms.
+  → **This replaced a published 701 after a defect was found in it.** Admission was discarding whole
+  documents whose extracted span began or ended inside a word — the proposer miscounted the numbered
+  line prefix by one character — and the pipeline still recorded ingestion as complete. Fifty source
+  facts were lost. **The silence, not the off-by-one, is the finding**: a rejected document now needs
+  a waiver naming it before ingestion counts as complete or any cell is answered, and that gate, not
+  the span repair, is what would have caught it.
+  → **The three corrections were measured separately**, which is why they can be quoted at all: span
+  repair took 262K rejections 56 → 11 and scored 699; declared record wordings took 262K 11 → 2 and
+  64K 7 → 1; the neighbourhood confirmation added one answer at 262K multi-hop with no regressions.
+  Restoring the lost facts did not by itself raise the score — 699 is two *below* the superseded 701,
+  inside what re-answering the same questions moves on its own.
+  → **95 remain wrong: 61 answered incorrectly, 34 refused** — undeclared_hop 15,
+  semantic_match_insufficient 9, missing_hop_evidence 6, invalid_evidence_selection 2,
+  invalid_or_failed_plan 2. Three source facts are absent by name and waived: two are catalog
+  coverage gaps where the relation exists in the inventory but is not declared for that entity, one
+  is a record whose two declared wordings contradict each other in direction.
+  → **Limits, stated because they bound the claim.** One history per length, one revision, no
+  repeated sampling, therefore **no variance estimate** — and this package's own 699-versus-705 pair
+  is the caution about reading small differences. The comparator is the published SH-Conflict/CAR
+  campaign replayed from its frozen per-question files, **not re-run here**. It does **not** lead
+  Pith's self-reported multi-hop 95/83/84/68 against our 92/83/81/58, and those are vendor figures
+  under a protocol whose equivalence to ours is unestablished. No world-knowledge fallback exists, so
+  questions whose gold is reachable only outside the history are scored wrong.
+  → Evidence, protocol and offline verifier live outside this repo, in the campaign workspace at
+  `experiments/cantor_parity/sota-20260918/`; the candidate source is the `memory` tree at
+  `51b3c9f`.
+
+- **2026-09-19, E109: the benchmark's own answer key disagrees with its conflict-resolution rule on
+  6% of multi-hop questions, and 15% at 262K — so part of the remaining gap is unwinnable by any
+  technique.** A conflict-resolution corpus states a fact twice and expects the surviving reading.
+  Whether its key follows that rule is not normally checkable, because checking it needs to know
+  which assertion the corpus retired, and most readers do not keep that. This memory does. For each
+  question the audit takes the chain the reader walked, isolates the last link, and asks which
+  reading of that link the key names: the surviving one, only the retired one, something else, or a
+  link never revised at all.
+
+  | Cell | Questions | Key names the surviving reading | Key names the retired reading | Link never revised |
+  |---|---|---|---|---|
+  | mh32k-08 | 99 | 64 | 1 | 21 |
+  | mh64k-06 | 100 | 70 | 2 | 17 |
+  | mh262k-08 | 99 | 51 | **15** | 7 |
+  | Pooled | 298 | 185 | **18** | 45 |
+
+  → **18 of the 86 remaining multi-hop failures are not winnable.** A reader that returns any mention
+  collects them; a reader that follows the corpus ordering cannot. At 262K three chains whose earlier
+  hops are not in dispute end on Esperanto's creator, Ibn Saud's work city and John Wesley's birth
+  city, each naming the assertion a later line replaced.
+  → **The obvious alternative was tested and rejected.** If the questions were asked as of an earlier
+  moment, some cutoff would answer more than no cutoff. Sweeping every threshold from 1,000 to 18,332
+  source positions, the count rises **monotonically to its maximum with no limit** — there is no
+  as-of reading that explains the key.
+  → **Why it concentrates at 262K is unexplained**; the share of revised keys is close across the
+  three histories. **mh6k was not audited**, so 18 is a floor over three cells, not a total over
+  four.
+  → **The audit reads a finished run and never selects an answer.** Using it to pick the retired
+  reading where that matches the key would be fitting to the key and would make our own number
+  meaningless. What it does establish: **published scores in this band are not comparable unless the
+  systems behind them resolve conflicts the same way.**
+
+- **2026-09-19, E110: the confirmation stage's reworked judging was already measured, and the commit
+  message alone could not tell us that.** The neighbourhood confirmation pass first shipped with an
+  instruction to prefer the chain's own evidence; measured at 262K multi-hop it replaced an answer on
+  6 of 100 questions — one wrong turned right, none right turned wrong, five wrong replaced by
+  another wrong — against a measured ceiling of 10 recoverable questions. The instruction was then
+  rewritten to weigh the chain's answer as one candidate among the stored facts and to cite a single
+  item unless the question asks for several.
+  → **That rewrite is inside the jar that produced E108**, not after it. `build-22`'s recorded source
+  digest for `RecordedCantorModel.java` equals the file at `memory` `51b3c9f`; all 183 main Java
+  sources match; rebuilding from head reproduces jar `eae1d472…` **bit for bit**; and the amendment
+  record binds the rewrite to `build-21 → build-22`.
+  → **The trap, recorded because a re-measure was nearly paid for.** The rewrite's commit message
+  quotes the *deferring* version's numbers as its trigger, which reads as a result if the message is
+  taken alone. Separately, the source bundle named for the result — `java-cantor-sota` — carries the
+  **superseded 701**, not the 705. A directory name was trusted where a digest was available.
+  → **The check that settles it in one step**: hash the candidate's sources against the build record,
+  or compare the class digest the run itself recorded in `capabilities-before.json`. Ask the artifact
+  what it contains. The amendment ledger, not the commit message, is the record of what a build
+  measured.
