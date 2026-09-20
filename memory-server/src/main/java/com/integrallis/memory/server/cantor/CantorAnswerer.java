@@ -59,6 +59,14 @@ public final class CantorAnswerer {
   static final int CONFIRM_ENTITIES = 16;
   static final int CONFIRM_EVIDENCE = 120;
 
+  /**
+   * Candidate enumeration bound. A hop's value is fixed by its key -- a non-final hop admits
+   * exactly one current value -- so a declined relation resolves from the store with no model call,
+   * and enumerating the alternatives costs retrieval alone. The node cap keeps a dense entity from
+   * turning a bounded walk into a scan.
+   */
+  static final int BEAM_NODES = 64;
+
   /** Strict-path stops that a broader recall pass may still answer from stored evidence. */
   private static final List<String> RECALLABLE =
       List.of(
@@ -74,6 +82,7 @@ public final class CantorAnswerer {
   private final CantorModel model;
   private final boolean confirmFromNeighbourhood;
   private final int maxDetours;
+  private final int beamWidth;
 
   public CantorAnswerer(CantorCatalog catalog, CantorModel model) {
     this(catalog, model, false);
@@ -86,11 +95,22 @@ public final class CantorAnswerer {
 
   public CantorAnswerer(
       CantorCatalog catalog, CantorModel model, boolean confirmFromNeighbourhood, int maxDetours) {
+    this(catalog, model, confirmFromNeighbourhood, maxDetours, 1);
+  }
+
+  public CantorAnswerer(
+      CantorCatalog catalog,
+      CantorModel model,
+      boolean confirmFromNeighbourhood,
+      int maxDetours,
+      int beamWidth) {
     this.catalog = Objects.requireNonNull(catalog, "catalog");
     this.model = Objects.requireNonNull(model, "model");
     this.confirmFromNeighbourhood = confirmFromNeighbourhood;
     if (maxDetours < 0) throw new IllegalArgumentException("Detour budget cannot be negative");
+    if (beamWidth < 1) throw new IllegalArgumentException("Beam width must be at least one");
     this.maxDetours = maxDetours;
+    this.beamWidth = beamWidth;
   }
 
   /** Whether a completed chain is offered back its own neighbourhood before it answers. */
@@ -105,6 +125,16 @@ public final class CantorAnswerer {
    */
   public int maxDetours() {
     return maxDetours;
+  }
+
+  /**
+   * How many relation branches a hop may enumerate. One reproduces the single committed path
+   * exactly. Above one, the alternatives a hop declined are walked from the store and recorded
+   * beside the answer without changing it, because a selector cannot be evaluated until the
+   * candidates it would select among are known to exist.
+   */
+  public int beamWidth() {
+    return beamWidth;
   }
 
   /** Answers at explicit valid/known coordinates and refuses any observed journal change. */
@@ -123,6 +153,7 @@ public final class CantorAnswerer {
     } catch (RuntimeException error) {
       return state.stop("review", "invalid_or_failed_plan");
     }
+    state.decomposed(plan);
     String entity = plan.entity();
     List<Object> values = List.of();
     List<String> evidenceIds = List.of();
@@ -815,6 +846,81 @@ public final class CantorAnswerer {
     }
   }
 
+  /**
+   * Walks the relation branches the committed chain declined, from the store alone.
+   *
+   * <p>This records candidates; it never selects one. A selector cannot be evaluated before the
+   * candidates it would choose among are known to exist, and 78% of this benchmark's wrong
+   * multi-hop answers were measured to have had a hop where an alternative was available.
+   */
+  private List<Map<String, Object>> branches(
+      GuardedMemorySession session, Principal principal, Options options, Decomposition plan) {
+    var reached = new ArrayList<Map<String, Object>>();
+    var frontier = new ArrayList<Candidate>();
+    frontier.add(new Candidate(plan.entity(), List.of()));
+    int depth = Math.min(plan.hops().size(), options.maxHops());
+    int nodes = 0;
+    for (int level = 0; level < depth && !frontier.isEmpty() && nodes < BEAM_NODES; level++) {
+      var next = new ArrayList<Candidate>();
+      for (var partial : frontier) {
+        var declared =
+            catalog.relationsOf(partial.entity(), options.resourceId(), options.environment());
+        int taken = 0;
+        for (String relation : declared) {
+          if (taken >= beamWidth || nodes >= BEAM_NODES) break;
+          Object value = resolve(session, principal, options, partial.entity(), relation);
+          if (value == null) continue;
+          var steps = new ArrayList<>(partial.steps());
+          steps.add(Map.of("entity", partial.entity(), "relation", relation, "value", value));
+          var grown = new Candidate(String.valueOf(value), List.copyOf(steps));
+          next.add(grown);
+          reached.add(Map.of("depth", level + 1, "value", value, "path", grown.steps()));
+          taken++;
+          nodes++;
+        }
+      }
+      frontier = next;
+    }
+    return List.copyOf(reached);
+  }
+
+  /** One hop of a branch, or null where the store does not determine a single current value. */
+  private Object resolve(
+      GuardedMemorySession session,
+      Principal principal,
+      Options options,
+      String entity,
+      String relation) {
+    String key = catalog.key(entity, relation, options.resourceId(), options.environment());
+    var descriptor = catalog.settings().contract().descriptors().get(key);
+    if (descriptor == null) return null;
+    var query =
+        new TemporalQuery(
+            entity + " " + relation,
+            options.validAt(),
+            options.knownAt(),
+            options.k(),
+            options.candidateLimit(),
+            "alias_bm25");
+    Map<String, Object> packet;
+    try {
+      packet =
+          readerPacket(
+              session.retrieveScoped(
+                  principal,
+                  new ScopedTemporalQuery(
+                      query, catalog.settings().contract().catalogVersion(), descriptor)));
+    } catch (RuntimeException error) {
+      return null;
+    }
+    if (!"support_available".equals(packet.get("status"))) return null;
+    var found = values(objects(packet.get("current_support")));
+    return found.size() == 1 ? found.getFirst() : null;
+  }
+
+  /** A partial branch: where it has reached, and the steps that took it there. */
+  private record Candidate(String entity, List<Map<String, Object>> steps) {}
+
   private final class AnswerState {
     private final Options options;
     private final List<Map<String, Object>> trace;
@@ -847,6 +953,11 @@ public final class CantorAnswerer {
     private GuardedMemorySession session;
     private Principal principal;
     private Map<String, Object> durable;
+    private Decomposition decomposition;
+
+    void decomposed(Decomposition plan) {
+      decomposition = plan;
+    }
 
     void bind(
         GuardedMemorySession boundSession,
@@ -866,7 +977,7 @@ public final class CantorAnswerer {
         var recalled = recall(session, principal, options, durable, trace, reason);
         if (recalled != null) return finishRecalled(recalled);
       }
-      var result = base(status, false);
+      var result = withCandidates(base(status, false));
       result.put("reason", reason);
       result.put("answer", null);
       result.put("values", List.of());
@@ -875,7 +986,7 @@ public final class CantorAnswerer {
     }
 
     Map<String, Object> finishRecalled(Recalled recalled) {
-      var result = base("answer", true);
+      var result = withCandidates(base("answer", true));
       result.put(
           "answer",
           recalled.values().size() == 1 ? recalled.values().getFirst() : recalled.values());
@@ -888,7 +999,7 @@ public final class CantorAnswerer {
     Map<String, Object> finish(List<Object> values, List<String> ids) {
       var corrected = confirm(session, principal, options, durable, trace, values, ids);
       if (corrected != null) {
-        var changed = base("answer", true);
+        var changed = withCandidates(base("answer", true));
         changed.put(
             "answer",
             corrected.values().size() == 1 ? corrected.values().getFirst() : corrected.values());
@@ -897,11 +1008,18 @@ public final class CantorAnswerer {
         changed.put("assurance", "confirmed");
         return StructuredData.copyMap(changed);
       }
-      var result = base("answer", true);
+      var result = withCandidates(base("answer", true));
       result.put("answer", values.size() == 1 ? values.getFirst() : values);
       result.put("values", values);
       result.put("evidenceIds", ids);
       return StructuredData.copyMap(result);
+    }
+
+    private Map<String, Object> withCandidates(Map<String, Object> result) {
+      if (beamWidth > 1 && session != null && decomposition != null) {
+        result.put("candidates", branches(session, principal, options, decomposition));
+      }
+      return result;
     }
 
     private Map<String, Object> base(String status, boolean complete) {

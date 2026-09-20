@@ -324,6 +324,54 @@ class CantorAnswererTest {
   }
 
   @Test
+  void aWiderBeamEnumeratesBranchesFromTheStoreWithoutAskingTheModel() {
+    // Candidate generation must add no model call: a hop's value is fixed by its key, because a
+    // non-final hop admits exactly one current value, so a branch resolves from the store alone.
+    // Counting the stages the model is asked for is what proves that rather than asserting it.
+    try (var fixture = new Fixture("one")) {
+      fixture.ingest(
+          event("fact", "alice-employer", "Birch", 0, 0),
+          event("city", "birch-city", "Cedar", 0, 0));
+      var stages = new ArrayList<String>();
+      var chain = model(List.of("employer", "city"), (stage, request) -> selectAll(request));
+      CantorModel counted =
+          (stage, request) -> {
+            stages.add(stage);
+            return chain.complete(stage, request);
+          };
+
+      var narrow = fixture.answerWithBeam(counted, request(), 1);
+      int callsAtWidthOne = stages.size();
+      assertThat(narrow.get("answer")).isEqualTo("Cedar");
+      assertThat(narrow).doesNotContainKey("candidates");
+
+      stages.clear();
+      var wide = fixture.answerWithBeam(counted, request(), 4);
+      assertThat(wide.get("answer")).isEqualTo("Cedar");
+      assertThat(stages).hasSize(callsAtWidthOne);
+
+      // The walk chains a resolved value into the next hop, so both depths are reached.
+      var candidates = objects(wide.get("candidates"));
+      assertThat(candidates.stream().map(c -> c.get("value")).toList())
+          .containsExactlyInAnyOrder("Birch", "Cedar");
+      assertThat(candidates.stream().map(c -> c.get("depth")).toList())
+          .containsExactlyInAnyOrder(1L, 2L);
+    }
+  }
+
+  @Test
+  void beamWidthIsReportedAndRefusesAWidthBelowOne() {
+    try (var fixture = new Fixture("one")) {
+      CantorModel idle = (stage, request) -> Map.of();
+      assertThat(new CantorAnswerer(fixture.catalog, idle).beamWidth()).isOne();
+      assertThat(new CantorAnswerer(fixture.catalog, idle, false, 2, 3).beamWidth()).isEqualTo(3);
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> new CantorAnswerer(fixture.catalog, idle, false, 2, 0))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
   void detourBudgetIsObservableAndZeroRefusesInsteadOfWandering() {
     // An ablation whose switch silently does nothing measures "this stage does not matter" when the
     // truth is "this stage never ran". The same fixture is answered at both budgets, so the switch
@@ -910,6 +958,12 @@ class CantorAnswererTest {
     Map<String, Object> answerWithDetours(
         CantorModel model, Map<String, Object> request, int maxDetours) {
       return new CantorAnswerer(catalog, model, false, maxDetours).answer(session, OWNER, request);
+    }
+
+    Map<String, Object> answerWithBeam(
+        CantorModel model, Map<String, Object> request, int beamWidth) {
+      return new CantorAnswerer(catalog, model, false, CantorAnswerer.MAX_DETOURS, beamWidth)
+          .answer(session, OWNER, request);
     }
 
     @Override
