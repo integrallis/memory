@@ -73,6 +73,7 @@ public final class CantorAnswerer {
   private final CantorCatalog catalog;
   private final CantorModel model;
   private final boolean confirmFromNeighbourhood;
+  private final int maxDetours;
 
   public CantorAnswerer(CantorCatalog catalog, CantorModel model) {
     this(catalog, model, false);
@@ -80,14 +81,30 @@ public final class CantorAnswerer {
 
   public CantorAnswerer(
       CantorCatalog catalog, CantorModel model, boolean confirmFromNeighbourhood) {
+    this(catalog, model, confirmFromNeighbourhood, MAX_DETOURS);
+  }
+
+  public CantorAnswerer(
+      CantorCatalog catalog, CantorModel model, boolean confirmFromNeighbourhood, int maxDetours) {
     this.catalog = Objects.requireNonNull(catalog, "catalog");
     this.model = Objects.requireNonNull(model, "model");
     this.confirmFromNeighbourhood = confirmFromNeighbourhood;
+    if (maxDetours < 0) throw new IllegalArgumentException("Detour budget cannot be negative");
+    this.maxDetours = maxDetours;
   }
 
   /** Whether a completed chain is offered back its own neighbourhood before it answers. */
   public boolean confirmsFromNeighbourhood() {
     return confirmFromNeighbourhood;
+  }
+
+  /**
+   * How many hops may advance toward a pending subquestion without answering it. Zero refuses where
+   * the chain would otherwise wander, which is the arm that decides whether detouring earns its
+   * place or merely marks a question the store cannot answer.
+   */
+  public int maxDetours() {
+    return maxDetours;
   }
 
   /** Answers at explicit valid/known coordinates and refuses any observed journal change. */
@@ -166,7 +183,7 @@ public final class CantorAnswerer {
                         entity,
                         declared,
                         index + 1,
-                        detours < MAX_DETOURS && index + 1 < options.maxHops())),
+                        detours < maxDetours && index + 1 < options.maxHops())),
                 declared);
       } catch (RuntimeException error) {
         return state.stop("review", "failed_relation_selection");
@@ -176,7 +193,7 @@ public final class CantorAnswerer {
       }
       if (pick == null
           && declared.size() == 1
-          && detours < MAX_DETOURS
+          && detours < maxDetours
           && index + 1 < options.maxHops()) {
         // Only one recorded path leaves this entity; following it is the only possible detour.
         pick = new Selection(declared.getFirst(), false);
@@ -193,7 +210,7 @@ public final class CantorAnswerer {
         if (index + 1 >= options.maxHops()) {
           consumed = true;
         } else {
-          if (detours >= MAX_DETOURS) {
+          if (detours >= maxDetours) {
             return state.stop("review", "undeclared_hop");
           }
           detours++;
