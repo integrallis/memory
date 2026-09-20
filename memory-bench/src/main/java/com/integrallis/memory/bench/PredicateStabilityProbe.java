@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.bench;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.integrallis.memory.api.inference.FactExtractor.Fact;
 import com.integrallis.memory.api.inference.PredicateResolver;
 import com.integrallis.memory.api.inference.PredicateVocabulary;
@@ -30,7 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * Does the supersession key hold still when the same relation is written more than one way?
@@ -137,8 +137,7 @@ public final class PredicateStabilityProbe {
       results.put(arm.name(), tally(raw, arm.resolver()));
     }
 
-    System.out.printf(
-        "%-42s %8s %8s %8s %8s%n", "arm", "claims", "keys", "conflict", "orphan");
+    System.out.printf("%-42s %8s %8s %8s %8s%n", "arm", "claims", "keys", "conflict", "orphan");
     for (var entry : results.entrySet()) {
       var t = entry.getValue();
       System.out.printf(
@@ -184,8 +183,8 @@ public final class PredicateStabilityProbe {
         "%nvocabulary coverage: %d of %d distinct canonical relations are remapped by it; "
             + "%d pass through untouched%n",
         covered, seen.size(), uncovered.size());
-    System.out.println("untouched relations (a sample): "
-        + uncovered.keySet().stream().limit(30).toList());
+    System.out.println(
+        "untouched relations (a sample): " + uncovered.keySet().stream().limit(30).toList());
   }
 
   /** Group claims by {@code (subject, predicate)} under one resolver and count what collides. */
