@@ -322,9 +322,11 @@ public class MemoryApiController {
       metadata.put("subject", fact.subject());
       metadata.put("predicate", fact.predicate());
       metadata.put("object", fact.object());
-      metadata.put(
-          com.integrallis.memory.core.MemoryStore.CARDINALITY_KEY,
-          fact.singleValued() ? "one" : "many");
+      // The extractor's per-claim cardinality is deliberately not written here. Admission no
+      // longer consults it, and recording it under the key admission used to read would leave a
+      // field that looks authoritative and is not. Cardinality belongs to the relation and is
+      // declared once, in the vocabulary; see MemoryStore#isMultiValued.
+      metadata.put("extractor_single_valued", Boolean.toString(fact.singleValued()));
       var record =
           MemoryRecord.create(
               newId(), scope, request.memoryType(), fact.text(), metadata, occurredAt(request));

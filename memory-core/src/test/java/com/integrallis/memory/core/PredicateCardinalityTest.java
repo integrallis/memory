@@ -43,8 +43,12 @@ import org.junit.jupiter.api.Test;
  * — so one predicate could disagree with itself between records, and supersession would fire on
  * Monday's claim and not Tuesday's for no reason a user could see.
  *
- * <p>These tests pin the order: a declared vocabulary wins, the extractor's guess is the fallback,
- * and with no vocabulary the behaviour is exactly what it was.
+ * <p>The per-claim guess is now gone entirely: it was measured to cost 2.6 points, in the direction
+ * the design predicts — a guess of "many" on a relation that really holds one value suppresses the
+ * retirement, the stale value stays current, and a later question is answered from it.
+ *
+ * <p>These tests pin what replaced it: a declared vocabulary is the only authority, and an
+ * undeclared relation is single-valued no matter what the extractor wrote on the record.
  */
 class PredicateCardinalityTest {
 
@@ -114,18 +118,35 @@ class PredicateCardinalityTest {
   }
 
   @Test
-  @DisplayName("with no vocabulary the extractor's guess still decides — today's behaviour, intact")
-  void withoutAVocabularyNothingChanges() {
+  @DisplayName("with no vocabulary the relation is single-valued and the guess is ignored")
+  void withoutAVocabularyTheRelationIsSingleValued() {
+    // Both of these used to follow the extractor, so "many" kept both claims. It no longer does.
+    // This is the removal, stated as the contract it now is rather than left implicit.
     assertThat(secondClaimDecision(PredicateVocabulary.none(), "many"))
-        .isInstanceOf(AdmissionDecision.Admitted.class);
+        .isInstanceOf(AdmissionDecision.Contradicts.class);
     assertThat(secondClaimDecision(PredicateVocabulary.none(), "one"))
         .isInstanceOf(AdmissionDecision.Contradicts.class);
   }
 
   @Test
-  @DisplayName("a vocabulary silent about this relation falls through to the extractor")
-  void silenceFallsThrough() {
+  @DisplayName("a vocabulary silent about this relation does not fall through to the extractor")
+  void silenceDoesNotFallThrough() {
     assertThat(secondClaimDecision(declaring("employer", true), "many"))
-        .isInstanceOf(AdmissionDecision.Admitted.class);
+        .isInstanceOf(AdmissionDecision.Contradicts.class);
+  }
+
+  @Test
+  @DisplayName("the extractor's guess cannot change any outcome")
+  void theGuessIsInert() {
+    // The property the removal is really about: for every vocabulary state, what the extractor
+    // wrote makes no difference. A test per case would pass while leaving that unstated.
+    for (var vocabulary :
+        java.util.List.of(
+            PredicateVocabulary.none(),
+            declaring("language", true),
+            declaring("language", false))) {
+      assertThat(secondClaimDecision(vocabulary, "many"))
+          .isInstanceOf(secondClaimDecision(vocabulary, "one").getClass());
+    }
   }
 }
