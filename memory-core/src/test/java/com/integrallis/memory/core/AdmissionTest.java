@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.inference.PredicateResolver;
+import com.integrallis.memory.api.inference.PredicateVocabulary;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
@@ -30,6 +32,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -219,13 +222,38 @@ class AdmissionTest {
   void multiValuedPredicatesMustNotSupersedeEachOther() {
     // A person can speak two languages. Supersession keyed on (subject, predicate) string
     // equality cannot tell "the employer changed" from "another language was added".
-    var french =
-        Map.of("subject", "jordan", "predicate", "language", MemoryStore.CARDINALITY_KEY, "many");
-    admit(record("l1", "Jordan speaks French.", french, T0), 1, 0, 0);
+    //
+    // The deployment says so by declaring the relation. It used to be able to say so by writing
+    // cardinality on each record, and that is exactly what was removed: a per-claim guess let one
+    // predicate disagree with itself between records. Declaring it is now the only way, which is
+    // the point -- this test would pass either way, so it names the mechanism it relies on.
+    store.predicateSchema(
+        PredicateResolver.using(
+            term ->
+                term.equals("language")
+                    ? Optional.of(
+                        new PredicateVocabulary.Term(
+                            "language", Optional.of(false), Optional.empty()))
+                    : Optional.empty()));
+    var language = Map.of("subject", "jordan", "predicate", "language");
+    admit(record("l1", "Jordan speaks French.", language, T0), 1, 0, 0);
 
-    var decision = admit(record("l2", "Jordan speaks German.", french, T1), 0.9f, 0.1f, 0);
+    var decision = admit(record("l2", "Jordan speaks German.", language, T1), 0.9f, 0.1f, 0);
 
     assertThat(decision).isNotInstanceOf(AdmissionDecision.Contradicts.class);
+  }
+
+  @Test
+  void anUndeclaredRelationSupersedesWhateverTheExtractorWrote() {
+    // The removal, from the admission side: the same two claims with no declaration now retire
+    // one another, and writing "many" on the record does not stop it.
+    var guessed =
+        Map.of("subject", "jordan", "predicate", "language", MemoryStore.CARDINALITY_KEY, "many");
+    admit(record("l1", "Jordan speaks French.", guessed, T0), 1, 0, 0);
+
+    var decision = admit(record("l2", "Jordan speaks German.", guessed, T1), 0.9f, 0.1f, 0);
+
+    assertThat(decision).isInstanceOf(AdmissionDecision.Contradicts.class);
   }
 
   // --- semantic near-duplicates ---------------------------------------------

@@ -1027,30 +1027,38 @@ public final class MemoryStore implements AutoCloseable {
   public static final String SUPERSEDES_KEY = "supersedes";
 
   /**
-   * Metadata key declaring how many values a predicate may hold at once: {@code one} or {@code
-   * many}.
+   * The metadata key an earlier extraction path wrote its per-claim cardinality guess under.
+   *
+   * <p>Retained because stored records still carry it and a constant is better than a string
+   * literal in whatever reads them. <b>Nothing in admission consults it.</b> See {@link
+   * #isMultiValued}: the declared vocabulary is the only authority, and it is the only one because
+   * the guess was measured to cost accuracy.
    */
   public static final String CARDINALITY_KEY = "cardinality";
 
   /**
    * Whether a claim's predicate holds several values at once.
    *
-   * <p><b>The declared vocabulary wins, and the extractor's guess is the fallback.</b> Cardinality
-   * is a property of the <em>relation</em>, not of one sentence about it — E14 recorded us learning
-   * that when "speaks German" retired "speaks French" — and yet it has been carried as per-record
-   * metadata written by a model on each extraction. That lets one predicate disagree with itself
-   * across records, which is the same fragmentation class E84 measured on predicate names: a
-   * relation the extractor called single-valued on Monday and multi-valued on Tuesday supersedes
-   * inconsistently, and the failure is silent.
+   * <p><b>Only a declared vocabulary decides this. Undeclared relations are single-valued.</b>
+   * Cardinality is a property of the <em>relation</em>, not of one sentence about it — E14 recorded
+   * us learning that when "speaks German" retired "speaks French" — and the fix at the time carried
+   * it as per-record metadata written by a model on each extraction. That lets one predicate
+   * disagree with itself across records, the same fragmentation class E84 measured on predicate
+   * names: a relation the extractor called single-valued on Monday and multi-valued on Tuesday
+   * supersedes inconsistently, and the failure is silent.
    *
-   * <p>Temporal databases put cardinality on the attribute and store it once ({@code
-   * docs/proposals/datomic-concepts.md} §2.4). {@link PredicateVocabulary} already carries {@code
-   * singleValued} per term and nothing consulted it, so a deployment could declare that {@code
-   * language} is multi-valued and watch the extractor overrule it every time.
+   * <p>That per-claim guess is gone. It was measured to cost 2.6 points on FactConsolidation, and
+   * the direction is the one the design predicts: a guess of "many" on a relation that really holds
+   * one value suppresses the retirement, the stale value stays current, and a later question is
+   * answered from it. Temporal databases put cardinality on the attribute and store it once ({@code
+   * docs/proposals/datomic-concepts.md} §2.4); this now does the same.
    *
-   * <p>Order: the vocabulary when it has an opinion, then the record's metadata, then
-   * single-valued. The default vocabulary is empty, so with none declared this is exactly the
-   * behaviour every measurement in {@code EVIDENCE.md} was taken under.
+   * <p>Defaulting undeclared relations to single-valued is the aggressive choice and it is
+   * deliberate. It is also not destructive here: superseding does not delete the earlier record, it
+   * stops the earlier record being current, and both readings remain stored and addressable. A
+   * memory that declines to retire accumulates contradictions it cannot rank; one that retires
+   * wrongly can still be asked what it used to hold. Deployments with genuinely multi-valued
+   * relations declare them, and a declaration is now the only thing that is listened to.
    */
   private boolean isMultiValued(MemoryRecord record) {
     if (lastWriteWins) {
@@ -1068,7 +1076,7 @@ public final class MemoryStore implements AutoCloseable {
         return !declared.get();
       }
     }
-    return "many".equalsIgnoreCase(record.metadata().get(CARDINALITY_KEY));
+    return false;
   }
 
   /**
