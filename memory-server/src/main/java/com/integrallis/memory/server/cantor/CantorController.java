@@ -42,18 +42,21 @@ public class CantorController {
   private final GroundedAdmission admission;
   private final CantorAnswerer answerer;
   private final CantorCatalog catalog;
+  private final SupersessionImpact impact;
 
   public CantorController(
       @Qualifier("guardedAccess") StructuredAccess access,
       GuardedSessions sessions,
       GroundedAdmission admission,
       CantorAnswerer answerer,
-      CantorCatalog catalog) {
+      CantorCatalog catalog,
+      SupersessionImpact impact) {
     this.access = access;
     this.sessions = sessions;
     this.admission = admission;
     this.answerer = answerer;
     this.catalog = catalog;
+    this.impact = impact;
   }
 
   @PostMapping("/documents")
@@ -74,6 +77,23 @@ public class CantorController {
       @RequestBody Map<String, Object> body) {
     var who = access.authenticate(auth);
     return ApiResponse.success(answerer.answer(sessions.session(who, tenant, subject), who, body));
+  }
+
+  /**
+   * What a proposed replacement would retire, computed without admitting it.
+   *
+   * <p>Answers the question supersession otherwise leaves silent: accepting this value for this key
+   * removes the incumbent, and with it every fact that was reachable only through the incumbent.
+   * The body names the key and the proposed value; the reply names what leaves the answerable set.
+   */
+  @PostMapping("/impact")
+  public ApiResponse<Object> impact(
+      @RequestHeader(value = "Authorization", required = false) String auth,
+      @PathVariable String tenant,
+      @PathVariable String subject,
+      @RequestBody Map<String, Object> body) {
+    var who = access.authenticate(auth);
+    return ApiResponse.success(impact.preview(sessions.session(who, tenant, subject), who, body));
   }
 
   @GetMapping("/capabilities")
@@ -100,6 +120,7 @@ public class CantorController {
     report.put("confirmFromNeighbourhood", answerer.confirmsFromNeighbourhood());
     report.put("maxDetours", answerer.maxDetours());
     report.put("beamWidth", answerer.beamWidth());
+    report.put("supersessionImpactPreview", true);
     report.put("classSha256", classHashes());
     return ApiResponse.success(Map.copyOf(report));
   }
@@ -116,6 +137,7 @@ public class CantorController {
             "com.integrallis.memory.server.cantor.GroundedAdmission",
             "com.integrallis.memory.server.cantor.RelationTemplates",
             "com.integrallis.memory.server.cantor.CantorAnswerer",
+            "com.integrallis.memory.server.cantor.SupersessionImpact",
             "com.integrallis.memory.facade.GuardedMemorySession",
             "com.integrallis.memory.core.temporal.GuardedTemporalMemory",
             "com.integrallis.memory.core.temporal.TemporalRetrieval",

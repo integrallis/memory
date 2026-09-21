@@ -416,11 +416,19 @@ public class MemoryServerConfig {
     // a deployment could declare `language` multi-valued and be overruled every time -- see
     // docs/proposals/datomic-concepts.md 2.4.
     memory.engine().predicateSchema(predicateResolver);
+    // Measured 2026-09: on the FactConsolidation workload this scores 64.00% against 63.79% for
+    // the cardinality-aware path and 33.38% with supersession off. Maintaining a current view is
+    // worth about thirty points; inferring cardinality in order to do it is worth nothing there.
+    // So this stopped being only an arm. It is still not a safe default, and the reason is the
+    // workload rather than the result: that corpus is single-valued almost everywhere, and on a
+    // relation that genuinely holds many values last-write-wins destroys every value but the
+    // newest. Declared cardinality remains the default authority for exactly that reason.
     if (lastWriteWins) {
       memory.engine().lastWriteWins(true);
       System.out.println(
-          "[memory-server] admission: LAST-WRITE-WINS — cardinality ignored; every new value"
-              + " retires the incumbent. An arm, not a deployable configuration.");
+          "[memory-server] admission: LAST-WRITE-WINS — declared cardinality ignored; every new"
+              + " value retires the incumbent. Supported where relations are single-valued;"
+              + " on a many-valued relation this discards every value but the newest.");
     }
     // The other half of what a declared vocabulary buys, and until 2026-09-07 the seam existed,
     // was tested, and was never installed: the store's equivalence stayed none() in every
