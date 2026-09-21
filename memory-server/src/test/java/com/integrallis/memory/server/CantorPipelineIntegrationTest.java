@@ -283,7 +283,10 @@ class CantorPipelineIntegrationTest {
         assertThat(capabilities.path("catalogSha256").asString()).matches("[a-f0-9]{64}");
         assertThat(Files.readString(directory.resolve("data/cantor-catalog.json")))
             .contains(capabilities.path("catalogSha256").asString());
-        assertThat(capabilities.path("classSha256").size()).isEqualTo(13);
+        assertThat(capabilities.path("classSha256").size()).isEqualTo(14);
+        assertThat(capability.body())
+            .contains("com.integrallis.memory.server.cantor.SupersessionImpact");
+        assertThat(capabilities.path("supersessionImpactPreview").asBoolean()).isTrue();
         // The ingesting configuration is part of what a run must be able to record.
         assertThat(capabilities.path("templateAuthority").asString()).isEqualTo("correcting");
         assertThat(capabilities.path("declaredWordings").asInt()).isZero();

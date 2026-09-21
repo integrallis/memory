@@ -120,15 +120,39 @@ public class CantorConfiguration {
         catalog, model, templates, RelationTemplates.Authority.of(templateAuthority));
   }
 
+  /**
+   * The answering path, with search width defaulted narrow on measured grounds.
+   *
+   * <p>{@code beam-width} defaults to 1 and {@code max-detours} to 0 because widening the per-hop
+   * search was measured not to pay on this workload: three quarters of hops declare exactly one
+   * relation for the entity they have reached, and enumerating the branches a chain declined showed
+   * that even a perfect selector would gain about seven answers while exposing roughly 149 correct
+   * ones to a wrong alternative. Both switches remain settable, and both are reported in {@code
+   * /capabilities}, so an operator can widen them and a measurement can tell that they did. A
+   * switch that silently does nothing produces an ablation that reads as "this stage does not
+   * matter" when the truth is "this stage never ran".
+   */
   @Bean
   CantorAnswerer cantorAnswerer(
       CantorCatalog catalog,
       CantorModel model,
       @Value("${memory.server.cantor.confirm-from-neighbourhood:false}")
           boolean confirmFromNeighbourhood,
-      @Value("${memory.server.cantor.max-detours:2}") int maxDetours,
+      @Value("${memory.server.cantor.max-detours:0}") int maxDetours,
       @Value("${memory.server.cantor.beam-width:1}") int beamWidth) {
     return new CantorAnswerer(catalog, model, confirmFromNeighbourhood, maxDetours, beamWidth);
+  }
+
+  /**
+   * Impact preview for a proposed replacement. Reads only; admits nothing and calls no model.
+   *
+   * <p>It is deliberately a separate endpoint rather than a step inside admission. The walk costs
+   * retrieval per declared relation, and paying that on every write to produce a number most writes
+   * do not need would be the wrong trade; a caller that wants the check asks for it.
+   */
+  @Bean
+  SupersessionImpact supersessionImpact(CantorCatalog catalog) {
+    return new SupersessionImpact(catalog);
   }
 
   private static Map<String, String> names(Map<String, Object> all, String key) {
