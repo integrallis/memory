@@ -5,9 +5,25 @@ LangChain4j. Group `com.integrallis`, Java 25.
 
 ## Status
 
-Scaffold. The multi-module structure, build, and quality tooling are in place. No functional
-code has been implemented yet — every module currently contains only its package declaration.
-This README describes what the repository contains today and grows as features land.
+**Implemented and under active development; not released.** There is no published artifact, no
+GitHub release, and no version claim — but the code is real: 13 modules carry 218 main and 112 test
+Java sources, including a memory server, the admission and retrieval path, the security SPI, a
+benchmark harness, and runnable demos. Retained benchmark evidence lives under
+`benchmark-results/`.
+
+This status line previously read "Scaffold … every module currently contains only its package
+declaration," which stopped being true long ago. It is corrected here rather than left to imply the
+repository is empty.
+
+What is **not** claimed: production readiness, API stability, or completeness. `PORTING.md` is the
+authority on what has actually been ported and what has not — several lifecycle and policy items are
+still marked `pending`, and where a shape was ported but its weights were not, that is recorded
+explicitly (importance ranking, for instance, defaults to zero here pending an ablation rather than
+inheriting the base's 0.2/0.6/0.2 split). Read `PORTING.md` before relying on any behaviour described
+below.
+
+The module table describes intended contents; a module's row is not evidence that its every
+responsibility is finished.
 
 ## Modules
 
