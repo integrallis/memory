@@ -4,6 +4,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+### Changed
+- `memory-spring-ai`: the library no longer implements Spring AI's `ChatMemory`. `MemoryChatMemory`
+  made this library the system of record for conversation history, which is the role Spring AI is
+  moving from `ChatMemory` to Spring AI Session (its post of 2026-04-15 targets the `ChatMemory`
+  deprecation for 2.1 and describes Session and long-term memory as two layers, "neither replaces
+  the other"). History is the short-term layer and belongs to the application's own mechanism;
+  this library is the long-term layer. It is replaced by `ConversationCaptureAdvisor`, which
+  observes each exchange — the user's turn before the model call, the assistant's after it, one
+  aggregated turn for a streamed answer — and records it in the scoped working-memory session so
+  admission can later extract, deduplicate, check and promote. Sessions are resolved from the
+  request context under the same `chat_memory_conversation_id` key Spring AI's chat-memory
+  advisors use, so a conversation is named once for both layers. The auto-configuration registers
+  the capture advisor instead of a `ChatMemory` bean, and no longer suppresses Spring AI's own.
+- `memory-spring-ai`: `MemoryRecallAdvisor` places recalled memories after the application's
+  system prompt rather than in front of it, so the prefix a provider caches across turns is left
+  unchanged; the block itself renders the same way for the same memories.
+
 ### Added
 - `memory-api`: `RetrievalSettings` gathers the tunable parts of retrieval — similarity floor,
   relevance-versus-recency weight, over-fetch — so they can be set and measured rather than compiled

@@ -34,6 +34,13 @@
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <Match>
+        <!-- The working-memory sessions are the shared tier every exchange is appended to and
+             admission promotes from; a copy would record turns into a session nothing promotes. -->
+        <Class name="com.integrallis.memory.spring.ai.ConversationCaptureAdvisor$Builder"/>
+        <Method name="sessions"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
         <Class name="com.integrallis.memory.langchain4j.MemoryContentRetriever$Builder"/>
         <Method name="store"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
