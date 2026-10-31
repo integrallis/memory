@@ -320,8 +320,8 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * The working-memory sessions, for adapters that implement a framework's own conversation
-   * contract over them (Spring AI's ChatMemory, LangChain4j's ChatMemoryStore).
+   * The working-memory sessions, for adapters that feed a framework's conversations into them
+   * (Spring AI's capture advisor, LangChain4j's ChatMemoryStore).
    */
   public WorkingMemorySessions sessions() {
     return sessions;

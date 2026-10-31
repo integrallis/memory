@@ -48,6 +48,10 @@ import org.springframework.ai.chat.prompt.Prompt;
  * <p>Retrieved memories are labelled as recalled context, not asserted as fact, because a model
  * that cannot tell its memory from its instructions is one prompt away from believing whatever a
  * stored memory says. That framing is the cheapest half of a poisoning defence.
+ *
+ * <p>The block is placed after the application's system prompt and rendered the same way for the
+ * same memories, so the prefix a provider caches is left alone and the memories themselves are a
+ * stable continuation of it rather than a change to it.
  */
 public final class MemoryRecallAdvisor implements BaseAdvisor {
 
@@ -111,7 +115,7 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
       memories.append("\n- ").append(memory.content());
     }
     var messages = new java.util.ArrayList<>(request.prompt().getInstructions());
-    messages.add(0, new SystemMessage(memories.toString()));
+    messages.add(afterSystemPrompt(messages), new SystemMessage(memories.toString()));
     return request.mutate().prompt(new Prompt(messages, request.prompt().getOptions())).build();
   }
 
@@ -125,6 +129,26 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
   @Override
   public int getOrder() {
     return order;
+  }
+
+  /**
+   * Recalled memories go after the application's own system prompt, never in front of it. That
+   * prompt is the stable prefix a provider caches across turns; a block inserted before it changes
+   * every byte that follows and pays the whole prefix again on each call. The user's message and
+   * any history stay after the memories, where a reader expects context to precede the question.
+   */
+  private static int afterSystemPrompt(
+      List<org.springframework.ai.chat.messages.Message> messages) {
+    var index = 0;
+    for (var i = 0; i < messages.size(); i++) {
+      if (messages.get(i).getMessageType()
+          == org.springframework.ai.chat.messages.MessageType.SYSTEM) {
+        index = i + 1;
+      } else {
+        break;
+      }
+    }
+    return index;
   }
 
   private static String latestUserText(ChatClientRequest request) {

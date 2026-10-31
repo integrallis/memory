@@ -73,8 +73,11 @@ class MemoryAutoConfigurationTest {
         .run(
             context -> {
               assertThat(context).hasSingleBean(Memory.class);
+              assertThat(context).hasSingleBean(ConversationCaptureAdvisor.class);
+              // History is not taken over: no ChatMemory bean, so Spring AI's own short-term
+              // mechanism is neither replaced nor suppressed by this configuration.
               assertThat(context)
-                  .hasSingleBean(org.springframework.ai.chat.memory.ChatMemory.class);
+                  .doesNotHaveBean(org.springframework.ai.chat.memory.ChatMemory.class);
             });
   }
 

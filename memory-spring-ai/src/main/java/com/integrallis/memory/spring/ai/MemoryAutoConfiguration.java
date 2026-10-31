@@ -31,9 +31,11 @@ import org.springframework.context.annotation.Bean;
  * Wires this memory system into a Spring Boot application.
  *
  * <p>The one thing an application must supply is an {@link Embedder} bean — the same argument the
- * facade cannot default. Given that, adding the dependency yields a {@link Memory} facade, a {@code
- * ChatMemory} over working memory, and (on request) an advisor that grounds answers in recalled
- * memories.
+ * facade cannot default. Given that, adding the dependency yields a {@link Memory} facade, an
+ * advisor that captures each exchange into working memory, and (on request) an advisor that grounds
+ * answers in recalled memories. Conversation history is not taken over: the application's own
+ * chat-memory or session mechanism keeps that job, and this library adds the long-term layer beside
+ * it.
  *
  * <p>Two deliberate restraints. Everything that costs tokens or changes prompts is <b>opt-in</b>:
  * the recall advisor does not register unless asked, because an advisor silently rewriting every
@@ -42,7 +44,10 @@ import org.springframework.context.annotation.Bean;
  * its own stores, security evaluator or PII policy — keeps it, and this configuration steps aside.
  */
 @AutoConfiguration
-@ConditionalOnClass({Memory.class, org.springframework.ai.chat.memory.ChatMemory.class})
+@ConditionalOnClass({
+  Memory.class,
+  org.springframework.ai.chat.client.advisor.api.BaseAdvisor.class
+})
 @ConditionalOnProperty(
     name = "integrallis.memory.enabled",
     havingValue = "true",
@@ -70,15 +75,20 @@ public class MemoryAutoConfiguration {
     return memory;
   }
 
-  /** Spring AI's chat memory, backed by this system's working-memory sessions. */
+  /**
+   * The advisor that feeds each exchange into working memory. A bean, not an installed advisor: an
+   * application adds it to its {@code ChatClient} beside whatever keeps its history, and names
+   * conversations with the same context key its chat-memory advisor already uses.
+   */
   @Bean
   @ConditionalOnBean(Memory.class)
-  @ConditionalOnMissingBean(org.springframework.ai.chat.memory.ChatMemory.class)
-  public org.springframework.ai.chat.memory.ChatMemory memoryChatMemory(
+  @ConditionalOnMissingBean
+  public ConversationCaptureAdvisor conversationCaptureAdvisor(
       Memory memory, MemoryProperties properties) {
-    return new MemoryChatMemory(
-        memory.sessions(),
-        MemoryChatMemory.defaultScopes(properties.getTenant(), properties.getSubject()));
+    return ConversationCaptureAdvisor.builder()
+        .sessions(memory.sessions())
+        .conversationScoped(properties.getTenant(), properties.getSubject())
+        .build();
   }
 
   /**

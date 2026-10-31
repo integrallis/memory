@@ -1,5 +1,8 @@
-// memory-spring-ai — Spring AI adapters: ChatMemory over working-memory sessions, a memory
-// Advisor, and auto-configuration.
+// memory-spring-ai — Spring AI adapters: an advisor that captures each exchange into working
+// memory, an advisor that grounds answers in recalled memories, and auto-configuration. The
+// library does not implement ChatMemory: history stays with Spring AI's own short-term mechanism
+// (chat memory today, Spring AI Session's event-sourced history as it replaces it); this is the
+// long-term layer beside it.
 //
 // Family pattern (vectors/models): ONE artifact across Spring AI 1.1.x and 2.0.x. Framework
 // dependencies are compileOnly so the application's BOM owns versions at runtime; the baseline

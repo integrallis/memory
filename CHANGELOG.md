@@ -5,45 +5,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Changed
-- Dependencies: `modeljars` 0.1.34 → 0.1.73, which carries `models` 0.5.9 and `vectors` 0.1.32;
-  `gradle.properties` records all three and the build's version guard checks that what resolves is
-  what is declared. No source change was needed. Verified with `./gradlew build
-  -PreleasedArtifactsOnly=true` (Maven Central only, no `mavenLocal`) on a clean Ubuntu 24.04 box with
-  JDK 25.0.4.1: 874 tests, 0 failures, 1 skipped (`EmbedSpeedProbeTest`, gated on
-  `memory.bench.embedProbe` by design). Three upstream changes ride in and are worth knowing:
-  - **On-disk format.** vectors 0.1.24 made the collection manifest version an exact match (4 → 5), so
-    a collection persisted under vectors 0.1.20 will not open. vectors-db's `ManifestMigration`
-    upgrades it in place without re-embedding (`inspect`, `migrate`, `migrationAvailable`; the batch
-    `main` reports by default and needs `--apply`), and `VectorCollectionBuilder.migrateOlderFormats(true)`
-    is the per-collection opt-in. `VectorCollectionIndex.persistentIn` leaves the opt-in off, as vectors
-    does: rewriting a file inside somebody's store because they opened it is not a default. Callers who
-    want it pass a collection built with the flag to `VectorCollectionIndex.over`.
-  - **Numerics.** vectors 0.1.31/0.1.32 pinned the F32 reduction order and replaced the vector `EXP`
-    activation, and models 0.3.48 pinned reductions at 8 lanes; upstream records that output values on
-    x86-64 change. Embeddings cached by `memory-bench` under the old pins are therefore not guaranteed
-    bit-identical to fresh ones, and every number under `benchmark-results/` before 2026-10-31
-    predates this bump. The conflict-resolution headline cell was re-measured on this build the same
-    day (E110, `benchmark-results/2026-10-31-w0-rebaseline/`): 62.79 ± 2.25 at n=3 against the
-    September 63.79 ± 0.69, with same-code controls showing no library effect the harness can resolve.
-  - **Routing.** models 0.5.0 scores a candidate with unmeasured quality at a neutral 0.5 prior instead
-    of 0, which can change the router's selection; `RuntimeCompositionSweep` uses
-    `RoutingPolicy.BALANCED` and may route differently than it did in the 2026-09 runs.
-- Hosted model ids are dated snapshots, never aliases. `memory.server.facts.model`,
-  `memory.server.rerank.model` and `memory.server.summarizer.model` refuse to construct their stage
-  on an alias such as `gpt-4o-mini` (`ModelSnapshots`; the message names the setting and the rule),
-  and their defaults move from the alias to `gpt-4o-mini-2024-07-18`, the one snapshot of that
-  family the vendor lists. The benchmark harness applies the same rule at the command line
-  (`memory-bench/harness/model_ids.py`; `run_memory_bench.py --model`, `run_hipporag.py --model`
-  and `--hippo-llm`, `run_longcontext.py --model`, `preflight.py --model`, and the one-off
-  diagnostics), with the same dated defaults (`gpt-4.1-mini-2025-04-14` for the long-context arm).
-  Why: the 2026-09 campaign's frozen build, re-run seven weeks later with nothing in it changed,
-  scored three points lower (E110); every arm had addressed the vendor by alias, so whatever the
-  pointer did in between was measured as if it were ours. Cells before 2026-10-31 cannot be
-  retro-pinned and `benchmark-results/EVIDENCE.md` says so at the top.
-- `memory-server`: the hosted reranker is its own bean (`Reranker`, on `memory.server.rerank.enabled`)
-  rather than being built inside the store, so `/api/v1/config` can ask it what the vendor served.
-  A deployment that supplies its own `Reranker` bean with the stage enabled now has two candidates
-  and must mark one primary.
+- `memory-spring-ai`: the library no longer implements Spring AI's `ChatMemory`. `MemoryChatMemory`
+  made this library the system of record for conversation history, which is the role Spring AI is
+  moving from `ChatMemory` to Spring AI Session (its post of 2026-04-15 targets the `ChatMemory`
+  deprecation for 2.1 and describes Session and long-term memory as two layers, "neither replaces
+  the other"). History is the short-term layer and belongs to the application's own mechanism;
+  this library is the long-term layer. It is replaced by `ConversationCaptureAdvisor`, which
+  observes each exchange — the user's turn before the model call, the assistant's after it, one
+  aggregated turn for a streamed answer — and records it in the scoped working-memory session so
+  admission can later extract, deduplicate, check and promote. Sessions are resolved from the
+  request context under the same `chat_memory_conversation_id` key Spring AI's chat-memory
+  advisors use, so a conversation is named once for both layers. The auto-configuration registers
+  the capture advisor instead of a `ChatMemory` bean, and no longer suppresses Spring AI's own.
+- `memory-spring-ai`: `MemoryRecallAdvisor` places recalled memories after the application's
+  system prompt rather than in front of it, so the prefix a provider caches across turns is left
+  unchanged; the block itself renders the same way for the same memories.
 
 ### Added
 - `memory-bench/harness/run_longmemeval.py`: LongMemEval-S judged accuracy under the benchmark's own
