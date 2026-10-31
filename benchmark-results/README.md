@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-10-31 | [W0 re-baseline on the current libraries](2026-10-31-w0-rebaseline/README.md) | Conflict-resolution headline cell on vectors 0.1.32 / models 0.5.9 / modeljars 0.1.73: 62.79 ± 2.25 (n=3) vs 63.79 ± 0.69 in September; same code old pins 64.62, frozen campaign commit today 60.75. No resolvable library effect (E110). Reader alias unpinned — open. |
 | 2026-09-06 | [Small-model runtime composition](2026-09-06-runtime-composition/README.md) | Qwen alone passed 5/5 with and without constrained tool decoding. Qwen + Needle fell to 2/5; independent session metrics showed that no KV state crossed model identities. Stop before composite packaging. |
 | 2026-09-02 | [LongMemEval-S full set, sharded](2026-09-02-longmemeval-full/README.md) | Hybrid confirmed on conversation (+0.047 recall); k=1 confirmed at ~500 candidates (+0.062 MRR over k=60); recency decay does nothing; over-fetch flips sign vs QA sets; embeddings bit-deterministic across machines. 4-box fleet EUR 2.35, deleted after verification. |
 | 2026-09-02 | [Retrieval ablations on published datasets](2026-09-01-retrieval-ablation-vps/README.md) | **Rank-fusion k changed 60 → 1** — better or equal on both metrics on all three datasets, worse on none. Hybrid retrieval kept: MuSiQue alone said to delete it, the other two datasets said the opposite. Floor, over-fetch and diversity not decidable; unchanged. |

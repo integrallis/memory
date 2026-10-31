@@ -1,0 +1,26 @@
+=== 2026-10-31T20:05:19Z START: /root/venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --retrieve-num 40 --chunk-size 1000 --chunk-overlap 100 --max-answer-tokens 10 --max-questions 100 --store-workers 4 --graph-walk --require facts=true --require graphHops=3 --require supersede=true --run-tag ctrl-frozen --output-dir /root/results ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=2  rerank=false  facts=true  factsModel=gpt-4o-mini  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, graphHops=3, supersede=true
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 70s (4 workers)
+sample 1: stored 36/36 chunks in 269s (4 workers)
+sample 2: stored 73/73 chunks in 559s (4 workers)
+sample 3: stored 298/298 chunks in 2196s (4 workers)
+sample 4: stored 7/7 chunks in 70s (4 workers)
+sample 5: stored 36/36 chunks in 297s (4 workers)
+sample 6: stored 73/73 chunks in 596s (4 workers)
+sample 7: stored 298/298 chunks in 2283s (4 workers)
+  factconsolidation_mh_262k: SubEM 28.00% F1 17.32% (n=100)
+  factconsolidation_mh_32k: SubEM 56.00% F1 36.04% (n=100)
+  factconsolidation_mh_64k: SubEM 43.00% F1 29.57% (n=100)
+  factconsolidation_mh_6k: SubEM 52.00% F1 30.66% (n=100)
+  factconsolidation_sh_262k: SubEM 74.00% F1 33.80% (n=100)
+  factconsolidation_sh_32k: SubEM 74.00% F1 33.01% (n=100)
+  factconsolidation_sh_64k: SubEM 80.00% F1 36.90% (n=100)
+  factconsolidation_sh_6k: SubEM 79.00% F1 33.38% (n=100)
+
+Conflict_Resolution: SubEM 60.75%  F1 31.33%  (n=800)
+saved: /root/results/results_Conflict_Resolution_20261031_220421.json
+=== 2026-10-31T22:04:21Z OK: /root/venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt production-example --retrieve-num 40 --chunk-size 1000 --chunk-overlap 100 --max-answer-tokens 10 --max-questions 100 --store-workers 4 --graph-walk --require facts=true --require graphHops=3 --require supersede=true --run-tag ctrl-frozen --output-dir /root/results ===
