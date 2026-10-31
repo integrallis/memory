@@ -4,6 +4,31 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+### Changed
+- Dependencies: `modeljars` 0.1.34 → 0.1.73, which carries `models` 0.5.9 and `vectors` 0.1.32;
+  `gradle.properties` records all three and the build's version guard checks that what resolves is
+  what is declared. No source change was needed. Verified with `./gradlew build
+  -PreleasedArtifactsOnly=true` (Maven Central only, no `mavenLocal`) on a clean Ubuntu 24.04 box with
+  JDK 25.0.4.1: 874 tests, 0 failures, 1 skipped (`EmbedSpeedProbeTest`, gated on
+  `memory.bench.embedProbe` by design). Three upstream changes ride in and are worth knowing:
+  - **On-disk format.** vectors 0.1.24 made the collection manifest version an exact match (4 → 5), so
+    a collection persisted under vectors 0.1.20 will not open. vectors-db's `ManifestMigration`
+    upgrades it in place without re-embedding (`inspect`, `migrate`, `migrationAvailable`; the batch
+    `main` reports by default and needs `--apply`), and `VectorCollectionBuilder.migrateOlderFormats(true)`
+    is the per-collection opt-in. `VectorCollectionIndex.persistentIn` leaves the opt-in off, as vectors
+    does: rewriting a file inside somebody's store because they opened it is not a default. Callers who
+    want it pass a collection built with the flag to `VectorCollectionIndex.over`.
+  - **Numerics.** vectors 0.1.31/0.1.32 pinned the F32 reduction order and replaced the vector `EXP`
+    activation, and models 0.3.48 pinned reductions at 8 lanes; upstream records that output values on
+    x86-64 change. Embeddings cached by `memory-bench` under the old pins are therefore not guaranteed
+    bit-identical to fresh ones, and every number under `benchmark-results/` before 2026-10-31
+    predates this bump. The conflict-resolution headline cell was re-measured on this build the same
+    day (E110, `benchmark-results/2026-10-31-w0-rebaseline/`): 62.79 ± 2.25 at n=3 against the
+    September 63.79 ± 0.69, with same-code controls showing no library effect the harness can resolve.
+  - **Routing.** models 0.5.0 scores a candidate with unmeasured quality at a neutral 0.5 prior instead
+    of 0, which can change the router's selection; `RuntimeCompositionSweep` uses
+    `RoutingPolicy.BALANCED` and may route differently than it did in the 2026-09 runs.
+
 ### Added
 - `memory-api`: `RetrievalSettings` gathers the tunable parts of retrieval — similarity floor,
   relevance-versus-recency weight, over-fetch — so they can be set and measured rather than compiled
