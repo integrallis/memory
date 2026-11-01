@@ -1,0 +1,145 @@
+=== 2026-11-01T01:09:39Z START: bash /root/shard.sh 0 75 5 shard-a ===
+host=memory-w01-a offset=0 limit=75 workers=5 ggufThreads=3 started=2026-11-01T01:09:39Z cores=16
+libraries: vectorsVersion = 0.1.32 modelsVersion = 0.5.9 modeljarsVersion = 0.1.73 
+Downloading https://services.gradle.org/distributions/gradle-9.4.1-all.zip
+......................10%.......................20%.......................30%......................40%.......................50%.......................60%......................70%.......................80%.......................90%.......................100%
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: Using incubator modules: jdk.incubator.vector
+Fetching longmemeval-s from https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json
+LongMemEval: skipped 6 questions with no flagged answering turn
+Nov 01, 2026 1:10:40 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) to /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 1:10:40 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 10% (31.8 MiB of 318.1 MiB)
+Nov 01, 2026 1:10:40 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 20% (63.6 MiB of 318.1 MiB)
+Nov 01, 2026 1:10:41 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 30% (95.5 MiB of 318.1 MiB)
+Nov 01, 2026 1:10:41 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 40% (127.3 MiB of 318.1 MiB)
+Nov 01, 2026 1:10:41 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 50% (159.1 MiB of 318.1 MiB)
+Nov 01, 2026 1:10:41 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 60% (190.9 MiB of 318.1 MiB)
+Nov 01, 2026 1:10:41 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 70% (222.7 MiB of 318.1 MiB)
+Nov 01, 2026 1:10:41 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 80% (254.5 MiB of 318.1 MiB)
+Nov 01, 2026 1:10:41 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 90% (286.3 MiB of 318.1 MiB)
+Nov 01, 2026 1:10:41 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 100% (318.1 MiB of 318.1 MiB)
+Nov 01, 2026 1:10:41 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 1:10:42 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 1:10:42 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Nov 01, 2026 1:10:42 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=3 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=3]
+Nov 01, 2026 1:10:42 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 1:10:42 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 1:10:43 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 1:10:43 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 1:10:43 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 1:10:43 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 1:10:43 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 1:10:43 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[69] — 69 queries, 34527 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+69 of 69 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+  embedded 512/33047 (2%), 2 min elapsed, ~173 min remaining
+  embedded 1024/33047 (3%), 5 min elapsed, ~180 min remaining
+  embedded 1536/33047 (5%), 8 min elapsed, ~176 min remaining
+  embedded 2048/33047 (6%), 10 min elapsed, ~166 min remaining
+  embedded 2560/33047 (8%), 13 min elapsed, ~164 min remaining
+  embedded 3072/33047 (9%), 16 min elapsed, ~164 min remaining
+  embedded 3584/33047 (11%), 19 min elapsed, ~162 min remaining
+  embedded 4096/33047 (12%), 22 min elapsed, ~160 min remaining
+  embedded 4608/33047 (14%), 25 min elapsed, ~158 min remaining
+  embedded 5120/33047 (15%), 28 min elapsed, ~156 min remaining
+  embedded 5632/33047 (17%), 31 min elapsed, ~153 min remaining
+  embedded 6144/33047 (19%), 34 min elapsed, ~152 min remaining
+  embedded 6656/33047 (20%), 37 min elapsed, ~150 min remaining
+  embedded 7168/33047 (22%), 40 min elapsed, ~147 min remaining
+  embedded 7680/33047 (23%), 44 min elapsed, ~145 min remaining
+  embedded 8192/33047 (25%), 47 min elapsed, ~142 min remaining
+  embedded 8704/33047 (26%), 49 min elapsed, ~139 min remaining
+  embedded 9216/33047 (28%), 52 min elapsed, ~136 min remaining
+  embedded 9728/33047 (29%), 56 min elapsed, ~134 min remaining
+  embedded 10240/33047 (31%), 58 min elapsed, ~131 min remaining
+  embedded 10752/33047 (33%), 62 min elapsed, ~128 min remaining
+  embedded 11264/33047 (34%), 65 min elapsed, ~126 min remaining
+  embedded 11776/33047 (36%), 68 min elapsed, ~123 min remaining
+  embedded 12288/33047 (37%), 71 min elapsed, ~120 min remaining
+  embedded 12800/33047 (39%), 74 min elapsed, ~117 min remaining
+  embedded 13312/33047 (40%), 76 min elapsed, ~114 min remaining
+  embedded 13824/33047 (42%), 79 min elapsed, ~110 min remaining
+  embedded 14336/33047 (43%), 82 min elapsed, ~107 min remaining
+  embedded 14848/33047 (45%), 85 min elapsed, ~104 min remaining
+  embedded 15360/33047 (46%), 88 min elapsed, ~101 min remaining
+  embedded 15872/33047 (48%), 91 min elapsed, ~98 min remaining
+  embedded 16384/33047 (50%), 94 min elapsed, ~96 min remaining
+  embedded 16896/33047 (51%), 97 min elapsed, ~93 min remaining
+  embedded 17408/33047 (53%), 100 min elapsed, ~90 min remaining
+  embedded 17920/33047 (54%), 103 min elapsed, ~87 min remaining
+  embedded 18432/33047 (56%), 106 min elapsed, ~84 min remaining
+  embedded 18944/33047 (57%), 109 min elapsed, ~81 min remaining
+  embedded 19456/33047 (59%), 112 min elapsed, ~78 min remaining
+  embedded 19968/33047 (60%), 115 min elapsed, ~75 min remaining
+  embedded 20480/33047 (62%), 118 min elapsed, ~72 min remaining
+  embedded 20992/33047 (64%), 121 min elapsed, ~69 min remaining
+  embedded 21504/33047 (65%), 124 min elapsed, ~66 min remaining
+  embedded 22016/33047 (67%), 126 min elapsed, ~63 min remaining
+  embedded 22528/33047 (68%), 129 min elapsed, ~60 min remaining
+  embedded 23040/33047 (70%), 132 min elapsed, ~57 min remaining
+  embedded 23552/33047 (71%), 135 min elapsed, ~54 min remaining
+  embedded 24064/33047 (73%), 138 min elapsed, ~51 min remaining
+  embedded 24576/33047 (74%), 141 min elapsed, ~48 min remaining
+  embedded 25088/33047 (76%), 144 min elapsed, ~45 min remaining
+  embedded 25600/33047 (77%), 147 min elapsed, ~42 min remaining
+  embedded 26112/33047 (79%), 150 min elapsed, ~39 min remaining
+  embedded 26624/33047 (81%), 153 min elapsed, ~36 min remaining
+  embedded 27136/33047 (82%), 155 min elapsed, ~33 min remaining
+  embedded 27648/33047 (84%), 159 min elapsed, ~31 min remaining
+  embedded 28160/33047 (85%), 162 min elapsed, ~28 min remaining
+  embedded 28672/33047 (87%), 164 min elapsed, ~25 min remaining
+  embedded 29184/33047 (88%), 167 min elapsed, ~22 min remaining
+  embedded 29696/33047 (90%), 170 min elapsed, ~19 min remaining
+  embedded 30208/33047 (91%), 173 min elapsed, ~16 min remaining
+  embedded 30720/33047 (93%), 176 min elapsed, ~13 min remaining
+  embedded 31232/33047 (95%), 179 min elapsed, ~10 min remaining
+  embedded 31744/33047 (96%), 181 min elapsed, ~7 min remaining
+  embedded 32256/33047 (98%), 185 min elapsed, ~4 min remaining
+  embedded 32768/33047 (99%), 187 min elapsed, ~1 min remaining
+  embedded 33047/33047 (100%), 189 min elapsed, ~0 min remaining
+Embedded 34596 texts in 11374s (0 reused from cache)
+22 texts exceeded the model's context window and were shortened to fit
+
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.864    0.742   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.853    0.794   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.953    0.836   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.953    0.836   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.936    0.784   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.921    0.673   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.921    0.659   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+=== 2026-11-01T04:20:33Z OK: bash /root/shard.sh 0 75 5 shard-a ===

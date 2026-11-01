@@ -1,0 +1,8 @@
+old cache: 19594 vectors  new cache(s): 7156 vectors  shared keys: 416
+dimensions seen: [768]
+bit-identical: 416 of 416 (100.00%)
+cosine(old, new) percentiles: {0: 1.0, 1: 1.0, 5: 1.0, 50: 1.0, 95: 1.0, 99: 1.0, 100: 1.0}
+max |old-new| per vector, percentiles: {0: '0.000e+00', 1: '0.000e+00', 5: '0.000e+00', 50: '0.000e+00', 95: '0.000e+00', 99: '0.000e+00', 100: '0.000e+00'}
+old norm percentiles: {0: 1.0, 1: 1.0, 5: 1.0, 50: 1.0, 95: 1.0, 99: 1.0, 100: 1.0}
+new norm percentiles: {0: 1.0, 1: 1.0, 5: 1.0, 50: 1.0, 95: 1.0, 99: 1.0, 100: 1.0}
+vectors with cosine < 0.999: 0 (0.000%)

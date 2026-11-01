@@ -1,0 +1,58 @@
+=== 2026-11-01T01:08:48Z START: bash /root/shard.sh 75 50 2 shard-b ===
+host=memory-w01-b offset=75 limit=50 workers=2 ggufThreads=3 started=2026-11-01T01:08:48Z cores=8
+libraries: vectorsVersion = 0.1.32 modelsVersion = 0.5.9 modeljarsVersion = 0.1.73 
+Downloading https://services.gradle.org/distributions/gradle-9.4.1-all.zip
+......................10%.......................20%.......................30%......................40%.......................50%.......................60%......................70%.......................80%.......................90%.......................100%
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: Using incubator modules: jdk.incubator.vector
+Fetching longmemeval-s from https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json
+Nov 01, 2026 1:09:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) to /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 1:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 10% (31.8 MiB of 318.1 MiB)
+Nov 01, 2026 1:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 20% (63.6 MiB of 318.1 MiB)
+Nov 01, 2026 1:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 30% (95.4 MiB of 318.1 MiB)
+Nov 01, 2026 1:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 40% (127.3 MiB of 318.1 MiB)
+Nov 01, 2026 1:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 50% (159.1 MiB of 318.1 MiB)
+Nov 01, 2026 1:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 60% (190.9 MiB of 318.1 MiB)
+Nov 01, 2026 1:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 70% (222.7 MiB of 318.1 MiB)
+Nov 01, 2026 1:09:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 80% (254.5 MiB of 318.1 MiB)
+Nov 01, 2026 1:09:56 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 90% (286.3 MiB of 318.1 MiB)
+Nov 01, 2026 1:09:56 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 100% (318.1 MiB of 318.1 MiB)
+Nov 01, 2026 1:09:56 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 1:09:56 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 1:09:56 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 01, 2026 1:09:56 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=3 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=3]
+Nov 01, 2026 1:09:57 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 1:09:57 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[50@75] — 50 queries, 24316 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+50 of 50 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+  embedded 512/23583 (2%), 12 min elapsed, ~552 min remaining
+  embedded 1024/23583 (4%), 23 min elapsed, ~523 min remaining
+  embedded 1536/23583 (7%), 35 min elapsed, ~509 min remaining
+  embedded 2048/23583 (9%), 47 min elapsed, ~500 min remaining
+  embedded 2560/23583 (11%), 59 min elapsed, ~484 min remaining
+  embedded 3072/23583 (13%), 70 min elapsed, ~468 min remaining
+=== 2026-11-01T02:25:54Z FAILED rc=143: bash /root/shard.sh 75 50 2 shard-b ===
+!!! ARM FAILED — any partial result in this log is NOT a result !!!
