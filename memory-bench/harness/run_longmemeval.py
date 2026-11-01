@@ -406,13 +406,6 @@ def main():
     ap.add_argument("--retrieval-unit", choices=["session", "turn"], default="session",
                     help="what a corpus_id in --retrieval-from names; with 'session' the whole session is read "
                          "(run_generation.py flat-session), with 'turn' the turn is expanded to its round (flat-turn)")
-    ap.add_argument("--cutoffs", default="", metavar="K,K,...",
-                    help="also read and judge the same retrieval at these k (the arm's --retrieve-num is always "
-                         "included); one retrieval, one ingestion, a reader+judge pass per k (#76)")
-    ap.add_argument("--judge-mode", choices=["answer", "sufficiency", "both"], default="answer",
-                    help="answer: the benchmark's judge on the reader's answer (default); sufficiency: no reader, "
-                         "a judge asks whether the retrieved context alone contains what the gold answer needs; "
-                         "both: answer and sufficiency on the same retrieval, with their agreement reported (#76)")
     ap.add_argument("--max-questions", type=int, default=None)
     ap.add_argument("--types", default="", help="comma-separated question types to keep (default all)")
     ap.add_argument("--shard", default=None, metavar="i/n", help="question list strided into n shards; run shard i (1-based)")
@@ -526,8 +519,6 @@ def main():
                     raise KeyError(f"no retrieval results for {qid} in {args.retrieval_from}")
                 history, rounds, unmapped = history_from_external(entry, ids, args.retrieval_unit, args.retrieve_num, args.history_format)
                 history, history_tokens, truncated = truncate(history, encoding, context_limit)
-                histories = {c: history_from_external(entry, ids, args.retrieval_unit, c, args.history_format)[0]
-                             for c in cutoffs if c != args.retrieve_num}
                 prompt = PROTOCOL["reading"]["templates"][args.reading].format(history, entry["question_date"], entry["question"])
                 row.update(turns_stored=0, store_failures=0, retrieved=len(ids), rounds=rounds, unmapped=unmapped,
                            mapped_by_text=0, history_tokens=history_tokens, truncated=truncated, ingest_seconds=0.0,
