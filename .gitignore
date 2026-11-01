@@ -26,3 +26,8 @@ build/
 # repository, and this is the second line of defence if a path default is ever wrong again.
 memory-datasets/
 *.vec
+
+# Python bytecode from the benchmark harness and the vps scripts. Six .pyc files were tracked until
+# 2026-11-01; they are regenerated on every run and belong to nobody's history.
+__pycache__/
+*.pyc
