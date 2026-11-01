@@ -1,0 +1,71 @@
+{
+  "manifest": "../replicates-ctrl-main-oldpins.json",
+  "arm": "ctrl-main-oldpins (655462a, old pins)",
+  "arm_file": null,
+  "competency": "Conflict_Resolution",
+  "aggregate": {
+    "requested": 1,
+    "completed": 1,
+    "missing": [],
+    "damaged": [],
+    "subem_mean": 64.62,
+    "f1_mean": 34.38,
+    "subem_sd": null,
+    "f1_sd": null,
+    "t95_df": null,
+    "t95_half_width": null,
+    "subem_ci95": null,
+    "per_sample_mean": {
+      "s0": 63.0,
+      "s1": 52.0,
+      "s2": 48.0,
+      "s3": 42.0,
+      "s4": 81.0,
+      "s5": 75.0,
+      "s6": 82.0,
+      "s7": 74.0
+    }
+  },
+  "replicates": [
+    {
+      "label": "ctrl-main-oldpins",
+      "dir": "raw/ctrl-main-oldpins-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "d96e067a16946e6e0ec921e769e6e7211c5abda2b9bd6fe38f5b0e69ec616646",
+      "commit": "main 655462a with the old pins (modeljars 0.1.34, models 0.3.31, vectors 0.1.20), built 2026-10-31 against Central",
+      "status": "ok",
+      "results_file": "raw/ctrl-main-oldpins-cpx62/results_Conflict_Resolution_20261031_223338.json",
+      "run_tag": "ctrl-main-oldpins",
+      "timestamp": "2026-10-31T21:05:34.209572",
+      "subem": 64.62,
+      "f1": 34.38,
+      "questions": 800,
+      "question_failures": 0,
+      "openai_retries": 0,
+      "prompt": "production-example",
+      "reader_model": "gpt-4o-mini",
+      "reader_models_resolved": null,
+      "server": {
+        "build": "0.0.1-SNAPSHOT",
+        "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated",
+        "index": "VectorCollectionIndex",
+        "embedder": "gemma",
+        "facts": "true",
+        "factsModel": "gpt-4o-mini",
+        "supersede": "true"
+      },
+      "server_after": null,
+      "per_sample": {
+        "s0": 63.0,
+        "s1": 52.0,
+        "s2": 48.0,
+        "s3": 42.0,
+        "s4": 81.0,
+        "s5": 75.0,
+        "s6": 82.0,
+        "s7": 74.0
+      }
+    }
+  ],
+  "arm_mismatches": []
+}

@@ -1,0 +1,11 @@
+{
+  "arm": "cr-headline-deployable",
+  "competency": "Conflict_Resolution",
+  "requested": 3,
+  "note": "Written after the fact for the three W0 replicates run by hand on 2026-10-31 (README). Box types are from the README's log; jar sha256 and source commit are read from each directory's deployed.txt. The reader in these runs was the alias gpt-4o-mini, pinned only from W1.1 onward, which summarize_replicates.py reports as an arm mismatch.",
+  "replicates": [
+    {"label": "w0-r1", "dir": "raw/r1-ccx33", "box_type": "ccx33"},
+    {"label": "w0-r2", "dir": "raw/r2-cpx62", "box_type": "cpx62"},
+    {"label": "w0-r3", "dir": "raw/r3-cpx62", "box_type": "cpx62"}
+  ]
+}

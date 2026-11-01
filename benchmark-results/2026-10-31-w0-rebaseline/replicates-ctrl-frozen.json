@@ -1,0 +1,8 @@
+{
+  "arm": "ctrl-frozen (2d99d81, old pins)",
+  "competency": "Conflict_Resolution",
+  "requested": 1,
+  "replicates": [
+    {"label": "ctrl-frozen", "dir": "raw/ctrl-frozen-ccx33", "box_type": "ccx33"}
+  ]
+}
