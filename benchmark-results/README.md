@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-11-01 | [W1.2 LongMemEval-S judged accuracy](2026-11-01-w1.2-longmemeval-judged/README.md) | First judged number under the benchmark's own protocol and judge: 68.07 ± 0.42 (n=3) against a no-memory floor of 5.80; per type from 94.8 (single-session-user) down to 38.9 (preference); multi-session 52.6 and temporal 63.9 are where to work (E112). Two server defects found on the way (#64, #65). |
 | 2026-11-01 | [W0.1 embedder re-qualification](2026-10-31-w0.1-embedder-requal/README.md) | E8 reproduces exactly on the current libraries (semantic 0.744/0.715, lexical 0.623/0.642, hybrid 0.774/0.771); fresh gemma vectors byte-identical to September for 19,906 shared texts (E111). |
 | 2026-10-31 | [W0 re-baseline on the current libraries](2026-10-31-w0-rebaseline/README.md) | Conflict-resolution headline cell on vectors 0.1.32 / models 0.5.9 / modeljars 0.1.73: 62.79 ± 2.25 (n=3) vs 63.79 ± 0.69 in September; same code old pins 64.62, frozen campaign commit today 60.75. No resolvable library effect (E110). Reader alias unpinned — open. |
 | 2026-09-06 | [Small-model runtime composition](2026-09-06-runtime-composition/README.md) | Qwen alone passed 5/5 with and without constrained tool decoding. Qwen + Needle fell to 2/5; independent session metrics showed that no KV state crossed model identities. Stop before composite packaging. |
