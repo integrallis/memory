@@ -46,6 +46,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
   and must mark one primary.
 
 ### Added
+- `memory-bench/harness/run_longmemeval.py`: LongMemEval-S judged accuracy under the benchmark's own
+  protocol, read at source and not retyped. `longmemeval_upstream/` holds the benchmark's
+  `evaluate_qa.py`, `print_qa_metrics.py` and `run_generation.py` verbatim (commit 9e0b455f, MIT,
+  digests in `PROVENANCE.md`); `lme_protocol.py build` generates `lme_protocol.json` from the parsed
+  source — the six judge templates, the reading prompts, the session-block format, the completion
+  parameters, the metric definitions — and `lme_protocol.py check` fails when they disagree. The arm
+  ingests each question's history through the server (user turns only, as the benchmark's turn index
+  does, with the session date as `occurredAt`), retrieves top-k, expands hits to rounds, reads with
+  the step-by-step prompt by the pinned reader, judges with `gpt-4o-2024-08-06` under the per-type
+  prompt, and reports per-type, task-averaged, overall and abstention accuracy as **judged accuracy**,
+  never beside the E5 recall numbers. `--floor` is the no-memory arm under the benchmark's own
+  no-retrieval prompt. Hypotheses are also written in the benchmark's jsonl so its own `evaluate_qa.py`
+  can judge them independently. Model ids are dated snapshots; each response's model is counted.
+- `memory-bench/vps`: arms `lme-s-judged.json` and `lme-s-floor.json`; `replicates.sh` learns
+  `harness_script`, `competency_flag`, `preflight: false`, `server: false` and `--extra "<args>"`
+  (smokes without a second arm file); `summarize_replicates.py` is metric-aware (SubEM/F1 for
+  MemoryAgentBench arms, judged accuracy / task-averaged with a per-type table for judged arms) under
+  generic `score_*` keys, and the W0 summaries are regenerated under them unchanged in value.
 - `memory-bench/vps/replicates.sh` and `summarize_replicates.py`: run one arm n times on a prepared
   box — a fresh server process per replicate, the arm's `require` keys asserted against `/config`
   before each, `preflight.py` with the pinned reader, the harness through `runarm.sh`, every

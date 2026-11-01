@@ -1,0 +1,18 @@
+{
+  "name": "lme-s-floor",
+  "description": "The no-memory floor for lme-s-judged: the same reader asked each question alone under the benchmark's own no-retrieval prompt, judged the same way. No server, no ingestion, no retrieval. Every judged number is reported beside this.",
+  "competency": "LongMemEval-S",
+  "competency_flag": false,
+  "harness_script": "run_longmemeval.py",
+  "server": false,
+  "require": {},
+  "preflight": false,
+  "harness": [
+    "--dataset", "/root/datasets/longmemeval_s_cleaned.json",
+    "--download",
+    "--floor",
+    "--model", "gpt-4o-mini-2024-07-18",
+    "--judge-model", "gpt-4o-2024-08-06",
+    "--reading", "cot"
+  ]
+}

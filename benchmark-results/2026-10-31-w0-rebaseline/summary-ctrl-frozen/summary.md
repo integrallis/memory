@@ -7,4 +7,8 @@
 
 SubEM mean 60.75, no interval at n=1; F1 mean 31.33.
 
-Columns are the harness's sample order; every number is read from the results files named in summary.json.
+Arm definition versus recorded run configuration (warnings):
+- ctrl-frozen: model arm='gpt-4o-mini-2024-07-18' run='gpt-4o-mini'
+- ctrl-frozen: require arm=['facts=true', 'factsModel=gpt-4o-mini-2024-07-18', 'graphHops=3', 'supersede=true'] run=['facts=true', 'graphHops=3', 'supersede=true']
+
+Columns are the harness's sample order (or the benchmark's question types for a judged arm); every number is read from the results files named in summary.json.

@@ -16,9 +16,12 @@
 #       commit, branch). Idempotent. The box itself is created and deleted outside this script
 #       (bench-box.sh, or hcloud by hand with the control record written first).
 #
-#   replicates.sh <arm.json> <n> --box <ip> --out <dir> [--box-type <type>] [--start <i>]
+#   replicates.sh <arm.json> <n> --box <ip> --out <dir> [--box-type <type>] [--start <i>] [--extra "<args>"]
 #       Run replicates <start>..<n> of the arm on that box, copying each replicate's evidence into
 #       <dir>/r<i>-<box-type>/ and writing <dir>/replicates.json as it goes, then summarise.
+#       --extra appends harness arguments (a smoke: --extra "--max-questions 3"); the summary's
+#       arm-mismatch warnings then say what differed from the arm file, so a smoke cannot pass for
+#       the arm.
 #
 #   replicates.sh <arm.json> <n> --from <dir>
 #       Summarise replicates already on disk (<dir>/replicates.json names them), checking their
@@ -27,8 +30,11 @@
 # arm.json (see arms/cr-headline-deployable.json): competency; server.env, server.jvm,
 # server.workers_by_box (embedder workers per box type; workers x gguf threads must stay under the
 # box's cores, E30), server.ready_timeout_seconds; require (asserted on /config before every
-# replicate, and passed to preflight and the harness as --require); preflight (extra args);
-# harness (the flags that define the arm, including the DATED --model).
+# replicate, and passed to preflight and the harness as --require); preflight (extra args, or
+# false to skip it -- preflight.py knows MemoryAgentBench, not every dataset); harness (the flags
+# that define the arm, including the DATED --model); harness_script (default run_memory_bench.py;
+# run_longmemeval.py for the judged LongMemEval arm); competency_flag (false when the script has no
+# --competency option); server: false for an arm that needs no server at all (a floor arm).
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -75,7 +81,7 @@ n=${2:?usage: replicates.sh <arm.json> <n> (--box <ip> --out <dir> | --from <dir
 shift 2
 [[ -s "$arm" ]] || die "no such arm file: $arm"
 [[ "$n" =~ ^[0-9]+$ && "$n" -ge 1 ]] || die "n must be a positive integer"
-ip=""; out=""; from=""; box_type=""; start=1
+ip=""; out=""; from=""; box_type=""; start=1; extra=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --box) ip=$2; shift 2 ;;
@@ -83,6 +89,7 @@ while [[ $# -gt 0 ]]; do
     --from) from=$2; shift 2 ;;
     --box-type) box_type=$2; shift 2 ;;
     --start) start=$2; shift 2 ;;
+    --extra) extra=$2; shift 2 ;;
     *) die "unknown option $1" ;;
   esac
 done
@@ -96,7 +103,12 @@ mkdir -p "$out"
 
 name=$(jq_ "$arm" 'd["name"]')
 competency=$(jq_ "$arm" 'd["competency"]')
-ready_timeout=$(jq_ "$arm" 'd.get("server",{}).get("ready_timeout_seconds",900)')
+harness_script=$(jq_ "$arm" 'd.get("harness_script","run_memory_bench.py")')
+competency_flag=$(jq_ "$arm" 'd.get("competency_flag", True)')
+needs_server=$(jq_ "$arm" 'd.get("server", {}) is not False')
+run_preflight=$(jq_ "$arm" 'd.get("preflight") not in (None, False)')
+ready_timeout=$(jq_ "$arm" 'd.get("server",{}).get("ready_timeout_seconds",900) if d.get("server") else 0')
+competency_arg=""; [[ "$competency_flag" == "True" ]] && competency_arg="--competency $competency"
 if [[ -z "$box_type" ]]; then
   box_type=$(hcloud server list -o json 2>/dev/null | python3 -c "
 import json,sys
@@ -104,15 +116,15 @@ for s in json.load(sys.stdin):
     if s['public_net']['ipv4']['ip']=='$ip': print(s['server_type']['name']); break" 2>/dev/null || true)
   [[ -n "$box_type" ]] || box_type="unknown"
 fi
-workers=$(jq_ "$arm" "d.get('server',{}).get('workers_by_box',{}).get('$box_type', 0)")
-[[ "$workers" != "0" ]] || die "arm names no embedder workers for box type '$box_type' (server.workers_by_box); pass --box-type or add it"
+workers=$(jq_ "$arm" "(d.get('server') or {}).get('workers_by_box',{}).get('$box_type', 0)")
+[[ "$needs_server" != "True" || "$workers" != "0" ]] || die "arm names no embedder workers for box type '$box_type' (server.workers_by_box); pass --box-type or add it"
 require_args=$(jq_ "$arm" '" ".join(f"--require {k}={v}" for k,v in d.get("require",{}).items())')
-preflight_args=$(jq_ "$arm" '" ".join(d.get("preflight",[]))')
+preflight_args=$(jq_ "$arm" '" ".join(d.get("preflight") or [])')
 harness_args=$(jq_ "$arm" '" ".join(d.get("harness",[]))')
 model=$(jq_ "$arm" 'next((d["harness"][i+1] for i,t in enumerate(d["harness"]) if t=="--model"), "")')
 [[ -n "$model" ]] || die "the arm's harness flags must name a dated --model (W1.1)"
-jvm_args=$(jq_ "$arm" '" ".join(d.get("server",{}).get("jvm",[]))')
-env_lines=$(jq_ "$arm" '"\n".join(f"export {k}={v}" for k,v in d.get("server",{}).get("env",{}).items())')
+jvm_args=$(jq_ "$arm" '" ".join((d.get("server") or {}).get("jvm",[]))')
+env_lines=$(jq_ "$arm" '"\n".join(f"export {k}={v}" for k,v in (d.get("server") or {}).get("env",{}).items())')
 
 log "arm $name ($competency) on $ip [$box_type], workers=$workers, replicates $start..$n -> $out"
 remote 'cat /root/deployed.txt' || die "box is not prepared (no /root/deployed.txt); run: replicates.sh prepare $ip <jar>"
@@ -148,6 +160,7 @@ for i in $(seq "$start" "$n"); do
   mkdir -p "$rdir"
   started=$(date -u +%FT%TZ)
   record "$tag" "r$i-$box_type" "$box_type" "running" "$started" ""
+  if [[ "$needs_server" == "True" ]]; then
   log "replicate $i/$n ($tag): fresh server"
   stop_server
   # A fresh process per replicate: no warm index, no residue from the previous run's scope.
@@ -186,6 +199,9 @@ PY
     record "$tag" "r$i-$box_type" "$box_type" "config-refused" "$started" "$(date -u +%FT%TZ)"
     die "configuration refused for $tag; stopping"
   fi
+  else
+    log "replicate $i/$n ($tag): no server (arm declares server: false)"
+  fi
   # Preflight, then the arm, on the box under nohup; the exit code lands in a .done file so a
   # dropped ssh session cannot lose a multi-hour run. runarm.sh keeps it observable and honest.
   remote "cat > /root/run-$tag.sh" <<EOS
@@ -193,10 +209,14 @@ PY
 set -uo pipefail
 export OPENAI_API_KEY=\$(cat /root/.openai_key)
 cd /root/harness
-/root/venv/bin/python -u preflight.py --base-url http://localhost:8080 --competency $competency --model $model $require_args $preflight_args 2>&1 | tee /root/preflight-$tag.log
-rc=\${PIPESTATUS[0]}
-if [ \$rc -ne 0 ]; then echo "PREFLIGHT FAILED rc=\$rc" | tee -a /root/preflight-$tag.log; echo "preflight:\$rc" > /root/run-$tag.done; exit \$rc; fi
-bash /root/harness/runarm.sh /root/arm-$tag.log /root/venv/bin/python -u run_memory_bench.py --competency $competency $harness_args $require_args --run-tag $tag --output-dir /root/results/$tag
+if [ "$run_preflight" = "True" ]; then
+  /root/venv/bin/python -u preflight.py --base-url http://localhost:8080 --competency $competency --model $model $require_args $preflight_args 2>&1 | tee /root/preflight-$tag.log
+  rc=\${PIPESTATUS[0]}
+  if [ \$rc -ne 0 ]; then echo "PREFLIGHT FAILED rc=\$rc" | tee -a /root/preflight-$tag.log; echo "preflight:\$rc" > /root/run-$tag.done; exit \$rc; fi
+else
+  echo "preflight skipped: the arm declares preflight: false" | tee /root/preflight-$tag.log
+fi
+bash /root/harness/runarm.sh /root/arm-$tag.log /root/venv/bin/python -u $harness_script $competency_arg $harness_args $require_args $extra --run-tag $tag --output-dir /root/results/$tag
 echo "arm:\$?" > /root/run-$tag.done
 EOS
   remote "chmod +x /root/run-$tag.sh; rm -f /root/run-$tag.done; mkdir -p /root/results/$tag; nohup /root/run-$tag.sh > /root/driver-$tag.log 2>&1 &"
@@ -209,13 +229,16 @@ EOS
   finished=$(date -u +%FT%TZ)
   # Evidence off the box: results, logs, the deployed manifest and the server log for this run.
   scp -q "${ssh_opts[@]}" root@"$ip":"/root/results/$tag/*.json" "$rdir/" 2>/dev/null || true
+  scp -q "${ssh_opts[@]}" root@"$ip":"/root/results/$tag/*.jsonl" "$rdir/" 2>/dev/null || true
   scp -q "${ssh_opts[@]}" root@"$ip":"/root/arm-$tag.log" "$rdir/" 2>/dev/null || true
   scp -q "${ssh_opts[@]}" root@"$ip":"/root/preflight-$tag.log" "$rdir/preflight.log" 2>/dev/null || true
   scp -q "${ssh_opts[@]}" root@"$ip":"/root/driver-$tag.log" "$rdir/arm-driver.log" 2>/dev/null || true
   scp -q "${ssh_opts[@]}" root@"$ip":/root/deployed.txt "$rdir/deployed.txt"
-  remote 'curl -s -m 10 http://localhost:8080/api/v1/config' > "$rdir/config-after.json" || true
-  remote "tail -2000 /root/server-$tag.log" > "$rdir/server.log" || true
-  stop_server
+  if [[ "$needs_server" == "True" ]]; then
+    remote 'curl -s -m 10 http://localhost:8080/api/v1/config' > "$rdir/config-after.json" || true
+    remote "tail -2000 /root/server-$tag.log" > "$rdir/server.log" || true
+    stop_server
+  fi
   case "$done_rc" in
     arm:0) status=ok ;;
     preflight:*) status="preflight-failed" ;;

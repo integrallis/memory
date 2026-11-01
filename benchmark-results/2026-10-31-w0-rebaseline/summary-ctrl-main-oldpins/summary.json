@@ -1,20 +1,22 @@
 {
   "manifest": "../replicates-ctrl-main-oldpins.json",
   "arm": "ctrl-main-oldpins (655462a, old pins)",
-  "arm_file": null,
+  "arm_file": "memory-bench/vps/arms/cr-headline-deployable.json",
   "competency": "Conflict_Resolution",
   "aggregate": {
     "requested": 1,
     "completed": 1,
+    "metric": "SubEM",
+    "secondary_metric": "F1",
     "missing": [],
     "damaged": [],
-    "subem_mean": 64.62,
-    "f1_mean": 34.38,
-    "subem_sd": null,
-    "f1_sd": null,
+    "score_mean": 64.62,
+    "secondary_mean": 34.38,
+    "score_sd": null,
+    "secondary_sd": null,
     "t95_df": null,
     "t95_half_width": null,
-    "subem_ci95": null,
+    "score_ci95": null,
     "per_sample_mean": {
       "s0": 63.0,
       "s1": 52.0,
@@ -37,8 +39,10 @@
       "results_file": "raw/ctrl-main-oldpins-cpx62/results_Conflict_Resolution_20261031_223338.json",
       "run_tag": "ctrl-main-oldpins",
       "timestamp": "2026-10-31T21:05:34.209572",
-      "subem": 64.62,
-      "f1": 34.38,
+      "metric": "SubEM",
+      "secondary_metric": "F1",
+      "score": 64.62,
+      "secondary": 34.38,
       "questions": 800,
       "question_failures": 0,
       "openai_retries": 0,
@@ -67,5 +71,8 @@
       }
     }
   ],
-  "arm_mismatches": []
+  "arm_mismatches": [
+    "ctrl-main-oldpins: model arm='gpt-4o-mini-2024-07-18' run='gpt-4o-mini'",
+    "ctrl-main-oldpins: require arm=['facts=true', 'factsModel=gpt-4o-mini-2024-07-18', 'graphHops=3', 'supersede=true'] run=['facts=true', 'graphHops=3', 'supersede=true']"
+  ]
 }
