@@ -1,20 +1,22 @@
 {
   "manifest": "../replicates-ctrl-frozen.json",
   "arm": "ctrl-frozen (2d99d81, old pins)",
-  "arm_file": null,
+  "arm_file": "memory-bench/vps/arms/cr-headline-deployable.json",
   "competency": "Conflict_Resolution",
   "aggregate": {
     "requested": 1,
     "completed": 1,
+    "metric": "SubEM",
+    "secondary_metric": "F1",
     "missing": [],
     "damaged": [],
-    "subem_mean": 60.75,
-    "f1_mean": 31.33,
-    "subem_sd": null,
-    "f1_sd": null,
+    "score_mean": 60.75,
+    "secondary_mean": 31.33,
+    "score_sd": null,
+    "secondary_sd": null,
     "t95_df": null,
     "t95_half_width": null,
-    "subem_ci95": null,
+    "score_ci95": null,
     "per_sample_mean": {
       "s0": 52.0,
       "s1": 56.0,
@@ -37,8 +39,10 @@
       "results_file": "raw/ctrl-frozen-ccx33/results_Conflict_Resolution_20261031_220421.json",
       "run_tag": "ctrl-frozen",
       "timestamp": "2026-10-31T20:05:21.951741",
-      "subem": 60.75,
-      "f1": 31.33,
+      "metric": "SubEM",
+      "secondary_metric": "F1",
+      "score": 60.75,
+      "secondary": 31.33,
       "questions": 800,
       "question_failures": 0,
       "openai_retries": 0,
@@ -67,5 +71,8 @@
       }
     }
   ],
-  "arm_mismatches": []
+  "arm_mismatches": [
+    "ctrl-frozen: model arm='gpt-4o-mini-2024-07-18' run='gpt-4o-mini'",
+    "ctrl-frozen: require arm=['facts=true', 'factsModel=gpt-4o-mini-2024-07-18', 'graphHops=3', 'supersede=true'] run=['facts=true', 'graphHops=3', 'supersede=true']"
+  ]
 }

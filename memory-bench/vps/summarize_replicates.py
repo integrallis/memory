@@ -116,17 +116,36 @@ def summarise_replicate(entry, base):
     config = result.get("config") or {}
     server = result.get("server_config") or {}
     after = result.get("server_config_after") or {}
-    samples, _ = per_sample(result)
     failures = result.get("question_failures", 0) or 0
+    if result.get("judged"):
+        # A judged arm (run_longmemeval.py): the headline is judged accuracy, the secondary is the
+        # benchmark's task-averaged accuracy, and the per-column table is per question type.
+        j = result["judged"]
+        score, secondary = 100.0 * j["overall"], 100.0 * j["task_averaged"]
+        metric, secondary_metric = "judged acc", "task-avg"
+        samples = collections.OrderedDict((t, round(100.0 * a, 2)) for t, a in j["per_type"].items())
+        if j.get("abstention") is not None:
+            samples["abstention"] = round(100.0 * j["abstention"], 2)
+        questions = j["n"]
+        extra = {"arm": result.get("arm"), "judge_model": result.get("judge_model"),
+                 "judge_models_resolved": result.get("judge_models_resolved"),
+                 "ingest_turns_per_second": (result.get("ingest") or {}).get("turns_per_second")}
+    else:
+        score, secondary = 100.0 * result["final_subem"], 100.0 * result["final_f1"]
+        metric, secondary_metric = "SubEM", "F1"
+        samples, _ = per_sample(result)
+        questions = result.get("num_evaluated", len(result.get("individual_results", [])))
+        extra = {}
     out.update({
         "status": "damaged" if failures else "ok",
         "results_file": os.path.relpath(path, base),
         "run_tag": result.get("run_tag"),
         "timestamp": result.get("timestamp"),
-        "subem": round(100.0 * result["final_subem"], 2),
-        "f1": round(100.0 * result["final_f1"], 2),
-        "questions": result.get("num_evaluated", len(result.get("individual_results", []))),
+        "metric": metric, "secondary_metric": secondary_metric,
+        "score": round(score, 2), "secondary": round(secondary, 2),
+        "questions": questions,
         "question_failures": failures,
+        **extra,
         "openai_retries": result.get("openai_retries", 0),
         "prompt": config.get("prompt"),
         "reader_model": config.get("model"),
@@ -182,24 +201,26 @@ def arm_mismatches(arm, replicates):
 
 def aggregate(replicates, requested):
     ok = [r for r in replicates if r["status"] == "ok"]
-    scores = [r["subem"] for r in ok]
-    f1s = [r["f1"] for r in ok]
+    scores = [r["score"] for r in ok]
+    secondaries = [r["secondary"] for r in ok]
     n = len(scores)
     agg = {"requested": requested, "completed": n,
+           "metric": ok[0]["metric"] if ok else None,
+           "secondary_metric": ok[0]["secondary_metric"] if ok else None,
            "missing": [r["label"] for r in replicates if r["status"] == "missing"],
            "damaged": [r["label"] for r in replicates if r["status"] == "damaged"]}
     if n:
-        agg["subem_mean"] = round(statistics.mean(scores), 2)
-        agg["f1_mean"] = round(statistics.mean(f1s), 2)
+        agg["score_mean"] = round(statistics.mean(scores), 2)
+        agg["secondary_mean"] = round(statistics.mean(secondaries), 2)
     if n >= 2:
         sd = statistics.stdev(scores)
         half = t95(n - 1) * sd / math.sqrt(n)
-        agg.update({"subem_sd": round(sd, 2), "f1_sd": round(statistics.stdev(f1s), 2),
+        agg.update({"score_sd": round(sd, 2), "secondary_sd": round(statistics.stdev(secondaries), 2),
                     "t95_df": n - 1, "t95_half_width": round(half, 2),
-                    "subem_ci95": [round(agg["subem_mean"] - half, 2), round(agg["subem_mean"] + half, 2)]})
+                    "score_ci95": [round(agg["score_mean"] - half, 2), round(agg["score_mean"] + half, 2)]})
     else:
-        agg.update({"subem_sd": None, "f1_sd": None, "t95_df": None, "t95_half_width": None,
-                    "subem_ci95": None})
+        agg.update({"score_sd": None, "secondary_sd": None, "t95_df": None, "t95_half_width": None,
+                    "score_ci95": None})
     labels = []
     for r in ok:
         for label in r["per_sample"]:
@@ -214,9 +235,12 @@ def aggregate(replicates, requested):
 def markdown(manifest, replicates, agg, mismatches):
     labels = list(agg["per_sample_mean"])
     short = [l.replace("factconsolidation_", "") for l in labels]
+    metric = agg.get("metric") or "score"
+    secondary = agg.get("secondary_metric") or "secondary"
     lines = [f"# {manifest.get('arm', 'arm')} — {manifest.get('competency', '')}, "
              f"{agg['completed']} of {agg['requested']} requested replicates", ""]
-    head = "| replicate | box | jar | commit | prompt | reader | SubEM | F1 | " + " | ".join(short) + " |"
+    head = (f"| replicate | box | jar | commit | prompt | reader | {metric} | {secondary} | "
+            + " | ".join(short) + " |")
     lines += [head, "|" + "---|" * (8 + len(short))]
     for r in replicates:
         if r["status"] == "missing":
@@ -230,17 +254,18 @@ def markdown(manifest, replicates, agg, mismatches):
         if resolved and set(resolved) != {reader}:
             reader += f" (served: {', '.join(resolved)})"
         cells = [f"{r['per_sample'].get(l, float('nan')):.0f}" for l in labels]
+        prompt = r.get("prompt") or r.get("arm") or ""
         lines.append(f"| {r['label']}{mark} | {r['box_type']} | {r['jar_sha256'][:12]} | {r['commit'][:40]} "
-                     f"| {r['prompt']} | {reader} | {r['subem']:.2f} | {r['f1']:.2f} | " + " | ".join(cells) + " |")
+                     f"| {prompt} | {reader} | {r['score']:.2f} | {r['secondary']:.2f} | " + " | ".join(cells) + " |")
     if agg["completed"]:
-        sd = f" ± {agg['subem_sd']:.2f}" if agg["subem_sd"] is not None else ""
-        ci = (f", 95% t-interval [{agg['subem_ci95'][0]:.2f}, {agg['subem_ci95'][1]:.2f}] (df={agg['t95_df']})"
-              if agg["subem_ci95"] else ", no interval at n=1")
+        sd = f" ± {agg['score_sd']:.2f}" if agg["score_sd"] is not None else ""
+        ci = (f", 95% t-interval [{agg['score_ci95'][0]:.2f}, {agg['score_ci95'][1]:.2f}] (df={agg['t95_df']})"
+              if agg["score_ci95"] else ", no interval at n=1")
         cells = [f"{agg['per_sample_mean'][l]:.1f}" for l in labels]
         lines.append(f"| **mean{sd} (n={agg['completed']} of {agg['requested']})** | | | | | | "
-                     f"**{agg['subem_mean']:.2f}** | {agg['f1_mean']:.2f} | " + " | ".join(cells) + " |")
-        lines += ["", f"SubEM mean {agg['subem_mean']:.2f}{sd}{ci}; F1 mean {agg['f1_mean']:.2f}"
-                  + (f" ± {agg['f1_sd']:.2f}" if agg["f1_sd"] is not None else "") + "."]
+                     f"**{agg['score_mean']:.2f}** | {agg['secondary_mean']:.2f} | " + " | ".join(cells) + " |")
+        lines += ["", f"{metric} mean {agg['score_mean']:.2f}{sd}{ci}; {secondary} mean {agg['secondary_mean']:.2f}"
+                  + (f" ± {agg['secondary_sd']:.2f}" if agg["secondary_sd"] is not None else "") + "."]
     if agg["missing"]:
         lines += ["", f"**{len(agg['missing'])} of {agg['requested']} requested replicates MISSING** "
                       f"({', '.join(agg['missing'])}). The mean above is over {agg['completed']} runs and "
@@ -251,14 +276,17 @@ def markdown(manifest, replicates, agg, mismatches):
     if mismatches:
         lines += ["", "Arm definition versus recorded run configuration (warnings):"]
         lines += [f"- {m}" for m in mismatches]
-    lines += ["", "Columns are the harness's sample order; every number is read from the results files "
-                  "named in summary.json."]
+    lines += ["", "Columns are the harness's sample order (or the benchmark's question types for a judged arm); "
+                  "every number is read from the results files named in summary.json."]
     return "\n".join(lines) + "\n"
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--manifest", required=True)
+    ap.add_argument("--manifest", required=True, action="append",
+                    help="replicates.json; repeatable, so replicates run on several boxes (one manifest "
+                         "each) are summarised together. Directories resolve relative to each manifest; "
+                         "`requested` is the largest value seen unless --requested is given.")
     ap.add_argument("--arm", help="arm.json to check the recorded configuration against")
     ap.add_argument("--requested", type=int, help="override the manifest's requested count")
     ap.add_argument("--out", help="directory for summary.json / summary.md (default: beside the manifest)")
@@ -266,10 +294,19 @@ def main():
     args = ap.parse_args()
 
     global base_dir
-    manifest = json.load(open(args.manifest, encoding="utf-8"))
-    base_dir = os.path.dirname(os.path.abspath(args.manifest))
-    requested = args.requested or manifest.get("requested") or len(manifest["replicates"])
-    replicates = [summarise_replicate(e, base_dir) for e in manifest["replicates"]]
+    manifests = [json.load(open(m, encoding="utf-8")) for m in args.manifest]
+    manifest = manifests[0]
+    base_dir = os.path.dirname(os.path.abspath(args.manifest[0]))
+    requested = args.requested or max(m.get("requested") or len(m["replicates"]) for m in manifests)
+    replicates = []
+    for path, m in zip(args.manifest, manifests):
+        here = os.path.dirname(os.path.abspath(path))
+        for e in m["replicates"]:
+            rep = summarise_replicate(e, here)
+            if rep.get("results_file"):
+                rep["results_file"] = os.path.relpath(os.path.join(here, rep["results_file"]), base_dir)
+            replicates.append(rep)
+    replicates.sort(key=lambda r: r["label"])
     # Requested replicates that never even produced a directory entry are missing too.
     for i in range(len(replicates), requested):
         replicates.append({"label": f"(replicate {i + 1})", "dir": "", "box_type": "—", "jar_sha256": "",
@@ -282,7 +319,7 @@ def main():
         mismatches = arm_mismatches(arm, replicates)
     out_dir = args.out or base_dir
     os.makedirs(out_dir, exist_ok=True)
-    summary = {"manifest": os.path.relpath(args.manifest, out_dir), "arm": manifest.get("arm"),
+    summary = {"manifest": [os.path.relpath(m, out_dir) for m in args.manifest], "arm": manifest.get("arm"),
                "arm_file": args.arm, "competency": manifest.get("competency"),
                "aggregate": agg, "replicates": replicates, "arm_mismatches": mismatches}
     with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as f:

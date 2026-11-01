@@ -1,0 +1,471 @@
+#!/usr/bin/env python3
+"""LongMemEval-S, judged: the benchmark's own reading prompt, its own judge, its own metric.
+
+What this measures and what it does not. The field's leader band on LongMemEval is LLM-judged
+accuracy (self-reported 94-96, `sota-review-competitive-gaps-2026-10-30.md`). Until now we had only
+retrieval recall on this set (E5), which is a different quantity and must never be set beside those
+numbers. This arm produces the comparable one: for every question, the history is ingested through
+the running server, the question is asked, the top-k hits are read with the benchmark's reading
+prompt by the pinned reader, and the answer is judged by the benchmark's judge model under its own
+per-type prompt. The number it reports is "judged accuracy" and is labelled so.
+
+Protocol, read at source (longmemeval_upstream/, commit 9e0b455f; `lme_protocol.json` is generated
+from those files, never retyped):
+
+- Index: at turn granularity the benchmark indexes USER turns only, by content
+  (run_retrieval.py `process_item_flat_index`). So does this arm, as one memory per user turn in a
+  fresh scope per question, carrying the session's date as `occurredAt` and the session id as
+  `sessionId`. `--index-roles both` stores assistant turns as well; that is an ablation, not the
+  protocol.
+- Read: a retrieved turn is expanded to its round (the turn and the one after it), rounds are
+  sorted by session date and written as `### Session i` blocks in the benchmark's json history
+  format, truncated to the model's window minus the generation budget minus 1000 tokens, and fed to
+  the "con" reading prompt (step-by-step), 800 completion tokens, temperature 0
+  (run_generation.py). Top-k defaults to the benchmark's 50.
+- Judge: `gpt-4o-2024-08-06`, the per-type prompt, 10 tokens, temperature 0, label = "yes" in the
+  response (evaluate_qa.py). Abstention questions (`_abs` ids) use the abstention prompt.
+- Metrics: per-type accuracy, task-averaged accuracy (mean of the six types), overall accuracy,
+  abstention accuracy (print_qa_metrics.py). The hypotheses are also written in the benchmark's
+  jsonl format so its own `evaluate_qa.py` can judge them independently of this file.
+
+The floor. `--floor` skips ingestion and retrieval and asks the reader the question alone, under the
+benchmark's own no-retrieval prompt. Every judged number is reported beside this: a reader that
+answers from parametric memory scores above zero with no memory at all (E54 is the same lesson on
+MemoryAgentBench), and a system's contribution is the margin over that floor, not the raw number.
+
+Model ids are dated snapshots (model_ids.py); an alias is refused. The id the vendor names on every
+response is counted into the result (`reader_models_resolved`, `judge_models_resolved`).
+
+    python run_longmemeval.py --run-tag lme-r1 --require facts=false --output-dir ./results
+    python run_longmemeval.py --floor --run-tag lme-floor --output-dir ./results
+"""
+
+import argparse
+import collections
+import hashlib
+import json
+import os
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+
+import requests
+import tiktoken
+from openai import OpenAI
+
+import model_ids
+import run_memory_bench as bench
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROTOCOL = json.load(open(os.path.join(HERE, "lme_protocol.json"), encoding="utf-8"))
+COMPETENCY = "LongMemEval-S"
+
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def load_dataset(path, allow_download):
+    """The benchmark's released file, digest-checked. Downloaded from its published URL when
+    absent and allowed: an unfetched public file is "not done yet", not a blocker."""
+    want = PROTOCOL["dataset"]["sha256"]
+    if not os.path.exists(path):
+        if not allow_download:
+            raise SystemExit(f"dataset not found at {path}; pass --download to fetch it from {PROTOCOL['dataset']['url']}")
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        print(f"downloading {PROTOCOL['dataset']['url']} -> {path}", flush=True)
+        with requests.get(PROTOCOL["dataset"]["url"], stream=True, timeout=600) as r:
+            r.raise_for_status()
+            with open(path + ".part", "wb") as f:
+                for chunk in r.iter_content(1 << 20):
+                    f.write(chunk)
+        os.replace(path + ".part", path)
+    got = sha256_of(path)
+    if got != want:
+        raise SystemExit(f"dataset digest mismatch at {path}: {got} != {want}; this is not the benchmark's file")
+    data = json.load(open(path, encoding="utf-8"))
+    if len(data) != PROTOCOL["dataset"]["questions"]:
+        raise SystemExit(f"expected {PROTOCOL['dataset']['questions']} questions, found {len(data)}")
+    return data, got
+
+
+def parse_date(text):
+    """'2023/05/20 (Sat) 02:21' as the benchmark writes it; None when it does not parse."""
+    try:
+        return datetime.strptime(text, "%Y/%m/%d (%a) %H:%M").replace(tzinfo=timezone.utc)
+    except (ValueError, TypeError):
+        return None
+
+
+class Judge:
+    """The benchmark's judge, called the way evaluate_qa.py calls it, with visible retries."""
+
+    def __init__(self, model):
+        self.model = model_ids.require_dated(model, "--judge-model")
+        self.client = OpenAI(timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
+        self.response_models = collections.Counter()
+        self.retries = 0
+        self.spec = PROTOCOL["judge"]
+
+    def prompt(self, question_type, question_id, question, answer, hypothesis):
+        if self.spec["abstention_rule"] == "'_abs' in question_id" and "_abs" in question_id:
+            template = self.spec["templates"]["abstention"]
+        else:
+            template = self.spec["templates"][question_type]
+        return template.format(question, answer, hypothesis)
+
+    def judge(self, question_type, question_id, question, answer, hypothesis):
+        prompt = self.prompt(question_type, question_id, question, answer, hypothesis)
+        for attempt in range(bench.OPENAI_ATTEMPTS):
+            try:
+                response = self.client.chat.completions.create(
+                    model=self.model, messages=[{"role": "user", "content": prompt}],
+                    n=self.spec["completion"]["n"], temperature=self.spec["completion"]["temperature"],
+                    max_tokens=self.spec["completion"]["max_tokens"])
+                self.response_models[getattr(response, "model", None) or "(unreported)"] += 1
+                text = (response.choices[0].message.content or "").strip()
+                return "yes" in text.lower(), text
+            except Exception as exc:  # noqa: BLE001 - transport faults are the point
+                self.retries += 1
+                if attempt == bench.OPENAI_ATTEMPTS - 1:
+                    raise
+                wait = 2 ** attempt
+                print(f"    [judge] attempt {attempt + 1} failed ({exc}); retrying in {wait}s", flush=True)
+                time.sleep(wait)
+        raise RuntimeError("unreachable")
+
+
+def probe(client_openai, model, label):
+    """One token, once: the vendor serves the pinned id under that name, or the run stops here."""
+    kwargs = {"model": model, "messages": [{"role": "user", "content": "Say OK."}]}
+    if model.startswith(("gpt-5", "o1", "o3", "o4")):
+        kwargs["max_completion_tokens"] = 16
+    else:
+        kwargs.update(temperature=0.0, max_tokens=1)
+    response = client_openai.chat.completions.create(**kwargs)
+    served = getattr(response, "model", None) or "(unreported)"
+    if served != model:
+        raise SystemExit(f"FATAL: {label} {model} was served as {served!r}; refusing to measure under a different snapshot")
+    print(f"[probe] {label} {model} served under that name", flush=True)
+
+
+def store_turn(client, text, user_id, session_id, occurred_at):
+    payload = {
+        "text": text, "memoryType": "semantic", "userId": user_id, "namespace": "longmemeval",
+        "sessionId": session_id, "source": "longmemeval", "topics": ["longmemeval"],
+    }
+    if occurred_at is not None:
+        payload["occurredAt"] = occurred_at.isoformat().replace("+00:00", "Z")
+    response = requests.post(f"{client.base_url}/api/v1/memories", json=payload, timeout=1800)
+    response.raise_for_status()
+    return response.json().get("data", {}).get("id")
+
+
+def ingest(client, entry, user_id, roles, workers):
+    """Every indexed turn of the question's history into one fresh scope. Returns the id map and
+    counts; a failed store is counted, never hidden."""
+    items = []
+    undated = 0
+    for s, (session_id, date_text, session) in enumerate(
+            zip(entry["haystack_session_ids"], entry["haystack_dates"], entry["haystack_sessions"])):
+        when = parse_date(date_text)
+        if when is None:
+            undated += 1
+        for t, turn in enumerate(session):
+            if roles == "user" and turn.get("role") != "user":
+                continue
+            content = (turn.get("content") or "").strip()
+            if not content:
+                continue
+            occurred = None if when is None else when.replace(second=min(59, t))
+            items.append((s, t, content, session_id, occurred))
+    id_map = {}
+    # The second key, by (session id, text). Measured 2026-11-01: the server's near-duplicate
+    # admission writes the candidate under its own id but answers with the NEIGHBOUR's id (273
+    # stores, 253 distinct ids returned, 39 sharing one), so 2-4 of 50 hits per question carried
+    # ids no store response had named. The text and session id are what the harness itself sent,
+    # so they identify the turn exactly. Filed as a server defect; this keeps the arm honest
+    # meanwhile and counts how often it was needed.
+    text_map = {}
+    failures = 0
+    started = time.time()
+
+    def one(item):
+        s, t, content, session_id, occurred = item
+        text_map.setdefault((session_id, content), (s, t))
+        return (s, t), store_turn(client, content, user_id, session_id, occurred)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(one, item) for item in items]
+        for future in as_completed(futures):
+            try:
+                key, memory_id = future.result()
+                if memory_id:
+                    id_map[memory_id] = key
+                else:
+                    failures += 1
+            except Exception as exc:  # noqa: BLE001 - one lost turn must not lose the question
+                failures += 1
+                print(f"    [store] failed: {str(exc)[:120]}", flush=True)
+    return id_map, text_map, len(items), failures, undated, time.time() - started
+
+
+def history_string(entry, hits, id_map, text_map, k, history_format):
+    """The benchmark's flat-turn reading context: each hit expanded to its round, rounds sorted by
+    session date, written as Session blocks (run_generation.py prepare_prompt)."""
+    rounds = []
+    unmapped = 0
+    by_text = 0
+    unmapped_hits = []
+    for hit in hits[:k]:
+        key = id_map.get(hit.get("id"))
+        if key is None:
+            key = text_map.get((hit.get("sessionId"), (hit.get("text") or "").strip()))
+            if key is not None:
+                by_text += 1
+        if key is None:
+            # A hit that is not one of the turns this question stored. Recorded rather than
+            # dropped silently: the smoke of 2026-11-01 saw 3-4 of 50 per question and the cause
+            # has to be read off these, not guessed.
+            unmapped += 1
+            unmapped_hits.append({k_: hit.get(k_) for k_ in ("id", "memoryType", "sessionId", "userId", "namespace")}
+                                 | {"text": (hit.get("text") or "")[:160]})
+            continue
+        s, t = key
+        session = entry["haystack_sessions"][s]
+        chunk = [dict(session[t])]
+        if t + 1 < len(session):
+            chunk.append(dict(session[t + 1]))
+        for turn in chunk:
+            turn.pop("has_answer", None)
+        rounds.append((entry["haystack_dates"][s], chunk))
+    rounds.sort(key=lambda x: x[0])
+    block = PROTOCOL["reading"]["session_block"]
+    text = ""
+    for i, (date, chunk) in enumerate(rounds):
+        if history_format == "json":
+            sess = PROTOCOL["reading"]["json_session_prefix"] + json.dumps(chunk)
+        else:
+            sess = "".join(PROTOCOL["reading"]["nl_turn_format"].format(turn["role"], turn["content"].strip())
+                           for turn in chunk)
+        text += block.format(i + 1, date, sess)
+    return text, len(rounds), unmapped, unmapped_hits, by_text
+
+
+def truncate(text, encoding, limit):
+    tokens = encoding.encode(text, allowed_special={"<|endoftext|>"})
+    if len(tokens) <= limit:
+        return text, len(tokens), False
+    return encoding.decode(tokens[:limit]), limit, True
+
+
+def metrics(rows):
+    by_type = collections.defaultdict(list)
+    abstention = []
+    for r in rows:
+        if r.get("label") is None:
+            continue
+        by_type[r["question_type"]].append(1 if r["label"] else 0)
+        if r["abstention"]:
+            abstention.append(1 if r["label"] else 0)
+    per_type = {t: sum(v) / len(v) for t, v in sorted(by_type.items())}
+    counts = {t: len(v) for t, v in sorted(by_type.items())}
+    all_labels = [x for v in by_type.values() for x in v]
+    return {
+        "metric": "judged accuracy (LongMemEval evaluate_qa.py protocol)",
+        "per_type": per_type, "per_type_n": counts,
+        "task_averaged": sum(per_type.values()) / len(per_type) if per_type else None,
+        "overall": sum(all_labels) / len(all_labels) if all_labels else None,
+        "abstention": sum(abstention) / len(abstention) if abstention else None,
+        "abstention_n": len(abstention), "n": len(all_labels),
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--base-url", default=os.environ.get("MEMORY_SERVER_URL", "http://localhost:8080"))
+    ap.add_argument("--dataset", default=os.environ.get("LME_DATASET", "/root/datasets/longmemeval_s_cleaned.json"))
+    ap.add_argument("--download", action="store_true", help="fetch the dataset from its published URL if absent")
+    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot,
+                    help="the reader, a dated snapshot; the benchmark's own gpt-4o-mini pin by default")
+    ap.add_argument("--judge-model", default=PROTOCOL["judge"]["model"], type=model_ids.dated_snapshot,
+                    help="the judge; the benchmark fixes gpt-4o-2024-08-06 and its metric printer asserts it")
+    ap.add_argument("--retrieve-num", type=int, default=PROTOCOL["reading"]["defaults"]["topk_context"],
+                    help="top-k turns read, each expanded to its round; the benchmark's default is 50")
+    ap.add_argument("--store-workers", type=int, default=4)
+    ap.add_argument("--index-roles", choices=["user", "both"], default="user",
+                    help="which turns become memories; the benchmark indexes user turns only")
+    ap.add_argument("--reading", choices=["cot", "direct"], default="cot",
+                    help="the benchmark's 'con' step-by-step prompt (recommended upstream) or the direct one")
+    ap.add_argument("--history-format", choices=["json", "nl"], default="json")
+    ap.add_argument("--floor", action="store_true", help="no memory: the reader alone under the no-retrieval prompt")
+    ap.add_argument("--max-questions", type=int, default=None)
+    ap.add_argument("--types", default="", help="comma-separated question types to keep (default all)")
+    ap.add_argument("--shard", default=None, metavar="i/n", help="question list strided into n shards; run shard i (1-based)")
+    ap.add_argument("--run-tag", default=None)
+    ap.add_argument("--require", action="append", metavar="KEY=VALUE",
+                    help="assert the server reports this setting before running; repeatable")
+    ap.add_argument("--output-dir", default="./results")
+    ap.add_argument("--checkpoint-every", type=int, default=10)
+    args = ap.parse_args()
+
+    if not os.environ.get("OPENAI_API_KEY"):
+        raise SystemExit("FATAL: OPENAI_API_KEY is not set")
+    run_tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    arm = "floor" if args.floor else "judged"
+    gen_length = PROTOCOL["reading"]["gen_length"][args.reading]
+    model_max = PROTOCOL["reading"]["model_max_length"].get(args.model, 128000)
+    context_limit = model_max - gen_length - 1000
+    encoding = tiktoken.get_encoding("o200k_base")
+
+    print(f"LongMemEval-S {arm} arm — reader {args.model}, judge {args.judge_model}, k={args.retrieve_num}, "
+          f"reading={args.reading}, history={args.history_format}, index-roles={args.index_roles}, tag {run_tag}")
+    data, dataset_sha = load_dataset(args.dataset, args.download)
+    questions = data
+    if args.types:
+        wanted = {t.strip() for t in args.types.split(",") if t.strip()}
+        questions = [q for q in questions if q["question_type"] in wanted]
+    if args.shard:
+        i, _, n = args.shard.partition("/")
+        i, n = int(i), int(n)
+        questions = questions[i - 1::n]
+    if args.max_questions:
+        questions = questions[: args.max_questions]
+    print(f"questions: {len(questions)} of {len(data)}", flush=True)
+
+    client = bench.MemoryServerClient(args.base_url, COMPETENCY, args.model, args.retrieve_num, "base",
+                                      max_answer_tokens=gen_length)
+    judge = Judge(args.judge_model)
+    probe(client.openai, args.model, "reader")
+    probe(judge.client, args.judge_model, "judge")
+
+    server_config = {}
+    if not args.floor:
+        if not client.healthy():
+            raise SystemExit(f"server at {args.base_url} failed the health check")
+        server_config = client.config()
+        print("[config] " + "  ".join(f"{k}={v}" for k, v in server_config.items() if v != "" and not k.startswith("type.")))
+        for requirement in args.require or []:
+            key, _, expected = requirement.partition("=")
+            actual = server_config.get(key)
+            if actual is None:
+                raise SystemExit(f"FATAL: server reports no setting named {key!r}; cannot verify arm")
+            if actual != expected:
+                raise SystemExit(f"FATAL: arm requires {key}={expected!r} but the server reports {actual!r}. Refusing to run.")
+        if args.require:
+            print(f"[config] verified: {', '.join(args.require)}", flush=True)
+
+    results = {
+        "competency": COMPETENCY, "arm": arm, "timestamp": datetime.now(timezone.utc).isoformat(),
+        "config": vars(args), "run_tag": run_tag, "server_config": server_config,
+        "protocol": {"source": PROTOCOL["source"], "reading": args.reading, "history_format": args.history_format,
+                     "topk": args.retrieve_num, "index_roles": args.index_roles, "gen_length": gen_length,
+                     "context_limit_tokens": context_limit, "judge_completion": PROTOCOL["judge"]["completion"]},
+        "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"]},
+        "reader_model": args.model, "reader_models_resolved": {},
+        "judge_model": args.judge_model, "judge_models_resolved": {},
+        "openai_retries": 0, "judge_retries": 0, "question_failures": 0,
+        "rows": [], "judged": None, "ingest": {},
+    }
+    os.makedirs(args.output_dir, exist_ok=True)
+    partial = os.path.join(args.output_dir, f"partial_{COMPETENCY}_{run_tag}.json")
+    hyp_path = os.path.join(args.output_dir, f"hypotheses_{run_tag}.jsonl")
+    judged_path = os.path.join(args.output_dir, f"judged_{run_tag}.jsonl")
+    hyp_f = open(hyp_path, "w", encoding="utf-8")
+    judged_f = open(judged_path, "w", encoding="utf-8")
+
+    def checkpoint():
+        results["reader_models_resolved"] = dict(client.response_models)
+        results["judge_models_resolved"] = dict(judge.response_models)
+        results["openai_retries"] = client.openai_retries
+        results["judge_retries"] = judge.retries
+        results["judged"] = metrics(results["rows"])
+        with open(partial, "w", encoding="utf-8") as f:
+            json.dump(results, f, indent=2, default=str)
+
+    total_turns = total_seconds = 0.0
+    for index, entry in enumerate(questions):
+        qid = entry["question_id"]
+        row = {"question_id": qid, "question_type": entry["question_type"], "abstention": "_abs" in qid,
+               "question": entry["question"], "answer": entry["answer"], "question_date": entry["question_date"]}
+        try:
+            if args.floor:
+                template = PROTOCOL["reading"]["templates"]["no_retrieval"]
+                if args.reading == "cot":
+                    template += PROTOCOL["reading"]["templates"]["no_retrieval_cot_suffix"]
+                prompt = template.format(entry["question"])
+                row.update(turns_stored=0, store_failures=0, retrieved=0, rounds=0, unmapped=0, ingest_seconds=0.0)
+            else:
+                user_id = f"{run_tag}-{qid}"
+                id_map, text_map, stored, failures, undated, seconds = ingest(client, entry, user_id, args.index_roles, args.store_workers)
+                total_turns += stored
+                total_seconds += seconds
+                hits = client.search(entry["question"], user_id, "longmemeval")
+                history, rounds, unmapped, unmapped_hits, by_text = history_string(
+                    entry, hits, id_map, text_map, args.retrieve_num, args.history_format)
+                history, history_tokens, truncated = truncate(history, encoding, context_limit)
+                prompt = PROTOCOL["reading"]["templates"][args.reading].format(history, entry["question_date"], entry["question"])
+                row.update(turns_stored=stored, store_failures=failures, undated_sessions=undated,
+                           retrieved=len(hits), rounds=rounds, unmapped=unmapped, unmapped_hits=unmapped_hits,
+                           mapped_by_text=by_text, stored_ids=len(id_map), history_tokens=history_tokens,
+                           truncated=truncated, ingest_seconds=round(seconds, 1),
+                           ingest_turns_per_second=round(stored / seconds, 2) if seconds else None)
+            hypothesis = (client._complete([{"role": "user", "content": prompt}]) or "").strip()
+            label, judge_text = judge.judge(entry["question_type"], qid, entry["question"], entry["answer"], hypothesis)
+            row.update(hypothesis=hypothesis, label=label, judge_response=judge_text)
+            print(json.dumps({"question_id": qid, "hypothesis": hypothesis}), file=hyp_f, flush=True)
+            print(json.dumps({"question_id": qid, "hypothesis": hypothesis,
+                              "autoeval_label": {"model": args.judge_model, "label": label}}), file=judged_f, flush=True)
+            mark = "yes" if label else "NO "
+            print(f"[{index + 1}/{len(questions)}] {qid} {entry['question_type']:26s} {mark}  "
+                  + (f"turns={row['turns_stored']} rounds={row['rounds']} {row['ingest_seconds']}s" if not args.floor else "floor"),
+                  flush=True)
+        except Exception as exc:  # noqa: BLE001 - one failed question must not take the arm with it
+            results["question_failures"] += 1
+            row.update(failed=str(exc)[:300], label=None)
+            print(f"[{index + 1}/{len(questions)}] {qid} FAILED: {str(exc)[:160]}", flush=True)
+        results["rows"].append(row)
+        if (index + 1) % args.checkpoint_every == 0:
+            checkpoint()
+
+    checkpoint()
+    hyp_f.close()
+    judged_f.close()
+    results["ingest"] = {"turns_stored": int(total_turns), "seconds": round(total_seconds, 1),
+                         "turns_per_second": round(total_turns / total_seconds, 2) if total_seconds else None}
+    if not args.floor:
+        try:
+            results["server_config_after"] = client.config()
+        except Exception as exc:  # noqa: BLE001
+            results["server_config_after"] = {"error": str(exc)}
+    out = os.path.join(args.output_dir, f"results_{COMPETENCY}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json")
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2, default=str)
+    try:
+        os.remove(partial)
+    except OSError:
+        pass
+
+    j = results["judged"]
+    print(f"\n{COMPETENCY} {arm}: judged accuracy {100 * j['overall']:.2f}  task-averaged {100 * j['task_averaged']:.2f}  "
+          f"abstention {100 * (j['abstention'] or 0):.2f} (n={j['n']})")
+    for t, acc in j["per_type"].items():
+        print(f"  {t:28s} {100 * acc:6.2f}  (n={j['per_type_n'][t]})")
+    if results["question_failures"]:
+        print(f"\n*** {results['question_failures']} QUESTION(S) FAILED — this arm is not comparable to one that saw none. ***")
+    for label, counter, pinned in (("READER", client.response_models, args.model), ("JUDGE", judge.response_models, args.judge_model)):
+        if counter and set(counter) != {pinned}:
+            print(f"\n*** {label} DRIFT: asked for {pinned}, responses named {dict(counter)}. ***")
+    if results["ingest"].get("turns_per_second"):
+        print(f"ingest: {results['ingest']['turns_stored']} turns in {results['ingest']['seconds']}s "
+              f"({results['ingest']['turns_per_second']} turns/s)")
+    print(f"saved: {out}\nhypotheses (benchmark jsonl): {hyp_path}\njudged (evaluate_qa.py format): {judged_path}")
+
+
+if __name__ == "__main__":
+    main()
