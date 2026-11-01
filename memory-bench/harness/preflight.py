@@ -10,7 +10,11 @@ fails. It is not a substitute for judgement — stages 4 and 5 print raw output 
 because the two costliest misses (trunks splitting every chain, supersession inverted) were both
 visible in one printed record and neither would have tripped an assertion written in advance.
 
-    python preflight.py --require facts=true --arm trunk
+    python preflight.py --require facts=true --arm trunk --model gpt-4o-mini-2024-07-18
+
+Model ids are dated snapshots (model_ids.py): the reader given here is probed once and the server's
+extractor is read back after the sample is stored, so a run under an alias, a misspelled snapshot or
+a vendor that serves something other than what was pinned is a refusal here and not a number later.
 
 Exit code 0 means the arm may run. Anything else means it may not.
 """
@@ -25,6 +29,8 @@ from datetime import datetime, timedelta, timezone
 import requests
 import tiktoken
 from datasets import load_dataset
+
+import model_ids
 
 DOC_EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
 FAILURES = []
@@ -48,6 +54,9 @@ def main():
     ap.add_argument("--competency", default="Conflict_Resolution")
     ap.add_argument("--arm", default="trunk", choices=["chunks", "walk", "trunk"])
     ap.add_argument("--require", action="append", default=[], metavar="KEY=VALUE")
+    # The reader the arm will run, so the gate can ask the vendor for it once and read back the
+    # id it serves. Must match the arm's --model; both refuse an alias (model_ids.py).
+    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot)
     ap.add_argument("--sample", type=int, default=0)
     # Must match the arm being gated. Preflight chunked at a fixed 1,000 while the harness gained
     # --chunk-size, which would have made every projection, every retrieved record printed in
@@ -73,6 +82,42 @@ def main():
     for req in args.require:
         key, _, want = req.partition("=")
         check(f"server reports {key}={want}", cfg.get(key) == want, f"actual {cfg.get(key)!r}")
+    # Every hosted stage that is on must name a dated snapshot. The server refuses to start on an
+    # alias since 2026-10-31, so against a current build this cannot fail; against an older jar it
+    # is exactly the check that says "this build measures under an alias" before the arm spends
+    # anything. E110: the campaign's frozen build moved three points in seven weeks under one.
+    for flag, key in (("facts", "factsModel"), ("rerank", "rerankModel"),
+                      ("summarizer", "summarizerModel")):
+        if cfg.get(flag) == "true":
+            check(f"{key} is a dated snapshot", model_ids.is_dated(cfg.get(key)),
+                  f"actual {cfg.get(key)!r}")
+            check(f"{key}Resolved is reported", f"{key}Resolved" in cfg,
+                  "build predates response-model reporting — deploy a current jar")
+    if FAILURES:
+        return finish()
+
+    # ---------------------------------------------------------------- 1b
+    stage("1b", "the reader is the pinned snapshot, and the vendor serves it under that name")
+    # One completion, one token: the cheapest possible proof that the id exists for this key and
+    # that the vendor's response names the same snapshot that was asked for. The arm records the
+    # response-named id on every call (reader_models_resolved); this is the same check, once,
+    # before anything is spent.
+    try:
+        from openai import OpenAI
+        client = OpenAI(timeout=60, max_retries=0)
+        if args.model.startswith(("gpt-5", "o1", "o3", "o4")):
+            probe = client.chat.completions.create(
+                model=args.model, messages=[{"role": "user", "content": "Say OK."}],
+                max_completion_tokens=16)
+        else:
+            probe = client.chat.completions.create(
+                model=args.model, messages=[{"role": "user", "content": "Say OK."}],
+                temperature=0.0, max_tokens=1)
+        served = getattr(probe, "model", None) or "(unreported)"
+        check(f"reader {args.model} is served under that name", served == args.model,
+              f"response.model={served!r}")
+    except Exception as exc:
+        check(f"reader {args.model} answers", False, str(exc)[:160])
     if FAILURES:
         return finish()
 
@@ -129,6 +174,25 @@ def main():
     projected = (ingest + build) * 40
     check("projected cost of the largest sample is survivable",
           projected < 4 * 3600, f"~{projected/3600:.1f}h at 40x this sample")
+
+    # Now that the server has made real calls, read back what the vendor served it. Before the
+    # sample was stored these fields were empty by construction; after it they are the effect, not
+    # the declaration. A facts arm whose extractor failed every call -- a misspelled snapshot id,
+    # a revoked key -- stored every chunk whole and would run for hours reporting facts=true.
+    cfg = requests.get(f"{args.base_url}/api/v1/config", timeout=30).json().get("data", {})
+    if cfg.get("facts") == "true":
+        check("extractor made calls that succeeded", cfg.get("factsCallFailures") == "0",
+              f"factsCallFailures={cfg.get('factsCallFailures')!r}")
+        check(f"extractor responses named the pinned {cfg.get('factsModel')}",
+              cfg.get("factsModelResolved") == cfg.get("factsModel")
+              and cfg.get("factsResponseMismatches") == "0",
+              f"factsModelResolved={cfg.get('factsModelResolved')!r} "
+              f"mismatches={cfg.get('factsResponseMismatches')!r}")
+    for req in args.require:
+        key, _, want = req.partition("=")
+        if key.endswith("Resolved"):
+            check(f"server reports {key}={want} after ingest", cfg.get(key) == want,
+                  f"actual {cfg.get(key)!r}")
 
     # ---------------------------------------------------------------- 4
     stage(4, "READ what retrieval returns — verbatim, for a human")

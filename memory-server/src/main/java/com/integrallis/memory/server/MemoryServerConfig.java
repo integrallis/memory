@@ -100,9 +100,24 @@ public class MemoryServerConfig {
       name = "memory.server.summarizer.enabled",
       havingValue = "true")
   public com.integrallis.memory.api.inference.Summarizer summarizer(
-      @Value("${memory.server.summarizer.model:gpt-4o-mini}") String model) {
+      @Value("${memory.server.summarizer.model:gpt-4o-mini-2024-07-18}") String model) {
     System.out.println("[memory-server] summarizer: " + model);
     return new com.integrallis.memory.server.consolidation.OpenAiSummarizer(model);
+  }
+
+  /**
+   * The hosted listwise reranker, when the stage is on. Its own bean so that {@code /config} can
+   * ask it which model the vendor actually served; built inside the store it was unreachable, and a
+   * pinned id nobody can check against a response is a declaration, not a measurement.
+   */
+  @Bean
+  @Profile("!test")
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+      name = "memory.server.rerank.enabled",
+      havingValue = "true")
+  public com.integrallis.memory.api.inference.Reranker reranker(
+      @Value("${memory.server.rerank.model:gpt-4o-mini-2024-07-18}") String model) {
+    return new com.integrallis.memory.server.rerank.OpenAiReranker(model);
   }
 
   /**
@@ -156,7 +171,7 @@ public class MemoryServerConfig {
   @Bean
   public com.integrallis.memory.api.inference.FactExtractor factExtractor(
       @Value("${memory.server.facts.enabled:false}") boolean enabled,
-      @Value("${memory.server.facts.model:gpt-4o-mini}") String model,
+      @Value("${memory.server.facts.model:gpt-4o-mini-2024-07-18}") String model,
       @Value("${memory.server.facts.vocabulary:}") String vocabularyFile,
       com.integrallis.memory.api.inference.PredicateResolver resolver) {
     if (!enabled) {
@@ -306,8 +321,11 @@ public class MemoryServerConfig {
       TypeRegistry types,
       RetrievalSettings retrieval,
       @Value("${memory.server.rerank.enabled:false}") boolean rerank,
-      @Value("${memory.server.rerank.model:gpt-4o-mini}") String rerankModel,
+      @Value("${memory.server.rerank.model:gpt-4o-mini-2024-07-18}") String rerankModel,
       @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
+      org.springframework.beans.factory.ObjectProvider<
+              com.integrallis.memory.api.inference.Reranker>
+          rerankers,
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.index:vectors}") String indexKind,
       @Value("${memory.server.admission.supersede:true}") boolean supersede,
@@ -393,8 +411,7 @@ public class MemoryServerConfig {
       // distinguishable from their boot logs alone.
       System.out.println(
           "[memory-server] rerank: ON model=" + rerankModel + " overFetch=" + rerankOverFetch);
-      builder.reranker(
-          new com.integrallis.memory.server.rerank.OpenAiReranker(rerankModel), rerankOverFetch);
+      builder.reranker(rerankers.getObject(), rerankOverFetch);
     }
     // One line that fully identifies the arm. The reranker used to be absent from it -- described
     // separately, in a comment, as something callers "must record beside" the retrieval line --

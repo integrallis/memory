@@ -28,6 +28,7 @@ from pathlib import Path
 import tiktoken
 from datasets import load_dataset
 
+import model_ids
 import run_memory_bench as bench
 
 
@@ -36,8 +37,8 @@ def main():
     parser.add_argument("--competency", default="Conflict_Resolution")
     parser.add_argument("--prompt", default="production-example",
                         choices=sorted(bench.SYSTEM_PROMPTS) + ["bench"])
-    parser.add_argument("--model", default="gpt-4.1-mini",
-                        help="a long-context model; 4.1-mini carries ~1M tokens")
+    parser.add_argument("--model", default="gpt-4.1-mini-2025-04-14", type=model_ids.dated_snapshot,
+                        help="a long-context model as a dated snapshot; 4.1-mini carries ~1M tokens")
     parser.add_argument("--context-limit", type=int, default=900_000,
                         help="refuse a sample above this many tokens rather than truncate it")
     parser.add_argument("--max-answer-tokens", type=int, default=10)
@@ -138,6 +139,8 @@ def main():
     path.write_text(json.dumps({
         "arm": "long-context-no-memory",
         "config": vars(args),
+        "reader_model": args.model,
+        "reader_models_resolved": dict(reader.response_models),
         "per_sample": per_sample,
         "skipped": skipped,
         "overall": {"subem": overall, "f1": overall_f1, "n": total_n},

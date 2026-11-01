@@ -16,11 +16,18 @@
 package com.integrallis.memory.server.api;
 
 import com.integrallis.memory.api.erasure.ErasureAuthority;
+import com.integrallis.memory.api.inference.FactExtractor;
+import com.integrallis.memory.api.inference.Reranker;
+import com.integrallis.memory.api.inference.Summarizer;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.server.api.dto.ApiResponse;
+import com.integrallis.memory.server.consolidation.OpenAiSummarizer;
+import com.integrallis.memory.server.extraction.LlmFactExtractor;
+import com.integrallis.memory.server.rerank.OpenAiReranker;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -60,7 +67,11 @@ public class ConfigController {
   private final boolean canonicalPredicates;
   private final String vocabulary;
   private final boolean summarizer;
+  private final String summarizerModel;
   private final boolean consolidation;
+  private final FactExtractor factExtractor;
+  private final ObjectProvider<Summarizer> summarizers;
+  private final ObjectProvider<Reranker> rerankers;
   private final String dataDir;
   private final String journalFile;
   private final boolean erasureEnabled;
@@ -76,13 +87,14 @@ public class ConfigController {
       @Value("${memory.server.embedder:gemma}") String embedder,
       @Value("${memory.server.embedder-workers:0}") int embedderWorkers,
       @Value("${memory.server.rerank.enabled:false}") boolean rerank,
-      @Value("${memory.server.rerank.model:gpt-4o-mini}") String rerankModel,
+      @Value("${memory.server.rerank.model:gpt-4o-mini-2024-07-18}") String rerankModel,
       @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
       @Value("${memory.server.facts.enabled:false}") boolean facts,
-      @Value("${memory.server.facts.model:gpt-4o-mini}") String factsModel,
+      @Value("${memory.server.facts.model:gpt-4o-mini-2024-07-18}") String factsModel,
       @Value("${memory.server.facts.canonical-predicates:true}") boolean canonicalPredicates,
       @Value("${memory.server.facts.vocabulary:}") String vocabulary,
       @Value("${memory.server.summarizer.enabled:false}") boolean summarizer,
+      @Value("${memory.server.summarizer.model:gpt-4o-mini-2024-07-18}") String summarizerModel,
       @Value("${memory.server.consolidation.enabled:false}") boolean consolidation,
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.audit.journal:}") String journalFile,
@@ -90,7 +102,10 @@ public class ConfigController {
       ErasureAuthority erasureAuthority,
       com.integrallis.memory.facade.Memory memory,
       com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
-      com.integrallis.memory.server.trunk.TrunkService trunks) {
+      com.integrallis.memory.server.trunk.TrunkService trunks,
+      FactExtractor factExtractor,
+      ObjectProvider<Summarizer> summarizers,
+      ObjectProvider<Reranker> rerankers) {
     this.erasureEnabled = erasureEnabled;
     this.erasureAuthority = erasureAuthority;
     this.memory = memory;
@@ -108,7 +123,11 @@ public class ConfigController {
     this.canonicalPredicates = canonicalPredicates;
     this.vocabulary = vocabulary;
     this.summarizer = summarizer;
+    this.summarizerModel = summarizerModel;
     this.consolidation = consolidation;
+    this.factExtractor = factExtractor;
+    this.summarizers = summarizers;
+    this.rerankers = rerankers;
     this.dataDir = dataDir;
     this.journalFile = journalFile;
   }
@@ -146,9 +165,41 @@ public class ConfigController {
     config.put("rerankOverFetch", rerank ? String.valueOf(rerankOverFetch) : "");
     config.put("facts", String.valueOf(facts));
     config.put("factsModel", facts ? factsModel : "");
+    // Every hosted model id above is a dated snapshot, because the stages refuse to construct on an
+    // alias (ModelSnapshots). What the vendor actually served is a separate fact, and it is taken
+    // from the responses: the id reported on the latest one, how many responses named a different
+    // id than the pinned one, and -- for extraction, whose default failure policy stores the
+    // document whole and says nothing -- how many calls failed. All three are empty until a call
+    // has been made, which is why preflight reads them again after it has stored a sample. A
+    // server that reports facts=true with a misspelled snapshot id otherwise runs for hours as a
+    // chunks arm; E26 was the same shape of failure with a reranker that was not in the jar.
+    var hostedExtractor = facts && factExtractor instanceof LlmFactExtractor e ? e : null;
+    config.put(
+        "factsModelResolved", hostedExtractor == null ? "" : hostedExtractor.resolvedModel());
+    config.put(
+        "factsResponseMismatches",
+        hostedExtractor == null ? "" : String.valueOf(hostedExtractor.responseModelMismatches()));
+    config.put(
+        "factsCallFailures",
+        hostedExtractor == null ? "" : String.valueOf(hostedExtractor.callFailures()));
+    var hostedReranker =
+        rerank && rerankers.getIfAvailable() instanceof OpenAiReranker r ? r : null;
+    config.put("rerankModelResolved", hostedReranker == null ? "" : hostedReranker.resolvedModel());
+    config.put(
+        "rerankResponseMismatches",
+        hostedReranker == null ? "" : String.valueOf(hostedReranker.responseModelMismatches()));
     config.put("canonicalPredicates", String.valueOf(canonicalPredicates));
     config.put("vocabulary", vocabulary == null || vocabulary.isBlank() ? "none" : vocabulary);
     config.put("summarizer", String.valueOf(summarizer));
+    config.put("summarizerModel", summarizer ? summarizerModel : "");
+    var hostedSummarizer =
+        summarizer && summarizers.getIfAvailable() instanceof OpenAiSummarizer o ? o : null;
+    config.put(
+        "summarizerModelResolved",
+        hostedSummarizer == null ? "" : hostedSummarizer.resolvedModel());
+    config.put(
+        "summarizerResponseMismatches",
+        hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.responseModelMismatches()));
     config.put("consolidation", String.valueOf(consolidation));
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
     // Which index served a result decides whether that result is exact. A benchmark arm that

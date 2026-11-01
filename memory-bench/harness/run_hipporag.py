@@ -31,6 +31,7 @@ from pathlib import Path
 
 from datasets import load_dataset
 
+import model_ids
 import run_memory_bench as bench
 
 
@@ -158,10 +159,12 @@ def main():
     parser.add_argument("--chunk-overlap", type=int, default=bench.CHUNK_OVERLAP)
     parser.add_argument("--max-answer-tokens", type=int, default=10)
     parser.add_argument("--max-questions", type=int, default=100)
-    parser.add_argument("--model", default="gpt-4o-mini",
-                        help="the READER, held identical to the other arms")
-    parser.add_argument("--hippo-llm", default="gpt-4o-mini",
-                        help="HippoRAG's own OpenIE model; its choice, not our reader")
+    parser.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot,
+                        help="the READER, held identical to the other arms; a dated snapshot")
+    parser.add_argument("--hippo-llm", default="gpt-4o-mini-2024-07-18",
+                        type=model_ids.dated_snapshot,
+                        help="HippoRAG's own OpenIE model; its choice, not our reader, but pinned "
+                             "like everything else so its number can be compared later")
     parser.add_argument("--hippo-embed", default="text-embedding-3-large",
                         help="the embedder that reproduced its published row in calibration")
     parser.add_argument("--sources", default=None)
@@ -244,6 +247,8 @@ def main():
     path.write_text(json.dumps({
         "arm": "hipporag-v2",
         "config": vars(args),
+        "reader_model": args.model,
+        "reader_models_resolved": dict(reader.response_models),
         "per_sample": per_sample,
         "overall": {"subem": overall, "f1": overall_f1, "n": total_n},
         "rows": rows,

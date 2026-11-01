@@ -47,7 +47,7 @@ def extract(chunk):
         r = requests.post(
             "https://api.openai.com/v1/chat/completions",
             headers={"Authorization": f"Bearer {KEY}"},
-            json={"model": "gpt-4o-mini", "temperature": 0.0,
+            json={"model": "gpt-4o-mini-2024-07-18", "temperature": 0.0,
                   "messages": [{"role": "system", "content": INSTRUCTION},
                                {"role": "user", "content": chunk}]},
             timeout=180)

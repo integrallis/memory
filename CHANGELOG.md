@@ -28,8 +28,43 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - **Routing.** models 0.5.0 scores a candidate with unmeasured quality at a neutral 0.5 prior instead
     of 0, which can change the router's selection; `RuntimeCompositionSweep` uses
     `RoutingPolicy.BALANCED` and may route differently than it did in the 2026-09 runs.
+- Hosted model ids are dated snapshots, never aliases. `memory.server.facts.model`,
+  `memory.server.rerank.model` and `memory.server.summarizer.model` refuse to construct their stage
+  on an alias such as `gpt-4o-mini` (`ModelSnapshots`; the message names the setting and the rule),
+  and their defaults move from the alias to `gpt-4o-mini-2024-07-18`, the one snapshot of that
+  family the vendor lists. The benchmark harness applies the same rule at the command line
+  (`memory-bench/harness/model_ids.py`; `run_memory_bench.py --model`, `run_hipporag.py --model`
+  and `--hippo-llm`, `run_longcontext.py --model`, `preflight.py --model`, and the one-off
+  diagnostics), with the same dated defaults (`gpt-4.1-mini-2025-04-14` for the long-context arm).
+  Why: the 2026-09 campaign's frozen build, re-run seven weeks later with nothing in it changed,
+  scored three points lower (E110); every arm had addressed the vendor by alias, so whatever the
+  pointer did in between was measured as if it were ours. Cells before 2026-10-31 cannot be
+  retro-pinned and `benchmark-results/EVIDENCE.md` says so at the top.
+- `memory-server`: the hosted reranker is its own bean (`Reranker`, on `memory.server.rerank.enabled`)
+  rather than being built inside the store, so `/api/v1/config` can ask it what the vendor served.
+  A deployment that supplies its own `Reranker` bean with the stage enabled now has two candidates
+  and must mark one primary.
 
 ### Added
+- `memory-server`: `/api/v1/config` reports what the vendor actually served beside what was pinned:
+  `factsModelResolved`, `rerankModelResolved` and `summarizerModelResolved` carry the `model` field
+  of the latest response (empty until a call has been made), `factsResponseMismatches`,
+  `rerankResponseMismatches` and `summarizerResponseMismatches` count responses that named a
+  different id than the pin, and `factsCallFailures` counts extraction calls that failed — under
+  the default failure policy those documents are stored whole and nothing else says so.
+  `summarizerModel` is reported when that stage is on. `LlmFactExtractor`, `OpenAiSummarizer` and
+  `OpenAiReranker` expose the same through `model()`, `resolvedModel()` and
+  `responseModelMismatches()`.
+- `memory-bench`: result JSON from `run_memory_bench.py` carries `reader_model` (as asked for) and
+  `reader_models_resolved` (the `response.model` of every completion, counted), refreshed at every
+  checkpoint, plus `server_config_after`, the server's `/config` read again when the run ends; the
+  run prints a banner when the reader or the extractor drifted from its pin or when any extraction
+  call failed. `run_hipporag.py` and `run_longcontext.py` carry the two reader fields. `preflight.py`
+  gains stage 1b — one one-token completion proving the vendor serves the pinned reader under that
+  name — and, after it has stored a sample, reads the server's `factsModelResolved`,
+  `factsResponseMismatches` and `factsCallFailures` back, so a misspelled snapshot or a revoked key
+  is a refusal in minutes and not a chunks arm reporting `facts=true` for hours; `--require` keys
+  ending in `Resolved` are asserted at that point.
 - `memory-api`: `RetrievalSettings` gathers the tunable parts of retrieval — similarity floor,
   relevance-versus-recency weight, over-fetch — so they can be set and measured rather than compiled
   in.

@@ -35,6 +35,8 @@ from datasets import load_dataset
 
 from icl_granularity import Bm25, chunk_examples, parse_examples
 
+import model_ids
+
 INSTRUCTION = (
     "Below are labelled examples, each an utterance followed by its class label.\n"
     "Classify the final utterance by choosing the label of the example it matches best.\n"
@@ -55,7 +57,7 @@ def main():
     ap.add_argument("--questions", type=int, default=100)
     ap.add_argument("--budget", type=int, default=1000)
     ap.add_argument("--sizes", default="16,1000")
-    ap.add_argument("--model", default="gpt-4o-mini")
+    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot)
     ap.add_argument("--workers", type=int, default=12)
     args = ap.parse_args()
 

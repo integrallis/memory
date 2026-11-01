@@ -16,6 +16,7 @@
 package com.integrallis.memory.server.rerank;
 
 import com.integrallis.memory.api.inference.Reranker;
+import com.integrallis.memory.server.ModelSnapshots;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -23,6 +24,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -40,13 +42,30 @@ public final class OpenAiReranker implements Reranker {
   private final ObjectMapper mapper = new ObjectMapper();
   private final String model;
   private final String key;
+  private volatile String resolvedModel = "";
+  private final AtomicInteger responseModelMismatches = new AtomicInteger();
 
   public OpenAiReranker(String model) {
-    this.model = model;
+    this.model = ModelSnapshots.requireDated(model, "memory.server.rerank.model");
     this.key = System.getenv("OPENAI_API_KEY");
     if (key == null || key.isBlank()) {
       throw new IllegalStateException("OPENAI_API_KEY is not set; the hosted reranker cannot run");
     }
+  }
+
+  /** The pinned snapshot id. */
+  public String model() {
+    return model;
+  }
+
+  /** The id the vendor reported on the latest response; empty before the first. */
+  public String resolvedModel() {
+    return resolvedModel;
+  }
+
+  /** Responses that reported a model other than the pinned one. */
+  public int responseModelMismatches() {
+    return responseModelMismatches.get();
   }
 
   @Override
@@ -87,14 +106,13 @@ public final class OpenAiReranker implements Reranker {
       if (response.statusCode() != 200) {
         return retrievalOrder(documents.size());
       }
-      var content =
-          mapper
-              .readTree(response.body())
-              .path("choices")
-              .get(0)
-              .path("message")
-              .path("content")
-              .asString();
+      var root = mapper.readTree(response.body());
+      var reported =
+          ModelSnapshots.noteResponseModel("rerank", model, root, responseModelMismatches);
+      if (!reported.isEmpty()) {
+        resolvedModel = reported;
+      }
+      var content = root.path("choices").get(0).path("message").path("content").asString();
       var start = content.indexOf('[');
       var end = content.lastIndexOf(']');
       if (start < 0 || end <= start) {
