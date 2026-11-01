@@ -34,6 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 class LlmFactExtractorTest {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String KEY = "local-cr-cantor-ingest-history-authored";
+  private static final String PINNED = "gpt-4o-mini-2024-07-18";
   private static final String RESPONSE =
       "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"Ada Lovelace | employer | one | Analytical Lab | Ada works at Analytical Lab.\"}}]}";
 
@@ -138,7 +139,7 @@ class LlmFactExtractorTest {
     assertThatThrownBy(
             () ->
                 new LlmFactExtractor(
-                    "model", PredicateResolver.morphologyOnly(), new Properties(), Map.of()))
+                    PINNED, PredicateResolver.morphologyOnly(), new Properties(), Map.of()))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("OPENAI_API_KEY");
     for (String url :
@@ -162,14 +163,67 @@ class LlmFactExtractorTest {
     assertThatThrownBy(() -> configured(properties)).isInstanceOf(IllegalArgumentException.class);
   }
 
+  @Test
+  void anAliasIsRefusedBeforeTheEnvironmentIsEvenLookedAt() {
+    // The campaign's frozen build moved three points between September and October with nothing
+    // in it changed (E110), because both the reader and this extractor addressed the vendor by
+    // alias. The refusal comes first, ahead of the credential check, so that a misconfigured arm
+    // is told what is wrong with its configuration rather than with its environment.
+    for (String alias : List.of("gpt-4o-mini", "gpt-4o", "openai/gpt-4o-mini", "model")) {
+      assertThatThrownBy(
+              () ->
+                  new LlmFactExtractor(
+                      alias, PredicateResolver.morphologyOnly(), new Properties(), Map.of()))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("memory.server.facts.model")
+          .hasMessageContaining("dated model snapshot")
+          .hasMessageContaining("'" + alias + "' is an alias");
+      assertThatThrownBy(() -> new LlmFactExtractor(alias))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("dated model snapshot");
+    }
+  }
+
+  @Test
+  void theModelTheVendorReportsIsRecordedBesideThePinAndADifferenceIsCounted() throws Exception {
+    try (var stub = new Stub()) {
+      var extractor = extractor(stub, new Properties());
+      assertThat(extractor.model()).isEqualTo(PINNED);
+      assertThat(extractor.resolvedModel()).as("nothing resolved before the first call").isEmpty();
+      assertThat(extractor.responseModelMismatches()).isZero();
+      assertThat(extractor.callFailures()).isZero();
+
+      stub.response.set(RESPONSE.replaceFirst("\\{", "{\"model\":\"" + PINNED + "\","));
+      assertThat(extractor.extract("Ada works at Analytical Lab.")).hasSize(1);
+      assertThat(extractor.resolvedModel()).isEqualTo(PINNED);
+      assertThat(extractor.responseModelMismatches()).isZero();
+
+      // The vendor answering with a different snapshot than the one pinned is exactly the drift
+      // this rule exists to make visible: recorded, counted, and the extraction still used.
+      stub.response.set(RESPONSE.replaceFirst("\\{", "{\"model\":\"gpt-4o-mini-2025-01-01\","));
+      assertThat(extractor.extract("Ada works at Analytical Lab.")).hasSize(1);
+      assertThat(extractor.extract("Ada works at Analytical Lab.")).hasSize(1);
+      assertThat(extractor.resolvedModel()).isEqualTo("gpt-4o-mini-2025-01-01");
+      assertThat(extractor.responseModelMismatches()).isEqualTo(2);
+
+      // A failed call under the default policy yields no facts and no exception; the count is
+      // the only trace it leaves, and /config reports it so a misspelled id cannot run for hours
+      // as a chunks arm that says facts=true.
+      stub.status.set(404);
+      assertThat(extractor.extract("Ada works at Analytical Lab.")).isEmpty();
+      assertThat(extractor.callFailures()).isEqualTo(1);
+      assertThat(extractor.resolvedModel()).isEqualTo("gpt-4o-mini-2025-01-01");
+    }
+  }
+
   private static LlmFactExtractor configured(Properties properties) {
     return new LlmFactExtractor(
-        "model", PredicateResolver.morphologyOnly(), properties, Map.of("OPENAI_API_KEY", KEY));
+        PINNED, PredicateResolver.morphologyOnly(), properties, Map.of("OPENAI_API_KEY", KEY));
   }
 
   private static LlmFactExtractor extractor(Stub stub, Properties properties) {
     return new LlmFactExtractor(
-        "model",
+        PINNED,
         PredicateResolver.morphologyOnly(),
         properties,
         Map.of("OPENAI_API_KEY", KEY, "OPENAI_BASE_URL", stub.base()));

@@ -28,6 +28,8 @@ from datasets import load_dataset
 from icl_granularity import Bm25
 from record_size_prose import norm, windows
 
+import model_ids
+
 # The base runner's system prompt, ported verbatim (run_memory_bench.answer, line 363). Every
 # Conflict_Resolution number this project has ever reported was produced through it.
 BASE_SYSTEM = "You are a helpful AI assistant. Answer questions based on the provided context."
@@ -97,7 +99,7 @@ def main():
     ap.add_argument("--questions", type=int, default=50)
     ap.add_argument("--sizes", default="64,256,1000")
     ap.add_argument("--budget", type=int, default=4000)
-    ap.add_argument("--model", default="gpt-4o-mini")
+    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot)
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--sources", default="", help="substring filter on the source name")
     ap.add_argument("--prompt", default="base", choices=sorted(SYSTEMS),

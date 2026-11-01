@@ -11,7 +11,8 @@ protocol-identical where protocol matters and ledgered in PORTING.md:
 - store/search payloads: the exact adapter shapes (base adapter lines 134-269),
   including the fields our server warn-logs as ignored -- sending them keeps
   request logs comparable across systems
-- answer generation: gpt-4o-mini with the base's default system prompt
+- answer generation: gpt-4o-mini (pinned to a dated snapshot since 2026-10-31, see --model) with
+  the base's default system prompt
   (base adapter generate_answer, lines 632-749; conflict-resolution and
   summarization prompt variants intentionally NOT ported yet -- this harness
   runs AR/TTL/CR with the default prompt, and that difference is recorded
@@ -31,7 +32,7 @@ import argparse
 import json
 import os
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
@@ -39,6 +40,8 @@ import requests
 import tiktoken
 from datasets import load_dataset
 from openai import OpenAI
+
+import model_ids
 
 # A generation on a long context legitimately takes tens of seconds; ten minutes is far beyond
 # that and only ever means the connection is dead. Bounded attempts, so a persistent failure ends
@@ -249,7 +252,12 @@ class MemoryServerClient:
         weights = COMPETENCY_WEIGHTS.get(competency, COMPETENCY_WEIGHTS["default"])
         self.text_weight = weights["textWeight"]
         self.vector_weight = weights["vectorWeight"]
-        self.model = model
+        # A dated snapshot or a refusal, on every path that constructs a reader -- the competitor
+        # and long-context runners build one too. See model_ids.py for why.
+        self.model = model_ids.require_dated(model, "reader model")
+        # What the vendor said it served, per response. For a pinned snapshot this is one key equal
+        # to self.model; anything else is drift the result file must carry.
+        self.response_models = Counter()
         self.retrieve_num = retrieve_num
         self.prompt = prompt
         self.max_answer_tokens = max_answer_tokens
@@ -471,6 +479,7 @@ class MemoryServerClient:
                         temperature=0.0,
                         max_tokens=self.max_answer_tokens,
                     )
+                self.response_models[getattr(response, "model", None) or "(unreported)"] += 1
                 return response.choices[0].message.content
             except Exception as exc:  # noqa: BLE001 - transport faults are the point
                 self.openai_retries += 1
@@ -598,6 +607,11 @@ def run(args):
         "config": vars(args),
         "run_tag": run_tag,
         "server_config": server_config,
+        # The reader as asked for, and as the vendor reported it on each response. Refreshed at
+        # every checkpoint. A pinned snapshot yields one key equal to reader_model; an alias would
+        # yield whatever the pointer meant that day, which is why aliases are refused upstream.
+        "reader_model": args.model,
+        "reader_models_resolved": {},
         "openai_retries": 0,  # replaced after the run; zero means no arm-to-arm difference
         "total_samples": len(samples),
         "individual_results": [],
@@ -645,6 +659,7 @@ def run(args):
         # completed sample because nothing was written until the end.
         checkpoint = os.path.join(args.output_dir, f"partial_{args.competency}_{run_tag}.json")
         os.makedirs(args.output_dir, exist_ok=True)
+        results["reader_models_resolved"] = dict(client.response_models)
         with open(checkpoint, "w") as f:
             json.dump(results, f, indent=2, default=str)
 
@@ -813,6 +828,29 @@ def run(args):
     if client.openai_retries:
         print(f"\n*** {client.openai_retries} OPENAI CALL(S) RETRIED — this arm is not "
               f"byte-identical to one that saw no transport faults. ***")
+    results["reader_models_resolved"] = dict(client.response_models)
+    resolved = set(client.response_models)
+    if resolved and resolved != {args.model}:
+        print(f"\n*** READER DRIFT: asked for {args.model}, responses named "
+              f"{dict(client.response_models)}. The vendor served something other than the "
+              f"pin; this arm is not comparable to one that saw only the pinned snapshot. ***")
+    # The server's view after the run, beside its view before it: the extractor's response-named
+    # model and its failure count exist only once calls have been made, so the pre-run /config
+    # cannot carry them. A facts arm whose extractor failed every call ran as a chunks arm.
+    try:
+        results["server_config_after"] = client.config()
+    except Exception as exc:  # noqa: BLE001 - the run is done; report, do not discard it
+        results["server_config_after"] = {"error": str(exc)}
+    after = results["server_config_after"]
+    if after.get("facts") == "true":
+        if after.get("factsModelResolved") not in ("", None) and \
+                after.get("factsModelResolved") != after.get("factsModel"):
+            print(f"\n*** EXTRACTOR DRIFT: server pinned {after.get('factsModel')} but responses "
+                  f"named {after.get('factsModelResolved')} "
+                  f"({after.get('factsResponseMismatches')} mismatching). ***")
+        if after.get("factsCallFailures") not in ("0", "", None):
+            print(f"\n*** {after.get('factsCallFailures')} EXTRACTION CALL(S) FAILED on the server "
+                  f"— those documents were stored whole. This is not a clean facts arm. ***")
 
     os.makedirs(args.output_dir, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -827,7 +865,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--competency", default="Accurate_Retrieval", choices=COMPETENCIES)
     parser.add_argument("--base-url", default=os.environ.get("MEMORY_SERVER_URL", "http://localhost:8080"))
-    parser.add_argument("--model", default="gpt-4o-mini")
+    parser.add_argument(
+        "--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot,
+        help="the reader, as a DATED snapshot id; an alias is refused (see model_ids.py). The "
+             "default is the one gpt-4o-mini snapshot the vendor lists; cells before 2026-10-31 "
+             "asked for the alias and cannot be retro-pinned.")
     parser.add_argument("--retrieve-num", type=int, default=10)
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--max-questions", type=int, default=None)

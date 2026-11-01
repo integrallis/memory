@@ -108,12 +108,31 @@ class ConfigEndpointTest {
     org.junit.jupiter.api.Assumptions.assumeTrue(
         System.getenv("OPENAI_API_KEY") == null, "only meaningful without credentials");
     org.assertj.core.api.Assertions.assertThatExceptionOfType(IllegalStateException.class)
-        .isThrownBy(() -> new com.integrallis.memory.server.rerank.OpenAiReranker("gpt-4o-mini"))
+        .isThrownBy(
+            () -> new com.integrallis.memory.server.rerank.OpenAiReranker("gpt-4o-mini-2024-07-18"))
         .withMessageContaining("OPENAI_API_KEY");
     org.assertj.core.api.Assertions.assertThatExceptionOfType(IllegalStateException.class)
         .isThrownBy(
-            () -> new com.integrallis.memory.server.consolidation.OpenAiSummarizer("gpt-4o-mini"))
+            () ->
+                new com.integrallis.memory.server.consolidation.OpenAiSummarizer(
+                    "gpt-4o-mini-2024-07-18"))
         .withMessageContaining("OPENAI_API_KEY");
+  }
+
+  @Test
+  void aHostedStageNamedByAliasRefusesToConstructWhateverTheEnvironmentHolds() {
+    // Independent of credentials on purpose: an alias is wrong configuration, not a missing key,
+    // and the message names the setting and the rule. The vendor moves an alias without notice;
+    // the campaign's frozen build moved three points in seven weeks under one (E110).
+    org.assertj.core.api.Assertions.assertThatExceptionOfType(IllegalArgumentException.class)
+        .isThrownBy(() -> new com.integrallis.memory.server.rerank.OpenAiReranker("gpt-4o-mini"))
+        .withMessageContaining("memory.server.rerank.model")
+        .withMessageContaining("dated model snapshot");
+    org.assertj.core.api.Assertions.assertThatExceptionOfType(IllegalArgumentException.class)
+        .isThrownBy(
+            () -> new com.integrallis.memory.server.consolidation.OpenAiSummarizer("gpt-4o-mini"))
+        .withMessageContaining("memory.server.summarizer.model")
+        .withMessageContaining("dated model snapshot");
   }
 
   @Test
@@ -121,6 +140,15 @@ class ConfigEndpointTest {
     // facts is off here, so naming a model would suggest a stage that is not running.
     mvc.perform(get("/api/v1/config"))
         .andExpect(jsonPath("$.data.facts", is("false")))
-        .andExpect(jsonPath("$.data.factsModel", is("")));
+        .andExpect(jsonPath("$.data.factsModel", is("")))
+        // The response-reported ids and counters exist as keys even when the stage is off, so a
+        // harness asserting on them against an older build fails on "no such setting" rather than
+        // on a value -- and they are empty, because nothing has been served.
+        .andExpect(jsonPath("$.data.factsModelResolved", is("")))
+        .andExpect(jsonPath("$.data.factsResponseMismatches", is("")))
+        .andExpect(jsonPath("$.data.factsCallFailures", is("")))
+        .andExpect(jsonPath("$.data.rerankModelResolved", is("")))
+        .andExpect(jsonPath("$.data.summarizerModel", is("")))
+        .andExpect(jsonPath("$.data.summarizerModelResolved", is("")));
   }
 }

@@ -46,7 +46,11 @@ memory:
       # Store extracted facts instead of whole chunks: gives contradiction detection the
       # (subject, predicate) keys it needs. Costs a model call per document.
       enabled: ${MEMORY_FACTS:false}
-      model: ${MEMORY_FACTS_MODEL:gpt-4o-mini}
+      # A dated snapshot, never an alias: the server refuses to start on `gpt-4o-mini`. The vendor
+      # moves an alias without notice, and the campaign's frozen build re-run seven weeks later
+      # moved three points with nothing in it changed (E110). The same rule binds the summarizer
+      # and the reranker below; /config reports the id each response actually named.
+      model: ${MEMORY_FACTS_MODEL:gpt-4o-mini-2024-07-18}
       # Reduce a predicate to its contradiction key, so "married", "married-to" and "is-married-to"
       # cannot become three claims that never correct each other. Switchable so the stage can be
       # ablated rather than assumed.
@@ -78,10 +82,10 @@ memory:
     summarizer:
       # Consolidation and old-memory folding need one; absent by default.
       enabled: ${MEMORY_SUMMARIZER:false}
-      model: ${MEMORY_SUMMARIZER_MODEL:gpt-4o-mini}
+      model: ${MEMORY_SUMMARIZER_MODEL:gpt-4o-mini-2024-07-18} # dated snapshot only, see facts.model
     rerank:
       enabled: ${MEMORY_RERANK:false} # hosted listwise rerank after fusion; the A/B's knob
-      model: ${MEMORY_RERANK_MODEL:gpt-4o-mini}
+      model: ${MEMORY_RERANK_MODEL:gpt-4o-mini-2024-07-18} # dated snapshot only, see facts.model
       over-fetch: ${MEMORY_RERANK_OVERFETCH:3}
 
 spring:

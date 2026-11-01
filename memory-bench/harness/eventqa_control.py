@@ -44,6 +44,8 @@ from datasets import load_dataset
 
 from icl_granularity import Bm25
 
+import model_ids
+
 HEADER = "possible subsequent events"
 FOOTER = "Your task is to choose"
 
@@ -91,7 +93,7 @@ def main():
     ap.add_argument("--samples", type=int, default=2, help="samples per source")
     ap.add_argument("--questions", type=int, default=50)
     ap.add_argument("--blind", action="store_true", help="also run the paid no-context model control")
-    ap.add_argument("--model", default="gpt-4o-mini")
+    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot)
     ap.add_argument("--workers", type=int, default=8)
     args = ap.parse_args()
 

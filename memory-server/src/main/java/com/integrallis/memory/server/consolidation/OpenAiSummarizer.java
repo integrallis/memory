@@ -16,12 +16,14 @@
 package com.integrallis.memory.server.consolidation;
 
 import com.integrallis.memory.api.inference.Summarizer;
+import com.integrallis.memory.server.ModelSnapshots;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -39,14 +41,31 @@ public final class OpenAiSummarizer implements Summarizer {
   private final ObjectMapper mapper = new ObjectMapper();
   private final String model;
   private final String key;
+  private volatile String resolvedModel = "";
+  private final AtomicInteger responseModelMismatches = new AtomicInteger();
 
   public OpenAiSummarizer(String model) {
-    this.model = model;
+    this.model = ModelSnapshots.requireDated(model, "memory.server.summarizer.model");
     this.key = System.getenv("OPENAI_API_KEY");
     if (key == null || key.isBlank()) {
       throw new IllegalStateException(
           "OPENAI_API_KEY is not set; consolidation with a hosted summarizer cannot run");
     }
+  }
+
+  /** The pinned snapshot id. */
+  public String model() {
+    return model;
+  }
+
+  /** The id the vendor reported on the latest response; empty before the first. */
+  public String resolvedModel() {
+    return resolvedModel;
+  }
+
+  /** Responses that reported a model other than the pinned one. */
+  public int responseModelMismatches() {
+    return responseModelMismatches.get();
   }
 
   @Override
@@ -90,13 +109,13 @@ public final class OpenAiSummarizer implements Summarizer {
         throw new IllegalStateException(
             "summarizer call failed: HTTP " + response.statusCode() + " " + response.body());
       }
-      return mapper
-          .readTree(response.body())
-          .path("choices")
-          .get(0)
-          .path("message")
-          .path("content")
-          .asString();
+      var root = mapper.readTree(response.body());
+      var reported =
+          ModelSnapshots.noteResponseModel("summarizer", model, root, responseModelMismatches);
+      if (!reported.isEmpty()) {
+        resolvedModel = reported;
+      }
+      return root.path("choices").get(0).path("message").path("content").asString();
     } catch (java.io.IOException | InterruptedException e) {
       if (e instanceof InterruptedException) {
         Thread.currentThread().interrupt();

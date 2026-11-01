@@ -17,6 +17,7 @@ package com.integrallis.memory.server.extraction;
 
 import com.integrallis.memory.api.inference.FactExtractor;
 import com.integrallis.memory.api.inference.PredicateResolver;
+import com.integrallis.memory.server.ModelSnapshots;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -89,6 +91,10 @@ public final class LlmFactExtractor implements FactExtractor {
   private final URI endpoint;
   private final int maxOutputTokens;
   private final boolean failOnError;
+  // What the vendor said it served, kept beside what was asked for. Empty until the first response.
+  private volatile String resolvedModel = "";
+  private final AtomicInteger responseModelMismatches = new AtomicInteger();
+  private final AtomicInteger callFailures = new AtomicInteger();
 
   public LlmFactExtractor(String model) {
     this(model, PredicateResolver.morphologyOnly());
@@ -111,7 +117,9 @@ public final class LlmFactExtractor implements FactExtractor {
       PredicateResolver predicates,
       Properties properties,
       Map<String, String> environment) {
-    this.model = model;
+    // Checked before anything else: a configuration that names an alias is wrong regardless of
+    // the environment it runs in, and the message should say so rather than complain about keys.
+    this.model = ModelSnapshots.requireDated(model, "memory.server.facts.model");
     this.predicates = java.util.Objects.requireNonNull(predicates, "predicates");
     this.key = environment.get("OPENAI_API_KEY");
     if (key == null || key.isBlank()) {
@@ -140,6 +148,36 @@ public final class LlmFactExtractor implements FactExtractor {
       throw new IllegalArgumentException("memory.facts.fail-on-error must be true or false");
     }
     this.failOnError = Boolean.parseBoolean(configuredFailure);
+  }
+
+  /** The snapshot id this extractor was configured with; always dated, by construction. */
+  public String model() {
+    return model;
+  }
+
+  /**
+   * The model id the vendor reported on the most recent successful response, or empty before the
+   * first one. For a pinned snapshot it equals {@link #model()}; a difference means the vendor
+   * served something other than what was asked for, and {@link #responseModelMismatches()} counts
+   * how often.
+   */
+  public String resolvedModel() {
+    return resolvedModel;
+  }
+
+  /** How many responses reported a model other than the pinned one. */
+  public int responseModelMismatches() {
+    return responseModelMismatches.get();
+  }
+
+  /**
+   * How many extraction calls failed, whether or not the failure was surfaced. Under the default
+   * failure policy a failed call yields no facts and the document is stored whole, so a server
+   * whose model id is misspelled runs for hours as a chunks arm while reporting {@code facts=true}.
+   * This count is what makes that visible from outside.
+   */
+  public int callFailures() {
+    return callFailures.get();
   }
 
   @Override
@@ -197,7 +235,13 @@ public final class LlmFactExtractor implements FactExtractor {
         failure = "HTTP " + response.statusCode();
         throw new IOException(failure);
       }
-      var choice = mapper.readTree(response.body()).path("choices").get(0);
+      var root = mapper.readTree(response.body());
+      var reported =
+          ModelSnapshots.noteResponseModel("fact extraction", model, root, responseModelMismatches);
+      if (!reported.isEmpty()) {
+        resolvedModel = reported;
+      }
+      var choice = root.path("choices").get(0);
       if (failOnError && "length".equals(choice.path("finish_reason").asString())) {
         failure = "output limit reached";
         throw new IOException(failure);
@@ -209,6 +253,7 @@ public final class LlmFactExtractor implements FactExtractor {
       }
       content = returnedContent.asString();
     } catch (Exception e) {
+      callFailures.incrementAndGet();
       if (e instanceof InterruptedException) {
         Thread.currentThread().interrupt();
       }
