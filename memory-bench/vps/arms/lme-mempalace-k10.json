@@ -1,0 +1,29 @@
+{
+  "competency": "LongMemEval-S",
+  "competency_flag": false,
+  "harness_script": "run_longmemeval.py",
+  "server": false,
+  "require": {},
+  "preflight": false,
+  "name": "lme-mempalace-k10",
+  "description": "W1.4 leader comparison: MemPalace raw session retrieval (our re-implementation, calibrated against the committed per-question file) read at k=10 sessions under E112's reader, reading prompt and judge. No server: the retrieval file is produced beforehand and copied to the box.",
+  "harness": [
+    "--dataset",
+    "/root/datasets/longmemeval_s_cleaned.json",
+    "--download",
+    "--retrieval-from",
+    "/root/datasets/mempalace_raw_session.jsonl",
+    "--retrieval-unit",
+    "session",
+    "--retrieve-num",
+    "10",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-2024-08-06",
+    "--reading",
+    "cot",
+    "--history-format",
+    "json"
+  ]
+}
