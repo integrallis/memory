@@ -1,0 +1,9 @@
+{
+  "arm": "lme-s-floor",
+  "competency": "LongMemEval-S",
+  "requested": 1,
+  "note": "The no-memory floor: memory-bench/vps/arms/lme-s-floor.json, same reader and judge, no server, run once on a ccx33 (box id 173925119) on 2026-11-01.",
+  "replicates": [
+    {"label": "lme-s-floor-r1", "dir": "raw/floor-ccx33", "box_type": "ccx33"}
+  ]
+}

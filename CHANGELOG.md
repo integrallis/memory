@@ -59,6 +59,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   never beside the E5 recall numbers. `--floor` is the no-memory arm under the benchmark's own
   no-retrieval prompt. Hypotheses are also written in the benchmark's jsonl so its own `evaluate_qa.py`
   can judge them independently. Model ids are dated snapshots; each response's model is counted.
+  Measured 2026-11-01 (E112, `benchmark-results/2026-11-01-w1.2-longmemeval-judged/`): judged
+  accuracy 68.07 ± 0.42 at n=3 against a no-memory floor of 5.80, with the benchmark's own judge
+  agreeing on 100 of 100 sampled labels.
 - `memory-bench/vps`: arms `lme-s-judged.json` and `lme-s-floor.json`; `replicates.sh` learns
   `harness_script`, `competency_flag`, `preflight: false`, `server: false` and `--extra "<args>"`
   (smokes without a second arm file); `summarize_replicates.py` is metric-aware (SubEM/F1 for

@@ -1,0 +1,5 @@
+sha256=e293a8770fd3b8d64475e7cbe5b644abc2b0c75700d73041ac455cd9a688defe
+commit=6380a53-dirty
+branch=w1.2-longmemeval-judged
+jar=memory-server-0.0.1-SNAPSHOT.jar
+deployed=2026-11-01T06:56:43Z

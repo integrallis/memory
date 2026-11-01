@@ -1,0 +1,11 @@
+{
+  "arm": "lme-s-judged",
+  "competency": "LongMemEval-S",
+  "requested": 3,
+  "note": "Three replicates of memory-bench/vps/arms/lme-s-judged.json on one cpx62 (box id 173923290), each on a fresh server process, run by memory-bench/vps/replicates.sh on 2026-11-01 (r1 and r2 from one orchestrator, r3 queued behind them). Jar sha256 and commit are read from each directory's deployed.txt. A fourth replicate attempt on a ccx33 was stopped at question 9 under the control record's stop condition and discarded; it is not here.",
+  "replicates": [
+    {"label": "lme-s-judged-r1", "dir": "raw/r1-cpx62", "box_type": "cpx62"},
+    {"label": "lme-s-judged-r2", "dir": "raw/r2-cpx62", "box_type": "cpx62"},
+    {"label": "lme-s-judged-r3", "dir": "raw/r3-cpx62", "box_type": "cpx62"}
+  ]
+}
