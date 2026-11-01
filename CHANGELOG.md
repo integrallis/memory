@@ -61,6 +61,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- `memory-bench/harness/run_longmemeval.py --retrieval-from <jsonl> --retrieval-unit session|turn`:
+  reads another system's retrieval log in LongMemEval's own format and runs it under this arm's
+  reader, reading prompt, judge and floor (the benchmark's flat-session / flat-turn branches), so a
+  leader is compared under one protocol. `mempalace_raw_retrieval.py` is our implementation of
+  MemPalace's raw session retrieval (read at source) with a question-by-question comparator against
+  its committed result file; arms `lme-mempalace-k5.json` and `lme-mempalace-k10.json`.
 - `memory-bench/harness/run_locomo.py`: LoCoMo-10 under the benchmark's own reading prompt, scored
   two ways — LoCoMo's Porter-stemmed token F1 with its per-category rules (`locomo_scoring.py`,
   re-implemented and cross-checked against the clone) and the Mem0 paper's LLM judge
