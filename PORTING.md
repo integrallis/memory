@@ -64,7 +64,7 @@ Recorded so an auditor can tell drift from decision:
   and measurements do not. The engine serializes writers internally; the server pools embedders.
 - **Auto-configuration defaults to restraint.** The base enabled its subsystems by default
   (`mcp.enabled=true`, `restApi.enabled=true`, `deduplication.enabled=true`); ours registers only
-  what costs nothing to have — the facade and a ChatMemory — and makes anything that spends tokens
+  what costs nothing to have — the facade and the capture advisor — and makes anything that spends tokens
   or rewrites prompts opt-in. Every bean is `@ConditionalOnMissingBean`, so an application with its
   own stores, evaluator or PII policy keeps them and the configuration steps aside.
 - **Compaction retires; the base removed.** `deduplicateMemories` deleted duplicate rows and
@@ -110,8 +110,13 @@ proven by a framework-compat CI matrix (`-PspringAiVersion` / `-Plangchain4jVers
 `--write-locks`), not claimed from baselines. Known cross-version traps recorded in the models and
 vectors sources: Spring AI 2.0 removed provider-owned tool execution (reflection guard), 1.0 lacks
 `EmbeddingOptions.builder()`, Boot 3→4 moved actuator auto-config packages, 2.0 pairs with
-Jackson 3 + newer Micrometer. Our adapters will be the family's first `ChatMemory`/`Advisor`
-implementations — neither vectors nor models ships one.
+Jackson 3 + newer Micrometer. Our adapters are the family's first `Advisor` implementations —
+neither vectors nor models ships one. Spring AI's own post of 2026-04-15 targets the deprecation
+of `ChatMemory` for Spring AI 2.1 in favour of Spring AI Session (event-sourced history with
+compaction), and says Session and long-term memory are two layers, "neither replaces the other";
+the Spring AI adapter therefore does not implement `ChatMemory` — history stays with the
+application's short-term mechanism and the capture advisor feeds turns into working memory beside
+it (2026-10-31).
 
 ## Still to verify against source (leads from the survey, not yet inspected)
 
