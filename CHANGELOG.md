@@ -61,6 +61,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- `memory-bench/harness/run_locomo.py`: LoCoMo-10 under the benchmark's own reading prompt, scored
+  two ways — LoCoMo's Porter-stemmed token F1 with its per-category rules (`locomo_scoring.py`,
+  re-implemented and cross-checked against the clone) and the Mem0 paper's LLM judge
+  (`locomo_upstream/mem0/llm_judge.py`, Apache-2.0, verbatim; categories 1–4; alias pinned to
+  `gpt-4o-mini-2024-07-18`). `locomo_protocol.py build` generates `locomo_protocol.json` from the
+  parsed sources; LoCoMo's own code and data are CC BY-NC 4.0 and stay outside the repository
+  (`locomo_upstream/PROVENANCE.md`). Every category reported separately; `--floor` is the no-memory
+  arm. Arms `locomo-judged.json`, `locomo-judged-k10.json`, `locomo-floor.json`; `replicates.sh
+  prepare` installs `nltk` and `regex` for the scorer.
 - `memory-bench/harness/run_longmemeval.py`: LongMemEval-S judged accuracy under the benchmark's own
   protocol, read at source and not retyped. `longmemeval_upstream/` holds the benchmark's
   `evaluate_qa.py`, `print_qa_metrics.py` and `run_generation.py` verbatim (commit 9e0b455f, MIT,

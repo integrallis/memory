@@ -58,7 +58,7 @@ if [[ "${1:-}" == "prepare" ]]; then
     apt-get -qq update >/dev/null 2>&1
     apt-get -qq install -y openjdk-25-jre-headless python3-venv python3-pip rsync curl >/dev/null 2>&1
     [ -d /root/venv ] || python3 -m venv /root/venv
-    /root/venv/bin/pip install -q "requests>=2.32" "tiktoken>=0.9" "datasets>=3.0" "openai>=1.60" >/dev/null 2>&1
+    /root/venv/bin/pip install -q "requests>=2.32" "tiktoken>=0.9" "datasets>=3.0" "openai>=1.60" "nltk>=3.9" "regex>=2024.1" >/dev/null 2>&1
     mkdir -p /root/results
     java --version | head -1; /root/venv/bin/python --version; nproc'
   rsync -az -e "ssh ${ssh_opts[*]}" --exclude __pycache__ --exclude results "$harness_dir"/ root@"$ip":/root/harness/

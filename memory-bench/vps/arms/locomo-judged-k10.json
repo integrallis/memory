@@ -1,0 +1,43 @@
+{
+  "name": "locomo-judged-k10",
+  "description": "Budget sensitivity for locomo-judged: identical except k=10 dialogs read.",
+  "competency": "LoCoMo-10",
+  "competency_flag": false,
+  "harness_script": "run_locomo.py",
+  "server": {
+    "env": {
+      "MEMORY_FACTS": "false",
+      "MEMORY_GRAPH_HOPS": "0",
+      "MEMORY_EMBEDDER": "gemma"
+    },
+    "jvm": [
+      "-Xmx12g",
+      "-Dvectors.gguf.threads=3"
+    ],
+    "workers_by_box": {
+      "ccx33": 2,
+      "cpx62": 5,
+      "cpx51": 5
+    },
+    "ready_timeout_seconds": 900
+  },
+  "require": {
+    "facts": "false",
+    "graphHops": "0",
+    "embedder": "gemma"
+  },
+  "preflight": false,
+  "harness": [
+    "--dataset",
+    "/root/datasets/locomo10.json",
+    "--download",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-mini-2024-07-18",
+    "--retrieve-num",
+    "10",
+    "--store-workers",
+    "4"
+  ]
+}

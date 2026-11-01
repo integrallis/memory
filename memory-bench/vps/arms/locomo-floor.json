@@ -1,0 +1,20 @@
+{
+  "name": "locomo-floor",
+  "description": "The no-memory floor for locomo-judged: the same reader asked each question with LoCoMo's start prompt naming the speakers and no conversation; both scorers. No server.",
+  "competency": "LoCoMo-10",
+  "competency_flag": false,
+  "harness_script": "run_locomo.py",
+  "server": false,
+  "require": {},
+  "preflight": false,
+  "harness": [
+    "--dataset",
+    "/root/datasets/locomo10.json",
+    "--download",
+    "--floor",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-mini-2024-07-18"
+  ]
+}
