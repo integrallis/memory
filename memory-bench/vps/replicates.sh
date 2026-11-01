@@ -221,7 +221,9 @@ echo "arm:\$?" > /root/run-$tag.done
 EOS
   # The tag's results directory starts empty: a smoke run under the same tag on the same box left
   # three results files beside the real one on 2026-11-01, and they were copied as evidence.
-  remote "chmod +x /root/run-$tag.sh; rm -f /root/run-$tag.done; rm -rf /root/results/$tag; mkdir -p /root/results/$tag; nohup /root/run-$tag.sh > /root/driver-$tag.log 2>&1 &"
+  # Likewise the tag's logs: runarm.sh appends, and a smoke under the same tag left its lines at the
+  # top of a cell replicate's arm log on 2026-11-01.
+  remote "chmod +x /root/run-$tag.sh; rm -f /root/run-$tag.done /root/arm-$tag.log /root/preflight-$tag.log /root/driver-$tag.log; rm -rf /root/results/$tag; mkdir -p /root/results/$tag; nohup /root/run-$tag.sh > /root/driver-$tag.log 2>&1 &"
   log "replicate $i launched; polling every 60s (tail: ssh root@$ip tail -f /root/arm-$tag.log)"
   while ! remote "test -s /root/run-$tag.done"; do
     sleep 60

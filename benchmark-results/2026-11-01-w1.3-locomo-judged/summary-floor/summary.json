@@ -1,0 +1,79 @@
+{
+  "manifest": [
+    "../replicates-floor.json"
+  ],
+  "arm": "locomo-floor",
+  "arm_file": "/Users/briansam-bodden/Code/java-ai/projects/memory-w1.3/memory-bench/vps/arms/locomo-floor.json",
+  "competency": "LoCoMo-10",
+  "aggregate": {
+    "requested": 1,
+    "completed": 1,
+    "metric": "judged acc",
+    "secondary_metric": "task-avg",
+    "missing": [],
+    "damaged": [],
+    "score_mean": 25.78,
+    "secondary_mean": 24.98,
+    "score_sd": null,
+    "secondary_sd": null,
+    "t95_df": null,
+    "t95_half_width": null,
+    "score_ci95": null,
+    "per_sample_mean": {
+      "multi-hop": 23.4,
+      "temporal": 9.35,
+      "open-domain": 35.42,
+      "single-hop": 31.75,
+      "adversarial (LoCoMo rule)": 38.79
+    }
+  },
+  "replicates": [
+    {
+      "label": "locomo-floor-r1",
+      "dir": "raw/floor-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "e293a8770fd3b8d64475e7cbe5b644abc2b0c75700d73041ac455cd9a688defe",
+      "commit": "095f2f2-dirty",
+      "status": "ok",
+      "results_file": "raw/floor-cpx62/results_LoCoMo-10_20261101_203757.json",
+      "run_tag": "locomo-floor-r1",
+      "timestamp": "2026-11-01T20:04:04.938882+00:00",
+      "metric": "judged acc",
+      "secondary_metric": "task-avg",
+      "score": 25.78,
+      "secondary": 24.98,
+      "questions": 1540,
+      "question_failures": 0,
+      "arm": "floor",
+      "judge_model": "gpt-4o-mini-2024-07-18",
+      "judge_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 1540
+      },
+      "ingest_turns_per_second": null,
+      "openai_retries": 0,
+      "prompt": null,
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 1986
+      },
+      "server": {
+        "build": "",
+        "retrieval": "",
+        "index": "",
+        "embedder": "",
+        "facts": "",
+        "factsModel": "",
+        "supersede": ""
+      },
+      "server_after": null,
+      "per_sample": {
+        "multi-hop": 23.4,
+        "temporal": 9.35,
+        "open-domain": 35.42,
+        "single-hop": 31.75,
+        "adversarial (LoCoMo rule)": 38.79
+      }
+    }
+  ],
+  "arm_mismatches": []
+}

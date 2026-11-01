@@ -1,0 +1,9 @@
+{
+  "arm": "locomo-floor",
+  "competency": "LoCoMo-10",
+  "requested": 1,
+  "note": "The no-memory floor: memory-bench/vps/arms/locomo-floor.json, same reader and judge, no server, once on the same cpx62, 2026-11-01.",
+  "replicates": [
+    {"label": "locomo-floor-r1", "dir": "raw/floor-cpx62", "box_type": "cpx62"}
+  ]
+}

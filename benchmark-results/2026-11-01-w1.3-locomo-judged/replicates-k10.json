@@ -1,0 +1,11 @@
+{
+  "arm": "locomo-judged-k10",
+  "competency": "LoCoMo-10",
+  "requested": 3,
+  "note": "Budget sensitivity: memory-bench/vps/arms/locomo-judged-k10.json, identical to locomo-judged except k=10 dialogs read; three replicates on the same cpx62, fresh server each, 2026-11-01.",
+  "replicates": [
+    {"label": "locomo-judged-k10-r1", "dir": "raw/k10-r1-cpx62", "box_type": "cpx62"},
+    {"label": "locomo-judged-k10-r2", "dir": "raw/k10-r2-cpx62", "box_type": "cpx62"},
+    {"label": "locomo-judged-k10-r3", "dir": "raw/k10-r3-cpx62", "box_type": "cpx62"}
+  ]
+}
