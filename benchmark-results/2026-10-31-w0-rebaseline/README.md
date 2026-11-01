@@ -189,6 +189,12 @@ name a dated snapshot (OpenAI publishes them) so that a re-run months later meas
 not the vendor's model updates; the campaign's cells cannot be retro-pinned. Filed as W1's first
 harness change in the plan.
 
+**Regenerated table.** `replicates.json` names the three replicate directories; `memory-bench/vps/replicates.sh
+arms/cr-headline-deployable.json 3 --from <this directory>` re-derives the rows above into `summary.md` /
+`summary.json` from the result files (W0.2, 2026-11-01), and `replicates-ctrl-*.json` do the same for the two
+controls (`summary-ctrl-*/`). The runner's arm file pins the reader; these runs used the alias, which the
+summary reports as a warning rather than hiding.
+
 **Boxes.** memory-w0-r1 (ccx33, id 173812486) and memory-w0-r2 (cpx62, id 173812659) deleted after
 evidence copy; firewall memory-w0-ssh (11937971) deleted; inventory re-audited to zero. Total box time
 about 4.6 h ccx33 + 4.7 h cpx62, under EUR 2.50; OpenAI usage under the USD 5 ceiling (not metered

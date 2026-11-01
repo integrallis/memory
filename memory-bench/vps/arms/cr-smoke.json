@@ -1,0 +1,56 @@
+{
+  "name": "cr-smoke",
+  "description": "Orchestrator smoke only: the headline arm cut to one FactConsolidation sample and five questions, so replicates.sh can be proven end to end in minutes. Its numbers are not a cell and never enter benchmark-results.",
+  "competency": "Conflict_Resolution",
+  "server": {
+    "env": {
+      "MEMORY_FACTS": "true",
+      "MEMORY_GRAPH_HOPS": "3",
+      "MEMORY_EMBEDDER": "gemma",
+      "MEMORY_FACTS_MODEL": "gpt-4o-mini-2024-07-18"
+    },
+    "jvm": [
+      "-Xmx12g",
+      "-Dvectors.gguf.threads=3"
+    ],
+    "workers_by_box": {
+      "ccx33": 2,
+      "cpx62": 5,
+      "cpx51": 5
+    },
+    "ready_timeout_seconds": 900
+  },
+  "require": {
+    "facts": "true",
+    "factsModel": "gpt-4o-mini-2024-07-18",
+    "graphHops": "3",
+    "supersede": "true"
+  },
+  "preflight": [
+    "--arm",
+    "walk",
+    "--questions",
+    "1"
+  ],
+  "harness": [
+    "--prompt",
+    "production-example",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--retrieve-num",
+    "40",
+    "--chunk-size",
+    "1000",
+    "--chunk-overlap",
+    "100",
+    "--max-answer-tokens",
+    "10",
+    "--store-workers",
+    "4",
+    "--graph-walk",
+    "--sources",
+    "factconsolidation_mh_6k",
+    "--max-questions",
+    "5"
+  ]
+}

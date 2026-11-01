@@ -1,0 +1,8 @@
+{
+  "arm": "ctrl-main-oldpins (655462a, old pins)",
+  "competency": "Conflict_Resolution",
+  "requested": 1,
+  "replicates": [
+    {"label": "ctrl-main-oldpins", "dir": "raw/ctrl-main-oldpins-cpx62", "box_type": "cpx62"}
+  ]
+}

@@ -46,6 +46,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
   and must mark one primary.
 
 ### Added
+- `memory-bench/vps/replicates.sh` and `summarize_replicates.py`: run one arm n times on a prepared
+  box — a fresh server process per replicate, the arm's `require` keys asserted against `/config`
+  before each, `preflight.py` with the pinned reader, the harness through `runarm.sh`, every
+  replicate's evidence copied off the box — and summarise: per-run SubEM/F1, mean, sample sd, 95%
+  Student t-interval, per-sample table, with jar sha256, commit, prompt, reader (as asked and as
+  served) and box type beside each run. The manifest records what was requested, so a replicate that
+  dies is MISSING in the table and the exit code, never dropped from the mean; one with failed
+  questions is DAMAGED and kept out of it. Arms are data (`memory-bench/vps/arms/*.json`); the
+  headline conflict-resolution arm is `cr-headline-deployable.json`. `--from <dir>` summarises runs
+  already on disk, and `benchmark-results/2026-10-31-w0-rebaseline/replicates.json` reproduces W0's
+  table from its committed result files. See `memory-bench/vps/REPLICATES.md`.
+- `memory-bench`: each row of `individual_results` carries the sample's `source` beside its
+  shard-local `sample_idx`, so per-sample tables can be labelled and joined across shards.
 - `memory-server`: `/api/v1/config` reports what the vendor actually served beside what was pinned:
   `factsModelResolved`, `rerankModelResolved` and `summarizerModelResolved` carry the `model` field
   of the latest response (empty until a call has been made), `factsResponseMismatches`,

@@ -92,7 +92,8 @@ def main():
             check(f"{key} is a dated snapshot", model_ids.is_dated(cfg.get(key)),
                   f"actual {cfg.get(key)!r}")
             check(f"{key}Resolved is reported", f"{key}Resolved" in cfg,
-                  "build predates response-model reporting — deploy a current jar")
+                  "" if f"{key}Resolved" in cfg
+                  else "build predates response-model reporting — deploy a current jar")
     if FAILURES:
         return finish()
 

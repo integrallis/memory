@@ -753,6 +753,10 @@ def run(args):
                 results["individual_results"].append(
                     {
                         "sample_idx": idx,
+                        # The sample's name beside its index: sample_idx is shard-local and the
+                        # split is ordered by source family, so a per-sample table keyed on the
+                        # index alone cannot be joined across shards or runs.
+                        "source": source,
                         "question_idx": q_idx,
                         "question": question,
                         "expected": expected,
@@ -773,6 +777,10 @@ def run(args):
                 results["individual_results"].append(
                     {
                         "sample_idx": idx,
+                        # The sample's name beside its index: sample_idx is shard-local and the
+                        # split is ordered by source family, so a per-sample table keyed on the
+                        # index alone cannot be joined across shards or runs.
+                        "source": source,
                         "question_idx": q_idx,
                         "question": question,
                         "expected": expected,
