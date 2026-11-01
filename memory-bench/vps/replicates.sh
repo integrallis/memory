@@ -219,7 +219,9 @@ fi
 bash /root/harness/runarm.sh /root/arm-$tag.log /root/venv/bin/python -u $harness_script $competency_arg $harness_args $require_args $extra --run-tag $tag --output-dir /root/results/$tag
 echo "arm:\$?" > /root/run-$tag.done
 EOS
-  remote "chmod +x /root/run-$tag.sh; rm -f /root/run-$tag.done; mkdir -p /root/results/$tag; nohup /root/run-$tag.sh > /root/driver-$tag.log 2>&1 &"
+  # The tag's results directory starts empty: a smoke run under the same tag on the same box left
+  # three results files beside the real one on 2026-11-01, and they were copied as evidence.
+  remote "chmod +x /root/run-$tag.sh; rm -f /root/run-$tag.done; rm -rf /root/results/$tag; mkdir -p /root/results/$tag; nohup /root/run-$tag.sh > /root/driver-$tag.log 2>&1 &"
   log "replicate $i launched; polling every 60s (tail: ssh root@$ip tail -f /root/arm-$tag.log)"
   while ! remote "test -s /root/run-$tag.done"; do
     sleep 60

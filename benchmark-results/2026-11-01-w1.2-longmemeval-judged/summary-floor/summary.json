@@ -1,0 +1,83 @@
+{
+  "manifest": [
+    "../replicates-floor.json"
+  ],
+  "arm": "lme-s-floor",
+  "arm_file": "/Users/briansam-bodden/Code/java-ai/projects/memory-w1.2/memory-bench/vps/arms/lme-s-floor.json",
+  "competency": "LongMemEval-S",
+  "aggregate": {
+    "requested": 1,
+    "completed": 1,
+    "metric": "judged acc",
+    "secondary_metric": "task-avg",
+    "missing": [],
+    "damaged": [],
+    "score_mean": 5.8,
+    "secondary_mean": 6.71,
+    "score_sd": null,
+    "secondary_sd": null,
+    "t95_df": null,
+    "t95_half_width": null,
+    "score_ci95": null,
+    "per_sample_mean": {
+      "knowledge-update": 2.56,
+      "multi-session": 5.26,
+      "single-session-assistant": 23.21,
+      "single-session-preference": 3.33,
+      "single-session-user": 2.86,
+      "temporal-reasoning": 3.01,
+      "abstention": 10.0
+    }
+  },
+  "replicates": [
+    {
+      "label": "lme-s-floor-r1",
+      "dir": "raw/floor-ccx33",
+      "box_type": "ccx33",
+      "jar_sha256": "e293a8770fd3b8d64475e7cbe5b644abc2b0c75700d73041ac455cd9a688defe",
+      "commit": "6380a53-dirty",
+      "status": "ok",
+      "results_file": "raw/floor-ccx33/results_LongMemEval-S_20261101_080116.json",
+      "run_tag": "lme-s-floor-r1",
+      "timestamp": "2026-11-01T07:35:07.962390+00:00",
+      "metric": "judged acc",
+      "secondary_metric": "task-avg",
+      "score": 5.8,
+      "secondary": 6.71,
+      "questions": 500,
+      "question_failures": 0,
+      "arm": "floor",
+      "judge_model": "gpt-4o-2024-08-06",
+      "judge_models_resolved": {
+        "gpt-4o-2024-08-06": 500
+      },
+      "ingest_turns_per_second": null,
+      "openai_retries": 0,
+      "prompt": null,
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 500
+      },
+      "server": {
+        "build": "",
+        "retrieval": "",
+        "index": "",
+        "embedder": "",
+        "facts": "",
+        "factsModel": "",
+        "supersede": ""
+      },
+      "server_after": null,
+      "per_sample": {
+        "knowledge-update": 2.56,
+        "multi-session": 5.26,
+        "single-session-assistant": 23.21,
+        "single-session-preference": 3.33,
+        "single-session-user": 2.86,
+        "temporal-reasoning": 3.01,
+        "abstention": 10.0
+      }
+    }
+  ],
+  "arm_mismatches": []
+}
