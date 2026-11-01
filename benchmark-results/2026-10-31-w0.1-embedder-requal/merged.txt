@@ -1,0 +1,9 @@
+shards: [('shard-a.log', 69), ('shard-b2.log', 15), ('shard-a2.log', 35)] total queries: 119
+configuration     recall@5     MRR
+semantic-only        0.744   0.715
+lexical-only         0.623   0.642
+hybrid               0.774   0.771
+rrfK=1               0.774   0.771
+rrfK=10              0.756   0.724
+rrfK=60              0.742   0.641
+rrfK=200             0.738   0.628

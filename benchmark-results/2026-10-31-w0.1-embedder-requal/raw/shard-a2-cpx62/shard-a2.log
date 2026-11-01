@@ -1,0 +1,85 @@
+=== 2026-11-01T04:20:57Z START: bash /root/shard.sh 90 35 5 shard-a2 ===
+host=memory-w01-a offset=90 limit=35 workers=5 ggufThreads=3 started=2026-11-01T04:20:57Z cores=16
+libraries: vectorsVersion = 0.1.32 modelsVersion = 0.5.9 modeljarsVersion = 0.1.73 
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: Using incubator modules: jdk.incubator.vector
+Nov 01, 2026 4:21:05 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 4:21:05 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 4:21:05 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Nov 01, 2026 4:21:05 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=3 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=3]
+Nov 01, 2026 4:21:05 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 4:21:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 4:21:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 4:21:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 4:21:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 4:21:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 01, 2026 4:21:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 01, 2026 4:21:07 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[35@90] — 35 queries, 17086 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+35 of 35 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+  embedded 512/15495 (3%), 3 min elapsed, ~88 min remaining
+  embedded 1024/15495 (7%), 5 min elapsed, ~83 min remaining
+  embedded 1536/15495 (10%), 8 min elapsed, ~80 min remaining
+  embedded 2048/15495 (13%), 12 min elapsed, ~79 min remaining
+  embedded 2560/15495 (17%), 14 min elapsed, ~74 min remaining
+  embedded 3072/15495 (20%), 17 min elapsed, ~72 min remaining
+  embedded 3584/15495 (23%), 20 min elapsed, ~68 min remaining
+  embedded 4096/15495 (26%), 23 min elapsed, ~65 min remaining
+  embedded 4608/15495 (30%), 26 min elapsed, ~63 min remaining
+  embedded 5120/15495 (33%), 29 min elapsed, ~60 min remaining
+  embedded 5632/15495 (36%), 32 min elapsed, ~56 min remaining
+  embedded 6144/15495 (40%), 35 min elapsed, ~53 min remaining
+  embedded 6656/15495 (43%), 38 min elapsed, ~51 min remaining
+  embedded 7168/15495 (46%), 41 min elapsed, ~48 min remaining
+  embedded 7680/15495 (50%), 44 min elapsed, ~45 min remaining
+  embedded 8192/15495 (53%), 47 min elapsed, ~42 min remaining
+  embedded 8704/15495 (56%), 50 min elapsed, ~39 min remaining
+  embedded 9216/15495 (59%), 53 min elapsed, ~36 min remaining
+  embedded 9728/15495 (63%), 56 min elapsed, ~33 min remaining
+  embedded 10240/15495 (66%), 59 min elapsed, ~30 min remaining
+  embedded 10752/15495 (69%), 62 min elapsed, ~27 min remaining
+  embedded 11264/15495 (73%), 65 min elapsed, ~24 min remaining
+  embedded 11776/15495 (76%), 68 min elapsed, ~21 min remaining
+  embedded 12288/15495 (79%), 71 min elapsed, ~18 min remaining
+  embedded 12800/15495 (83%), 74 min elapsed, ~15 min remaining
+  embedded 13312/15495 (86%), 77 min elapsed, ~12 min remaining
+  embedded 13824/15495 (89%), 80 min elapsed, ~9 min remaining
+  embedded 14336/15495 (93%), 83 min elapsed, ~6 min remaining
+  embedded 14848/15495 (96%), 86 min elapsed, ~3 min remaining
+  embedded 15360/15495 (99%), 89 min elapsed, ~0 min remaining
+  embedded 15495/15495 (100%), 90 min elapsed, ~0 min remaining
+Embedded 17121 texts in 5415s (33047 reused from cache)
+10 texts exceeded the model's context window and were shortened to fit
+
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.634    0.701   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.355    0.512   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.593    0.710   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.593    0.710   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.558    0.690   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.534    0.630   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.534    0.616   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+=== 2026-11-01T05:51:30Z OK: bash /root/shard.sh 90 35 5 shard-a2 ===
