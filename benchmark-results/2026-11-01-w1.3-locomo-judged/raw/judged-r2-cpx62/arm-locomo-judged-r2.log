@@ -1,0 +1,2013 @@
+=== 2026-11-01T18:29:35Z START: /root/venv/bin/python -u run_locomo.py --dataset /root/datasets/locomo10.json --download --model gpt-4o-mini-2024-07-18 --judge-model gpt-4o-mini-2024-07-18 --retrieve-num 50 --store-workers 4 --require facts=false --require graphHops=0 --require embedder=gemma --run-tag locomo-judged-r2 --output-dir /root/results/locomo-judged-r2 ===
+LoCoMo-10 judged arm — reader gpt-4o-mini-2024-07-18, judge gpt-4o-mini-2024-07-18, k=50, tag locomo-judged-r2
+conversations: 10, questions: 1986
+[probe] reader gpt-4o-mini-2024-07-18 served under that name
+[probe] judge gpt-4o-mini-2024-07-18 served under that name
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off  graphHops=0  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=false  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  lastWriteWins=false  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)
+[config] verified: facts=false, graphHops=0, embedder=gemma
+[conv-26] stored 419/419 turns in 29s (14.5/s), 0 failed, 0 undated sessions
+[1/1986] conv-26:0 cat2 temporal    f1=0.46 J=yes
+[2/1986] conv-26:1 cat2 temporal    f1=0.00 J=yes
+[3/1986] conv-26:2 cat3 open-domain f1=0.22 J=yes
+[4/1986] conv-26:3 cat1 multi-hop   f1=0.33 J=yes
+[5/1986] conv-26:4 cat1 multi-hop   f1=0.00 J=yes
+[6/1986] conv-26:5 cat2 temporal    f1=0.75 J=NO 
+[7/1986] conv-26:6 cat2 temporal    f1=0.57 J=yes
+[8/1986] conv-26:7 cat1 multi-hop   f1=0.00 J=NO 
+[9/1986] conv-26:8 cat2 temporal    f1=0.14 J=NO 
+[10/1986] conv-26:9 cat2 temporal    f1=0.75 J=yes
+[11/1986] conv-26:10 cat2 temporal    f1=0.19 J=yes
+[12/1986] conv-26:11 cat1 multi-hop   f1=0.00 J=NO 
+[13/1986] conv-26:12 cat2 temporal    f1=0.27 J=yes
+[14/1986] conv-26:13 cat1 multi-hop   f1=0.62 J=yes
+[15/1986] conv-26:14 cat3 open-domain f1=0.00 J=yes
+[16/1986] conv-26:15 cat1 multi-hop   f1=0.25 J=NO 
+[17/1986] conv-26:16 cat2 temporal    f1=0.46 J=yes
+[18/1986] conv-26:17 cat2 temporal    f1=0.25 J=yes
+[19/1986] conv-26:18 cat1 multi-hop   f1=0.27 J=yes
+[20/1986] conv-26:19 cat1 multi-hop   f1=0.00 J=yes
+[21/1986] conv-26:20 cat2 temporal    f1=0.50 J=NO 
+[22/1986] conv-26:21 cat2 temporal    f1=0.75 J=yes
+[23/1986] conv-26:22 cat3 open-domain f1=0.27 J=yes
+[24/1986] conv-26:23 cat1 multi-hop   f1=0.22 J=NO 
+[25/1986] conv-26:24 cat1 multi-hop   f1=0.14 J=yes
+[26/1986] conv-26:25 cat2 temporal    f1=0.33 J=NO 
+[27/1986] conv-26:26 cat2 temporal    f1=0.15 J=yes
+[28/1986] conv-26:27 cat3 open-domain f1=0.00 J=NO 
+[29/1986] conv-26:28 cat2 temporal    f1=0.60 J=yes
+[30/1986] conv-26:29 cat2 temporal    f1=0.60 J=yes
+[31/1986] conv-26:30 cat3 open-domain f1=0.32 J=yes
+[32/1986] conv-26:31 cat2 temporal    f1=0.50 J=yes
+[33/1986] conv-26:32 cat1 multi-hop   f1=0.41 J=yes
+[34/1986] conv-26:33 cat2 temporal    f1=0.43 J=yes
+[35/1986] conv-26:34 cat1 multi-hop   f1=0.09 J=yes
+[36/1986] conv-26:35 cat2 temporal    f1=0.27 J=yes
+[37/1986] conv-26:36 cat2 temporal    f1=0.29 J=yes
+[38/1986] conv-26:37 cat1 multi-hop   f1=0.29 J=yes
+[39/1986] conv-26:38 cat1 multi-hop   f1=0.03 J=yes
+[40/1986] conv-26:39 cat1 multi-hop   f1=0.21 J=yes
+[41/1986] conv-26:40 cat1 multi-hop   f1=0.00 J=NO 
+[42/1986] conv-26:41 cat2 temporal    f1=0.14 J=NO 
+[43/1986] conv-26:42 cat3 open-domain f1=0.00 J=yes
+[44/1986] conv-26:43 cat1 multi-hop   f1=0.12 J=NO 
+[45/1986] conv-26:44 cat2 temporal    f1=0.40 J=NO 
+[46/1986] conv-26:45 cat2 temporal    f1=0.46 J=yes
+[47/1986] conv-26:46 cat3 open-domain f1=0.29 J=yes
+[48/1986] conv-26:47 cat1 multi-hop   f1=0.00 J=yes
+[49/1986] conv-26:48 cat1 multi-hop   f1=0.70 J=yes
+[50/1986] conv-26:49 cat2 temporal    f1=0.00 J=NO 
+[51/1986] conv-26:50 cat3 open-domain f1=0.00 J=yes
+[52/1986] conv-26:51 cat1 multi-hop   f1=0.58 J=yes
+[53/1986] conv-26:52 cat1 multi-hop   f1=0.44 J=yes
+[54/1986] conv-26:53 cat2 temporal    f1=0.43 J=yes
+[55/1986] conv-26:54 cat2 temporal    f1=0.50 J=yes
+[56/1986] conv-26:55 cat1 multi-hop   f1=0.00 J=NO 
+[57/1986] conv-26:56 cat1 multi-hop   f1=0.40 J=yes
+[58/1986] conv-26:57 cat2 temporal    f1=0.24 J=yes
+[59/1986] conv-26:58 cat2 temporal    f1=0.31 J=NO 
+[60/1986] conv-26:59 cat3 open-domain f1=0.13 J=NO 
+[61/1986] conv-26:60 cat1 multi-hop   f1=0.67 J=yes
+[62/1986] conv-26:61 cat1 multi-hop   f1=0.18 J=yes
+[63/1986] conv-26:62 cat2 temporal    f1=0.55 J=yes
+[64/1986] conv-26:63 cat2 temporal    f1=0.67 J=yes
+[65/1986] conv-26:64 cat3 open-domain f1=0.17 J=yes
+[66/1986] conv-26:65 cat1 multi-hop   f1=0.04 J=NO 
+[67/1986] conv-26:66 cat1 multi-hop   f1=0.20 J=yes
+[68/1986] conv-26:67 cat2 temporal    f1=0.43 J=NO 
+[69/1986] conv-26:68 cat2 temporal    f1=0.25 J=NO 
+[70/1986] conv-26:69 cat3 open-domain f1=0.00 J=NO 
+[71/1986] conv-26:70 cat1 multi-hop   f1=0.60 J=yes
+[72/1986] conv-26:71 cat1 multi-hop   f1=0.00 J=yes
+[73/1986] conv-26:72 cat2 temporal    f1=0.00 J=yes
+[74/1986] conv-26:73 cat2 temporal    f1=0.57 J=yes
+[75/1986] conv-26:74 cat2 temporal    f1=0.75 J=yes
+[76/1986] conv-26:75 cat1 multi-hop   f1=0.00 J=NO 
+[77/1986] conv-26:76 cat1 multi-hop   f1=0.50 J=NO 
+[78/1986] conv-26:77 cat3 open-domain f1=0.00 J=NO 
+[79/1986] conv-26:78 cat1 multi-hop   f1=0.17 J=yes
+[80/1986] conv-26:79 cat2 temporal    f1=0.33 J=yes
+[81/1986] conv-26:80 cat2 temporal    f1=0.32 J=yes
+[82/1986] conv-26:81 cat3 open-domain f1=0.00 J=yes
+[83/1986] conv-26:82 cat4 single-hop  f1=1.00 J=yes
+[84/1986] conv-26:83 cat4 single-hop  f1=0.60 J=yes
+[85/1986] conv-26:84 cat4 single-hop  f1=0.79 J=yes
+[86/1986] conv-26:85 cat4 single-hop  f1=0.00 J=NO 
+[87/1986] conv-26:86 cat4 single-hop  f1=0.33 J=yes
+[88/1986] conv-26:87 cat4 single-hop  f1=0.32 J=yes
+[89/1986] conv-26:88 cat4 single-hop  f1=0.11 J=yes
+[90/1986] conv-26:89 cat4 single-hop  f1=0.38 J=yes
+[91/1986] conv-26:90 cat4 single-hop  f1=0.50 J=NO 
+[92/1986] conv-26:91 cat4 single-hop  f1=0.67 J=yes
+[93/1986] conv-26:92 cat4 single-hop  f1=1.00 J=yes
+[94/1986] conv-26:93 cat4 single-hop  f1=1.00 J=yes
+[95/1986] conv-26:94 cat4 single-hop  f1=0.40 J=yes
+[96/1986] conv-26:95 cat4 single-hop  f1=0.22 J=NO 
+[97/1986] conv-26:96 cat4 single-hop  f1=0.86 J=yes
+[98/1986] conv-26:97 cat4 single-hop  f1=0.75 J=yes
+[99/1986] conv-26:98 cat4 single-hop  f1=0.82 J=yes
+[100/1986] conv-26:99 cat4 single-hop  f1=0.16 J=yes
+[101/1986] conv-26:100 cat4 single-hop  f1=0.31 J=yes
+[102/1986] conv-26:101 cat4 single-hop  f1=0.00 J=yes
+[103/1986] conv-26:102 cat4 single-hop  f1=0.72 J=yes
+[104/1986] conv-26:103 cat4 single-hop  f1=1.00 J=yes
+[105/1986] conv-26:104 cat4 single-hop  f1=0.50 J=yes
+[106/1986] conv-26:105 cat4 single-hop  f1=0.24 J=yes
+[107/1986] conv-26:106 cat4 single-hop  f1=0.40 J=yes
+[108/1986] conv-26:107 cat4 single-hop  f1=0.29 J=yes
+[109/1986] conv-26:108 cat4 single-hop  f1=0.00 J=yes
+[110/1986] conv-26:109 cat4 single-hop  f1=0.29 J=yes
+[111/1986] conv-26:110 cat4 single-hop  f1=0.00 J=NO 
+[112/1986] conv-26:111 cat4 single-hop  f1=0.00 J=NO 
+[113/1986] conv-26:112 cat4 single-hop  f1=0.00 J=NO 
+[114/1986] conv-26:113 cat4 single-hop  f1=0.76 J=yes
+[115/1986] conv-26:114 cat4 single-hop  f1=0.67 J=yes
+[116/1986] conv-26:115 cat4 single-hop  f1=0.46 J=yes
+[117/1986] conv-26:116 cat4 single-hop  f1=0.43 J=yes
+[118/1986] conv-26:117 cat4 single-hop  f1=0.80 J=yes
+[119/1986] conv-26:118 cat4 single-hop  f1=0.00 J=NO 
+[120/1986] conv-26:119 cat4 single-hop  f1=0.44 J=yes
+[121/1986] conv-26:120 cat4 single-hop  f1=0.50 J=yes
+[122/1986] conv-26:121 cat4 single-hop  f1=1.00 J=yes
+[123/1986] conv-26:122 cat4 single-hop  f1=0.86 J=yes
+[124/1986] conv-26:123 cat4 single-hop  f1=0.67 J=yes
+[125/1986] conv-26:124 cat4 single-hop  f1=0.18 J=yes
+[126/1986] conv-26:125 cat4 single-hop  f1=1.00 J=yes
+[127/1986] conv-26:126 cat4 single-hop  f1=1.00 J=yes
+[128/1986] conv-26:127 cat4 single-hop  f1=0.75 J=yes
+[129/1986] conv-26:128 cat4 single-hop  f1=0.36 J=yes
+[130/1986] conv-26:129 cat4 single-hop  f1=1.00 J=yes
+[131/1986] conv-26:130 cat4 single-hop  f1=1.00 J=yes
+[132/1986] conv-26:131 cat4 single-hop  f1=0.44 J=yes
+[133/1986] conv-26:132 cat4 single-hop  f1=0.40 J=yes
+[134/1986] conv-26:133 cat4 single-hop  f1=0.82 J=yes
+[135/1986] conv-26:134 cat4 single-hop  f1=0.53 J=yes
+[136/1986] conv-26:135 cat4 single-hop  f1=0.73 J=yes
+[137/1986] conv-26:136 cat4 single-hop  f1=0.40 J=yes
+[138/1986] conv-26:137 cat4 single-hop  f1=0.67 J=yes
+[139/1986] conv-26:138 cat4 single-hop  f1=0.38 J=NO 
+[140/1986] conv-26:139 cat4 single-hop  f1=0.92 J=yes
+[141/1986] conv-26:140 cat4 single-hop  f1=1.00 J=yes
+[142/1986] conv-26:141 cat4 single-hop  f1=0.36 J=yes
+[143/1986] conv-26:142 cat4 single-hop  f1=0.00 J=NO 
+[144/1986] conv-26:143 cat4 single-hop  f1=0.67 J=yes
+[145/1986] conv-26:144 cat4 single-hop  f1=0.00 J=NO 
+[146/1986] conv-26:145 cat4 single-hop  f1=0.40 J=yes
+[147/1986] conv-26:146 cat4 single-hop  f1=0.38 J=yes
+[148/1986] conv-26:147 cat4 single-hop  f1=0.00 J=NO 
+[149/1986] conv-26:148 cat4 single-hop  f1=0.13 J=yes
+[150/1986] conv-26:149 cat4 single-hop  f1=0.00 J=NO 
+[151/1986] conv-26:150 cat4 single-hop  f1=0.00 J=yes
+[152/1986] conv-26:151 cat4 single-hop  f1=0.00 J=NO 
+[153/1986] conv-26:152 cat5 adversarial f1=0.00
+[154/1986] conv-26:153 cat5 adversarial f1=1.00
+[155/1986] conv-26:154 cat5 adversarial f1=0.00
+[156/1986] conv-26:155 cat5 adversarial f1=0.00
+[157/1986] conv-26:156 cat5 adversarial f1=0.00
+[158/1986] conv-26:157 cat5 adversarial f1=1.00
+[159/1986] conv-26:158 cat5 adversarial f1=1.00
+[160/1986] conv-26:159 cat5 adversarial f1=1.00
+[161/1986] conv-26:160 cat5 adversarial f1=0.00
+[162/1986] conv-26:161 cat5 adversarial f1=0.00
+[163/1986] conv-26:162 cat5 adversarial f1=0.00
+[164/1986] conv-26:163 cat5 adversarial f1=1.00
+[165/1986] conv-26:164 cat5 adversarial f1=1.00
+[166/1986] conv-26:165 cat5 adversarial f1=0.00
+[167/1986] conv-26:166 cat5 adversarial f1=0.00
+[168/1986] conv-26:167 cat5 adversarial f1=1.00
+[169/1986] conv-26:168 cat5 adversarial f1=0.00
+[170/1986] conv-26:169 cat5 adversarial f1=1.00
+[171/1986] conv-26:170 cat5 adversarial f1=1.00
+[172/1986] conv-26:171 cat5 adversarial f1=0.00
+[173/1986] conv-26:172 cat5 adversarial f1=1.00
+[174/1986] conv-26:173 cat5 adversarial f1=1.00
+[175/1986] conv-26:174 cat5 adversarial f1=1.00
+[176/1986] conv-26:175 cat5 adversarial f1=1.00
+[177/1986] conv-26:176 cat5 adversarial f1=1.00
+[178/1986] conv-26:177 cat5 adversarial f1=1.00
+[179/1986] conv-26:178 cat5 adversarial f1=1.00
+[180/1986] conv-26:179 cat5 adversarial f1=0.00
+[181/1986] conv-26:180 cat5 adversarial f1=1.00
+[182/1986] conv-26:181 cat5 adversarial f1=1.00
+[183/1986] conv-26:182 cat5 adversarial f1=0.00
+[184/1986] conv-26:183 cat5 adversarial f1=1.00
+[185/1986] conv-26:184 cat5 adversarial f1=1.00
+[186/1986] conv-26:185 cat5 adversarial f1=0.00
+[187/1986] conv-26:186 cat5 adversarial f1=0.00
+[188/1986] conv-26:187 cat5 adversarial f1=0.00
+[189/1986] conv-26:188 cat5 adversarial f1=1.00
+[190/1986] conv-26:189 cat5 adversarial f1=0.00
+[191/1986] conv-26:190 cat5 adversarial f1=0.00
+[192/1986] conv-26:191 cat5 adversarial f1=0.00
+[193/1986] conv-26:192 cat5 adversarial f1=1.00
+[194/1986] conv-26:193 cat5 adversarial f1=0.00
+[195/1986] conv-26:194 cat5 adversarial f1=1.00
+[196/1986] conv-26:195 cat5 adversarial f1=0.00
+[197/1986] conv-26:196 cat5 adversarial f1=1.00
+[198/1986] conv-26:197 cat5 adversarial f1=0.00
+[199/1986] conv-26:198 cat5 adversarial f1=0.00
+[conv-30] stored 369/369 turns in 20s (18.6/s), 0 failed, 0 undated sessions
+[200/1986] conv-30:0 cat2 temporal    f1=0.35 J=yes
+[201/1986] conv-30:1 cat2 temporal    f1=0.11 J=NO 
+[202/1986] conv-30:2 cat4 single-hop  f1=0.29 J=yes
+[203/1986] conv-30:3 cat1 multi-hop   f1=0.17 J=NO 
+[204/1986] conv-30:4 cat4 single-hop  f1=0.33 J=yes
+[205/1986] conv-30:5 cat1 multi-hop   f1=0.19 J=yes
+[206/1986] conv-30:6 cat2 temporal    f1=0.25 J=yes
+[207/1986] conv-30:7 cat2 temporal    f1=1.00 J=yes
+[208/1986] conv-30:8 cat2 temporal    f1=0.55 J=yes
+[209/1986] conv-30:9 cat1 multi-hop   f1=1.00 J=yes
+[210/1986] conv-30:10 cat2 temporal    f1=0.80 J=yes
+[211/1986] conv-30:11 cat2 temporal    f1=0.60 J=yes
+[212/1986] conv-30:12 cat2 temporal    f1=0.00 J=NO 
+[213/1986] conv-30:13 cat2 temporal    f1=0.46 J=yes
+[214/1986] conv-30:14 cat2 temporal    f1=0.50 J=yes
+[215/1986] conv-30:15 cat2 temporal    f1=0.17 J=yes
+[216/1986] conv-30:16 cat2 temporal    f1=0.44 J=NO 
+[217/1986] conv-30:17 cat1 multi-hop   f1=0.15 J=yes
+[218/1986] conv-30:18 cat1 multi-hop   f1=1.00 J=yes
+[219/1986] conv-30:19 cat2 temporal    f1=0.33 J=NO 
+[220/1986] conv-30:20 cat2 temporal    f1=0.29 J=NO 
+[221/1986] conv-30:21 cat2 temporal    f1=0.36 J=yes
+[222/1986] conv-30:22 cat2 temporal    f1=0.50 J=yes
+[223/1986] conv-30:23 cat1 multi-hop   f1=0.34 J=yes
+[224/1986] conv-30:24 cat1 multi-hop   f1=0.15 J=yes
+[225/1986] conv-30:25 cat1 multi-hop   f1=0.49 J=yes
+[226/1986] conv-30:26 cat2 temporal    f1=0.40 J=NO 
+[227/1986] conv-30:27 cat1 multi-hop   f1=1.00 J=yes
+[228/1986] conv-30:28 cat2 temporal    f1=0.33 J=yes
+[229/1986] conv-30:29 cat1 multi-hop   f1=0.25 J=yes
+[230/1986] conv-30:30 cat2 temporal    f1=0.46 J=yes
+[231/1986] conv-30:31 cat1 multi-hop   f1=0.00 J=NO 
+[232/1986] conv-30:32 cat2 temporal    f1=0.33 J=yes
+[233/1986] conv-30:33 cat2 temporal    f1=0.55 J=yes
+[234/1986] conv-30:34 cat2 temporal    f1=0.00 J=NO 
+[235/1986] conv-30:35 cat2 temporal    f1=0.33 J=yes
+[236/1986] conv-30:36 cat2 temporal    f1=0.67 J=yes
+[237/1986] conv-30:37 cat2 temporal    f1=1.00 J=yes
+[238/1986] conv-30:38 cat2 temporal    f1=0.00 J=NO 
+[239/1986] conv-30:39 cat4 single-hop  f1=0.17 J=yes
+[240/1986] conv-30:40 cat4 single-hop  f1=0.33 J=yes
+[241/1986] conv-30:41 cat4 single-hop  f1=0.36 J=yes
+[242/1986] conv-30:42 cat4 single-hop  f1=0.57 J=yes
+[243/1986] conv-30:43 cat4 single-hop  f1=0.00 J=NO 
+[244/1986] conv-30:44 cat4 single-hop  f1=0.67 J=NO 
+[245/1986] conv-30:45 cat4 single-hop  f1=0.00 J=yes
+[246/1986] conv-30:46 cat4 single-hop  f1=1.00 J=yes
+[247/1986] conv-30:47 cat4 single-hop  f1=0.00 J=NO 
+[248/1986] conv-30:48 cat4 single-hop  f1=0.18 J=yes
+[249/1986] conv-30:49 cat4 single-hop  f1=0.14 J=yes
+[250/1986] conv-30:50 cat4 single-hop  f1=0.00 J=NO 
+[251/1986] conv-30:51 cat4 single-hop  f1=0.07 J=yes
+[252/1986] conv-30:52 cat4 single-hop  f1=0.70 J=yes
+[253/1986] conv-30:53 cat4 single-hop  f1=0.43 J=yes
+[254/1986] conv-30:54 cat4 single-hop  f1=0.86 J=yes
+[255/1986] conv-30:55 cat4 single-hop  f1=0.33 J=yes
+[256/1986] conv-30:56 cat4 single-hop  f1=0.00 J=NO 
+[257/1986] conv-30:57 cat4 single-hop  f1=0.09 J=NO 
+[258/1986] conv-30:58 cat4 single-hop  f1=0.18 J=yes
+[259/1986] conv-30:59 cat4 single-hop  f1=0.40 J=yes
+[260/1986] conv-30:60 cat4 single-hop  f1=0.22 J=yes
+[261/1986] conv-30:61 cat4 single-hop  f1=0.18 J=yes
+[262/1986] conv-30:62 cat4 single-hop  f1=0.83 J=yes
+[263/1986] conv-30:63 cat4 single-hop  f1=0.50 J=yes
+[264/1986] conv-30:64 cat4 single-hop  f1=0.71 J=yes
+[265/1986] conv-30:65 cat4 single-hop  f1=1.00 J=yes
+[266/1986] conv-30:66 cat4 single-hop  f1=0.46 J=yes
+[267/1986] conv-30:67 cat4 single-hop  f1=0.12 J=yes
+[268/1986] conv-30:68 cat4 single-hop  f1=0.29 J=yes
+[269/1986] conv-30:69 cat4 single-hop  f1=0.89 J=yes
+[270/1986] conv-30:70 cat4 single-hop  f1=1.00 J=yes
+[271/1986] conv-30:71 cat4 single-hop  f1=0.00 J=yes
+[272/1986] conv-30:72 cat4 single-hop  f1=0.00 J=yes
+[273/1986] conv-30:73 cat4 single-hop  f1=0.00 J=yes
+[274/1986] conv-30:74 cat4 single-hop  f1=0.00 J=NO 
+[275/1986] conv-30:75 cat4 single-hop  f1=0.00 J=NO 
+[276/1986] conv-30:76 cat4 single-hop  f1=0.00 J=yes
+[277/1986] conv-30:77 cat4 single-hop  f1=1.00 J=yes
+[278/1986] conv-30:78 cat4 single-hop  f1=0.33 J=yes
+[279/1986] conv-30:79 cat5 adversarial f1=1.00
+[280/1986] conv-30:80 cat4 single-hop  f1=0.50 J=yes
+[281/1986] conv-30:81 cat4 single-hop  f1=0.53 J=yes
+[282/1986] conv-30:82 cat5 adversarial f1=1.00
+[283/1986] conv-30:83 cat5 adversarial f1=1.00
+[284/1986] conv-30:84 cat5 adversarial f1=1.00
+[285/1986] conv-30:85 cat5 adversarial f1=0.00
+[286/1986] conv-30:86 cat5 adversarial f1=1.00
+[287/1986] conv-30:87 cat5 adversarial f1=0.00
+[288/1986] conv-30:88 cat5 adversarial f1=1.00
+[289/1986] conv-30:89 cat5 adversarial f1=0.00
+[290/1986] conv-30:90 cat5 adversarial f1=1.00
+[291/1986] conv-30:91 cat5 adversarial f1=1.00
+[292/1986] conv-30:92 cat5 adversarial f1=1.00
+[293/1986] conv-30:93 cat5 adversarial f1=1.00
+[294/1986] conv-30:94 cat5 adversarial f1=0.00
+[295/1986] conv-30:95 cat5 adversarial f1=0.00
+[296/1986] conv-30:96 cat5 adversarial f1=1.00
+[297/1986] conv-30:97 cat5 adversarial f1=0.00
+[298/1986] conv-30:98 cat5 adversarial f1=1.00
+[299/1986] conv-30:99 cat5 adversarial f1=1.00
+[300/1986] conv-30:100 cat5 adversarial f1=0.00
+[301/1986] conv-30:101 cat5 adversarial f1=1.00
+[302/1986] conv-30:102 cat5 adversarial f1=1.00
+[303/1986] conv-30:103 cat5 adversarial f1=1.00
+[304/1986] conv-30:104 cat5 adversarial f1=1.00
+[conv-41] stored 663/663 turns in 39s (17.2/s), 0 failed, 0 undated sessions
+[305/1986] conv-41:0 cat2 temporal    f1=0.17 J=yes
+[306/1986] conv-41:1 cat2 temporal    f1=0.75 J=yes
+[307/1986] conv-41:2 cat1 multi-hop   f1=0.50 J=yes
+[308/1986] conv-41:3 cat1 multi-hop   f1=1.00 J=yes
+[309/1986] conv-41:4 cat2 temporal    f1=0.50 J=yes
+[310/1986] conv-41:5 cat2 temporal    f1=0.57 J=yes
+[311/1986] conv-41:6 cat1 multi-hop   f1=0.12 J=yes
+[312/1986] conv-41:7 cat1 multi-hop   f1=0.33 J=NO 
+[313/1986] conv-41:8 cat3 open-domain f1=0.00 J=NO 
+[314/1986] conv-41:9 cat1 multi-hop   f1=0.00 J=yes
+[315/1986] conv-41:10 cat2 temporal    f1=0.50 J=NO 
+[316/1986] conv-41:11 cat1 multi-hop   f1=0.25 J=NO 
+[317/1986] conv-41:12 cat1 multi-hop   f1=1.00 J=yes
+[318/1986] conv-41:13 cat2 temporal    f1=0.40 J=yes
+[319/1986] conv-41:14 cat3 open-domain f1=0.12 J=yes
+[320/1986] conv-41:15 cat1 multi-hop   f1=0.06 J=yes
+[321/1986] conv-41:16 cat2 temporal    f1=0.25 J=yes
+[322/1986] conv-41:17 cat3 open-domain f1=0.00 J=NO 
+[323/1986] conv-41:18 cat1 multi-hop   f1=0.00 J=NO 
+[324/1986] conv-41:19 cat1 multi-hop   f1=0.52 J=yes
+[325/1986] conv-41:20 cat2 temporal    f1=0.00 J=NO 
+[326/1986] conv-41:21 cat1 multi-hop   f1=0.25 J=yes
+[327/1986] conv-41:22 cat2 temporal    f1=0.67 J=yes
+[328/1986] conv-41:23 cat1 multi-hop   f1=0.20 J=NO 
+[329/1986] conv-41:24 cat2 temporal    f1=0.00 J=yes
+[330/1986] conv-41:25 cat1 multi-hop   f1=0.00 J=NO 
+[331/1986] conv-41:26 cat1 multi-hop   f1=0.15 J=yes
+[332/1986] conv-41:27 cat2 temporal    f1=0.75 J=NO 
+[333/1986] conv-41:28 cat1 multi-hop   f1=0.26 J=yes
+[334/1986] conv-41:29 cat1 multi-hop   f1=0.31 J=yes
+[335/1986] conv-41:30 cat1 multi-hop   f1=0.40 J=yes
+[336/1986] conv-41:31 cat2 temporal    f1=0.07 J=NO 
+[337/1986] conv-41:32 cat1 multi-hop   f1=0.08 J=NO 
+[338/1986] conv-41:33 cat1 multi-hop   f1=0.40 J=yes
+[339/1986] conv-41:34 cat2 temporal    f1=0.57 J=yes
+[340/1986] conv-41:35 cat1 multi-hop   f1=0.00 J=NO 
+[341/1986] conv-41:36 cat1 multi-hop   f1=0.52 J=yes
+[342/1986] conv-41:37 cat1 multi-hop   f1=0.08 J=yes
+[343/1986] conv-41:38 cat2 temporal    f1=0.44 J=NO 
+[344/1986] conv-41:39 cat3 open-domain f1=0.80 J=yes
+[345/1986] conv-41:40 cat1 multi-hop   f1=0.50 J=NO 
+[346/1986] conv-41:41 cat3 open-domain f1=0.15 J=NO 
+[347/1986] conv-41:42 cat1 multi-hop   f1=1.00 J=yes
+[348/1986] conv-41:43 cat2 temporal    f1=0.73 J=yes
+[349/1986] conv-41:44 cat1 multi-hop   f1=0.12 J=yes
+[350/1986] conv-41:45 cat3 open-domain f1=0.00 J=NO 
+[351/1986] conv-41:46 cat2 temporal    f1=0.73 J=yes
+[352/1986] conv-41:47 cat1 multi-hop   f1=1.00 J=yes
+[353/1986] conv-41:48 cat2 temporal    f1=0.60 J=NO 
+[354/1986] conv-41:49 cat1 multi-hop   f1=0.00 J=yes
+[355/1986] conv-41:50 cat3 open-domain f1=0.20 J=yes
+[356/1986] conv-41:51 cat2 temporal    f1=0.11 J=yes
+[357/1986] conv-41:52 cat1 multi-hop   f1=0.67 J=yes
+[358/1986] conv-41:53 cat2 temporal    f1=0.00 J=NO 
+[359/1986] conv-41:54 cat2 temporal    f1=0.67 J=yes
+[360/1986] conv-41:55 cat2 temporal    f1=0.75 J=yes
+[361/1986] conv-41:56 cat2 temporal    f1=0.27 J=NO 
+[362/1986] conv-41:57 cat1 multi-hop   f1=0.30 J=yes
+[363/1986] conv-41:58 cat2 temporal    f1=0.62 J=yes
+[364/1986] conv-41:59 cat2 temporal    f1=0.40 J=yes
+[365/1986] conv-41:60 cat1 multi-hop   f1=0.67 J=yes
+[366/1986] conv-41:61 cat2 temporal    f1=0.55 J=NO 
+[367/1986] conv-41:62 cat1 multi-hop   f1=0.00 J=NO 
+[368/1986] conv-41:63 cat2 temporal    f1=0.21 J=yes
+[369/1986] conv-41:64 cat3 open-domain f1=0.33 J=NO 
+[370/1986] conv-41:65 cat4 single-hop  f1=0.67 J=yes
+[371/1986] conv-41:66 cat4 single-hop  f1=0.77 J=yes
+[372/1986] conv-41:67 cat4 single-hop  f1=0.96 J=yes
+[373/1986] conv-41:68 cat4 single-hop  f1=1.00 J=yes
+[374/1986] conv-41:69 cat4 single-hop  f1=0.40 J=yes
+[375/1986] conv-41:70 cat4 single-hop  f1=0.50 J=yes
+[376/1986] conv-41:71 cat4 single-hop  f1=1.00 J=yes
+[377/1986] conv-41:72 cat4 single-hop  f1=0.73 J=yes
+[378/1986] conv-41:73 cat4 single-hop  f1=0.00 J=NO 
+[379/1986] conv-41:74 cat4 single-hop  f1=0.35 J=yes
+[380/1986] conv-41:75 cat4 single-hop  f1=0.35 J=yes
+[381/1986] conv-41:76 cat4 single-hop  f1=0.25 J=yes
+[382/1986] conv-41:77 cat4 single-hop  f1=1.00 J=yes
+[383/1986] conv-41:78 cat4 single-hop  f1=1.00 J=yes
+[384/1986] conv-41:79 cat4 single-hop  f1=0.67 J=yes
+[385/1986] conv-41:80 cat4 single-hop  f1=0.25 J=NO 
+[386/1986] conv-41:81 cat4 single-hop  f1=0.12 J=yes
+[387/1986] conv-41:82 cat4 single-hop  f1=0.67 J=yes
+[388/1986] conv-41:83 cat4 single-hop  f1=0.80 J=yes
+[389/1986] conv-41:84 cat4 single-hop  f1=0.50 J=yes
+[390/1986] conv-41:85 cat4 single-hop  f1=0.13 J=NO 
+[391/1986] conv-41:86 cat4 single-hop  f1=0.75 J=yes
+[392/1986] conv-41:87 cat4 single-hop  f1=0.29 J=yes
+[393/1986] conv-41:88 cat4 single-hop  f1=0.44 J=yes
+[394/1986] conv-41:89 cat4 single-hop  f1=0.94 J=yes
+[395/1986] conv-41:90 cat4 single-hop  f1=0.89 J=yes
+[396/1986] conv-41:91 cat2 temporal    f1=0.18 J=yes
+[397/1986] conv-41:92 cat4 single-hop  f1=0.00 J=NO 
+[398/1986] conv-41:93 cat4 single-hop  f1=0.71 J=yes
+[399/1986] conv-41:94 cat4 single-hop  f1=0.62 J=yes
+[400/1986] conv-41:95 cat4 single-hop  f1=0.50 J=NO 
+[401/1986] conv-41:96 cat4 single-hop  f1=0.55 J=yes
+[402/1986] conv-41:97 cat4 single-hop  f1=0.75 J=yes
+[403/1986] conv-41:98 cat4 single-hop  f1=0.71 J=yes
+[404/1986] conv-41:99 cat4 single-hop  f1=0.36 J=yes
+[405/1986] conv-41:100 cat4 single-hop  f1=0.22 J=yes
+[406/1986] conv-41:101 cat4 single-hop  f1=0.22 J=yes
+[407/1986] conv-41:102 cat4 single-hop  f1=1.00 J=yes
+[408/1986] conv-41:103 cat4 single-hop  f1=1.00 J=yes
+[409/1986] conv-41:104 cat4 single-hop  f1=0.00 J=NO 
+[410/1986] conv-41:105 cat4 single-hop  f1=0.00 J=NO 
+[411/1986] conv-41:106 cat4 single-hop  f1=1.00 J=yes
+[412/1986] conv-41:107 cat4 single-hop  f1=0.00 J=NO 
+[413/1986] conv-41:108 cat4 single-hop  f1=0.33 J=yes
+[414/1986] conv-41:109 cat4 single-hop  f1=0.67 J=yes
+[415/1986] conv-41:110 cat4 single-hop  f1=0.20 J=yes
+[416/1986] conv-41:111 cat4 single-hop  f1=1.00 J=yes
+[417/1986] conv-41:112 cat4 single-hop  f1=1.00 J=yes
+[418/1986] conv-41:113 cat4 single-hop  f1=1.00 J=yes
+[419/1986] conv-41:114 cat4 single-hop  f1=0.15 J=NO 
+[420/1986] conv-41:115 cat4 single-hop  f1=1.00 J=yes
+[421/1986] conv-41:116 cat4 single-hop  f1=0.67 J=yes
+[422/1986] conv-41:117 cat4 single-hop  f1=0.40 J=yes
+[423/1986] conv-41:118 cat4 single-hop  f1=0.00 J=NO 
+[424/1986] conv-41:119 cat4 single-hop  f1=1.00 J=yes
+[425/1986] conv-41:120 cat4 single-hop  f1=0.67 J=yes
+[426/1986] conv-41:121 cat4 single-hop  f1=1.00 J=yes
+[427/1986] conv-41:122 cat4 single-hop  f1=0.08 J=yes
+[428/1986] conv-41:123 cat4 single-hop  f1=0.71 J=yes
+[429/1986] conv-41:124 cat4 single-hop  f1=0.27 J=yes
+[430/1986] conv-41:125 cat4 single-hop  f1=0.00 J=NO 
+[431/1986] conv-41:126 cat4 single-hop  f1=0.40 J=yes
+[432/1986] conv-41:127 cat4 single-hop  f1=0.33 J=yes
+[433/1986] conv-41:128 cat4 single-hop  f1=0.25 J=yes
+[434/1986] conv-41:129 cat4 single-hop  f1=0.50 J=yes
+[435/1986] conv-41:130 cat4 single-hop  f1=1.00 J=yes
+[436/1986] conv-41:131 cat4 single-hop  f1=0.67 J=yes
+[437/1986] conv-41:132 cat4 single-hop  f1=0.45 J=yes
+[438/1986] conv-41:133 cat4 single-hop  f1=0.55 J=yes
+[439/1986] conv-41:134 cat4 single-hop  f1=0.67 J=yes
+[440/1986] conv-41:135 cat4 single-hop  f1=0.71 J=yes
+[441/1986] conv-41:136 cat4 single-hop  f1=0.67 J=yes
+[442/1986] conv-41:137 cat4 single-hop  f1=1.00 J=yes
+[443/1986] conv-41:138 cat4 single-hop  f1=0.31 J=yes
+[444/1986] conv-41:139 cat4 single-hop  f1=0.77 J=yes
+[445/1986] conv-41:140 cat4 single-hop  f1=0.67 J=yes
+[446/1986] conv-41:141 cat4 single-hop  f1=0.40 J=yes
+[447/1986] conv-41:142 cat4 single-hop  f1=0.22 J=yes
+[448/1986] conv-41:143 cat4 single-hop  f1=1.00 J=yes
+[449/1986] conv-41:144 cat4 single-hop  f1=0.00 J=NO 
+[450/1986] conv-41:145 cat4 single-hop  f1=0.50 J=yes
+[451/1986] conv-41:146 cat4 single-hop  f1=0.46 J=yes
+[452/1986] conv-41:147 cat4 single-hop  f1=1.00 J=yes
+[453/1986] conv-41:148 cat4 single-hop  f1=0.15 J=NO 
+[454/1986] conv-41:149 cat4 single-hop  f1=0.46 J=yes
+[455/1986] conv-41:150 cat4 single-hop  f1=0.53 J=yes
+[456/1986] conv-41:151 cat4 single-hop  f1=0.67 J=yes
+[457/1986] conv-41:152 cat5 adversarial f1=1.00
+[458/1986] conv-41:153 cat5 adversarial f1=1.00
+[459/1986] conv-41:154 cat5 adversarial f1=1.00
+[460/1986] conv-41:155 cat5 adversarial f1=1.00
+[461/1986] conv-41:156 cat5 adversarial f1=1.00
+[462/1986] conv-41:157 cat5 adversarial f1=1.00
+[463/1986] conv-41:158 cat5 adversarial f1=1.00
+[464/1986] conv-41:159 cat5 adversarial f1=1.00
+[465/1986] conv-41:160 cat5 adversarial f1=0.00
+[466/1986] conv-41:161 cat5 adversarial f1=1.00
+[467/1986] conv-41:162 cat5 adversarial f1=1.00
+[468/1986] conv-41:163 cat5 adversarial f1=1.00
+[469/1986] conv-41:164 cat5 adversarial f1=0.00
+[470/1986] conv-41:165 cat5 adversarial f1=1.00
+[471/1986] conv-41:166 cat5 adversarial f1=1.00
+[472/1986] conv-41:167 cat5 adversarial f1=0.00
+[473/1986] conv-41:168 cat5 adversarial f1=0.00
+[474/1986] conv-41:169 cat5 adversarial f1=1.00
+[475/1986] conv-41:170 cat5 adversarial f1=1.00
+[476/1986] conv-41:171 cat5 adversarial f1=0.00
+[477/1986] conv-41:172 cat5 adversarial f1=0.00
+[478/1986] conv-41:173 cat5 adversarial f1=1.00
+[479/1986] conv-41:174 cat5 adversarial f1=0.00
+[480/1986] conv-41:175 cat5 adversarial f1=1.00
+[481/1986] conv-41:176 cat5 adversarial f1=1.00
+[482/1986] conv-41:177 cat5 adversarial f1=0.00
+[483/1986] conv-41:178 cat5 adversarial f1=1.00
+[484/1986] conv-41:179 cat5 adversarial f1=0.00
+[485/1986] conv-41:180 cat5 adversarial f1=1.00
+[486/1986] conv-41:181 cat5 adversarial f1=1.00
+[487/1986] conv-41:182 cat5 adversarial f1=0.00
+[488/1986] conv-41:183 cat5 adversarial f1=1.00
+[489/1986] conv-41:184 cat5 adversarial f1=1.00
+[490/1986] conv-41:185 cat5 adversarial f1=1.00
+[491/1986] conv-41:186 cat5 adversarial f1=1.00
+[492/1986] conv-41:187 cat5 adversarial f1=1.00
+[493/1986] conv-41:188 cat5 adversarial f1=1.00
+[494/1986] conv-41:189 cat5 adversarial f1=1.00
+[495/1986] conv-41:190 cat5 adversarial f1=1.00
+[496/1986] conv-41:191 cat5 adversarial f1=1.00
+[497/1986] conv-41:192 cat5 adversarial f1=1.00
+[conv-42] stored 629/629 turns in 34s (18.7/s), 0 failed, 0 undated sessions
+[498/1986] conv-42:0 cat3 open-domain f1=0.11 J=yes
+[499/1986] conv-42:1 cat1 multi-hop   f1=0.50 J=yes
+[500/1986] conv-42:2 cat2 temporal    f1=0.40 J=yes
+[501/1986] conv-42:3 cat2 temporal    f1=0.44 J=yes
+[502/1986] conv-42:4 cat3 open-domain f1=0.00 J=NO 
+[503/1986] conv-42:5 cat1 multi-hop   f1=0.25 J=yes
+[504/1986] conv-42:6 cat2 temporal    f1=0.11 J=yes
+[505/1986] conv-42:7 cat2 temporal    f1=0.15 J=yes
+[506/1986] conv-42:8 cat2 temporal    f1=0.00 J=NO 
+[507/1986] conv-42:9 cat2 temporal    f1=0.36 J=yes
+[508/1986] conv-42:10 cat1 multi-hop   f1=0.34 J=yes
+[509/1986] conv-42:11 cat1 multi-hop   f1=0.62 J=yes
+[510/1986] conv-42:12 cat3 open-domain f1=0.00 J=NO 
+[511/1986] conv-42:13 cat2 temporal    f1=0.46 J=yes
+[512/1986] conv-42:14 cat3 open-domain f1=1.00 J=yes
+[513/1986] conv-42:15 cat2 temporal    f1=0.29 J=yes
+[514/1986] conv-42:16 cat2 temporal    f1=0.50 J=yes
+[515/1986] conv-42:17 cat2 temporal    f1=0.46 J=NO 
+[516/1986] conv-42:18 cat2 temporal    f1=0.80 J=yes
+[517/1986] conv-42:19 cat1 multi-hop   f1=0.29 J=yes
+[518/1986] conv-42:20 cat2 temporal    f1=0.80 J=yes
+[519/1986] conv-42:21 cat2 temporal    f1=0.15 J=yes
+[520/1986] conv-42:22 cat2 temporal    f1=0.25 J=NO 
+[521/1986] conv-42:23 cat1 multi-hop   f1=0.00 J=NO 
+[522/1986] conv-42:24 cat2 temporal    f1=0.17 J=yes
+[523/1986] conv-42:25 cat2 temporal    f1=0.15 J=NO 
+[524/1986] conv-42:26 cat2 temporal    f1=0.20 J=NO 
+[525/1986] conv-42:27 cat1 multi-hop   f1=0.00 J=NO 
+[526/1986] conv-42:28 cat2 temporal    f1=0.40 J=yes
+[527/1986] conv-42:29 cat2 temporal    f1=0.11 J=yes
+[528/1986] conv-42:30 cat1 multi-hop   f1=0.00 J=yes
+[529/1986] conv-42:31 cat2 temporal    f1=0.13 J=NO 
+[530/1986] conv-42:32 cat2 temporal    f1=0.17 J=yes
+[531/1986] conv-42:33 cat2 temporal    f1=0.29 J=yes
+[532/1986] conv-42:34 cat1 multi-hop   f1=0.00 J=NO 
+[533/1986] conv-42:35 cat2 temporal    f1=0.18 J=yes
+[534/1986] conv-42:36 cat2 temporal    f1=0.12 J=yes
+[535/1986] conv-42:37 cat2 temporal    f1=0.67 J=NO 
+[536/1986] conv-42:38 cat2 temporal    f1=0.40 J=yes
+[537/1986] conv-42:39 cat2 temporal    f1=0.20 J=NO 
+[538/1986] conv-42:40 cat2 temporal    f1=0.31 J=yes
+[539/1986] conv-42:41 cat2 temporal    f1=0.31 J=NO 
+[540/1986] conv-42:42 cat1 multi-hop   f1=0.00 J=NO 
+[541/1986] conv-42:43 cat2 temporal    f1=0.00 J=NO 
+[542/1986] conv-42:44 cat2 temporal    f1=0.13 J=yes
+[543/1986] conv-42:45 cat2 temporal    f1=0.24 J=yes
+[544/1986] conv-42:46 cat1 multi-hop   f1=0.50 J=yes
+[545/1986] conv-42:47 cat1 multi-hop   f1=0.40 J=yes
+[546/1986] conv-42:48 cat2 temporal    f1=0.13 J=yes
+[547/1986] conv-42:49 cat1 multi-hop   f1=0.00 J=NO 
+[548/1986] conv-42:50 cat1 multi-hop   f1=0.33 J=yes
+[549/1986] conv-42:51 cat1 multi-hop   f1=0.00 J=NO 
+[550/1986] conv-42:52 cat1 multi-hop   f1=0.00 J=NO 
+[551/1986] conv-42:53 cat1 multi-hop   f1=0.00 J=NO 
+[552/1986] conv-42:54 cat2 temporal    f1=0.40 J=yes
+[553/1986] conv-42:55 cat1 multi-hop   f1=0.28 J=yes
+[554/1986] conv-42:56 cat1 multi-hop   f1=1.00 J=yes
+[555/1986] conv-42:57 cat2 temporal    f1=0.43 J=yes
+[556/1986] conv-42:58 cat1 multi-hop   f1=0.00 J=NO 
+[557/1986] conv-42:59 cat1 multi-hop   f1=0.08 J=yes
+[558/1986] conv-42:60 cat3 open-domain f1=0.00 J=NO 
+[559/1986] conv-42:61 cat1 multi-hop   f1=0.00 J=yes
+[560/1986] conv-42:62 cat1 multi-hop   f1=0.00 J=NO 
+[561/1986] conv-42:63 cat1 multi-hop   f1=0.20 J=yes
+[562/1986] conv-42:64 cat2 temporal    f1=0.15 J=NO 
+[563/1986] conv-42:65 cat2 temporal    f1=0.18 J=yes
+[564/1986] conv-42:66 cat3 open-domain f1=0.00 J=NO 
+[565/1986] conv-42:67 cat1 multi-hop   f1=0.33 J=yes
+[566/1986] conv-42:68 cat3 open-domain f1=0.00 J=NO 
+[567/1986] conv-42:69 cat1 multi-hop   f1=1.00 J=yes
+[568/1986] conv-42:70 cat1 multi-hop   f1=0.28 J=yes
+[569/1986] conv-42:71 cat1 multi-hop   f1=0.67 J=yes
+[570/1986] conv-42:72 cat2 temporal    f1=0.67 J=NO 
+[571/1986] conv-42:73 cat3 open-domain f1=0.00 J=NO 
+[572/1986] conv-42:74 cat1 multi-hop   f1=0.05 J=NO 
+[573/1986] conv-42:75 cat1 multi-hop   f1=0.38 J=yes
+[574/1986] conv-42:76 cat1 multi-hop   f1=0.13 J=yes
+[575/1986] conv-42:77 cat2 temporal    f1=0.60 J=NO 
+[576/1986] conv-42:78 cat1 multi-hop   f1=0.00 J=NO 
+[577/1986] conv-42:79 cat1 multi-hop   f1=0.00 J=NO 
+[578/1986] conv-42:80 cat1 multi-hop   f1=0.00 J=NO 
+[579/1986] conv-42:81 cat1 multi-hop   f1=0.15 J=NO 
+[580/1986] conv-42:82 cat1 multi-hop   f1=0.38 J=yes
+[581/1986] conv-42:83 cat1 multi-hop   f1=0.13 J=yes
+[582/1986] conv-42:84 cat3 open-domain f1=0.00 J=NO 
+[583/1986] conv-42:85 cat3 open-domain f1=0.00 J=yes
+[584/1986] conv-42:86 cat2 temporal    f1=0.27 J=yes
+[585/1986] conv-42:87 cat3 open-domain f1=0.00 J=NO 
+[586/1986] conv-42:88 cat4 single-hop  f1=0.00 J=NO 
+[587/1986] conv-42:89 cat4 single-hop  f1=1.00 J=yes
+[588/1986] conv-42:90 cat4 single-hop  f1=0.86 J=yes
+[589/1986] conv-42:91 cat4 single-hop  f1=0.00 J=NO 
+[590/1986] conv-42:92 cat4 single-hop  f1=0.13 J=NO 
+[591/1986] conv-42:93 cat4 single-hop  f1=1.00 J=yes
+[592/1986] conv-42:94 cat4 single-hop  f1=0.00 J=NO 
+[593/1986] conv-42:95 cat4 single-hop  f1=0.00 J=NO 
+[594/1986] conv-42:96 cat4 single-hop  f1=0.50 J=yes
+[595/1986] conv-42:97 cat4 single-hop  f1=0.18 J=yes
+[596/1986] conv-42:98 cat4 single-hop  f1=0.57 J=yes
+[597/1986] conv-42:99 cat4 single-hop  f1=0.15 J=NO 
+[598/1986] conv-42:100 cat4 single-hop  f1=0.44 J=yes
+[599/1986] conv-42:101 cat4 single-hop  f1=0.14 J=yes
+[600/1986] conv-42:102 cat4 single-hop  f1=0.67 J=yes
+[601/1986] conv-42:103 cat4 single-hop  f1=0.00 J=NO 
+[602/1986] conv-42:104 cat4 single-hop  f1=0.75 J=yes
+[603/1986] conv-42:105 cat4 single-hop  f1=0.00 J=NO 
+[604/1986] conv-42:106 cat4 single-hop  f1=0.32 J=yes
+[605/1986] conv-42:107 cat4 single-hop  f1=0.08 J=yes
+[606/1986] conv-42:108 cat4 single-hop  f1=0.56 J=yes
+[607/1986] conv-42:109 cat4 single-hop  f1=1.00 J=yes
+[608/1986] conv-42:110 cat4 single-hop  f1=0.27 J=yes
+[609/1986] conv-42:111 cat4 single-hop  f1=0.86 J=yes
+[610/1986] conv-42:112 cat4 single-hop  f1=1.00 J=yes
+[611/1986] conv-42:113 cat4 single-hop  f1=0.40 J=yes
+[612/1986] conv-42:114 cat4 single-hop  f1=0.25 J=yes
+[613/1986] conv-42:115 cat4 single-hop  f1=0.75 J=yes
+[614/1986] conv-42:116 cat4 single-hop  f1=0.27 J=yes
+[615/1986] conv-42:117 cat4 single-hop  f1=0.67 J=yes
+[616/1986] conv-42:118 cat4 single-hop  f1=0.80 J=yes
+[617/1986] conv-42:119 cat4 single-hop  f1=0.00 J=NO 
+[618/1986] conv-42:120 cat4 single-hop  f1=0.56 J=yes
+[619/1986] conv-42:121 cat4 single-hop  f1=1.00 J=yes
+[620/1986] conv-42:122 cat4 single-hop  f1=0.11 J=NO 
+[621/1986] conv-42:123 cat4 single-hop  f1=0.94 J=yes
+[622/1986] conv-42:124 cat4 single-hop  f1=0.40 J=yes
+[623/1986] conv-42:125 cat4 single-hop  f1=0.33 J=yes
+[624/1986] conv-42:126 cat4 single-hop  f1=1.00 J=yes
+[625/1986] conv-42:127 cat4 single-hop  f1=0.67 J=yes
+[626/1986] conv-42:128 cat4 single-hop  f1=1.00 J=yes
+[627/1986] conv-42:129 cat4 single-hop  f1=1.00 J=yes
+[628/1986] conv-42:130 cat4 single-hop  f1=0.50 J=yes
+[629/1986] conv-42:131 cat4 single-hop  f1=0.55 J=yes
+[630/1986] conv-42:132 cat4 single-hop  f1=0.75 J=yes
+[631/1986] conv-42:133 cat4 single-hop  f1=0.50 J=yes
+[632/1986] conv-42:134 cat4 single-hop  f1=0.17 J=NO 
+[633/1986] conv-42:135 cat4 single-hop  f1=0.14 J=yes
+[634/1986] conv-42:136 cat4 single-hop  f1=0.00 J=NO 
+[635/1986] conv-42:137 cat4 single-hop  f1=0.33 J=yes
+[636/1986] conv-42:138 cat4 single-hop  f1=0.25 J=yes
+[637/1986] conv-42:139 cat4 single-hop  f1=0.00 J=NO 
+[638/1986] conv-42:140 cat4 single-hop  f1=0.00 J=yes
+[639/1986] conv-42:141 cat4 single-hop  f1=0.25 J=yes
+[640/1986] conv-42:142 cat4 single-hop  f1=0.20 J=yes
+[641/1986] conv-42:143 cat4 single-hop  f1=0.13 J=yes
+[642/1986] conv-42:144 cat4 single-hop  f1=0.50 J=yes
+[643/1986] conv-42:145 cat4 single-hop  f1=0.77 J=NO 
+[644/1986] conv-42:146 cat4 single-hop  f1=0.52 J=yes
+[645/1986] conv-42:147 cat4 single-hop  f1=1.00 J=yes
+[646/1986] conv-42:148 cat4 single-hop  f1=0.15 J=yes
+[647/1986] conv-42:149 cat4 single-hop  f1=0.40 J=yes
+[648/1986] conv-42:150 cat4 single-hop  f1=0.55 J=yes
+[649/1986] conv-42:151 cat4 single-hop  f1=0.00 J=NO 
+[650/1986] conv-42:152 cat4 single-hop  f1=0.19 J=yes
+[651/1986] conv-42:153 cat4 single-hop  f1=1.00 J=yes
+[652/1986] conv-42:154 cat4 single-hop  f1=1.00 J=yes
+[653/1986] conv-42:155 cat4 single-hop  f1=0.24 J=NO 
+[654/1986] conv-42:156 cat4 single-hop  f1=1.00 J=yes
+[655/1986] conv-42:157 cat4 single-hop  f1=0.31 J=NO 
+[656/1986] conv-42:158 cat4 single-hop  f1=1.00 J=yes
+[657/1986] conv-42:159 cat4 single-hop  f1=1.00 J=yes
+[658/1986] conv-42:160 cat4 single-hop  f1=0.40 J=yes
+[659/1986] conv-42:161 cat4 single-hop  f1=0.50 J=yes
+[660/1986] conv-42:162 cat4 single-hop  f1=1.00 J=yes
+[661/1986] conv-42:163 cat4 single-hop  f1=1.00 J=yes
+[662/1986] conv-42:164 cat4 single-hop  f1=1.00 J=yes
+[663/1986] conv-42:165 cat4 single-hop  f1=1.00 J=yes
+[664/1986] conv-42:166 cat4 single-hop  f1=0.55 J=yes
+[665/1986] conv-42:167 cat4 single-hop  f1=0.51 J=yes
+[666/1986] conv-42:168 cat4 single-hop  f1=0.13 J=yes
+[667/1986] conv-42:169 cat4 single-hop  f1=0.00 J=NO 
+[668/1986] conv-42:170 cat4 single-hop  f1=0.25 J=yes
+[669/1986] conv-42:171 cat4 single-hop  f1=0.00 J=NO 
+[670/1986] conv-42:172 cat4 single-hop  f1=0.61 J=yes
+[671/1986] conv-42:173 cat4 single-hop  f1=0.54 J=yes
+[672/1986] conv-42:174 cat4 single-hop  f1=0.20 J=yes
+[673/1986] conv-42:175 cat4 single-hop  f1=0.20 J=NO 
+[674/1986] conv-42:176 cat4 single-hop  f1=0.44 J=yes
+[675/1986] conv-42:177 cat4 single-hop  f1=0.67 J=yes
+[676/1986] conv-42:178 cat4 single-hop  f1=0.35 J=yes
+[677/1986] conv-42:179 cat4 single-hop  f1=0.08 J=yes
+[678/1986] conv-42:180 cat4 single-hop  f1=1.00 J=yes
+[679/1986] conv-42:181 cat4 single-hop  f1=1.00 J=yes
+[680/1986] conv-42:182 cat4 single-hop  f1=0.00 J=NO 
+[681/1986] conv-42:183 cat4 single-hop  f1=0.50 J=yes
+[682/1986] conv-42:184 cat4 single-hop  f1=0.00 J=NO 
+[683/1986] conv-42:185 cat4 single-hop  f1=1.00 J=yes
+[684/1986] conv-42:186 cat4 single-hop  f1=0.00 J=NO 
+[685/1986] conv-42:187 cat4 single-hop  f1=1.00 J=yes
+[686/1986] conv-42:188 cat4 single-hop  f1=0.80 J=yes
+[687/1986] conv-42:189 cat4 single-hop  f1=0.22 J=yes
+[688/1986] conv-42:190 cat4 single-hop  f1=0.29 J=yes
+[689/1986] conv-42:191 cat4 single-hop  f1=0.54 J=yes
+[690/1986] conv-42:192 cat4 single-hop  f1=0.00 J=NO 
+[691/1986] conv-42:193 cat4 single-hop  f1=0.80 J=yes
+[692/1986] conv-42:194 cat4 single-hop  f1=0.00 J=NO 
+[693/1986] conv-42:195 cat4 single-hop  f1=0.78 J=yes
+[694/1986] conv-42:196 cat4 single-hop  f1=0.22 J=yes
+[695/1986] conv-42:197 cat4 single-hop  f1=0.44 J=yes
+[696/1986] conv-42:198 cat4 single-hop  f1=0.53 J=NO 
+[697/1986] conv-42:199 cat5 adversarial f1=1.00
+[698/1986] conv-42:200 cat5 adversarial f1=0.00
+[699/1986] conv-42:201 cat5 adversarial f1=1.00
+[700/1986] conv-42:202 cat5 adversarial f1=1.00
+[701/1986] conv-42:203 cat5 adversarial f1=0.00
+[702/1986] conv-42:204 cat5 adversarial f1=1.00
+[703/1986] conv-42:205 cat5 adversarial f1=1.00
+[704/1986] conv-42:206 cat5 adversarial f1=0.00
+[705/1986] conv-42:207 cat5 adversarial f1=1.00
+[706/1986] conv-42:208 cat5 adversarial f1=1.00
+[707/1986] conv-42:209 cat5 adversarial f1=1.00
+[708/1986] conv-42:210 cat5 adversarial f1=1.00
+[709/1986] conv-42:211 cat5 adversarial f1=1.00
+[710/1986] conv-42:212 cat5 adversarial f1=1.00
+[711/1986] conv-42:213 cat5 adversarial f1=1.00
+[712/1986] conv-42:214 cat5 adversarial f1=1.00
+[713/1986] conv-42:215 cat5 adversarial f1=0.00
+[714/1986] conv-42:216 cat5 adversarial f1=1.00
+[715/1986] conv-42:217 cat5 adversarial f1=1.00
+[716/1986] conv-42:218 cat5 adversarial f1=1.00
+[717/1986] conv-42:219 cat5 adversarial f1=1.00
+[718/1986] conv-42:220 cat5 adversarial f1=1.00
+[719/1986] conv-42:221 cat5 adversarial f1=1.00
+[720/1986] conv-42:222 cat5 adversarial f1=1.00
+[721/1986] conv-42:223 cat5 adversarial f1=1.00
+[722/1986] conv-42:224 cat5 adversarial f1=0.00
+[723/1986] conv-42:225 cat5 adversarial f1=1.00
+[724/1986] conv-42:226 cat5 adversarial f1=1.00
+[725/1986] conv-42:227 cat5 adversarial f1=0.00
+[726/1986] conv-42:228 cat5 adversarial f1=1.00
+[727/1986] conv-42:229 cat5 adversarial f1=1.00
+[728/1986] conv-42:230 cat5 adversarial f1=1.00
+[729/1986] conv-42:231 cat5 adversarial f1=1.00
+[730/1986] conv-42:232 cat5 adversarial f1=1.00
+[731/1986] conv-42:233 cat5 adversarial f1=1.00
+[732/1986] conv-42:234 cat5 adversarial f1=0.00
+[733/1986] conv-42:235 cat5 adversarial f1=0.00
+[734/1986] conv-42:236 cat5 adversarial f1=1.00
+[735/1986] conv-42:237 cat5 adversarial f1=1.00
+[736/1986] conv-42:238 cat5 adversarial f1=1.00
+[737/1986] conv-42:239 cat5 adversarial f1=0.00
+[738/1986] conv-42:240 cat5 adversarial f1=1.00
+[739/1986] conv-42:241 cat5 adversarial f1=0.00
+[740/1986] conv-42:242 cat5 adversarial f1=1.00
+[741/1986] conv-42:243 cat5 adversarial f1=0.00
+[742/1986] conv-42:244 cat5 adversarial f1=1.00
+[743/1986] conv-42:245 cat5 adversarial f1=1.00
+[744/1986] conv-42:246 cat5 adversarial f1=1.00
+[745/1986] conv-42:247 cat5 adversarial f1=0.00
+[746/1986] conv-42:248 cat5 adversarial f1=0.00
+[747/1986] conv-42:249 cat5 adversarial f1=1.00
+[748/1986] conv-42:250 cat5 adversarial f1=1.00
+[749/1986] conv-42:251 cat5 adversarial f1=0.00
+[750/1986] conv-42:252 cat5 adversarial f1=1.00
+[751/1986] conv-42:253 cat5 adversarial f1=1.00
+[752/1986] conv-42:254 cat5 adversarial f1=1.00
+[753/1986] conv-42:255 cat5 adversarial f1=1.00
+[754/1986] conv-42:256 cat5 adversarial f1=0.00
+[755/1986] conv-42:257 cat5 adversarial f1=1.00
+[756/1986] conv-42:258 cat5 adversarial f1=1.00
+[757/1986] conv-42:259 cat5 adversarial f1=1.00
+[conv-43] stored 680/680 turns in 39s (17.5/s), 0 failed, 0 undated sessions
+[758/1986] conv-43:0 cat1 multi-hop   f1=0.11 J=NO 
+[759/1986] conv-43:1 cat1 multi-hop   f1=0.17 J=yes
+[760/1986] conv-43:2 cat1 multi-hop   f1=0.27 J=yes
+[761/1986] conv-43:3 cat3 open-domain f1=0.13 J=yes
+[762/1986] conv-43:4 cat1 multi-hop   f1=0.40 J=yes
+[763/1986] conv-43:5 cat3 open-domain f1=0.00 J=NO 
+[764/1986] conv-43:6 cat2 temporal    f1=0.00 J=NO 
+[765/1986] conv-43:7 cat1 multi-hop   f1=0.06 J=NO 
+[766/1986] conv-43:8 cat3 open-domain f1=0.00 J=NO 
+[767/1986] conv-43:9 cat1 multi-hop   f1=0.24 J=yes
+[768/1986] conv-43:10 cat2 temporal    f1=0.15 J=NO 
+[769/1986] conv-43:11 cat1 multi-hop   f1=0.00 J=NO 
+[770/1986] conv-43:12 cat2 temporal    f1=0.25 J=yes
+[771/1986] conv-43:13 cat1 multi-hop   f1=0.29 J=yes
+[772/1986] conv-43:14 cat1 multi-hop   f1=0.23 J=yes
+[773/1986] conv-43:15 cat3 open-domain f1=0.10 J=yes
+[774/1986] conv-43:16 cat2 temporal    f1=0.00 J=NO 
+[775/1986] conv-43:17 cat1 multi-hop   f1=0.00 J=NO 
+[776/1986] conv-43:18 cat1 multi-hop   f1=0.15 J=yes
+[777/1986] conv-43:19 cat3 open-domain f1=0.16 J=yes
+[778/1986] conv-43:20 cat2 temporal    f1=0.14 J=yes
+[779/1986] conv-43:21 cat1 multi-hop   f1=0.36 J=yes
+[780/1986] conv-43:22 cat2 temporal    f1=0.67 J=yes
+[781/1986] conv-43:23 cat2 temporal    f1=0.25 J=yes
+[782/1986] conv-43:24 cat2 temporal    f1=0.22 J=yes
+[783/1986] conv-43:25 cat1 multi-hop   f1=0.40 J=NO 
+[784/1986] conv-43:26 cat1 multi-hop   f1=0.33 J=yes
+[785/1986] conv-43:27 cat3 open-domain f1=0.00 J=yes
+[786/1986] conv-43:28 cat3 open-domain f1=0.00 J=NO 
+[787/1986] conv-43:29 cat1 multi-hop   f1=0.32 J=yes
+[788/1986] conv-43:30 cat1 multi-hop   f1=0.53 J=NO 
+[789/1986] conv-43:31 cat2 temporal    f1=0.33 J=yes
+[790/1986] conv-43:32 cat3 open-domain f1=0.50 J=yes
+[791/1986] conv-43:33 cat2 temporal    f1=0.50 J=yes
+[792/1986] conv-43:34 cat3 open-domain f1=0.00 J=NO 
+[793/1986] conv-43:35 cat1 multi-hop   f1=0.40 J=yes
+[794/1986] conv-43:36 cat1 multi-hop   f1=0.22 J=yes
+[795/1986] conv-43:37 cat2 temporal    f1=0.35 J=yes
+[796/1986] conv-43:38 cat1 multi-hop   f1=0.00 J=NO 
+[797/1986] conv-43:39 cat2 temporal    f1=0.25 J=yes
+[798/1986] conv-43:40 cat2 temporal    f1=0.00 J=NO 
+[799/1986] conv-43:41 cat1 multi-hop   f1=0.18 J=yes
+[800/1986] conv-43:42 cat1 multi-hop   f1=0.31 J=yes
+[801/1986] conv-43:43 cat1 multi-hop   f1=0.09 J=yes
+[802/1986] conv-43:44 cat2 temporal    f1=0.31 J=yes
+[803/1986] conv-43:45 cat2 temporal    f1=0.20 J=yes
+[804/1986] conv-43:46 cat2 temporal    f1=0.15 J=NO 
+[805/1986] conv-43:47 cat2 temporal    f1=0.14 J=NO 
+[806/1986] conv-43:48 cat1 multi-hop   f1=0.00 J=NO 
+[807/1986] conv-43:49 cat1 multi-hop   f1=0.00 J=NO 
+[808/1986] conv-43:50 cat1 multi-hop   f1=0.20 J=yes
+[809/1986] conv-43:51 cat3 open-domain f1=0.00 J=NO 
+[810/1986] conv-43:52 cat1 multi-hop   f1=0.40 J=NO 
+[811/1986] conv-43:53 cat3 open-domain f1=0.00 J=NO 
+[812/1986] conv-43:54 cat2 temporal    f1=0.12 J=yes
+[813/1986] conv-43:55 cat2 temporal    f1=0.00 J=NO 
+[814/1986] conv-43:56 cat2 temporal    f1=0.20 J=NO 
+[815/1986] conv-43:57 cat1 multi-hop   f1=0.40 J=yes
+[816/1986] conv-43:58 cat2 temporal    f1=0.50 J=yes
+[817/1986] conv-43:59 cat1 multi-hop   f1=0.38 J=yes
+[818/1986] conv-43:60 cat2 temporal    f1=0.44 J=yes
+[819/1986] conv-43:61 cat1 multi-hop   f1=0.08 J=yes
+[820/1986] conv-43:62 cat1 multi-hop   f1=0.14 J=yes
+[821/1986] conv-43:63 cat2 temporal    f1=0.50 J=yes
+[822/1986] conv-43:64 cat2 temporal    f1=0.00 J=yes
+[823/1986] conv-43:65 cat1 multi-hop   f1=0.89 J=yes
+[824/1986] conv-43:66 cat3 open-domain f1=0.07 J=NO 
+[825/1986] conv-43:67 cat3 open-domain f1=0.15 J=NO 
+[826/1986] conv-43:68 cat2 temporal    f1=0.50 J=yes
+[827/1986] conv-43:69 cat2 temporal    f1=0.57 J=yes
+[828/1986] conv-43:70 cat3 open-domain f1=0.12 J=NO 
+[829/1986] conv-43:71 cat4 single-hop  f1=1.00 J=yes
+[830/1986] conv-43:72 cat4 single-hop  f1=1.00 J=yes
+[831/1986] conv-43:73 cat4 single-hop  f1=0.78 J=yes
+[832/1986] conv-43:74 cat4 single-hop  f1=0.53 J=yes
+[833/1986] conv-43:75 cat4 single-hop  f1=1.00 J=yes
+[834/1986] conv-43:76 cat4 single-hop  f1=0.24 J=NO 
+[835/1986] conv-43:77 cat4 single-hop  f1=1.00 J=yes
+[836/1986] conv-43:78 cat4 single-hop  f1=0.22 J=yes
+[837/1986] conv-43:79 cat4 single-hop  f1=0.64 J=yes
+[838/1986] conv-43:80 cat4 single-hop  f1=1.00 J=yes
+[839/1986] conv-43:81 cat4 single-hop  f1=0.50 J=yes
+[840/1986] conv-43:82 cat4 single-hop  f1=1.00 J=yes
+[841/1986] conv-43:83 cat4 single-hop  f1=0.67 J=yes
+[842/1986] conv-43:84 cat4 single-hop  f1=1.00 J=yes
+[843/1986] conv-43:85 cat4 single-hop  f1=0.89 J=yes
+[844/1986] conv-43:86 cat4 single-hop  f1=0.00 J=NO 
+[845/1986] conv-43:87 cat4 single-hop  f1=0.15 J=yes
+[846/1986] conv-43:88 cat4 single-hop  f1=0.30 J=yes
+[847/1986] conv-43:89 cat4 single-hop  f1=0.44 J=yes
+[848/1986] conv-43:90 cat4 single-hop  f1=0.94 J=yes
+[849/1986] conv-43:91 cat4 single-hop  f1=0.14 J=yes
+[850/1986] conv-43:92 cat4 single-hop  f1=1.00 J=yes
+[851/1986] conv-43:93 cat4 single-hop  f1=0.80 J=yes
+[852/1986] conv-43:94 cat4 single-hop  f1=1.00 J=yes
+[853/1986] conv-43:95 cat4 single-hop  f1=0.44 J=yes
+[854/1986] conv-43:96 cat4 single-hop  f1=0.00 J=NO 
+[855/1986] conv-43:97 cat4 single-hop  f1=0.67 J=yes
+[856/1986] conv-43:98 cat4 single-hop  f1=1.00 J=yes
+[857/1986] conv-43:99 cat4 single-hop  f1=0.78 J=yes
+[858/1986] conv-43:100 cat4 single-hop  f1=0.57 J=yes
+[859/1986] conv-43:101 cat4 single-hop  f1=0.00 J=yes
+[860/1986] conv-43:102 cat4 single-hop  f1=0.72 J=yes
+[861/1986] conv-43:103 cat4 single-hop  f1=0.00 J=NO 
+[862/1986] conv-43:104 cat4 single-hop  f1=1.00 J=yes
+[863/1986] conv-43:105 cat4 single-hop  f1=0.60 J=yes
+[864/1986] conv-43:106 cat4 single-hop  f1=1.00 J=yes
+[865/1986] conv-43:107 cat4 single-hop  f1=1.00 J=yes
+[866/1986] conv-43:108 cat4 single-hop  f1=0.52 J=yes
+[867/1986] conv-43:109 cat4 single-hop  f1=0.83 J=yes
+[868/1986] conv-43:110 cat4 single-hop  f1=0.00 J=NO 
+[869/1986] conv-43:111 cat4 single-hop  f1=0.22 J=yes
+[870/1986] conv-43:112 cat4 single-hop  f1=1.00 J=yes
+[871/1986] conv-43:113 cat4 single-hop  f1=1.00 J=yes
+[872/1986] conv-43:114 cat4 single-hop  f1=0.42 J=yes
+[873/1986] conv-43:115 cat4 single-hop  f1=0.52 J=yes
+[874/1986] conv-43:116 cat4 single-hop  f1=0.71 J=yes
+[875/1986] conv-43:117 cat4 single-hop  f1=0.00 J=NO 
+[876/1986] conv-43:118 cat4 single-hop  f1=1.00 J=yes
+[877/1986] conv-43:119 cat4 single-hop  f1=0.29 J=yes
+[878/1986] conv-43:120 cat4 single-hop  f1=0.00 J=yes
+[879/1986] conv-43:121 cat4 single-hop  f1=0.77 J=yes
+[880/1986] conv-43:122 cat4 single-hop  f1=0.18 J=yes
+[881/1986] conv-43:123 cat4 single-hop  f1=0.67 J=yes
+[882/1986] conv-43:124 cat4 single-hop  f1=0.50 J=yes
+[883/1986] conv-43:125 cat4 single-hop  f1=1.00 J=yes
+[884/1986] conv-43:126 cat4 single-hop  f1=0.38 J=yes
+[885/1986] conv-43:127 cat4 single-hop  f1=0.33 J=yes
+[886/1986] conv-43:128 cat4 single-hop  f1=0.75 J=yes
+[887/1986] conv-43:129 cat4 single-hop  f1=0.62 J=yes
+[888/1986] conv-43:130 cat4 single-hop  f1=0.48 J=yes
+[889/1986] conv-43:131 cat4 single-hop  f1=0.83 J=yes
+[890/1986] conv-43:132 cat4 single-hop  f1=0.20 J=yes
+[891/1986] conv-43:133 cat4 single-hop  f1=0.50 J=yes
+[892/1986] conv-43:134 cat4 single-hop  f1=0.09 J=yes
+[893/1986] conv-43:135 cat4 single-hop  f1=0.00 J=yes
+[894/1986] conv-43:136 cat4 single-hop  f1=0.00 J=NO 
+[895/1986] conv-43:137 cat4 single-hop  f1=0.55 J=yes
+[896/1986] conv-43:138 cat4 single-hop  f1=0.82 J=yes
+[897/1986] conv-43:139 cat4 single-hop  f1=0.12 J=yes
+[898/1986] conv-43:140 cat4 single-hop  f1=0.43 J=yes
+[899/1986] conv-43:141 cat4 single-hop  f1=1.00 J=yes
+[900/1986] conv-43:142 cat4 single-hop  f1=0.80 J=yes
+[901/1986] conv-43:143 cat4 single-hop  f1=0.17 J=yes
+[902/1986] conv-43:144 cat4 single-hop  f1=1.00 J=yes
+[903/1986] conv-43:145 cat4 single-hop  f1=0.57 J=yes
+[904/1986] conv-43:146 cat4 single-hop  f1=0.33 J=yes
+[905/1986] conv-43:147 cat4 single-hop  f1=0.25 J=yes
+[906/1986] conv-43:148 cat4 single-hop  f1=0.86 J=yes
+[907/1986] conv-43:149 cat4 single-hop  f1=0.46 J=yes
+[908/1986] conv-43:150 cat4 single-hop  f1=1.00 J=yes
+[909/1986] conv-43:151 cat4 single-hop  f1=0.25 J=NO 
+[910/1986] conv-43:152 cat4 single-hop  f1=0.00 J=NO 
+[911/1986] conv-43:153 cat4 single-hop  f1=0.62 J=yes
+[912/1986] conv-43:154 cat4 single-hop  f1=0.24 J=yes
+[913/1986] conv-43:155 cat4 single-hop  f1=0.00 J=yes
+[914/1986] conv-43:156 cat4 single-hop  f1=0.75 J=yes
+[915/1986] conv-43:157 cat4 single-hop  f1=1.00 J=yes
+[916/1986] conv-43:158 cat4 single-hop  f1=1.00 J=yes
+[917/1986] conv-43:159 cat4 single-hop  f1=0.44 J=yes
+[918/1986] conv-43:160 cat4 single-hop  f1=0.32 J=yes
+[919/1986] conv-43:161 cat4 single-hop  f1=0.17 J=yes
+[920/1986] conv-43:162 cat4 single-hop  f1=1.00 J=yes
+[921/1986] conv-43:163 cat4 single-hop  f1=0.40 J=yes
+[922/1986] conv-43:164 cat4 single-hop  f1=0.00 J=NO 
+[923/1986] conv-43:165 cat4 single-hop  f1=0.29 J=yes
+[924/1986] conv-43:166 cat4 single-hop  f1=0.80 J=yes
+[925/1986] conv-43:167 cat4 single-hop  f1=1.00 J=yes
+[926/1986] conv-43:168 cat4 single-hop  f1=0.36 J=yes
+[927/1986] conv-43:169 cat4 single-hop  f1=0.50 J=NO 
+[928/1986] conv-43:170 cat4 single-hop  f1=0.36 J=yes
+[929/1986] conv-43:171 cat4 single-hop  f1=1.00 J=yes
+[930/1986] conv-43:172 cat4 single-hop  f1=0.22 J=yes
+[931/1986] conv-43:173 cat4 single-hop  f1=1.00 J=yes
+[932/1986] conv-43:174 cat4 single-hop  f1=0.75 J=yes
+[933/1986] conv-43:175 cat4 single-hop  f1=0.00 J=NO 
+[934/1986] conv-43:176 cat4 single-hop  f1=0.13 J=yes
+[935/1986] conv-43:177 cat4 single-hop  f1=1.00 J=yes
+[936/1986] conv-43:178 cat5 adversarial f1=1.00
+[937/1986] conv-43:179 cat5 adversarial f1=1.00
+[938/1986] conv-43:180 cat5 adversarial f1=1.00
+[939/1986] conv-43:181 cat5 adversarial f1=1.00
+[940/1986] conv-43:182 cat5 adversarial f1=1.00
+[941/1986] conv-43:183 cat5 adversarial f1=1.00
+[942/1986] conv-43:184 cat5 adversarial f1=0.00
+[943/1986] conv-43:185 cat5 adversarial f1=0.00
+[944/1986] conv-43:186 cat5 adversarial f1=1.00
+[945/1986] conv-43:187 cat5 adversarial f1=1.00
+[946/1986] conv-43:188 cat5 adversarial f1=0.00
+[947/1986] conv-43:189 cat5 adversarial f1=1.00
+[948/1986] conv-43:190 cat5 adversarial f1=1.00
+[949/1986] conv-43:191 cat5 adversarial f1=1.00
+[950/1986] conv-43:192 cat5 adversarial f1=0.00
+[951/1986] conv-43:193 cat5 adversarial f1=0.00
+[952/1986] conv-43:194 cat5 adversarial f1=0.00
+[953/1986] conv-43:195 cat5 adversarial f1=1.00
+[954/1986] conv-43:196 cat5 adversarial f1=1.00
+[955/1986] conv-43:197 cat5 adversarial f1=0.00
+[956/1986] conv-43:198 cat5 adversarial f1=1.00
+[957/1986] conv-43:199 cat5 adversarial f1=0.00
+[958/1986] conv-43:200 cat5 adversarial f1=1.00
+[959/1986] conv-43:201 cat5 adversarial f1=0.00
+[960/1986] conv-43:202 cat5 adversarial f1=1.00
+[961/1986] conv-43:203 cat5 adversarial f1=1.00
+[962/1986] conv-43:204 cat5 adversarial f1=0.00
+[963/1986] conv-43:205 cat5 adversarial f1=1.00
+[964/1986] conv-43:206 cat5 adversarial f1=0.00
+[965/1986] conv-43:207 cat5 adversarial f1=1.00
+[966/1986] conv-43:208 cat5 adversarial f1=1.00
+[967/1986] conv-43:209 cat5 adversarial f1=0.00
+[968/1986] conv-43:210 cat5 adversarial f1=0.00
+[969/1986] conv-43:211 cat5 adversarial f1=1.00
+[970/1986] conv-43:212 cat5 adversarial f1=1.00
+[971/1986] conv-43:213 cat5 adversarial f1=1.00
+[972/1986] conv-43:214 cat5 adversarial f1=1.00
+[973/1986] conv-43:215 cat5 adversarial f1=1.00
+[974/1986] conv-43:216 cat5 adversarial f1=1.00
+[975/1986] conv-43:217 cat5 adversarial f1=0.00
+[976/1986] conv-43:218 cat5 adversarial f1=0.00
+[977/1986] conv-43:219 cat5 adversarial f1=1.00
+[978/1986] conv-43:220 cat5 adversarial f1=0.00
+[979/1986] conv-43:221 cat5 adversarial f1=0.00
+[980/1986] conv-43:222 cat5 adversarial f1=0.00
+[981/1986] conv-43:223 cat5 adversarial f1=0.00
+[982/1986] conv-43:224 cat5 adversarial f1=1.00
+[983/1986] conv-43:225 cat5 adversarial f1=1.00
+[984/1986] conv-43:226 cat5 adversarial f1=1.00
+[985/1986] conv-43:227 cat5 adversarial f1=0.00
+[986/1986] conv-43:228 cat5 adversarial f1=1.00
+[987/1986] conv-43:229 cat5 adversarial f1=0.00
+[988/1986] conv-43:230 cat5 adversarial f1=1.00
+[989/1986] conv-43:231 cat5 adversarial f1=1.00
+[990/1986] conv-43:232 cat5 adversarial f1=0.00
+[991/1986] conv-43:233 cat5 adversarial f1=1.00
+[992/1986] conv-43:234 cat5 adversarial f1=1.00
+[993/1986] conv-43:235 cat5 adversarial f1=1.00
+[994/1986] conv-43:236 cat5 adversarial f1=0.00
+[995/1986] conv-43:237 cat5 adversarial f1=0.00
+[996/1986] conv-43:238 cat5 adversarial f1=0.00
+[997/1986] conv-43:239 cat5 adversarial f1=1.00
+[998/1986] conv-43:240 cat5 adversarial f1=1.00
+[999/1986] conv-43:241 cat5 adversarial f1=0.00
+[conv-44] stored 675/675 turns in 39s (17.4/s), 0 failed, 0 undated sessions
+[1000/1986] conv-44:0 cat2 temporal    f1=0.17 J=yes
+[1001/1986] conv-44:1 cat2 temporal    f1=0.38 J=yes
+[1002/1986] conv-44:2 cat1 multi-hop   f1=0.00 J=NO 
+[1003/1986] conv-44:3 cat1 multi-hop   f1=0.09 J=yes
+[1004/1986] conv-44:4 cat2 temporal    f1=0.30 J=yes
+[1005/1986] conv-44:5 cat2 temporal    f1=0.55 J=yes
+[1006/1986] conv-44:6 cat2 temporal    f1=0.55 J=yes
+[1007/1986] conv-44:7 cat2 temporal    f1=0.15 J=yes
+[1008/1986] conv-44:8 cat2 temporal    f1=0.22 J=yes
+[1009/1986] conv-44:9 cat1 multi-hop   f1=0.47 J=yes
+[1010/1986] conv-44:10 cat2 temporal    f1=0.25 J=NO 
+[1011/1986] conv-44:11 cat2 temporal    f1=0.22 J=NO 
+[1012/1986] conv-44:12 cat1 multi-hop   f1=0.33 J=NO 
+[1013/1986] conv-44:13 cat2 temporal    f1=0.80 J=yes
+[1014/1986] conv-44:14 cat1 multi-hop   f1=0.17 J=yes
+[1015/1986] conv-44:15 cat1 multi-hop   f1=0.15 J=yes
+[1016/1986] conv-44:16 cat2 temporal    f1=0.00 J=NO 
+[1017/1986] conv-44:17 cat1 multi-hop   f1=0.22 J=NO 
+[1018/1986] conv-44:18 cat1 multi-hop   f1=0.00 J=NO 
+[1019/1986] conv-44:19 cat3 open-domain f1=0.00 J=NO 
+[1020/1986] conv-44:20 cat3 open-domain f1=0.67 J=yes
+[1021/1986] conv-44:21 cat1 multi-hop   f1=0.36 J=yes
+[1022/1986] conv-44:22 cat2 temporal    f1=0.17 J=yes
+[1023/1986] conv-44:23 cat1 multi-hop   f1=0.21 J=yes
+[1024/1986] conv-44:24 cat1 multi-hop   f1=1.00 J=yes
+[1025/1986] conv-44:25 cat2 temporal    f1=0.73 J=yes
+[1026/1986] conv-44:26 cat1 multi-hop   f1=0.40 J=yes
+[1027/1986] conv-44:27 cat1 multi-hop   f1=0.40 J=yes
+[1028/1986] conv-44:28 cat1 multi-hop   f1=0.00 J=NO 
+[1029/1986] conv-44:29 cat1 multi-hop   f1=1.00 J=yes
+[1030/1986] conv-44:30 cat2 temporal    f1=0.50 J=yes
+[1031/1986] conv-44:31 cat1 multi-hop   f1=0.31 J=yes
+[1032/1986] conv-44:32 cat1 multi-hop   f1=1.00 J=yes
+[1033/1986] conv-44:33 cat3 open-domain f1=0.00 J=NO 
+[1034/1986] conv-44:34 cat2 temporal    f1=0.12 J=NO 
+[1035/1986] conv-44:35 cat1 multi-hop   f1=0.11 J=NO 
+[1036/1986] conv-44:36 cat1 multi-hop   f1=0.60 J=NO 
+[1037/1986] conv-44:37 cat2 temporal    f1=0.36 J=NO 
+[1038/1986] conv-44:38 cat2 temporal    f1=0.55 J=yes
+[1039/1986] conv-44:39 cat1 multi-hop   f1=0.00 J=yes
+[1040/1986] conv-44:40 cat1 multi-hop   f1=0.44 J=yes
+[1041/1986] conv-44:41 cat1 multi-hop   f1=0.42 J=yes
+[1042/1986] conv-44:42 cat1 multi-hop   f1=0.80 J=yes
+[1043/1986] conv-44:43 cat3 open-domain f1=0.00 J=NO 
+[1044/1986] conv-44:44 cat3 open-domain f1=0.36 J=NO 
+[1045/1986] conv-44:45 cat2 temporal    f1=0.00 J=NO 
+[1046/1986] conv-44:46 cat2 temporal    f1=0.00 J=NO 
+[1047/1986] conv-44:47 cat2 temporal    f1=0.12 J=NO 
+[1048/1986] conv-44:48 cat1 multi-hop   f1=0.00 J=yes
+[1049/1986] conv-44:49 cat1 multi-hop   f1=0.29 J=yes
+[1050/1986] conv-44:50 cat1 multi-hop   f1=0.20 J=yes
+[1051/1986] conv-44:51 cat1 multi-hop   f1=0.38 J=yes
+[1052/1986] conv-44:52 cat3 open-domain f1=0.16 J=NO 
+[1053/1986] conv-44:53 cat3 open-domain f1=0.00 J=NO 
+[1054/1986] conv-44:54 cat1 multi-hop   f1=0.47 J=yes
+[1055/1986] conv-44:55 cat2 temporal    f1=0.12 J=NO 
+[1056/1986] conv-44:56 cat1 multi-hop   f1=1.00 J=yes
+[1057/1986] conv-44:57 cat2 temporal    f1=0.33 J=yes
+[1058/1986] conv-44:58 cat2 temporal    f1=0.14 J=yes
+[1059/1986] conv-44:59 cat2 temporal    f1=0.00 J=yes
+[1060/1986] conv-44:60 cat1 multi-hop   f1=0.00 J=NO 
+[1061/1986] conv-44:61 cat4 single-hop  f1=0.20 J=yes
+[1062/1986] conv-44:62 cat4 single-hop  f1=0.17 J=yes
+[1063/1986] conv-44:63 cat4 single-hop  f1=0.86 J=yes
+[1064/1986] conv-44:64 cat4 single-hop  f1=1.00 J=yes
+[1065/1986] conv-44:65 cat4 single-hop  f1=0.11 J=yes
+[1066/1986] conv-44:66 cat4 single-hop  f1=0.57 J=yes
+[1067/1986] conv-44:67 cat4 single-hop  f1=1.00 J=yes
+[1068/1986] conv-44:68 cat4 single-hop  f1=0.67 J=yes
+[1069/1986] conv-44:69 cat4 single-hop  f1=0.82 J=yes
+[1070/1986] conv-44:70 cat4 single-hop  f1=0.86 J=yes
+[1071/1986] conv-44:71 cat4 single-hop  f1=0.57 J=yes
+[1072/1986] conv-44:72 cat4 single-hop  f1=0.21 J=NO 
+[1073/1986] conv-44:73 cat4 single-hop  f1=1.00 J=yes
+[1074/1986] conv-44:74 cat4 single-hop  f1=0.50 J=yes
+[1075/1986] conv-44:75 cat4 single-hop  f1=0.40 J=yes
+[1076/1986] conv-44:76 cat4 single-hop  f1=0.67 J=yes
+[1077/1986] conv-44:77 cat4 single-hop  f1=0.74 J=yes
+[1078/1986] conv-44:78 cat4 single-hop  f1=1.00 J=yes
+[1079/1986] conv-44:79 cat4 single-hop  f1=0.40 J=NO 
+[1080/1986] conv-44:80 cat4 single-hop  f1=1.00 J=yes
+[1081/1986] conv-44:81 cat4 single-hop  f1=0.00 J=NO 
+[1082/1986] conv-44:82 cat4 single-hop  f1=1.00 J=yes
+[1083/1986] conv-44:83 cat4 single-hop  f1=0.57 J=yes
+[1084/1986] conv-44:84 cat4 single-hop  f1=0.62 J=yes
+[1085/1986] conv-44:85 cat4 single-hop  f1=1.00 J=yes
+[1086/1986] conv-44:86 cat4 single-hop  f1=0.00 J=NO 
+[1087/1986] conv-44:87 cat4 single-hop  f1=0.57 J=yes
+[1088/1986] conv-44:88 cat4 single-hop  f1=1.00 J=yes
+[1089/1986] conv-44:89 cat4 single-hop  f1=0.11 J=yes
+[1090/1986] conv-44:90 cat4 single-hop  f1=0.44 J=yes
+[1091/1986] conv-44:91 cat4 single-hop  f1=0.42 J=yes
+[1092/1986] conv-44:92 cat4 single-hop  f1=1.00 J=yes
+[1093/1986] conv-44:93 cat4 single-hop  f1=0.67 J=yes
+[1094/1986] conv-44:94 cat4 single-hop  f1=0.67 J=yes
+[1095/1986] conv-44:95 cat4 single-hop  f1=1.00 J=yes
+[1096/1986] conv-44:96 cat4 single-hop  f1=0.58 J=yes
+[1097/1986] conv-44:97 cat4 single-hop  f1=1.00 J=yes
+[1098/1986] conv-44:98 cat4 single-hop  f1=0.29 J=yes
+[1099/1986] conv-44:99 cat4 single-hop  f1=0.42 J=yes
+[1100/1986] conv-44:100 cat4 single-hop  f1=1.00 J=yes
+[1101/1986] conv-44:101 cat4 single-hop  f1=0.33 J=yes
+[1102/1986] conv-44:102 cat4 single-hop  f1=0.62 J=yes
+[1103/1986] conv-44:103 cat4 single-hop  f1=1.00 J=yes
+[1104/1986] conv-44:104 cat4 single-hop  f1=0.14 J=NO 
+[1105/1986] conv-44:105 cat4 single-hop  f1=1.00 J=yes
+[1106/1986] conv-44:106 cat4 single-hop  f1=0.40 J=yes
+[1107/1986] conv-44:107 cat4 single-hop  f1=0.40 J=yes
+[1108/1986] conv-44:108 cat4 single-hop  f1=0.17 J=NO 
+[1109/1986] conv-44:109 cat4 single-hop  f1=1.00 J=yes
+[1110/1986] conv-44:110 cat4 single-hop  f1=0.67 J=yes
+[1111/1986] conv-44:111 cat4 single-hop  f1=0.00 J=NO 
+[1112/1986] conv-44:112 cat4 single-hop  f1=1.00 J=yes
+[1113/1986] conv-44:113 cat4 single-hop  f1=1.00 J=yes
+[1114/1986] conv-44:114 cat4 single-hop  f1=0.57 J=yes
+[1115/1986] conv-44:115 cat4 single-hop  f1=0.00 J=NO 
+[1116/1986] conv-44:116 cat4 single-hop  f1=0.57 J=yes
+[1117/1986] conv-44:117 cat4 single-hop  f1=0.00 J=NO 
+[1118/1986] conv-44:118 cat4 single-hop  f1=1.00 J=yes
+[1119/1986] conv-44:119 cat4 single-hop  f1=0.00 J=NO 
+[1120/1986] conv-44:120 cat4 single-hop  f1=1.00 J=yes
+[1121/1986] conv-44:121 cat4 single-hop  f1=0.50 J=yes
+[1122/1986] conv-44:122 cat4 single-hop  f1=0.57 J=yes
+[1123/1986] conv-44:123 cat5 adversarial f1=1.00
+[1124/1986] conv-44:124 cat5 adversarial f1=1.00
+[1125/1986] conv-44:125 cat5 adversarial f1=0.00
+[1126/1986] conv-44:126 cat5 adversarial f1=1.00
+[1127/1986] conv-44:127 cat5 adversarial f1=1.00
+[1128/1986] conv-44:128 cat5 adversarial f1=0.00
+[1129/1986] conv-44:129 cat5 adversarial f1=0.00
+[1130/1986] conv-44:130 cat5 adversarial f1=0.00
+[1131/1986] conv-44:131 cat5 adversarial f1=0.00
+[1132/1986] conv-44:132 cat5 adversarial f1=1.00
+[1133/1986] conv-44:133 cat5 adversarial f1=1.00
+[1134/1986] conv-44:134 cat5 adversarial f1=0.00
+[1135/1986] conv-44:135 cat5 adversarial f1=1.00
+[1136/1986] conv-44:136 cat5 adversarial f1=1.00
+[1137/1986] conv-44:137 cat5 adversarial f1=1.00
+[1138/1986] conv-44:138 cat5 adversarial f1=0.00
+[1139/1986] conv-44:139 cat5 adversarial f1=1.00
+[1140/1986] conv-44:140 cat5 adversarial f1=1.00
+[1141/1986] conv-44:141 cat5 adversarial f1=0.00
+[1142/1986] conv-44:142 cat5 adversarial f1=1.00
+[1143/1986] conv-44:143 cat5 adversarial f1=1.00
+[1144/1986] conv-44:144 cat5 adversarial f1=1.00
+[1145/1986] conv-44:145 cat5 adversarial f1=1.00
+[1146/1986] conv-44:146 cat5 adversarial f1=1.00
+[1147/1986] conv-44:147 cat5 adversarial f1=0.00
+[1148/1986] conv-44:148 cat5 adversarial f1=0.00
+[1149/1986] conv-44:149 cat5 adversarial f1=0.00
+[1150/1986] conv-44:150 cat5 adversarial f1=1.00
+[1151/1986] conv-44:151 cat5 adversarial f1=0.00
+[1152/1986] conv-44:152 cat5 adversarial f1=0.00
+[1153/1986] conv-44:153 cat5 adversarial f1=1.00
+[1154/1986] conv-44:154 cat5 adversarial f1=0.00
+[1155/1986] conv-44:155 cat5 adversarial f1=1.00
+[1156/1986] conv-44:156 cat5 adversarial f1=1.00
+[1157/1986] conv-44:157 cat5 adversarial f1=1.00
+[conv-47] stored 689/689 turns in 36s (19.0/s), 0 failed, 0 undated sessions
+[1158/1986] conv-47:0 cat3 open-domain f1=0.00 J=NO 
+[1159/1986] conv-47:1 cat2 temporal    f1=0.00 J=NO 
+[1160/1986] conv-47:2 cat1 multi-hop   f1=0.17 J=NO 
+[1161/1986] conv-47:3 cat1 multi-hop   f1=1.00 J=NO 
+[1162/1986] conv-47:4 cat2 temporal    f1=0.25 J=NO 
+[1163/1986] conv-47:5 cat1 multi-hop   f1=0.46 J=NO 
+[1164/1986] conv-47:6 cat3 open-domain f1=0.00 J=NO 
+[1165/1986] conv-47:7 cat3 open-domain f1=1.00 J=yes
+[1166/1986] conv-47:8 cat1 multi-hop   f1=0.67 J=yes
+[1167/1986] conv-47:9 cat1 multi-hop   f1=0.33 J=NO 
+[1168/1986] conv-47:10 cat2 temporal    f1=0.33 J=yes
+[1169/1986] conv-47:11 cat2 temporal    f1=0.00 J=NO 
+[1170/1986] conv-47:12 cat3 open-domain f1=0.17 J=yes
+[1171/1986] conv-47:13 cat2 temporal    f1=0.40 J=yes
+[1172/1986] conv-47:14 cat2 temporal    f1=0.40 J=yes
+[1173/1986] conv-47:15 cat2 temporal    f1=0.18 J=NO 
+[1174/1986] conv-47:16 cat3 open-domain f1=0.00 J=NO 
+[1175/1986] conv-47:17 cat3 open-domain f1=0.00 J=NO 
+[1176/1986] conv-47:18 cat1 multi-hop   f1=0.52 J=yes
+[1177/1986] conv-47:19 cat3 open-domain f1=0.06 J=NO 
+[1178/1986] conv-47:20 cat1 multi-hop   f1=0.22 J=yes
+[1179/1986] conv-47:21 cat2 temporal    f1=0.44 J=NO 
+[1180/1986] conv-47:22 cat1 multi-hop   f1=0.33 J=yes
+[1181/1986] conv-47:23 cat2 temporal    f1=0.50 J=yes
+[1182/1986] conv-47:24 cat1 multi-hop   f1=0.00 J=NO 
+[1183/1986] conv-47:25 cat3 open-domain f1=0.80 J=yes
+[1184/1986] conv-47:26 cat1 multi-hop   f1=0.48 J=yes
+[1185/1986] conv-47:27 cat1 multi-hop   f1=0.25 J=yes
+[1186/1986] conv-47:28 cat2 temporal    f1=0.20 J=NO 
+[1187/1986] conv-47:29 cat2 temporal    f1=0.29 J=NO 
+[1188/1986] conv-47:30 cat3 open-domain f1=0.00 J=NO 
+[1189/1986] conv-47:31 cat2 temporal    f1=0.09 J=NO 
+[1190/1986] conv-47:32 cat2 temporal    f1=0.00 J=NO 
+[1191/1986] conv-47:33 cat3 open-domain f1=0.00 J=NO 
+[1192/1986] conv-47:34 cat1 multi-hop   f1=0.00 J=NO 
+[1193/1986] conv-47:35 cat3 open-domain f1=0.00 J=NO 
+[1194/1986] conv-47:36 cat3 open-domain f1=0.00 J=NO 
+[1195/1986] conv-47:37 cat2 temporal    f1=0.14 J=NO 
+[1196/1986] conv-47:38 cat1 multi-hop   f1=0.08 J=yes
+[1197/1986] conv-47:39 cat2 temporal    f1=0.00 J=NO 
+[1198/1986] conv-47:40 cat1 multi-hop   f1=0.47 J=yes
+[1199/1986] conv-47:41 cat2 temporal    f1=0.40 J=NO 
+[1200/1986] conv-47:42 cat2 temporal    f1=0.86 J=yes
+[1201/1986] conv-47:43 cat2 temporal    f1=0.44 J=yes
+[1202/1986] conv-47:44 cat3 open-domain f1=0.21 J=NO 
+[1203/1986] conv-47:45 cat1 multi-hop   f1=0.20 J=yes
+[1204/1986] conv-47:46 cat2 temporal    f1=0.33 J=NO 
+[1205/1986] conv-47:47 cat2 temporal    f1=0.50 J=NO 
+[1206/1986] conv-47:48 cat2 temporal    f1=0.44 J=yes
+[1207/1986] conv-47:49 cat1 multi-hop   f1=0.33 J=yes
+[1208/1986] conv-47:50 cat2 temporal    f1=0.33 J=yes
+[1209/1986] conv-47:51 cat1 multi-hop   f1=0.20 J=yes
+[1210/1986] conv-47:52 cat2 temporal    f1=0.10 J=yes
+[1211/1986] conv-47:53 cat2 temporal    f1=0.00 J=NO 
+[1212/1986] conv-47:54 cat1 multi-hop   f1=0.36 J=NO 
+[1213/1986] conv-47:55 cat2 temporal    f1=0.83 J=yes
+[1214/1986] conv-47:56 cat1 multi-hop   f1=0.00 J=NO 
+[1215/1986] conv-47:57 cat2 temporal    f1=0.46 J=yes
+[1216/1986] conv-47:58 cat2 temporal    f1=0.36 J=NO 
+[1217/1986] conv-47:59 cat2 temporal    f1=0.29 J=NO 
+[1218/1986] conv-47:60 cat1 multi-hop   f1=0.63 J=yes
+[1219/1986] conv-47:61 cat2 temporal    f1=0.23 J=NO 
+[1220/1986] conv-47:62 cat2 temporal    f1=0.33 J=NO 
+[1221/1986] conv-47:63 cat2 temporal    f1=0.67 J=yes
+[1222/1986] conv-47:64 cat2 temporal    f1=0.14 J=yes
+[1223/1986] conv-47:65 cat2 temporal    f1=1.00 J=yes
+[1224/1986] conv-47:66 cat2 temporal    f1=0.29 J=NO 
+[1225/1986] conv-47:67 cat4 single-hop  f1=0.50 J=yes
+[1226/1986] conv-47:68 cat4 single-hop  f1=1.00 J=yes
+[1227/1986] conv-47:69 cat4 single-hop  f1=0.45 J=yes
+[1228/1986] conv-47:70 cat4 single-hop  f1=0.67 J=yes
+[1229/1986] conv-47:71 cat4 single-hop  f1=0.00 J=NO 
+[1230/1986] conv-47:72 cat4 single-hop  f1=1.00 J=yes
+[1231/1986] conv-47:73 cat4 single-hop  f1=0.20 J=yes
+[1232/1986] conv-47:74 cat4 single-hop  f1=1.00 J=yes
+[1233/1986] conv-47:75 cat4 single-hop  f1=1.00 J=yes
+[1234/1986] conv-47:76 cat4 single-hop  f1=0.29 J=yes
+[1235/1986] conv-47:77 cat4 single-hop  f1=0.07 J=NO 
+[1236/1986] conv-47:78 cat4 single-hop  f1=0.33 J=yes
+[1237/1986] conv-47:79 cat4 single-hop  f1=1.00 J=yes
+[1238/1986] conv-47:80 cat4 single-hop  f1=0.00 J=yes
+[1239/1986] conv-47:81 cat4 single-hop  f1=0.13 J=yes
+[1240/1986] conv-47:82 cat4 single-hop  f1=1.00 J=yes
+[1241/1986] conv-47:83 cat4 single-hop  f1=0.25 J=yes
+[1242/1986] conv-47:84 cat4 single-hop  f1=0.00 J=yes
+[1243/1986] conv-47:85 cat4 single-hop  f1=0.50 J=yes
+[1244/1986] conv-47:86 cat4 single-hop  f1=0.20 J=yes
+[1245/1986] conv-47:87 cat4 single-hop  f1=0.67 J=yes
+[1246/1986] conv-47:88 cat4 single-hop  f1=0.55 J=yes
+[1247/1986] conv-47:89 cat4 single-hop  f1=0.50 J=yes
+[1248/1986] conv-47:90 cat4 single-hop  f1=0.71 J=yes
+[1249/1986] conv-47:91 cat4 single-hop  f1=0.00 J=NO 
+[1250/1986] conv-47:92 cat4 single-hop  f1=0.18 J=yes
+[1251/1986] conv-47:93 cat4 single-hop  f1=0.22 J=yes
+[1252/1986] conv-47:94 cat4 single-hop  f1=0.00 J=NO 
+[1253/1986] conv-47:95 cat4 single-hop  f1=1.00 J=yes
+[1254/1986] conv-47:96 cat4 single-hop  f1=1.00 J=yes
+[1255/1986] conv-47:97 cat4 single-hop  f1=0.07 J=yes
+[1256/1986] conv-47:98 cat4 single-hop  f1=0.80 J=yes
+[1257/1986] conv-47:99 cat4 single-hop  f1=0.95 J=yes
+[1258/1986] conv-47:100 cat4 single-hop  f1=0.33 J=yes
+[1259/1986] conv-47:101 cat4 single-hop  f1=0.00 J=NO 
+[1260/1986] conv-47:102 cat4 single-hop  f1=0.48 J=yes
+[1261/1986] conv-47:103 cat4 single-hop  f1=0.50 J=yes
+[1262/1986] conv-47:104 cat4 single-hop  f1=1.00 J=yes
+[1263/1986] conv-47:105 cat4 single-hop  f1=0.44 J=yes
+[1264/1986] conv-47:106 cat4 single-hop  f1=0.22 J=yes
+[1265/1986] conv-47:107 cat4 single-hop  f1=0.12 J=yes
+[1266/1986] conv-47:108 cat4 single-hop  f1=0.22 J=yes
+[1267/1986] conv-47:109 cat4 single-hop  f1=0.27 J=yes
+[1268/1986] conv-47:110 cat4 single-hop  f1=1.00 J=yes
+[1269/1986] conv-47:111 cat4 single-hop  f1=0.67 J=yes
+[1270/1986] conv-47:112 cat4 single-hop  f1=0.00 J=NO 
+[1271/1986] conv-47:113 cat4 single-hop  f1=0.50 J=yes
+[1272/1986] conv-47:114 cat4 single-hop  f1=0.29 J=yes
+[1273/1986] conv-47:115 cat4 single-hop  f1=0.40 J=yes
+[1274/1986] conv-47:116 cat4 single-hop  f1=1.00 J=yes
+[1275/1986] conv-47:117 cat4 single-hop  f1=0.07 J=yes
+[1276/1986] conv-47:118 cat4 single-hop  f1=0.25 J=yes
+[1277/1986] conv-47:119 cat4 single-hop  f1=0.60 J=yes
+[1278/1986] conv-47:120 cat4 single-hop  f1=1.00 J=yes
+[1279/1986] conv-47:121 cat4 single-hop  f1=0.31 J=yes
+[1280/1986] conv-47:122 cat4 single-hop  f1=0.50 J=yes
+[1281/1986] conv-47:123 cat4 single-hop  f1=0.29 J=yes
+[1282/1986] conv-47:124 cat4 single-hop  f1=0.67 J=yes
+[1283/1986] conv-47:125 cat4 single-hop  f1=0.67 J=yes
+[1284/1986] conv-47:126 cat4 single-hop  f1=1.00 J=yes
+[1285/1986] conv-47:127 cat4 single-hop  f1=0.40 J=yes
+[1286/1986] conv-47:128 cat4 single-hop  f1=0.09 J=NO 
+[1287/1986] conv-47:129 cat4 single-hop  f1=0.60 J=yes
+[1288/1986] conv-47:130 cat4 single-hop  f1=0.20 J=yes
+[1289/1986] conv-47:131 cat4 single-hop  f1=0.14 J=yes
+[1290/1986] conv-47:132 cat4 single-hop  f1=0.67 J=yes
+[1291/1986] conv-47:133 cat4 single-hop  f1=0.00 J=NO 
+[1292/1986] conv-47:134 cat4 single-hop  f1=0.82 J=yes
+[1293/1986] conv-47:135 cat4 single-hop  f1=0.77 J=yes
+[1294/1986] conv-47:136 cat4 single-hop  f1=0.12 J=yes
+[1295/1986] conv-47:137 cat4 single-hop  f1=0.20 J=yes
+[1296/1986] conv-47:138 cat4 single-hop  f1=0.00 J=NO 
+[1297/1986] conv-47:139 cat4 single-hop  f1=0.67 J=yes
+[1298/1986] conv-47:140 cat4 single-hop  f1=0.14 J=yes
+[1299/1986] conv-47:141 cat4 single-hop  f1=1.00 J=yes
+[1300/1986] conv-47:142 cat4 single-hop  f1=0.00 J=yes
+[1301/1986] conv-47:143 cat4 single-hop  f1=0.67 J=yes
+[1302/1986] conv-47:144 cat4 single-hop  f1=0.80 J=yes
+[1303/1986] conv-47:145 cat4 single-hop  f1=0.10 J=yes
+[1304/1986] conv-47:146 cat4 single-hop  f1=1.00 J=yes
+[1305/1986] conv-47:147 cat4 single-hop  f1=0.00 J=NO 
+[1306/1986] conv-47:148 cat4 single-hop  f1=0.46 J=yes
+[1307/1986] conv-47:149 cat4 single-hop  f1=0.00 J=NO 
+[1308/1986] conv-47:150 cat5 adversarial f1=1.00
+[1309/1986] conv-47:151 cat5 adversarial f1=1.00
+[1310/1986] conv-47:152 cat5 adversarial f1=1.00
+[1311/1986] conv-47:153 cat5 adversarial f1=1.00
+[1312/1986] conv-47:154 cat5 adversarial f1=1.00
+[1313/1986] conv-47:155 cat5 adversarial f1=0.00
+[1314/1986] conv-47:156 cat5 adversarial f1=0.00
+[1315/1986] conv-47:157 cat5 adversarial f1=0.00
+[1316/1986] conv-47:158 cat5 adversarial f1=0.00
+[1317/1986] conv-47:159 cat5 adversarial f1=1.00
+[1318/1986] conv-47:160 cat5 adversarial f1=1.00
+[1319/1986] conv-47:161 cat5 adversarial f1=1.00
+[1320/1986] conv-47:162 cat5 adversarial f1=1.00
+[1321/1986] conv-47:163 cat5 adversarial f1=1.00
+[1322/1986] conv-47:164 cat5 adversarial f1=0.00
+[1323/1986] conv-47:165 cat5 adversarial f1=1.00
+[1324/1986] conv-47:166 cat5 adversarial f1=1.00
+[1325/1986] conv-47:167 cat5 adversarial f1=0.00
+[1326/1986] conv-47:168 cat5 adversarial f1=1.00
+[1327/1986] conv-47:169 cat5 adversarial f1=1.00
+[1328/1986] conv-47:170 cat5 adversarial f1=1.00
+[1329/1986] conv-47:171 cat5 adversarial f1=0.00
+[1330/1986] conv-47:172 cat5 adversarial f1=1.00
+[1331/1986] conv-47:173 cat5 adversarial f1=1.00
+[1332/1986] conv-47:174 cat5 adversarial f1=1.00
+[1333/1986] conv-47:175 cat5 adversarial f1=1.00
+[1334/1986] conv-47:176 cat5 adversarial f1=1.00
+[1335/1986] conv-47:177 cat5 adversarial f1=1.00
+[1336/1986] conv-47:178 cat5 adversarial f1=0.00
+[1337/1986] conv-47:179 cat5 adversarial f1=1.00
+[1338/1986] conv-47:180 cat5 adversarial f1=0.00
+[1339/1986] conv-47:181 cat5 adversarial f1=1.00
+[1340/1986] conv-47:182 cat5 adversarial f1=1.00
+[1341/1986] conv-47:183 cat5 adversarial f1=1.00
+[1342/1986] conv-47:184 cat5 adversarial f1=1.00
+[1343/1986] conv-47:185 cat5 adversarial f1=0.00
+[1344/1986] conv-47:186 cat5 adversarial f1=0.00
+[1345/1986] conv-47:187 cat5 adversarial f1=0.00
+[1346/1986] conv-47:188 cat5 adversarial f1=0.00
+[1347/1986] conv-47:189 cat5 adversarial f1=1.00
+[conv-48] stored 681/681 turns in 36s (19.1/s), 0 failed, 0 undated sessions
+[1348/1986] conv-48:0 cat2 temporal    f1=0.09 J=NO 
+[1349/1986] conv-48:1 cat1 multi-hop   f1=0.19 J=yes
+[1350/1986] conv-48:2 cat2 temporal    f1=0.36 J=yes
+[1351/1986] conv-48:3 cat2 temporal    f1=0.00 J=yes
+[1352/1986] conv-48:4 cat2 temporal    f1=0.67 J=yes
+[1353/1986] conv-48:5 cat3 open-domain f1=0.50 J=yes
+[1354/1986] conv-48:6 cat1 multi-hop   f1=0.20 J=yes
+[1355/1986] conv-48:7 cat2 temporal    f1=0.00 J=NO 
+[1356/1986] conv-48:8 cat1 multi-hop   f1=0.00 J=NO 
+[1357/1986] conv-48:9 cat2 temporal    f1=0.55 J=yes
+[1358/1986] conv-48:10 cat2 temporal    f1=0.67 J=yes
+[1359/1986] conv-48:11 cat3 open-domain f1=0.11 J=yes
+[1360/1986] conv-48:12 cat2 temporal    f1=0.44 J=NO 
+[1361/1986] conv-48:13 cat1 multi-hop   f1=0.29 J=yes
+[1362/1986] conv-48:14 cat1 multi-hop   f1=0.75 J=yes
+[1363/1986] conv-48:15 cat4 single-hop  f1=0.33 J=yes
+[1364/1986] conv-48:16 cat4 single-hop  f1=0.50 J=NO 
+[1365/1986] conv-48:17 cat2 temporal    f1=0.13 J=NO 
+[1366/1986] conv-48:18 cat3 open-domain f1=0.22 J=yes
+[1367/1986] conv-48:19 cat1 multi-hop   f1=0.00 J=NO 
+[1368/1986] conv-48:20 cat1 multi-hop   f1=0.79 J=yes
+[1369/1986] conv-48:21 cat2 temporal    f1=0.31 J=yes
+[1370/1986] conv-48:22 cat2 temporal    f1=0.18 J=NO 
+[1371/1986] conv-48:23 cat3 open-domain f1=0.00 J=NO 
+[1372/1986] conv-48:24 cat1 multi-hop   f1=0.54 J=yes
+[1373/1986] conv-48:25 cat4 single-hop  f1=0.71 J=yes
+[1374/1986] conv-48:26 cat2 temporal    f1=1.00 J=yes
+[1375/1986] conv-48:27 cat2 temporal    f1=0.57 J=yes
+[1376/1986] conv-48:28 cat3 open-domain f1=0.00 J=NO 
+[1377/1986] conv-48:29 cat2 temporal    f1=0.36 J=NO 
+[1378/1986] conv-48:30 cat2 temporal    f1=0.67 J=NO 
+[1379/1986] conv-48:31 cat2 temporal    f1=0.40 J=yes
+[1380/1986] conv-48:32 cat2 temporal    f1=0.25 J=yes
+[1381/1986] conv-48:33 cat4 single-hop  f1=0.67 J=yes
+[1382/1986] conv-48:34 cat2 temporal    f1=0.00 J=yes
+[1383/1986] conv-48:35 cat2 temporal    f1=0.86 J=yes
+[1384/1986] conv-48:36 cat3 open-domain f1=0.00 J=NO 
+[1385/1986] conv-48:37 cat2 temporal    f1=0.80 J=yes
+[1386/1986] conv-48:38 cat2 temporal    f1=0.40 J=yes
+[1387/1986] conv-48:39 cat1 multi-hop   f1=0.18 J=yes
+[1388/1986] conv-48:40 cat3 open-domain f1=0.12 J=yes
+[1389/1986] conv-48:41 cat1 multi-hop   f1=0.16 J=yes
+[1390/1986] conv-48:42 cat4 single-hop  f1=0.44 J=yes
+[1391/1986] conv-48:43 cat2 temporal    f1=0.55 J=NO 
+[1392/1986] conv-48:44 cat2 temporal    f1=0.53 J=yes
+[1393/1986] conv-48:45 cat2 temporal    f1=0.18 J=NO 
+[1394/1986] conv-48:46 cat2 temporal    f1=0.10 J=NO 
+[1395/1986] conv-48:47 cat2 temporal    f1=0.38 J=NO 
+[1396/1986] conv-48:48 cat3 open-domain f1=0.00 J=NO 
+[1397/1986] conv-48:49 cat4 single-hop  f1=0.44 J=yes
+[1398/1986] conv-48:50 cat2 temporal    f1=0.25 J=yes
+[1399/1986] conv-48:51 cat2 temporal    f1=1.00 J=yes
+[1400/1986] conv-48:52 cat2 temporal    f1=0.55 J=yes
+[1401/1986] conv-48:53 cat2 temporal    f1=0.17 J=yes
+[1402/1986] conv-48:54 cat2 temporal    f1=0.22 J=yes
+[1403/1986] conv-48:55 cat2 temporal    f1=0.22 J=yes
+[1404/1986] conv-48:56 cat2 temporal    f1=0.27 J=NO 
+[1405/1986] conv-48:57 cat2 temporal    f1=0.00 J=yes
+[1406/1986] conv-48:58 cat4 single-hop  f1=0.89 J=yes
+[1407/1986] conv-48:59 cat4 single-hop  f1=0.75 J=yes
+[1408/1986] conv-48:60 cat2 temporal    f1=0.22 J=yes
+[1409/1986] conv-48:61 cat4 single-hop  f1=0.25 J=yes
+[1410/1986] conv-48:62 cat4 single-hop  f1=0.38 J=yes
+[1411/1986] conv-48:63 cat4 single-hop  f1=1.00 J=yes
+[1412/1986] conv-48:64 cat4 single-hop  f1=0.22 J=yes
+[1413/1986] conv-48:65 cat2 temporal    f1=0.00 J=NO 
+[1414/1986] conv-48:66 cat2 temporal    f1=0.67 J=NO 
+[1415/1986] conv-48:67 cat4 single-hop  f1=0.51 J=yes
+[1416/1986] conv-48:68 cat2 temporal    f1=0.25 J=yes
+[1417/1986] conv-48:69 cat4 single-hop  f1=0.08 J=yes
+[1418/1986] conv-48:70 cat3 open-domain f1=0.17 J=yes
+[1419/1986] conv-48:71 cat2 temporal    f1=0.36 J=yes
+[1420/1986] conv-48:72 cat4 single-hop  f1=0.75 J=yes
+[1421/1986] conv-48:73 cat1 multi-hop   f1=0.00 J=yes
+[1422/1986] conv-48:74 cat4 single-hop  f1=0.80 J=yes
+[1423/1986] conv-48:75 cat3 open-domain f1=0.00 J=NO 
+[1424/1986] conv-48:76 cat2 temporal    f1=0.60 J=yes
+[1425/1986] conv-48:77 cat1 multi-hop   f1=0.00 J=NO 
+[1426/1986] conv-48:78 cat2 temporal    f1=0.14 J=yes
+[1427/1986] conv-48:79 cat1 multi-hop   f1=0.00 J=NO 
+[1428/1986] conv-48:80 cat1 multi-hop   f1=0.00 J=NO 
+[1429/1986] conv-48:81 cat2 temporal    f1=0.17 J=NO 
+[1430/1986] conv-48:82 cat1 multi-hop   f1=0.22 J=NO 
+[1431/1986] conv-48:83 cat1 multi-hop   f1=0.37 J=yes
+[1432/1986] conv-48:84 cat1 multi-hop   f1=0.30 J=yes
+[1433/1986] conv-48:85 cat1 multi-hop   f1=0.46 J=yes
+[1434/1986] conv-48:86 cat1 multi-hop   f1=0.25 J=NO 
+[1435/1986] conv-48:87 cat1 multi-hop   f1=0.00 J=NO 
+[1436/1986] conv-48:88 cat1 multi-hop   f1=0.12 J=yes
+[1437/1986] conv-48:89 cat4 single-hop  f1=1.00 J=yes
+[1438/1986] conv-48:90 cat4 single-hop  f1=0.71 J=yes
+[1439/1986] conv-48:91 cat4 single-hop  f1=0.36 J=yes
+[1440/1986] conv-48:92 cat4 single-hop  f1=0.89 J=yes
+[1441/1986] conv-48:93 cat4 single-hop  f1=0.15 J=yes
+[1442/1986] conv-48:94 cat4 single-hop  f1=0.38 J=yes
+[1443/1986] conv-48:95 cat4 single-hop  f1=1.00 J=yes
+[1444/1986] conv-48:96 cat4 single-hop  f1=0.48 J=yes
+[1445/1986] conv-48:97 cat4 single-hop  f1=0.08 J=yes
+[1446/1986] conv-48:98 cat4 single-hop  f1=0.75 J=yes
+[1447/1986] conv-48:99 cat4 single-hop  f1=0.80 J=yes
+[1448/1986] conv-48:100 cat4 single-hop  f1=1.00 J=yes
+[1449/1986] conv-48:101 cat4 single-hop  f1=0.36 J=yes
+[1450/1986] conv-48:102 cat4 single-hop  f1=0.80 J=yes
+[1451/1986] conv-48:103 cat4 single-hop  f1=0.67 J=yes
+[1452/1986] conv-48:104 cat4 single-hop  f1=0.57 J=yes
+[1453/1986] conv-48:105 cat4 single-hop  f1=0.00 J=NO 
+[1454/1986] conv-48:106 cat4 single-hop  f1=1.00 J=yes
+[1455/1986] conv-48:107 cat4 single-hop  f1=0.13 J=yes
+[1456/1986] conv-48:108 cat4 single-hop  f1=0.00 J=yes
+[1457/1986] conv-48:109 cat4 single-hop  f1=0.00 J=NO 
+[1458/1986] conv-48:110 cat4 single-hop  f1=1.00 J=yes
+[1459/1986] conv-48:111 cat4 single-hop  f1=0.32 J=yes
+[1460/1986] conv-48:112 cat4 single-hop  f1=0.57 J=yes
+[1461/1986] conv-48:113 cat4 single-hop  f1=0.60 J=yes
+[1462/1986] conv-48:114 cat4 single-hop  f1=0.62 J=yes
+[1463/1986] conv-48:115 cat4 single-hop  f1=0.00 J=NO 
+[1464/1986] conv-48:116 cat4 single-hop  f1=0.57 J=yes
+[1465/1986] conv-48:117 cat4 single-hop  f1=0.00 J=NO 
+[1466/1986] conv-48:118 cat4 single-hop  f1=1.00 J=yes
+[1467/1986] conv-48:119 cat4 single-hop  f1=0.88 J=yes
+[1468/1986] conv-48:120 cat4 single-hop  f1=0.60 J=yes
+[1469/1986] conv-48:121 cat4 single-hop  f1=0.33 J=yes
+[1470/1986] conv-48:122 cat4 single-hop  f1=1.00 J=yes
+[1471/1986] conv-48:123 cat4 single-hop  f1=0.92 J=yes
+[1472/1986] conv-48:124 cat4 single-hop  f1=0.12 J=NO 
+[1473/1986] conv-48:125 cat4 single-hop  f1=0.18 J=yes
+[1474/1986] conv-48:126 cat4 single-hop  f1=0.63 J=yes
+[1475/1986] conv-48:127 cat4 single-hop  f1=1.00 J=yes
+[1476/1986] conv-48:128 cat4 single-hop  f1=1.00 J=yes
+[1477/1986] conv-48:129 cat4 single-hop  f1=1.00 J=yes
+[1478/1986] conv-48:130 cat4 single-hop  f1=0.13 J=yes
+[1479/1986] conv-48:131 cat4 single-hop  f1=0.12 J=yes
+[1480/1986] conv-48:132 cat4 single-hop  f1=0.86 J=yes
+[1481/1986] conv-48:133 cat4 single-hop  f1=0.00 J=NO 
+[1482/1986] conv-48:134 cat4 single-hop  f1=0.18 J=NO 
+[1483/1986] conv-48:135 cat4 single-hop  f1=0.17 J=yes
+[1484/1986] conv-48:136 cat4 single-hop  f1=1.00 J=yes
+[1485/1986] conv-48:137 cat4 single-hop  f1=1.00 J=yes
+[1486/1986] conv-48:138 cat4 single-hop  f1=0.52 J=yes
+[1487/1986] conv-48:139 cat4 single-hop  f1=0.80 J=yes
+[1488/1986] conv-48:140 cat4 single-hop  f1=0.55 J=yes
+[1489/1986] conv-48:141 cat4 single-hop  f1=0.00 J=NO 
+[1490/1986] conv-48:142 cat4 single-hop  f1=0.30 J=yes
+[1491/1986] conv-48:143 cat4 single-hop  f1=0.77 J=yes
+[1492/1986] conv-48:144 cat4 single-hop  f1=0.70 J=yes
+[1493/1986] conv-48:145 cat4 single-hop  f1=0.30 J=yes
+[1494/1986] conv-48:146 cat4 single-hop  f1=0.57 J=yes
+[1495/1986] conv-48:147 cat4 single-hop  f1=0.20 J=yes
+[1496/1986] conv-48:148 cat4 single-hop  f1=1.00 J=yes
+[1497/1986] conv-48:149 cat4 single-hop  f1=1.00 J=yes
+[1498/1986] conv-48:150 cat4 single-hop  f1=1.00 J=yes
+[1499/1986] conv-48:151 cat4 single-hop  f1=0.25 J=yes
+[1500/1986] conv-48:152 cat4 single-hop  f1=0.38 J=yes
+[1501/1986] conv-48:153 cat4 single-hop  f1=0.50 J=yes
+[1502/1986] conv-48:154 cat4 single-hop  f1=0.33 J=yes
+[1503/1986] conv-48:155 cat4 single-hop  f1=0.36 J=yes
+[1504/1986] conv-48:156 cat4 single-hop  f1=0.86 J=yes
+[1505/1986] conv-48:157 cat4 single-hop  f1=0.50 J=yes
+[1506/1986] conv-48:158 cat4 single-hop  f1=0.33 J=yes
+[1507/1986] conv-48:159 cat4 single-hop  f1=0.17 J=yes
+[1508/1986] conv-48:160 cat4 single-hop  f1=1.00 J=yes
+[1509/1986] conv-48:161 cat4 single-hop  f1=1.00 J=yes
+[1510/1986] conv-48:162 cat4 single-hop  f1=0.07 J=yes
+[1511/1986] conv-48:163 cat4 single-hop  f1=0.57 J=yes
+[1512/1986] conv-48:164 cat4 single-hop  f1=0.75 J=yes
+[1513/1986] conv-48:165 cat4 single-hop  f1=0.67 J=yes
+[1514/1986] conv-48:166 cat4 single-hop  f1=0.67 J=yes
+[1515/1986] conv-48:167 cat4 single-hop  f1=0.83 J=yes
+[1516/1986] conv-48:168 cat4 single-hop  f1=0.74 J=yes
+[1517/1986] conv-48:169 cat4 single-hop  f1=0.42 J=yes
+[1518/1986] conv-48:170 cat4 single-hop  f1=0.19 J=yes
+[1519/1986] conv-48:171 cat4 single-hop  f1=1.00 J=yes
+[1520/1986] conv-48:172 cat4 single-hop  f1=0.55 J=yes
+[1521/1986] conv-48:173 cat4 single-hop  f1=0.18 J=yes
+[1522/1986] conv-48:174 cat4 single-hop  f1=0.17 J=NO 
+[1523/1986] conv-48:175 cat4 single-hop  f1=1.00 J=yes
+[1524/1986] conv-48:176 cat4 single-hop  f1=0.91 J=yes
+[1525/1986] conv-48:177 cat4 single-hop  f1=0.00 J=NO 
+[1526/1986] conv-48:178 cat4 single-hop  f1=0.55 J=yes
+[1527/1986] conv-48:179 cat4 single-hop  f1=0.00 J=NO 
+[1528/1986] conv-48:180 cat4 single-hop  f1=0.00 J=NO 
+[1529/1986] conv-48:181 cat4 single-hop  f1=0.22 J=NO 
+[1530/1986] conv-48:182 cat4 single-hop  f1=0.57 J=yes
+[1531/1986] conv-48:183 cat4 single-hop  f1=0.45 J=yes
+[1532/1986] conv-48:184 cat4 single-hop  f1=1.00 J=yes
+[1533/1986] conv-48:185 cat4 single-hop  f1=0.00 J=NO 
+[1534/1986] conv-48:186 cat4 single-hop  f1=0.80 J=yes
+[1535/1986] conv-48:187 cat4 single-hop  f1=1.00 J=yes
+[1536/1986] conv-48:188 cat4 single-hop  f1=0.00 J=NO 
+[1537/1986] conv-48:189 cat4 single-hop  f1=1.00 J=yes
+[1538/1986] conv-48:190 cat4 single-hop  f1=0.55 J=yes
+[1539/1986] conv-48:191 cat5 adversarial f1=0.00
+[1540/1986] conv-48:192 cat5 adversarial f1=1.00
+[1541/1986] conv-48:193 cat5 adversarial f1=1.00
+[1542/1986] conv-48:194 cat5 adversarial f1=0.00
+[1543/1986] conv-48:195 cat5 adversarial f1=1.00
+[1544/1986] conv-48:196 cat5 adversarial f1=1.00
+[1545/1986] conv-48:197 cat5 adversarial f1=1.00
+[1546/1986] conv-48:198 cat5 adversarial f1=1.00
+[1547/1986] conv-48:199 cat5 adversarial f1=1.00
+[1548/1986] conv-48:200 cat5 adversarial f1=0.00
+[1549/1986] conv-48:201 cat5 adversarial f1=1.00
+[1550/1986] conv-48:202 cat5 adversarial f1=1.00
+[1551/1986] conv-48:203 cat5 adversarial f1=0.00
+[1552/1986] conv-48:204 cat5 adversarial f1=0.00
+[1553/1986] conv-48:205 cat5 adversarial f1=1.00
+[1554/1986] conv-48:206 cat5 adversarial f1=1.00
+[1555/1986] conv-48:207 cat5 adversarial f1=0.00
+[1556/1986] conv-48:208 cat5 adversarial f1=0.00
+[1557/1986] conv-48:209 cat5 adversarial f1=1.00
+[1558/1986] conv-48:210 cat5 adversarial f1=0.00
+[1559/1986] conv-48:211 cat5 adversarial f1=1.00
+[1560/1986] conv-48:212 cat5 adversarial f1=0.00
+[1561/1986] conv-48:213 cat5 adversarial f1=0.00
+[1562/1986] conv-48:214 cat5 adversarial f1=1.00
+[1563/1986] conv-48:215 cat5 adversarial f1=1.00
+[1564/1986] conv-48:216 cat5 adversarial f1=0.00
+[1565/1986] conv-48:217 cat5 adversarial f1=1.00
+[1566/1986] conv-48:218 cat5 adversarial f1=1.00
+[1567/1986] conv-48:219 cat5 adversarial f1=0.00
+[1568/1986] conv-48:220 cat5 adversarial f1=1.00
+[1569/1986] conv-48:221 cat5 adversarial f1=0.00
+[1570/1986] conv-48:222 cat5 adversarial f1=1.00
+[1571/1986] conv-48:223 cat5 adversarial f1=1.00
+[1572/1986] conv-48:224 cat5 adversarial f1=0.00
+[1573/1986] conv-48:225 cat5 adversarial f1=1.00
+[1574/1986] conv-48:226 cat5 adversarial f1=0.00
+[1575/1986] conv-48:227 cat5 adversarial f1=0.00
+[1576/1986] conv-48:228 cat5 adversarial f1=1.00
+[1577/1986] conv-48:229 cat5 adversarial f1=0.00
+[1578/1986] conv-48:230 cat5 adversarial f1=0.00
+[1579/1986] conv-48:231 cat5 adversarial f1=1.00
+[1580/1986] conv-48:232 cat5 adversarial f1=0.00
+[1581/1986] conv-48:233 cat5 adversarial f1=0.00
+[1582/1986] conv-48:234 cat5 adversarial f1=1.00
+[1583/1986] conv-48:235 cat5 adversarial f1=0.00
+[1584/1986] conv-48:236 cat5 adversarial f1=1.00
+[1585/1986] conv-48:237 cat5 adversarial f1=1.00
+[1586/1986] conv-48:238 cat5 adversarial f1=0.00
+[conv-49] stored 509/509 turns in 28s (17.9/s), 0 failed, 0 undated sessions
+[1587/1986] conv-49:0 cat1 multi-hop   f1=0.50 J=yes
+[1588/1986] conv-49:1 cat1 multi-hop   f1=0.11 J=NO 
+[1589/1986] conv-49:2 cat1 multi-hop   f1=0.08 J=yes
+[1590/1986] conv-49:3 cat1 multi-hop   f1=0.33 J=yes
+[1591/1986] conv-49:4 cat2 temporal    f1=0.22 J=yes
+[1592/1986] conv-49:5 cat3 open-domain f1=1.00 J=yes
+[1593/1986] conv-49:6 cat1 multi-hop   f1=0.00 J=NO 
+[1594/1986] conv-49:7 cat1 multi-hop   f1=0.05 J=NO 
+[1595/1986] conv-49:8 cat1 multi-hop   f1=0.67 J=yes
+[1596/1986] conv-49:9 cat2 temporal    f1=0.55 J=yes
+[1597/1986] conv-49:10 cat3 open-domain f1=1.00 J=yes
+[1598/1986] conv-49:11 cat1 multi-hop   f1=0.10 J=yes
+[1599/1986] conv-49:12 cat2 temporal    f1=0.20 J=NO 
+[1600/1986] conv-49:13 cat2 temporal    f1=0.50 J=yes
+[1601/1986] conv-49:14 cat1 multi-hop   f1=1.00 J=yes
+[1602/1986] conv-49:15 cat1 multi-hop   f1=0.67 J=yes
+[1603/1986] conv-49:16 cat1 multi-hop   f1=0.50 J=yes
+[1604/1986] conv-49:17 cat2 temporal    f1=0.60 J=yes
+[1605/1986] conv-49:18 cat1 multi-hop   f1=0.04 J=NO 
+[1606/1986] conv-49:19 cat3 open-domain f1=0.06 J=NO 
+[1607/1986] conv-49:20 cat3 open-domain f1=0.53 J=yes
+[1608/1986] conv-49:21 cat1 multi-hop   f1=0.16 J=yes
+[1609/1986] conv-49:22 cat2 temporal    f1=0.18 J=NO 
+[1610/1986] conv-49:23 cat2 temporal    f1=0.27 J=yes
+[1611/1986] conv-49:24 cat2 temporal    f1=0.00 J=NO 
+[1612/1986] conv-49:25 cat2 temporal    f1=0.18 J=yes
+[1613/1986] conv-49:26 cat1 multi-hop   f1=0.08 J=yes
+[1614/1986] conv-49:27 cat3 open-domain f1=0.00 J=yes
+[1615/1986] conv-49:28 cat1 multi-hop   f1=0.15 J=yes
+[1616/1986] conv-49:29 cat1 multi-hop   f1=0.29 J=yes
+[1617/1986] conv-49:30 cat2 temporal    f1=0.35 J=yes
+[1618/1986] conv-49:31 cat3 open-domain f1=0.41 J=yes
+[1619/1986] conv-49:32 cat1 multi-hop   f1=0.36 J=yes
+[1620/1986] conv-49:33 cat1 multi-hop   f1=0.43 J=yes
+[1621/1986] conv-49:34 cat1 multi-hop   f1=0.52 J=yes
+[1622/1986] conv-49:35 cat2 temporal    f1=0.60 J=yes
+[1623/1986] conv-49:36 cat1 multi-hop   f1=0.10 J=NO 
+[1624/1986] conv-49:37 cat1 multi-hop   f1=0.11 J=yes
+[1625/1986] conv-49:38 cat3 open-domain f1=0.21 J=yes
+[1626/1986] conv-49:39 cat2 temporal    f1=0.40 J=yes
+[1627/1986] conv-49:40 cat2 temporal    f1=0.56 J=yes
+[1628/1986] conv-49:41 cat2 temporal    f1=0.44 J=yes
+[1629/1986] conv-49:42 cat1 multi-hop   f1=0.44 J=yes
+[1630/1986] conv-49:43 cat3 open-domain f1=0.00 J=NO 
+[1631/1986] conv-49:44 cat1 multi-hop   f1=0.17 J=yes
+[1632/1986] conv-49:45 cat2 temporal    f1=0.31 J=yes
+[1633/1986] conv-49:46 cat3 open-domain f1=0.56 J=yes
+[1634/1986] conv-49:47 cat2 temporal    f1=0.00 J=yes
+[1635/1986] conv-49:48 cat1 multi-hop   f1=0.12 J=yes
+[1636/1986] conv-49:49 cat1 multi-hop   f1=0.36 J=yes
+[1637/1986] conv-49:50 cat1 multi-hop   f1=0.26 J=yes
+[1638/1986] conv-49:51 cat3 open-domain f1=0.35 J=yes
+[1639/1986] conv-49:52 cat2 temporal    f1=0.20 J=yes
+[1640/1986] conv-49:53 cat2 temporal    f1=0.80 J=yes
+[1641/1986] conv-49:54 cat1 multi-hop   f1=0.05 J=yes
+[1642/1986] conv-49:55 cat1 multi-hop   f1=0.43 J=yes
+[1643/1986] conv-49:56 cat1 multi-hop   f1=0.33 J=yes
+[1644/1986] conv-49:57 cat3 open-domain f1=1.00 J=yes
+[1645/1986] conv-49:58 cat2 temporal    f1=0.12 J=yes
+[1646/1986] conv-49:59 cat2 temporal    f1=1.00 J=yes
+[1647/1986] conv-49:60 cat2 temporal    f1=0.20 J=yes
+[1648/1986] conv-49:61 cat2 temporal    f1=0.17 J=yes
+[1649/1986] conv-49:62 cat1 multi-hop   f1=0.16 J=yes
+[1650/1986] conv-49:63 cat2 temporal    f1=0.31 J=NO 
+[1651/1986] conv-49:64 cat1 multi-hop   f1=0.00 J=NO 
+[1652/1986] conv-49:65 cat3 open-domain f1=0.25 J=yes
+[1653/1986] conv-49:66 cat2 temporal    f1=0.12 J=NO 
+[1654/1986] conv-49:67 cat2 temporal    f1=0.40 J=NO 
+[1655/1986] conv-49:68 cat2 temporal    f1=0.00 J=NO 
+[1656/1986] conv-49:69 cat1 multi-hop   f1=0.33 J=NO 
+[1657/1986] conv-49:70 cat2 temporal    f1=0.00 J=NO 
+[1658/1986] conv-49:71 cat3 open-domain f1=0.67 J=yes
+[1659/1986] conv-49:72 cat1 multi-hop   f1=1.00 J=yes
+[1660/1986] conv-49:73 cat2 temporal    f1=0.50 J=yes
+[1661/1986] conv-49:74 cat2 temporal    f1=0.20 J=yes
+[1662/1986] conv-49:75 cat2 temporal    f1=0.40 J=yes
+[1663/1986] conv-49:76 cat2 temporal    f1=0.75 J=yes
+[1664/1986] conv-49:77 cat1 multi-hop   f1=0.00 J=NO 
+[1665/1986] conv-49:78 cat1 multi-hop   f1=0.17 J=NO 
+[1666/1986] conv-49:79 cat2 temporal    f1=0.67 J=yes
+[1667/1986] conv-49:80 cat2 temporal    f1=0.57 J=NO 
+[1668/1986] conv-49:81 cat1 multi-hop   f1=0.06 J=NO 
+[1669/1986] conv-49:82 cat1 multi-hop   f1=0.00 J=NO 
+[1670/1986] conv-49:83 cat4 single-hop  f1=0.67 J=yes
+[1671/1986] conv-49:84 cat4 single-hop  f1=0.24 J=yes
+[1672/1986] conv-49:85 cat4 single-hop  f1=0.20 J=yes
+[1673/1986] conv-49:86 cat4 single-hop  f1=0.94 J=yes
+[1674/1986] conv-49:87 cat4 single-hop  f1=0.20 J=yes
+[1675/1986] conv-49:88 cat4 single-hop  f1=0.75 J=yes
+[1676/1986] conv-49:89 cat4 single-hop  f1=0.57 J=yes
+[1677/1986] conv-49:90 cat4 single-hop  f1=0.53 J=NO 
+[1678/1986] conv-49:91 cat4 single-hop  f1=1.00 J=yes
+[1679/1986] conv-49:92 cat4 single-hop  f1=0.75 J=yes
+[1680/1986] conv-49:93 cat4 single-hop  f1=1.00 J=yes
+[1681/1986] conv-49:94 cat4 single-hop  f1=1.00 J=yes
+[1682/1986] conv-49:95 cat4 single-hop  f1=0.82 J=yes
+[1683/1986] conv-49:96 cat4 single-hop  f1=1.00 J=yes
+[1684/1986] conv-49:97 cat4 single-hop  f1=0.00 J=yes
+[1685/1986] conv-49:98 cat4 single-hop  f1=0.29 J=yes
+[1686/1986] conv-49:99 cat4 single-hop  f1=0.50 J=yes
+[1687/1986] conv-49:100 cat4 single-hop  f1=0.36 J=yes
+[1688/1986] conv-49:101 cat4 single-hop  f1=0.57 J=yes
+[1689/1986] conv-49:102 cat4 single-hop  f1=0.29 J=yes
+[1690/1986] conv-49:103 cat4 single-hop  f1=0.18 J=NO 
+[1691/1986] conv-49:104 cat4 single-hop  f1=0.00 J=NO 
+[1692/1986] conv-49:105 cat4 single-hop  f1=0.55 J=yes
+[1693/1986] conv-49:106 cat4 single-hop  f1=0.00 J=NO 
+[1694/1986] conv-49:107 cat4 single-hop  f1=0.67 J=yes
+[1695/1986] conv-49:108 cat4 single-hop  f1=0.00 J=NO 
+[1696/1986] conv-49:109 cat4 single-hop  f1=0.00 J=NO 
+[1697/1986] conv-49:110 cat4 single-hop  f1=0.67 J=yes
+[1698/1986] conv-49:111 cat4 single-hop  f1=0.25 J=yes
+[1699/1986] conv-49:112 cat4 single-hop  f1=0.00 J=NO 
+[1700/1986] conv-49:113 cat4 single-hop  f1=0.33 J=yes
+[1701/1986] conv-49:114 cat4 single-hop  f1=0.67 J=yes
+[1702/1986] conv-49:115 cat4 single-hop  f1=0.29 J=yes
+[1703/1986] conv-49:116 cat4 single-hop  f1=0.00 J=NO 
+[1704/1986] conv-49:117 cat4 single-hop  f1=0.44 J=yes
+[1705/1986] conv-49:118 cat4 single-hop  f1=0.71 J=yes
+[1706/1986] conv-49:119 cat4 single-hop  f1=0.44 J=yes
+[1707/1986] conv-49:120 cat4 single-hop  f1=0.00 J=NO 
+[1708/1986] conv-49:121 cat4 single-hop  f1=1.00 J=yes
+[1709/1986] conv-49:122 cat4 single-hop  f1=0.00 J=NO 
+[1710/1986] conv-49:123 cat4 single-hop  f1=0.33 J=yes
+[1711/1986] conv-49:124 cat4 single-hop  f1=0.18 J=yes
+[1712/1986] conv-49:125 cat4 single-hop  f1=0.59 J=yes
+[1713/1986] conv-49:126 cat4 single-hop  f1=1.00 J=yes
+[1714/1986] conv-49:127 cat4 single-hop  f1=0.09 J=yes
+[1715/1986] conv-49:128 cat4 single-hop  f1=0.80 J=yes
+[1716/1986] conv-49:129 cat4 single-hop  f1=0.64 J=yes
+[1717/1986] conv-49:130 cat4 single-hop  f1=0.07 J=NO 
+[1718/1986] conv-49:131 cat4 single-hop  f1=0.20 J=yes
+[1719/1986] conv-49:132 cat4 single-hop  f1=0.12 J=yes
+[1720/1986] conv-49:133 cat4 single-hop  f1=0.60 J=yes
+[1721/1986] conv-49:134 cat4 single-hop  f1=1.00 J=yes
+[1722/1986] conv-49:135 cat4 single-hop  f1=1.00 J=yes
+[1723/1986] conv-49:136 cat4 single-hop  f1=1.00 J=yes
+[1724/1986] conv-49:137 cat4 single-hop  f1=0.25 J=yes
+[1725/1986] conv-49:138 cat4 single-hop  f1=1.00 J=yes
+[1726/1986] conv-49:139 cat4 single-hop  f1=0.73 J=yes
+[1727/1986] conv-49:140 cat4 single-hop  f1=0.57 J=yes
+[1728/1986] conv-49:141 cat4 single-hop  f1=0.38 J=yes
+[1729/1986] conv-49:142 cat4 single-hop  f1=0.15 J=yes
+[1730/1986] conv-49:143 cat4 single-hop  f1=0.44 J=yes
+[1731/1986] conv-49:144 cat4 single-hop  f1=0.82 J=yes
+[1732/1986] conv-49:145 cat4 single-hop  f1=0.00 J=NO 
+[1733/1986] conv-49:146 cat4 single-hop  f1=0.33 J=yes
+[1734/1986] conv-49:147 cat4 single-hop  f1=1.00 J=yes
+[1735/1986] conv-49:148 cat4 single-hop  f1=0.33 J=yes
+[1736/1986] conv-49:149 cat4 single-hop  f1=0.29 J=yes
+[1737/1986] conv-49:150 cat4 single-hop  f1=0.60 J=yes
+[1738/1986] conv-49:151 cat4 single-hop  f1=1.00 J=yes
+[1739/1986] conv-49:152 cat4 single-hop  f1=0.40 J=yes
+[1740/1986] conv-49:153 cat4 single-hop  f1=0.25 J=yes
+[1741/1986] conv-49:154 cat4 single-hop  f1=0.38 J=yes
+[1742/1986] conv-49:155 cat4 single-hop  f1=0.25 J=yes
+[1743/1986] conv-49:156 cat5 adversarial f1=1.00
+[1744/1986] conv-49:157 cat5 adversarial f1=1.00
+[1745/1986] conv-49:158 cat5 adversarial f1=1.00
+[1746/1986] conv-49:159 cat5 adversarial f1=0.00
+[1747/1986] conv-49:160 cat5 adversarial f1=0.00
+[1748/1986] conv-49:161 cat5 adversarial f1=0.00
+[1749/1986] conv-49:162 cat5 adversarial f1=0.00
+[1750/1986] conv-49:163 cat5 adversarial f1=1.00
+[1751/1986] conv-49:164 cat5 adversarial f1=0.00
+[1752/1986] conv-49:165 cat5 adversarial f1=0.00
+[1753/1986] conv-49:166 cat5 adversarial f1=1.00
+[1754/1986] conv-49:167 cat5 adversarial f1=0.00
+[1755/1986] conv-49:168 cat5 adversarial f1=1.00
+[1756/1986] conv-49:169 cat5 adversarial f1=1.00
+[1757/1986] conv-49:170 cat5 adversarial f1=1.00
+[1758/1986] conv-49:171 cat5 adversarial f1=0.00
+[1759/1986] conv-49:172 cat5 adversarial f1=1.00
+[1760/1986] conv-49:173 cat5 adversarial f1=0.00
+[1761/1986] conv-49:174 cat5 adversarial f1=0.00
+[1762/1986] conv-49:175 cat5 adversarial f1=1.00
+[1763/1986] conv-49:176 cat5 adversarial f1=1.00
+[1764/1986] conv-49:177 cat5 adversarial f1=0.00
+[1765/1986] conv-49:178 cat5 adversarial f1=1.00
+[1766/1986] conv-49:179 cat5 adversarial f1=1.00
+[1767/1986] conv-49:180 cat5 adversarial f1=0.00
+[1768/1986] conv-49:181 cat5 adversarial f1=1.00
+[1769/1986] conv-49:182 cat5 adversarial f1=1.00
+[1770/1986] conv-49:183 cat5 adversarial f1=0.00
+[1771/1986] conv-49:184 cat5 adversarial f1=0.00
+[1772/1986] conv-49:185 cat5 adversarial f1=1.00
+[1773/1986] conv-49:186 cat5 adversarial f1=0.00
+[1774/1986] conv-49:187 cat5 adversarial f1=1.00
+[1775/1986] conv-49:188 cat5 adversarial f1=1.00
+[1776/1986] conv-49:189 cat5 adversarial f1=0.00
+[1777/1986] conv-49:190 cat5 adversarial f1=0.00
+[1778/1986] conv-49:191 cat5 adversarial f1=0.00
+[1779/1986] conv-49:192 cat5 adversarial f1=1.00
+[1780/1986] conv-49:193 cat5 adversarial f1=0.00
+[1781/1986] conv-49:194 cat5 adversarial f1=0.00
+[1782/1986] conv-49:195 cat5 adversarial f1=1.00
+[conv-50] stored 568/568 turns in 36s (15.8/s), 0 failed, 0 undated sessions
+[1783/1986] conv-50:0 cat2 temporal    f1=0.27 J=NO 
+[1784/1986] conv-50:1 cat1 multi-hop   f1=0.08 J=NO 
+[1785/1986] conv-50:2 cat2 temporal    f1=0.67 J=NO 
+[1786/1986] conv-50:3 cat1 multi-hop   f1=0.25 J=yes
+[1787/1986] conv-50:4 cat3 open-domain f1=0.00 J=NO 
+[1788/1986] conv-50:5 cat1 multi-hop   f1=0.25 J=yes
+[1789/1986] conv-50:6 cat1 multi-hop   f1=0.44 J=yes
+[1790/1986] conv-50:7 cat3 open-domain f1=0.00 J=NO 
+[1791/1986] conv-50:8 cat2 temporal    f1=0.46 J=yes
+[1792/1986] conv-50:9 cat2 temporal    f1=0.50 J=yes
+[1793/1986] conv-50:10 cat2 temporal    f1=0.63 J=yes
+[1794/1986] conv-50:11 cat1 multi-hop   f1=0.07 J=yes
+[1795/1986] conv-50:12 cat2 temporal    f1=0.29 J=NO 
+[1796/1986] conv-50:13 cat3 open-domain f1=0.00 J=yes
+[1797/1986] conv-50:14 cat2 temporal    f1=0.40 J=yes
+[1798/1986] conv-50:15 cat1 multi-hop   f1=0.17 J=yes
+[1799/1986] conv-50:16 cat2 temporal    f1=0.13 J=yes
+[1800/1986] conv-50:17 cat2 temporal    f1=0.57 J=NO 
+[1801/1986] conv-50:18 cat1 multi-hop   f1=0.00 J=NO 
+[1802/1986] conv-50:19 cat1 multi-hop   f1=0.17 J=NO 
+[1803/1986] conv-50:20 cat1 multi-hop   f1=0.27 J=yes
+[1804/1986] conv-50:21 cat3 open-domain f1=0.11 J=yes
+[1805/1986] conv-50:22 cat1 multi-hop   f1=1.00 J=yes
+[1806/1986] conv-50:23 cat1 multi-hop   f1=0.00 J=yes
+[1807/1986] conv-50:24 cat1 multi-hop   f1=1.00 J=yes
+[1808/1986] conv-50:25 cat2 temporal    f1=0.55 J=yes
+[1809/1986] conv-50:26 cat2 temporal    f1=0.46 J=yes
+[1810/1986] conv-50:27 cat2 temporal    f1=0.00 J=NO 
+[1811/1986] conv-50:28 cat1 multi-hop   f1=0.24 J=yes
+[1812/1986] conv-50:29 cat1 multi-hop   f1=0.00 J=NO 
+[1813/1986] conv-50:30 cat1 multi-hop   f1=0.50 J=yes
+[1814/1986] conv-50:31 cat2 temporal    f1=0.17 J=yes
+[1815/1986] conv-50:32 cat1 multi-hop   f1=0.40 J=yes
+[1816/1986] conv-50:33 cat1 multi-hop   f1=0.29 J=yes
+[1817/1986] conv-50:34 cat2 temporal    f1=0.17 J=NO 
+[1818/1986] conv-50:35 cat2 temporal    f1=0.35 J=yes
+[1819/1986] conv-50:36 cat2 temporal    f1=0.33 J=yes
+[1820/1986] conv-50:37 cat3 open-domain f1=0.00 J=yes
+[1821/1986] conv-50:38 cat2 temporal    f1=0.44 J=NO 
+[1822/1986] conv-50:39 cat3 open-domain f1=0.00 J=NO 
+[1823/1986] conv-50:40 cat1 multi-hop   f1=0.40 J=yes
+[1824/1986] conv-50:41 cat1 multi-hop   f1=0.22 J=yes
+[1825/1986] conv-50:42 cat3 open-domain f1=1.00 J=yes
+[1826/1986] conv-50:43 cat2 temporal    f1=0.00 J=NO 
+[1827/1986] conv-50:44 cat2 temporal    f1=0.29 J=NO 
+[1828/1986] conv-50:45 cat1 multi-hop   f1=0.31 J=yes
+[1829/1986] conv-50:46 cat1 multi-hop   f1=0.00 J=NO 
+[1830/1986] conv-50:47 cat1 multi-hop   f1=0.25 J=yes
+[1831/1986] conv-50:48 cat2 temporal    f1=0.12 J=NO 
+[1832/1986] conv-50:49 cat1 multi-hop   f1=0.31 J=yes
+[1833/1986] conv-50:50 cat2 temporal    f1=0.29 J=NO 
+[1834/1986] conv-50:51 cat2 temporal    f1=0.40 J=yes
+[1835/1986] conv-50:52 cat2 temporal    f1=0.31 J=yes
+[1836/1986] conv-50:53 cat1 multi-hop   f1=0.00 J=NO 
+[1837/1986] conv-50:54 cat1 multi-hop   f1=0.43 J=yes
+[1838/1986] conv-50:55 cat2 temporal    f1=0.44 J=NO 
+[1839/1986] conv-50:56 cat1 multi-hop   f1=0.12 J=NO 
+[1840/1986] conv-50:57 cat2 temporal    f1=0.25 J=NO 
+[1841/1986] conv-50:58 cat1 multi-hop   f1=0.20 J=NO 
+[1842/1986] conv-50:59 cat1 multi-hop   f1=0.00 J=NO 
+[1843/1986] conv-50:60 cat1 multi-hop   f1=0.07 J=NO 
+[1844/1986] conv-50:61 cat2 temporal    f1=0.00 J=NO 
+[1845/1986] conv-50:62 cat2 temporal    f1=0.00 J=NO 
+[1846/1986] conv-50:63 cat1 multi-hop   f1=0.23 J=NO 
+[1847/1986] conv-50:64 cat1 multi-hop   f1=0.04 J=yes
+[1848/1986] conv-50:65 cat2 temporal    f1=0.50 J=yes
+[1849/1986] conv-50:66 cat1 multi-hop   f1=0.00 J=yes
+[1850/1986] conv-50:67 cat2 temporal    f1=0.00 J=NO 
+[1851/1986] conv-50:68 cat2 temporal    f1=0.47 J=yes
+[1852/1986] conv-50:69 cat2 temporal    f1=0.44 J=yes
+[1853/1986] conv-50:70 cat2 temporal    f1=0.50 J=yes
+[1854/1986] conv-50:71 cat4 single-hop  f1=0.33 J=yes
+[1855/1986] conv-50:72 cat4 single-hop  f1=1.00 J=yes
+[1856/1986] conv-50:73 cat4 single-hop  f1=1.00 J=yes
+[1857/1986] conv-50:74 cat4 single-hop  f1=0.77 J=yes
+[1858/1986] conv-50:75 cat4 single-hop  f1=0.31 J=yes
+[1859/1986] conv-50:76 cat4 single-hop  f1=1.00 J=yes
+[1860/1986] conv-50:77 cat4 single-hop  f1=0.00 J=NO 
+[1861/1986] conv-50:78 cat4 single-hop  f1=0.62 J=yes
+[1862/1986] conv-50:79 cat4 single-hop  f1=0.60 J=yes
+[1863/1986] conv-50:80 cat4 single-hop  f1=0.00 J=NO 
+[1864/1986] conv-50:81 cat4 single-hop  f1=0.62 J=yes
+[1865/1986] conv-50:82 cat4 single-hop  f1=0.57 J=yes
+[1866/1986] conv-50:83 cat4 single-hop  f1=0.27 J=yes
+[1867/1986] conv-50:84 cat4 single-hop  f1=0.14 J=yes
+[1868/1986] conv-50:85 cat4 single-hop  f1=0.33 J=yes
+[1869/1986] conv-50:86 cat4 single-hop  f1=0.29 J=yes
+[1870/1986] conv-50:87 cat4 single-hop  f1=0.00 J=NO 
+[1871/1986] conv-50:88 cat4 single-hop  f1=0.75 J=yes
+[1872/1986] conv-50:89 cat4 single-hop  f1=0.32 J=yes
+[1873/1986] conv-50:90 cat4 single-hop  f1=0.00 J=NO 
+[1874/1986] conv-50:91 cat4 single-hop  f1=1.00 J=yes
+[1875/1986] conv-50:92 cat4 single-hop  f1=0.71 J=yes
+[1876/1986] conv-50:93 cat4 single-hop  f1=0.18 J=yes
+[1877/1986] conv-50:94 cat4 single-hop  f1=0.33 J=yes
+[1878/1986] conv-50:95 cat4 single-hop  f1=0.63 J=yes
+[1879/1986] conv-50:96 cat4 single-hop  f1=0.00 J=yes
+[1880/1986] conv-50:97 cat4 single-hop  f1=0.55 J=yes
+[1881/1986] conv-50:98 cat4 single-hop  f1=0.56 J=yes
+[1882/1986] conv-50:99 cat4 single-hop  f1=0.48 J=yes
+[1883/1986] conv-50:100 cat4 single-hop  f1=0.75 J=yes
+[1884/1986] conv-50:101 cat4 single-hop  f1=0.67 J=yes
+[1885/1986] conv-50:102 cat4 single-hop  f1=0.67 J=yes
+[1886/1986] conv-50:103 cat4 single-hop  f1=1.00 J=yes
+[1887/1986] conv-50:104 cat4 single-hop  f1=0.50 J=yes
+[1888/1986] conv-50:105 cat4 single-hop  f1=0.67 J=yes
+[1889/1986] conv-50:106 cat4 single-hop  f1=0.31 J=yes
+[1890/1986] conv-50:107 cat4 single-hop  f1=0.50 J=yes
+[1891/1986] conv-50:108 cat4 single-hop  f1=0.29 J=yes
+[1892/1986] conv-50:109 cat4 single-hop  f1=0.50 J=yes
+[1893/1986] conv-50:110 cat4 single-hop  f1=0.08 J=NO 
+[1894/1986] conv-50:111 cat4 single-hop  f1=1.00 J=yes
+[1895/1986] conv-50:112 cat4 single-hop  f1=0.60 J=yes
+[1896/1986] conv-50:113 cat4 single-hop  f1=0.29 J=yes
+[1897/1986] conv-50:114 cat4 single-hop  f1=0.50 J=yes
+[1898/1986] conv-50:115 cat4 single-hop  f1=0.00 J=NO 
+[1899/1986] conv-50:116 cat4 single-hop  f1=1.00 J=yes
+[1900/1986] conv-50:117 cat4 single-hop  f1=0.12 J=yes
+[1901/1986] conv-50:118 cat4 single-hop  f1=1.00 J=yes
+[1902/1986] conv-50:119 cat4 single-hop  f1=0.00 J=yes
+[1903/1986] conv-50:120 cat4 single-hop  f1=0.00 J=yes
+[1904/1986] conv-50:121 cat4 single-hop  f1=0.33 J=yes
+[1905/1986] conv-50:122 cat4 single-hop  f1=1.00 J=yes
+[1906/1986] conv-50:123 cat4 single-hop  f1=0.49 J=yes
+[1907/1986] conv-50:124 cat4 single-hop  f1=0.00 J=yes
+[1908/1986] conv-50:125 cat4 single-hop  f1=0.36 J=yes
+[1909/1986] conv-50:126 cat4 single-hop  f1=1.00 J=yes
+[1910/1986] conv-50:127 cat4 single-hop  f1=0.50 J=yes
+[1911/1986] conv-50:128 cat4 single-hop  f1=1.00 J=yes
+[1912/1986] conv-50:129 cat4 single-hop  f1=1.00 J=yes
+[1913/1986] conv-50:130 cat4 single-hop  f1=0.55 J=yes
+[1914/1986] conv-50:131 cat4 single-hop  f1=0.83 J=yes
+[1915/1986] conv-50:132 cat4 single-hop  f1=0.00 J=yes
+[1916/1986] conv-50:133 cat4 single-hop  f1=0.59 J=yes
+[1917/1986] conv-50:134 cat4 single-hop  f1=0.00 J=NO 
+[1918/1986] conv-50:135 cat4 single-hop  f1=0.91 J=yes
+[1919/1986] conv-50:136 cat4 single-hop  f1=0.36 J=yes
+[1920/1986] conv-50:137 cat4 single-hop  f1=0.00 J=NO 
+[1921/1986] conv-50:138 cat4 single-hop  f1=0.38 J=yes
+[1922/1986] conv-50:139 cat4 single-hop  f1=0.67 J=yes
+[1923/1986] conv-50:140 cat4 single-hop  f1=0.29 J=yes
+[1924/1986] conv-50:141 cat4 single-hop  f1=1.00 J=yes
+[1925/1986] conv-50:142 cat4 single-hop  f1=0.74 J=yes
+[1926/1986] conv-50:143 cat4 single-hop  f1=0.44 J=yes
+[1927/1986] conv-50:144 cat4 single-hop  f1=0.67 J=yes
+[1928/1986] conv-50:145 cat4 single-hop  f1=0.86 J=yes
+[1929/1986] conv-50:146 cat4 single-hop  f1=1.00 J=yes
+[1930/1986] conv-50:147 cat4 single-hop  f1=0.00 J=NO 
+[1931/1986] conv-50:148 cat4 single-hop  f1=0.20 J=yes
+[1932/1986] conv-50:149 cat4 single-hop  f1=0.27 J=yes
+[1933/1986] conv-50:150 cat4 single-hop  f1=0.83 J=yes
+[1934/1986] conv-50:151 cat4 single-hop  f1=0.00 J=NO 
+[1935/1986] conv-50:152 cat4 single-hop  f1=0.00 J=NO 
+[1936/1986] conv-50:153 cat4 single-hop  f1=0.62 J=yes
+[1937/1986] conv-50:154 cat4 single-hop  f1=0.50 J=yes
+[1938/1986] conv-50:155 cat4 single-hop  f1=0.27 J=yes
+[1939/1986] conv-50:156 cat4 single-hop  f1=0.25 J=yes
+[1940/1986] conv-50:157 cat4 single-hop  f1=0.71 J=yes
+[1941/1986] conv-50:158 cat5 adversarial f1=1.00
+[1942/1986] conv-50:159 cat5 adversarial f1=1.00
+[1943/1986] conv-50:160 cat5 adversarial f1=1.00
+[1944/1986] conv-50:161 cat5 adversarial f1=1.00
+[1945/1986] conv-50:162 cat5 adversarial f1=1.00
+[1946/1986] conv-50:163 cat5 adversarial f1=1.00
+[1947/1986] conv-50:164 cat5 adversarial f1=1.00
+[1948/1986] conv-50:165 cat5 adversarial f1=1.00
+[1949/1986] conv-50:166 cat5 adversarial f1=0.00
+[1950/1986] conv-50:167 cat5 adversarial f1=1.00
+[1951/1986] conv-50:168 cat5 adversarial f1=1.00
+[1952/1986] conv-50:169 cat5 adversarial f1=0.00
+[1953/1986] conv-50:170 cat5 adversarial f1=1.00
+[1954/1986] conv-50:171 cat5 adversarial f1=1.00
+[1955/1986] conv-50:172 cat5 adversarial f1=1.00
+[1956/1986] conv-50:173 cat5 adversarial f1=1.00
+[1957/1986] conv-50:174 cat5 adversarial f1=1.00
+[1958/1986] conv-50:175 cat5 adversarial f1=0.00
+[1959/1986] conv-50:176 cat5 adversarial f1=0.00
+[1960/1986] conv-50:177 cat5 adversarial f1=1.00
+[1961/1986] conv-50:178 cat5 adversarial f1=0.00
+[1962/1986] conv-50:179 cat5 adversarial f1=1.00
+[1963/1986] conv-50:180 cat5 adversarial f1=1.00
+[1964/1986] conv-50:181 cat5 adversarial f1=1.00
+[1965/1986] conv-50:182 cat5 adversarial f1=0.00
+[1966/1986] conv-50:183 cat5 adversarial f1=0.00
+[1967/1986] conv-50:184 cat5 adversarial f1=1.00
+[1968/1986] conv-50:185 cat5 adversarial f1=1.00
+[1969/1986] conv-50:186 cat5 adversarial f1=1.00
+[1970/1986] conv-50:187 cat5 adversarial f1=0.00
+[1971/1986] conv-50:188 cat5 adversarial f1=0.00
+[1972/1986] conv-50:189 cat5 adversarial f1=1.00
+[1973/1986] conv-50:190 cat5 adversarial f1=1.00
+[1974/1986] conv-50:191 cat5 adversarial f1=1.00
+[1975/1986] conv-50:192 cat5 adversarial f1=0.00
+[1976/1986] conv-50:193 cat5 adversarial f1=1.00
+[1977/1986] conv-50:194 cat5 adversarial f1=1.00
+[1978/1986] conv-50:195 cat5 adversarial f1=1.00
+[1979/1986] conv-50:196 cat5 adversarial f1=1.00
+[1980/1986] conv-50:197 cat5 adversarial f1=1.00
+[1981/1986] conv-50:198 cat5 adversarial f1=1.00
+[1982/1986] conv-50:199 cat5 adversarial f1=1.00
+[1983/1986] conv-50:200 cat5 adversarial f1=1.00
+[1984/1986] conv-50:201 cat5 adversarial f1=0.00
+[1985/1986] conv-50:202 cat5 adversarial f1=0.00
+[1986/1986] conv-50:203 cat5 adversarial f1=1.00
+
+LoCoMo-10 judged: Mem0-judge accuracy (cats 1-4) 74.48  LoCoMo F1 (all) 46.16  (n=1540 judged, 1986 scored)
+  judge multi-hop     67.38   F1  28.01  (n=282)
+  judge temporal      63.55   F1  34.73  (n=321)
+  judge open-domain   45.83   F1  17.74  (n=96)
+  judge single-hop    84.30   F1  50.57  (n=841)
+  adversarial (LoCoMo rule)  63.68  (n=446)
+saved: /root/results/locomo-judged-r2/results_LoCoMo-10_20261101_191447.json
+predictions: /root/results/locomo-judged-r2/predictions_locomo-judged-r2.jsonl
+=== 2026-11-01T19:14:47Z OK: /root/venv/bin/python -u run_locomo.py --dataset /root/datasets/locomo10.json --download --model gpt-4o-mini-2024-07-18 --judge-model gpt-4o-mini-2024-07-18 --retrieve-num 50 --store-workers 4 --require facts=false --require graphHops=0 --require embedder=gemma --run-tag locomo-judged-r2 --output-dir /root/results/locomo-judged-r2 ===

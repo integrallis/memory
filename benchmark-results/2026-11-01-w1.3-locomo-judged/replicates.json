@@ -1,0 +1,11 @@
+{
+  "arm": "locomo-judged",
+  "competency": "LoCoMo-10",
+  "requested": 3,
+  "note": "Three replicates of memory-bench/vps/arms/locomo-judged.json (k=50) on one cpx62 (box id 174002779), each on a fresh server process, run by memory-bench/vps/replicates.sh on 2026-11-01. r2 and r3 came from one orchestrator chain; the chain's r1 died four seconds in on a single health probe during server warm-up (a harness defect, since fixed) and was replaced by a re-run under the same label after the chain; the replacement is the r1 here. Jar sha256 and commit are read from each directory's deployed.txt.",
+  "replicates": [
+    {"label": "locomo-judged-r1", "dir": "raw/judged-r1-cpx62", "box_type": "cpx62"},
+    {"label": "locomo-judged-r2", "dir": "raw/judged-r2-cpx62", "box_type": "cpx62"},
+    {"label": "locomo-judged-r3", "dir": "raw/judged-r3-cpx62", "box_type": "cpx62"}
+  ]
+}

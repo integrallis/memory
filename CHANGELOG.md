@@ -69,7 +69,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   parsed sources; LoCoMo's own code and data are CC BY-NC 4.0 and stay outside the repository
   (`locomo_upstream/PROVENANCE.md`). Every category reported separately; `--floor` is the no-memory
   arm. Arms `locomo-judged.json`, `locomo-judged-k10.json`, `locomo-floor.json`; `replicates.sh
-  prepare` installs `nltk` and `regex` for the scorer.
+  prepare` installs `nltk` and `regex` for the scorer. Measured 2026-11-01 (E113,
+  `benchmark-results/2026-11-01-w1.3-locomo-judged/`): Mem0-judge accuracy 74.87 ± 0.34 at n=3
+  against a floor of 25.78; LoCoMo F1 46.15 ± 0.25 against 19.21; open-domain is the weak category.
+  `MemoryServerClient.healthy()` now retries for a minute: a replicate died on a single probe sent
+  during server warm-up.
 - `memory-bench/harness/run_longmemeval.py`: LongMemEval-S judged accuracy under the benchmark's own
   protocol, read at source and not retyped. `longmemeval_upstream/` holds the benchmark's
   `evaluate_qa.py`, `print_qa_metrics.py` and `run_generation.py` verbatim (commit 9e0b455f, MIT,

@@ -1,0 +1,186 @@
+{
+  "manifest": [
+    "replicates.json"
+  ],
+  "arm": "locomo-judged",
+  "arm_file": "/Users/briansam-bodden/Code/java-ai/projects/memory-w1.3/memory-bench/vps/arms/locomo-judged.json",
+  "competency": "LoCoMo-10",
+  "aggregate": {
+    "requested": 3,
+    "completed": 3,
+    "metric": "judged acc",
+    "secondary_metric": "task-avg",
+    "missing": [],
+    "damaged": [],
+    "score_mean": 74.87,
+    "secondary_mean": 66.37,
+    "score_sd": 0.34,
+    "secondary_sd": 0.96,
+    "t95_df": 2,
+    "t95_half_width": 0.85,
+    "score_ci95": [
+      74.02,
+      75.72
+    ],
+    "per_sample_mean": {
+      "multi-hop": 67.97,
+      "temporal": 65.42,
+      "open-domain": 48.26,
+      "single-hop": 83.83,
+      "adversarial (LoCoMo rule)": 63.0
+    }
+  },
+  "replicates": [
+    {
+      "label": "locomo-judged-r1",
+      "dir": "raw/judged-r1-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "e293a8770fd3b8d64475e7cbe5b644abc2b0c75700d73041ac455cd9a688defe",
+      "commit": "095f2f2-dirty",
+      "status": "ok",
+      "results_file": "raw/judged-r1-cpx62/results_LoCoMo-10_20261101_233307.json",
+      "run_tag": "locomo-judged-r1",
+      "timestamp": "2026-11-01T22:49:56.583353+00:00",
+      "metric": "judged acc",
+      "secondary_metric": "task-avg",
+      "score": 75.0,
+      "secondary": 66.99,
+      "questions": 1540,
+      "question_failures": 0,
+      "arm": "judged",
+      "judge_model": "gpt-4o-mini-2024-07-18",
+      "judge_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 1540
+      },
+      "ingest_turns_per_second": 18.23,
+      "openai_retries": 0,
+      "prompt": null,
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 1986
+      },
+      "server": {
+        "build": "0.0.1-SNAPSHOT",
+        "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+        "index": "VectorCollectionIndex",
+        "embedder": "gemma",
+        "facts": "false",
+        "factsModel": "",
+        "supersede": "true"
+      },
+      "server_after": {
+        "factsModelResolved": "",
+        "factsResponseMismatches": "",
+        "factsCallFailures": ""
+      },
+      "per_sample": {
+        "multi-hop": 68.44,
+        "temporal": 66.04,
+        "open-domain": 50.0,
+        "single-hop": 83.47,
+        "adversarial (LoCoMo rule)": 63.0
+      }
+    },
+    {
+      "label": "locomo-judged-r2",
+      "dir": "raw/judged-r2-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "e293a8770fd3b8d64475e7cbe5b644abc2b0c75700d73041ac455cd9a688defe",
+      "commit": "095f2f2-dirty",
+      "status": "ok",
+      "results_file": "raw/judged-r2-cpx62/results_LoCoMo-10_20261101_191447.json",
+      "run_tag": "locomo-judged-r2",
+      "timestamp": "2026-11-01T18:29:38.148955+00:00",
+      "metric": "judged acc",
+      "secondary_metric": "task-avg",
+      "score": 74.48,
+      "secondary": 65.27,
+      "questions": 1540,
+      "question_failures": 0,
+      "arm": "judged",
+      "judge_model": "gpt-4o-mini-2024-07-18",
+      "judge_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 1540
+      },
+      "ingest_turns_per_second": 17.56,
+      "openai_retries": 0,
+      "prompt": null,
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 1986
+      },
+      "server": {
+        "build": "0.0.1-SNAPSHOT",
+        "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+        "index": "VectorCollectionIndex",
+        "embedder": "gemma",
+        "facts": "false",
+        "factsModel": "",
+        "supersede": "true"
+      },
+      "server_after": {
+        "factsModelResolved": "",
+        "factsResponseMismatches": "",
+        "factsCallFailures": ""
+      },
+      "per_sample": {
+        "multi-hop": 67.38,
+        "temporal": 63.55,
+        "open-domain": 45.83,
+        "single-hop": 84.3,
+        "adversarial (LoCoMo rule)": 63.68
+      }
+    },
+    {
+      "label": "locomo-judged-r3",
+      "dir": "raw/judged-r3-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "e293a8770fd3b8d64475e7cbe5b644abc2b0c75700d73041ac455cd9a688defe",
+      "commit": "095f2f2-dirty",
+      "status": "ok",
+      "results_file": "raw/judged-r3-cpx62/results_LoCoMo-10_20261101_200227.json",
+      "run_tag": "locomo-judged-r3",
+      "timestamp": "2026-11-01T19:16:27.901331+00:00",
+      "metric": "judged acc",
+      "secondary_metric": "task-avg",
+      "score": 75.13,
+      "secondary": 66.85,
+      "questions": 1540,
+      "question_failures": 0,
+      "arm": "judged",
+      "judge_model": "gpt-4o-mini-2024-07-18",
+      "judge_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 1540
+      },
+      "ingest_turns_per_second": 18.76,
+      "openai_retries": 0,
+      "prompt": null,
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 1986
+      },
+      "server": {
+        "build": "0.0.1-SNAPSHOT",
+        "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+        "index": "VectorCollectionIndex",
+        "embedder": "gemma",
+        "facts": "false",
+        "factsModel": "",
+        "supersede": "true"
+      },
+      "server_after": {
+        "factsModelResolved": "",
+        "factsResponseMismatches": "",
+        "factsCallFailures": ""
+      },
+      "per_sample": {
+        "multi-hop": 68.09,
+        "temporal": 66.67,
+        "open-domain": 48.96,
+        "single-hop": 83.71,
+        "adversarial (LoCoMo rule)": 62.33
+      }
+    }
+  ],
+  "arm_mismatches": []
+}

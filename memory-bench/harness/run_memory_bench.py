@@ -272,14 +272,19 @@ class MemoryServerClient:
         self.openai = OpenAI(timeout=OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.openai_retries = 0
 
-    def healthy(self):
-        try:
-            return (
-                requests.get(f"{self.base_url}/api/v1/memories/types", timeout=5).status_code
-                == 200
-            )
-        except Exception:
-            return False
+    def healthy(self, attempts=12, wait=5):
+        """The server answers its types endpoint. Retried for a minute: on 2026-11-01 a LoCoMo
+        replicate died on a single 5-second probe sent while a freshly started server was still
+        warming up, after the runner's own /config check had already passed."""
+        for attempt in range(attempts):
+            try:
+                if requests.get(f"{self.base_url}/api/v1/memories/types", timeout=5).status_code == 200:
+                    return True
+            except Exception:  # noqa: BLE001 - a warm-up refusal is not a verdict
+                pass
+            if attempt < attempts - 1:
+                time.sleep(wait)
+        return False
 
     def store(self, text, user_id, namespace, position=None):
         """Stores one chunk, carrying its position in the document as the time it was true.
