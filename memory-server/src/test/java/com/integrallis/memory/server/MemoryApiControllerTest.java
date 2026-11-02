@@ -120,6 +120,31 @@ class MemoryApiControllerTest {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.data.id").value(id))
         .andExpect(jsonPath("$.message", containsString("already stored as " + id)));
+  /** #65: a text longer than the embedder's window is stored and found, never refused with 400. */
+  @Test
+  void aTextLongerThanTheEmbeddersWindowIsStoredNotRefused() throws Exception {
+    var sentence = "the quarterly budget review moved to thursday afternoon because of travel ";
+    var text = sentence.repeat(45) + "and the tail mentions the zanzibar logistics contract";
+    assertThat(text.length()).isGreaterThan(2048);
+    var id = store(Map.of("userId", "jordan", "memoryType", "semantic", "text", text));
+    mvc.perform(
+            post("/api/v1/memories/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "userId",
+                            "jordan",
+                            "query",
+                            "zanzibar logistics contract",
+                            "limit",
+                            5))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[*].id", hasItem(id)));
+    mvc.perform(get("/api/v1/config"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.longTextPolicy").value("split-and-pool"))
+        .andExpect(jsonPath("$.data.longTextsSplit").value(not("0")));
   }
 
   @TestConfiguration
