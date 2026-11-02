@@ -81,8 +81,10 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.consolidation", is("false")))
         .andExpect(jsonPath("$.data.canonicalPredicates", is("false")))
         .andExpect(jsonPath("$.data.retrieval").exists())
-        .andExpect(jsonPath("$.data.longTextPolicy", is("split-and-pool")))
-        .andExpect(jsonPath("$.data.longTextsSplit", is("0")))
+        // hosted-call counters (W1.8): empty while the stage is off, a count once it has run
+        .andExpect(jsonPath("$.data.factsCalls", is("")))
+        .andExpect(jsonPath("$.data.rerankCalls", is("")))
+        .andExpect(jsonPath("$.data.summarizerCalls", is("")))
         .andExpect(jsonPath("$.data.build").exists());
   }
 

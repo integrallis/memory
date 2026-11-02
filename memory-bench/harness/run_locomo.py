@@ -120,6 +120,7 @@ class Judge:
         self.response_models = collections.Counter()
         self.retries = 0
         self.unparsed = 0
+        self.usage = instruments.Usage()
 
     def judge(self, question, gold, generated):
         prompt = PROTOCOL["judge"]["ACCURACY_PROMPT"].format(question=question, gold_answer=gold, generated_answer=generated)
@@ -130,6 +131,7 @@ class Judge:
                     model=self.model, messages=[{"role": "user", "content": prompt}],
                     response_format=spec["response_format"], temperature=spec["temperature"])
                 self.response_models[getattr(response, "model", None) or "(unreported)"] += 1
+                self.usage.add(response)
                 text = (response.choices[0].message.content or "").strip()
                 try:
                     label = json.loads(text).get("label")
@@ -364,6 +366,14 @@ def main():
         results["judge_retries"] = judge.retries
         results["judge_unparsed"] = judge.unparsed
         results["judged"] = metrics(results["rows"])
+        roles = {"reader": client.usage, "judge": judge.usage}
+        models = {"reader": client.response_models, "judge": judge.response_models}
+        if sufficiency is not None:
+            roles["sufficiency"], models["sufficiency"] = sufficiency.usage, sufficiency.response_models
+        results["cost"] = instruments.cost_block(
+            roles, models, client.search_ms, results["rows"], ingest=results.get("ingest") or None,
+            store_rejections=sum(r.get("store_failures") or 0 for r in results["rows"]),
+            server_after=results.get("server_config_after"))
         results["judged_by_cutoff"] = metrics_by_cutoff(results["rows"], cutoffs) if len(cutoffs) > 1 else None
         results["sufficiency"] = (instruments.sufficiency_metrics(results["rows"], "category", "judge_label", exclude=lambda r: r.get("category") == 5)
                                   if sufficiency is not None else None)
@@ -423,6 +433,10 @@ def main():
                 raw, prediction, f1, label, judge_text = read_and_score(prompt)
                 row.update(posed_question=posed, raw_prediction=raw, prediction=prediction, locomo_f1=f1,
                            judge_label=label, judge_response=judge_text)
+                if raw is not None:
+                    row.update(reader_tokens_in=client.usage.last["prompt_tokens"], reader_tokens_out=client.usage.last["completion_tokens"])
+                if not args.floor:
+                    row["search_ms"] = client.last_search_ms
                 if sufficiency is not None and not args.floor:
                     if category == 5:
                         row.update(sufficient=None, sufficiency_response="(adversarial category: not judged)")

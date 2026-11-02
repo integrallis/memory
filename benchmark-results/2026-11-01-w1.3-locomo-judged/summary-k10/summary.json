@@ -10,6 +10,14 @@
     "completed": 3,
     "metric": "judged acc",
     "secondary_metric": "task-avg",
+    "cost": {
+      "reader_tokens_in_mean": "n/a",
+      "search_ms_p50": "n/a",
+      "search_ms_p95": "n/a",
+      "hosted_calls_total": "n/a",
+      "ingest_wall_s": "n/a",
+      "store_rejections": "n/a"
+    },
     "missing": [],
     "damaged": [],
     "score_mean": 66.9,
@@ -58,6 +66,14 @@
       "reader_model": "gpt-4o-mini-2024-07-18",
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 1986
+      },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
       },
       "server": {
         "build": "0.0.1-SNAPSHOT",
@@ -109,6 +125,14 @@
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 1986
       },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
       "server": {
         "build": "0.0.1-SNAPSHOT",
         "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
@@ -159,6 +183,14 @@
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 1986
       },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
       "server": {
         "build": "0.0.1-SNAPSHOT",
         "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
@@ -182,5 +214,6 @@
       }
     }
   ],
-  "arm_mismatches": []
+  "arm_mismatches": [],
+  "budget_check": null
 }

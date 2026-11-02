@@ -112,6 +112,7 @@ class Judge:
         self.client = OpenAI(timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.response_models = collections.Counter()
         self.retries = 0
+        self.usage = instruments.Usage()
         self.spec = PROTOCOL["judge"]
 
     def prompt(self, question_type, question_id, question, answer, hypothesis):
@@ -130,6 +131,7 @@ class Judge:
                     n=self.spec["completion"]["n"], temperature=self.spec["completion"]["temperature"],
                     max_tokens=self.spec["completion"]["max_tokens"])
                 self.response_models[getattr(response, "model", None) or "(unreported)"] += 1
+                self.usage.add(response)
                 text = (response.choices[0].message.content or "").strip()
                 return "yes" in text.lower(), text
             except Exception as exc:  # noqa: BLE001 - transport faults are the point
@@ -500,6 +502,14 @@ def main():
         results["openai_retries"] = client.openai_retries
         results["judge_retries"] = judge.retries
         results["judged"] = metrics(results["rows"])
+        roles = {"reader": client.usage, "judge": judge.usage}
+        models = {"reader": client.response_models, "judge": judge.response_models}
+        if sufficiency is not None:
+            roles["sufficiency"], models["sufficiency"] = sufficiency.usage, sufficiency.response_models
+        results["cost"] = instruments.cost_block(
+            roles, models, client.search_ms, results["rows"], ingest=results.get("ingest") or None,
+            store_rejections=sum(r.get("store_failures") or 0 for r in results["rows"]),
+            server_after=results.get("server_config_after"))
         results["judged_by_cutoff"] = metrics_by_cutoff(results["rows"], cutoffs) if len(cutoffs) > 1 else None
         results["sufficiency"] = sufficiency_metrics(results["rows"]) if sufficiency is not None else None
         if sufficiency is not None:
@@ -554,8 +564,12 @@ def main():
                 hypothesis, label, judge_text = None, None, None
             else:
                 hypothesis = (client._complete([{"role": "user", "content": prompt}]) or "").strip()
+                row["reader_tokens_in"] = client.usage.last["prompt_tokens"]
+                row["reader_tokens_out"] = client.usage.last["completion_tokens"]
                 label, judge_text = judge.judge(entry["question_type"], qid, entry["question"], entry["answer"], hypothesis)
             row.update(hypothesis=hypothesis, label=label, judge_response=judge_text)
+            if not args.floor and external is None:
+                row["search_ms"] = client.last_search_ms
             if sufficiency is not None and not args.floor:
                 if row["abstention"]:
                     row.update(sufficient=None, sufficiency_response="(abstention question: not judged)")
