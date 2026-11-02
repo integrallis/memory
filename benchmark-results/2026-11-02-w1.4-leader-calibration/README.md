@@ -1,6 +1,8 @@
 # W1.4 — One locally runnable leader, calibrated to its own number, then under our protocol
 
-Status: protocol frozen before any run (this section is written before any number exists).
+Status: calibration complete and exact; comparison arm k=5 complete (n=3); comparison arm k=10 running
+(this record is updated when it lands). Every number below is re-derived by `regenerate.sh` from `raw/`
+and from E112's committed summaries.
 
 **Which leader, and why.** MemPalace raw (MIT, `MemPalace/mempalace` @ `e8098348`, 2026-08-31). Its
 headline is **96.6 % R@5 on LongMemEval-S** — session-level retrieval recall with no LLM anywhere:
@@ -59,3 +61,51 @@ differences and the comparison is not run.
   external"). Recorded as D1 in `DEVIATIONS.md`; the calibration proceeds with our re-implementation
   of the same forty lines (`memory-bench/harness/mempalace_raw_retrieval.py`) against the same
   library (`chromadb` 1.5.9 inside the upstream's allowed range) and the committed per-question file.
+- 2026-11-02T00:38Z **calibration row.** `mempalace_raw_retrieval.py` over all 500 questions (ChromaDB
+  1.5.9, default all-MiniLM-L6-v2 ONNX embedder, no API): session R@5 **0.9660** against the committed
+  file's **0.9660**; **500 of 500 questions have the identical top-5 session set and the identical
+  order**; R@1 0.806, R@3 0.926, R@10 0.982 also identical; per type identical (knowledge-update 1.000,
+  multi-session 0.992, single-session-assistant 0.964, preference 0.967, user 0.914, temporal 0.947).
+  Difference 0.00 points; kill criterion (>1 % of questions differing) not triggered. Our file (32 MB with the session texts, sha256 `55db0dac8b6f89c1…`) is kept outside the repository at
+  `projects/memory-datasets/mempalace/mempalace_raw_session_ours_2026-11-02.jsonl`; `raw/mempalace_raw_session_ours.compact.jsonl`
+  is the same 500 rows with the ranked session ids, timestamps and metrics only (what `--retrieval-from`
+  and the comparator read). The upstream file is MIT and lives in the reference clone, sha256 `2b71b5e514279c28…`.
+
+## Result (interim: k=5 complete, k=10 pending)
+
+One protocol for both systems: LongMemEval-S, the benchmark's reading prompt, reader
+`gpt-4o-mini-2024-07-18`, judge `gpt-4o-2024-08-06`, the same floor. Each system's retrieval unit
+and budget is printed beside its number; nothing else differs.
+
+| arm | retrieval | reader sees | n | judged accuracy | margin over floor |
+|---|---|---|---|---|---|
+| **MemPalace raw** (MiniLM-L6 22M, one doc per session, no LLM) | top-5 sessions | ≈ 13.6k tokens | 3 | **71.60 ± 0.80** (72.40 / 70.80 / 71.60; 95% t-interval [69.61, 73.59]) | +65.8 |
+| ours, E112 (hybrid RRF, gemma-300m, user turns, no extraction) | top-50 turns → rounds | ≈ 25.5k tokens | 3 | 68.07 ± 0.42 | +62.3 |
+| floor (reader alone) | — | — | 1 | 5.80 | — |
+
+Per type (means over three replicates):
+
+| type | MemPalace k=5 | ours k=50 turns | floor |
+|---|---|---|---|
+| single-session-user | 89.5 | 94.8 | 2.9 |
+| single-session-assistant | 94.6 | 84.5 | 23.2 |
+| knowledge-update | 80.8 | 76.9 | 2.6 |
+| temporal-reasoning | 62.7 | 63.9 | 3.0 |
+| multi-session | 60.2 | 52.6 | 5.3 |
+| single-session-preference | 53.3 | 38.9 | 3.3 |
+| abstention (30) | 76.7 | 73.3 | 10.0 |
+
+**Reading, as measured.** Under one protocol the leader's retrieval beats ours by 3.5 points with
+its interval clear of ours, on about half the context. The profile says where: whole sessions carry
+the assistant's side and the conversational surroundings, which is what assistant-side (+10.1),
+preference (+14.4) and multi-session (+7.5) questions need; isolated user turns expanded to one
+round do not. Ours wins only on single-session-user (+5.2), where a precise turn is the whole
+answer. The embedder is not the explanation in the direction one would guess: MemPalace's is a
+22M-parameter MiniLM against our 300M gemma. The retrieval unit is. This is the result the
+hypothesis predicted in direction and understated in size, and it is published as the null it is for
+"our deployable retrieval is competitive on LongMemEval": it is not, yet, at this unit.
+
+**What it does not say.** Nothing about MemPalace's product beyond this retrieval; nothing about
+its published 96.6 % R@5 beyond that it reproduces exactly; nothing about extraction, consolidation
+or adjudication (neither arm runs them here). It is a one-benchmark, one-reader comparison and the
+k=10 arm (pending) says whether a larger session budget widens or narrows the gap.
