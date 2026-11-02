@@ -1,0 +1,89 @@
+name: CI
+
+# The repository's own verification, run on every push to main and every pull request: the full
+# Gradle build (format check, static analysis, javadoc, every unit test) and the harness's
+# self-checks. Until 2026-11-02 the only verification was a local ./gradlew build recorded in each
+# PR; this is that command, run by a machine the author does not control. No model is downloaded
+# and no key is needed: the tests use toy embedders and the probe test is gated off by design.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Gradle build (format, analysis, javadoc, tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Record host and source
+        run: |
+          mkdir -p build/ci
+          { git rev-parse HEAD; uname -a; nproc; java -version; } > build/ci/host.txt 2>&1
+      - name: Build
+        run: ./gradlew build --max-workers=4 --no-daemon
+      - name: Count the test results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, re
+          tests = fails = skipped = 0
+          for f in glob.glob("**/build/test-results/test/*.xml", recursive=True):
+              m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', open(f).read(600))
+              if m:
+                  tests += int(m[1]); skipped += int(m[2]); fails += int(m[3]) + int(m[4])
+          print(f"{tests} tests, {fails} failures or errors, {skipped} skipped")
+          PY
+      - name: Retain test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: |
+            build/ci/
+            **/build/test-results/test/
+            **/build/reports/tests/
+          retention-days: 30
+
+  harness:
+    name: Harness self-checks (protocol records, pure functions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the harness's dependencies
+        run: python -m pip install -q "requests>=2.32" "tiktoken>=0.9" "datasets>=3.0" "openai>=1.60" "nltk>=3.9" "regex>=2024.1"
+      - name: Every harness script compiles
+        working-directory: memory-bench/harness
+        run: python -m py_compile *.py ../vps/*.py
+      - name: The LongMemEval protocol record matches its upstream copy
+        working-directory: memory-bench/harness
+        run: python lme_protocol.py check
+      - name: Self-checks that need no server, model or external clone
+        working-directory: memory-bench/harness
+        env:
+          OPENAI_API_KEY: unused-by-the-checks
+        run: |
+          status=0
+          for f in check_*.py ../vps/check_*.py; do
+            [ -f "$f" ] || continue
+            case "$(basename "$f")" in
+              check_locomo_scoring.py) echo "skip $f (needs the LoCoMo clone, CC BY-NC, outside this repository)"; continue ;;
+            esac
+            echo "== $f"
+            if ! python "$f"; then status=1; fi
+          done
+          exit $status
