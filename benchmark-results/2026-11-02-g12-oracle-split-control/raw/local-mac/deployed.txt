@@ -1,0 +1,5 @@
+sha256=e293a8770fd3b8d64475e7cbe5b644abc2b0c75700d73041ac455cd9a688defe
+commit=1b45d8a (E112 jar, built from main at W1.2)
+box=dev laptop (Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz, 12 cores), not a bench box: deviation recorded in README
+started=2026-11-02T05:39:22Z
+resumed=2026-11-02T07:40:19Z (the first run was stopped by a 2-hour limit at 400/500; the same jar, fresh server, per-question scopes are independent)

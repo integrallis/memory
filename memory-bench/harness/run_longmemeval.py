@@ -72,16 +72,18 @@ def sha256_of(path):
     return h.hexdigest()
 
 
-def load_dataset(path, allow_download):
+def load_dataset(path, allow_download, spec=None):
     """The benchmark's released file, digest-checked. Downloaded from its published URL when
-    absent and allowed: an unfetched public file is "not done yet", not a blocker."""
-    want = PROTOCOL["dataset"]["sha256"]
+    absent and allowed: an unfetched public file is "not done yet", not a blocker. `spec` is the
+    protocol's dataset entry (the S split by default; the oracle split for the #78 control)."""
+    spec = spec or PROTOCOL["dataset"]
+    want = spec["sha256"]
     if not os.path.exists(path):
         if not allow_download:
-            raise SystemExit(f"dataset not found at {path}; pass --download to fetch it from {PROTOCOL['dataset']['url']}")
+            raise SystemExit(f"dataset not found at {path}; pass --download to fetch it from {spec['url']}")
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        print(f"downloading {PROTOCOL['dataset']['url']} -> {path}", flush=True)
-        with requests.get(PROTOCOL["dataset"]["url"], stream=True, timeout=600) as r:
+        print(f"downloading {spec['url']} -> {path}", flush=True)
+        with requests.get(spec["url"], stream=True, timeout=600) as r:
             r.raise_for_status()
             with open(path + ".part", "wb") as f:
                 for chunk in r.iter_content(1 << 20):
@@ -91,8 +93,8 @@ def load_dataset(path, allow_download):
     if got != want:
         raise SystemExit(f"dataset digest mismatch at {path}: {got} != {want}; this is not the benchmark's file")
     data = json.load(open(path, encoding="utf-8"))
-    if len(data) != PROTOCOL["dataset"]["questions"]:
-        raise SystemExit(f"expected {PROTOCOL['dataset']['questions']} questions, found {len(data)}")
+    if len(data) != spec["questions"]:
+        raise SystemExit(f"expected {spec['questions']} questions, found {len(data)}")
     return data, got
 
 
@@ -415,6 +417,10 @@ def main():
                     help="answer: the benchmark's judge on the reader's answer (default); sufficiency: no reader, "
                          "a judge asks whether the retrieved context alone contains what the gold answer needs; "
                          "both: answer and sufficiency on the same retrieval, with their agreement reported (#76)")
+    ap.add_argument("--split", choices=["s", "oracle"], default="s",
+                    help="s: LongMemEval-S (the benchmark); oracle: the same questions with only their evidence "
+                         "sessions as the haystack -- a control that is never a headline and is never averaged with "
+                         "an S result (#78)")
     ap.add_argument("--max-questions", type=int, default=None)
     ap.add_argument("--types", default="", help="comma-separated question types to keep (default all)")
     ap.add_argument("--shard", default=None, metavar="i/n", help="question list strided into n shards; run shard i (1-based)")
@@ -423,12 +429,22 @@ def main():
                     help="assert the server reports this setting before running; repeatable")
     ap.add_argument("--output-dir", default="./results")
     ap.add_argument("--checkpoint-every", type=int, default=10)
+    ap.add_argument("--resume", default=None, metavar="PARTIAL_JSON",
+                    help="continue a run from its checkpoint: rows already judged (or failed) are kept, their questions "
+                         "skipped, the jsonl outputs appended; the run tag must be the checkpoint's. A run stopped by a "
+                         "time limit is resumed, never re-judged, so the record keeps one verdict per question")
     args = ap.parse_args()
 
     if not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("FATAL: OPENAI_API_KEY is not set")
     run_tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    dataset_spec = PROTOCOL["dataset"] if args.split == "s" else PROTOCOL["dataset_oracle"]
+    if args.split == "oracle" and os.path.basename(args.dataset) == PROTOCOL["dataset"]["file"]:
+        # the S default path with the oracle split asked for: point at the oracle file beside it
+        args.dataset = os.path.join(os.path.dirname(args.dataset), dataset_spec["file"])
     arm = "floor" if args.floor else ("external-retrieval" if args.retrieval_from else "judged")
+    if args.split == "oracle":
+        arm += "-oracle"
     external, external_sha = (load_external_retrieval(args.retrieval_from) if args.retrieval_from else (None, None))
     gen_length = PROTOCOL["reading"]["gen_length"][args.reading]
     model_max = PROTOCOL["reading"]["model_max_length"].get(args.model, 128000)
@@ -437,7 +453,7 @@ def main():
 
     print(f"LongMemEval-S {arm} arm — reader {args.model}, judge {args.judge_model}, k={args.retrieve_num}, "
           f"reading={args.reading}, history={args.history_format}, index-roles={args.index_roles}, tag {run_tag}")
-    data, dataset_sha = load_dataset(args.dataset, args.download)
+    data, dataset_sha = load_dataset(args.dataset, args.download, dataset_spec)
     questions = data
     if args.types:
         wanted = {t.strip() for t in args.types.split(",") if t.strip()}
@@ -481,7 +497,9 @@ def main():
                      "topk": args.retrieve_num, "index_roles": args.index_roles, "gen_length": gen_length,
                      "cutoffs": cutoffs, "judge_mode": args.judge_mode,
                      "context_limit_tokens": context_limit, "judge_completion": PROTOCOL["judge"]["completion"]},
-        "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"]},
+        "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": dataset_spec["file"], "split": args.split,
+                    "control": bool(dataset_spec.get("control"))},
+        "split": args.split,
         "external_retrieval": ({"path": args.retrieval_from, "sha256": external_sha, "unit": args.retrieval_unit,
                                 "questions": len(external)} if external is not None else None),
         "reader_model": args.model, "reader_models_resolved": {},
@@ -493,8 +511,23 @@ def main():
     partial = os.path.join(args.output_dir, f"partial_{COMPETENCY}_{run_tag}.json")
     hyp_path = os.path.join(args.output_dir, f"hypotheses_{run_tag}.jsonl")
     judged_path = os.path.join(args.output_dir, f"judged_{run_tag}.jsonl")
-    hyp_f = open(hyp_path, "w", encoding="utf-8")
-    judged_f = open(judged_path, "w", encoding="utf-8")
+    resumed = {}
+    if args.resume:
+        prior = json.load(open(args.resume, encoding="utf-8"))
+        if prior.get("run_tag") != run_tag:
+            raise SystemExit(f"--resume: the checkpoint's run tag is {prior.get('run_tag')!r}; pass --run-tag {prior.get('run_tag')}")
+        for r in prior.get("rows", []):
+            if r.get("label") is not None or r.get("failed"):
+                resumed[r["question_id"]] = r
+        results["rows"] = list(resumed.values())
+        results["question_failures"] = sum(1 for r in resumed.values() if r.get("failed"))
+        results["ingest"] = prior.get("ingest") or {}
+        results["resumed_from"] = {"checkpoint": os.path.basename(args.resume), "rows": len(resumed), "prior_reader_models_resolved": prior.get("reader_models_resolved"),
+                                   "prior_judge_models_resolved": prior.get("judge_models_resolved"), "prior_openai_retries": prior.get("openai_retries"),
+                                   "prior_judge_retries": prior.get("judge_retries")}
+        print(f"[resume] {len(resumed)} questions kept from {args.resume}; {len(questions) - len(resumed)} to go", flush=True)
+    hyp_f = open(hyp_path, "a" if args.resume else "w", encoding="utf-8")
+    judged_f = open(judged_path, "a" if args.resume else "w", encoding="utf-8")
 
     def checkpoint():
         results["reader_models_resolved"] = dict(client.response_models)
@@ -518,9 +551,12 @@ def main():
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 
-    total_turns = total_seconds = 0.0
+    total_turns = float((results.get("ingest") or {}).get("turns_stored") or 0)
+    total_seconds = float((results.get("ingest") or {}).get("seconds") or 0)
     for index, entry in enumerate(questions):
         qid = entry["question_id"]
+        if qid in resumed:
+            continue
         row = {"question_id": qid, "question_type": entry["question_type"], "abstention": "_abs" in qid,
                "question": entry["question"], "answer": entry["answer"], "question_date": entry["question_date"]}
         try:

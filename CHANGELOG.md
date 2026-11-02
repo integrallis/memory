@@ -26,6 +26,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
   window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
+- `run_longmemeval.py --split s|oracle` (#78): the oracle split (`longmemeval_oracle.json`, pinned to
+  revision `98d7416c24`, sha256 recorded in `lme_protocol.json` as `dataset_oracle`) runs under the
+  same protocol as a labelled control, `split` in every result and `-oracle` in the arm name;
+  `summarize_replicates.py` refuses to average replicates from different splits. The oracle haystack
+  is each question's evidence sessions only (1.9 sessions, 11 user turns per question against 244.8
+  in S), which is what one vendor's 96.2 was measured on; the control says what that is worth.
+  Measured 2026-11-02 (E115): 77.20 on the oracle split under E112's exact protocol, +9.13 over the real
+  split's 68.07 ± 0.42; with every evidence session in front of it the reader still answers 77 %, so
+  retrieval costs about nine points on the real split and the reader about twenty-three.
+- `vendor_judge.py` (#75): builds `vendor_judge_prompts.json` from mem0's benchmark suite at a
+  pinned commit by parsing (commit and sha256 recorded), checks it against the clone, and re-judges
+  a committed `judged_*.jsonl` under the vendor's unified "lean toward yes" prompt with the vendor's
+  verdict rule, model named and dated, no new answers; reports the delta per type against the
+  benchmark's own judge.
 - `vendor_judge.py` (#75) also takes `--resume` (a run stopped by a time limit continues from its
   output files, one verdict per answer). Measured 2026-11-02 (E116): on E112's 1,500 answers the
   vendor's "lean toward yes" judge prompt adds +3.40 points under gpt-4o-2024-08-06 and +0.47 under
