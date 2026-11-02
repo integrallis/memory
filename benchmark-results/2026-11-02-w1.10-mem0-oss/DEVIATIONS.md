@@ -23,4 +23,9 @@
   recorded upstream. mem0 sends temperature 0.1 for this model (it is not on mem0's reasoning-model
   list at the pin), as it would have for theirs. Every call's host and billed cost are in the usage
   log.
+  Amended 22:50Z: from 21:40Z PrimeIntellect throttled (429s, latencies up to 700 s; ~10 calls per
+  minute against ~600 before), and with fallbacks off every call waited on it. The route is now an
+  ordered list of fp4 hosts with nothing else allowed (PrimeIntellect, Near AI, CoreWeave, Novita;
+  `OR_PROVIDER`/`OR_QUANT` in the hook). The serving host of every call is in the usage log, so the
+  share each host served is reported beside the result.
 
