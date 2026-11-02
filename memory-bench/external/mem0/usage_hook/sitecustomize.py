@@ -36,7 +36,12 @@ def _transient(exc):
 def _route(kwargs):
     if _or_provider:
         body = dict(kwargs.get("extra_body") or {})
-        body.setdefault("provider", {"order": [_or_provider], "allow_fallbacks": False})
+        # OR_PROVIDER is one host or a comma-separated preference order; only the listed hosts may serve,
+        # and OR_QUANT (optional) restricts them to one quantisation class
+        route = {"order": [p.strip() for p in _or_provider.split(",") if p.strip()], "allow_fallbacks": False}
+        if os.environ.get("OR_QUANT"):
+            route["quantizations"] = [os.environ["OR_QUANT"]]
+        body.setdefault("provider", route)
         body.setdefault("usage", {"include": True})
         kwargs["extra_body"] = body
     return kwargs
