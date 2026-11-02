@@ -5,6 +5,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Changed
+- `run_longmemeval.py --index-unit turn|session` (#67): one memory per session (the user turns
+  joined, as the calibrated leader indexes; both roles with `--index-roles both`), a session hit read
+  whole; the arm name carries `-session`; arms `lme-s-session-k5` and `-k10` at W1.4's two budgets.
 - `run_longmemeval.py --split s|oracle` (#78): the oracle split (`longmemeval_oracle.json`, pinned to
   revision `98d7416c24`, sha256 recorded in `lme_protocol.json` as `dataset_oracle`) runs under the
   same protocol as a labelled control, `split` in every result and `-oracle` in the arm name;
