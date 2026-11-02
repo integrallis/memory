@@ -1,6 +1,6 @@
 # G9 (#75) — How much of a vendor's LongMemEval table is its judge
 
-Status: gpt-4o-2024-08-06 re-judge complete (1,500 verdicts, 0 retries); gpt-5-2025-08-07 re-judge running (this record is updated when it lands). Every number here is
+Status: complete. Both arms re-judged in full (1,500 verdicts each); the gpt-5 arm was stopped by a 2-hour session limit at 1,289 and resumed from its output files (`--resume`), one verdict per answer. Every number here is
 re-derived by `regenerate.sh` from `raw/`.
 
 **Why.** mem0's published LongMemEval numbers (93.4 committed, 94.4 in its README) are judged by one
@@ -49,7 +49,12 @@ model may add or subtract; unknown.
 - 2026-11-02T06:25Z **gpt-4o-2024-08-06 re-judge complete**: 1,500 verdicts, 0 retries, every response from
   the dated model. Table below as `regenerate.sh` prints it. gpt-5-2025-08-07 re-judge in progress.
 
-## Result (interim: gpt-4o-2024-08-06 complete, gpt-5-2025-08-07 pending)
+- 2026-11-02T08:0xZ **gpt-5-2025-08-07 re-judge complete**: 1,500 verdicts, 0 retries; the run was stopped by
+  the session's 2-hour limit at 1,289 and resumed with `vendor_judge.py --resume` (the resumed
+  process's 211 responses are the ones its summary counts by model id; every call named the dated
+  snapshot by construction).
+
+## Result
 
 ### judge model gpt-4o-2024-08-06 (prompt 4b61c5d sha c4dc2f6e34e9; temperature 0, no completion cap (the prompt asks for a thinking block before the verdict); responses {'gpt-4o-2024-08-06': 1500}; retries 0)
 | replicate | n | official (E112 judge) | vendor prompt | Δ points | flipped to yes | flipped to no |
@@ -73,15 +78,46 @@ mean Δ over 3 replicates: +3.40 points (sd 0.53, min +2.80, max +3.80)
 | temporal-reasoning | 64.6 | 68.0 | +3.4 |
 | temporal-reasoning_abs | 50.0 | 44.4 | -5.6 |
 
-**Reading, as measured.** With the same model, the vendor's prompt alone raises the accuracy of
-identical answers by **+3.40 points** (sd 0.53 over three replicates; 20–24 verdicts flip to yes and
-2–6 to no per 500). The flip is not spread evenly: **single-session-preference goes from 38.9 to
-76.6 (+37.7)**, which is the prompt's personalisation and superset rules accepting recommendations
-the per-type judge rejects; temporal-reasoning gains +3.4; the other types move within a point, and
-the abstention subsets of knowledge-update and temporal-reasoning lose five points (the "lean toward
-yes" instruction counts a confident wrong answer as correct where the per-type abstention template
-asks whether the model recognised that there was nothing to find). Δ is the leniency the vendor's
-LongMemEval table carries on this judge model; the gpt-5 arm says what its judge model adds.
+### judge model gpt-5-2025-08-07 (prompt 4b61c5d sha c4dc2f6e34e9; called without temperature (a reasoning model rejects it); no completion cap; responses {'gpt-5-2025-08-07': 211}; retries 0)
+| replicate | n | official (E112 judge) | vendor prompt | Δ points | flipped to yes | flipped to no |
+|---|---|---|---|---|---|---|
+| r1 | 500 | 68.40 | 67.80 | -0.60 | 6 | 9 |
+| r2 | 500 | 67.60 | 68.80 | +1.20 | 11 | 5 |
+| r3 | 500 | 68.20 | 69.00 | +0.80 | 11 | 7 |
 
-**What it does not say.** Nothing about the vendor's retrieval or reader: these are our answers under
-both judges. The preference slice is 30 questions, so its +37.7 is eleven answers.
+mean Δ over 3 replicates: +0.47 points (sd 0.95, min -0.60, max +1.20)
+
+| type | official (mean) | vendor (mean) | Δ |
+|---|---|---|---|
+| knowledge-update | 76.9 | 76.9 | +0.0 |
+| knowledge-update_abs | 77.8 | 61.1 | -16.6 |
+| multi-session | 51.0 | 51.2 | +0.3 |
+| multi-session_abs | 69.5 | 69.4 | -0.0 |
+| single-session-assistant | 84.5 | 84.5 | +0.0 |
+| single-session-preference | 38.9 | 53.4 | +14.5 |
+| single-session-user | 94.3 | 92.7 | -1.5 |
+| single-session-user_abs | 100.0 | 100.0 | +0.0 |
+| temporal-reasoning | 64.6 | 65.1 | +0.5 |
+| temporal-reasoning_abs | 50.0 | 33.3 | -16.7 |
+
+**Reading, as measured.** The leniency the vendor's prompt adds depends on the judge model. With
+the benchmark's own model (gpt-4o-2024-08-06) the prompt alone adds **+3.40 points** (sd 0.53) to
+identical answers; with the vendor's model (gpt-5-2025-08-07) it adds **+0.47** (sd 0.95, one
+replicate negative). Where the prompt moves verdicts is the same under both: single-session-
+preference up (+37.7 under gpt-4o, +14.5 under gpt-5: recommendations accepted under the
+personalisation and superset rules) and the abstention subsets of knowledge-update and
+temporal-reasoning down (−5 under gpt-4o, −17 under gpt-5: "lean toward yes" counts a confident
+wrong answer as correct where the per-type abstention template asks whether the model saw that
+there was nothing to find). Everything else moves within two points.
+
+What this settles. The judge is not where the vendor's 93–94 comes from: on our answers its judge
+model with its prompt is within a point of the benchmark's judge overall. Whatever separates the
+vendor's table from E112 is in the retrieval, the reader (gpt-5 answering, with the heuristics
+its reader prompt carries) and the budget (200 memories), none of which this record measures.
+Δ_prompt = +3.40 (gpt-4o-2024-08-06) and +0.47 (gpt-5-2025-08-07) are the numbers quoted beside any
+self-reported LongMemEval table (#62, #63); the type-level flips are the caveat beside the
+preference and abstention slices.
+
+**What it does not say.** Nothing about the vendor's retrieval or reader: these are our answers
+under four judge configurations. The preference slice is 30 questions (eleven answers under
+gpt-4o, four under gpt-5); the abstention subsets are 9 to 18 questions each.
