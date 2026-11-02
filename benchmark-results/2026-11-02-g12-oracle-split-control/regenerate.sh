@@ -23,5 +23,8 @@ print("| type | oracle | E112 | Δ |"); print("|---|---|---|---|")
 for t, v in j["per_type"].items():
     s = e112["per_sample_mean"].get(t)
     print(f"| {t} | {100 * v:.1f} | {s:.1f} | {100 * v - s:+.1f} |" if s is not None else f"| {t} | {100 * v:.1f} | — | — |")
-print(f"\nstore rejections: {sum(x.get('store_failures') or 0 for x in r['rows'])}; question failures: {r.get('question_failures')}")
+rows = r["rows"]
+print(f"\nstore rejections: {sum(x.get('store_failures') or 0 for x in rows)}; question failures: {r.get('question_failures')}; "
+      f"turns stored (sum over questions): {sum(x.get('turns_stored') or 0 for x in rows)}; ingest seconds (sum): {sum(x.get('ingest_seconds') or 0 for x in rows):.0f}; "
+      f"mean reader history tokens: {sum(x.get('history_tokens') or 0 for x in rows) / len(rows):.0f}; resumed from: {(r.get('resumed_from') or {}).get('rows', 'no')}")
 PY
