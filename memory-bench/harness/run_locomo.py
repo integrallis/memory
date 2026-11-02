@@ -47,6 +47,7 @@ import requests
 from openai import OpenAI
 
 import locomo_scoring
+import instruments
 import model_ids
 import run_memory_bench as bench
 
@@ -240,6 +241,18 @@ def question_for(qa, qid):
     return qa["question"], None
 
 
+def metrics_by_cutoff(rows, cutoffs):
+    """The LoCoMo metrics at every cutoff, over the rows read at it, with that cutoff's prediction,
+    F1 and judge label standing in for the headline's."""
+    out = {}
+    for c in cutoffs:
+        key = str(c)
+        pseudo = [{**r, **{k: v for k, v in (r.get("by_cutoff") or {}).get(key, {}).items() if k in ("prediction", "locomo_f1", "judge_label")}}
+                  for r in rows if (r.get("by_cutoff") or {}).get(key) is not None]
+        out[key] = metrics(pseudo) | {"n_rows": len(pseudo)}
+    return out
+
+
 def metrics(rows):
     by_cat_f1 = collections.defaultdict(list)
     by_cat_judge = collections.defaultdict(list)
@@ -279,6 +292,12 @@ def main():
     ap.add_argument("--store-workers", type=int, default=4)
     ap.add_argument("--floor", action="store_true")
     ap.add_argument("--conversations", default="", help="comma-separated sample ids to keep (default all 10)")
+    ap.add_argument("--cutoffs", default="", metavar="K,K,...",
+                    help="also read and judge the same retrieval at these k (the arm's --retrieve-num is always included); "
+                         "one retrieval, one ingestion, a reader+judge pass per k (#76)")
+    ap.add_argument("--judge-mode", choices=["answer", "sufficiency", "both"], default="answer",
+                    help="answer: the Mem0 judge on the reader's answer (default); sufficiency: no reader, a judge asks whether "
+                         "the retrieved context alone contains what the gold answer needs; both: both, with their agreement (#76)")
     ap.add_argument("--max-questions", type=int, default=None, help="per conversation")
     ap.add_argument("--run-tag", default=None)
     ap.add_argument("--require", action="append", metavar="KEY=VALUE")
@@ -299,8 +318,10 @@ def main():
     total_q = sum(min(len(c["qa"]), args.max_questions or len(c["qa"])) for c in data)
     print(f"conversations: {len(data)}, questions: {total_q}", flush=True)
 
-    client = bench.MemoryServerClient(args.base_url, COMPETENCY, args.model, args.retrieve_num, "base", max_answer_tokens=max_tokens)
+    cutoffs = instruments.cutoff_plan(args.retrieve_num, args.cutoffs)
+    client = bench.MemoryServerClient(args.base_url, COMPETENCY, args.model, max(cutoffs), "base", max_answer_tokens=max_tokens)
     judge = Judge(args.judge_model)
+    sufficiency = instruments.SufficiencyJudge(args.judge_model) if args.judge_mode in ("sufficiency", "both") else None
     probe(client.openai, args.model, "reader")
     probe(judge.client, args.judge_model, "judge")
 
@@ -323,7 +344,7 @@ def main():
     results = {
         "competency": COMPETENCY, "arm": arm, "timestamp": datetime.now(timezone.utc).isoformat(),
         "config": vars(args), "run_tag": run_tag, "server_config": server_config,
-        "protocol": {"source": PROTOCOL["source"], "topk": args.retrieve_num, "reader_completion": PROTOCOL["reading"]["completion"],
+        "protocol": {"source": PROTOCOL["source"], "topk": args.retrieve_num, "cutoffs": cutoffs, "judge_mode": args.judge_mode, "reader_completion": PROTOCOL["reading"]["completion"],
                      "judge": PROTOCOL["scoring"]["mem0_judge"], "locomo_f1": PROTOCOL["scoring"]["locomo_f1"]},
         "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"]},
         "reader_model": args.model, "reader_models_resolved": {},
@@ -343,6 +364,12 @@ def main():
         results["judge_retries"] = judge.retries
         results["judge_unparsed"] = judge.unparsed
         results["judged"] = metrics(results["rows"])
+        results["judged_by_cutoff"] = metrics_by_cutoff(results["rows"], cutoffs) if len(cutoffs) > 1 else None
+        results["sufficiency"] = (instruments.sufficiency_metrics(results["rows"], "category", "judge_label", exclude=lambda r: r.get("category") == 5)
+                                  if sufficiency is not None else None)
+        if sufficiency is not None:
+            results["sufficiency_judge_models_resolved"] = dict(sufficiency.response_models)
+            results["sufficiency_retries"] = sufficiency.retries
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 
@@ -375,23 +402,50 @@ def main():
                 else:
                     hits = client.search(qa["question"], user_id, "locomo")
                     context, dia_ids, unmapped, by_text = context_of(hits, id_map, text_map, args.retrieve_num)
+                    contexts = {c: context_of(hits, id_map, text_map, c)[0] for c in cutoffs if c != args.retrieve_num}
                     prompt = context + "\n\n" + template.format(posed)
                     evidence = [e.replace("(", "").replace(")", "") for e in qa.get("evidence", [])]
                     recall = (sum(1 for e in evidence if e in dia_ids) / len(evidence)) if evidence else None
                     row.update(retrieved=len(hits), context_lines=len(dia_ids), unmapped=unmapped, mapped_by_text=by_text,
                                context_dia_ids=dia_ids, evidence_recall=recall)
-                raw = (client._complete([{"role": "user", "content": prompt}]) or "").strip()
-                prediction = locomo_scoring.cat5_answer(raw, answer_key) if answer_key else raw
-                row.update(posed_question=posed, raw_prediction=raw, prediction=prediction,
-                           locomo_f1=locomo_scoring.score(category, prediction, qa.get("answer")))
-                if category in JUDGED_CATEGORIES:
-                    label, judge_text = judge.judge(qa["question"], str(qa.get("answer")), prediction)
-                    row.update(judge_label=label, judge_response=judge_text)
-                else:
-                    row.update(judge_label=None, judge_response=None)
-                print(json.dumps({"question_id": qid, "category": category, "prediction": prediction}), file=pred_f, flush=True)
+                def read_and_score(prompt_text):
+                    if args.judge_mode == "sufficiency":
+                        return None, None, None, None, None
+                    raw_ = (client._complete([{"role": "user", "content": prompt_text}]) or "").strip()
+                    pred_ = locomo_scoring.cat5_answer(raw_, answer_key) if answer_key else raw_
+                    f1_ = locomo_scoring.score(category, pred_, qa.get("answer"))
+                    if category in JUDGED_CATEGORIES:
+                        label_, text_ = judge.judge(qa["question"], str(qa.get("answer")), pred_)
+                    else:
+                        label_, text_ = None, None
+                    return raw_, pred_, f1_, label_, text_
+
+                raw, prediction, f1, label, judge_text = read_and_score(prompt)
+                row.update(posed_question=posed, raw_prediction=raw, prediction=prediction, locomo_f1=f1,
+                           judge_label=label, judge_response=judge_text)
+                if sufficiency is not None and not args.floor:
+                    if category == 5:
+                        row.update(sufficient=None, sufficiency_response="(adversarial category: not judged)")
+                    else:
+                        sufficient, suff_text = sufficiency.judge(qa["question"], str(qa.get("answer")), context)
+                        row.update(sufficient=sufficient, sufficiency_response=suff_text)
+                if not args.floor and len(cutoffs) > 1:
+                    by_cutoff = {str(args.retrieve_num): {"prediction": prediction, "locomo_f1": f1, "judge_label": label,
+                                                         "sufficient": row.get("sufficient")}}
+                    for c, context_c in contexts.items():
+                        raw_c, pred_c, f1_c, label_c, _ = read_and_score(context_c + "\n\n" + template.format(posed))
+                        entry_c = {"prediction": pred_c, "locomo_f1": f1_c, "judge_label": label_c}
+                        if sufficiency is not None and category != 5:
+                            entry_c["sufficient"] = sufficiency.judge(qa["question"], str(qa.get("answer")), context_c)[0]
+                        by_cutoff[str(c)] = entry_c
+                    row["by_cutoff"] = by_cutoff
+                if prediction is not None:
+                    print(json.dumps({"question_id": qid, "category": category, "prediction": prediction}), file=pred_f, flush=True)
                 mark = "" if row["judge_label"] is None else (" J=yes" if row["judge_label"] else " J=NO ")
-                print(f"[{done + 1}/{total_q}] {qid} cat{category} {CATEGORY_NAMES.get(category, '?'):11s} f1={row['locomo_f1']:.2f}{mark}", flush=True)
+                if row.get("sufficient") is not None:
+                    mark += " S=yes" if row["sufficient"] else " S=NO "
+                f1_text = f"f1={row['locomo_f1']:.2f}" if row.get("locomo_f1") is not None else "no reader"
+                print(f"[{done + 1}/{total_q}] {qid} cat{category} {CATEGORY_NAMES.get(category, '?'):11s} {f1_text}{mark}", flush=True)
             except Exception as exc:  # noqa: BLE001
                 results["question_failures"] += 1
                 row.update(failed=str(exc)[:300])

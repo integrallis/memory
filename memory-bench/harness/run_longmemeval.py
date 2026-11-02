@@ -56,6 +56,8 @@ from openai import OpenAI
 
 import model_ids
 import run_memory_bench as bench
+import instruments
+from instruments import SUFFICIENCY_PROMPT, SufficiencyJudge, cutoff_plan  # noqa: F401 - re-exported for check_cutoffs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROTOCOL = json.load(open(os.path.join(HERE, "lme_protocol.json"), encoding="utf-8"))
@@ -138,6 +140,39 @@ class Judge:
                 print(f"    [judge] attempt {attempt + 1} failed ({exc}); retrying in {wait}s", flush=True)
                 time.sleep(wait)
         raise RuntimeError("unreachable")
+
+
+def hit_keys(hits, id_map, text_map):
+    """Each hit as the (session, turn) it mapped to, or None, so a result can be re-read at another
+    cutoff without the server: what `history_string` resolves, kept beside the row."""
+    keys = []
+    for hit in hits:
+        key = id_map.get(hit.get("id"))
+        if key is None:
+            key = text_map.get((hit.get("sessionId"), (hit.get("text") or "").strip()))
+        keys.append(list(key) if key is not None else None)
+    return keys
+
+
+def metrics_by_cutoff(rows, cutoffs):
+    """The judged metrics at every cutoff, each computed over the rows that were read at it."""
+    out = {}
+    for c in cutoffs:
+        key = str(c)
+        pseudo = []
+        for r in rows:
+            at = (r.get("by_cutoff") or {}).get(key)
+            if at is None or at.get("label") is None:
+                continue
+            pseudo.append({**r, "label": at["label"]})
+        out[key] = metrics(pseudo) | {"n_rows": len(pseudo)}
+    return out
+
+
+def sufficiency_metrics(rows):
+    """LongMemEval's view of the shared instrument: by question type, the answer judge's label, and
+    abstention questions left out."""
+    return instruments.sufficiency_metrics(rows, "question_type", "label", exclude=lambda r: bool(r.get("abstention")))
 
 
 def probe(client_openai, model, label):
@@ -371,6 +406,13 @@ def main():
     ap.add_argument("--retrieval-unit", choices=["session", "turn"], default="session",
                     help="what a corpus_id in --retrieval-from names; with 'session' the whole session is read "
                          "(run_generation.py flat-session), with 'turn' the turn is expanded to its round (flat-turn)")
+    ap.add_argument("--cutoffs", default="", metavar="K,K,...",
+                    help="also read and judge the same retrieval at these k (the arm's --retrieve-num is always "
+                         "included); one retrieval, one ingestion, a reader+judge pass per k (#76)")
+    ap.add_argument("--judge-mode", choices=["answer", "sufficiency", "both"], default="answer",
+                    help="answer: the benchmark's judge on the reader's answer (default); sufficiency: no reader, "
+                         "a judge asks whether the retrieved context alone contains what the gold answer needs; "
+                         "both: answer and sufficiency on the same retrieval, with their agreement reported (#76)")
     ap.add_argument("--max-questions", type=int, default=None)
     ap.add_argument("--types", default="", help="comma-separated question types to keep (default all)")
     ap.add_argument("--shard", default=None, metavar="i/n", help="question list strided into n shards; run shard i (1-based)")
@@ -406,9 +448,11 @@ def main():
         questions = questions[: args.max_questions]
     print(f"questions: {len(questions)} of {len(data)}", flush=True)
 
-    client = bench.MemoryServerClient(args.base_url, COMPETENCY, args.model, args.retrieve_num, "base",
+    cutoffs = cutoff_plan(args.retrieve_num, args.cutoffs)
+    client = bench.MemoryServerClient(args.base_url, COMPETENCY, args.model, max(cutoffs), "base",
                                       max_answer_tokens=gen_length)
     judge = Judge(args.judge_model)
+    sufficiency = SufficiencyJudge(args.judge_model) if args.judge_mode in ("sufficiency", "both") else None
     probe(client.openai, args.model, "reader")
     probe(judge.client, args.judge_model, "judge")
 
@@ -433,6 +477,7 @@ def main():
         "config": vars(args), "run_tag": run_tag, "server_config": server_config,
         "protocol": {"source": PROTOCOL["source"], "reading": args.reading, "history_format": args.history_format,
                      "topk": args.retrieve_num, "index_roles": args.index_roles, "gen_length": gen_length,
+                     "cutoffs": cutoffs, "judge_mode": args.judge_mode,
                      "context_limit_tokens": context_limit, "judge_completion": PROTOCOL["judge"]["completion"]},
         "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"]},
         "external_retrieval": ({"path": args.retrieval_from, "sha256": external_sha, "unit": args.retrieval_unit,
@@ -455,6 +500,11 @@ def main():
         results["openai_retries"] = client.openai_retries
         results["judge_retries"] = judge.retries
         results["judged"] = metrics(results["rows"])
+        results["judged_by_cutoff"] = metrics_by_cutoff(results["rows"], cutoffs) if len(cutoffs) > 1 else None
+        results["sufficiency"] = sufficiency_metrics(results["rows"]) if sufficiency is not None else None
+        if sufficiency is not None:
+            results["sufficiency_judge_models_resolved"] = dict(sufficiency.response_models)
+            results["sufficiency_retries"] = sufficiency.retries
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 
@@ -476,6 +526,8 @@ def main():
                     raise KeyError(f"no retrieval results for {qid} in {args.retrieval_from}")
                 history, rounds, unmapped = history_from_external(entry, ids, args.retrieval_unit, args.retrieve_num, args.history_format)
                 history, history_tokens, truncated = truncate(history, encoding, context_limit)
+                histories = {c: history_from_external(entry, ids, args.retrieval_unit, c, args.history_format)[0]
+                             for c in cutoffs if c != args.retrieve_num}
                 prompt = PROTOCOL["reading"]["templates"][args.reading].format(history, entry["question_date"], entry["question"])
                 row.update(turns_stored=0, store_failures=0, retrieved=len(ids), rounds=rounds, unmapped=unmapped,
                            mapped_by_text=0, history_tokens=history_tokens, truncated=truncated, ingest_seconds=0.0,
@@ -494,14 +546,46 @@ def main():
                            retrieved=len(hits), rounds=rounds, unmapped=unmapped, unmapped_hits=unmapped_hits,
                            mapped_by_text=by_text, stored_ids=len(id_map), history_tokens=history_tokens,
                            truncated=truncated, ingest_seconds=round(seconds, 1),
-                           ingest_turns_per_second=round(stored / seconds, 2) if seconds else None)
-            hypothesis = (client._complete([{"role": "user", "content": prompt}]) or "").strip()
-            label, judge_text = judge.judge(entry["question_type"], qid, entry["question"], entry["answer"], hypothesis)
+                           ingest_turns_per_second=round(stored / seconds, 2) if seconds else None,
+                           hit_keys=hit_keys(hits, id_map, text_map))
+                histories = {c: history_string(entry, hits, id_map, text_map, c, args.history_format)[0]
+                             for c in cutoffs if c != args.retrieve_num}
+            if args.judge_mode == "sufficiency":
+                hypothesis, label, judge_text = None, None, None
+            else:
+                hypothesis = (client._complete([{"role": "user", "content": prompt}]) or "").strip()
+                label, judge_text = judge.judge(entry["question_type"], qid, entry["question"], entry["answer"], hypothesis)
             row.update(hypothesis=hypothesis, label=label, judge_response=judge_text)
-            print(json.dumps({"question_id": qid, "hypothesis": hypothesis}), file=hyp_f, flush=True)
-            print(json.dumps({"question_id": qid, "hypothesis": hypothesis,
-                              "autoeval_label": {"model": args.judge_model, "label": label}}), file=judged_f, flush=True)
-            mark = "yes" if label else "NO "
+            if sufficiency is not None and not args.floor:
+                if row["abstention"]:
+                    row.update(sufficient=None, sufficiency_response="(abstention question: not judged)")
+                else:
+                    sufficient, suff_text = sufficiency.judge(entry["question"], entry["answer"], history)
+                    row.update(sufficient=sufficient, sufficiency_response=suff_text)
+            if not args.floor and len(cutoffs) > 1:
+                # The same retrieval read at every other cutoff: a reader+judge pass each, the headline
+                # cutoff's result recorded beside them so the curve has every point.
+                by_cutoff = {str(args.retrieve_num): {"hypothesis": hypothesis, "label": label,
+                                                       "history_tokens": row.get("history_tokens"),
+                                                       "sufficient": row.get("sufficient")}}
+                for c, history_c in histories.items():
+                    history_c, tokens_c, _ = truncate(history_c, encoding, context_limit)
+                    prompt_c = PROTOCOL["reading"]["templates"][args.reading].format(history_c, entry["question_date"], entry["question"])
+                    if args.judge_mode == "sufficiency":
+                        hyp_c, label_c = None, None
+                    else:
+                        hyp_c = (client._complete([{"role": "user", "content": prompt_c}]) or "").strip()
+                        label_c, _ = judge.judge(entry["question_type"], qid, entry["question"], entry["answer"], hyp_c)
+                    entry_c = {"hypothesis": hyp_c, "label": label_c, "history_tokens": tokens_c}
+                    if sufficiency is not None and not row["abstention"]:
+                        entry_c["sufficient"] = sufficiency.judge(entry["question"], entry["answer"], history_c)[0]
+                    by_cutoff[str(c)] = entry_c
+                row["by_cutoff"] = by_cutoff
+            if hypothesis is not None:
+                print(json.dumps({"question_id": qid, "hypothesis": hypothesis}), file=hyp_f, flush=True)
+                print(json.dumps({"question_id": qid, "hypothesis": hypothesis,
+                                  "autoeval_label": {"model": args.judge_model, "label": label}}), file=judged_f, flush=True)
+            mark = ("yes" if label else "NO ") if label is not None else ("suf" if row.get("sufficient") else "ins")
             print(f"[{index + 1}/{len(questions)}] {qid} {entry['question_type']:26s} {mark}  "
                   + (f"turns={row['turns_stored']} rounds={row['rounds']} {row['ingest_seconds']}s" if not args.floor else "floor"),
                   flush=True)
