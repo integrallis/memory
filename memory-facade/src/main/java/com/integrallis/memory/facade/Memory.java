@@ -36,6 +36,7 @@ import com.integrallis.memory.api.store.VectorIndex;
 import com.integrallis.memory.core.Compaction;
 import com.integrallis.memory.core.LifecycleMaintenance;
 import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.core.WindowedEmbedder;
 import com.integrallis.memory.core.WorkingMemorySessions;
 import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.security.MemoryAccessEvaluator;
@@ -70,14 +71,16 @@ public final class Memory implements AutoCloseable {
   private final WorkingMemorySessions sessions;
   private final LifecycleMaintenance lifecycle;
   private final Compaction curation;
-  private final Embedder embedder;
+  private final WindowedEmbedder embedder;
   private final TypeRegistry types;
   private final AdmissionSettings admission;
   private final MemoryGovernor governor;
   private final Clock clock;
 
   private Memory(Builder builder) {
-    this.embedder = builder.embedder;
+    // Embeds what fits: a text the model refuses for its length is split and pooled, never
+    // refused by the store (#65).
+    this.embedder = WindowedEmbedder.over(builder.embedder);
     this.engine =
         new MemoryStore(
             builder.documentStore,
@@ -101,6 +104,14 @@ public final class Memory implements AutoCloseable {
   // ------------------------------------------------------------------
   // Long-term memory
   // ------------------------------------------------------------------
+
+  /**
+   * How the embedder's window has been handled so far: the policy's name and how many texts were
+   * longer than the window and were split and pooled rather than refused (#65).
+   */
+  public WindowedEmbedder.Stats longTexts() {
+    return embedder.stats();
+  }
 
   /** Admits a memory as the caller: embedded here, deduplicated, contradiction-checked. */
   public AdmissionDecision remember(Principal who, MemoryRecord record) {
