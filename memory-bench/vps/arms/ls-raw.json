@@ -1,0 +1,53 @@
+{
+  "name": "ls-raw",
+  "description": "W1.5 raw arm: every turn of each LongMemEval-S conversation replayed through POST /api/v1/sessions with auto-compaction off, then the question asked over the newest raw turns that fit the reader's window (a chat application without memory). Reader, prompt and judge as E112. Scored by distance in turns from the last evidence turn.",
+  "competency": "LongMemEval-S-longsession",
+  "competency_flag": false,
+  "harness_script": "run_longsession.py",
+  "server": {
+    "env": {
+      "MEMORY_FACTS": "false",
+      "MEMORY_GRAPH_HOPS": "0",
+      "MEMORY_EMBEDDER": "gemma",
+      "MEMORY_SESSION_AUTO_COMPACT": "false"
+    },
+    "jvm": [
+      "-Xmx12g",
+      "-Dvectors.gguf.threads=3"
+    ],
+    "workers_by_box": {
+      "ccx33": 2,
+      "cpx62": 5,
+      "cpx51": 5
+    },
+    "ready_timeout_seconds": 900
+  },
+  "require": {
+    "facts": "false",
+    "graphHops": "0",
+    "embedder": "gemma",
+    "sessionAutoCompact": "false"
+  },
+  "preflight": false,
+  "harness": [
+    "--dataset",
+    "/root/datasets/longmemeval_s_cleaned.json",
+    "--download",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-2024-08-06",
+    "--reading",
+    "cot",
+    "--history-format",
+    "json",
+    "--recall-k",
+    "20",
+    "--subset",
+    "150",
+    "--seed",
+    "20261102",
+    "--workers",
+    "5"
+  ]
+}

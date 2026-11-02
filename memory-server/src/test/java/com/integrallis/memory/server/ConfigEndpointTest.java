@@ -81,6 +81,11 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.consolidation", is("false")))
         .andExpect(jsonPath("$.data.canonicalPredicates", is("false")))
         .andExpect(jsonPath("$.data.retrieval").exists())
+        // working-memory sessions (W1.5): the budget, the window, the switch and the counters
+        .andExpect(jsonPath("$.data.sessionMaxTokens", is("8000")))
+        .andExpect(jsonPath("$.data.sessionKeepRecent", is("4")))
+        .andExpect(jsonPath("$.data.sessionAutoCompact", is("false")))
+        .andExpect(jsonPath("$.data.sessionCompactions", is("0")))
         .andExpect(jsonPath("$.data.build").exists());
   }
 

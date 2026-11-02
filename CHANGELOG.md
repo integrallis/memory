@@ -4,6 +4,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+### Added
+- Working-memory sessions over REST (W1.5, #10): `POST /api/v1/sessions/{id}/messages` appends a
+  turn, `GET /api/v1/sessions/{id}` reads the session (summary, raw turns with their consumed flag,
+  budget), `POST .../promote` extracts the unconsumed turns and promotes them into long-term memory
+  through admission, `POST .../compact` folds the consumed turns beyond the recent window into the
+  summary (409 without a summarizer), `DELETE` clears the session. Settings
+  `memory.server.sessions.max-tokens` (8000), `keep-recent` (4) and `auto-compact` (false; on, an
+  append that outgrows the budget promotes and compacts as the capture advisor does in-process).
+  `/api/v1/config` reports the three settings and five counters (`sessionMessagesAppended`,
+  `sessionPromotions`, `sessionRecordsPromoted`, `sessionCompactions`, `sessionMessagesFolded`), so
+  a long-session arm reads "compaction fired" from the server. `TurnExtractor` (memory-core) is the
+  model-free extractor behind promotion: each user or assistant turn becomes one episodic memory.
+
 ### Changed
 - Dependencies: `modeljars` 0.1.34 → 0.1.73, which carries `models` 0.5.9 and `vectors` 0.1.32;
   `gradle.properties` records all three and the build's version guard checks that what resolves is

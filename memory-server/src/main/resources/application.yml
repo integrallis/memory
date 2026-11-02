@@ -24,6 +24,13 @@ memory:
       # configured. Empty means built-ins only, which is what every measurement was taken under.
       verticals: ${MEMORY_TYPE_VERTICALS:}
     embedder-workers: ${MEMORY_EMBEDDER_WORKERS:0} # 0 = auto (cores/3); N model instances serve concurrent requests
+    sessions:
+      # Working memory over REST (W1.5, #10). The transcript budget (estimated at four characters per
+      # token), the raw turns compaction never folds, and whether an append that outgrows the budget
+      # promotes and compacts by itself (what the capture advisor does in-process). Counted on /config.
+      max-tokens: ${MEMORY_SESSION_MAX_TOKENS:8000}
+      keep-recent: ${MEMORY_SESSION_KEEP_RECENT:4}
+      auto-compact: ${MEMORY_SESSION_AUTO_COMPACT:false}
     retrieval:
       mode: ${MEMORY_RETRIEVAL:hybrid} # hybrid | semantic | lexical
       # Expand each result along claim edges, adding the memories a walk crosses. 0 retrieves flat.
