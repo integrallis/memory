@@ -67,6 +67,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   leader is compared under one protocol. `mempalace_raw_retrieval.py` is our implementation of
   MemPalace's raw session retrieval (read at source) with a question-by-question comparator against
   its committed result file; arms `lme-mempalace-k5.json` and `lme-mempalace-k10.json`.
+  Measured 2026-11-02 (E114, `benchmark-results/2026-11-02-w1.4-leader-calibration/`): the
+  retrieval reproduces MemPalace's published 96.6 % R@5 exactly (500 of 500 questions identical);
+  under E112's reader, prompt, judge and floor it scores 71.60 ± 0.80 at five sessions (≈ 13.6k
+  tokens) and 70.53 ± 1.15 at ten (≈ 26.0k tokens, the budget E112 read), against our 68.07 ± 0.42
+  — a published null for our turn-level retrieval unit on this benchmark.
 - `memory-bench/harness/run_locomo.py`: LoCoMo-10 under the benchmark's own reading prompt, scored
   two ways — LoCoMo's Porter-stemmed token F1 with its per-category rules (`locomo_scoring.py`,
   re-implemented and cross-checked against the clone) and the Mem0 paper's LLM judge
