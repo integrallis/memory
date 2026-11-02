@@ -1,0 +1,51 @@
+{
+  "name": "lme-oracle-control",
+  "description": "The #78 control: E112's protocol (user turns indexed per question, hybrid k=50, rounds read with the step-by-step prompt by gpt-4o-mini-2024-07-18, judged by gpt-4o-2024-08-06, deployable retrieval, no extraction) on the oracle split, where each question's haystack is only its evidence sessions (1.9 sessions, 11 user turns per question). Never a headline, never averaged with an S result: its distance from E112 is the inflation a number measured on this split carries.",
+  "competency": "LongMemEval-oracle",
+  "competency_flag": false,
+  "harness_script": "run_longmemeval.py",
+  "server": {
+    "env": {
+      "MEMORY_FACTS": "false",
+      "MEMORY_GRAPH_HOPS": "0",
+      "MEMORY_EMBEDDER": "gemma"
+    },
+    "jvm": [
+      "-Xmx12g",
+      "-Dvectors.gguf.threads=3"
+    ],
+    "workers_by_box": {
+      "ccx33": 2,
+      "cpx62": 5,
+      "cpx51": 5
+    },
+    "ready_timeout_seconds": 900
+  },
+  "require": {
+    "facts": "false",
+    "graphHops": "0",
+    "embedder": "gemma"
+  },
+  "preflight": false,
+  "harness": [
+    "--dataset",
+    "/root/datasets/longmemeval_oracle.json",
+    "--download",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-2024-08-06",
+    "--retrieve-num",
+    "50",
+    "--store-workers",
+    "4",
+    "--index-roles",
+    "user",
+    "--reading",
+    "cot",
+    "--history-format",
+    "json",
+    "--split",
+    "oracle"
+  ]
+}

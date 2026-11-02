@@ -206,8 +206,8 @@ def summarise_replicate(entry, base):
         **extra,
         "openai_retries": result.get("openai_retries", 0),
         "prompt": config.get("prompt"),
-        # which data the replicate measured; a result that cannot say is summarised as "(not recorded)"
-        "dataset_revision": ((result.get("dataset") or {}).get("revision") if isinstance(result, dict) else None),
+        # the split (LongMemEval s or oracle); a control split is never averaged with a headline split (#78)
+        "split": (result.get("split") or ((result.get("dataset") or {}).get("split"))) if isinstance(result, dict) else None,
         "reader_model": config.get("model"),
         "reader_models_resolved": result.get("reader_models_resolved"),
         # the cost and latency columns (W1.8, #79): measured by the harness, "n/a" when the result
@@ -263,6 +263,10 @@ def arm_mismatches(arm, replicates):
 
 
 def aggregate(replicates, requested):
+    splits = {r.get("split") for r in replicates if r.get("status") == "ok" and r.get("split")}
+    if len(splits) > 1:
+        raise SystemExit(f"replicates come from different splits {sorted(splits)}: a control split is never averaged "
+                         "with a headline split (#78); summarise them separately")
     ok = [r for r in replicates if r["status"] == "ok"]
     scores = [r["score"] for r in ok]
     secondaries = [r["secondary"] for r in ok]

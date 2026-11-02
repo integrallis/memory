@@ -35,6 +35,13 @@ def main():
     assert sr.budget_warning(a, {"cost": {"reader_tokens_in_mean": 24700.0}}, "x").startswith("budget-matched"), "3.1 % apart"
     assert sr.budget_warning(a, {"cost": {"reader_tokens_in_mean": 22950.0}}, "k5").startswith("WARNING"), "10 % apart"
     assert sr.budget_warning(a, {"cost": {"reader_tokens_in_mean": "n/a"}}, "old").startswith("budget: cannot compare")
+    # #78: an oracle-split result is never averaged with an S result
+    try:
+        sr.aggregate([{"status": "ok", "split": "s", "score": 68.0, "secondary": 68.0, "secondary_metric": "task-avg", "metric": "judged acc", "per_sample": {}, "questions": 500},
+                      {"status": "ok", "split": "oracle", "score": 90.0, "secondary": 90.0, "secondary_metric": "task-avg", "metric": "judged acc", "per_sample": {}, "questions": 500}], 2)
+        raise AssertionError("mixed splits must be refused")
+    except SystemExit as e:
+        assert "different splits" in str(e)
     print("check_summarize: ok")
     return 0
 
