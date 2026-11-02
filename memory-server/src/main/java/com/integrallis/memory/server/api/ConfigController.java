@@ -160,6 +160,12 @@ public class ConfigController {
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
     config.put("embedder", embedder);
     config.put("embedderWorkers", String.valueOf(embedderWorkers));
+    // The embedder's window is handled, not relayed as a refusal (#65): the policy's name and how
+    // often it has been hit, so an arm can report what fraction of its texts were pooled.
+    var longTexts = memory.longTexts();
+    config.put("longTextPolicy", longTexts.policy());
+    config.put("longTextsSplit", String.valueOf(longTexts.splitTexts()));
+    config.put("longTextMaxPieces", String.valueOf(longTexts.maxPieces()));
     config.put("rerank", String.valueOf(rerank));
     config.put("rerankModel", rerank ? rerankModel : "");
     config.put("rerankOverFetch", rerank ? String.valueOf(rerankOverFetch) : "");

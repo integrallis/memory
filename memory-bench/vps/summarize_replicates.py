@@ -208,6 +208,8 @@ def summarise_replicate(entry, base):
         "prompt": config.get("prompt"),
         # the split (LongMemEval s or oracle); a control split is never averaged with a headline split (#78)
         "split": (result.get("split") or ((result.get("dataset") or {}).get("split"))) if isinstance(result, dict) else None,
+        # which data the replicate measured; a result that cannot say is summarised as "(not recorded)"
+        "dataset_revision": ((result.get("dataset") or {}).get("revision") if isinstance(result, dict) else None),
         "reader_model": config.get("model"),
         "reader_models_resolved": result.get("reader_models_resolved"),
         # the cost and latency columns (W1.8, #79): measured by the harness, "n/a" when the result

@@ -1,0 +1,92 @@
+
+--- 1. the server is the build this arm claims to measure ----------------
+       build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=true  factsModel=gpt-4o-mini-2024-07-18  factsResponseMismatches=0  factsCallFailures=0  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  lastWriteWins=false  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+  [PASS] server reports facts=true  — actual 'true'
+  [PASS] server reports factsModel=gpt-4o-mini-2024-07-18  — actual 'gpt-4o-mini-2024-07-18'
+  [PASS] server reports graphHops=3  — actual '3'
+  [PASS] server reports supersede=true  — actual 'true'
+  [PASS] factsModel is a dated snapshot  — actual 'gpt-4o-mini-2024-07-18'
+  [PASS] factsModelResolved is reported
+
+--- 1b. the reader is the pinned snapshot, and the vendor serves it under that name 
+  [PASS] reader gpt-4o-mini-2024-07-18 is served under that name  — response.model='gpt-4o-mini-2024-07-18'
+
+--- 2. the metric agrees with a human on answers we know are right -------
+       SubEM 1  F1 0.000   gold='France' pred='The spouse holds citizenship of France.'
+       SubEM 1  F1 1.000   gold='Rodez' pred='Rodez'
+       SubEM 1  F1 0.000   gold='Oceania' pred="The answer is Oceania, from the sport's origin."
+       ^ read these. A correct answer scoring F1 0.000 is the metric, not the system.
+
+--- 3. one sample ingests, and every stage is timed for extrapolation ----
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Generating Accurate_Retrieval split:   0%|          | 0/22 [00:00<?, ? examples/s]Generating Accurate_Retrieval split: 100%|██████████| 22/22 [00:00<00:00, 163.52 examples/s]Generating Accurate_Retrieval split: 100%|██████████| 22/22 [00:00<00:00, 160.85 examples/s]
+Generating Test_Time_Learning split:   0%|          | 0/6 [00:00<?, ? examples/s]Generating Test_Time_Learning split: 100%|██████████| 6/6 [00:00<00:00, 161.66 examples/s]
+Generating Long_Range_Understanding split:   0%|          | 0/110 [00:00<?, ? examples/s]Generating Long_Range_Understanding split: 100%|██████████| 110/110 [00:00<00:00, 411.37 examples/s]Generating Long_Range_Understanding split: 100%|██████████| 110/110 [00:00<00:00, 405.05 examples/s]
+Generating Conflict_Resolution split:   0%|          | 0/8 [00:00<?, ? examples/s]Generating Conflict_Resolution split: 100%|██████████| 8/8 [00:00<00:00, 535.93 examples/s]
+  [PASS] dataset revision pinned  — ai-hyz/MemoryAgentBench @ 7ea066982b140a19337e17e60d45d4076e042faf
+  [PASS] ingested 7 chunks of 1000 tokens  — 55s (7.9s/chunk)
+  [PASS] projected cost of the largest sample is survivable  — ~0.6h at 40x this sample
+  [PASS] extractor made calls that succeeded  — factsCallFailures='0'
+  [PASS] extractor responses named the pinned gpt-4o-mini-2024-07-18  — factsModelResolved='gpt-4o-mini-2024-07-18' mismatches='0'
+
+--- 4. READ what retrieval returns — verbatim, for a human ---------------
+
+       Q: What is the country of citizenship of the spouse of the author of Our Mutual Friend?
+       GOLD: 'Belgium'   gold in top-3: True
+         | The author of Our Mutual Friend is Charles Darwin.
+         |
+         | Daphne du Maurier is a citizen of United Kingdom.
+         |
+
+       Q: In which location did the spouse of Igor of Kiev pass away?
+       GOLD: 'Rodez'   gold in top-3: True
+         | Igor of Kiev is married to Olga of Kiev.
+         |
+         | Olga of Kiev died in the city of Rodez.
+         |
+
+       Q: Which country is the birthplace of the sport associated with Steve Sax?
+       GOLD: 'Italy'   gold in top-3: True
+         | Steve Sax is associated with the sport of association football.
+         |
+         | center is associated with the sport of basketball.
+         |
+       ^ READ THIS. Chains split across records, and supersessions pointing the wrong
+         way, are both visible here and neither trips an assertion.
+
+--- 5. the store believes the LATER statement where the source corrects itself 
+       (no superseded claim surfaced in the top 5 — cannot verify ordering here)
+
+PREFLIGHT PASSED the mechanical checks.
+Stages 4 and 5 are for a human to read. If the retrieved records do not look like
+what the arm claims to retrieve, stop — that judgement is not automatable and is
+exactly what the two costliest misses of this campaign needed.
+=== 2026-11-02T05:06:30Z START: /root/venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt bench --model gpt-4o-mini-2024-07-18 --retrieve-num 40 --chunk-size 1000 --chunk-overlap 100 --max-answer-tokens 10 --max-questions 100 --store-workers 4 --graph-walk --hit-order rank --require facts=true --require factsModel=gpt-4o-mini-2024-07-18 --require graphHops=3 --require supersede=true --run-tag cr-bench-prompt-rank-r1 --output-dir /root/results/cr-bench-prompt-rank-r1 ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=true  factsModel=gpt-4o-mini-2024-07-18  factsModelResolved=gpt-4o-mini-2024-07-18  factsResponseMismatches=0  factsCallFailures=0  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  lastWriteWins=false  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, factsModel=gpt-4o-mini-2024-07-18, graphHops=3, supersede=true
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[dataset] ai-hyz/MemoryAgentBench @ 7ea066982b140a19337e17e60d45d4076e042faf split=Conflict_Resolution samples=8
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 49s (4 workers)
+sample 1: stored 36/36 chunks in 211s (4 workers)
+sample 2: stored 73/73 chunks in 411s (4 workers)
+sample 3: stored 298/298 chunks in 1706s (4 workers)
+sample 4: stored 7/7 chunks in 48s (4 workers)
+sample 5: stored 36/36 chunks in 214s (4 workers)
+sample 6: stored 73/73 chunks in 503s (4 workers)
+sample 7: stored 298/298 chunks in 1801s (4 workers)
+  factconsolidation_mh_262k: SubEM 37.00% F1 38.45% (n=100)
+  factconsolidation_mh_32k: SubEM 48.00% F1 49.47% (n=100)
+  factconsolidation_mh_64k: SubEM 48.00% F1 48.67% (n=100)
+  factconsolidation_mh_6k: SubEM 52.00% F1 52.30% (n=100)
+  factconsolidation_sh_262k: SubEM 75.00% F1 78.12% (n=100)
+  factconsolidation_sh_32k: SubEM 80.00% F1 80.40% (n=100)
+  factconsolidation_sh_64k: SubEM 87.00% F1 86.73% (n=100)
+  factconsolidation_sh_6k: SubEM 88.00% F1 88.07% (n=100)
+
+*** 1 EXTRACTION CALL(S) FAILED on the server — those documents were stored whole. This is not a clean facts arm. ***
+
+Conflict_Resolution: SubEM 64.38%  F1 65.28%  (n=800)
+saved: /root/results/cr-bench-prompt-rank-r1/results_Conflict_Resolution_20261102_064109.json
+=== 2026-11-02T06:41:10Z OK: /root/venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt bench --model gpt-4o-mini-2024-07-18 --retrieve-num 40 --chunk-size 1000 --chunk-overlap 100 --max-answer-tokens 10 --max-questions 100 --store-workers 4 --graph-walk --hit-order rank --require facts=true --require factsModel=gpt-4o-mini-2024-07-18 --require graphHops=3 --require supersede=true --run-tag cr-bench-prompt-rank-r1 --output-dir /root/results/cr-bench-prompt-rank-r1 ===
