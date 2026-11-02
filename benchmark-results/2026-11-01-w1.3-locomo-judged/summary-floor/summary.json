@@ -3,7 +3,7 @@
     "../replicates-floor.json"
   ],
   "arm": "locomo-floor",
-  "arm_file": "/Users/briansam-bodden/Code/java-ai/projects/memory-w1.3/memory-bench/vps/arms/locomo-floor.json",
+  "arm_file": "memory-bench/vps/arms/locomo-floor.json",
   "competency": "LoCoMo-10",
   "aggregate": {
     "requested": 1,

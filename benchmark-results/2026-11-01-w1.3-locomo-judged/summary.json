@@ -3,7 +3,7 @@
     "replicates.json"
   ],
   "arm": "locomo-judged",
-  "arm_file": "/Users/briansam-bodden/Code/java-ai/projects/memory-w1.3/memory-bench/vps/arms/locomo-judged.json",
+  "arm_file": "memory-bench/vps/arms/locomo-judged.json",
   "competency": "LoCoMo-10",
   "aggregate": {
     "requested": 3,
