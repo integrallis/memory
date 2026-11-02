@@ -37,6 +37,7 @@ public record MemoryResponse(
     String namespace,
     Instant createdAt,
     Instant updatedAt,
+    Instant occurredAt,
     Instant lastAccessedAt,
     long accessCount,
     boolean pinned,

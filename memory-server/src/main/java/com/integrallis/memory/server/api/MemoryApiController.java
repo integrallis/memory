@@ -792,6 +792,9 @@ public class MemoryApiController {
         record.scope().tenantId(),
         record.validity().recordedAt(),
         record.validity().recordedAt(),
+        // Event time, as the caller stored it (occurredAt), distinct from when it was recorded:
+        // a reader that orders memories by when things happened needs it on every hit (#77).
+        record.validity().validFrom(),
         record.lastAccessedAt(),
         record.accessCount(),
         "true".equals(record.metadata().get(LifecycleMaintenance.PINNED_KEY)),

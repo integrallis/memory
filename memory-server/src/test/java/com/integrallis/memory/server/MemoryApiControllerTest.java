@@ -61,6 +61,30 @@ class MemoryApiControllerTest {
           List<com.integrallis.memory.api.inference.FactExtractor.Fact>>
       FACTS = new java.util.concurrent.atomic.AtomicReference<>(List.of());
 
+  /** #77: a hit carries the event time it was stored with, distinct from when it was recorded. */
+  @Test
+  void aStoredOccurredAtComesBackOnTheHitSoAReaderCanOrderByEventTime() throws Exception {
+    var id =
+        store(
+            Map.of(
+                "userId", "jordan",
+                "memoryType", "semantic",
+                "text", "The Rodez office opened in March.",
+                "occurredAt", "2001-02-03T04:05:06Z"));
+    mvc.perform(get("/api/v1/memories/semantic/" + id).param("userId", "jordan"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.occurredAt").value("2001-02-03T04:05:06Z"))
+        .andExpect(jsonPath("$.data.createdAt").exists());
+    mvc.perform(
+            post("/api/v1/memories/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of("userId", "jordan", "query", "Rodez office", "limit", 3))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].occurredAt").value("2001-02-03T04:05:06Z"));
+  }
+
   @TestConfiguration
   static class ToyEmbedder {
 
