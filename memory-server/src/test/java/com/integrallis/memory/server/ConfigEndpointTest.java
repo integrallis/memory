@@ -81,6 +81,11 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.consolidation", is("false")))
         .andExpect(jsonPath("$.data.canonicalPredicates", is("false")))
         .andExpect(jsonPath("$.data.retrieval").exists())
+        // working-memory sessions (W1.5): the budget, the window, the switch and the counters
+        .andExpect(jsonPath("$.data.sessionMaxTokens", is("8000")))
+        .andExpect(jsonPath("$.data.sessionKeepRecent", is("4")))
+        .andExpect(jsonPath("$.data.sessionAutoCompact", is("false")))
+        .andExpect(jsonPath("$.data.sessionCompactions", is("0")))
         // hosted-call counters (W1.8): empty while the stage is off, a count once it has run
         .andExpect(jsonPath("$.data.factsCalls", is("")))
         .andExpect(jsonPath("$.data.rerankCalls", is("")))

@@ -147,6 +147,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Working-memory sessions over REST (W1.5, #10): `POST /api/v1/sessions/{id}/messages` appends a
+  turn, `GET /api/v1/sessions/{id}` reads the session (summary, raw turns with their consumed flag,
+  budget), `POST .../promote` extracts the unconsumed turns and promotes them into long-term memory
+  through admission, `POST .../compact` folds the consumed turns beyond the recent window into the
+  summary (409 without a summarizer), `DELETE` clears the session. Settings
+  `memory.server.sessions.max-tokens` (8000), `keep-recent` (4) and `auto-compact` (false; on, an
+  append that outgrows the budget promotes and compacts as the capture advisor does in-process).
+  `/api/v1/config` reports the three settings and five counters (`sessionMessagesAppended`,
+  `sessionPromotions`, `sessionRecordsPromoted`, `sessionCompactions`, `sessionMessagesFolded`), so
+  a long-session arm reads "compaction fired" from the server. `TurnExtractor` (memory-core) is the
+  model-free extractor behind promotion: each user or assistant turn becomes one episodic memory.
 - `memory-bench/harness/run_longmemeval.py --retrieval-from <jsonl> --retrieval-unit session|turn`:
   reads another system's retrieval log in LongMemEval's own format and runs it under this arm's
   reader, reading prompt, judge and floor (the benchmark's flat-session / flat-turn branches), so a
