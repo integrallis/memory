@@ -1,0 +1,23 @@
+{
+  "arm": "cr-bench-prompt-rank",
+  "competency": "Conflict_Resolution",
+  "requested": 3,
+  "note": "The rank-order arm of #77's A/B: the benchmark's own FactConsolidation prompt, memories labelled Memory 1..k in retrieval rank order (every cell before #77 read this way), facts + 3-hop walk + supersede, k=40, 1000/100 chunks, 10-token cap, 8 samples x 100 questions, dataset pinned to 7ea066982b14, three replicates on one cpx62 (box 174093777), 2026-11-02.",
+  "replicates": [
+    {
+      "label": "cr-bench-prompt-rank-r1",
+      "dir": "raw/rank-r1-cpx62",
+      "box_type": "cpx62"
+    },
+    {
+      "label": "cr-bench-prompt-rank-r2",
+      "dir": "raw/rank-r2-cpx62",
+      "box_type": "cpx62"
+    },
+    {
+      "label": "cr-bench-prompt-rank-r3",
+      "dir": "raw/rank-r3-cpx62",
+      "box_type": "cpx62"
+    }
+  ]
+}

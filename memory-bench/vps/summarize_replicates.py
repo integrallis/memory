@@ -36,6 +36,20 @@ import os
 import statistics
 import sys
 
+
+# The repository root: this file lives at memory-bench/vps/.
+REPO_ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+
+
+def repo_relative(path):
+    """A path inside the repository is recorded relative to its root, never as the absolute path of
+    whichever checkout ran the summary: a summary regenerated on another machine is then byte-equal
+    and carries no local directory. A path outside the repository is recorded as given."""
+    real = os.path.realpath(path)
+    if real == REPO_ROOT or real.startswith(REPO_ROOT + os.sep):
+        return os.path.relpath(real, REPO_ROOT)
+    return path
+
 # Two-sided 95% Student t critical values by degrees of freedom; 1.960 beyond the table.
 T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306,
        9: 2.262, 10: 2.228, 11: 2.201, 12: 2.179, 13: 2.160, 14: 2.145, 15: 2.131, 16: 2.120,
@@ -45,6 +59,50 @@ T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8:
 
 def t95(df):
     return T95.get(df, 1.960) if df >= 1 else None
+
+
+COST_KEYS = ("reader_tokens_in_mean", "search_ms_p50", "search_ms_p95", "hosted_calls_total", "ingest_wall_s", "store_rejections")
+
+
+def cost_fields(cost):
+    """The cost block flattened to the columns the tables print; a missing block or field is "n/a"."""
+    if not cost:
+        return {k: "n/a" for k in COST_KEYS}
+    search = cost.get("search_ms") or {}
+    calls = cost.get("hosted_calls") or {}
+    return {
+        "reader_tokens_in_mean": cost.get("reader_tokens_in_mean", "n/a") if cost.get("reader_tokens_in_mean") is not None else "n/a",
+        "search_ms_p50": search.get("p50") if search.get("p50") is not None else "n/a",
+        "search_ms_p95": search.get("p95") if search.get("p95") is not None else "n/a",
+        "hosted_calls_total": sum(calls.values()) if calls else "n/a",
+        "ingest_wall_s": cost.get("ingest_wall_s") if cost.get("ingest_wall_s") is not None else "n/a",
+        "store_rejections": cost.get("store_rejections") if cost.get("store_rejections") is not None else "n/a",
+    }
+
+
+def cost_aggregate(replicates):
+    """Means of the numeric cost columns over the ok replicates; "n/a" where any replicate lacks one."""
+    ok = [r for r in replicates if r.get("status") == "ok"]
+    out = {}
+    for key in COST_KEYS:
+        values = [r.get("cost", {}).get(key) for r in ok]
+        if ok and all(isinstance(v, (int, float)) for v in values):
+            out[key] = round(statistics.mean(values), 1)
+        else:
+            out[key] = "n/a"
+    return out
+
+
+def budget_warning(agg, other_agg, other_name, tolerance=0.05):
+    """Two arms named as budget-matched must read within `tolerance` of each other's mean reader
+    tokens; otherwise the comparison is not budget-matched and the summary says so."""
+    a, b = agg.get("cost", {}).get("reader_tokens_in_mean"), other_agg.get("cost", {}).get("reader_tokens_in_mean")
+    if not isinstance(a, (int, float)) or not isinstance(b, (int, float)) or max(a, b) == 0:
+        return f"budget: cannot compare with {other_name} (reader tokens n/a on one side)"
+    diff = abs(a - b) / max(a, b)
+    if diff > tolerance:
+        return f"WARNING: not budget-matched with {other_name}: mean reader tokens {a:.0f} vs {b:.0f} ({100 * diff:.1f} % apart, tolerance {100 * tolerance:.0f} %)"
+    return f"budget-matched with {other_name}: mean reader tokens {a:.0f} vs {b:.0f} ({100 * diff:.1f} % apart)"
 
 
 def read_deployed(directory):
@@ -148,8 +206,15 @@ def summarise_replicate(entry, base):
         **extra,
         "openai_retries": result.get("openai_retries", 0),
         "prompt": config.get("prompt"),
+        # the split (LongMemEval s or oracle); a control split is never averaged with a headline split (#78)
+        "split": (result.get("split") or ((result.get("dataset") or {}).get("split"))) if isinstance(result, dict) else None,
+        # which data the replicate measured; a result that cannot say is summarised as "(not recorded)"
+        "dataset_revision": ((result.get("dataset") or {}).get("revision") if isinstance(result, dict) else None),
         "reader_model": config.get("model"),
         "reader_models_resolved": result.get("reader_models_resolved"),
+        # the cost and latency columns (W1.8, #79): measured by the harness, "n/a" when the result
+        # predates them -- never estimated from anything else
+        "cost": cost_fields(result.get("cost")),
         "server": {k: server.get(k, "") for k in ("build", "retrieval", "index", "embedder", "facts",
                                                    "factsModel", "supersede")},
         "server_after": {k: after.get(k, "") for k in ("factsModelResolved", "factsResponseMismatches",
@@ -200,13 +265,19 @@ def arm_mismatches(arm, replicates):
 
 
 def aggregate(replicates, requested):
+    splits = {r.get("split") for r in replicates if r.get("status") == "ok" and r.get("split")}
+    if len(splits) > 1:
+        raise SystemExit(f"replicates come from different splits {sorted(splits)}: a control split is never averaged "
+                         "with a headline split (#78); summarise them separately")
     ok = [r for r in replicates if r["status"] == "ok"]
     scores = [r["score"] for r in ok]
     secondaries = [r["secondary"] for r in ok]
+    cost = cost_aggregate(replicates)
     n = len(scores)
     agg = {"requested": requested, "completed": n,
            "metric": ok[0]["metric"] if ok else None,
            "secondary_metric": ok[0]["secondary_metric"] if ok else None,
+           "cost": cost,
            "missing": [r["label"] for r in replicates if r["status"] == "missing"],
            "damaged": [r["label"] for r in replicates if r["status"] == "damaged"]}
     if n:
@@ -264,6 +335,11 @@ def markdown(manifest, replicates, agg, mismatches):
         cells = [f"{agg['per_sample_mean'][l]:.1f}" for l in labels]
         lines.append(f"| **mean{sd} (n={agg['completed']} of {agg['requested']})** | | | | | | "
                      f"**{agg['score_mean']:.2f}** | {agg['secondary_mean']:.2f} | " + " | ".join(cells) + " |")
+        c = agg.get("cost") or {}
+        lines += ["", "cost and latency (means over ok replicates): reader tokens in "
+                  f"{c.get('reader_tokens_in_mean', 'n/a')}, search ms p50 {c.get('search_ms_p50', 'n/a')} / p95 "
+                  f"{c.get('search_ms_p95', 'n/a')}, hosted calls {c.get('hosted_calls_total', 'n/a')}, ingest wall s "
+                  f"{c.get('ingest_wall_s', 'n/a')}, store rejections {c.get('store_rejections', 'n/a')}"]
         lines += ["", f"{metric} mean {agg['score_mean']:.2f}{sd}{ci}; {secondary} mean {agg['secondary_mean']:.2f}"
                   + (f" ± {agg['secondary_sd']:.2f}" if agg["secondary_sd"] is not None else "") + "."]
     if agg["missing"]:
@@ -291,6 +367,9 @@ def main():
     ap.add_argument("--requested", type=int, help="override the manifest's requested count")
     ap.add_argument("--out", help="directory for summary.json / summary.md (default: beside the manifest)")
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--budget-matched", default=None, metavar="SUMMARY_JSON",
+                    help="another arm's summary.json this arm is compared with as budget-matched; warns when "
+                         "the mean reader tokens differ by more than 5 %% (W1.8)")
     args = ap.parse_args()
 
     global base_dir
@@ -317,11 +396,17 @@ def main():
     if args.arm:
         arm = json.load(open(args.arm, encoding="utf-8"))
         mismatches = arm_mismatches(arm, replicates)
+    budget_check = None
+    if args.budget_matched:
+        other = json.load(open(args.budget_matched, encoding="utf-8"))
+        budget_check = budget_warning(agg, other.get("aggregate") or {}, os.path.basename(os.path.dirname(os.path.abspath(args.budget_matched))) or args.budget_matched)
+        print(budget_check)
     out_dir = args.out or base_dir
     os.makedirs(out_dir, exist_ok=True)
     summary = {"manifest": [os.path.relpath(m, out_dir) for m in args.manifest], "arm": manifest.get("arm"),
-               "arm_file": args.arm, "competency": manifest.get("competency"),
-               "aggregate": agg, "replicates": replicates, "arm_mismatches": mismatches}
+               "arm_file": repo_relative(args.arm) if args.arm else None, "competency": manifest.get("competency"),
+               "aggregate": agg, "replicates": replicates, "arm_mismatches": mismatches,
+               "budget_check": budget_check}
     with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
     md = markdown(manifest, replicates, agg, mismatches)

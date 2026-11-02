@@ -54,6 +54,8 @@ def main():
     ap.add_argument("--competency", default="Conflict_Resolution")
     ap.add_argument("--arm", default="trunk", choices=["chunks", "walk", "trunk"])
     ap.add_argument("--require", action="append", default=[], metavar="KEY=VALUE")
+    ap.add_argument("--dataset-revision", default=None,
+                    help="HF commit sha of ai-hyz/MemoryAgentBench; defaults to the harness's pin (#77)")
     # The reader the arm will run, so the gate can ask the vendor for it once and read back the
     # id it serves. Must match the arm's --model; both refuse an alias (model_ids.py).
     ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot)
@@ -140,7 +142,11 @@ def main():
 
     # ---------------------------------------------------------------- 3
     stage(3, "one sample ingests, and every stage is timed for extrapolation")
-    sample = list(load_dataset("ai-hyz/MemoryAgentBench", split=args.competency))[args.sample]
+    from run_memory_bench import DATASET, pinned_revision  # the harness's own pin, one definition
+    from run_memory_bench import DATASET_REVISION
+    revision = pinned_revision(args.dataset_revision or DATASET_REVISION)
+    sample = list(load_dataset(DATASET, split=args.competency, revision=revision))[args.sample]
+    check("dataset revision pinned", True, f"{DATASET} @ {revision}")
     tok = tiktoken.encoding_for_model("gpt-4o-mini")
     ids = tok.encode(sample["context"])
     stride = max(1, args.chunk_size - args.chunk_overlap)

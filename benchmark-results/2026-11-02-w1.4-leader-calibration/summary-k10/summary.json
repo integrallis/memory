@@ -1,0 +1,215 @@
+{
+  "manifest": [
+    "../replicates-k10.json"
+  ],
+  "arm": "lme-mempalace-k10",
+  "arm_file": "memory-bench/vps/arms/lme-mempalace-k10.json",
+  "competency": "LongMemEval-S",
+  "aggregate": {
+    "requested": 3,
+    "completed": 3,
+    "metric": "judged acc",
+    "secondary_metric": "task-avg",
+    "cost": {
+      "reader_tokens_in_mean": "n/a",
+      "search_ms_p50": "n/a",
+      "search_ms_p95": "n/a",
+      "hosted_calls_total": "n/a",
+      "ingest_wall_s": "n/a",
+      "store_rejections": "n/a"
+    },
+    "missing": [],
+    "damaged": [],
+    "score_mean": 70.53,
+    "secondary_mean": 71.12,
+    "score_sd": 1.15,
+    "secondary_sd": 1.74,
+    "t95_df": 2,
+    "t95_half_width": 2.87,
+    "score_ci95": [
+      67.66,
+      73.4
+    ],
+    "per_sample_mean": {
+      "knowledge-update": 84.62,
+      "multi-session": 54.64,
+      "single-session-assistant": 96.43,
+      "single-session-preference": 32.22,
+      "single-session-user": 96.66,
+      "temporal-reasoning": 62.16,
+      "abstention": 76.67
+    }
+  },
+  "replicates": [
+    {
+      "label": "lme-mempalace-k10-r1",
+      "dir": "raw/k10-r1-cpx22",
+      "box_type": "cpx22",
+      "jar_sha256": "e293a8770fd3b8d64475e7cbe5b644abc2b0c75700d73041ac455cd9a688defe",
+      "commit": "1b45d8a-dirty",
+      "status": "ok",
+      "results_file": "raw/k10-r1-cpx22/results_LongMemEval-S_20261102_025613.json",
+      "run_tag": "lme-mempalace-k10-r1",
+      "timestamp": "2026-11-02T02:19:09.603421+00:00",
+      "metric": "judged acc",
+      "secondary_metric": "task-avg",
+      "score": 71.2,
+      "secondary": 73.01,
+      "questions": 500,
+      "question_failures": 0,
+      "arm": "external-retrieval",
+      "judge_model": "gpt-4o-2024-08-06",
+      "judge_models_resolved": {
+        "gpt-4o-2024-08-06": 500
+      },
+      "ingest_turns_per_second": null,
+      "openai_retries": 0,
+      "prompt": null,
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 500
+      },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
+      "server": {
+        "build": "",
+        "retrieval": "",
+        "index": "",
+        "embedder": "",
+        "facts": "",
+        "factsModel": "",
+        "supersede": ""
+      },
+      "server_after": null,
+      "per_sample": {
+        "knowledge-update": 84.62,
+        "multi-session": 52.63,
+        "single-session-assistant": 96.43,
+        "single-session-preference": 43.33,
+        "single-session-user": 97.14,
+        "temporal-reasoning": 63.91,
+        "abstention": 76.67
+      }
+    },
+    {
+      "label": "lme-mempalace-k10-r2",
+      "dir": "raw/k10-r2-cpx22",
+      "box_type": "cpx22",
+      "jar_sha256": "e293a8770fd3b8d64475e7cbe5b644abc2b0c75700d73041ac455cd9a688defe",
+      "commit": "1b45d8a-dirty",
+      "status": "ok",
+      "results_file": "raw/k10-r2-cpx22/results_LongMemEval-S_20261102_033337.json",
+      "run_tag": "lme-mempalace-k10-r2",
+      "timestamp": "2026-11-02T02:57:54.515582+00:00",
+      "metric": "judged acc",
+      "secondary_metric": "task-avg",
+      "score": 71.2,
+      "secondary": 70.77,
+      "questions": 500,
+      "question_failures": 0,
+      "arm": "external-retrieval",
+      "judge_model": "gpt-4o-2024-08-06",
+      "judge_models_resolved": {
+        "gpt-4o-2024-08-06": 500
+      },
+      "ingest_turns_per_second": null,
+      "openai_retries": 0,
+      "prompt": null,
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 500
+      },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
+      "server": {
+        "build": "",
+        "retrieval": "",
+        "index": "",
+        "embedder": "",
+        "facts": "",
+        "factsModel": "",
+        "supersede": ""
+      },
+      "server_after": null,
+      "per_sample": {
+        "knowledge-update": 83.33,
+        "multi-session": 58.65,
+        "single-session-assistant": 96.43,
+        "single-session-preference": 26.67,
+        "single-session-user": 97.14,
+        "temporal-reasoning": 62.41,
+        "abstention": 80.0
+      }
+    },
+    {
+      "label": "lme-mempalace-k10-r3",
+      "dir": "raw/k10-r3-cpx22",
+      "box_type": "cpx22",
+      "jar_sha256": "e293a8770fd3b8d64475e7cbe5b644abc2b0c75700d73041ac455cd9a688defe",
+      "commit": "1b45d8a-dirty",
+      "status": "ok",
+      "results_file": "raw/k10-r3-cpx22/results_LongMemEval-S_20261102_040945.json",
+      "run_tag": "lme-mempalace-k10-r3",
+      "timestamp": "2026-11-02T03:34:43.706733+00:00",
+      "metric": "judged acc",
+      "secondary_metric": "task-avg",
+      "score": 69.2,
+      "secondary": 69.58,
+      "questions": 500,
+      "question_failures": 0,
+      "arm": "external-retrieval",
+      "judge_model": "gpt-4o-2024-08-06",
+      "judge_models_resolved": {
+        "gpt-4o-2024-08-06": 500
+      },
+      "ingest_turns_per_second": null,
+      "openai_retries": 0,
+      "prompt": null,
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 500
+      },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
+      "server": {
+        "build": "",
+        "retrieval": "",
+        "index": "",
+        "embedder": "",
+        "facts": "",
+        "factsModel": "",
+        "supersede": ""
+      },
+      "server_after": null,
+      "per_sample": {
+        "knowledge-update": 85.9,
+        "multi-session": 52.63,
+        "single-session-assistant": 96.43,
+        "single-session-preference": 26.67,
+        "single-session-user": 95.71,
+        "temporal-reasoning": 60.15,
+        "abstention": 73.33
+      }
+    }
+  ],
+  "arm_mismatches": [],
+  "budget_check": null
+}

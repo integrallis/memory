@@ -16,8 +16,90 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `sessionPromotions`, `sessionRecordsPromoted`, `sessionCompactions`, `sessionMessagesFolded`), so
   a long-session arm reads "compaction fired" from the server. `TurnExtractor` (memory-core) is the
   model-free extractor behind promotion: each user or assistant turn becomes one episodic memory.
+### Fixed
+- A store response carries the id that was written (#64). A near duplicate is written under its
+  own id (the store keeps both; `AdmissionTest` documents why), but `POST /api/v1/memories`
+  answered with the neighbour's record and "Memory created successfully", so a caller could not
+  address, pin or erase the record it had just created, and an erasure keyed on the returned id
+  would have erased the neighbour. The response now returns the written record with a message
+  naming the neighbour and the similarity; an exact duplicate answers with the record that
+  already holds the bytes and a message saying nothing was written (the status stays 201 on
+  every path: clients treat the store as idempotent). One LongMemEval-S question
+  stored 273 turns and got 253 distinct ids before this; the harness's `mapped_by_text` counter
+  stays as the check that it is 273 now.
+- A text longer than the embedder's token window is stored, not refused (#65). The in-process
+  models refuse a sequence over their window (2,048 tokens for embeddinggemma) and the server
+  relayed that as HTTP 400, so 188 of 122,407 LongMemEval user turns in one W1.2 replicate were
+  never stored. `WindowedEmbedder` (memory-core) now wraps every embedder the facade is given:
+  a refused text is split at whitespace until every piece embeds and the record's vector is the
+  pieces' length-weighted mean at their norm; the full text is stored and indexed lexically. A
+  refusal that is not about length still propagates. `/api/v1/config` reports `longTextPolicy`
+  (`split-and-pool`), `longTextsSplit` and `longTextMaxPieces`, so an arm records how often the
+  window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
+- BEAM arm (#82): `beam_protocol.py build/check` reads BEAM's protocol from the mem0 benchmark
+  suite at a pinned commit by parsing (question types, answer and judge prompts, scoring rules,
+  dataset ids and revisions, CC BY-SA licence) into `beam_protocol.json`; `beam_scoring.py` ports
+  the suite's aggregate scoring by reading and `check_beam_scoring.py` reproduces the suite's
+  committed 1M and 10M metric tables to the digit from their per-question evaluations; `run_beam.py`
+  ingests a split's conversations (one record per user+assistant exchange, anchors as event time),
+  answers with BEAM's prompt from the top-k memories at several cutoffs, judges per rubric nugget
+  (event ordering by Kendall τ-b) and scores as the suite does; arms `beam-100k-floor`,
+  `beam-100k-judged`, `beam-1m-judged`. The data is downloaded at run time and never committed.
+- `run_longmemeval.py --split s|oracle` (#78): the oracle split (`longmemeval_oracle.json`, pinned to
+  revision `98d7416c24`, sha256 recorded in `lme_protocol.json` as `dataset_oracle`) runs under the
+  same protocol as a labelled control, `split` in every result and `-oracle` in the arm name;
+  `summarize_replicates.py` refuses to average replicates from different splits. The oracle haystack
+  is each question's evidence sessions only (1.9 sessions, 11 user turns per question against 244.8
+  in S), which is what one vendor's 96.2 was measured on; the control says what that is worth.
+  Measured 2026-11-02 (E115): 77.20 on the oracle split under E112's exact protocol, +9.13 over the real
+  split's 68.07 ± 0.42; with every evidence session in front of it the reader still answers 77 %, so
+  retrieval costs about nine points on the real split and the reader about twenty-three.
+- `vendor_judge.py` (#75): builds `vendor_judge_prompts.json` from mem0's benchmark suite at a
+  pinned commit by parsing (commit and sha256 recorded), checks it against the clone, and re-judges
+  a committed `judged_*.jsonl` under the vendor's unified "lean toward yes" prompt with the vendor's
+  verdict rule, model named and dated, no new answers; reports the delta per type against the
+  benchmark's own judge.
+- `vendor_judge.py` (#75) also takes `--resume` (a run stopped by a time limit continues from its
+  output files, one verdict per answer). Measured 2026-11-02 (E116): on E112's 1,500 answers the
+  vendor's "lean toward yes" judge prompt adds +3.40 points under gpt-4o-2024-08-06 and +0.47 under
+  gpt-5-2025-08-07; the judge is not where the vendor's 93–94 comes from.
+- Cost and latency columns beside every accuracy row (W1.8, #79). The three harnesses record, per
+  question, the reader's prompt and completion tokens as the vendor billed them (`reader_tokens_in`,
+  `reader_tokens_out`) and the wall time of the memory search (`search_ms`); per run, a `cost` block
+  (`instruments.cost_block`, one shape for all three): hosted calls by resolved model id and by role
+  (reader, judge, sufficiency), tokens by role, the reader's mean prompt tokens (the budget), search
+  p50/p95, ingest wall time, store rejections, and the server's own hosted-call counters read back
+  from `/config` after the run. `summarize_replicates.py` prints the columns per replicate and
+  their means ("n/a" where a result predates them, never an estimate) and `--budget-matched
+  <other summary.json>` warns when two arms named as budget-matched differ by more than 5 % in
+  mean reader tokens; `check_summarize.py` is the self-check.
+- `/api/v1/config` reports `factsCalls`, `rerankCalls` and `summarizerCalls`: how many hosted calls
+  each stage has made since the server started (empty while the stage is off), so an arm's
+  server-side spend is counted, not inferred from its logs.
+- Harness instruments (#76): `run_longmemeval.py` and `run_locomo.py` take `--cutoffs K,K,...`
+  (one retrieval at the largest k, a reader+judge pass at every k, `judged_by_cutoff` in the result:
+  the budget curve mem0's suite draws from one retrieval, without a second ingestion; rows keep
+  `hit_keys` so a result can be re-read later) and `--judge-mode answer|sufficiency|both`
+  (`instruments.SufficiencyJudge`: does the retrieved context alone contain what the gold answer
+  needs? reported per type and as a four-way agreement with the answer judge, which separates
+  reader failures from retrieval failures; abstention and adversarial questions excluded). The
+  shared pieces live in `memory-bench/harness/instruments.py` so a setting means the same thing on
+  both runners. `arena.py` is a blind pairwise arena for two variants' outputs over the same
+  inputs (seeded order, every pair carries its seed, a tally that reveals the order; human or model
+  chooser), after Letta's reflection arena. Self-checks: `check_cutoffs.py`, `check_arena.py`.
+- `memory-bench/harness/run_memory_bench.py` loads `ai-hyz/MemoryAgentBench` at a pinned commit
+  (`--dataset-revision`, default `7ea066982b14…`, the `main` of 2026-11-02 whose last data commit
+  is `00d1946` of 2025-10-07); a branch name is refused and the revision is recorded in every
+  result (`dataset.revision`) and printed by `preflight.py`. Both the benchmark's harness and ours
+  had loaded `main` (#77). `--hit-order rank|oldest-first` chooses how retrieved memories are
+  labelled `Memory 1..k` for the reader: retrieval rank (every cell before #77) or oldest event time
+  first, so the benchmark prompt's "a newer fact has a larger serial number" holds in the context
+  it reads (the benchmark repository's third-party arm does this); one helper behind all four
+  context sites, `check_hit_order.py` as the self-check, arms `cr-bench-prompt-{rank,oldest-first}`.
+- Search and get responses carry `occurredAt`, the event time a memory was stored with, beside
+  `createdAt` (when it was recorded), so a reader can order memories by when things happened.
 - Dependencies: `modeljars` 0.1.34 → 0.1.73, which carries `models` 0.5.9 and `vectors` 0.1.32;
   `gradle.properties` records all three and the build's version guard checks that what resolves is
   what is declared. No source change was needed. Verified with `./gradlew build
@@ -74,6 +156,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- `memory-bench/harness/run_longmemeval.py --retrieval-from <jsonl> --retrieval-unit session|turn`:
+  reads another system's retrieval log in LongMemEval's own format and runs it under this arm's
+  reader, reading prompt, judge and floor (the benchmark's flat-session / flat-turn branches), so a
+  leader is compared under one protocol. `mempalace_raw_retrieval.py` is our implementation of
+  MemPalace's raw session retrieval (read at source) with a question-by-question comparator against
+  its committed result file; arms `lme-mempalace-k5.json` and `lme-mempalace-k10.json`.
+  Measured 2026-11-02 (E114, `benchmark-results/2026-11-02-w1.4-leader-calibration/`): the
+  retrieval reproduces MemPalace's published 96.6 % R@5 exactly (500 of 500 questions identical);
+  under E112's reader, prompt, judge and floor it scores 71.60 ± 0.80 at five sessions (≈ 13.6k
+  tokens) and 70.53 ± 1.15 at ten (≈ 26.0k tokens, the budget E112 read), against our 68.07 ± 0.42
+  — a published null for our turn-level retrieval unit on this benchmark.
 - `memory-bench/harness/run_locomo.py`: LoCoMo-10 under the benchmark's own reading prompt, scored
   two ways — LoCoMo's Porter-stemmed token F1 with its per-category rules (`locomo_scoring.py`,
   re-implemented and cross-checked against the clone) and the Mem0 paper's LLM judge

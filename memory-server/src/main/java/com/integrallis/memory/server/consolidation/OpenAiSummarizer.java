@@ -43,6 +43,7 @@ public final class OpenAiSummarizer implements Summarizer {
   private final String key;
   private volatile String resolvedModel = "";
   private final AtomicInteger responseModelMismatches = new AtomicInteger();
+  private final AtomicInteger calls = new AtomicInteger();
 
   public OpenAiSummarizer(String model) {
     this.model = ModelSnapshots.requireDated(model, "memory.server.summarizer.model");
@@ -59,6 +60,11 @@ public final class OpenAiSummarizer implements Summarizer {
   }
 
   /** The id the vendor reported on the latest response; empty before the first. */
+  /** How many hosted calls this stage has made since the server started (W1.8, #79). */
+  public int calls() {
+    return calls.get();
+  }
+
   public String resolvedModel() {
     return resolvedModel;
   }
@@ -104,6 +110,7 @@ public final class OpenAiSummarizer implements Summarizer {
               .timeout(Duration.ofSeconds(180))
               .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
               .build();
+      calls.incrementAndGet();
       var response = client.send(request, HttpResponse.BodyHandlers.ofString());
       if (response.statusCode() != 200) {
         throw new IllegalStateException(

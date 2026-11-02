@@ -56,6 +56,8 @@ from openai import OpenAI
 
 import model_ids
 import run_memory_bench as bench
+import instruments
+from instruments import SUFFICIENCY_PROMPT, SufficiencyJudge, cutoff_plan  # noqa: F401 - re-exported for check_cutoffs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROTOCOL = json.load(open(os.path.join(HERE, "lme_protocol.json"), encoding="utf-8"))
@@ -70,16 +72,18 @@ def sha256_of(path):
     return h.hexdigest()
 
 
-def load_dataset(path, allow_download):
+def load_dataset(path, allow_download, spec=None):
     """The benchmark's released file, digest-checked. Downloaded from its published URL when
-    absent and allowed: an unfetched public file is "not done yet", not a blocker."""
-    want = PROTOCOL["dataset"]["sha256"]
+    absent and allowed: an unfetched public file is "not done yet", not a blocker. `spec` is the
+    protocol's dataset entry (the S split by default; the oracle split for the #78 control)."""
+    spec = spec or PROTOCOL["dataset"]
+    want = spec["sha256"]
     if not os.path.exists(path):
         if not allow_download:
-            raise SystemExit(f"dataset not found at {path}; pass --download to fetch it from {PROTOCOL['dataset']['url']}")
+            raise SystemExit(f"dataset not found at {path}; pass --download to fetch it from {spec['url']}")
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        print(f"downloading {PROTOCOL['dataset']['url']} -> {path}", flush=True)
-        with requests.get(PROTOCOL["dataset"]["url"], stream=True, timeout=600) as r:
+        print(f"downloading {spec['url']} -> {path}", flush=True)
+        with requests.get(spec["url"], stream=True, timeout=600) as r:
             r.raise_for_status()
             with open(path + ".part", "wb") as f:
                 for chunk in r.iter_content(1 << 20):
@@ -89,8 +93,8 @@ def load_dataset(path, allow_download):
     if got != want:
         raise SystemExit(f"dataset digest mismatch at {path}: {got} != {want}; this is not the benchmark's file")
     data = json.load(open(path, encoding="utf-8"))
-    if len(data) != PROTOCOL["dataset"]["questions"]:
-        raise SystemExit(f"expected {PROTOCOL['dataset']['questions']} questions, found {len(data)}")
+    if len(data) != spec["questions"]:
+        raise SystemExit(f"expected {spec['questions']} questions, found {len(data)}")
     return data, got
 
 
@@ -110,6 +114,7 @@ class Judge:
         self.client = OpenAI(timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.response_models = collections.Counter()
         self.retries = 0
+        self.usage = instruments.Usage()
         self.spec = PROTOCOL["judge"]
 
     def prompt(self, question_type, question_id, question, answer, hypothesis):
@@ -128,6 +133,7 @@ class Judge:
                     n=self.spec["completion"]["n"], temperature=self.spec["completion"]["temperature"],
                     max_tokens=self.spec["completion"]["max_tokens"])
                 self.response_models[getattr(response, "model", None) or "(unreported)"] += 1
+                self.usage.add(response)
                 text = (response.choices[0].message.content or "").strip()
                 return "yes" in text.lower(), text
             except Exception as exc:  # noqa: BLE001 - transport faults are the point
@@ -138,6 +144,39 @@ class Judge:
                 print(f"    [judge] attempt {attempt + 1} failed ({exc}); retrying in {wait}s", flush=True)
                 time.sleep(wait)
         raise RuntimeError("unreachable")
+
+
+def hit_keys(hits, id_map, text_map):
+    """Each hit as the (session, turn) it mapped to, or None, so a result can be re-read at another
+    cutoff without the server: what `history_string` resolves, kept beside the row."""
+    keys = []
+    for hit in hits:
+        key = id_map.get(hit.get("id"))
+        if key is None:
+            key = text_map.get((hit.get("sessionId"), (hit.get("text") or "").strip()))
+        keys.append(list(key) if key is not None else None)
+    return keys
+
+
+def metrics_by_cutoff(rows, cutoffs):
+    """The judged metrics at every cutoff, each computed over the rows that were read at it."""
+    out = {}
+    for c in cutoffs:
+        key = str(c)
+        pseudo = []
+        for r in rows:
+            at = (r.get("by_cutoff") or {}).get(key)
+            if at is None or at.get("label") is None:
+                continue
+            pseudo.append({**r, "label": at["label"]})
+        out[key] = metrics(pseudo) | {"n_rows": len(pseudo)}
+    return out
+
+
+def sufficiency_metrics(rows):
+    """LongMemEval's view of the shared instrument: by question type, the answer judge's label, and
+    abstention questions left out."""
+    return instruments.sufficiency_metrics(rows, "question_type", "label", exclude=lambda r: bool(r.get("abstention")))
 
 
 def probe(client_openai, model, label):
@@ -257,6 +296,66 @@ def history_string(entry, hits, id_map, text_map, k, history_format):
     return text, len(rounds), unmapped, unmapped_hits, by_text
 
 
+def load_external_retrieval(path):
+    """A LongMemEval-format retrieval log: question_id -> ranked corpus ids. The file's own sha256 is
+    recorded in the results so the retrieval it stands for can be named exactly."""
+    ranked = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            ranked[row["question_id"]] = [it["corpus_id"] for it in row["retrieval_results"]["ranked_items"]]
+    return ranked, sha256_of(path)
+
+
+def history_from_external(entry, corpus_ids, unit, k, history_format):
+    """run_generation.py's flat-session / flat-turn branches over an external ranking: sessions by id
+    (the 'noans_'/'answer_' spelling normalised as upstream does), or turns expanded to rounds."""
+    index = {sid: i for i, sid in enumerate(entry["haystack_session_ids"])}
+    rounds = []
+    unmapped = 0
+    for cid in corpus_ids[:k]:
+        sid = cid.replace("noans_", "answer_")
+        if unit == "turn" and "_turn_" in sid:
+            sid, t = sid.rsplit("_turn_", 1)
+            s = index.get(sid)
+            if s is None:
+                unmapped += 1
+                continue
+            session = entry["haystack_sessions"][s]
+            # MemPalace numbers user turns from 0 within the session; map to the turn position
+            user_positions = [p for p, turn in enumerate(session) if turn.get("role") == "user"]
+            try:
+                pos = user_positions[int(t)]
+            except (ValueError, IndexError):
+                unmapped += 1
+                continue
+            chunk = [dict(session[pos])]
+            if pos + 1 < len(session):
+                chunk.append(dict(session[pos + 1]))
+        else:
+            s = index.get(sid)
+            if s is None:
+                unmapped += 1
+                continue
+            chunk = [dict(turn) for turn in entry["haystack_sessions"][s]]
+        for turn in chunk:
+            turn.pop("has_answer", None)
+        rounds.append((entry["haystack_dates"][s], chunk))
+    rounds.sort(key=lambda x: x[0])
+    block = PROTOCOL["reading"]["session_block"]
+    text = ""
+    for i, (date, chunk) in enumerate(rounds):
+        if history_format == "json":
+            sess = PROTOCOL["reading"]["json_session_prefix"] + json.dumps(chunk)
+        else:
+            sess = "".join(PROTOCOL["reading"]["nl_turn_format"].format(turn["role"], turn["content"].strip())
+                           for turn in chunk)
+        text += block.format(i + 1, date, sess)
+    return text, len(rounds), unmapped
+
+
 def truncate(text, encoding, limit):
     tokens = encoding.encode(text, allowed_special={"<|endoftext|>"})
     if len(tokens) <= limit:
@@ -304,6 +403,24 @@ def main():
                     help="the benchmark's 'con' step-by-step prompt (recommended upstream) or the direct one")
     ap.add_argument("--history-format", choices=["json", "nl"], default="json")
     ap.add_argument("--floor", action="store_true", help="no memory: the reader alone under the no-retrieval prompt")
+    ap.add_argument("--retrieval-from", default=None, metavar="JSONL",
+                    help="read retrieval results from a LongMemEval-format retrieval log (one line per question with "
+                         "retrieval_results.ranked_items[].corpus_id) instead of this server: an external system's "
+                         "retrieval under this arm's reader, judge and floor (W1.4)")
+    ap.add_argument("--retrieval-unit", choices=["session", "turn"], default="session",
+                    help="what a corpus_id in --retrieval-from names; with 'session' the whole session is read "
+                         "(run_generation.py flat-session), with 'turn' the turn is expanded to its round (flat-turn)")
+    ap.add_argument("--cutoffs", default="", metavar="K,K,...",
+                    help="also read and judge the same retrieval at these k (the arm's --retrieve-num is always "
+                         "included); one retrieval, one ingestion, a reader+judge pass per k (#76)")
+    ap.add_argument("--judge-mode", choices=["answer", "sufficiency", "both"], default="answer",
+                    help="answer: the benchmark's judge on the reader's answer (default); sufficiency: no reader, "
+                         "a judge asks whether the retrieved context alone contains what the gold answer needs; "
+                         "both: answer and sufficiency on the same retrieval, with their agreement reported (#76)")
+    ap.add_argument("--split", choices=["s", "oracle"], default="s",
+                    help="s: LongMemEval-S (the benchmark); oracle: the same questions with only their evidence "
+                         "sessions as the haystack -- a control that is never a headline and is never averaged with "
+                         "an S result (#78)")
     ap.add_argument("--max-questions", type=int, default=None)
     ap.add_argument("--types", default="", help="comma-separated question types to keep (default all)")
     ap.add_argument("--shard", default=None, metavar="i/n", help="question list strided into n shards; run shard i (1-based)")
@@ -312,12 +429,23 @@ def main():
                     help="assert the server reports this setting before running; repeatable")
     ap.add_argument("--output-dir", default="./results")
     ap.add_argument("--checkpoint-every", type=int, default=10)
+    ap.add_argument("--resume", default=None, metavar="PARTIAL_JSON",
+                    help="continue a run from its checkpoint: rows already judged (or failed) are kept, their questions "
+                         "skipped, the jsonl outputs appended; the run tag must be the checkpoint's. A run stopped by a "
+                         "time limit is resumed, never re-judged, so the record keeps one verdict per question")
     args = ap.parse_args()
 
     if not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("FATAL: OPENAI_API_KEY is not set")
     run_tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-    arm = "floor" if args.floor else "judged"
+    dataset_spec = PROTOCOL["dataset"] if args.split == "s" else PROTOCOL["dataset_oracle"]
+    if args.split == "oracle" and os.path.basename(args.dataset) == PROTOCOL["dataset"]["file"]:
+        # the S default path with the oracle split asked for: point at the oracle file beside it
+        args.dataset = os.path.join(os.path.dirname(args.dataset), dataset_spec["file"])
+    arm = "floor" if args.floor else ("external-retrieval" if args.retrieval_from else "judged")
+    if args.split == "oracle":
+        arm += "-oracle"
+    external, external_sha = (load_external_retrieval(args.retrieval_from) if args.retrieval_from else (None, None))
     gen_length = PROTOCOL["reading"]["gen_length"][args.reading]
     model_max = PROTOCOL["reading"]["model_max_length"].get(args.model, 128000)
     context_limit = model_max - gen_length - 1000
@@ -325,7 +453,7 @@ def main():
 
     print(f"LongMemEval-S {arm} arm — reader {args.model}, judge {args.judge_model}, k={args.retrieve_num}, "
           f"reading={args.reading}, history={args.history_format}, index-roles={args.index_roles}, tag {run_tag}")
-    data, dataset_sha = load_dataset(args.dataset, args.download)
+    data, dataset_sha = load_dataset(args.dataset, args.download, dataset_spec)
     questions = data
     if args.types:
         wanted = {t.strip() for t in args.types.split(",") if t.strip()}
@@ -338,14 +466,16 @@ def main():
         questions = questions[: args.max_questions]
     print(f"questions: {len(questions)} of {len(data)}", flush=True)
 
-    client = bench.MemoryServerClient(args.base_url, COMPETENCY, args.model, args.retrieve_num, "base",
+    cutoffs = cutoff_plan(args.retrieve_num, args.cutoffs)
+    client = bench.MemoryServerClient(args.base_url, COMPETENCY, args.model, max(cutoffs), "base",
                                       max_answer_tokens=gen_length)
     judge = Judge(args.judge_model)
+    sufficiency = SufficiencyJudge(args.judge_model) if args.judge_mode in ("sufficiency", "both") else None
     probe(client.openai, args.model, "reader")
     probe(judge.client, args.judge_model, "judge")
 
     server_config = {}
-    if not args.floor:
+    if not args.floor and not args.retrieval_from:
         if not client.healthy():
             raise SystemExit(f"server at {args.base_url} failed the health check")
         server_config = client.config()
@@ -365,8 +495,13 @@ def main():
         "config": vars(args), "run_tag": run_tag, "server_config": server_config,
         "protocol": {"source": PROTOCOL["source"], "reading": args.reading, "history_format": args.history_format,
                      "topk": args.retrieve_num, "index_roles": args.index_roles, "gen_length": gen_length,
+                     "cutoffs": cutoffs, "judge_mode": args.judge_mode,
                      "context_limit_tokens": context_limit, "judge_completion": PROTOCOL["judge"]["completion"]},
-        "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"]},
+        "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": dataset_spec["file"], "split": args.split,
+                    "control": bool(dataset_spec.get("control"))},
+        "split": args.split,
+        "external_retrieval": ({"path": args.retrieval_from, "sha256": external_sha, "unit": args.retrieval_unit,
+                                "questions": len(external)} if external is not None else None),
         "reader_model": args.model, "reader_models_resolved": {},
         "judge_model": args.judge_model, "judge_models_resolved": {},
         "openai_retries": 0, "judge_retries": 0, "question_failures": 0,
@@ -376,8 +511,23 @@ def main():
     partial = os.path.join(args.output_dir, f"partial_{COMPETENCY}_{run_tag}.json")
     hyp_path = os.path.join(args.output_dir, f"hypotheses_{run_tag}.jsonl")
     judged_path = os.path.join(args.output_dir, f"judged_{run_tag}.jsonl")
-    hyp_f = open(hyp_path, "w", encoding="utf-8")
-    judged_f = open(judged_path, "w", encoding="utf-8")
+    resumed = {}
+    if args.resume:
+        prior = json.load(open(args.resume, encoding="utf-8"))
+        if prior.get("run_tag") != run_tag:
+            raise SystemExit(f"--resume: the checkpoint's run tag is {prior.get('run_tag')!r}; pass --run-tag {prior.get('run_tag')}")
+        for r in prior.get("rows", []):
+            if r.get("label") is not None or r.get("failed"):
+                resumed[r["question_id"]] = r
+        results["rows"] = list(resumed.values())
+        results["question_failures"] = sum(1 for r in resumed.values() if r.get("failed"))
+        results["ingest"] = prior.get("ingest") or {}
+        results["resumed_from"] = {"checkpoint": os.path.basename(args.resume), "rows": len(resumed), "prior_reader_models_resolved": prior.get("reader_models_resolved"),
+                                   "prior_judge_models_resolved": prior.get("judge_models_resolved"), "prior_openai_retries": prior.get("openai_retries"),
+                                   "prior_judge_retries": prior.get("judge_retries")}
+        print(f"[resume] {len(resumed)} questions kept from {args.resume}; {len(questions) - len(resumed)} to go", flush=True)
+    hyp_f = open(hyp_path, "a" if args.resume else "w", encoding="utf-8")
+    judged_f = open(judged_path, "a" if args.resume else "w", encoding="utf-8")
 
     def checkpoint():
         results["reader_models_resolved"] = dict(client.response_models)
@@ -385,12 +535,28 @@ def main():
         results["openai_retries"] = client.openai_retries
         results["judge_retries"] = judge.retries
         results["judged"] = metrics(results["rows"])
+        roles = {"reader": client.usage, "judge": judge.usage}
+        models = {"reader": client.response_models, "judge": judge.response_models}
+        if sufficiency is not None:
+            roles["sufficiency"], models["sufficiency"] = sufficiency.usage, sufficiency.response_models
+        results["cost"] = instruments.cost_block(
+            roles, models, client.search_ms, results["rows"], ingest=results.get("ingest") or None,
+            store_rejections=sum(r.get("store_failures") or 0 for r in results["rows"]),
+            server_after=results.get("server_config_after"))
+        results["judged_by_cutoff"] = metrics_by_cutoff(results["rows"], cutoffs) if len(cutoffs) > 1 else None
+        results["sufficiency"] = sufficiency_metrics(results["rows"]) if sufficiency is not None else None
+        if sufficiency is not None:
+            results["sufficiency_judge_models_resolved"] = dict(sufficiency.response_models)
+            results["sufficiency_retries"] = sufficiency.retries
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 
-    total_turns = total_seconds = 0.0
+    total_turns = float((results.get("ingest") or {}).get("turns_stored") or 0)
+    total_seconds = float((results.get("ingest") or {}).get("seconds") or 0)
     for index, entry in enumerate(questions):
         qid = entry["question_id"]
+        if qid in resumed:
+            continue
         row = {"question_id": qid, "question_type": entry["question_type"], "abstention": "_abs" in qid,
                "question": entry["question"], "answer": entry["answer"], "question_date": entry["question_date"]}
         try:
@@ -400,6 +566,18 @@ def main():
                     template += PROTOCOL["reading"]["templates"]["no_retrieval_cot_suffix"]
                 prompt = template.format(entry["question"])
                 row.update(turns_stored=0, store_failures=0, retrieved=0, rounds=0, unmapped=0, ingest_seconds=0.0)
+            elif external is not None:
+                ids = external.get(qid)
+                if ids is None:
+                    raise KeyError(f"no retrieval results for {qid} in {args.retrieval_from}")
+                history, rounds, unmapped = history_from_external(entry, ids, args.retrieval_unit, args.retrieve_num, args.history_format)
+                history, history_tokens, truncated = truncate(history, encoding, context_limit)
+                histories = {c: history_from_external(entry, ids, args.retrieval_unit, c, args.history_format)[0]
+                             for c in cutoffs if c != args.retrieve_num}
+                prompt = PROTOCOL["reading"]["templates"][args.reading].format(history, entry["question_date"], entry["question"])
+                row.update(turns_stored=0, store_failures=0, retrieved=len(ids), rounds=rounds, unmapped=unmapped,
+                           mapped_by_text=0, history_tokens=history_tokens, truncated=truncated, ingest_seconds=0.0,
+                           retrieval_ids=ids[: args.retrieve_num])
             else:
                 user_id = f"{run_tag}-{qid}"
                 id_map, text_map, stored, failures, undated, seconds = ingest(client, entry, user_id, args.index_roles, args.store_workers)
@@ -414,14 +592,50 @@ def main():
                            retrieved=len(hits), rounds=rounds, unmapped=unmapped, unmapped_hits=unmapped_hits,
                            mapped_by_text=by_text, stored_ids=len(id_map), history_tokens=history_tokens,
                            truncated=truncated, ingest_seconds=round(seconds, 1),
-                           ingest_turns_per_second=round(stored / seconds, 2) if seconds else None)
-            hypothesis = (client._complete([{"role": "user", "content": prompt}]) or "").strip()
-            label, judge_text = judge.judge(entry["question_type"], qid, entry["question"], entry["answer"], hypothesis)
+                           ingest_turns_per_second=round(stored / seconds, 2) if seconds else None,
+                           hit_keys=hit_keys(hits, id_map, text_map))
+                histories = {c: history_string(entry, hits, id_map, text_map, c, args.history_format)[0]
+                             for c in cutoffs if c != args.retrieve_num}
+            if args.judge_mode == "sufficiency":
+                hypothesis, label, judge_text = None, None, None
+            else:
+                hypothesis = (client._complete([{"role": "user", "content": prompt}]) or "").strip()
+                row["reader_tokens_in"] = client.usage.last["prompt_tokens"]
+                row["reader_tokens_out"] = client.usage.last["completion_tokens"]
+                label, judge_text = judge.judge(entry["question_type"], qid, entry["question"], entry["answer"], hypothesis)
             row.update(hypothesis=hypothesis, label=label, judge_response=judge_text)
-            print(json.dumps({"question_id": qid, "hypothesis": hypothesis}), file=hyp_f, flush=True)
-            print(json.dumps({"question_id": qid, "hypothesis": hypothesis,
-                              "autoeval_label": {"model": args.judge_model, "label": label}}), file=judged_f, flush=True)
-            mark = "yes" if label else "NO "
+            if not args.floor and external is None:
+                row["search_ms"] = client.last_search_ms
+            if sufficiency is not None and not args.floor:
+                if row["abstention"]:
+                    row.update(sufficient=None, sufficiency_response="(abstention question: not judged)")
+                else:
+                    sufficient, suff_text = sufficiency.judge(entry["question"], entry["answer"], history)
+                    row.update(sufficient=sufficient, sufficiency_response=suff_text)
+            if not args.floor and len(cutoffs) > 1:
+                # The same retrieval read at every other cutoff: a reader+judge pass each, the headline
+                # cutoff's result recorded beside them so the curve has every point.
+                by_cutoff = {str(args.retrieve_num): {"hypothesis": hypothesis, "label": label,
+                                                       "history_tokens": row.get("history_tokens"),
+                                                       "sufficient": row.get("sufficient")}}
+                for c, history_c in histories.items():
+                    history_c, tokens_c, _ = truncate(history_c, encoding, context_limit)
+                    prompt_c = PROTOCOL["reading"]["templates"][args.reading].format(history_c, entry["question_date"], entry["question"])
+                    if args.judge_mode == "sufficiency":
+                        hyp_c, label_c = None, None
+                    else:
+                        hyp_c = (client._complete([{"role": "user", "content": prompt_c}]) or "").strip()
+                        label_c, _ = judge.judge(entry["question_type"], qid, entry["question"], entry["answer"], hyp_c)
+                    entry_c = {"hypothesis": hyp_c, "label": label_c, "history_tokens": tokens_c}
+                    if sufficiency is not None and not row["abstention"]:
+                        entry_c["sufficient"] = sufficiency.judge(entry["question"], entry["answer"], history_c)[0]
+                    by_cutoff[str(c)] = entry_c
+                row["by_cutoff"] = by_cutoff
+            if hypothesis is not None:
+                print(json.dumps({"question_id": qid, "hypothesis": hypothesis}), file=hyp_f, flush=True)
+                print(json.dumps({"question_id": qid, "hypothesis": hypothesis,
+                                  "autoeval_label": {"model": args.judge_model, "label": label}}), file=judged_f, flush=True)
+            mark = ("yes" if label else "NO ") if label is not None else ("suf" if row.get("sufficient") else "ins")
             print(f"[{index + 1}/{len(questions)}] {qid} {entry['question_type']:26s} {mark}  "
                   + (f"turns={row['turns_stored']} rounds={row['rounds']} {row['ingest_seconds']}s" if not args.floor else "floor"),
                   flush=True)
@@ -438,7 +652,7 @@ def main():
     judged_f.close()
     results["ingest"] = {"turns_stored": int(total_turns), "seconds": round(total_seconds, 1),
                          "turns_per_second": round(total_turns / total_seconds, 2) if total_seconds else None}
-    if not args.floor:
+    if not args.floor and not args.retrieval_from:
         try:
             results["server_config_after"] = client.config()
         except Exception as exc:  # noqa: BLE001

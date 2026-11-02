@@ -29,6 +29,7 @@ it). Nothing is vendored; the loader pulls to the standard HF cache.
 """
 
 import argparse
+import re
 import json
 import os
 import time
@@ -39,6 +40,50 @@ from datetime import datetime, timedelta, timezone
 import requests
 import tiktoken
 from datasets import load_dataset
+
+# The dataset revision every run loads. Both the upstream harness and this one loaded `main`, so a
+# number taken on one day and a number taken on another could have been taken on different data
+# without either run saying so (G11, #77). This is the commit `main` pointed at on 2026-11-02; the
+# last data change under it is 00d1946 (2025-10-07, "add short context samples"), the commits
+# after it touch README.md only. A run records the revision it loaded, and refuses a branch name.
+DATASET = "ai-hyz/MemoryAgentBench"
+DATASET_REVISION = "7ea066982b140a19337e17e60d45d4076e042faf"
+
+
+def pinned_revision(value):
+    """argparse type: a full commit sha, never a branch or tag that can move under a result."""
+    if not re.fullmatch(r"[0-9a-f]{40}", value or ""):
+        raise argparse.ArgumentTypeError(
+            f"--dataset-revision must be a 40-character commit sha, not {value!r}: a branch name "
+            "moves, and a result that names one cannot say which data it measured"
+        )
+    return value
+
+
+def order_hits(hits, mode):
+    """The order in which retrieved memories are labelled ``Memory 1..k`` for the reader.
+
+    ``rank``: as retrieval ranked them (what every cell before #77 read). ``oldest-first``: by the
+    memory's event time, earliest first, so the benchmark's own prompt rule -- "a newer fact has
+    a larger serial number" -- is true of the context it reads; the third-party arm in the
+    benchmark's repository re-sorts this way (MemoryAgentBench PR #25). The event time is the
+    ``occurredAt`` the harness stored (document position), falling back to ``createdAt``; ties and
+    missing times keep retrieval order, so the function is a stable sort and never drops a hit.
+    """
+    if mode == "rank":
+        return list(hits)
+    if mode != "oldest-first":
+        raise ValueError(f"unknown hit order {mode!r}")
+    return sorted(hits, key=lambda h: (h.get("occurredAt") or h.get("createdAt") or ""))
+
+
+def labelled_context(hits, mode):
+    """``Memory i:`` blocks in the chosen order, or the no-memory sentinel the prompts expect."""
+    ordered = order_hits(hits, mode)
+    if not ordered:
+        return "No relevant memories found."
+    return "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(ordered))
+
 from openai import OpenAI
 
 import model_ids
@@ -260,6 +305,12 @@ class MemoryServerClient:
         self.response_models = Counter()
         self.retrieve_num = retrieve_num
         self.prompt = prompt
+        # Cost and latency (W1.8, #79): every reader call's token usage, and the wall time of every
+        # search, so the columns beside an accuracy row are measured, never estimated.
+        from instruments import Usage  # local import: instruments imports this module for its constants
+        self.usage = Usage()
+        self.search_ms = []
+        self.last_search_ms = None
         self.max_answer_tokens = max_answer_tokens
         # Timeout and retries explicit, and retries handled here rather than inside the SDK so
         # they are VISIBLE. An untimed client blocks an arm forever on one hung connection: a
@@ -330,9 +381,12 @@ class MemoryServerClient:
             "enableReranking": False,
             "enableMacroAttention": False,
         }
+        search_start = time.time()
         response = requests.post(
             f"{self.base_url}/api/v1/memories/search", json=payload, timeout=600
         )
+        self.last_search_ms = round(1000 * (time.time() - search_start), 1)
+        self.search_ms.append(self.last_search_ms)
         response.raise_for_status()
         return response.json().get("data", [])
 
@@ -357,9 +411,12 @@ class MemoryServerClient:
                 "limit": limit,
                 "mode": "HYBRID",
             }
+            search_start = time.time()
             response = requests.post(
                 f"{self.base_url}/api/v1/memories/search", json=payload, timeout=600
             )
+            self.last_search_ms = round(1000 * (time.time() - search_start), 1)
+            self.search_ms.append(self.last_search_ms)
             response.raise_for_status()
             tier.extend(response.json().get("data", []))
         return tier
@@ -389,6 +446,7 @@ class MemoryServerClient:
 
     def search_trunks(self, query, user_id, namespace, limit=10):
         """Trunks come back through the ordinary type-filtered search, not a bespoke path."""
+        search_start = time.time()
         response = requests.post(
             f"{self.base_url}/api/v1/memories/search",
             json={
@@ -401,6 +459,8 @@ class MemoryServerClient:
             },
             timeout=600,
         )
+        self.last_search_ms = round(1000 * (time.time() - search_start), 1)
+        self.search_ms.append(self.last_search_ms)
         response.raise_for_status()
         return response.json().get("data", []) or []
 
@@ -485,6 +545,7 @@ class MemoryServerClient:
                         max_tokens=self.max_answer_tokens,
                     )
                 self.response_models[getattr(response, "model", None) or "(unreported)"] += 1
+                self.usage.add(response)
                 return response.choices[0].message.content
             except Exception as exc:  # noqa: BLE001 - transport faults are the point
                 self.openai_retries += 1
@@ -557,7 +618,8 @@ def run(args):
     if args.require:
         print(f"[config] verified: {', '.join(args.require)}")
 
-    samples = list(load_dataset("ai-hyz/MemoryAgentBench", split=args.competency))
+    samples = list(load_dataset(DATASET, split=args.competency, revision=args.dataset_revision))
+    print(f"[dataset] {DATASET} @ {args.dataset_revision} split={args.competency} samples={len(samples)}")
     if args.sources:
         # Select by what a sample IS, not by where it sits in the file. --max-samples takes a
         # prefix, and E13 records what that cost: the first five Conflict_Resolution samples are
@@ -608,6 +670,8 @@ def run(args):
     question_failures = 0
     results = {
         "competency": args.competency,
+        "dataset": {"name": DATASET, "revision": args.dataset_revision},
+        "hit_order": args.hit_order,
         "timestamp": datetime.now().isoformat(),
         "config": vars(args),
         "run_tag": run_tag,
@@ -705,23 +769,13 @@ def run(args):
                         if args.lru_mode == "tier"
                         else client.search(question, user_id, args.competency)
                     )
-                    context = (
-                        "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits))
-                        if hits
-                        else "No relevant memories found."
-                    )
+                    context = labelled_context(hits, args.hit_order)
                     predicted = client.answer_summarization(question, context)
                 elif args.trunk:
                     # The claim of trunk compaction: the hop happened at write time, so retrieval
                     # returns one dense record per entity instead of a pile of evidence to assemble.
                     hits = client.search_trunks(question, user_id, args.competency, args.retrieve_num)
-                    context = (
-                        "\n\n".join(
-                            f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits)
-                        )
-                        if hits
-                        else "No relevant memories found."
-                    )
+                    context = labelled_context(hits, args.hit_order)
                     predicted = client.answer(question, context)
                 elif args.graph_walk:
                     # Conflict-resolution arm: the chain the graph found, plus the claims that
@@ -742,17 +796,14 @@ def run(args):
                             " stored claim it came from):\n" + "\n".join(lines)
                         )
                     pieces.extend(
-                        f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits)
+                        f"Memory {i + 1}:\n{h.get('text', '')}"
+                        for i, h in enumerate(order_hits(hits, args.hit_order))
                     )
                     context = "\n\n".join(pieces) if pieces else "No relevant memories found."
                     predicted = client.answer(question, context)
                 else:
                     hits = client.search(question, user_id, args.competency)
-                    context = (
-                        "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(hits))
-                        if hits
-                        else "No relevant memories found."
-                    )
+                    context = labelled_context(hits, args.hit_order)
                     predicted = client.answer(question, context)
                 scores = evaluate_answer(predicted, expected)
                 results["individual_results"].append(
@@ -771,6 +822,9 @@ def run(args):
                         "query_time": time.time() - query_start,
                         "num_retrieved": len(hits),
                         "store_failures": failures,
+                        "reader_tokens_in": client.usage.last["prompt_tokens"],
+                        "reader_tokens_out": client.usage.last["completion_tokens"],
+                        "search_ms": client.last_search_ms,
                     }
                 )
             except Exception as exc:  # noqa: BLE001 - a transport fault is not a result
@@ -855,6 +909,14 @@ def run(args):
     except Exception as exc:  # noqa: BLE001 - the run is done; report, do not discard it
         results["server_config_after"] = {"error": str(exc)}
     after = results["server_config_after"]
+    from instruments import cost_block
+    rows_ = results["individual_results"]
+    per_sample_rows = {r["sample_idx"]: r for r in rows_}.values()
+    results["cost"] = cost_block(
+        {"reader": client.usage}, {"reader": client.response_models}, client.search_ms, rows_,
+        ingest={"seconds": round(sum(r.get("store_time") or 0 for r in per_sample_rows), 1), "turns_stored": None},
+        store_rejections=sum(r.get("store_failures") or 0 for r in per_sample_rows),
+        server_after=after if isinstance(after, dict) and "error" not in after else None)
     if after.get("facts") == "true":
         if after.get("factsModelResolved") not in ("", None) and \
                 after.get("factsModelResolved") != after.get("factsModel"):
@@ -903,6 +965,13 @@ def main():
     # 0 means "use the published protocol's cap for this competency". 2000 is what this harness
     # used before the divergence was found, kept as an explicit nameable choice, not an accident.
     parser.add_argument("--max-answer-tokens", type=int, default=2000)
+    parser.add_argument("--dataset-revision", type=pinned_revision, default=DATASET_REVISION,
+                        help="the HF commit sha of ai-hyz/MemoryAgentBench to load; recorded in the results; "
+                             "a branch name is refused (#77)")
+    parser.add_argument("--hit-order", choices=["rank", "oldest-first"], default="rank",
+                        help="how retrieved memories are labelled Memory 1..k for the reader: retrieval "
+                             "rank (every cell before #77), or oldest event time first so the benchmark "
+                             "prompt's serial-number rule holds in the context it reads")
     parser.add_argument("--chunk-size", type=int, default=CHUNK_SIZE)
     parser.add_argument("--chunk-overlap", type=int, default=CHUNK_OVERLAP)
     parser.add_argument(

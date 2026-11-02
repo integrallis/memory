@@ -182,6 +182,12 @@ public class ConfigController {
     config.put("sessionRecordsPromoted", String.valueOf(sessionCounters.recordsPromoted.get()));
     config.put("sessionCompactions", String.valueOf(sessionCounters.compactions.get()));
     config.put("sessionMessagesFolded", String.valueOf(sessionCounters.messagesFolded.get()));
+    // The embedder's window is handled, not relayed as a refusal (#65): the policy's name and how
+    // often it has been hit, so an arm can report what fraction of its texts were pooled.
+    var longTexts = memory.longTexts();
+    config.put("longTextPolicy", longTexts.policy());
+    config.put("longTextsSplit", String.valueOf(longTexts.splitTexts()));
+    config.put("longTextMaxPieces", String.valueOf(longTexts.maxPieces()));
     config.put("rerank", String.valueOf(rerank));
     config.put("rerankModel", rerank ? rerankModel : "");
     config.put("rerankOverFetch", rerank ? String.valueOf(rerankOverFetch) : "");
@@ -204,12 +210,15 @@ public class ConfigController {
     config.put(
         "factsCallFailures",
         hostedExtractor == null ? "" : String.valueOf(hostedExtractor.callFailures()));
+    config.put(
+        "factsCalls", hostedExtractor == null ? "" : String.valueOf(hostedExtractor.calls()));
     var hostedReranker =
         rerank && rerankers.getIfAvailable() instanceof OpenAiReranker r ? r : null;
     config.put("rerankModelResolved", hostedReranker == null ? "" : hostedReranker.resolvedModel());
     config.put(
         "rerankResponseMismatches",
         hostedReranker == null ? "" : String.valueOf(hostedReranker.responseModelMismatches()));
+    config.put("rerankCalls", hostedReranker == null ? "" : String.valueOf(hostedReranker.calls()));
     config.put("canonicalPredicates", String.valueOf(canonicalPredicates));
     config.put("vocabulary", vocabulary == null || vocabulary.isBlank() ? "none" : vocabulary);
     config.put("summarizer", String.valueOf(summarizer));
@@ -219,6 +228,9 @@ public class ConfigController {
     config.put(
         "summarizerModelResolved",
         hostedSummarizer == null ? "" : hostedSummarizer.resolvedModel());
+    config.put(
+        "summarizerCalls",
+        hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.calls()));
     config.put(
         "summarizerResponseMismatches",
         hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.responseModelMismatches()));

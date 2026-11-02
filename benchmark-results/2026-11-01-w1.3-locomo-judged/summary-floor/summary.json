@@ -3,13 +3,21 @@
     "../replicates-floor.json"
   ],
   "arm": "locomo-floor",
-  "arm_file": "/Users/briansam-bodden/Code/java-ai/projects/memory-w1.3/memory-bench/vps/arms/locomo-floor.json",
+  "arm_file": "memory-bench/vps/arms/locomo-floor.json",
   "competency": "LoCoMo-10",
   "aggregate": {
     "requested": 1,
     "completed": 1,
     "metric": "judged acc",
     "secondary_metric": "task-avg",
+    "cost": {
+      "reader_tokens_in_mean": "n/a",
+      "search_ms_p50": "n/a",
+      "search_ms_p95": "n/a",
+      "hosted_calls_total": "n/a",
+      "ingest_wall_s": "n/a",
+      "store_rejections": "n/a"
+    },
     "missing": [],
     "damaged": [],
     "score_mean": 25.78,
@@ -56,6 +64,14 @@
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 1986
       },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
       "server": {
         "build": "",
         "retrieval": "",
@@ -75,5 +91,6 @@
       }
     }
   ],
-  "arm_mismatches": []
+  "arm_mismatches": [],
+  "budget_check": null
 }

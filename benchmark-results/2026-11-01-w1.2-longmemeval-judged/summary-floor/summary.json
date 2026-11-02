@@ -3,13 +3,21 @@
     "../replicates-floor.json"
   ],
   "arm": "lme-s-floor",
-  "arm_file": "/Users/briansam-bodden/Code/java-ai/projects/memory-w1.2/memory-bench/vps/arms/lme-s-floor.json",
+  "arm_file": "memory-bench/vps/arms/lme-s-floor.json",
   "competency": "LongMemEval-S",
   "aggregate": {
     "requested": 1,
     "completed": 1,
     "metric": "judged acc",
     "secondary_metric": "task-avg",
+    "cost": {
+      "reader_tokens_in_mean": "n/a",
+      "search_ms_p50": "n/a",
+      "search_ms_p95": "n/a",
+      "hosted_calls_total": "n/a",
+      "ingest_wall_s": "n/a",
+      "store_rejections": "n/a"
+    },
     "missing": [],
     "damaged": [],
     "score_mean": 5.8,
@@ -58,6 +66,14 @@
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 500
       },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
       "server": {
         "build": "",
         "retrieval": "",
@@ -79,5 +95,6 @@
       }
     }
   ],
-  "arm_mismatches": []
+  "arm_mismatches": [],
+  "budget_check": null
 }
