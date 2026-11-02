@@ -1,0 +1,5 @@
+sha256=206abb16c81a250a58511a73ae752a2f4908426cb24e360434ff71898fec4048
+commit=fe7aed8
+branch=harness/77-mab-pin-oldest-first
+jar=memory-server-0.0.1-SNAPSHOT.jar
+deployed=2026-11-02T05:03:44Z

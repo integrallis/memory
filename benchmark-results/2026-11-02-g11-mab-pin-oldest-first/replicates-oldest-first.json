@@ -2,22 +2,31 @@
   "arm": "cr-bench-prompt-oldest-first",
   "competency": "Conflict_Resolution",
   "requested": 3,
-  "note": "The oldest-first arm of #77's A/B: the benchmark's own FactConsolidation prompt, memories labelled Memory 1..k oldest event time first (the benchmark repository's third-party arm), facts + 3-hop walk + supersede, k=40, 1000/100 chunks, 10-token cap, 8 samples x 100 questions, dataset pinned to 7ea066982b14, three replicates on one cpx62 (box 174093777), 2026-11-02.",
+  "note": "The oldest-first arm of #77's A/B: identical to the rank arm except --hit-order oldest-first (retrieved memories re-sorted by event time before labelling Memory 1..k), three replicates on one cpx62 (box 174093777), 2026-11-02.",
   "replicates": [
     {
       "label": "cr-bench-prompt-oldest-first-r1",
       "dir": "raw/oldest-first-r1-cpx62",
-      "box_type": "cpx62"
+      "box_type": "cpx62",
+      "status": "ok",
+      "started": "2026-11-02T10:11:28Z",
+      "finished": "2026-11-02T11:58:18Z"
     },
     {
       "label": "cr-bench-prompt-oldest-first-r2",
       "dir": "raw/oldest-first-r2-cpx62",
-      "box_type": "cpx62"
+      "box_type": "cpx62",
+      "status": "ok",
+      "started": "2026-11-02T11:58:55Z",
+      "finished": "2026-11-02T13:50:06Z"
     },
     {
       "label": "cr-bench-prompt-oldest-first-r3",
       "dir": "raw/oldest-first-r3-cpx62",
-      "box_type": "cpx62"
+      "box_type": "cpx62",
+      "status": "ok",
+      "started": "2026-11-02T13:50:43Z",
+      "finished": "2026-11-02T15:48:25Z"
     }
   ]
 }

@@ -1,0 +1,219 @@
+{
+  "manifest": [
+    "../replicates-oldest-first.json"
+  ],
+  "arm": "cr-bench-prompt-oldest-first",
+  "arm_file": "memory-bench/vps/arms/cr-bench-prompt-oldest-first.json",
+  "competency": "Conflict_Resolution",
+  "aggregate": {
+    "requested": 3,
+    "completed": 3,
+    "metric": "SubEM",
+    "secondary_metric": "F1",
+    "cost": {
+      "reader_tokens_in_mean": "n/a",
+      "search_ms_p50": "n/a",
+      "search_ms_p95": "n/a",
+      "hosted_calls_total": "n/a",
+      "ingest_wall_s": "n/a",
+      "store_rejections": "n/a"
+    },
+    "missing": [],
+    "damaged": [],
+    "score_mean": 65.38,
+    "secondary_mean": 66.0,
+    "score_sd": 0.58,
+    "secondary_sd": 0.54,
+    "t95_df": 2,
+    "t95_half_width": 1.43,
+    "score_ci95": [
+      63.95,
+      66.81
+    ],
+    "per_sample_mean": {
+      "factconsolidation_mh_6k": 55.67,
+      "factconsolidation_mh_32k": 43.33,
+      "factconsolidation_mh_64k": 54.0,
+      "factconsolidation_mh_262k": 35.0,
+      "factconsolidation_sh_6k": 92.0,
+      "factconsolidation_sh_32k": 80.0,
+      "factconsolidation_sh_64k": 86.0,
+      "factconsolidation_sh_262k": 77.0
+    }
+  },
+  "replicates": [
+    {
+      "label": "cr-bench-prompt-oldest-first-r1",
+      "dir": "raw/oldest-first-r1-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "206abb16c81a250a58511a73ae752a2f4908426cb24e360434ff71898fec4048",
+      "commit": "fe7aed8",
+      "status": "ok",
+      "results_file": "raw/oldest-first-r1-cpx62/results_Conflict_Resolution_20261102_115716.json",
+      "run_tag": "cr-bench-prompt-oldest-first-r1",
+      "timestamp": "2026-11-02T10:12:57.200929",
+      "metric": "SubEM",
+      "secondary_metric": "F1",
+      "score": 65.88,
+      "secondary": 66.23,
+      "questions": 800,
+      "question_failures": 0,
+      "openai_retries": 0,
+      "prompt": "bench",
+      "split": null,
+      "dataset_revision": "7ea066982b140a19337e17e60d45d4076e042faf",
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 800
+      },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
+      "server": {
+        "build": "0.0.1-SNAPSHOT",
+        "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated",
+        "index": "VectorCollectionIndex",
+        "embedder": "gemma",
+        "facts": "true",
+        "factsModel": "gpt-4o-mini-2024-07-18",
+        "supersede": "true"
+      },
+      "server_after": {
+        "factsModelResolved": "gpt-4o-mini-2024-07-18",
+        "factsResponseMismatches": "0",
+        "factsCallFailures": "0"
+      },
+      "per_sample": {
+        "factconsolidation_mh_6k": 56.0,
+        "factconsolidation_mh_32k": 39.0,
+        "factconsolidation_mh_64k": 61.0,
+        "factconsolidation_mh_262k": 33.0,
+        "factconsolidation_sh_6k": 95.0,
+        "factconsolidation_sh_32k": 79.0,
+        "factconsolidation_sh_64k": 86.0,
+        "factconsolidation_sh_262k": 78.0
+      }
+    },
+    {
+      "label": "cr-bench-prompt-oldest-first-r2",
+      "dir": "raw/oldest-first-r2-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "206abb16c81a250a58511a73ae752a2f4908426cb24e360434ff71898fec4048",
+      "commit": "fe7aed8",
+      "status": "ok",
+      "results_file": "raw/oldest-first-r2-cpx62/results_Conflict_Resolution_20261102_135002.json",
+      "run_tag": "cr-bench-prompt-oldest-first-r2",
+      "timestamp": "2026-11-02T12:00:28.397906",
+      "metric": "SubEM",
+      "secondary_metric": "F1",
+      "score": 64.75,
+      "secondary": 65.38,
+      "questions": 800,
+      "question_failures": 0,
+      "openai_retries": 0,
+      "prompt": "bench",
+      "split": null,
+      "dataset_revision": "7ea066982b140a19337e17e60d45d4076e042faf",
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 800
+      },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
+      "server": {
+        "build": "0.0.1-SNAPSHOT",
+        "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated",
+        "index": "VectorCollectionIndex",
+        "embedder": "gemma",
+        "facts": "true",
+        "factsModel": "gpt-4o-mini-2024-07-18",
+        "supersede": "true"
+      },
+      "server_after": {
+        "factsModelResolved": "gpt-4o-mini-2024-07-18",
+        "factsResponseMismatches": "0",
+        "factsCallFailures": "1"
+      },
+      "per_sample": {
+        "factconsolidation_mh_6k": 54.0,
+        "factconsolidation_mh_32k": 45.0,
+        "factconsolidation_mh_64k": 54.0,
+        "factconsolidation_mh_262k": 37.0,
+        "factconsolidation_sh_6k": 88.0,
+        "factconsolidation_sh_32k": 76.0,
+        "factconsolidation_sh_64k": 85.0,
+        "factconsolidation_sh_262k": 79.0
+      }
+    },
+    {
+      "label": "cr-bench-prompt-oldest-first-r3",
+      "dir": "raw/oldest-first-r3-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "206abb16c81a250a58511a73ae752a2f4908426cb24e360434ff71898fec4048",
+      "commit": "fe7aed8",
+      "status": "ok",
+      "results_file": "raw/oldest-first-r3-cpx62/results_Conflict_Resolution_20261102_154752.json",
+      "run_tag": "cr-bench-prompt-oldest-first-r3",
+      "timestamp": "2026-11-02T13:52:24.642595",
+      "metric": "SubEM",
+      "secondary_metric": "F1",
+      "score": 65.5,
+      "secondary": 66.38,
+      "questions": 800,
+      "question_failures": 0,
+      "openai_retries": 0,
+      "prompt": "bench",
+      "split": null,
+      "dataset_revision": "7ea066982b140a19337e17e60d45d4076e042faf",
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 800
+      },
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
+      "server": {
+        "build": "0.0.1-SNAPSHOT",
+        "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated",
+        "index": "VectorCollectionIndex",
+        "embedder": "gemma",
+        "facts": "true",
+        "factsModel": "gpt-4o-mini-2024-07-18",
+        "supersede": "true"
+      },
+      "server_after": {
+        "factsModelResolved": "gpt-4o-mini-2024-07-18",
+        "factsResponseMismatches": "0",
+        "factsCallFailures": "1"
+      },
+      "per_sample": {
+        "factconsolidation_mh_6k": 57.0,
+        "factconsolidation_mh_32k": 46.0,
+        "factconsolidation_mh_64k": 47.0,
+        "factconsolidation_mh_262k": 35.0,
+        "factconsolidation_sh_6k": 93.0,
+        "factconsolidation_sh_32k": 85.0,
+        "factconsolidation_sh_64k": 87.0,
+        "factconsolidation_sh_262k": 74.0
+      }
+    }
+  ],
+  "arm_mismatches": [],
+  "budget_check": null
+}
