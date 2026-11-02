@@ -37,6 +37,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
+import nltk
 import requests
 import tiktoken
 from datasets import load_dataset
@@ -234,6 +235,71 @@ def chunk_text(text, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
         chunks.append(tokenizer.decode(tokens[start:end]))
         start = end - overlap if end < len(tokens) else len(tokens)
     return chunks
+
+
+# The benchmark's own chunker, for the chunked-ingestion arm (#80, G11's sibling). Ported verbatim
+# from MemoryAgentBench/utils/eval_other_utils.py chunk_text_into_sentences at commit 5380260 (MIT
+# License, Copyright (c) 2026 Yuanzhe Hu; notice retained here), so that our chunk boundaries are the
+# paper's: NLTK punkt sentences packed greedily up to chunk_size tokens of the reader's tokenizer,
+# joined by one space, no overlap. check_chunker.py diffs this function's body against the clone.
+def chunk_text_into_sentences(text, model_name="gpt-4o-mini", chunk_size=4096):
+    """
+    Split text into chunks of specified token size, preserving sentence boundaries.
+
+    Args:
+        text: The long text document to be split
+        model_name: The tokenizer model name (default: gpt-4o-mini)
+        chunk_size: Maximum number of tokens allowed per chunk
+
+    Returns:
+        List of text chunks, each within the specified token limit
+    """
+    # Ensure NLTK sentence tokenizer is available
+    nltk.download('punkt', quiet=True)
+
+    # Initialize tokenizer with fallback
+    try:
+        encoding = tiktoken.encoding_for_model(model_name)
+    except KeyError:
+        # Use fallback model if specified model is not recognized
+        encoding = tiktoken.encoding_for_model("gpt-4o-mini")
+
+    # Split text into sentences
+    sentences = nltk.sent_tokenize(text)
+
+    text_chunks = []
+    current_chunk_sentences = []
+    current_chunk_token_count = 0
+
+    for sentence in sentences:
+        # Count tokens in current sentence
+        sentence_tokens = encoding.encode(sentence, allowed_special={'<|endoftext|>'})
+        sentence_token_count = len(sentence_tokens)
+
+        # Check if adding this sentence would exceed chunk size
+        if current_chunk_token_count + sentence_token_count > chunk_size:
+            # Finalize current chunk and start new one
+            text_chunks.append(" ".join(current_chunk_sentences))
+            current_chunk_sentences = [sentence]
+            current_chunk_token_count = sentence_token_count
+        else:
+            # Add sentence to current chunk
+            current_chunk_sentences.append(sentence)
+            current_chunk_token_count += sentence_token_count
+
+    # Add final chunk if it contains any sentences
+    if current_chunk_sentences:
+        text_chunks.append(" ".join(current_chunk_sentences))
+
+    return text_chunks
+
+
+def chunks_for(text, chunker, chunk_size, overlap):
+    """The arm's chunking: `window` is this harness's token window with overlap (every cell before
+    #80; the base adapter's), `benchmark` is the benchmark's sentence-packed chunks with no overlap."""
+    if chunker == "benchmark":
+        return chunk_text_into_sentences(text, "gpt-4o-mini", chunk_size)
+    return chunk_text(text, chunk_size, overlap)
 
 
 def calculate_substring_match(prediction, ground_truth):
@@ -676,7 +742,7 @@ def run(args):
     # 2026-09-04, when a sequential-ingestion arm silently reproduced a parallel one's result.
     for idx, sample in enumerate(samples):
         user_id = f"bench_{args.competency}_{idx}_{run_tag}"
-        chunks = chunk_text(sample["context"], args.chunk_size, args.chunk_overlap)
+        chunks = chunks_for(sample["context"], args.chunker, args.chunk_size, args.chunk_overlap)
 
         store_start = time.time()
         # (position, chunk) pairs, not chunks: position is the document's own ordering, it must
@@ -945,6 +1011,10 @@ def main():
                         help="how retrieved memories are labelled Memory 1..k for the reader: retrieval "
                              "rank (every cell before #77), or oldest event time first so the benchmark "
                              "prompt's serial-number rule holds in the context it reads")
+    parser.add_argument("--chunker", choices=["window", "benchmark"], default="window",
+                        help="window: this harness's token window with --chunk-overlap (every cell before #80); "
+                             "benchmark: the benchmark's own sentence-packed chunks of --chunk-size tokens, no overlap "
+                             "(chunk_text_into_sentences, ported verbatim)")
     parser.add_argument("--chunk-size", type=int, default=CHUNK_SIZE)
     parser.add_argument("--chunk-overlap", type=int, default=CHUNK_OVERLAP)
     parser.add_argument(
