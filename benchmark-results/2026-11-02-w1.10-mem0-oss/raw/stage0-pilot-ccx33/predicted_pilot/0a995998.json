@@ -1,0 +1,2431 @@
+{
+  "question_id": "0a995998",
+  "question_type": "multi-session",
+  "question": "How many items of clothing do I need to pick up or return from a store?",
+  "ground_truth_answer": "3",
+  "question_date": "2023/02/15 (Wed) 23:50",
+  "is_abstention": false,
+  "user_id": "longmemeval_0a995998_d786be38",
+  "answer_session_ids": [
+    "answer_afa9873b_2",
+    "answer_afa9873b_3",
+    "answer_afa9873b_1"
+  ],
+  "retrieval": {
+    "search_query": "How many items of clothing do I need to pick up or return from a store?",
+    "search_results": [
+      {
+        "memory": "The user was provided categorization and storage guidance: group clothes by type and by occasion, organize by color, use bins or baskets for socks, underwear, and accessories, hang garments by type, use double hangers to maximize space, and designate a daily outfit launching pad area.",
+        "score": 0.66048217,
+        "id": "ac95d52d-6982-4129-b780-9a1f31a907df",
+        "created_at": "2026-11-02T10:24:09.025264-08:00",
+        "score_debug": {
+          "combined_score": 0.66048217,
+          "semantic_score": 0.66048217,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised to organize pickups and returns by creating separate notes or lists in a phone notes app for each store (e.g., \"Zara Pickups\" and \"Returns to Make\") to quickly see tasks and improve management.",
+        "score": 0.62330693,
+        "id": "4a69405b-6b5e-4732-9272-986b30ced2a8",
+        "created_at": "2026-11-02T11:38:39.228634-08:00",
+        "score_debug": {
+          "combined_score": 0.62330693,
+          "semantic_score": 0.62330693,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided donate/discard criteria: donate items in good condition that no longer fit or suit the user’s style, let go of pieces that are out of fashion or irrelevant, and discard garments damaged beyond repair (e.g., severe stains, tears, broken zippers).",
+        "score": 0.6037882,
+        "id": "b9f940a5-eef6-40d4-aa9b-7a1106a573bc",
+        "created_at": "2026-11-02T10:25:04.217577-08:00",
+        "score_debug": {
+          "combined_score": 0.6037882,
+          "semantic_score": 0.6037882,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is starting a closet organization project and is seeking tips to declutter and categorize clothing to make the space functional.",
+        "score": 0.586815,
+        "id": "55f47e7f-903e-4e5a-843a-91588a992a83",
+        "created_at": "2026-11-02T10:24:09.008014-08:00",
+        "score_debug": {
+          "combined_score": 0.586815,
+          "semantic_score": 0.586815,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has a large stash of fabric scraps from old projects and intends to use them in their next quilt; they are seeking practical recommendations to organize and access these scraps efficiently.",
+        "score": 0.57721305,
+        "id": "530ce1e8-b803-4f0b-8dc0-49d9e873eae9",
+        "created_at": "2026-11-02T11:11:21.083070-08:00",
+        "score_debug": {
+          "combined_score": 0.57721305,
+          "semantic_score": 0.57721305,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Around early November 2026, the user bought new black Levi's jeans and a white H&M button-down shirt, views them as strong wardrobe additions, and plans to let go of items that do not complement these pieces.",
+        "score": 0.5615294,
+        "id": "c0e20906-62d3-457c-bc1a-c8330906226b",
+        "created_at": "2026-11-02T10:27:36.663930-08:00",
+        "score_debug": {
+          "combined_score": 0.5615294,
+          "semantic_score": 0.5615294,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised on maintenance: keep shoes orderly on a rack or organizer, store out-of-season clothes in labeled bins on high shelves or under-bed storage, and set aside weekly time to maintain the organized closet.",
+        "score": 0.5603444,
+        "id": "3660e0d6-6e6b-495f-b4ec-f0d66e64c30b",
+        "created_at": "2026-11-02T10:24:09.029870-08:00",
+        "score_debug": {
+          "combined_score": 0.5603444,
+          "semantic_score": 0.5603444,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user plans to tackle short-sleeve shirts first for closet decluttering; the user has many short-sleeve shirts, several from summer 2026, and is unsure whether they will wear them again in 2026.",
+        "score": 0.5593667,
+        "id": "bf490b34-d805-4c81-ba9b-43df6dc05c89",
+        "created_at": "2026-11-02T10:26:22.479730-08:00",
+        "score_debug": {
+          "combined_score": 0.5593667,
+          "semantic_score": 0.5593667,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended strategies for tracking pickups and returns: maintain a To-Pickup list (item, store, pickup date) in a notes app or sticky note (e.g., an 'Errands'/'Shopping' list); set phone/calendar reminders; designate a home 'Returns' spot; keep receipts in a folder/envelope; use task apps like Todoist, Trello, or AnyList with due dates; and photograph items and receipts.",
+        "score": 0.55836535,
+        "id": "ed8e6481-6555-4fc2-af63-fe71dbca7b33",
+        "created_at": "2026-11-02T11:38:09.217370-08:00",
+        "score_debug": {
+          "combined_score": 0.55836535,
+          "semantic_score": 0.55836535,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user still needs to pick up dry cleaning for a navy blue blazer worn to a meeting in mid-October 2026; retrieving the blazer remains on the user's to-do list.",
+        "score": 0.5499742,
+        "id": "7dafd900-8e85-4d8f-80d9-36a3eb5d22df",
+        "created_at": "2026-11-02T10:24:09.013448-08:00",
+        "score_debug": {
+          "combined_score": 0.5499742,
+          "semantic_score": 0.5499742,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On February 5, 2026, the user bought boots from Zara that turned out too small and initiated an exchange for a larger size; the replacement pair is awaiting pickup, and the user still needs to return the original boots.",
+        "score": 0.54910946,
+        "id": "4f83a4e6-0aa4-4513-bb09-f84d0753f8dd",
+        "created_at": "2026-11-02T11:07:23.675122-08:00",
+        "score_debug": {
+          "combined_score": 0.54910946,
+          "semantic_score": 0.54910946,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user plans to begin their closet organization by decluttering clothing, noting many items haven’t been worn in a while, including winter clothes that have gone untouched since the 2025–2026 holiday season.",
+        "score": 0.5475384,
+        "id": "e4b84e61-9334-42fb-b5ca-a72417c7d2a1",
+        "created_at": "2026-11-02T10:25:04.207389-08:00",
+        "score_debug": {
+          "combined_score": 0.5475384,
+          "semantic_score": 0.5475384,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided a short-sleeve shirt decluttering workflow: try on for fit, comfort, and confidence; inspect for stains/discoloration, tears, fading or pilling, and missing buttons or broken zippers; assess style currency and versatility; recall last summer’s wear frequency; sort into Keep, Donate/Sell, or Discard; store properly, consider shirt organizers/dividers, and plan outfits for summer 2027.",
+        "score": 0.54481673,
+        "id": "ff64f931-ce36-4bc7-92fb-b389973a273d",
+        "created_at": "2026-11-02T10:26:22.489483-08:00",
+        "score_debug": {
+          "combined_score": 0.54481673,
+          "semantic_score": 0.54481673,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user plans to organize their closet by season, storing winter items like a thick grey scarf and gloves in boxes and bringing out spring pieces such as a yellow sundress for easier access.",
+        "score": 0.54439926,
+        "id": "5a6bd0ce-6a8d-49b1-9e97-237b8b4c4d4c",
+        "created_at": "2026-11-02T11:37:30.874216-08:00",
+        "score_debug": {
+          "combined_score": 0.54439926,
+          "semantic_score": 0.54439926,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given strategies to integrate new pieces: style the black jeans and white button-down with existing items, identify wardrobe gaps, consider a capsule wardrobe, use a “maybe” box with a revisit deadline, and reflect on style alignment, versatility, and confidence.",
+        "score": 0.5443953,
+        "id": "824e245f-c335-4d62-a60d-2d395768893a",
+        "created_at": "2026-11-02T10:27:36.672966-08:00",
+        "score_debug": {
+          "combined_score": 0.5443953,
+          "semantic_score": 0.5443953,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised how to evaluate winter clothing: if it wasn’t worn frequently during the winter season, consider letting it go; keep timeless, high‑quality staples likely to be worn next winter; and prioritize versatile pieces that layer well to create multiple outfits.",
+        "score": 0.5325468,
+        "id": "1236a216-4397-403b-9b7f-4a9c4326bbfe",
+        "created_at": "2026-11-02T10:25:04.222754-08:00",
+        "score_debug": {
+          "combined_score": 0.5325468,
+          "semantic_score": 0.5325468,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised to prioritize picking up the exchanged Zara boots before the upcoming outdoor concert, try them on to ensure comfort and fit, and review Zara’s return/exchange policies to confirm timelines for returning the original pair.",
+        "score": 0.53242433,
+        "id": "b6f88184-9b86-4cb7-8de8-de52b4161ae1",
+        "created_at": "2026-11-02T11:07:23.680493-08:00",
+        "score_debug": {
+          "combined_score": 0.53242433,
+          "semantic_score": 0.53242433,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User intends to organize their messy tackle box soon and is specifically seeking effective hook organizers to keep hooks sorted by size or type.",
+        "score": 0.532078,
+        "id": "ead0cf18-dbcd-4227-bd19-6de684e2542e",
+        "created_at": "2026-11-02T10:06:37.143179-08:00",
+        "score_debug": {
+          "combined_score": 0.532078,
+          "semantic_score": 0.532078,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is actively evaluating the best shipping options for their sustainable e-commerce store and is seeking guidance to make an informed decision.",
+        "score": 0.531206,
+        "id": "00c81809-407c-4f87-9209-d74f032dc37d",
+        "created_at": "2026-11-02T11:21:02.543614-08:00",
+        "score_debug": {
+          "combined_score": 0.531206,
+          "semantic_score": 0.531206,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user is not satisfied with the fishing net they bought during their last visit to Joe's Tackle Shop and wants to find out if the store has any good deals on better nets.",
+        "score": 0.53037775,
+        "id": "903edc13-5e10-42a6-97c5-6b5303714ebd",
+        "created_at": "2026-11-02T10:07:42.475491-08:00",
+        "score_debug": {
+          "combined_score": 0.53037775,
+          "semantic_score": 0.53037775,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is unsure how to set up returns and refunds for their e-commerce store and is seeking practical guidance, recognizing that a well-designed returns process is critical for customer service and brand trust.",
+        "score": 0.52966964,
+        "id": "58d9f603-df79-4ee0-869a-48c01ae9a142",
+        "created_at": "2026-11-02T11:22:30.793211-08:00",
+        "score_debug": {
+          "combined_score": 0.52966964,
+          "semantic_score": 0.52966964,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided keep criteria for decluttering: retain items worn within the past year, that fit well, are in good condition, feel confident and comfortable, suit the current lifestyle, or spark joy; plus the hanger trick (reverse hook, track for months) to decide keep versus donate/discard.",
+        "score": 0.5269309,
+        "id": "45c5c04f-42d5-42ac-800d-bfb2e16425bc",
+        "created_at": "2026-11-02T10:25:04.212890-08:00",
+        "score_debug": {
+          "combined_score": 0.5269309,
+          "semantic_score": 0.5269309,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User collects action figures and is seeking guidance on arranging and displaying them in a visually appealing way, indicating an interest in thoughtful presentation and organization of their collection.",
+        "score": 0.5248519,
+        "id": "e424d9b7-3a01-42f7-8fc4-ca93611f5230",
+        "created_at": "2026-11-02T11:03:42.989181-08:00",
+        "score_debug": {
+          "combined_score": 0.5248519,
+          "semantic_score": 0.5248519,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended to use vacuum storage bags or compression bags for storing winter clothes to save space and prevent wrinkles, complementing their broader closet organization and out-of-season storage approach.",
+        "score": 0.51925254,
+        "id": "307f219b-04be-4fff-8205-0d0eaa4bfdc6",
+        "created_at": "2026-11-02T11:05:51.211913-08:00",
+        "score_debug": {
+          "combined_score": 0.51925254,
+          "semantic_score": 0.51925254,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised establishing a clear, easy-to-find returns policy and process: define eligibility (e.g., 30-day window, original condition, tags), explain how customers initiate returns, set a returns address, track returns (software or spreadsheet), inspect items, communicate promptly, and provide return labels or prepaid options.",
+        "score": 0.5179998,
+        "id": "b4e04353-b690-4b69-86bb-7ebc0ebcc824",
+        "created_at": "2026-11-02T11:22:30.797333-08:00",
+        "score_debug": {
+          "combined_score": 0.5179998,
+          "semantic_score": 0.5179998,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was provided decluttering steps for closet organization: empty the closet completely; sort items into keep, donate/sell, and discard; apply the 80/20 rule to prioritize frequently worn pieces; and let go of duplicate items.",
+        "score": 0.5174128,
+        "id": "63886407-5760-4a5d-9528-bd42a7fe41cd",
+        "created_at": "2026-11-02T10:24:09.018977-08:00",
+        "score_debug": {
+          "combined_score": 0.5174128,
+          "semantic_score": 0.5174128,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user decided to store winter clothes using boxes they already have at home as part of their seasonal closet rotation plan.",
+        "score": 0.51404846,
+        "id": "f2df466b-5709-47b8-9556-034f8c6a0522",
+        "created_at": "2026-11-02T11:38:09.211381-08:00",
+        "score_debug": {
+          "combined_score": 0.51404846,
+          "semantic_score": 0.51404846,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned to organize sewing machine accessories—especially presser feet and sewing machine needles—and asked for storage suggestions to keep them protected, accessible, and tidy.",
+        "score": 0.5138459,
+        "id": "b810f87f-1894-442b-a1cc-717291436255",
+        "created_at": "2026-11-02T11:13:37.908898-08:00",
+        "score_debug": {
+          "combined_score": 0.5138459,
+          "semantic_score": 0.5138459,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is interested in eco-friendly grocery options and asked for guidance on proper storage and maintenance to keep reusable items clean, durable, and in good condition.",
+        "score": 0.5131129,
+        "id": "8289a0d6-9743-480e-8c60-23dc6fc11155",
+        "created_at": "2026-11-02T09:56:14.234642-08:00",
+        "score_debug": {
+          "combined_score": 0.5131129,
+          "semantic_score": 0.5131129,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised to keep cross-season items (like lightweight sweaters or scarves) accessible in a separate closet section, create a “maybe” box for uncertain keepers during seasonal rotation, and set a yearly reminder to swap seasonal wardrobes.",
+        "score": 0.5106815,
+        "id": "539a728d-b345-404d-b188-7a2f06231827",
+        "created_at": "2026-11-02T11:37:30.883996-08:00",
+        "score_debug": {
+          "combined_score": 0.5106815,
+          "semantic_score": 0.5106815,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to evaluate and adopt returns management software to streamline the returns process for their sustainable e-commerce store, indicating a decision to “definitely look into” dedicated returns tools after earlier guidance. The user is moving from uncertainty toward implementing a technology-driven, organized returns workflow.",
+        "score": 0.50905526,
+        "id": "7c8a4c3e-ebab-42bd-bb4d-c19d39e38985",
+        "created_at": "2026-11-02T11:23:20.110258-08:00",
+        "score_debug": {
+          "combined_score": 0.50905526,
+          "semantic_score": 0.50905526,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended refund and disposition practices: process refunds within 5–7 business days of receiving returns, restock items in good condition, donate or recycle unsellable items, and choose refund methods such as full refund to original payment, store credit, or partial refunds for non-resalable condition.",
+        "score": 0.50704193,
+        "id": "be021a9f-2f9a-49bf-b374-8fcbdd4237dc",
+        "created_at": "2026-11-02T11:22:30.801007-08:00",
+        "score_debug": {
+          "combined_score": 0.50704193,
+          "semantic_score": 0.50704193,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided a fabric-stash organization plan: sort by color, type (cotton, linen, wool, blends), and value (light to dark); categorize by size—fat quarters (18\" x 22\"), half yards, scraps (<1/4 yard), and large pieces (>1 yard); use labeled bins, shelves/cubbies, cubes/drawers, under-bed containers, or hanging organizers; fold neatly (e.g., KonMari); keep an accessible scrap bin; use compartmented scrap organizers or color-coded baskets; maintain a scrap journal; and regularly purge/donate.",
+        "score": 0.50675297,
+        "id": "90400575-6839-44d2-a873-0b7010c2ce2b",
+        "created_at": "2026-11-02T11:11:21.092269-08:00",
+        "score_debug": {
+          "combined_score": 0.50675297,
+          "semantic_score": 0.50675297,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User requested advice on how to responsibly dispose of eco-friendly grocery items—cloth shopping bags, reusable produce bags, glass containers, and metal straws—when they wear out or break, reflecting a preference for sustainable end-of-life handling.",
+        "score": 0.50670815,
+        "id": "e4922a04-6b5c-4ae0-9087-9455b0c197b8",
+        "created_at": "2026-11-02T09:56:59.728488-08:00",
+        "score_debug": {
+          "combined_score": 0.50670815,
+          "semantic_score": 0.50670815,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised on sewing-space organization: purge and sort by category; assign a home for each item; use labeled storage bins/drawers; designate a sewing-machine area; add shelves or a pegboard; set up thread organizers/racks; keep frequently used tools accessible; label fabric by type/color/project; clean as you go; and schedule weekly or monthly tidying.",
+        "score": 0.50660014,
+        "id": "729d1f7a-fb2f-4809-a64c-b8ea294ac01e",
+        "created_at": "2026-11-02T11:10:48.478227-08:00",
+        "score_debug": {
+          "combined_score": 0.50660014,
+          "semantic_score": 0.50660014,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to organize buttons by type and size in a dedicated button organizer, and to store other notions like needles and pins in small, labeled containers so items are easy to find and the sewing space stays tidy.",
+        "score": 0.5064578,
+        "id": "41968bcc-15b4-4899-9422-e1171cf5d9c6",
+        "created_at": "2026-11-02T11:13:03.271948-08:00",
+        "score_debug": {
+          "combined_score": 0.5064578,
+          "semantic_score": 0.5064578,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to do a load of laundry on the weekend of November 7–8, 2026, and is specifically concerned about preventing socks from getting lost in the wash, seeking practical tips to keep pairs together.",
+        "score": 0.5013692,
+        "id": "ebcd8480-6442-41d4-b3bd-31ab04dea04d",
+        "created_at": "2026-11-02T11:07:54.139448-08:00",
+        "score_debug": {
+          "combined_score": 0.5013692,
+          "semantic_score": 0.5013692,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is unsure which performance metrics to track and how to set up analytics to measure the success of their online store, and is seeking guidance on metric selection and tracking implementation.",
+        "score": 0.50119597,
+        "id": "40004aca-15d2-47a3-87fe-b14b515f0b0f",
+        "created_at": "2026-11-02T11:23:50.939368-08:00",
+        "score_debug": {
+          "combined_score": 0.50119597,
+          "semantic_score": 0.50119597,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to organize sewing patterns by type and store them in a dedicated organizer or storage box. Because the user has many garment patterns, they also intend to further sort garment patterns by size or by skill level for easier retrieval.",
+        "score": 0.4976663,
+        "id": "f380e783-5dcf-4e72-9aac-ecf2d45daee3",
+        "created_at": "2026-11-02T11:12:39.684994-08:00",
+        "score_debug": {
+          "combined_score": 0.4976663,
+          "semantic_score": 0.4976663,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to switch from relying on memory to using a notes app on their phone to track pickups and returns, because they sometimes forget items; this will be their ongoing system moving forward.",
+        "score": 0.49687475,
+        "id": "ad1306d9-d871-41a6-bcbc-5616fd9eaed0",
+        "created_at": "2026-11-02T11:38:39.225498-08:00",
+        "score_debug": {
+          "combined_score": 0.49687475,
+          "semantic_score": 0.49687475,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to organize their closet during the weekend of November 7–8, 2026 to maximize space.",
+        "score": 0.49635592,
+        "id": "e3058501-1275-4315-a6f6-69e5d58b51ed",
+        "created_at": "2026-11-02T11:36:52.655690-08:00",
+        "score_debug": {
+          "combined_score": 0.49635592,
+          "semantic_score": 0.49635592,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to organize their fabric stash by color, type, and value and adopt a clear categorization system to improve findability and workflow for upcoming sewing projects.",
+        "score": 0.49573618,
+        "id": "3620df4c-baf5-4871-8617-93ffcf93b263",
+        "created_at": "2026-11-02T11:12:03.383450-08:00",
+        "score_debug": {
+          "combined_score": 0.49573618,
+          "semantic_score": 0.49573618,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User lent their green sweater to their sister and is unsure when it will be returned, making the sweater unavailable as an outfit option for the upcoming outdoor concert on November 7–8, 2026.",
+        "score": 0.49550933,
+        "id": "e470433a-7da9-4243-a4df-e16a218902bb",
+        "created_at": "2026-11-02T11:06:20.712013-08:00",
+        "score_debug": {
+          "combined_score": 0.49550933,
+          "semantic_score": 0.49550933,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user plans to start closet decluttering with tops, noting they have many and some haven’t been worn in a while, and intends to organize their dresser drawers as part of the project.",
+        "score": 0.49329945,
+        "id": "30ffd971-84b5-47d3-b73b-760e97e5bba0",
+        "created_at": "2026-11-02T10:25:42.966837-08:00",
+        "score_debug": {
+          "combined_score": 0.49329945,
+          "semantic_score": 0.49329945,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user has organized embroidery floss and beads into small containers stored in a separate box and plans to buy or set up a thread sorter or rack so threads remain organized and easily accessible.",
+        "score": 0.49324483,
+        "id": "c2bf50dc-1f84-4bf8-b2f5-c685169b39e6",
+        "created_at": "2026-11-02T11:11:21.079685-08:00",
+        "score_debug": {
+          "combined_score": 0.49324483,
+          "semantic_score": 0.49324483,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is unsure how to organize customer service inquiries for the e-commerce store and requests advice on tools and structure, emphasizing fast, helpful responses to customer issues as a priority.",
+        "score": 0.4921835,
+        "id": "066ac596-7da3-47ec-97f3-007266f6f69c",
+        "created_at": "2026-11-02T11:23:20.114574-08:00",
+        "score_debug": {
+          "combined_score": 0.4921835,
+          "semantic_score": 0.4921835,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant suggested using returns technology integrated with the e-commerce platform to automate label generation and tracking and to analyze trends; recommended tools include Returnly, Happy Returns, Narvar, and AfterShip to streamline the customer returns experience.",
+        "score": 0.49216324,
+        "id": "1b81b482-b283-4646-b3bd-4d0605ee6908",
+        "created_at": "2026-11-02T11:22:30.804035-08:00",
+        "score_debug": {
+          "combined_score": 0.49216324,
+          "semantic_score": 0.49216324,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to check Joe’s Tackle Shop’s website before visiting the store to review which fishing nets are currently in stock and compare options, aiming to be better prepared after being dissatisfied with a previously purchased net.",
+        "score": 0.48966312,
+        "id": "6cc7ecbd-989d-43e6-b13c-c91ffb52e5bb",
+        "created_at": "2026-11-02T10:09:47.653879-08:00",
+        "score_debug": {
+          "combined_score": 0.48966312,
+          "semantic_score": 0.48966312,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user will set up a dedicated scrap bin with separate color-labeled compartments to organize fabric scraps from past projects, making it easier to select and use scraps for future quilting and sewing work.",
+        "score": 0.48875064,
+        "id": "6778d1d7-f485-4877-8b37-cb45669e68c8",
+        "created_at": "2026-11-02T11:12:03.386604-08:00",
+        "score_debug": {
+          "combined_score": 0.48875064,
+          "semantic_score": 0.48875064,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to sell eco-friendly home goods through a national e-commerce store, with typical orders averaging about $50 and packages weighing around 2–3 pounds.",
+        "score": 0.48828757,
+        "id": "c4836fe3-4952-4080-8a1b-cce17df53629",
+        "created_at": "2026-11-02T11:21:52.364581-08:00",
+        "score_debug": {
+          "combined_score": 0.48828757,
+          "semantic_score": 0.48828757,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user received the DMC floss they ordered online and intends to focus on organizing their sewing space now that the floss has arrived.",
+        "score": 0.48776728,
+        "id": "01f1bba6-a108-4e87-aae0-4f33033fd634",
+        "created_at": "2026-11-02T11:13:03.274595-08:00",
+        "score_debug": {
+          "combined_score": 0.48776728,
+          "semantic_score": 0.48776728,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on gear storage and odor control: store clean workout clothes in a well-ventilated area or breathable mesh bins; clean the gym bag every 1–2 weeks by vacuuming or wiping with a damp cloth; add dryer sheets or a small bag of baking soda; use a washable gym-bag liner for dirty items; and air out shoes, stuffing with newspaper or using shoe deodorizers.",
+        "score": 0.48367235,
+        "id": "6fa6b86c-3794-41bc-8c11-ba9ea21b0810",
+        "created_at": "2026-11-02T11:39:46.211149-08:00",
+        "score_debug": {
+          "combined_score": 0.48367235,
+          "semantic_score": 0.48367235,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended organizing sewing notions: buttons by type (flat, shank, sew-on, snaps) and size in labeled compartment organizers; zippers by type (separating, non-separating, invisible, tapes) and length in labeled sections; and threads by type (cotton, polyester, silk, metallic) and color in spool/bobbin organizers, labeling each spool with type, color, and weight.",
+        "score": 0.4799283,
+        "id": "1d42fc6c-ab3d-47e3-82de-43aa60546ebc",
+        "created_at": "2026-11-02T11:12:39.692909-08:00",
+        "score_debug": {
+          "combined_score": 0.4799283,
+          "semantic_score": 0.4799283,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended organizing sewing patterns by type (garments, quilts, home decor, crafts), sorting further by size or skill level, storing flat in pattern organizers or boxes, clearly labeling envelopes with pattern name, number, and category, and considering digitizing the collection for quick access and space savings.",
+        "score": 0.4782095,
+        "id": "3d54c729-1a21-4fee-9381-603bbbe77cb5",
+        "created_at": "2026-11-02T11:12:03.399934-08:00",
+        "score_debug": {
+          "combined_score": 0.4782095,
+          "semantic_score": 0.4782095,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wore their favorite yoga pants to the gym on October 29, 2026, and now needs to wash them; they are seeking tips to keep the pants looking their best and preserve the fabric.",
+        "score": 0.4746896,
+        "id": "5b135268-5dd4-4ec6-95ab-e5d7051bc1dd",
+        "created_at": "2026-11-02T11:08:28.783545-08:00",
+        "score_debug": {
+          "combined_score": 0.4746896,
+          "semantic_score": 0.4746896,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user committed to being more mindful about how they store and dispose of their eco-friendly items and asked for additional guidance on reducing overall waste.",
+        "score": 0.47459477,
+        "id": "1a35973b-76f7-4909-9c08-6b7d8b8ee91d",
+        "created_at": "2026-11-02T09:57:28.838995-08:00",
+        "score_debug": {
+          "combined_score": 0.47459477,
+          "semantic_score": 0.47459477,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has a comic book collection and wants advice on keeping it organized and protected.",
+        "score": 0.47198707,
+        "id": "327e085e-152e-4776-8a1a-3c1e7afb2db6",
+        "created_at": "2026-11-02T11:04:06.274510-08:00",
+        "score_debug": {
+          "combined_score": 0.47198707,
+          "semantic_score": 0.47198707,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to visit Joe's Tackle Shop to look for hook organizers as part of cleaning up and organizing their messy tackle box.",
+        "score": 0.47144577,
+        "id": "a301654f-b9e5-4993-9530-077de4655cce",
+        "created_at": "2026-11-02T10:07:42.466068-08:00",
+        "score_debug": {
+          "combined_score": 0.47144577,
+          "semantic_score": 0.47144577,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended popular comic storage and display options: comic book boxes and storage bins, shelves and bookcases, binders and albums, folders and portfolios, and display cases and frames.",
+        "score": 0.4706455,
+        "id": "d65ea0be-c02b-4a41-90dc-923da276951c",
+        "created_at": "2026-11-02T11:04:06.294256-08:00",
+        "score_debug": {
+          "combined_score": 0.4706455,
+          "semantic_score": 0.4706455,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On the way back from that trip around October 17-18, 2026, the user purchased new hooks and a fishing net at Joe's Tackle Shop.",
+        "score": 0.4684509,
+        "id": "041870bb-c744-4821-a729-19efe7f4eedd",
+        "created_at": "2026-11-02T10:06:37.140241-08:00",
+        "score_debug": {
+          "combined_score": 0.4684509,
+          "semantic_score": 0.4684509,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is leaning toward USPS Priority Mail as a potential primary carrier for their e-commerce store’s shipments and plans to research it further before deciding.",
+        "score": 0.46777654,
+        "id": "41ece80b-6d24-4ce2-a618-4efa89b5a0eb",
+        "created_at": "2026-11-02T11:22:30.789116-08:00",
+        "score_debug": {
+          "combined_score": 0.46777654,
+          "semantic_score": 0.46777654,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to reduce sock loss by: using a mesh laundry bag; pinning or clipping pairs; using a sock separator device; washing and drying similar fabrics together; avoiding overloading the machine; checking clothing pockets beforehand; and folding or hanging socks immediately after drying.",
+        "score": 0.46721262,
+        "id": "c90fa2e6-80f2-4216-a365-6af5eb422f30",
+        "created_at": "2026-11-02T11:07:54.144364-08:00",
+        "score_debug": {
+          "combined_score": 0.46721262,
+          "semantic_score": 0.46721262,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided a bookshelf organization plan: purge and categorize books (e.g., fiction, non-fiction, biographies, self-help), dust and clean shelves, assign a dedicated section per category, arrange by size with larger books on lower shelves and smaller on top, and use bookends to keep rows upright and separate categories.",
+        "score": 0.4666753,
+        "id": "bf016c57-ddae-4c06-9dc0-42679d7e56a6",
+        "created_at": "2026-11-02T10:41:55.941002-08:00",
+        "score_debug": {
+          "combined_score": 0.4666753,
+          "semantic_score": 0.4666753,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to attend an outdoor concert on the weekend of November 7–8, 2026, and is deciding what to wear for the event.",
+        "score": 0.46644008,
+        "id": "925417d5-3dc5-4deb-9b4b-0875cb0ee028",
+        "created_at": "2026-11-02T11:06:20.709028-08:00",
+        "score_debug": {
+          "combined_score": 0.46644008,
+          "semantic_score": 0.46644008,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned to take a break from closet decluttering to pick up the dry cleaning for a navy blue blazer worn to a meeting around mid-October 2026.",
+        "score": 0.46461806,
+        "id": "3711012d-f1c6-4ee4-ba18-b4f33dbca9af",
+        "created_at": "2026-11-02T10:28:57.493535-08:00",
+        "score_debug": {
+          "combined_score": 0.46461806,
+          "semantic_score": 0.46461806,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided disposal guidance for eco-friendly grocery gear: donate worn cloth bags to textile recycling or repurpose as rags; recycle reusable produce bags with other plastics after removing zippers/metal; recycle broken glass containers after cleaning and removing lids; recycle metal straws with other metal items; and confirm accepted materials with the local recycling center.",
+        "score": 0.46308786,
+        "id": "918da76e-6fee-43e3-a517-7924e061b0f7",
+        "created_at": "2026-11-02T09:56:59.735560-08:00",
+        "score_debug": {
+          "combined_score": 0.46308786,
+          "semantic_score": 0.46308786,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to dedicate one specific day each week to doing laundry and cleaning gym gear to keep workout clothing organized and fresh, beginning in November 2026.",
+        "score": 0.4611505,
+        "id": "a89458b9-e359-437b-a7a1-6a46b8af2df6",
+        "created_at": "2026-11-02T11:39:46.199477-08:00",
+        "score_debug": {
+          "combined_score": 0.4611505,
+          "semantic_score": 0.4611505,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised to check Joe's Tackle Shop's website or social media for promotions, ask staff about discounts or upcoming sales, compare brands and models, consider rubber-mesh or collapsible nets, inspect nets before buying, and ask about warranties or guarantees.",
+        "score": 0.46067482,
+        "id": "5e0ded2d-9579-4ddb-8c15-f44998b2c4b3",
+        "created_at": "2026-11-02T10:07:42.483248-08:00",
+        "score_debug": {
+          "combined_score": 0.46067482,
+          "semantic_score": 0.46067482,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised for seasonal storage to clean and fully dry garments before boxing them, use acid-free tissue paper or cloth garment bags for delicate pieces, and choose sturdy, breathable, pest-resistant containers such as plastic bins, fabric storage cubes, or under-bed boxes.",
+        "score": 0.45891446,
+        "id": "585feedb-5b20-4ae9-a37e-25aaff06e8db",
+        "created_at": "2026-11-02T11:37:30.877926-08:00",
+        "score_debug": {
+          "combined_score": 0.45891446,
+          "semantic_score": 0.45891446,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user owns an old sewing book that belonged to their aunt and wants to organize their sewing book collection thoughtfully, keeping sentimental titles accessible or displayed while sorting the remainder into a systematic order.",
+        "score": 0.45740524,
+        "id": "e9fc920b-002d-461e-a7b2-20b4366ad28c",
+        "created_at": "2026-11-02T11:12:03.389833-08:00",
+        "score_debug": {
+          "combined_score": 0.45740524,
+          "semantic_score": 0.45740524,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is currently shopping for an acoustic-electric guitar and asked for recommendations and guidance on what to look for when buying one.",
+        "score": 0.45631623,
+        "id": "336f0e9a-bf96-4153-96fa-a50a0d04d730",
+        "created_at": "2026-11-02T09:50:49.112003-08:00",
+        "score_debug": {
+          "combined_score": 0.45631623,
+          "semantic_score": 0.45631623,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant further advised storing other notions (needles, pins, scissors, tape measures, rulers) in small labeled containers, keeping frequently used items easily accessible, considering a compartmentalized notions box for portability, maintaining category-based organization, and applying a 'one in, one out' policy with regular reviews and purges to prevent clutter.",
+        "score": 0.4562795,
+        "id": "3cef50be-0e49-4a23-918b-1baefeded7ac",
+        "created_at": "2026-11-02T11:12:39.699311-08:00",
+        "score_debug": {
+          "combined_score": 0.4562795,
+          "semantic_score": 0.4562795,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised that if closet space is limited, winter clothes can be stored in a separate area such as a garage or attic until next winter to free up space for current-season items.",
+        "score": 0.4553725,
+        "id": "374e2756-7358-4c6a-987a-3b59ff000bc7",
+        "created_at": "2026-11-02T11:05:51.215064-08:00",
+        "score_debug": {
+          "combined_score": 0.4553725,
+          "semantic_score": 0.4553725,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended organizing sewing books by topic (general techniques, quilting, garment construction, embroidery/embellishments, home decor, specialty materials), optionally grouping by author or publisher, alphabetizing by title, storing upright on dedicated shelves, and displaying special books (such as the aunt’s) on a bookstand or in a decorative case.",
+        "score": 0.4552493,
+        "id": "fdaa91d6-374a-4316-961a-f0351b9f062f",
+        "created_at": "2026-11-02T11:12:03.394539-08:00",
+        "score_debug": {
+          "combined_score": 0.4552493,
+          "semantic_score": 0.4552493,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is interested in understanding comic book formats—especially trade paperbacks, hardcovers, and omnibuses—and has seen these at the local comic book store but is unsure about the differences.",
+        "score": 0.45441306,
+        "id": "3ab8220d-df74-4526-8d5c-d1711414985d",
+        "created_at": "2026-11-02T11:33:55.449177-08:00",
+        "score_debug": {
+          "combined_score": 0.45441306,
+          "semantic_score": 0.45441306,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended general waste-reduction practices: use a reusable water bottle, bring a personal coffee cup, choose minimal or recyclable packaging, use cloth napkins, avoid single-use plastics, use rechargeable batteries, prefer digital documents over printing, and shop in bulk.",
+        "score": 0.45435742,
+        "id": "b03f275d-71f9-4208-a466-8af7c1fe0646",
+        "created_at": "2026-11-02T09:57:28.848121-08:00",
+        "score_debug": {
+          "combined_score": 0.45435742,
+          "semantic_score": 0.45435742,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is considering offering free shipping on orders over $75 for the sustainable e-commerce store but has not finalized the shipping policy yet.",
+        "score": 0.4535218,
+        "id": "0bd5d037-dc5d-4e4b-b2c9-cce8e5eec3e5",
+        "created_at": "2026-11-02T11:21:52.367126-08:00",
+        "score_debug": {
+          "combined_score": 0.4535218,
+          "semantic_score": 0.4535218,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was additionally advised to use the back of the closet door for storage (over-the-door racks, hooks, or a shoe organizer), add stackable shelves to leverage vertical space, and consider a full closet organizer system for larger closets.",
+        "score": 0.45219314,
+        "id": "a3d46b6e-1f84-48c8-874a-5d68ebd57d3f",
+        "created_at": "2026-11-02T11:36:52.661659-08:00",
+        "score_debug": {
+          "combined_score": 0.45219314,
+          "semantic_score": 0.45219314,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Pre-sale guidance provided: research item value and authenticity; take high-quality photos and write detailed descriptions; set competitive prices based on comparable listings; consider professional appraisals or authentication for high-value/rare pieces; review marketplace or consignment terms and fees; stay organized, patient, and prepared to negotiate.",
+        "score": 0.4507675,
+        "id": "f9956516-10a4-4910-9d69-f46ec6d40afc",
+        "created_at": "2026-11-02T11:50:57.644766-08:00",
+        "score_debug": {
+          "combined_score": 0.4507675,
+          "semantic_score": 0.4507675,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended customer service platforms that integrate with e-commerce and offer ticketing, chat, and email management, including Zendesk, Freshdesk, Gorgias, and Reamaze, with guidance to weigh cost, ease of use, and scalability when choosing.",
+        "score": 0.44898686,
+        "id": "aec9f553-dc71-42c5-a2cc-7a561d1d1b5e",
+        "created_at": "2026-11-02T11:23:20.118342-08:00",
+        "score_debug": {
+          "combined_score": 0.44898686,
+          "semantic_score": 0.44898686,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user has been working on several sewing projects and reports their table is a mess; they requested tips to organize their sewing space to improve workflow and reduce clutter.",
+        "score": 0.44571084,
+        "id": "4665a739-e3a3-4a27-9d0c-1cbcb1d98efc",
+        "created_at": "2026-11-02T11:10:48.468110-08:00",
+        "score_debug": {
+          "combined_score": 0.44571084,
+          "semantic_score": 0.44571084,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user reported making progress on closet decluttering but still having a lot to sort through, continuing the closet organization effort underway that day.",
+        "score": 0.44468564,
+        "id": "4514a237-9f1a-4df2-9c2a-27c08037d75e",
+        "created_at": "2026-11-02T10:27:36.659969-08:00",
+        "score_debug": {
+          "combined_score": 0.44468564,
+          "semantic_score": 0.44468564,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant additionally advised keeping frequently used books and patterns within easy reach, protecting out-of-print or rare titles with sleeves or covers, maintaining a searchable spreadsheet or database catalog, and regularly purging and tidying to keep the organization system current.",
+        "score": 0.44432923,
+        "id": "e7559575-cf24-41d9-80bd-b1001185ef80",
+        "created_at": "2026-11-02T11:12:03.404642-08:00",
+        "score_debug": {
+          "combined_score": 0.44432923,
+          "semantic_score": 0.44432923,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended tackle box organization products to optimize space: dividers or inserts, small storage containers, ziplock or reusable bags, stackable trays or containers, hooks and lure organizers, and soft plastic storage cases.",
+        "score": 0.44340974,
+        "id": "f10ea226-1e84-4365-ae0a-35460c60ea24",
+        "created_at": "2026-11-02T10:04:36.448150-08:00",
+        "score_debug": {
+          "combined_score": 0.44340974,
+          "semantic_score": 0.44340974,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning to set up a new shelf to showcase a growing collection of vintage sports memorabilia, creating a dedicated display space for recent and future acquisitions.",
+        "score": 0.44292426,
+        "id": "19ff9afc-cf1d-417e-b36b-fdc9e0bf1725",
+        "created_at": "2026-11-02T11:34:33.554722-08:00",
+        "score_debug": {
+          "combined_score": 0.44292426,
+          "semantic_score": 0.44292426,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning to start an online business—an e-commerce store focused on sustainable products—and is in the early setup phase.",
+        "score": 0.44283634,
+        "id": "51d434bf-2d14-4fc5-877c-641b02493e6d",
+        "created_at": "2026-11-02T11:21:02.538756-08:00",
+        "score_debug": {
+          "combined_score": 0.44283634,
+          "semantic_score": 0.44283634,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, User asked for company name ideas for a streetwear clothing brand, indicating User is exploring or planning to create a streetwear label.",
+        "score": 0.44123414,
+        "id": "a591a36d-d40c-4b23-9f0b-cbc53c97bd17",
+        "created_at": "2026-11-02T12:10:24.386564-08:00",
+        "score_debug": {
+          "combined_score": 0.44123414,
+          "semantic_score": 0.44123414,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided maintenance tips for eco-friendly grocery gear: store cloth and reusable produce bags in a cool, dry place (avoid tight folding), wash cloth bags regularly and produce bags after each use, keep produce bags separate to prevent tangling, store glass containers clean and dry and wash after each use, and keep metal straws clean, dry, and stored in a cool, dry place.",
+        "score": 0.43447548,
+        "id": "58d0c296-0020-45d5-953b-1f86b88a29b3",
+        "created_at": "2026-11-02T09:56:14.241730-08:00",
+        "score_debug": {
+          "combined_score": 0.43447548,
+          "semantic_score": 0.43447548,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised how to choose formats: single issues to follow a series monthly, trade paperbacks to read complete arcs at once, hardcovers or omnibuses for high-quality collectible editions, and digital comics for convenience on tablets, e-readers, or smartphones.",
+        "score": 0.4307999,
+        "id": "d365b956-5280-41cf-9348-727f31165333",
+        "created_at": "2026-11-02T11:33:55.467925-08:00",
+        "score_debug": {
+          "combined_score": 0.4307999,
+          "semantic_score": 0.4307999,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user is unsure how to create a content marketing strategy for their online store and seeks advice on what types of valuable content to produce and how to distribute it to engage their target audience.",
+        "score": 0.42779553,
+        "id": "3092fcba-9aec-4ad8-81ef-81b76cf01e5d",
+        "created_at": "2026-11-02T11:24:30.747276-08:00",
+        "score_debug": {
+          "combined_score": 0.42779553,
+          "semantic_score": 0.42779553,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on maintaining a blazer’s shape: use a clip-on blazer hanger to support shoulders, lightly stuff sleeves with tissue or cloth to prevent creasing, and store the blazer in a breathable garment bag to protect from dust and moisture while allowing airflow.",
+        "score": 0.4267572,
+        "id": "d6dcdcc3-ecd4-4c6a-94e4-508d16a9342e",
+        "created_at": "2026-11-02T10:28:57.509341-08:00",
+        "score_debug": {
+          "combined_score": 0.4267572,
+          "semantic_score": 0.4267572,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is decluttering their apartment and is considering selling old family heirlooms, seeking suitable online marketplaces and local shops to list or consign these items.",
+        "score": 0.42661935,
+        "id": "f4049216-c0c6-476d-ac26-368316b192c0",
+        "created_at": "2026-11-02T11:50:57.630240-08:00",
+        "score_debug": {
+          "combined_score": 0.42661935,
+          "semantic_score": 0.42661935,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User did a deep clean of their living room on November 1, 2026, and realized they need ideas to better organize and maximize their bookshelf space.",
+        "score": 0.42648286,
+        "id": "66730a1c-19d5-467c-afc1-bdffa2647a0d",
+        "created_at": "2026-11-02T10:41:55.929814-08:00",
+        "score_debug": {
+          "combined_score": 0.42648286,
+          "semantic_score": 0.42648286,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User learned during the seminar they attended that shipping choices are critical and is prioritizing shipping setup from the outset to avoid costly mistakes.",
+        "score": 0.4259531,
+        "id": "5962fc58-5aa4-45fd-828a-b038b57d3856",
+        "created_at": "2026-11-02T11:21:52.369396-08:00",
+        "score_debug": {
+          "combined_score": 0.4259531,
+          "semantic_score": 0.4259531,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on caring for yoga pants/activewear: check the care label; wash in cold water with a mild activewear detergent; avoid fabric softener; don’t wring; dry on low heat or hang dry; remove slightly damp; don’t iron (use a steamer); and store folded or hung in a cool, dry place away from direct sunlight.",
+        "score": 0.42529157,
+        "id": "7ed1b560-d3ee-45b7-a9a7-fb7c10997de6",
+        "created_at": "2026-11-02T11:08:28.788447-08:00",
+        "score_debug": {
+          "combined_score": 0.42529157,
+          "semantic_score": 0.42529157,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to start with USPS Priority Mail for 2–3 lb orders as a fast, affordable option with free tracking and insurance; for orders over $75, consider USPS Priority Mail Regional Rate Boxes.",
+        "score": 0.4252491,
+        "id": "816d1c89-5fa2-4ede-9eec-2735d3b34b83",
+        "created_at": "2026-11-02T11:21:52.372120-08:00",
+        "score_debug": {
+          "combined_score": 0.4252491,
+          "semantic_score": 0.4252491,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user feels they are starting to get a better grasp on how to measure the success of their online store after prior guidance on metrics and analytics.",
+        "score": 0.4244318,
+        "id": "ac695b74-4531-43d4-b22f-286b410f0a40",
+        "created_at": "2026-11-02T11:24:30.744330-08:00",
+        "score_debug": {
+          "combined_score": 0.4244318,
+          "semantic_score": 0.4244318,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was provided a dresser-drawer organization plan for tops: purge first; categorize into short-sleeve, long-sleeve, sweaters, and blouses; assign a dedicated drawer/section per category; use dividers or bins; fold so edges are visible; store out-of-season tops in bins; apply a \"one in, one out\" rule; consider a dresser organizer system with compartments; keep frequently worn items in the top/front; and schedule weekly maintenance.",
+        "score": 0.423769,
+        "id": "5fb872f1-90ac-4b88-8a06-79972408c28f",
+        "created_at": "2026-11-02T10:25:42.984039-08:00",
+        "score_debug": {
+          "combined_score": 0.423769,
+          "semantic_score": 0.423769,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User reported their water buckets were delivered two days after ordering and appreciated the convenience of the quick delivery.",
+        "score": 0.42093173,
+        "id": "ea36ee90-ee06-4867-b4b8-4fbf85102c34",
+        "created_at": "2026-11-02T09:29:29.989039-08:00",
+        "score_debug": {
+          "combined_score": 0.42093173,
+          "semantic_score": 0.42093173,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to organize their fishing tackle box in the near future because it is currently messy and they want tips to maximize space and keep gear tidy.",
+        "score": 0.42067927,
+        "id": "9dac076a-7900-4e7c-b7ed-ca391ff61c8d",
+        "created_at": "2026-11-02T10:04:36.433425-08:00",
+        "score_debug": {
+          "combined_score": 0.42067927,
+          "semantic_score": 0.42067927,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User sought information on how speech therapy assists individuals with communication disorders, indicating interest in therapy methods and supports that improve communication abilities for people facing speech, language, or related communication challenges.",
+        "score": 0.4202659,
+        "id": "9d20ad71-4eaa-4174-a6ff-ceb43ccf3d50",
+        "created_at": "2026-11-02T11:29:03.958133-08:00",
+        "score_debug": {
+          "combined_score": 0.4202659,
+          "semantic_score": 0.4202659,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User will make their signed jersey the focal point in a jersey display case and build the arrangement around it. They will group similar items like vintage baseballs and autographed photos, and add nostalgic accents such as a vintage baseball glove and sports-themed posters; they are excited to start setting it up.",
+        "score": 0.41971856,
+        "id": "0edebd47-c5e0-42af-af5b-2e4d9a2944c0",
+        "created_at": "2026-11-02T11:35:48.284999-08:00",
+        "score_debug": {
+          "combined_score": 0.41971856,
+          "semantic_score": 0.41971856,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended task and project management tools to stay organized: Todoist (priorities, deadlines, templates), Trello (boards, lists, cards), and Asana (work management), with reminders, due dates, and self-assigned tasks.",
+        "score": 0.41874397,
+        "id": "e480a784-7e13-4245-af3a-a718ea207e60",
+        "created_at": "2026-11-02T11:55:24.450850-08:00",
+        "score_debug": {
+          "combined_score": 0.41874397,
+          "semantic_score": 0.41874397,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised creating a content calendar to plan and schedule content for consistency and fewer last-minute scrambles, using tools like Trello, Asana, or Google Calendar to stay organized.",
+        "score": 0.41701788,
+        "id": "8dbecfcd-3375-441d-989a-67d298f3a12e",
+        "created_at": "2026-11-02T11:24:30.760031-08:00",
+        "score_debug": {
+          "combined_score": 0.41701788,
+          "semantic_score": 0.41701788,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user received the DMC floss they ordered online and is now all set to begin a cross-stitch pattern, indicating cross-stitch as an active crafting interest and current project.",
+        "score": 0.4150731,
+        "id": "df67ac0e-dbf6-4a0d-8e90-893704e32420",
+        "created_at": "2026-11-02T11:10:48.471697-08:00",
+        "score_debug": {
+          "combined_score": 0.4150731,
+          "semantic_score": 0.4150731,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers organizing by categorizing items and assigning a dedicated home for each category, but finds decluttering challenging because many of their books have not been read in years yet hold strong sentimental value.",
+        "score": 0.41454768,
+        "id": "99787a91-47de-4220-9f46-c47e0bfeda93",
+        "created_at": "2026-11-02T10:43:24.013757-08:00",
+        "score_debug": {
+          "combined_score": 0.41454768,
+          "semantic_score": 0.41454768,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to find bike shops near station B to test ride foldable bikes as part of incorporating cycling into their commute, and asked for suggestions specifically for in-person test rides near that station.",
+        "score": 0.4140352,
+        "id": "027b4eea-77e4-4de5-80a7-4aa189258754",
+        "created_at": "2026-11-02T12:01:57.226120-08:00",
+        "score_debug": {
+          "combined_score": 0.4140352,
+          "semantic_score": 0.4140352,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User likes the 'Book Memory Wall' concept and, given the ample wall space in the living room, is considering creating one as a conversation starter; the user is seeking design and setup tips to make it visually appealing.",
+        "score": 0.41383898,
+        "id": "c2618b5d-5eec-484c-8dd1-297079646deb",
+        "created_at": "2026-11-02T10:46:11.442549-08:00",
+        "score_debug": {
+          "combined_score": 0.41383898,
+          "semantic_score": 0.41383898,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on foldable bike selection for train commuting: prioritize compact, easy folding; target 20–30 lb (9–14 kg) and a folded size within train luggage limits; confirm train rules or reservations; match wheel size to ride (16–20 in short, 24–26 in longer); set a budget. Also test-ride locally, read reviews, and buy a solid lock, bell, lights, and a comfortable saddle.",
+        "score": 0.41379392,
+        "id": "b9c1e3a2-5034-49ae-93c4-49c1dbdcedf1",
+        "created_at": "2026-11-02T12:00:40.125796-08:00",
+        "score_debug": {
+          "combined_score": 0.41379392,
+          "semantic_score": 0.41379392,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant endorsed the user's idea of free shipping on orders over $75 as an effective tactic to incentivize customers to add more items to their carts.",
+        "score": 0.41377318,
+        "id": "ac310602-af91-449a-93d3-97b89260e38a",
+        "created_at": "2026-11-02T11:21:52.383278-08:00",
+        "score_debug": {
+          "combined_score": 0.41377318,
+          "semantic_score": 0.41377318,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is considering wearing a yellow sundress to the upcoming outdoor concert on the weekend of November 7–8, 2026, but is uncertain whether a sundress is seasonally appropriate for winter and wants guidance on alternative outfit choices if needed.",
+        "score": 0.41315585,
+        "id": "a039767f-c985-4a59-a191-d1030d154c1d",
+        "created_at": "2026-11-02T11:06:45.692074-08:00",
+        "score_debug": {
+          "combined_score": 0.41315585,
+          "semantic_score": 0.41315585,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to maintain workout clothes with a weekly routine: designate a laundry day; sort whites, colors, and delicates; pre-treat stains; wash in hot water (at least 130°F) to kill germs; use activewear detergent; and dry items promptly to prevent bacterial growth.",
+        "score": 0.4128298,
+        "id": "0a5649a0-fbbf-4e3a-b895-4c31708a6dd5",
+        "created_at": "2026-11-02T11:39:46.205116-08:00",
+        "score_debug": {
+          "combined_score": 0.4128298,
+          "semantic_score": 0.4128298,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given action figure display tips: group by theme/franchise (e.g., Marvel Legends, Avengers, X-Men); balance symmetry and varied poses; use risers for levels and visual flow with focal points; leave negative space; add backdrops/dioramas; use lighting (spotlights or softboxes); personalize with props/interactive elements; iterate. Suggested options include wall shelves, IKEA Detolf glass cases, acrylic display cases, and dioramas.",
+        "score": 0.41025862,
+        "id": "141d9ed5-96d7-4483-9654-8d2102b551fc",
+        "created_at": "2026-11-02T11:03:42.999953-08:00",
+        "score_debug": {
+          "combined_score": 0.41025862,
+          "semantic_score": 0.41025862,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User displays a limited edition Spider-Man Funko Pop! on their desk alongside other Spider-Man collectibles, keeping their Spider-Man-themed items prominently visible in their workspace.",
+        "score": 0.40858793,
+        "id": "8e733ce8-5c7b-4375-a9d4-e9eb11a3513c",
+        "created_at": "2026-11-02T11:32:10.856763-08:00",
+        "score_debug": {
+          "combined_score": 0.40858793,
+          "semantic_score": 0.40858793,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on key fencing selection factors: define purpose (contain livestock, mark boundaries, protect crops), assess terrain and climate (hilly/rocky ground, heavy snow or strong winds), establish a budget including labor and upkeep, and balance durability with maintenance needs (e.g., wood vs. metal or vinyl).",
+        "score": 0.40857884,
+        "id": "2174663e-5698-4404-9324-bf157aec0e2a",
+        "created_at": "2026-11-02T09:31:07.672808-08:00",
+        "score_debug": {
+          "combined_score": 0.40857884,
+          "semantic_score": 0.40857884,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended the 3-box method for book decluttering: Keep (books loved or certain to be read soon), Donate/Sell (good condition but no longer resonate; consider libraries, thrift stores, or online), and Let Go (damaged, outdated, or purposeless).",
+        "score": 0.40844506,
+        "id": "3695fcc4-861d-4201-af33-de1b9b752d8f",
+        "created_at": "2026-11-02T10:43:24.020508-08:00",
+        "score_debug": {
+          "combined_score": 0.40844506,
+          "semantic_score": 0.40844506,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User's gym bag has been smelling funky lately, and the user has been meaning to clean it soon; this concern arose around early November 2026.",
+        "score": 0.4081807,
+        "id": "2c0aeb77-4680-41be-9cee-ae4da7b2d2ac",
+        "created_at": "2026-11-02T11:39:46.197141-08:00",
+        "score_debug": {
+          "combined_score": 0.4081807,
+          "semantic_score": 0.4081807,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User’s cooking and meal prep shift with the seasons: during winter months the user craves hearty, comforting dishes like stews and casseroles, while as spring approaches the user prefers lighter, fresher flavors and ingredients.",
+        "score": 0.40762454,
+        "id": "14c8e9c8-0ada-42c8-9363-14c3e0a5ffb2",
+        "created_at": "2026-11-02T09:41:40.942839-08:00",
+        "score_debug": {
+          "combined_score": 0.40762454,
+          "semantic_score": 0.40762454,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to locate shops via Google Maps, bike shop directories (BikeShopFinder.com, TheBikeShop.com), and dealer locators on Tern, Brompton, Dahon, and GoCycle websites; to call ahead to confirm specific models, demo availability, reservations, and test ride policies; and to ask about commuter promotions, discounts, and accessory packages.",
+        "score": 0.4075697,
+        "id": "b6a02193-f030-451c-bc15-50f2f92c4e64",
+        "created_at": "2026-11-02T12:01:57.230689-08:00",
+        "score_debug": {
+          "combined_score": 0.4075697,
+          "semantic_score": 0.4075697,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants bar recommendations in San Francisco’s Fisherman’s Wharf or nearby that feature outdoor seating and live music.",
+        "score": 0.40645504,
+        "id": "c71448c0-b548-46f2-9623-b1e6dd7d9643",
+        "created_at": "2026-11-02T10:18:04.526549-08:00",
+        "score_debug": {
+          "combined_score": 0.40645504,
+          "semantic_score": 0.40645504,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers collecting and displaying physical comic books and plans to focus on single issues and trade paperbacks rather than other formats, reflecting a commitment to tangible editions for their collection.",
+        "score": 0.40625173,
+        "id": "377e8046-5fdd-4a47-85e2-4e68dc1ed2ad",
+        "created_at": "2026-11-02T11:34:33.551867-08:00",
+        "score_debug": {
+          "combined_score": 0.40625173,
+          "semantic_score": 0.40625173,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended hook organizers including hook folders, hook cases with compartments, adhesive magnetic hook strips, multi-tier organizers, and rotating carousel organizers; selection factors included size to fit the tackle box, durable rust-resistant materials, customizable inserts or adjustable compartments, and easy access and visibility. The assistant also suggested checking online reviews and visiting Joe's Tackle Shop.",
+        "score": 0.40575054,
+        "id": "6956dd2e-bd13-4233-90d9-8990aba7013e",
+        "created_at": "2026-11-02T10:06:37.148382-08:00",
+        "score_debug": {
+          "combined_score": 0.40575054,
+          "semantic_score": 0.40575054,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was instructed on creating and using Todoist Filters: Filters generate custom task views by criteria such as labels, priority, due dates, projects, and status. To create one, open the Filters tab, click New Filter, choose criteria and specific values, then save.",
+        "score": 0.40349412,
+        "id": "f6d27976-f2ef-494e-a4aa-132195b9d319",
+        "created_at": "2026-11-02T11:57:34.989907-08:00",
+        "score_debug": {
+          "combined_score": 0.40349412,
+          "semantic_score": 0.40349412,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received example Todoist label sets suitable for consulting workflows: Project: Client A, Project: Client B, Project: Internal; Task Type: Meeting, Task Type: Email, Task Type: Research; Priority: High, Priority: Medium, Priority: Low; Deadline: Today, Deadline: This Week, Deadline: This Month; Category: Work, Category: Personal, Category: Errands.",
+        "score": 0.4033808,
+        "id": "4b05720c-5576-4cb2-988b-ae0db8b1e853",
+        "created_at": "2026-11-02T11:57:08.748354-08:00",
+        "score_debug": {
+          "combined_score": 0.4033808,
+          "semantic_score": 0.4033808,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received Todoist Filter tips tailored to consulting workflows: create multiple saved views like Today, This Week, Priority (high), Client A, Research, and Overdue; combine criteria to focus; track progress (e.g., completed tasks); and add key Filters to Favorites or a toolbar button for quick access.",
+        "score": 0.40216613,
+        "id": "a3bca317-5d88-4d44-bc97-4299db53a55b",
+        "created_at": "2026-11-02T11:57:34.994383-08:00",
+        "score_debug": {
+          "combined_score": 0.40216613,
+          "semantic_score": 0.40216613,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is specifically interested in The Ramp’s seafood tower and wants concrete portion counts for each seafood type and an assessment of whether it’s good value, indicating they prioritize quantity and pricing when choosing what to order at The Ramp.",
+        "score": 0.40206754,
+        "id": "ff61a533-1292-42cd-b9b1-2adbb4ccbf86",
+        "created_at": "2026-11-02T10:22:27.178010-08:00",
+        "score_debug": {
+          "combined_score": 0.40206754,
+          "semantic_score": 0.40206754,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised measuring and optimizing by tracking engagement metrics such as page views, clicks, and conversions, analyzing what works, iterating, and starting with a blog post or social series to test and learn.",
+        "score": 0.40132898,
+        "id": "945ba3d1-4465-4135-8b8f-68f67d9f0b5c",
+        "created_at": "2026-11-02T11:24:30.768215-08:00",
+        "score_debug": {
+          "combined_score": 0.40132898,
+          "semantic_score": 0.40132898,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended Trello features for consulting: Boards per client/project; Lists such as “To-Do,” “In Progress,” and “Done”; Cards with descriptions, deadlines, and attachments; Labels; Members/assignments; Checklists; and Power-Ups integrating Google Drive, Slack, and GitHub. Templates: “Consulting Project Board” and “Client Onboarding Board.”",
+        "score": 0.40033838,
+        "id": "3fb15da9-1723-434f-bf11-68f0ad1f2eb4",
+        "created_at": "2026-11-02T11:55:47.319445-08:00",
+        "score_debug": {
+          "combined_score": 0.40033838,
+          "semantic_score": 0.40033838,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended several storage options for presser feet: a dedicated manufacturer presser-foot case with individual compartments; a small box with divided, labeled sections; a magnetic strip on a metal sewing machine; or attaching a small container or magnet to the machine (or using its built-in storage compartment) to keep feet organized and within reach.",
+        "score": 0.39976722,
+        "id": "d47374ab-042f-4904-be67-3e89f5eb99b4",
+        "created_at": "2026-11-02T11:13:37.913926-08:00",
+        "score_debug": {
+          "combined_score": 0.39976722,
+          "semantic_score": 0.39976722,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to organize comics using a consistent system—alphabetical by title, chronological by issue number, by series or story arc, or by creator/artist—clearly label each box, and maintain a catalog or spreadsheet to quickly locate issues and identify collection gaps.",
+        "score": 0.39844877,
+        "id": "9d307b52-817f-4277-a25d-1d04f3287f75",
+        "created_at": "2026-11-02T11:04:06.283861-08:00",
+        "score_debug": {
+          "combined_score": 0.39844877,
+          "semantic_score": 0.39844877,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For insuring the necklace, user was advised to get a professional appraisal; choose replacement, actual cash, or agreed value coverage; review exclusions, deductibles, and limits; compare policies and premiums; and check insurer ratings and customer reviews.",
+        "score": 0.39788806,
+        "id": "e9f99358-34d5-4c68-90ba-3b8d9aff5f52",
+        "created_at": "2026-11-02T11:51:30.509452-08:00",
+        "score_debug": {
+          "combined_score": 0.39788806,
+          "semantic_score": 0.39788806,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking information on coin grading and slabbing and wants to know the steps and requirements to get their coins graded.",
+        "score": 0.39621443,
+        "id": "f02fe373-77d7-42ad-a681-739c55d7b7a8",
+        "created_at": "2026-11-02T11:04:28.618659-08:00",
+        "score_debug": {
+          "combined_score": 0.39621443,
+          "semantic_score": 0.39621443,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers to preserve sentimental book memories by photographing the book cover and writing a note with the associated memory, keeping the memory without retaining the physical book; they also want creative display methods beyond a digital album or scrapbook.",
+        "score": 0.39619476,
+        "id": "57016d44-0822-4597-b4b0-c7462705b0dc",
+        "created_at": "2026-11-02T10:45:00.221349-08:00",
+        "score_debug": {
+          "combined_score": 0.39619476,
+          "semantic_score": 0.39619476,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to store sewing machine needles in a needle case with individual compartments, a compartmentalized box labeled by needle type, a compact needle organizer with slots, or a designated section inside a sewing machine accessory box or case to keep sizes and types protected and easy to find.",
+        "score": 0.39518058,
+        "id": "a28db745-51d5-41c8-b696-2bd9aad5ea50",
+        "created_at": "2026-11-02T11:13:37.918988-08:00",
+        "score_debug": {
+          "combined_score": 0.39518058,
+          "semantic_score": 0.39518058,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to track five metric areas: website analytics (traffic, engagement, conversion rates), e-commerce performance (sales, revenue, AOV, CLV, product-level profitability), customer metrics (CAC, retention, CLV, NPS, CSAT), marketing effectiveness (ROAS, CPA, CTR, conversion), and operations (shipping times, delivery rates, return and refund rates, inventory and stockouts).",
+        "score": 0.39349782,
+        "id": "cafb7b6e-4197-4b20-b4e5-adfdd9e18a6c",
+        "created_at": "2026-11-02T11:23:50.945321-08:00",
+        "score_debug": {
+          "combined_score": 0.39349782,
+          "semantic_score": 0.39349782,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was provided a tackle box organization plan: purge and categorize gear; assign labeled compartments and small containers; store lures by type, size, and color; use vertical space and stackable trays; keep frequently used items accessible; color-code; separate soft plastics and live bait in ventilated containers; consider adjustable dividers; and schedule regular maintenance.",
+        "score": 0.3931272,
+        "id": "b6c61cbb-5f9e-4dfc-9510-5b2778206fef",
+        "created_at": "2026-11-02T10:04:36.442692-08:00",
+        "score_debug": {
+          "combined_score": 0.3931272,
+          "semantic_score": 0.3931272,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to set response and resolution goals (e.g., reply to emails within 2 hours, resolve within 24 hours), use canned responses and templates, define an escalation path for complex issues, collect feedback via surveys and reviews, and organize work with dashboards, tags, automated workflows, and task assignments.",
+        "score": 0.39181858,
+        "id": "ab5b0465-624e-49d1-b554-a64219ef886d",
+        "created_at": "2026-11-02T11:23:20.128438-08:00",
+        "score_debug": {
+          "combined_score": 0.39181858,
+          "semantic_score": 0.39181858,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user’s grandmother shared a sentimental childhood memory: as a kid she tried on the family’s vintage diamond necklace and felt like a princess; this relates to the heirloom the user is considering insuring and adds meaningful family context.",
+        "score": 0.3916198,
+        "id": "bb19468e-e289-42a9-868e-51258ecbcd46",
+        "created_at": "2026-11-02T11:55:06.109695-08:00",
+        "score_debug": {
+          "combined_score": 0.3916198,
+          "semantic_score": 0.3916198,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User acquired a vintage Spider-Man comic book around November 2, 2026 and wants to preserve it in excellent condition as part of their comic book collection.",
+        "score": 0.3895858,
+        "id": "81d321e3-41be-40b1-8a2c-da4c559fe320",
+        "created_at": "2026-11-02T11:32:10.854053-08:00",
+        "score_debug": {
+          "combined_score": 0.3895858,
+          "semantic_score": 0.3895858,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking to improve their photography skills with a specific focus on capturing compelling cityscapes, inspired by the recent museum exhibition experience.",
+        "score": 0.38936013,
+        "id": "0aca9869-229a-442c-9bc4-e29db8e51d42",
+        "created_at": "2026-11-02T10:49:13.647473-08:00",
+        "score_debug": {
+          "combined_score": 0.38936013,
+          "semantic_score": 0.38936013,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on vetting NES/vintage console repair: check Google/Yelp/Facebook/Trustpilot reviews and Reddit (r/GameCollecting, r/RetroGaming); confirm NES specialization, certifications/memberships (e.g., International Society of Appraisers) and warranties; contact about process, pricing, and turnaround; visit the shop if local; avoid poor reviews or opacity; and use iFixit’s Repair Directory, The Retro Gaming Repair Directory, and The Console Repair Directory.",
+        "score": 0.3881743,
+        "id": "60e08445-3434-475e-88fc-3c8376395d28",
+        "created_at": "2026-11-02T11:05:22.687404-08:00",
+        "score_debug": {
+          "combined_score": 0.3881743,
+          "semantic_score": 0.3881743,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to ask their grandmother specifically about the great-grandfather’s antique clock collection and to check whether she has any photos, receipts, or documents that could support provenance and help track down specific clocks.",
+        "score": 0.38805538,
+        "id": "150b9c5b-2306-4585-9383-4d2d5e46e012",
+        "created_at": "2026-11-02T11:55:06.105758-08:00",
+        "score_debug": {
+          "combined_score": 0.38805538,
+          "semantic_score": 0.38805538,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was also recommended art and collectible insurers for high-value items, including AXA Art and Chubb's Masterpiece policy, and to consider working with an independent insurance broker specializing in jewelry to find the best coverage.",
+        "score": 0.3877219,
+        "id": "8232fca8-d05d-4f43-858d-0da6fd9f6e06",
+        "created_at": "2026-11-02T11:51:30.505214-08:00",
+        "score_debug": {
+          "combined_score": 0.3877219,
+          "semantic_score": 0.3877219,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on sentimental books to assess last use honestly, photograph covers or special pages and record associated memories in a digital album, and keep only a few favorites from an author or series while letting the rest go.",
+        "score": 0.38744086,
+        "id": "b5bc291d-d99a-4135-a5e2-57d596af6af7",
+        "created_at": "2026-11-02T10:43:24.025324-08:00",
+        "score_debug": {
+          "combined_score": 0.38744086,
+          "semantic_score": 0.38744086,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is excited to plan Instagram content in advance and intends to evaluate how advance planning affects engagement metrics, aiming for a more strategic and less stressful posting process.",
+        "score": 0.38631535,
+        "id": "0d3b40d0-68cb-4fc3-9879-b72ba5d7cd93",
+        "created_at": "2026-11-02T11:01:25.811518-08:00",
+        "score_debug": {
+          "combined_score": 0.38631535,
+          "semantic_score": 0.38631535,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Additional tips were provided for sewing machine accessories: keep presser feet and needles in a cool, dry place to prevent rust, clean them regularly to avoid debris buildup, store them near the sewing machine or in a nearby bin for access, and label each container or compartment clearly.",
+        "score": 0.38553715,
+        "id": "af60bf01-77a0-4ed9-a8ce-052a22c782a1",
+        "created_at": "2026-11-02T11:13:37.922393-08:00",
+        "score_debug": {
+          "combined_score": 0.38553715,
+          "semantic_score": 0.38553715,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User attended a seminar on starting an online business on October 15, 2026, found it highly informative and helpful, and it provided guidance that jump-started their e-commerce plans.",
+        "score": 0.38514173,
+        "id": "d46f99f8-9078-4778-a115-abb2cec84351",
+        "created_at": "2026-11-02T11:21:02.541495-08:00",
+        "score_debug": {
+          "combined_score": 0.38514173,
+          "semantic_score": 0.38514173,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on caring for a navy blue blazer: check and follow the care label (dry clean only if indicated), hang on a sturdy velvet or padded-shoulder hanger (avoid wire), keep out of direct sunlight or use UV‑blocking window treatments, brush or lint-roll regularly, blot stains to spot clean, and use professional cleaning for deeper care.",
+        "score": 0.38509023,
+        "id": "4e249b48-a426-406c-b821-bc21a81c05c1",
+        "created_at": "2026-11-02T10:28:57.502962-08:00",
+        "score_debug": {
+          "combined_score": 0.38509023,
+          "semantic_score": 0.38509023,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is not an avid cyclist and wants to start adding a short 10–15 minute ride from the train station to work using a foldable bike as part of their commute.",
+        "score": 0.38434488,
+        "id": "8971b885-f2ea-485d-b1ff-255e904efb59",
+        "created_at": "2026-11-02T12:01:23.306605-08:00",
+        "score_debug": {
+          "combined_score": 0.38434488,
+          "semantic_score": 0.38434488,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on displaying vintage sports memorabilia: use a display case or shadow box for jerseys, pick a cohesive theme, add spotlights or LED lighting, group similar items, include related programs/tickets/clippings, and keep displays dust-free; for a signed jersey, use a jersey case, consider mounting on a mannequin or display form, and add a descriptive plaque.",
+        "score": 0.38262707,
+        "id": "dec43adb-60a9-41dd-a081-9d4de748848e",
+        "created_at": "2026-11-02T11:34:33.562670-08:00",
+        "score_debug": {
+          "combined_score": 0.38262707,
+          "semantic_score": 0.38262707,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is eager to explore Todoist’s features and integrations and intends to leverage Todoist’s Labels to categorize and filter tasks more effectively.",
+        "score": 0.3813252,
+        "id": "468ad0ca-0690-4ee6-a1f9-632ba5f47d81",
+        "created_at": "2026-11-02T11:57:08.735791-08:00",
+        "score_debug": {
+          "combined_score": 0.3813252,
+          "semantic_score": 0.3813252,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended Todoist features tailored for consulting: Projects per client/engagement; Labels by client, phase, or task type; Priority levels P1–P4; Deadlines; Comments and @mentions; Recurring tasks; and integrations with Google Calendar, Slack, and Gmail. Templates: “Consulting Project” and “Client Onboarding.”",
+        "score": 0.38047886,
+        "id": "93685ab3-8585-4893-9327-c7b25eabe411",
+        "created_at": "2026-11-02T11:55:47.314361-08:00",
+        "score_debug": {
+          "combined_score": 0.38047886,
+          "semantic_score": 0.38047886,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to use Yelp and Google Maps filters like “open now” or “early morning hours” to find early-opening bike shops near station B, and to verify hours on shop websites or by calling ahead.",
+        "score": 0.3800905,
+        "id": "2286ae82-c855-411f-879c-b1b40d6fe9d0",
+        "created_at": "2026-11-02T12:02:56.024927-08:00",
+        "score_debug": {
+          "combined_score": 0.3800905,
+          "semantic_score": 0.3800905,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given book decluttering criteria: evaluate alignment with current interests, physical condition, and replaceability (via library or online), and apply a 1-year rule—if a book hasn’t been read or referenced in a year, consider letting it go.",
+        "score": 0.38004315,
+        "id": "cc529eac-c90e-4adb-a5e1-798dc966fe90",
+        "created_at": "2026-11-02T10:43:24.029986-08:00",
+        "score_debug": {
+          "combined_score": 0.38004315,
+          "semantic_score": 0.38004315,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User owns a vintage NES console and, around November 2, 2026, plans to have it professionally serviced to keep it running smoothly, seeking a reputable repair service or technician.",
+        "score": 0.37903357,
+        "id": "faaad3bf-1e3a-4ce3-93f8-21614dc32d08",
+        "created_at": "2026-11-02T11:05:22.681401-08:00",
+        "score_debug": {
+          "combined_score": 0.37903357,
+          "semantic_score": 0.37903357,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Maintenance guidance provided: use Sunday sessions to dust and tidy the bookshelf, and dedicate 10–15 minutes each Sunday to maintain categories and placement so the system remains organized over time.",
+        "score": 0.37853447,
+        "id": "6d517344-fbb0-45bd-b196-65b59c97ef19",
+        "created_at": "2026-11-02T10:41:55.955944-08:00",
+        "score_debug": {
+          "combined_score": 0.37853447,
+          "semantic_score": 0.37853447,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User acquired several vintage sports memorabilia pieces at a garage sale in late October 2026, including a signed jersey from their favorite baseball player, and is excited to show off these new additions.",
+        "score": 0.37785923,
+        "id": "fd79268f-f98e-4824-89ed-fcf6939b835a",
+        "created_at": "2026-11-02T11:34:33.557502-08:00",
+        "score_debug": {
+          "combined_score": 0.37785923,
+          "semantic_score": 0.37785923,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed excitement to begin using Todoist's Filters to create custom views of their task list, aiming to focus on specific tasks and projects more effectively.",
+        "score": 0.37783864,
+        "id": "e4d91050-8763-4e07-87b4-fc76fa8050b7",
+        "created_at": "2026-11-02T11:58:08.054217-08:00",
+        "score_debug": {
+          "combined_score": 0.37783864,
+          "semantic_score": 0.37783864,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended online marketplaces for selling antiques and collectibles: eBay, Etsy, Facebook Marketplace, Ruby Lane (vintage/antique focus), Chairish (curated vintage decor/furniture), 1stdibs (high-end/luxury items), and Mercari (general mobile marketplace).",
+        "score": 0.37769964,
+        "id": "a0149cba-321d-43a7-ba8d-768d2f35cb8f",
+        "created_at": "2026-11-02T11:50:57.635504-08:00",
+        "score_debug": {
+          "combined_score": 0.37769964,
+          "semantic_score": 0.37769964,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised to explore local options for selling heirlooms: antique stores, vintage and second-hand shops, consignment stores, pawn shops (with negotiation expected), local auction houses, estate sale companies, and specialty collectible shops (e.g., coins, stamps, sports memorabilia).",
+        "score": 0.37730634,
+        "id": "5d838389-bcb6-4b2b-b75d-a08a09f3a96d",
+        "created_at": "2026-11-02T11:50:57.640452-08:00",
+        "score_debug": {
+          "combined_score": 0.37730634,
+          "semantic_score": 0.37730634,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For making the yellow sundress work at the outdoor concert on November 7–8, 2026, the user was advised to winterize it by adding thick tights or leggings, pairing with warm boots with good grip, layering a cozy cardigan or jacket, and adding a warm scarf or hat.",
+        "score": 0.37712348,
+        "id": "6b6abd5f-1574-4e53-b6af-094ef84440b7",
+        "created_at": "2026-11-02T11:06:45.696255-08:00",
+        "score_debug": {
+          "combined_score": 0.37712348,
+          "semantic_score": 0.37712348,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking meal-planning guidance to ensure a balanced diet and is excited to experiment with new spices in their cooking.",
+        "score": 0.3770944,
+        "id": "ddfda3f6-d14c-49d0-b377-60064cde01b1",
+        "created_at": "2026-11-02T11:18:52.419042-08:00",
+        "score_debug": {
+          "combined_score": 0.3770944,
+          "semantic_score": 0.3770944,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised influencer engagement tactics: leave thoughtful comments, use branded hashtags or challenges, share influencers’ content, collaborate on joint posts or takeovers, respond to comments and DMs, and engage respectfully and authentically.",
+        "score": 0.3769573,
+        "id": "8f854ce0-513c-4db7-a8b9-f7c27457cf6f",
+        "created_at": "2026-11-02T10:30:27.137173-08:00",
+        "score_debug": {
+          "combined_score": 0.3769573,
+          "semantic_score": 0.3769573,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended outfit strategies for an outdoor concert: layer a thermal or long-sleeve top under a fleece jacket/cardigan; choose breathable fabrics like wool, fleece, or cotton; adjust for day vs evening (warmer, darker colors at night); and add a statement hat, scarf, or jewelry. Suggested look: neutral base (beige/gray/navy), earthy outer (olive/burgundy/mustard), dark-wash jeans or leggings, sturdy warm boots with good grip; also check the forecast and bring a blanket or extra layers.",
+        "score": 0.37682414,
+        "id": "4ce5e3d7-4f88-4cca-9fc6-766ac09d6c18",
+        "created_at": "2026-11-02T11:06:20.720415-08:00",
+        "score_debug": {
+          "combined_score": 0.37682414,
+          "semantic_score": 0.37682414,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user committed to start using reusable shopping bags and reusable water bottles from now on to reduce plastic waste, signaling a concrete shift toward more sustainable day-to-day habits.",
+        "score": 0.37664887,
+        "id": "641f20d8-7a3a-4de5-9b34-bd6b93339444",
+        "created_at": "2026-11-02T11:47:03.825157-08:00",
+        "score_debug": {
+          "combined_score": 0.37664887,
+          "semantic_score": 0.37664887,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given Todoist label best practices: start with a small, manageable set; use consistent naming conventions; apply labels to individual tasks rather than projects; use labels to add context (client, task type, timeframe); and combine labels with filters to build targeted views (e.g., label plus priority).",
+        "score": 0.37621826,
+        "id": "48dcb36a-084e-49ce-86a4-010e31701d03",
+        "created_at": "2026-11-02T11:57:08.743838-08:00",
+        "score_debug": {
+          "combined_score": 0.37621826,
+          "semantic_score": 0.37621826,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended communities for clock enthusiasts: Reddit's r/Clocks, Clock Collectors Forum, Antique Clocks Forum, and The Clockmaker's Forum for discussions, identification help, restoration advice, and marketplace leads.",
+        "score": 0.37535983,
+        "id": "cb0e2fdd-077f-4d76-8ea5-b3bb658e4df8",
+        "created_at": "2026-11-02T11:53:50.230699-08:00",
+        "score_debug": {
+          "combined_score": 0.37535983,
+          "semantic_score": 0.37535983,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User usually takes a 10-minute walk outside during their lunch break at work to get fresh air and recharge before the afternoon.",
+        "score": 0.37492466,
+        "id": "9fc90377-1180-45fe-8353-399592f53481",
+        "created_at": "2026-11-02T09:38:50.947441-08:00",
+        "score_debug": {
+          "combined_score": 0.37492466,
+          "semantic_score": 0.37492466,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended producing a mix of content types: blog posts; social media posts; email newsletters; videos (tutorials, product demos, behind-the-scenes); podcasts; and infographics to reach the user’s audience.",
+        "score": 0.37383258,
+        "id": "0a011b54-7384-4a52-a582-35a5e8fa227f",
+        "created_at": "2026-11-02T11:24:30.753565-08:00",
+        "score_debug": {
+          "combined_score": 0.37383258,
+          "semantic_score": 0.37383258,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is considering installing new fencing for the north field of their farm and is seeking supplier recommendations and tips to choose the right fencing for containment and overall operations.",
+        "score": 0.37330443,
+        "id": "82b34db9-c8bf-4ef6-9b71-4818bebba786",
+        "created_at": "2026-11-02T09:31:07.664500-08:00",
+        "score_debug": {
+          "combined_score": 0.37330443,
+          "semantic_score": 0.37330443,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to implement customer service software, designate a dedicated support team, and build a searchable knowledge base for their online store to reduce inquiry volume and improve response times.",
+        "score": 0.37188727,
+        "id": "bd9688f6-52d3-4308-a63d-a470a634d915",
+        "created_at": "2026-11-02T11:23:50.936673-08:00",
+        "score_debug": {
+          "combined_score": 0.37188727,
+          "semantic_score": 0.37188727,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For Medellín, the user was advised to watch for pickpocketing in crowded areas, avoid walking alone at night, be wary of scams and unsolicited ‘deals,’ avoid demonstrations, research accommodations and neighborhoods, keep valuables secure, and use reputable taxi services or ride‑hailing apps.",
+        "score": 0.3716897,
+        "id": "4cfb22cc-ede0-4eff-bce7-352eb699a73b",
+        "created_at": "2026-11-02T09:26:42.541633-08:00",
+        "score_debug": {
+          "combined_score": 0.3716897,
+          "semantic_score": 0.3716897,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning a dedicated shelf to showcase vintage sports memorabilia and wants a cohesive, visually appealing arrangement. The user intends to add decorative accents such as vintage baseballs and vintage sports-themed posters, and will apply previously discussed display tips when finalizing the setup.",
+        "score": 0.37032294,
+        "id": "84240916-571d-40a0-b182-0d8466cc9267",
+        "created_at": "2026-11-02T11:35:15.061958-08:00",
+        "score_debug": {
+          "combined_score": 0.37032294,
+          "semantic_score": 0.37032294,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is actively seeking to learn the history of Spider-Man comics, specifically the character’s origins and how Spider-Man has evolved over the years, reflecting a deeper interest in Spider-Man lore beyond collecting.",
+        "score": 0.36936784,
+        "id": "ece80885-0454-4921-b40a-48c82dcee155",
+        "created_at": "2026-11-02T11:33:21.122623-08:00",
+        "score_debug": {
+          "combined_score": 0.36936784,
+          "semantic_score": 0.36936784,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user updated the previously discussed scenario about Alice asking Bob to buy eggs (Bob detoured to a bar and then 7-Eleven) by adding the new fact that Bob is having an affair.",
+        "score": 0.3690949,
+        "id": "5e95d159-d35d-4b44-ad5a-0487a32e58dd",
+        "created_at": "2026-11-02T11:24:55.959957-08:00",
+        "score_debug": {
+          "combined_score": 0.3690949,
+          "semantic_score": 0.3690949,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is planning their next trip and is seeking recommendations for good solo travel destinations, reflecting on past travel experiences to clarify preferences.",
+        "score": 0.3685707,
+        "id": "376ca4d7-d58d-4d32-916d-893fd8b4ba2e",
+        "created_at": "2026-11-02T09:24:21.240293-08:00",
+        "score_debug": {
+          "combined_score": 0.3685707,
+          "semantic_score": 0.3685707,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended digital organization and focus tools: Freedom or StayFocusd for website blocking; cloud storage via Google Drive, Dropbox, or OneDrive; RescueTime for time tracking; Focus@Will for concentration music; and Evernote for structured note-taking.",
+        "score": 0.36789536,
+        "id": "770d6973-0db4-4c78-8af1-e13c5241a262",
+        "created_at": "2026-11-02T11:55:24.454009-08:00",
+        "score_debug": {
+          "combined_score": 0.36789536,
+          "semantic_score": 0.36789536,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user received guidance for Twitter analytics: from profile, open the Tweets tab and launch Twitter Analytics, then use the Audience section to view follower growth over time and the Tweets section to analyze engagement and impressions.",
+        "score": 0.36777866,
+        "id": "20cbdc8b-d6d2-4a1c-99b0-89a1705a0890",
+        "created_at": "2026-11-02T10:31:40.179523-08:00",
+        "score_debug": {
+          "combined_score": 0.36777866,
+          "semantic_score": 0.36777866,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user recently obtained new water buckets for the cowshed and, as of November 2, 2026, reports they arrived in time and are making a significant positive difference in daily operations and livestock care.",
+        "score": 0.36745438,
+        "id": "a78ecb6e-9e7f-4bb4-a951-f3170b2dd5c7",
+        "created_at": "2026-11-02T09:34:11.857473-08:00",
+        "score_debug": {
+          "combined_score": 0.36745438,
+          "semantic_score": 0.36745438,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For a beginner’s 10–15 minute station-to-work ride, user was recommended foldable models: Tern Link D8 (~26 lb, 8-speed, $500–$700), Brompton M6L (~25 lb, 6-speed, $1,200–$1,500), Dahon Curve D3 (~22 lb, 3-speed, $300–$500), GoCycle GS (~29 lb, 3-speed, $1,500–$2,000), and Decathlon B’Twin Tilt 120 (~28 lb, 6-speed, $200–$300).",
+        "score": 0.36692262,
+        "id": "a5bdb938-ac6a-4b77-9209-fd627bfc0561",
+        "created_at": "2026-11-02T12:01:23.315406-08:00",
+        "score_debug": {
+          "combined_score": 0.36692262,
+          "semantic_score": 0.36692262,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Additional selling tips included providing provenance or documentation about each item's history and any repairs to increase appeal, setting realistic prices and being ready to negotiate, being patient with the process, and cross‑listing on multiple platforms to reach the right buyer.",
+        "score": 0.365806,
+        "id": "2896e735-e915-4b84-a1a5-c60d1c8863e3",
+        "created_at": "2026-11-02T11:52:25.291159-08:00",
+        "score_debug": {
+          "combined_score": 0.365806,
+          "semantic_score": 0.365806,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised Airbnb booking tips for Medellín: choose secure buildings with 24/7 concierge/security; prioritize locations near restaurants, transportation, and amenities; read reviews for safety/neighborhood; consider pool or gym; message hosts with questions before booking.",
+        "score": 0.36475483,
+        "id": "42db931f-3f00-4b64-8e88-290beb6089b1",
+        "created_at": "2026-11-02T09:28:03.571635-08:00",
+        "score_debug": {
+          "combined_score": 0.36475483,
+          "semantic_score": 0.36475483,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers healthy desserts that are not overly sweet yet still satisfying to serve at family dinners and is seeking suggestions to round off the meal.",
+        "score": 0.3635607,
+        "id": "6149d362-0a6f-4b6c-b476-6b978e3f83fa",
+        "created_at": "2026-11-02T11:44:37.892333-08:00",
+        "score_debug": {
+          "combined_score": 0.3635607,
+          "semantic_score": 0.3635607,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers adopting a task management system and is considering using Todoist or Trello for their consulting firm work to organize client engagements and tasks more effectively.",
+        "score": 0.3635383,
+        "id": "f24bff48-98ba-46c8-8b8d-48037291860f",
+        "created_at": "2026-11-02T11:55:47.310113-08:00",
+        "score_debug": {
+          "combined_score": 0.3635383,
+          "semantic_score": 0.3635383,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided an overview of formats: Single issues (20–30 pages, typically monthly); Trade Paperbacks (collect 4–6 issues, paperback, about $10–$20); Hardcovers (collect 6–12 issues, higher-quality paper and binding, about $20–$50).",
+        "score": 0.36243033,
+        "id": "ea5947cc-9b9e-42a1-8404-d74af472cee9",
+        "created_at": "2026-11-02T11:33:55.452934-08:00",
+        "score_debug": {
+          "combined_score": 0.36243033,
+          "semantic_score": 0.36243033,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is interested in how TV shows and movies are marketed across different countries and is researching international differences in media marketing strategies for global audiences.",
+        "score": 0.36146098,
+        "id": "cde724fb-88de-470a-af89-c4da2296bf7e",
+        "created_at": "2026-11-02T12:08:26.598085-08:00",
+        "score_debug": {
+          "combined_score": 0.36146098,
+          "semantic_score": 0.36146098,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on black-jeans care: wash inside out in cold water with a mild detergent; avoid bleach; remove from the dryer while slightly damp and air-dry; wash sparingly; and consider a fabric protector or denim wash to help preserve color.",
+        "score": 0.36123168,
+        "id": "5aad677d-8d33-4296-ab62-048dc9c7288a",
+        "created_at": "2026-11-02T10:27:36.668243-08:00",
+        "score_debug": {
+          "combined_score": 0.36123168,
+          "semantic_score": 0.36123168,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Walks help the user feel more focused and productive—like a mental reboot—enabling them to tackle tasks with greater clarity; the fresh air and exercise consistently provide a noticeable energy boost.",
+        "score": 0.3602897,
+        "id": "523151aa-ed09-413c-a2d1-6fdef21449f0",
+        "created_at": "2026-11-02T09:40:44.738930-08:00",
+        "score_debug": {
+          "combined_score": 0.3602897,
+          "semantic_score": 0.3602897,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to combine Todoist Filters with Labels and label hierarchy: filter by a specific label (e.g., Project: Client A), filter at the parent label (Project) then narrow to child labels (Client A/B), and pair labels with priority to list high‑priority tasks per client.",
+        "score": 0.36002153,
+        "id": "6a3bdaa1-f9e2-433a-8802-ac456da925e9",
+        "created_at": "2026-11-02T11:57:34.998290-08:00",
+        "score_debug": {
+          "combined_score": 0.36002153,
+          "semantic_score": 0.36002153,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given key differences across formats: content scope (single issues vs collected editions), binding durability, paper quality (HCs/omnibuses higher), price tiers (singles cheapest, omnibuses most expensive), and availability (singles mainly at comic shops; TPBs/HCs/omnibuses also at bookstores and online).",
+        "score": 0.36001742,
+        "id": "c583bba4-7d11-49f0-9d56-c37a26848184",
+        "created_at": "2026-11-02T11:33:55.463670-08:00",
+        "score_debug": {
+          "combined_score": 0.36001742,
+          "semantic_score": 0.36001742,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised to ask their grandmother open-ended questions about the great-grandfather’s clocks—what she remembers of the collection, any acquisition stories from Grandpa, whether clocks were passed down or sold, and if any held special meaning—and to request photos or documents, while being patient and respectful.",
+        "score": 0.3598017,
+        "id": "e2380486-9121-42cf-9af7-78a0c9872d0b",
+        "created_at": "2026-11-02T11:55:06.114127-08:00",
+        "score_debug": {
+          "combined_score": 0.3598017,
+          "semantic_score": 0.3598017,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on preparing coins for grading: handle carefully to avoid skin oils; avoid chemical or ultrasonic cleaning; gently remove only loose dust with a soft, dry cloth; package securely for shipping; complete submission forms; understand grading fees; expect turnaround from several weeks to months; and note that certification can increase a coin’s value.",
+        "score": 0.35956758,
+        "id": "dc67277a-4fc8-4061-aabf-c5e4967927ec",
+        "created_at": "2026-11-02T11:04:28.632849-08:00",
+        "score_debug": {
+          "combined_score": 0.35956758,
+          "semantic_score": 0.35956758,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is motivated to help prevent the spread of invasive species in temperate forests after realizing how damaging they can be and asked for actionable ways to contribute personally.",
+        "score": 0.35931087,
+        "id": "981aeb49-41f1-4dea-a92e-21e384bf560c",
+        "created_at": "2026-11-02T11:14:52.555055-08:00",
+        "score_debug": {
+          "combined_score": 0.35931087,
+          "semantic_score": 0.35931087,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User went on a dinner date on October 30, 2026 and wore their new black Levi's jeans, which they are really loving.",
+        "score": 0.3583739,
+        "id": "e8d2a14f-2e6a-4dad-9dd1-a603b1ee6785",
+        "created_at": "2026-11-02T11:36:52.658195-08:00",
+        "score_debug": {
+          "combined_score": 0.3583739,
+          "semantic_score": 0.3583739,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans a dedicated vintage sports memorabilia shelf with a unifying theme based on their favorite baseball team and a complementary color scheme. The display will use intentional negative space and visual harmony through symmetry and asymmetry to keep it clean and cohesive.",
+        "score": 0.35834354,
+        "id": "a15d67fc-8bc6-4a66-8a2b-413c0ab09304",
+        "created_at": "2026-11-02T11:35:48.281124-08:00",
+        "score_debug": {
+          "combined_score": 0.35834354,
+          "semantic_score": 0.35834354,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was counseled to document these locations by shooting multiple angles and perspectives, recording details (architectural features, street signs, ornamentation), including broader context (adjacent buildings, streets, infrastructure), keeping historical notes for captions, and revisiting scenes at different times of day and in varied weather to build comparative image sets.",
+        "score": 0.3578102,
+        "id": "c0328afe-9cb6-4262-8c6b-48b36f9eebe2",
+        "created_at": "2026-11-02T10:53:23.840119-08:00",
+        "score_debug": {
+          "combined_score": 0.3578102,
+          "semantic_score": 0.3578102,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants to explore more recipes featuring citrus fruits such as oranges and lemons, which the user notes are in season from December through May, to align with their focus on seasonal cooking.",
+        "score": 0.35667154,
+        "id": "a5665388-fa04-43e1-83d9-53fe5bcbddc4",
+        "created_at": "2026-11-02T09:37:36.844039-08:00",
+        "score_debug": {
+          "combined_score": 0.35667154,
+          "semantic_score": 0.35667154,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User visited a photography exhibition at the Local History Museum around late October 2026, spent about two and a half hours there taking notes and photographing favorite pieces, and was blown away by the works on display.",
+        "score": 0.3560357,
+        "id": "9c06fcb2-ff93-4b04-919a-005f84703f11",
+        "created_at": "2026-11-02T10:49:13.644048-08:00",
+        "score_debug": {
+          "combined_score": 0.3560357,
+          "semantic_score": 0.3560357,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to keep detailed research records (photos, descriptions, provenance), handle antique clocks carefully and consult a professional restorer when needed, and be patient since locating specific clocks can take considerable time.",
+        "score": 0.35576928,
+        "id": "203687f3-6f37-462c-8cdc-4660d032f09d",
+        "created_at": "2026-11-02T11:53:50.238771-08:00",
+        "score_debug": {
+          "combined_score": 0.35576928,
+          "semantic_score": 0.35576928,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for a quick rundown of follower growth on each of their social media platforms for the past few weeks (mid-October to early November 2026), indicating they are actively tracking overall social media performance.",
+        "score": 0.35502547,
+        "id": "0a2c9f8a-e6e9-49cc-a200-764df004f988",
+        "created_at": "2026-11-02T10:31:40.166311-08:00",
+        "score_debug": {
+          "combined_score": 0.35502547,
+          "semantic_score": 0.35502547,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      }
+    ],
+    "search_latency_ms": 633.0,
+    "total_results": 200
+  },
+  "cutoff_results": {
+    "top_200": {
+      "judgment": "FAIL",
+      "score": 0.0,
+      "generated_answer": "2 — pick up the exchanged Zara boots and return the original too-small pair.",
+      "judge_raw": "<judge_thinking>Deliberation omitted.</judge_thinking>\nno",
+      "memories_evaluated": 200,
+      "reason": "Generated answer: 2 — pick up the exchanged Zara boots and return the original too-small pair."
+    }
+  }
+}

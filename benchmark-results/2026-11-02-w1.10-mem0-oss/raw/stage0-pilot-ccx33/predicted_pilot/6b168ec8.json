@@ -1,0 +1,2429 @@
+{
+  "question_id": "6b168ec8",
+  "question_type": "single-session-user",
+  "question": "How many bikes do I own?",
+  "ground_truth_answer": "three",
+  "question_date": "2023/05/30 (Tue) 20:24",
+  "is_abstention": false,
+  "user_id": "longmemeval_6b168ec8_d786be38",
+  "answer_session_ids": [
+    "answer_e623ae87"
+  ],
+  "retrieval": {
+    "search_query": "How many bikes do I own?",
+    "search_results": [
+      {
+        "memory": "User owns three bicycles—a road bike, a mountain bike, and a commuter bike—and uses them for different types of rides.",
+        "score": 0.61260986,
+        "id": "2a92cb3c-7fc1-49e9-abdc-8ff6e48e0896",
+        "created_at": "2026-11-02T11:32:54.935870-08:00",
+        "score_debug": {
+          "combined_score": 0.61260986,
+          "semantic_score": 0.61260986,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed a preference for an integrated bike lock with GPS tracking to monitor all three of their bikes—a road bike, mountain bike, and commuter—when unattended, and asked for specific model recommendations compatible across all three.",
+        "score": 0.5459893,
+        "id": "5d76fe1a-0b69-4726-97f8-c9b49ba3a2d1",
+        "created_at": "2026-11-02T11:34:26.390109-08:00",
+        "score_debug": {
+          "combined_score": 0.5459893,
+          "semantic_score": 0.5459893,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended systems for organizing multiple bikes: dedicate a bike station; use sturdy stands; label each bike and store accessories in labeled bins; install wall/ceiling hooks to save floor space; keep frequently used tools handy; color‑code gear; and store out‑of‑season bikes in a dry, protected area.",
+        "score": 0.526796,
+        "id": "4fd751b3-b5d3-4c5c-82b1-771ba5090612",
+        "created_at": "2026-11-02T11:32:54.940279-08:00",
+        "score_debug": {
+          "combined_score": 0.526796,
+          "semantic_score": 0.526796,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended GPS bike tracking options: GPS Bike Finder (compact device with movement alerts), Spybike (integrates with a bike lock for real-time tracking and alerts), and Tile (Bluetooth tracker usable via a mobile app), with guidance to consider accuracy, connectivity, battery life, and alert features.",
+        "score": 0.4983994,
+        "id": "229793ce-8ad5-4b03-99bf-2c58201b6e8e",
+        "created_at": "2026-11-02T11:33:37.275145-08:00",
+        "score_debug": {
+          "combined_score": 0.4983994,
+          "semantic_score": 0.4983994,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised maintenance practices for multiple bikes: create a maintenance schedule; keep a maintenance log; clean bikes before storage and apply a rust inhibitor; keep a small toolkit and spares per bike; schedule regular deep cleans and inspections; and take photos/notes of components and settings for troubleshooting and insurance.",
+        "score": 0.47604704,
+        "id": "3a310fc1-f2d1-4ef3-9206-bfd89d3a4a39",
+        "created_at": "2026-11-02T11:32:54.945052-08:00",
+        "score_debug": {
+          "combined_score": 0.47604704,
+          "semantic_score": 0.47604704,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is considering buying a bike lock paired with a GPS tracker (integrated or separate) to protect their bikes when unattended and is seeking recommendations on suitable lock and tracking options.",
+        "score": 0.46679744,
+        "id": "f95700bf-5bdc-46e5-bc7d-4534ba04bbd7",
+        "created_at": "2026-11-02T11:33:37.266212-08:00",
+        "score_debug": {
+          "combined_score": 0.46679744,
+          "semantic_score": 0.46679744,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended high-security bike locks: Abus Granit X Plus 540 (13 mm U-lock), Kryptonite New York Fahgettaboudit (14 mm chain lock), and TiGr Lock (titanium, lightweight), with advice to favor Sold Secure/ART-rated locks and balance security, size/weight, and key vs combination.",
+        "score": 0.45638865,
+        "id": "1fe81a23-965a-4437-a07f-2071f3397596",
+        "created_at": "2026-11-02T11:33:37.270820-08:00",
+        "score_debug": {
+          "combined_score": 0.45638865,
+          "semantic_score": 0.45638865,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised choosing a fitness tracker based on fitness goals (running, swimming, cycling, or general fitness), budget, design preference (sleek vs rugged), device compatibility, and battery life, and suggested selecting a sporty, advanced tracker that complements the user’s existing Fossil smartwatch.",
+        "score": 0.44030267,
+        "id": "6d3fa4ab-5f1e-46ba-a338-03416e300f0a",
+        "created_at": "2026-11-02T11:44:38.737404-08:00",
+        "score_debug": {
+          "combined_score": 0.44030267,
+          "semantic_score": 0.44030267,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended BitLock and SkyLock as smart bike locks with integrated GPS, accelerometers, Bluetooth, and real-time tracking/alerts; BitLock lists battery life up to 12 months and SkyLock up to 6 months. Both were suggested as suitable options for the user's road, mountain, and commuter bikes.",
+        "score": 0.43401667,
+        "id": "977b116c-6339-4e04-b637-59075fd6a31d",
+        "created_at": "2026-11-02T11:34:26.394255-08:00",
+        "score_debug": {
+          "combined_score": 0.43401667,
+          "semantic_score": 0.43401667,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The assistant recommended registering each bike with the lock’s manufacturer and local authorities to aid recovery, and keeping the lock’s software/firmware updated to maintain security and performance.",
+        "score": 0.4266466,
+        "id": "bef42ebf-2608-4261-8a15-915ed79e323d",
+        "created_at": "2026-11-02T11:34:26.400107-08:00",
+        "score_debug": {
+          "combined_score": 0.4266466,
+          "semantic_score": 0.4266466,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is considering upgrading their road bike with carbon fiber wheels to reduce weight and increase speed and is seeking recommendations for suitable options.",
+        "score": 0.40694827,
+        "id": "6d95c30e-bdf9-4fa5-b5bd-b82ccb073775",
+        "created_at": "2026-11-02T11:32:17.477048-08:00",
+        "score_debug": {
+          "combined_score": 0.40694827,
+          "semantic_score": 0.40694827,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is actively experimenting with coffee roast levels, brewing times, and different bean varieties to find their perfect cup as of November 2, 2026, and is specifically interested in trying unique or exotic beans.",
+        "score": 0.4068148,
+        "id": "10e8851f-a3ec-4daa-80d4-9a8a017e7aaf",
+        "created_at": "2026-11-02T12:00:09.075496-08:00",
+        "score_debug": {
+          "combined_score": 0.4068148,
+          "semantic_score": 0.4068148,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant proposed creating an \"Office Gifts\" subcategory under the user's overall \"Gifts\" budget to track Secret Santa purchases for colleagues and requested the total amount spent and whether it was a single item or multiple items.",
+        "score": 0.40504014,
+        "id": "16940aed-93a9-46dc-b8b9-75ea81b19193",
+        "created_at": "2026-11-02T11:40:00.413368-08:00",
+        "score_debug": {
+          "combined_score": 0.40504014,
+          "semantic_score": 0.40504014,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The assistant advised selection criteria for GPS-equipped bike locks, emphasizing smartphone app compatibility (iOS/Android) and potential subscription fees for GPS tracking/alerts, alongside balancing weight and size and ensuring integration with the specific bike type.",
+        "score": 0.397708,
+        "id": "c4d40a04-ab36-41d5-b2c0-cc727c00a8e6",
+        "created_at": "2026-11-02T11:34:26.397513-08:00",
+        "score_debug": {
+          "combined_score": 0.397708,
+          "semantic_score": 0.397708,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended additional niche fitness hashtags with approximate usage counts: #homeworkouts (2.5 million+ uses), #fitnessmotivation (2.3 million+), #fitnesstips (1.8 million+), #fitnessinspiration (1.6 million+), #workoutinspiration (1.4 million+), #fitnessjourney (1.3 million+), #wellnesswednesday (1.2 million+), #fitnessaddict (1.1 million+), #fitlife (1 million+), #healthyliving (944k+).",
+        "score": 0.39417648,
+        "id": "1559a10b-7a5f-4d92-a093-9bd659c3619f",
+        "created_at": "2026-11-02T09:26:30.685444-08:00",
+        "score_debug": {
+          "combined_score": 0.39417648,
+          "semantic_score": 0.39417648,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user chose the Abus SmartX bike lock with integrated GPS tracking, stating it offers the best balance of security, convenience, and features for their needs.",
+        "score": 0.39236188,
+        "id": "d41911d0-4a85-432c-b1c9-611621625ba9",
+        "created_at": "2026-11-02T11:34:47.891153-08:00",
+        "score_debug": {
+          "combined_score": 0.39236188,
+          "semantic_score": 0.39236188,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking efficient closet-organization guidance and advice on which clothing and accessories to keep versus donate or sell to streamline their wardrobe.",
+        "score": 0.38979495,
+        "id": "890ef312-0e32-498b-b7c4-37788b8d0939",
+        "created_at": "2026-11-02T09:50:27.911071-08:00",
+        "score_debug": {
+          "combined_score": 0.38979495,
+          "semantic_score": 0.38979495,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking a dedicated fitness tracker with stronger fitness-focused features and asked for brand recommendations. User already owns a Fossil smartwatch purchased from Fossil’s website in April but wants a device more focused on tracking workouts and health metrics.",
+        "score": 0.3857901,
+        "id": "e5ccb4ad-5b03-4fe2-868e-a360ceb8c56a",
+        "created_at": "2026-11-02T11:44:38.729434-08:00",
+        "score_debug": {
+          "combined_score": 0.3857901,
+          "semantic_score": 0.3857901,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended general fitness hashtags for Instagram, with approximate usage: #fitness (143 million+), #gym (64 million+), #workout (43 million+), #fit (34 million+), and #exercise (26 million+).",
+        "score": 0.38434395,
+        "id": "68f120b3-55ea-4faa-a6d1-21c747cc5368",
+        "created_at": "2026-11-02T09:24:59.865261-08:00",
+        "score_debug": {
+          "combined_score": 0.38434395,
+          "semantic_score": 0.38434395,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended niche yoga-routine hashtags for Instagram Reels with approximate usage counts: #yogaroutine (1.3 million+ uses), #yogaeverydamnday (1.1 million+), #yogalife (944k+), #yogapractice (744k+), #yogajourney (644k+), #yogainspiration (544k+), #yogachallenge (444k+), #yogabeginner (384k+), #yogatips (344k+), #yogabalance (294k+).",
+        "score": 0.38258064,
+        "id": "2a278c3e-add9-4c1a-8ce6-0ed8d1f11b61",
+        "created_at": "2026-11-02T09:26:30.678581-08:00",
+        "score_debug": {
+          "combined_score": 0.38258064,
+          "semantic_score": 0.38258064,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is looking to buy ASICS Gel-Kayano sneakers and asked for recommendations on where to purchase them and what the average price range typically is.",
+        "score": 0.38128003,
+        "id": "23ac7cdb-2020-43cc-8e0e-198f7775f4a7",
+        "created_at": "2026-11-02T09:45:13.659268-08:00",
+        "score_debug": {
+          "combined_score": 0.38128003,
+          "semantic_score": 0.38128003,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended niche glute-exercise hashtags for Instagram Reels with approximate usage counts: #gluteworkout (1.4 million+ uses), #glutebuilding (844k+), #bootybuilding (555k+), #glutegains (441k+), #glutelife (344k+), #strongglutes (264k+), #gluteactivation (216k+), #glutestrengthening (174k+), #glutefocus (141k+), #gluteworkoutsforwomen (124k+).",
+        "score": 0.3771174,
+        "id": "ba140f2d-c90a-4eae-a5e5-71bedd4b9688",
+        "created_at": "2026-11-02T09:26:30.671096-08:00",
+        "score_debug": {
+          "combined_score": 0.3771174,
+          "semantic_score": 0.3771174,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User requested more detail about the visuals in Beyoncé’s “Lemonade,” indicating specific interest in understanding its imagery, stylistic choices, and visual storytelling.",
+        "score": 0.37251264,
+        "id": "b8f95f95-b468-4dde-b931-a68078f61d5d",
+        "created_at": "2026-11-02T09:40:04.475843-08:00",
+        "score_debug": {
+          "combined_score": 0.37251264,
+          "semantic_score": 0.37251264,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning a long road ride the weekend of November 7–8, 2026, and wants to be well prepared, including ensuring the bike setup is suitable and the chain is properly cleaned and lubricated beforehand.",
+        "score": 0.37171862,
+        "id": "69a0db0f-11cc-4ce3-99f7-48ef1554f2e1",
+        "created_at": "2026-11-02T11:31:38.128027-08:00",
+        "score_debug": {
+          "combined_score": 0.37171862,
+          "semantic_score": 0.37171862,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is enthusiastic about shopping secondhand and values it for being eco-friendly; on November 2, 2026, the user asked for recommendations for good online secondhand stores to explore.",
+        "score": 0.3691802,
+        "id": "d4509a13-bbc6-4ef6-bcbe-5fe8b1492939",
+        "created_at": "2026-11-02T09:52:08.149699-08:00",
+        "score_debug": {
+          "combined_score": 0.3691802,
+          "semantic_score": 0.3691802,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant proposed storytelling and content-based prompts to fuel #SweatWithSamantha: a Fitness Journey Challenge highlighting goals, progress, and setbacks; a Fitness Quiz Challenge rewarding top scores; a Motivation Monday post series; and a Fitness Photo Contest recognizing the most creative or inspiring fitness images.",
+        "score": 0.36700726,
+        "id": "d23ea461-d7ef-4f28-aa87-ece0b24a51c9",
+        "created_at": "2026-11-02T09:29:19.782119-08:00",
+        "score_debug": {
+          "combined_score": 0.36700726,
+          "semantic_score": 0.36700726,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant created a 'Baby Shower Gifts' subcategory under the user's 'Gifts' budget and will record the best friend's baby shower purchases there once the user provides the total amount and whether it was a single item or multiple items.",
+        "score": 0.3662033,
+        "id": "20603fe6-45e8-474c-8ac6-acd282f6cf4f",
+        "created_at": "2026-11-02T11:38:58.393776-08:00",
+        "score_debug": {
+          "combined_score": 0.3662033,
+          "semantic_score": 0.3662033,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended integrated smart lock + GPS options: Abus SmartX (U-lock with built-in GPS and alerts), Kryptonite Smart Lock (integrated GPS with mobile app connectivity), and Linka Lock (smart lock with GPS tracking and alerts), along with a reminder to verify bike compatibility and always lock to a secure object.",
+        "score": 0.36576524,
+        "id": "3a0d75de-f61e-45d1-92ed-549669addb07",
+        "created_at": "2026-11-02T11:33:37.279182-08:00",
+        "score_debug": {
+          "combined_score": 0.36576524,
+          "semantic_score": 0.36576524,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended niche fitness hashtags with strong activity: #weightloss (25 million+), #bodybuilding (14 million+), #yoga (13 million+), #running (12 million+), #crossfit (8 million+), #pilates (5 million+), and #hiit (4 million+).",
+        "score": 0.36372402,
+        "id": "a426998e-4c75-460a-9157-4fa841da719f",
+        "created_at": "2026-11-02T09:24:59.872632-08:00",
+        "score_debug": {
+          "combined_score": 0.36372402,
+          "semantic_score": 0.36372402,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User went to the mall with friends and purchased gifts for their best friend's baby shower; the specific items and total amount spent were not stated and still need to be captured for the user's Gifts budget tracking.",
+        "score": 0.3619299,
+        "id": "c396c385-0e70-4234-bd62-3c87aa8eefd6",
+        "created_at": "2026-11-02T11:38:58.390614-08:00",
+        "score_debug": {
+          "combined_score": 0.3619299,
+          "semantic_score": 0.3619299,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is a DIY coffee enthusiast who experiments at home with different coffee recipes, drinks, and flavor combinations; around late October 2026 they got a new coffee grinder and a milk frother, which they have been using to try new beverages.",
+        "score": 0.35853028,
+        "id": "0daabccb-e88f-41f9-9f1a-d265c2361a1a",
+        "created_at": "2026-11-02T11:16:36.922907-08:00",
+        "score_debug": {
+          "combined_score": 0.35853028,
+          "semantic_score": 0.35853028,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants to explore Ocean Vuong’s poetry and is especially curious about its connection to hip-hop culture, asking for details about his poetry and stylistic approach on November 2, 2026.",
+        "score": 0.35754517,
+        "id": "062a82cf-1722-4b66-b2ef-a8a5b814f4dd",
+        "created_at": "2026-11-02T11:02:17.881901-08:00",
+        "score_debug": {
+          "combined_score": 0.35754517,
+          "semantic_score": 0.35754517,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user has researched carbon fiber wheel options and plans to purchase a set within the next few months.",
+        "score": 0.3534813,
+        "id": "34d343fc-ad9b-4b70-a469-d266056744f0",
+        "created_at": "2026-11-02T11:32:54.933438-08:00",
+        "score_debug": {
+          "combined_score": 0.3534813,
+          "semantic_score": 0.3534813,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user received an overview of the Fitbit Inspire lineup: Inspire (base model), Inspire HR (adds continuous heart-rate monitoring), and Inspire 2 (latest with improved features, longer battery life, and built-in GPS per the assistant’s description).",
+        "score": 0.3506863,
+        "id": "317a647b-40a6-4e4d-be81-4b8fa4c7380a",
+        "created_at": "2026-11-02T11:45:17.807205-08:00",
+        "score_debug": {
+          "combined_score": 0.3506863,
+          "semantic_score": 0.3506863,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised that for long road rides, a road or endurance road bike is ideal: lightweight frame, narrow tires, and drop bars for efficiency and comfort. Recommendations included a comfortable saddle/handlebars, wide-range gearing (e.g., 11–32 cassette) with a compact or triple chainring, disc brakes, and clearance for 28mm or wider tires.",
+        "score": 0.3501271,
+        "id": "e3985e2a-ae85-4801-8579-435fb90e610e",
+        "created_at": "2026-11-02T11:31:38.133648-08:00",
+        "score_debug": {
+          "combined_score": 0.3501271,
+          "semantic_score": 0.3501271,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has been enjoying the previously suggested poets and wants to continue exploring, requesting recommendations for emerging poets and new poetry collections to discover more contemporary voices.",
+        "score": 0.3481056,
+        "id": "e1fcffc1-f617-4c47-8b65-c375011a1609",
+        "created_at": "2026-11-02T11:02:54.542572-08:00",
+        "score_debug": {
+          "combined_score": 0.3481056,
+          "semantic_score": 0.3481056,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User spent around $70 on baby shower gifts, buying a bunch of cute onesies, a set of baby books, and a soft toy, and wants that single combined total captured in their gift-tracking records.",
+        "score": 0.3470477,
+        "id": "1178ce0b-f658-436b-925c-2730fbd57c8d",
+        "created_at": "2026-11-02T11:43:14.695497-08:00",
+        "score_debug": {
+          "combined_score": 0.3470477,
+          "semantic_score": 0.3470477,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user decided to buy a new laptop, wanting something that works perfectly out of the box. The user is tired of recurring issues with the current machine, which is nearly 5 years old, and feels it is time to upgrade.",
+        "score": 0.3470026,
+        "id": "2af8112c-44e6-4cb4-8749-5ed8b6921872",
+        "created_at": "2026-11-02T11:19:02.837448-08:00",
+        "score_debug": {
+          "combined_score": 0.3470026,
+          "semantic_score": 0.3470026,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User intends to try some of the previously recommended unique or exotic coffee beans and is seeking detailed flavor profiles and ideal brewing method pairings to guide selection.",
+        "score": 0.34665683,
+        "id": "f5b059bd-afc0-4869-8f7c-3d581d3ea020",
+        "created_at": "2026-11-02T12:00:41.556007-08:00",
+        "score_debug": {
+          "combined_score": 0.34665683,
+          "semantic_score": 0.34665683,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User's sister borrowed the user's red pumps for a wedding on January 20 and returned them on February 2; the shoes are now back with the user.",
+        "score": 0.34164172,
+        "id": "bbe190a5-14c2-4c5e-87a2-f6c69d32f6c7",
+        "created_at": "2026-11-02T09:45:13.665099-08:00",
+        "score_debug": {
+          "combined_score": 0.34164172,
+          "semantic_score": 0.34164172,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for instructions on how to build a snowman, indicating interest in making one soon.",
+        "score": 0.3394607,
+        "id": "83a4d439-e531-4eb9-8932-632315b75304",
+        "created_at": "2026-11-02T11:17:45.239913-08:00",
+        "score_debug": {
+          "combined_score": 0.3394607,
+          "semantic_score": 0.3394607,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant confirmed they can build an Excel model once the user supplies the requested inputs, incorporating section-specific variables to compute appropriate instructor counts for given training hours, and will collaborate to ensure the model aligns with the client’s requirements.",
+        "score": 0.33932292,
+        "id": "8c60a74c-516c-487c-951e-1191103e9768",
+        "created_at": "2026-11-02T11:30:11.399161-08:00",
+        "score_debug": {
+          "combined_score": 0.33932292,
+          "semantic_score": 0.33932292,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers the assistant to act as an AI writing tutor, leveraging artificial intelligence tools (such as natural language processing) and rhetorical expertise to critique and improve writing, offering feedback that helps a student better express thoughts, refine technique, and strengthen clarity and impact in written form.",
+        "score": 0.33702135,
+        "id": "64928dec-b3ef-46db-9a54-c58bfa5fb9e4",
+        "created_at": "2026-11-02T11:05:05.229599-08:00",
+        "score_debug": {
+          "combined_score": 0.33702135,
+          "semantic_score": 0.33702135,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user stated they do not have time to deal with their laptop issues and is considering buying a new laptop instead.",
+        "score": 0.33582973,
+        "id": "a1611c02-94db-4dfa-9a6a-3138f3ebe1ac",
+        "created_at": "2026-11-02T11:18:42.211801-08:00",
+        "score_debug": {
+          "combined_score": 0.33582973,
+          "semantic_score": 0.33582973,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant outlined differences between previous ASICS Gel-Kayano models (e.g., 25–27) and current ones (e.g., 28–29): older models are discontinued, may be slightly heavier with fewer sizes/colors, while current models add newer tech, lighter materials, enhanced support, updated design, and potentially improved comfort and performance.",
+        "score": 0.3342001,
+        "id": "a28a1b50-c070-49a5-a5c6-bc27c1930c7a",
+        "created_at": "2026-11-02T09:46:21.808575-08:00",
+        "score_debug": {
+          "combined_score": 0.3342001,
+          "semantic_score": 0.3342001,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user purchased a Fossil smartwatch from Fossil’s website in April 2026 and reports loving it so far.",
+        "score": 0.3333999,
+        "id": "a3aabc48-4bac-4b85-a40d-dfd284b194b5",
+        "created_at": "2026-11-02T11:46:47.918552-08:00",
+        "score_debug": {
+          "combined_score": 0.3333999,
+          "semantic_score": 0.3333999,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is moving forward with starting a coffee-and-baking blog and plans to check the previously recommended blogs for inspiration while applying the assistant’s launch tips as they get started.",
+        "score": 0.33221972,
+        "id": "e1317324-9c24-44fa-b60b-1ed39f7b0b32",
+        "created_at": "2026-11-02T11:17:20.132897-08:00",
+        "score_debug": {
+          "combined_score": 0.33221972,
+          "semantic_score": 0.33221972,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User recently took up running around October 2026 and is now seeking a fitness tracker specifically optimized for running performance and training metrics.",
+        "score": 0.33185044,
+        "id": "c35c467d-37b7-45fa-8b97-bf5078d34093",
+        "created_at": "2026-11-02T11:47:42.266525-08:00",
+        "score_debug": {
+          "combined_score": 0.33185044,
+          "semantic_score": 0.33185044,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User owns brown loafers that were polished on February 1 (year unspecified) and picked up on February 5; the loafers have been worn infrequently since, and the user is considering getting them polished again to maintain their condition.",
+        "score": 0.33130702,
+        "id": "3e838395-727c-43b5-907c-d76c26f103be",
+        "created_at": "2026-11-02T09:47:40.408788-08:00",
+        "score_debug": {
+          "combined_score": 0.33130702,
+          "semantic_score": 0.33130702,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended online secondhand stores: ThredUp (large thrift marketplace), Poshmark (social resale for clothes, shoes, accessories), The RealReal (luxury consignment), Vestiaire Collective (French-based luxury resale), and ThiftBooks (used/new books), plus checking local consignment or thrift shops.",
+        "score": 0.33037263,
+        "id": "f17c636a-5049-44df-95a2-4af393f55317",
+        "created_at": "2026-11-02T09:52:08.162108-08:00",
+        "score_debug": {
+          "combined_score": 0.33037263,
+          "semantic_score": 0.33037263,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to ride their Trek Emonda for the long road ride on the weekend of November 7–8, 2026, considering the Emonda perfect for long-distance road cycling.",
+        "score": 0.3295435,
+        "id": "a187b2c3-38f5-411a-afe8-061cf68be4be",
+        "created_at": "2026-11-02T11:32:17.474854-08:00",
+        "score_debug": {
+          "combined_score": 0.3295435,
+          "semantic_score": 0.3295435,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User showed interest in Beyoncé’s creative inspirations, asking what inspired the visual album 'Lemonade,' indicating curiosity about the artistic and cultural context behind major music projects and visual albums.",
+        "score": 0.3282517,
+        "id": "4dc33d14-5b02-4e8e-83a5-128f04e106bb",
+        "created_at": "2026-11-02T09:39:12.803928-08:00",
+        "score_debug": {
+          "combined_score": 0.3282517,
+          "semantic_score": 0.3282517,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was also advised to buy from a reputable manufacturer with good build quality and strong service support to reduce technical issues and ensure reliable assistance if problems arise.",
+        "score": 0.3259734,
+        "id": "16bd9b3f-2c08-4db3-9ef5-5fe55690be87",
+        "created_at": "2026-11-02T11:19:25.976300-08:00",
+        "score_debug": {
+          "combined_score": 0.3259734,
+          "semantic_score": 0.3259734,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended asynchronous video critique options: upload practice footage to services like DanceCritique.com or GetDanceFeedback.com for detailed analysis, or work with online dance coaches who provide personalized video reviews and notes without live, in-person instruction.",
+        "score": 0.32470042,
+        "id": "10534ef4-5484-4858-903f-ba99a744d775",
+        "created_at": "2026-11-02T10:14:20.293430-08:00",
+        "score_debug": {
+          "combined_score": 0.32470042,
+          "semantic_score": 0.32470042,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user is shopping for new music gear—specifically a turntable and a vinyl record cleaner—and is seeking recommendations to upgrade their setup.",
+        "score": 0.32383722,
+        "id": "1fe19c5c-3e35-466a-8f0c-7ea389ba5255",
+        "created_at": "2026-11-02T11:22:02.122719-08:00",
+        "score_debug": {
+          "combined_score": 0.32383722,
+          "semantic_score": 0.32383722,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is considering starting a small coffee-and-baking blog to share their recipes and experiments with others and is seeking guidance and examples to follow.",
+        "score": 0.32249793,
+        "id": "00f70fa9-4cb4-417a-909f-cf408393a0a5",
+        "created_at": "2026-11-02T11:16:36.925972-08:00",
+        "score_debug": {
+          "combined_score": 0.32249793,
+          "semantic_score": 0.32249793,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked about the controversy surrounding Beyoncé’s 'Lemonade,' indicating interest in the album’s public reception and the cultural debates it provoked.",
+        "score": 0.32178694,
+        "id": "cfc0f6e8-a4e1-4731-8605-96da3b5662b6",
+        "created_at": "2026-11-02T09:41:19.903037-08:00",
+        "score_debug": {
+          "combined_score": 0.32178694,
+          "semantic_score": 0.32178694,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wore white Converse sneakers to a picnic on January 15 (year unspecified). The shoes became very dirty, especially the laces, and as of November 2, 2026, the user has not yet cleaned them.",
+        "score": 0.32121688,
+        "id": "111e7075-76a1-42a6-a115-2d997538e30a",
+        "created_at": "2026-11-02T09:48:22.250395-08:00",
+        "score_debug": {
+          "combined_score": 0.32121688,
+          "semantic_score": 0.32121688,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "After retiring old Nike running shoes following a particularly grueling 10K on October 18, 2026 (three Sundays before November 2, 2026), the user reflected that this milestone symbolizes how far they have come and reinforces their progress and confidence.",
+        "score": 0.32034922,
+        "id": "15882caa-9065-4397-b6f9-35d84158a443",
+        "created_at": "2026-11-02T10:41:57.839316-08:00",
+        "score_debug": {
+          "combined_score": 0.32034922,
+          "semantic_score": 0.32034922,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is researching fitness trackers and is specifically interested in models that offer the 'connected GPS' feature for tracking route, distance, and pace during outdoor activities.",
+        "score": 0.319938,
+        "id": "85fdd558-e428-49cd-abcf-0e9e04c552d9",
+        "created_at": "2026-11-02T11:46:47.916361-08:00",
+        "score_debug": {
+          "combined_score": 0.319938,
+          "semantic_score": 0.319938,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for must-see museums in Rome, indicating a strong interest in exploring Rome’s museums and cultural institutions, especially art and history collections.",
+        "score": 0.3192256,
+        "id": "72e76b7e-81ec-4c02-b398-deaeb5c88e4e",
+        "created_at": "2026-11-02T11:03:14.115619-08:00",
+        "score_debug": {
+          "combined_score": 0.3192256,
+          "semantic_score": 0.3192256,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is familiar with ThredUp and Poshmark but has not previously checked out The RealReal or Vestiaire Collective; the user plans to browse The RealReal and Vestiaire Collective soon to explore luxury resale options.",
+        "score": 0.31821147,
+        "id": "9de2a1b6-2887-424d-944b-b93f7cd350f3",
+        "created_at": "2026-11-02T09:52:54.929777-08:00",
+        "score_debug": {
+          "combined_score": 0.31821147,
+          "semantic_score": 0.31821147,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has pets and is seeking strategies to keep them safe from fleas and ticks during summer 2026.",
+        "score": 0.3182019,
+        "id": "d07a220f-1efa-45bb-b87a-ac5a0734d25a",
+        "created_at": "2026-11-02T10:51:36.923617-08:00",
+        "score_debug": {
+          "combined_score": 0.3182019,
+          "semantic_score": 0.3182019,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended fitness tracker brands and example models: Fitbit (Inspire series, Surge, Ionic); Garmin (Vivosport, Vivosport Plus); Polar (M430, M600); Samsung (Galaxy Fit, Galaxy Fit2); Xiaomi Mi Band series; Huawei Band series; and Suunto for outdoor and athletic use.",
+        "score": 0.31767875,
+        "id": "b0b80b68-70f4-439c-aae5-a882727d0522",
+        "created_at": "2026-11-02T11:44:38.733672-08:00",
+        "score_debug": {
+          "combined_score": 0.31767875,
+          "semantic_score": 0.31767875,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on launching a blog: choose a niche (e.g., specialty coffee drinks, artisanal bread, pastry decorating); select a platform (WordPress, Blogger, Squarespace); register a domain; create high-quality, well-photographed content; post consistently; engage with readers and related communities; and learn SEO for discoverability.",
+        "score": 0.3170748,
+        "id": "167d10a2-f34d-4f92-8804-174b43b3534c",
+        "created_at": "2026-11-02T11:16:36.930893-08:00",
+        "score_debug": {
+          "combined_score": 0.3170748,
+          "semantic_score": 0.3170748,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants to keep kitchen counters—especially around the sink—organized and clutter-free and is actively seeking practical strategies to maintain tidiness in that high-traffic area.",
+        "score": 0.31657684,
+        "id": "8d88463f-52be-4eff-9a55-0a5c20d45079",
+        "created_at": "2026-11-02T11:58:19.460125-08:00",
+        "score_debug": {
+          "combined_score": 0.31657684,
+          "semantic_score": 0.31657684,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "OpenSend is an AI-driven lead generation platform that discovers the email addresses of a website’s anonymous visitors for email list building and remarketing. OpenSend leads convert around 15%—about 10x higher than standard web retargeting, which typically converts at 2–4%.",
+        "score": 0.31478387,
+        "id": "8edc8b6b-4192-40df-820a-ba6b0c7d2ddb",
+        "created_at": "2026-11-02T10:26:04.878164-08:00",
+        "score_debug": {
+          "combined_score": 0.31478387,
+          "semantic_score": 0.31478387,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User intends to plan a TV show viewing schedule for next month (December 2026) and wants help tracking what to watch, aiming to avoid overcommitting time across the month.",
+        "score": 0.31258467,
+        "id": "32224db2-f718-4767-af7e-d6050ffb6cc5",
+        "created_at": "2026-11-02T12:05:31.085871-08:00",
+        "score_debug": {
+          "combined_score": 0.31258467,
+          "semantic_score": 0.31258467,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, User is considering hosting a clothing swap with friends to refresh User's wardrobe and acquire new pieces without spending any money.",
+        "score": 0.31255233,
+        "id": "fe72f85b-ac5b-445d-baa9-15e4e1b57df7",
+        "created_at": "2026-11-02T09:54:05.019273-08:00",
+        "score_debug": {
+          "combined_score": 0.31255233,
+          "semantic_score": 0.31255233,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised that new laptops offer warranty and technical support, and to choose based on needs and budget by prioritizing features like size, storage, and processing power; shop for deals and discounts; and back up important files before switching to prevent data loss.",
+        "score": 0.31064367,
+        "id": "bdb02759-c058-4827-be3b-b8512c83200e",
+        "created_at": "2026-11-02T11:19:02.842929-08:00",
+        "score_debug": {
+          "combined_score": 0.31064367,
+          "semantic_score": 0.31064367,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended these carbon wheelsets: Zipp 303 Firecrest (45 mm rim depth, 21 mm internal), Enve SES 4.5 AR (49 mm, 21 mm internal), Bontrager Aeolus XXX 6 (60 mm, 23 mm internal), and Roval CLX 50 (50 mm, 21 mm internal).",
+        "score": 0.30968878,
+        "id": "234d2ce9-910a-4941-9fdc-ac2e77bd07ac",
+        "created_at": "2026-11-02T11:32:17.486226-08:00",
+        "score_debug": {
+          "combined_score": 0.30968878,
+          "semantic_score": 0.30968878,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended coffee and baking blogs to explore for inspiration: The Coffee Confidential, The Kitchn, Smitten Kitchen, and Coffee Geek.",
+        "score": 0.30802536,
+        "id": "c653ed75-f7c3-41de-a313-77709279e3c5",
+        "created_at": "2026-11-02T11:16:36.933241-08:00",
+        "score_debug": {
+          "combined_score": 0.30802536,
+          "semantic_score": 0.30802536,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised confirming race-day hydration options with organizers and volunteers, noting some events provide customizable aid stations or special needs stations, and emphasizing communication to ensure the user obtains required fluids and electrolytes.",
+        "score": 0.30709186,
+        "id": "2f2adf46-0260-4eb6-9a68-2770bfd85071",
+        "created_at": "2026-11-02T10:44:23.068919-08:00",
+        "score_debug": {
+          "combined_score": 0.30709186,
+          "semantic_score": 0.30709186,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user said they record their at-home dance practice sessions to perfect movements and want ways to receive technique feedback without taking classes or hiring a personal instructor, noting uncertainty about whether their self-recorded form is correct.",
+        "score": 0.30477983,
+        "id": "787d0d92-07be-4deb-91f6-52afa524ae78",
+        "created_at": "2026-11-02T10:14:20.283992-08:00",
+        "score_debug": {
+          "combined_score": 0.30477983,
+          "semantic_score": 0.30477983,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant outlined Transformation Challenge prize tiers: Grand Prize of a year’s supply of fitness classes, personal training sessions, or a fitness product bundle; runner-up prizes like fitness gear, supplements, or gift cards; and honorable mentions with social features, a free consultation, or discount codes.",
+        "score": 0.30404085,
+        "id": "d80ef1fe-ae99-4f02-8e7e-54f8da4d1f20",
+        "created_at": "2026-11-02T09:31:02.375953-08:00",
+        "score_debug": {
+          "combined_score": 0.30404085,
+          "semantic_score": 0.30404085,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised to claim social media handles for “The Daily Grind” across platforms (e.g., Instagram, Twitter, Facebook) to establish a consistent brand presence for the new coffee-and-baking blog.",
+        "score": 0.30344906,
+        "id": "c65fc255-2979-447e-9ba9-84d43211b49d",
+        "created_at": "2026-11-02T11:17:20.138422-08:00",
+        "score_debug": {
+          "combined_score": 0.30344906,
+          "semantic_score": 0.30344906,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is mostly interested in watching TV shows on Netflix and Apple TV+, treating these two streaming services as their primary platforms for new and ongoing series.",
+        "score": 0.3033217,
+        "id": "9bc9c5c7-e8f2-4922-8ba3-23986ef02c9a",
+        "created_at": "2026-11-02T12:05:59.842315-08:00",
+        "score_debug": {
+          "combined_score": 0.3033217,
+          "semantic_score": 0.3033217,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user reported that their laptop keeps shutting down randomly and asked for an explanation and practical steps to fix the issue.",
+        "score": 0.30263314,
+        "id": "0228b3cf-bb18-456e-a56f-b1f93851d410",
+        "created_at": "2026-11-02T11:18:20.346210-08:00",
+        "score_debug": {
+          "combined_score": 0.30263314,
+          "semantic_score": 0.30263314,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received guidance on integrating music into a play: ensure songs arise organically from character and story, choose styles that resonate with themes, use music to heighten emotion and aid transitions or narration, integrate cues throughout, and collaborate with a composer or songwriter for original material.",
+        "score": 0.30253273,
+        "id": "9c67a17b-1fda-41ba-8248-351c7cc16d11",
+        "created_at": "2026-11-02T12:12:33.657852-08:00",
+        "score_debug": {
+          "combined_score": 0.30253273,
+          "semantic_score": 0.30253273,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has recently seen many fleas and ticks in their yard around early November 2026 and is concerned about pets carrying them into the house.",
+        "score": 0.30247036,
+        "id": "bc40cb48-8bd4-4e2c-940d-66726038053f",
+        "created_at": "2026-11-02T10:56:27.286264-08:00",
+        "score_debug": {
+          "combined_score": 0.30247036,
+          "semantic_score": 0.30247036,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was directed to online poetry discovery resources: Poetry Foundation, The Paris Review, Button Poetry, and Poets.org.",
+        "score": 0.30235973,
+        "id": "938234be-bc1b-498e-9605-d0be37bafd47",
+        "created_at": "2026-11-02T11:02:54.550942-08:00",
+        "score_debug": {
+          "combined_score": 0.30235973,
+          "semantic_score": 0.30235973,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to reorganize their closet by sorting clothing into categories and using organizers to keep items in place, and intends to declutter by letting go of clothes they have not worn in a long time.",
+        "score": 0.3017195,
+        "id": "1f58a597-d354-4473-a48a-06df24424b04",
+        "created_at": "2026-11-02T09:50:44.577491-08:00",
+        "score_debug": {
+          "combined_score": 0.3017195,
+          "semantic_score": 0.3017195,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning to buy a house soon and asked for a clear step-by-step walkthrough of the mortgage process to feel more confident and prepared.",
+        "score": 0.30118552,
+        "id": "baeb8081-ba79-4d08-b90d-ba86e940bd34",
+        "created_at": "2026-11-02T09:32:48.418045-08:00",
+        "score_debug": {
+          "combined_score": 0.30118552,
+          "semantic_score": 0.30118552,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received an overview article on EV data service platforms detailing: real-time analytics on usage, charging locations, and grid impacts; charging infrastructure management (scheduling charge times, station status monitoring, energy conservation); and vehicle-to-grid (V2G) services (event scheduling, V2G performance tracking, grid impact analysis, and potential revenue for owners).",
+        "score": 0.30073497,
+        "id": "7ff6dedc-55a5-41bd-b7bf-5a67245a8fbc",
+        "created_at": "2026-11-02T10:19:52.357421-08:00",
+        "score_debug": {
+          "combined_score": 0.30073497,
+          "semantic_score": 0.30073497,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to keep pets on regular veterinarian‑approved flea and tick prevention medication to minimize tracking parasites into the house.",
+        "score": 0.29953998,
+        "id": "3a91b9a3-15c1-4daf-8092-7b08bfeba823",
+        "created_at": "2026-11-02T10:57:28.274833-08:00",
+        "score_debug": {
+          "combined_score": 0.29953998,
+          "semantic_score": 0.29953998,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has been prioritizing reading more and finished a productivity book on November 2, 2026; they are now seeking new book recommendations to continue the habit.",
+        "score": 0.29797417,
+        "id": "28196057-7407-4f73-a0aa-74127ad6322d",
+        "created_at": "2026-11-02T11:09:21.262277-08:00",
+        "score_debug": {
+          "combined_score": 0.29797417,
+          "semantic_score": 0.29797417,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is interested in the long-term impacts of the 2008 financial crisis on the global economy and government policy, asking about enduring effects that are still felt years later.",
+        "score": 0.297839,
+        "id": "932df2a1-b25e-44b8-a5f9-975756367a31",
+        "created_at": "2026-11-02T11:11:25.122410-08:00",
+        "score_debug": {
+          "combined_score": 0.297839,
+          "semantic_score": 0.297839,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised prioritizing accurate GPS (with GLONASS/Galileo support), reliable heart-rate monitoring, running dynamics (cadence, stride length, ground contact time), water resistance of 50 meters or more, and onboard music storage when selecting a running-focused tracker.",
+        "score": 0.29734468,
+        "id": "2c77b0e4-579b-4b3f-ba5a-0481c327cfe9",
+        "created_at": "2026-11-02T11:47:42.273590-08:00",
+        "score_debug": {
+          "combined_score": 0.29734468,
+          "semantic_score": 0.29734468,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is specifically interested in the Fitbit Inspire HR and asked for more details about its heart rate monitoring capabilities.",
+        "score": 0.29726726,
+        "id": "8020e5aa-413b-47f0-b8d5-0dbc4ed6113a",
+        "created_at": "2026-11-02T11:45:43.249581-08:00",
+        "score_debug": {
+          "combined_score": 0.29726726,
+          "semantic_score": 0.29726726,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given price guidance for ASICS Gel-Kayano models: previous models (Gel-Kayano 25-27) at $100-$150, current models (Gel-Kayano 28-29) at $150-$200, and limited editions or specialty colors at $200-$250, with prices varying by retailer and availability.",
+        "score": 0.2966979,
+        "id": "585c797f-e415-45ea-a25b-8eff2841e127",
+        "created_at": "2026-11-02T09:45:13.680850-08:00",
+        "score_debug": {
+          "combined_score": 0.2966979,
+          "semantic_score": 0.2966979,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is leaning toward buying a Fitbit for their next fitness tracker and is specifically interested in the Fitbit Inspire series after hearing positive feedback about Fitbit’s products.",
+        "score": 0.2956275,
+        "id": "3d806f95-9814-495c-80a2-0d489a201a0a",
+        "created_at": "2026-11-02T11:45:17.803622-08:00",
+        "score_debug": {
+          "combined_score": 0.2956275,
+          "semantic_score": 0.2956275,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended language apps useful for cooking vocabulary: Tasty (recipe videos with Spanish audio and subtitles and switchable Spanish/English instructions), HelloTalk (find native speakers who share an interest in cooking), and Lingodeer (a Food category with interactive lessons and games).",
+        "score": 0.2954303,
+        "id": "74a696ff-bd19-44e7-b551-d586354b2dc7",
+        "created_at": "2026-11-02T11:26:23.180375-08:00",
+        "score_debug": {
+          "combined_score": 0.2954303,
+          "semantic_score": 0.2954303,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The speaker shared that his wife Alika is now in old age, which is difficult for him to witness, yet he takes comfort that she lived a wonderful life. Their family includes four children and 11 grandchildren, which he considers their greatest wealth.",
+        "score": 0.29511765,
+        "id": "cf3ed3ea-8c62-4ec4-a447-0cf21c7ab043",
+        "created_at": "2026-11-02T10:35:59.305628-08:00",
+        "score_debug": {
+          "combined_score": 0.29511765,
+          "semantic_score": 0.29511765,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is growing a fitness influencer account on Instagram and is actively seeking ways to increase engagement and reach with posts to attract more followers.",
+        "score": 0.2950489,
+        "id": "418f51b9-ec25-43de-baf1-89250f5ed1c0",
+        "created_at": "2026-11-02T09:24:59.850097-08:00",
+        "score_debug": {
+          "combined_score": 0.2950489,
+          "semantic_score": 0.2950489,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User retired their old Nike running shoes after running a particularly grueling 10K on October 18, 2026 (three Sundays before November 2, 2026).",
+        "score": 0.294122,
+        "id": "86d2b0d6-4cf7-4826-b32d-00d1af38a162",
+        "created_at": "2026-11-02T10:37:59.454773-08:00",
+        "score_debug": {
+          "combined_score": 0.294122,
+          "semantic_score": 0.294122,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User aims to organize and track expenses from the past few months (approximately August–November 2026) and specifically wants to categorize spending on gifts to improve budgeting clarity.",
+        "score": 0.29225639,
+        "id": "52d58121-0dd2-4d69-a72a-38e874e5e0c3",
+        "created_at": "2026-11-02T11:37:02.008186-08:00",
+        "score_debug": {
+          "combined_score": 0.29225639,
+          "semantic_score": 0.29225639,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for an article about data service platforms for the electric vehicles market, signaling active interest in EV industry topics and data-driven services.",
+        "score": 0.2919443,
+        "id": "2d671727-5307-41b2-9ace-2ed510e93e94",
+        "created_at": "2026-11-02T10:19:52.345507-08:00",
+        "score_debug": {
+          "combined_score": 0.2919443,
+          "semantic_score": 0.2919443,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The assistant recommended discovery questions for the client: current instructor counts and teaching hours by section; section-specific factors shaping instructor-to-hours ratios and how they are weighed; how factors are currently used; budget constraints and forecasts; attrition impacts and mitigations; primary goals (cost, efficiency, outcomes); and intended model use (staffing, budgeting, internal planning).",
+        "score": 0.29154795,
+        "id": "a789b8eb-5a9a-49aa-b036-46c439be12b0",
+        "created_at": "2026-11-02T11:29:51.651971-08:00",
+        "score_debug": {
+          "combined_score": 0.29154795,
+          "semantic_score": 0.29154795,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to reduce flea and tick habitat by clearing yard clutter—old furniture, toys, and stored equipment—that can provide shelter for pests.",
+        "score": 0.29111266,
+        "id": "801c90c8-7932-4b43-971e-4c0889afd6b9",
+        "created_at": "2026-11-02T10:56:27.295146-08:00",
+        "score_debug": {
+          "combined_score": 0.29111266,
+          "semantic_score": 0.29111266,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended Rwanda Bourbon from the highlands of Rwanda, characterized by bright acidity with fruit-forward, floral, and tea-like characteristics.",
+        "score": 0.29104832,
+        "id": "760c8fb0-1d70-458a-b98e-0bb79d55f6d5",
+        "created_at": "2026-11-02T12:00:09.101404-08:00",
+        "score_debug": {
+          "combined_score": 0.29104832,
+          "semantic_score": 0.29104832,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is undecided about hydration logistics for the marathon—whether to carry a hydration belt or rely solely on aid stations—and is seeking advice to determine which approach suits them best.",
+        "score": 0.29099438,
+        "id": "624b8209-936f-421c-9a8a-061065965deb",
+        "created_at": "2026-11-02T10:44:23.045759-08:00",
+        "score_debug": {
+          "combined_score": 0.29099438,
+          "semantic_score": 0.29099438,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants to finish the remaining episodes of 'Servant' on Apple TV+, prioritizing completing the series as a current viewing goal.",
+        "score": 0.2908284,
+        "id": "189688ca-83bd-4281-905b-415fffadf013",
+        "created_at": "2026-11-02T12:05:59.844592-08:00",
+        "score_debug": {
+          "combined_score": 0.2908284,
+          "semantic_score": 0.2908284,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has a brother who is studying French and is seeking online resources and language learning apps to help him with homework as of November 2, 2026.",
+        "score": 0.2895553,
+        "id": "8eb6a77b-ea4c-4bfb-b68e-7fd955e8b74f",
+        "created_at": "2026-11-02T11:25:52.885350-08:00",
+        "score_debug": {
+          "combined_score": 0.2895553,
+          "semantic_score": 0.2895553,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user is considering naming their coffee-and-baking blog “The Daily Grind” as of November 2, 2026.",
+        "score": 0.28913042,
+        "id": "766dfea2-7a8a-437d-9e30-16fbe1564ab5",
+        "created_at": "2026-11-02T11:17:20.135458-08:00",
+        "score_debug": {
+          "combined_score": 0.28913042,
+          "semantic_score": 0.28913042,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to limit pets’ outdoor time during peak tick activity at dawn and dusk and to consider tick‑repellent collars like Seresto or Preventic as an added protective measure.",
+        "score": 0.28873307,
+        "id": "73602936-4b4d-443a-ac8b-a66a0a370974",
+        "created_at": "2026-11-02T10:51:36.946189-08:00",
+        "score_debug": {
+          "combined_score": 0.28873307,
+          "semantic_score": 0.28873307,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on choosing carbon fiber wheels: target 40–60 mm rim depth for aerodynamics, 21–25 mm internal width for comfort and stability, high‑modulus carbon, quality hubs, sub‑1500 g wheelsets, brake (rim vs disc) and tire (clincher/tubeless/tubular) compatibility, budget, and slightly higher maintenance; consult a local shop.",
+        "score": 0.28869697,
+        "id": "7334056e-ee25-44e5-bf23-b1b9b654198e",
+        "created_at": "2026-11-02T11:32:17.482099-08:00",
+        "score_debug": {
+          "combined_score": 0.28869697,
+          "semantic_score": 0.28869697,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended retailers for ASICS Gel-Kayano sneakers: ASICS.com (often free shipping, many colors), Amazon (broad selection and reviews), Zappos (free shipping and returns), Dick's Sporting Goods (online and in-store), Eastbay, and local running specialty stores with fit guidance.",
+        "score": 0.28795284,
+        "id": "29f0b3f0-eb2e-4d47-999e-f371d99d657a",
+        "created_at": "2026-11-02T09:45:13.672006-08:00",
+        "score_debug": {
+          "combined_score": 0.28795284,
+          "semantic_score": 0.28795284,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user wants a streamlined, easy-to-navigate closet, looks forward to having more space and finding clothes easily, and is seeking strategies to avoid buying unnecessary clothing in the future by practicing more intentional, mindful shopping.",
+        "score": 0.28773385,
+        "id": "ffa9af09-b248-4425-ad2e-1ae98ab930f1",
+        "created_at": "2026-11-02T09:51:27.424464-08:00",
+        "score_debug": {
+          "combined_score": 0.28773385,
+          "semantic_score": 0.28773385,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended a Chromebook as a low-hassle option focused on simplicity and minimal maintenance; Chrome OS is fast and user-friendly and includes built-in antivirus, reducing the need for manual security upkeep.",
+        "score": 0.28767258,
+        "id": "cf7e3123-9d07-4cfa-a7f4-df6777886719",
+        "created_at": "2026-11-02T11:19:25.973952-08:00",
+        "score_debug": {
+          "combined_score": 0.28767258,
+          "semantic_score": 0.28767258,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked about the potential health risks of excessive added sugar, indicating interest in nutrition and how sugar intake may affect their health decisions while they experiment with sweets.",
+        "score": 0.28507787,
+        "id": "fd3b68f2-26ff-490c-8edb-ab4d01c7e05b",
+        "created_at": "2026-11-02T11:54:21.597796-08:00",
+        "score_debug": {
+          "combined_score": 0.28507787,
+          "semantic_score": 0.28507787,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In 1908, Ford introduced the Model T, which became the most famous car in the world; 15 million were sold before production ceased in May 1927.",
+        "score": 0.28479952,
+        "id": "7ee1ae17-d7c7-475f-b531-b8ab4a56458b",
+        "created_at": "2026-11-02T11:43:14.741589-08:00",
+        "score_debug": {
+          "combined_score": 0.28479952,
+          "semantic_score": 0.28479952,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended choosing vegan protein bars with at least 10 grams of protein per bar and suggested brands including Larabar, Kind Bar, and GoMacro for convenient on-the-go snacks.",
+        "score": 0.28376496,
+        "id": "78c7be94-dbaa-4206-b21e-935dc68d4944",
+        "created_at": "2026-11-02T09:57:22.957092-08:00",
+        "score_debug": {
+          "combined_score": 0.28376496,
+          "semantic_score": 0.28376496,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is promoting a branded hashtag, #SweatWithSamantha, across all social media platforms, with 15 users having used it so far; the user aims to increase adoption and build a community around this tag.",
+        "score": 0.2834456,
+        "id": "7813cf4b-d10d-4338-9277-3b839f625d3e",
+        "created_at": "2026-11-02T09:27:21.108434-08:00",
+        "score_debug": {
+          "combined_score": 0.2834456,
+          "semantic_score": 0.2834456,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended Kenyan Gethumbwini AA from Kenya’s Kiambu region, offering bright acidity and a complex profile with blackcurrant, citrus, and wine-like notes.",
+        "score": 0.2832346,
+        "id": "312e9c27-ecf9-417f-ae1e-15accd2314d9",
+        "created_at": "2026-11-02T12:00:09.088000-08:00",
+        "score_debug": {
+          "combined_score": 0.2832346,
+          "semantic_score": 0.2832346,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User previously spent a full Sunday afternoon decluttering the spice cabinet by discarding expired spices and unusable containers; the task took about two hours and felt worth the effort.",
+        "score": 0.2829468,
+        "id": "c9787102-a745-4e9c-8045-0ef662df58c8",
+        "created_at": "2026-11-02T11:58:19.455554-08:00",
+        "score_debug": {
+          "combined_score": 0.2829468,
+          "semantic_score": 0.2829468,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is exploring new coffee beans and brewing methods and is seeking guidance on choosing a good coffee grinder, including understanding the differences between burr and blade grinders.",
+        "score": 0.28237665,
+        "id": "ae5a6274-e9b1-4428-8bc3-8d7bf37344b5",
+        "created_at": "2026-11-02T11:59:08.524089-08:00",
+        "score_debug": {
+          "combined_score": 0.28237665,
+          "semantic_score": 0.28237665,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User recalls purchasing gifts for colleagues for the office Secret Santa gift exchange and wants those items reflected in their ongoing gifts list so workplace-related presents are recorded alongside family and personal gifts.",
+        "score": 0.282326,
+        "id": "b94f04e9-b25d-4085-9eef-7921089048a9",
+        "created_at": "2026-11-02T11:43:14.703161-08:00",
+        "score_debug": {
+          "combined_score": 0.282326,
+          "semantic_score": 0.282326,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers to avoid crowds when visiting museums in Rome and is seeking strategies to minimize lines and peak times during upcoming visits.",
+        "score": 0.28159654,
+        "id": "22018f53-6a0f-4478-9cd7-7ac5723c5142",
+        "created_at": "2026-11-02T11:04:43.260173-08:00",
+        "score_debug": {
+          "combined_score": 0.28159654,
+          "semantic_score": 0.28159654,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants to explore the Latinx poets featured in 'The BreakBeat Poets' anthology and is specifically interested in Aracelis Girmay, asking to learn more about her poetry and style.",
+        "score": 0.28120226,
+        "id": "764d2c4f-c42e-4037-9a1e-9ddce85c52d7",
+        "created_at": "2026-11-02T11:01:19.708081-08:00",
+        "score_debug": {
+          "combined_score": 0.28120226,
+          "semantic_score": 0.28120226,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The speaker authored a book on the fundamental law of human dignity and freedom that reflects Israeli law, and also discussed a book that chronicles the history of Israeli law.",
+        "score": 0.2810768,
+        "id": "661913a6-9406-4505-b45e-8c4991958778",
+        "created_at": "2026-11-02T10:35:59.285199-08:00",
+        "score_debug": {
+          "combined_score": 0.2810768,
+          "semantic_score": 0.2810768,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended motivational and inspirational hashtags: #fitspiration (10 million+), #fitnessjourney (6 million+), #getfit (5 million+), #fitnessinspiration (4 million+), and #motivationmonday (3 million+).",
+        "score": 0.28088638,
+        "id": "56137144-9510-4570-a10e-6228eac1d950",
+        "created_at": "2026-11-02T09:24:59.878290-08:00",
+        "score_debug": {
+          "combined_score": 0.28088638,
+          "semantic_score": 0.28088638,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user intends to carefully review all key legal documents and contracts involved in buying or renting a property before making any decisions.",
+        "score": 0.28078586,
+        "id": "f644013c-0c25-4b43-a2b3-17ab4b26ff14",
+        "created_at": "2026-11-02T11:40:50.516028-08:00",
+        "score_debug": {
+          "combined_score": 0.28078586,
+          "semantic_score": 0.28078586,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers heartfelt compliments that emphasize a person's talents, skills, dedication, and character while explicitly avoiding comments about physical appearance, and asked the assistant to write such compliments in the writer’s own style to maintain a consistent voice and tone.",
+        "score": 0.2805518,
+        "id": "18faf55c-ac71-42ed-8db2-12055a6c1cf4",
+        "created_at": "2026-11-02T11:06:40.178223-08:00",
+        "score_debug": {
+          "combined_score": 0.2805518,
+          "semantic_score": 0.2805518,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended Apple Music indie/alternative rock playlists: New Music Mix (latest releases), Indie Anthems (iconic and modern anthems), Alternative Hits (popular alt rock), The A-List Indie (current highlights), and Indie Rock Essentials (classics and essentials).",
+        "score": 0.27991563,
+        "id": "cb6f5c4b-64a9-4611-b3d0-902c594b218b",
+        "created_at": "2026-11-02T11:20:43.683867-08:00",
+        "score_debug": {
+          "combined_score": 0.27991563,
+          "semantic_score": 0.27991563,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to further organize the spice cabinet beyond the initial purge and is seeking ways to keep spices orderly and accessible.",
+        "score": 0.27962548,
+        "id": "993cf89d-6046-44fd-8fc2-84f5143a554d",
+        "created_at": "2026-11-02T11:58:19.457480-08:00",
+        "score_debug": {
+          "combined_score": 0.27962548,
+          "semantic_score": 0.27962548,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant offered tips for getting useful critique: be specific about what to review (e.g., arm paths in a sequence), provide style and experience context, remain open to constructive criticism, and treat feedback as guidance while preserving the user’s own artistic judgment.",
+        "score": 0.27939078,
+        "id": "f3d3759b-6cb5-40c1-bcfe-d83fb15041f5",
+        "created_at": "2026-11-02T10:14:20.302671-08:00",
+        "score_debug": {
+          "combined_score": 0.27939078,
+          "semantic_score": 0.27939078,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was encouraged to consult a veterinarian for personalized parasite prevention based on each pet’s age, weight, and health, and to seek veterinary guidance if unsure about methods or upon noticing signs of flea or tick infestation.",
+        "score": 0.27910662,
+        "id": "230994dd-c85b-4100-bd8d-c83dc8e244d8",
+        "created_at": "2026-11-02T10:51:36.954300-08:00",
+        "score_debug": {
+          "combined_score": 0.27910662,
+          "semantic_score": 0.27910662,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on organizing a clothing swap: invite a diverse group of friends (sizes, styles, tastes); set guidelines (item limits, good-condition only); provide display space and refreshments; make it fun with try-ons, a mini fashion show, and music; and plan to donate or return leftover clothes.",
+        "score": 0.27901554,
+        "id": "b65bcb94-eb2a-4f58-9a78-27dc78e2afa0",
+        "created_at": "2026-11-02T09:54:05.024692-08:00",
+        "score_debug": {
+          "combined_score": 0.27901554,
+          "semantic_score": 0.27901554,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User lost one of their gray slippers while moving furniture on January 25 and is now planning to buy a new pair of comfortable, cozy slippers to replace it.",
+        "score": 0.27799717,
+        "id": "c558a67e-794a-4f2a-9538-8e7b1d32ffd0",
+        "created_at": "2026-11-02T09:49:08.521504-08:00",
+        "score_debug": {
+          "combined_score": 0.27799717,
+          "semantic_score": 0.27799717,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2026, the user has been really into indie and alternative rock, with Arctic Monkeys, The Black Keys, and The Strokes appearing frequently on the user's playlists.",
+        "score": 0.2769341,
+        "id": "9d595b71-28b8-4401-8c17-2ff460ba3c49",
+        "created_at": "2026-11-02T11:19:52.468674-08:00",
+        "score_debug": {
+          "combined_score": 0.2769341,
+          "semantic_score": 0.2769341,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended Spotify playlists for indie/alternative rock: Discover Weekly (personalized, updated Mondays), Indie Radio (mix of new and established artists), Alternative Generation (alt rock across eras), New Music Friday (latest releases, updated Fridays), and Indie Mixtape (indie rock/pop/electronic mix).",
+        "score": 0.27639484,
+        "id": "e774dde0-fd40-4b16-9b4d-a471c59fa3e6",
+        "created_at": "2026-11-02T11:20:43.688958-08:00",
+        "score_debug": {
+          "combined_score": 0.27639484,
+          "semantic_score": 0.27639484,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The assistant detailed Inspire-series capabilities: activity tracking (steps, distance, calories, active minutes); sleep tracking (duration, stages, quality); continuous heart rate on Inspire HR and Inspire 2; GPS on Inspire 2; 50 m water resistance; smartphone notifications; guided breathing; female health tracking (cycles, ovulation, fertility windows); move reminders; slim, lightweight design; up to 10 days’ battery on Inspire 2; plus Fitbit Coach workouts and Fitbit Premium for advanced insights and guided programs.",
+        "score": 0.2748449,
+        "id": "3bc27b29-90e4-4efb-9afb-f923fa7a93ee",
+        "created_at": "2026-11-02T11:45:17.815035-08:00",
+        "score_debug": {
+          "combined_score": 0.2748449,
+          "semantic_score": 0.2748449,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended turntables: Audio-Technica AT-LP60BK ($100, entry-level with built-in phono amp), U-Turn Orbit ($179–$349, manual and customizable), Pro-Ject Debut Carbon DC ($400, carbon fiber tonearm, Ortofon 2M Red), and Rega Planar 1 ($475, noted for strong sound and build quality).",
+        "score": 0.27468625,
+        "id": "63948c50-19a0-4b64-9132-79eec4b3f8bb",
+        "created_at": "2026-11-02T11:22:02.128666-08:00",
+        "score_debug": {
+          "combined_score": 0.27468625,
+          "semantic_score": 0.27468625,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "By 2020, Ford employed over 200,000 people worldwide across 70 plants producing midsize cars, SUVs, and pickup trucks, underscoring the company’s global manufacturing scale at the start of the decade.",
+        "score": 0.27359632,
+        "id": "93a85a0d-bb7e-432e-a873-946217611ccf",
+        "created_at": "2026-11-02T11:44:09.677576-08:00",
+        "score_debug": {
+          "combined_score": 0.27359632,
+          "semantic_score": 0.27359632,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In 1896, Henry Ford built the Quadricycle, a pioneering vehicle regarded as a forerunner of the modern automobile, marking an early milestone in his journey toward large-scale automotive manufacturing.",
+        "score": 0.27311608,
+        "id": "eafcffed-0a93-4dd1-b8cd-ce41df08ee30",
+        "created_at": "2026-11-02T11:43:14.723758-08:00",
+        "score_debug": {
+          "combined_score": 0.27311608,
+          "semantic_score": 0.27311608,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided an 8-step mortgage guide: 1) check credit (Equifax, Experian, TransUnion; aim 700+), 2) get pre-approved (pay stubs, W-2s, bank statements, ID, employment proof), 3) choose loan (fixed, ARM, FHA/VA/USDA, jumbo), 4) find home and make offer (price, contingencies, closing date), 5) apply/processing (appraisal), 6) lock rate, 7) underwriting/commitment letter, 8) closing with 2–5% closing costs.",
+        "score": 0.273113,
+        "id": "cf541220-6a88-42d6-ac9f-e7aa04fb6abe",
+        "created_at": "2026-11-02T09:32:48.429670-08:00",
+        "score_debug": {
+          "combined_score": 0.273113,
+          "semantic_score": 0.273113,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for suggestions for high-protein vegan snacks suitable for on-the-go eating, indicating a preference for portable, plant-based, protein-rich snack options.",
+        "score": 0.2726413,
+        "id": "19fbd278-1dca-421b-937c-4c6764abab7a",
+        "created_at": "2026-11-02T09:57:22.943556-08:00",
+        "score_debug": {
+          "combined_score": 0.2726413,
+          "semantic_score": 0.2726413,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is considering buying a new pair of boots similar to their black leather boots purchased on February 10 and is seeking good brands and styles suitable for both casual dinner outings and professional work events.",
+        "score": 0.2724787,
+        "id": "bc6bc30b-1c0d-4072-9412-5dcb909b73a7",
+        "created_at": "2026-11-02T09:46:46.716269-08:00",
+        "score_debug": {
+          "combined_score": 0.2724787,
+          "semantic_score": 0.2724787,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user requested curated indie and alternative rock playlists on Apple Music or Spotify to check out, showing interest in discovering new music through platform playlists.",
+        "score": 0.27241805,
+        "id": "a1f808dd-2427-4476-ba22-a12fefe00b25",
+        "created_at": "2026-11-02T11:20:43.678163-08:00",
+        "score_debug": {
+          "combined_score": 0.27241805,
+          "semantic_score": 0.27241805,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is eager to explore more poetry anthologies and is particularly interested in 'The BreakBeat Poets,' being drawn to the energy and diversity of contemporary American poetry, and asked for details on the specific poets and styles featured.",
+        "score": 0.2722406,
+        "id": "6a04bb92-eb0f-4a60-b4fb-4c9e3c081c2b",
+        "created_at": "2026-11-02T11:00:40.827200-08:00",
+        "score_debug": {
+          "combined_score": 0.2722406,
+          "semantic_score": 0.2722406,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised additional mortgage tips: consider a mortgage broker to shop multiple lenders; avoid large purchases or applying for new credit during the process; and carefully review and understand all loan terms, fees, and any rate-lock duration or penalties before signing.",
+        "score": 0.27218115,
+        "id": "71e3b398-c5d9-4403-9917-239ba56a4bf4",
+        "created_at": "2026-11-02T09:32:48.435581-08:00",
+        "score_debug": {
+          "combined_score": 0.27218115,
+          "semantic_score": 0.27218115,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant suggested habit and routine challenges: a Before-Bed 10-minute workout, a Morning Motivation 10-minute workout, and a Healthy Habits track (8 glasses of water daily, 5 servings of fruits and veggies, 10-minute post-dinner walk), plus a Workout Buddy Challenge completing sessions together, all shared with #SweatWithSamantha.",
+        "score": 0.27215397,
+        "id": "f7009c68-ac69-4bb3-be91-a462ec09a950",
+        "created_at": "2026-11-02T09:29:19.770412-08:00",
+        "score_debug": {
+          "combined_score": 0.27215397,
+          "semantic_score": 0.27215397,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to exclude wildlife that introduce parasites by installing fencing to deter deer and raccoons and to apply a granular or spray perimeter insecticide around the yard as a barrier.",
+        "score": 0.27059743,
+        "id": "8f528108-e2e7-4ebe-9f54-603d53d1ba60",
+        "created_at": "2026-11-02T10:56:27.301028-08:00",
+        "score_debug": {
+          "combined_score": 0.27059743,
+          "semantic_score": 0.27059743,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is focusing on painting the play of light on leaves and finds achieving accurate colors challenging; the user is seeking tips to improve color and realism in these leaf-lit paintings.",
+        "score": 0.27039206,
+        "id": "5fc8ed02-acef-47a5-b10d-e4d29e778af6",
+        "created_at": "2026-11-02T12:01:03.703605-08:00",
+        "score_debug": {
+          "combined_score": 0.27039206,
+          "semantic_score": 0.27039206,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has a younger brother who is 12 years old; during the Hawaii trip he tried new water activities, including surfing and paddleboarding, and had an amazing time.",
+        "score": 0.26995727,
+        "id": "344e4fca-a500-4c2a-88ef-44bcdb824e63",
+        "created_at": "2026-11-02T11:23:16.076642-08:00",
+        "score_debug": {
+          "combined_score": 0.26995727,
+          "semantic_score": 0.26995727,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended hydration belt brands for runners, including Nathan Sports, FuelBelt, Amphipod, and CamelBak.",
+        "score": 0.26971483,
+        "id": "1e40667d-dd27-48cf-9e31-98d40f3b1c6d",
+        "created_at": "2026-11-02T10:44:23.058152-08:00",
+        "score_debug": {
+          "combined_score": 0.26971483,
+          "semantic_score": 0.26971483,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended ways to improve credit utilization: pay down balances (tackle high‑interest first), request credit‑limit increases without opening new accounts, avoid new credit inquiries, keep old accounts open to preserve available credit, verify limits on credit reports and dispute errors, and maintain a diversified credit mix.",
+        "score": 0.269614,
+        "id": "89c5d65f-af08-406f-9d57-b9787e45c242",
+        "created_at": "2026-11-02T09:37:10.839925-08:00",
+        "score_debug": {
+          "combined_score": 0.269614,
+          "semantic_score": 0.269614,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to hire a professional for severe in‑home flea or tick infestations, enabling targeted treatments and guidance for long‑term prevention and maintenance of a flea‑ and tick‑free home.",
+        "score": 0.2691521,
+        "id": "2a13b1ea-3860-4bf4-8cde-8726b5979f54",
+        "created_at": "2026-11-02T10:57:28.269760-08:00",
+        "score_debug": {
+          "combined_score": 0.2691521,
+          "semantic_score": 0.2691521,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed a desire to explore lesser-known, off-the-beaten-path museums in Rome, seeking recommendations beyond the typical must-see sites.",
+        "score": 0.26910052,
+        "id": "d6fedb86-9b5c-4ab3-8abb-a69b4b07d108",
+        "created_at": "2026-11-02T11:04:05.448333-08:00",
+        "score_debug": {
+          "combined_score": 0.26910052,
+          "semantic_score": 0.26910052,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant explained that credit utilization ratio equals total revolving balances divided by total credit limits and heavily influences credit scores: utilization above 30% can hurt approval and rates, while lower levels help. Assistant advised aiming for 10% or less for stronger scoring outcomes.",
+        "score": 0.26888117,
+        "id": "3b9e52b9-4b98-459f-9e9e-63ddca7d5e95",
+        "created_at": "2026-11-02T09:37:10.833328-08:00",
+        "score_debug": {
+          "combined_score": 0.26888117,
+          "semantic_score": 0.26888117,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised Instagram hashtag best practices: mix broad and niche tags; limit to 5–10 per post; create and promote a unique brand hashtag; use hashtags consistently; experiment to see what performs; and use a hashtag-tracking tool.",
+        "score": 0.26848847,
+        "id": "89d14e97-8194-4b1d-bd44-4de4b8699a52",
+        "created_at": "2026-11-02T09:24:59.895356-08:00",
+        "score_debug": {
+          "combined_score": 0.26848847,
+          "semantic_score": 0.26848847,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to keep the home and yard unfavorable to fleas and ticks: vacuum frequently, wash pet bedding and washable items in hot water and dry on high heat, mow the lawn, remove leaf litter, and trim bushes and trees.",
+        "score": 0.2683869,
+        "id": "6451bde3-08ab-4095-8fb6-aad82a51d0a5",
+        "created_at": "2026-11-02T10:51:36.941461-08:00",
+        "score_debug": {
+          "combined_score": 0.2683869,
+          "semantic_score": 0.2683869,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended runner-focused fitness trackers: Garmin Forerunner 245 Music, Fitbit Ionic, Polar M430, Suunto 3 Fitness, and Garmin Vivoactive 4 as strong options for advanced running features like GPS tracking, pace and cadence metrics, and optional music storage.",
+        "score": 0.26816964,
+        "id": "93991bd2-7d9a-4dd8-bbaf-4bc392dea451",
+        "created_at": "2026-11-02T11:47:42.270158-08:00",
+        "score_debug": {
+          "combined_score": 0.26816964,
+          "semantic_score": 0.26816964,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is currently training for a marathon and is specifically seeking strategies to prevent knee injuries during their training.",
+        "score": 0.26708835,
+        "id": "54837b70-6f9c-4a75-84e5-c36d72f6ba38",
+        "created_at": "2026-11-02T10:37:59.450921-08:00",
+        "score_debug": {
+          "combined_score": 0.26708835,
+          "semantic_score": 0.26708835,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed frustration that financial institutions prioritize profit and exploit regulatory loopholes, and specifically asked whether enacting stricter penalties would effectively deter such behavior.",
+        "score": 0.2670761,
+        "id": "a8571657-711f-4786-b97f-8a48b70f6382",
+        "created_at": "2026-11-02T11:13:35.904466-08:00",
+        "score_debug": {
+          "combined_score": 0.2670761,
+          "semantic_score": 0.2670761,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user wants a hassle-free laptop and prefers not to manage technical issues, operating system updates, or antivirus software, seeking a device that \"just works\" with minimal maintenance.",
+        "score": 0.26687184,
+        "id": "9039092c-a9df-4c41-b046-8283a83a4f22",
+        "created_at": "2026-11-02T11:19:25.970684-08:00",
+        "score_debug": {
+          "combined_score": 0.26687184,
+          "semantic_score": 0.26687184,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended vinyl cleaners: Record Rescue Vinyl Cleaner ($20, affordable manual solution), Spin Clean Record Washer ($40, fluid plus soft brush), Pro-Ject VC-S ($200, ultrasonic with fluid), and VPI Record Cleaning Machine ($300, automated with brushes and fluid).",
+        "score": 0.2665323,
+        "id": "4de5b9ea-6399-420c-8d0d-bfbaf47c7059",
+        "created_at": "2026-11-02T11:22:02.133415-08:00",
+        "score_debug": {
+          "combined_score": 0.2665323,
+          "semantic_score": 0.2665323,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User finds the topic fascinating and requested a real-life example of a Brigadier General successfully balancing military objectives with political pressures, indicating a preference for concrete case studies and historical examples in civil–military relations.",
+        "score": 0.26633525,
+        "id": "7d2845a8-667f-4b25-b15d-7276d4f7eec8",
+        "created_at": "2026-11-02T11:53:48.895559-08:00",
+        "score_debug": {
+          "combined_score": 0.26633525,
+          "semantic_score": 0.26633525,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In 1954, Ford introduced the Thunderbird, a model that would become a classic in American automotive culture.",
+        "score": 0.26622543,
+        "id": "fb22fe61-ca4b-447d-8628-ce879f2dc2aa",
+        "created_at": "2026-11-02T11:43:14.772568-08:00",
+        "score_debug": {
+          "combined_score": 0.26622543,
+          "semantic_score": 0.26622543,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to support pets’ skin and coat health to reduce infestation risk by feeding a balanced diet and considering omega‑3 supplements.",
+        "score": 0.26607293,
+        "id": "6bd11238-e0c1-4ad2-8fe4-930cba7d6a83",
+        "created_at": "2026-11-02T10:51:36.950270-08:00",
+        "score_debug": {
+          "combined_score": 0.26607293,
+          "semantic_score": 0.26607293,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed enthusiasm for the idea of a clothing swap party with friends, viewing it as a fun way to get together while refreshing everyone’s wardrobes.",
+        "score": 0.2659733,
+        "id": "5923dd96-c55d-41c4-a657-f8d3a33ecf95",
+        "created_at": "2026-11-02T09:54:38.281558-08:00",
+        "score_debug": {
+          "combined_score": 0.2659733,
+          "semantic_score": 0.2659733,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended coffee grinders: Baratza Encore (entry-level burr grinder with 40 grind settings), Cuisinart DBM-8 (burr grinder with 18 grind settings), Capresso Infinity (described as high-end with grind-by-weight), plus manual options Hario Mini Mill and JavaPresse Manual Coffee Grinder for budget-friendly hand grinding.",
+        "score": 0.26497975,
+        "id": "0efc7c39-515b-4d2a-9cbd-7c0bb31d449c",
+        "created_at": "2026-11-02T11:59:08.532686-08:00",
+        "score_debug": {
+          "combined_score": 0.26497975,
+          "semantic_score": 0.26497975,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is exploring credit diversification and is considering opening a new credit account—such as a credit card or a personal loan—to demonstrate responsible credit management and further strengthen their credit score while maintaining a healthy credit utilization ratio, as of November 2, 2026.",
+        "score": 0.2646584,
+        "id": "4130cffe-7afa-44e7-ae48-8cc3c2759926",
+        "created_at": "2026-11-02T09:37:58.311165-08:00",
+        "score_debug": {
+          "combined_score": 0.2646584,
+          "semantic_score": 0.2646584,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended using a chest-strap heart rate monitor for superior accuracy during high-intensity exercise, since optical trackers like the Fitbit Inspire HR can be less accurate in those conditions.",
+        "score": 0.26309034,
+        "id": "55f05813-58be-405f-9f0f-e501ed148cbd",
+        "created_at": "2026-11-02T11:46:15.930023-08:00",
+        "score_debug": {
+          "combined_score": 0.26309034,
+          "semantic_score": 0.26309034,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended industry trends and analysis podcasts: 'The Music Business Podcast' (hosted by industry experts), 'Music Industry Insights' (host Larry LeBlanc), and 'The Music Biz' (industry experts), covering news, developments, and big-picture shifts in the music business.",
+        "score": 0.26307768,
+        "id": "5c8afb24-b7ce-490c-8ab6-3e40ec3b1490",
+        "created_at": "2026-11-02T11:21:38.230669-08:00",
+        "score_debug": {
+          "combined_score": 0.26307768,
+          "semantic_score": 0.26307768,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is deciding whether to prioritize paying off high-interest debt or building an emergency fund.",
+        "score": 0.26275265,
+        "id": "11e98c50-061f-4267-9dfe-7c825f14a5e8",
+        "created_at": "2026-11-02T09:38:34.108874-08:00",
+        "score_debug": {
+          "combined_score": 0.26275265,
+          "semantic_score": 0.26275265,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user realized they had been consuming more added sugar than expected and asked for alternatives to sugary snacks to manage cravings, reinforcing their active effort to cut back on added sugars.",
+        "score": 0.2626601,
+        "id": "6264056f-e3e7-4f41-b8dc-1db858fbbd4a",
+        "created_at": "2026-11-02T11:55:04.600811-08:00",
+        "score_debug": {
+          "combined_score": 0.2626601,
+          "semantic_score": 0.2626601,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user has been attending Zumba classes for about 8 weeks, loves the high-energy vibe, and is seeking upbeat, Zumba-style songs and playlists to power at-home dance practice sessions and boost workout motivation.",
+        "score": 0.2626074,
+        "id": "e3d2997a-197f-4c71-ad99-18b9c9dc8d04",
+        "created_at": "2026-11-02T10:12:40.662430-08:00",
+        "score_debug": {
+          "combined_score": 0.2626074,
+          "semantic_score": 0.2626074,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user wants to dig deeper into indie and alternative rock and has recently been especially drawn to artists like Phoebe Bridgers and Lucy Dacus.",
+        "score": 0.2622078,
+        "id": "2170ac4d-4a97-452d-bceb-e9fbab570d0c",
+        "created_at": "2026-11-02T11:20:15.578165-08:00",
+        "score_debug": {
+          "combined_score": 0.2622078,
+          "semantic_score": 0.2622078,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User started using the hashtag #fitnessmotivation on Instagram posts during the week of October 26 to November 1, 2026, and observed a noticeable increase in likes and comments.",
+        "score": 0.26219282,
+        "id": "5a20fd0f-380b-4ecb-81d0-05b13dbb7830",
+        "created_at": "2026-11-02T09:24:59.857436-08:00",
+        "score_debug": {
+          "combined_score": 0.26219282,
+          "semantic_score": 0.26219282,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has a small herb garden on the kitchen windowsill that has been thriving for about a month as of November 2, 2026, and enjoys having fresh herbs on hand to elevate home cooking.",
+        "score": 0.261279,
+        "id": "c72e23f0-89cb-4513-9d32-9e22487166fd",
+        "created_at": "2026-11-02T11:57:25.275317-08:00",
+        "score_debug": {
+          "combined_score": 0.261279,
+          "semantic_score": 0.261279,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In 1998, the Lincoln Navigator was introduced, spurring rapid growth in the luxury SUV segment.",
+        "score": 0.2601657,
+        "id": "3ac8cc1d-8f13-4773-bafe-466775a5a4b4",
+        "created_at": "2026-11-02T11:43:14.794146-08:00",
+        "score_debug": {
+          "combined_score": 0.2601657,
+          "semantic_score": 0.2601657,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user said they view Beyoncé’s 'Lemonade' as an expression of personal experiences and opinions and expressed confusion about why some people were upset by it.",
+        "score": 0.25973827,
+        "id": "a16efa48-bf1b-4243-902e-e453d14a4cd7",
+        "created_at": "2026-11-02T09:41:49.146886-08:00",
+        "score_debug": {
+          "combined_score": 0.25973827,
+          "semantic_score": 0.25973827,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised that regular polishing preserves leather and prevents cracking; recommended cadence is every 2–3 weeks with daily wear and every 4–6 weeks with occasional use. Guidance included using a high-quality leather-specific polish, following instructions, spot-testing first, and polishing again now given low recent wear.",
+        "score": 0.25954038,
+        "id": "af131bcd-5ee6-484a-a2e7-452a86047679",
+        "created_at": "2026-11-02T09:47:40.424389-08:00",
+        "score_debug": {
+          "combined_score": 0.25954038,
+          "semantic_score": 0.25954038,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended Zumba-style workout playlists: Zumba Fitness Official Playlists (Spotify); Fitness Blender's Zumba Workout Playlist (Spotify, 30 tracks); PopSugar's Zumba-Inspired Workout Playlist (Spotify, 45 tracks); Cardio Kickstart by DJ Khaled (Apple Music); Dance Workout (Apple Music); and Fitness Mix (Spotify, updated regularly).",
+        "score": 0.25930637,
+        "id": "4a958a77-9fe1-49ed-bf43-cb3e56179a3d",
+        "created_at": "2026-11-02T10:12:40.676669-08:00",
+        "score_debug": {
+          "combined_score": 0.25930637,
+          "semantic_score": 0.25930637,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has 5 episodes left in the current season of 'Servant' on Apple TV+ and plans to dedicate 2 days per week to watching it to finish the season, as stated on November 2, 2026.",
+        "score": 0.25921285,
+        "id": "a914d46d-1645-49c3-bafa-258b842b70e0",
+        "created_at": "2026-11-02T12:06:33.818940-08:00",
+        "score_debug": {
+          "combined_score": 0.25921285,
+          "semantic_score": 0.25921285,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to store coffee beans in an airtight container to preserve freshness, flavor, and aroma.",
+        "score": 0.25910866,
+        "id": "a50f4187-407d-4776-a5f1-5ac4c15db24e",
+        "created_at": "2026-11-02T12:00:09.103376-08:00",
+        "score_debug": {
+          "combined_score": 0.25910866,
+          "semantic_score": 0.25910866,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to host a Transformation Challenge where participants share before-and-after photos or videos over a defined period to showcase fitness progress, and is seeking guidance on structure and prizes.",
+        "score": 0.258761,
+        "id": "d62b8dfd-9a09-4163-b9da-d6ddfbfbe194",
+        "created_at": "2026-11-02T09:31:02.355228-08:00",
+        "score_debug": {
+          "combined_score": 0.258761,
+          "semantic_score": 0.258761,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In 1996, Ford introduced the Ford Ranger Electric Vehicle, a forerunner of today’s electric vehicles and hybrid energy systems.",
+        "score": 0.25854748,
+        "id": "da5c22ad-6578-43f6-93e0-73a128af302c",
+        "created_at": "2026-11-02T11:43:14.792219-08:00",
+        "score_debug": {
+          "combined_score": 0.25854748,
+          "semantic_score": 0.25854748,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user is producing Instagram Reels focused on glute exercises and yoga routines and is seeking niche, highly relevant hashtags to better reach targeted audiences for those categories.",
+        "score": 0.2577981,
+        "id": "932f05d2-640b-4039-a5f0-b33c6e9fc6e2",
+        "created_at": "2026-11-02T09:26:30.660940-08:00",
+        "score_debug": {
+          "combined_score": 0.2577981,
+          "semantic_score": 0.2577981,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended strength work for hip hop: squats (3 sets of 10), lunges (3x10 each leg), calf raises (3x15 from a step), glute bridges (3x10 with a squeeze), and planks held 30–60 seconds, repeated 3 times.",
+        "score": 0.25770128,
+        "id": "1d555b11-f5cf-4144-91cc-b121bb5d2b60",
+        "created_at": "2026-11-02T10:16:00.086043-08:00",
+        "score_debug": {
+          "combined_score": 0.25770128,
+          "semantic_score": 0.25770128,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Additional recommendations for the user’s indie and alternative rock tastes included Foo Fighters, The Neighbourhood, Pale Waves, Yonaka, and Shame as broader, guitar-driven options to explore.",
+        "score": 0.25750482,
+        "id": "125dddbc-9c55-4a17-a7fa-531ddb072161",
+        "created_at": "2026-11-02T11:19:52.486485-08:00",
+        "score_debug": {
+          "combined_score": 0.25750482,
+          "semantic_score": 0.25750482,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was informed that a lasting effect of the 2008 financial crisis is significantly higher public debt due to bailouts and stimulus; several European countries still carry heavy debt burdens that can constrain future economic growth and fiscal flexibility.",
+        "score": 0.25568706,
+        "id": "348788d7-cbd3-4be8-85e6-7008c6ae126b",
+        "created_at": "2026-11-02T11:11:25.126301-08:00",
+        "score_debug": {
+          "combined_score": 0.25568706,
+          "semantic_score": 0.25568706,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked how modern influences have impacted traditional cultural practices and festivals in Jilin province, indicating an interest in regional culture and how modernization changes traditions.",
+        "score": 0.25546712,
+        "id": "79687e9a-d75f-4cf7-9f94-355b0adc7595",
+        "created_at": "2026-11-02T11:48:15.750388-08:00",
+        "score_debug": {
+          "combined_score": 0.25546712,
+          "semantic_score": 0.25546712,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is actively trying to reduce screen time before bed but finds it hard to stop when a show gets engaging; the user is considering setting phone reminders to initiate a wind‑down routine before bedtime.",
+        "score": 0.25511086,
+        "id": "2872db04-0885-4f1a-9e1d-3707220a0514",
+        "created_at": "2026-11-02T10:48:36.587805-08:00",
+        "score_debug": {
+          "combined_score": 0.25511086,
+          "semantic_score": 0.25511086,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended additional environmentally conscious habits: conserve energy; use public transit, carpool, bike or walk; avoid harmful chemicals like pesticides; support local sustainable farmers and businesses; reduce food waste via planning and composting; choose natural, renewable, or recycled products; and learn about and support pro-environment policies.",
+        "score": 0.25386235,
+        "id": "ed4e4b63-f049-4c14-8c15-6f77f5ca0d53",
+        "created_at": "2026-11-02T10:30:19.439419-08:00",
+        "score_debug": {
+          "combined_score": 0.25386235,
+          "semantic_score": 0.25386235,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In 1999, more than a quarter-million ultra-Orthodox Jews from multiple factions held a mass demonstration opposing Supreme Court rulings, including on 'who is a Jew.' Organizers emphasized a brief prayer, and banners decried a 'judicial dictatorship'; legal security officials still cite the rally’s show of power.",
+        "score": 0.253726,
+        "id": "3b3723f9-59e1-44d6-9acf-446bb038cecb",
+        "created_at": "2026-11-02T10:33:03.413624-08:00",
+        "score_debug": {
+          "combined_score": 0.253726,
+          "semantic_score": 0.253726,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended a Peanut Butter Banana Smoothie: blend 2 tbsp peanut butter, 1 frozen banana, 1/2 cup unsweetened almond milk, and 1 scoop vegan protein powder; yields around 25 grams of protein.",
+        "score": 0.25360745,
+        "id": "45cacc07-4928-4210-ba26-b4394e8695db",
+        "created_at": "2026-11-02T09:56:21.342197-08:00",
+        "score_debug": {
+          "combined_score": 0.25360745,
+          "semantic_score": 0.25360745,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to inspect the home regularly for infestation signs such as flea dirt (small, dark specks) and live fleas or ticks, complementing ongoing checks of pets.",
+        "score": 0.25275832,
+        "id": "ae543fe6-2d89-4c43-b779-8b0b038a2bc9",
+        "created_at": "2026-11-02T10:57:28.272856-08:00",
+        "score_debug": {
+          "combined_score": 0.25275832,
+          "semantic_score": 0.25275832,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User finds earlier motivation tips helpful for maintaining their meditation and journaling routine but struggles with self-judgment and a restless mind during meditation, often feeling like they are not doing it “right.” The user requested advice to make meditation feel more effective.",
+        "score": 0.2527056,
+        "id": "08f539af-42e3-4748-bc94-dee85628e156",
+        "created_at": "2026-11-02T11:10:21.340076-08:00",
+        "score_debug": {
+          "combined_score": 0.2527056,
+          "semantic_score": 0.2527056,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided an example of alcohol taxation: in 1983, Alaska instituted a 10-cent-per-drink tax on alcohol, increasing prices to make alcohol less accessible and thereby reduce consumption.",
+        "score": 0.25220832,
+        "id": "520292c4-a285-44b4-8546-5ce4df0bfc1d",
+        "created_at": "2026-11-02T09:42:39.898527-08:00",
+        "score_debug": {
+          "combined_score": 0.25220832,
+          "semantic_score": 0.25220832,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended seasonal and timely fitness hashtags aligned to months: #newyearnewme (January), #summerbody (June–August), #fallfitness (September–November), and #winterworkout (December–February).",
+        "score": 0.25178978,
+        "id": "6d8e8266-a373-4465-a1e5-73e3adda4e9a",
+        "created_at": "2026-11-02T09:24:59.885788-08:00",
+        "score_debug": {
+          "combined_score": 0.25178978,
+          "semantic_score": 0.25178978,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant provided a closet-organization plan: empty and declutter the closet, separate unwanted items into donation and sell piles, categorize by type, group similar items, use hangers/dividers/baskets/shelves, add labels or color-coding, and review each season. Assistant also suggested keep/donate criteria: consider last-year wear, fit, confidence/comfort, and condition (damage or stains); keep items that meet the criteria and donate or sell those that do not.",
+        "score": 0.25152254,
+        "id": "b5fc2fd2-e751-46b2-9feb-73e783e332ac",
+        "created_at": "2026-11-02T09:50:27.922961-08:00",
+        "score_debug": {
+          "combined_score": 0.25152254,
+          "semantic_score": 0.25152254,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For sentiment analyses, the user wants inclusion of possible motives and a concise summary of key points, and specifically requests avoiding the words \"positive\" or \"negative\" when characterizing sentiment.",
+        "score": 0.25096902,
+        "id": "5215c8a7-500e-4aa4-be61-2a2ecde9feb5",
+        "created_at": "2026-11-02T11:05:05.235673-08:00",
+        "score_debug": {
+          "combined_score": 0.25096902,
+          "semantic_score": 0.25096902,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking healthy, easy-to-prepare vegan breakfast options that are rich in protein, indicating a preference for convenient, plant-based, high-protein morning meals.",
+        "score": 0.25092828,
+        "id": "55231f22-c813-492e-9eeb-52359026ca7a",
+        "created_at": "2026-11-02T09:55:23.224066-08:00",
+        "score_debug": {
+          "combined_score": 0.25092828,
+          "semantic_score": 0.25092828,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has been buying many gifts lately and, around early November 2026, purchased a birthday gift for a sister-in-law: a silver necklace from a new boutique on Main Street, costing about $50 plus $5 for gift wrapping.",
+        "score": 0.25037733,
+        "id": "0dcdcb54-ca1b-4937-9cb3-1cc9abf8749a",
+        "created_at": "2026-11-02T11:37:37.100603-08:00",
+        "score_debug": {
+          "combined_score": 0.25037733,
+          "semantic_score": 0.25037733,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received a new stand mixer as a birthday gift from their sister around October 2026 and says it has been a game-changer for making caramel, significantly improving their caramel-making process.",
+        "score": 0.2493843,
+        "id": "c42d911d-ef27-460b-86c4-9040d47cbecd",
+        "created_at": "2026-11-02T11:15:19.443376-08:00",
+        "score_debug": {
+          "combined_score": 0.2493843,
+          "semantic_score": 0.2493843,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to fuel during the marathon with a combination of energy gels, sports drinks, and water, and has been practicing different fuel types on long runs to find the best fit while using course aid stations for water and electrolytes.",
+        "score": 0.24914217,
+        "id": "fc24dd9b-a145-43a3-b156-a4db74b295bb",
+        "created_at": "2026-11-02T10:44:23.036623-08:00",
+        "score_debug": {
+          "combined_score": 0.24914217,
+          "semantic_score": 0.24914217,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended apple slices with 1–2 tablespoons of almond butter as a quick vegan snack that provides about 5 grams of protein.",
+        "score": 0.24912982,
+        "id": "27860142-ff32-45e5-9d85-36c3841f1824",
+        "created_at": "2026-11-02T09:57:22.950492-08:00",
+        "score_debug": {
+          "combined_score": 0.24912982,
+          "semantic_score": 0.24912982,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is working on a semester-long senior final project (as of November 2, 2026) with a client that exclusively delivers technical and managerial training via instructional classes. The organization has 8 Technical Training Sections, each with distinct variables that determine the appropriate instructor-to-instruction-hours ratio.",
+        "score": 0.24849585,
+        "id": "3ae387e2-9d86-4ba7-988c-19c19e40894b",
+        "created_at": "2026-11-02T11:29:51.637236-08:00",
+        "score_debug": {
+          "combined_score": 0.24849585,
+          "semantic_score": 0.24849585,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      }
+    ],
+    "search_latency_ms": 180.3,
+    "total_results": 200
+  },
+  "cutoff_results": {
+    "top_200": {
+      "judgment": "PASS",
+      "score": 1.0,
+      "generated_answer": "Three — a road bike, a mountain bike, and a commuter bike.",
+      "judge_raw": "<judge_thinking>The correct answer is \"three.\" The model response says \"Three\" and adds plausible examples, which is acceptable. They are semantically equivalent.</judge_thinking>\n\"yes\"",
+      "memories_evaluated": 200,
+      "reason": "Generated answer: Three — a road bike, a mountain bike, and a commuter bike."
+    }
+  }
+}

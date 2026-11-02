@@ -1,0 +1,2429 @@
+{
+  "question_id": "e3fc4d6e",
+  "question_type": "single-session-assistant",
+  "question": "I wanted to follow up on our previous conversation about the fusion breakthrough at Lawrence Livermore National Laboratory. Can you remind me who is the President's Chief Advisor for Science and Technology mentioned in the article?",
+  "ground_truth_answer": "Dr. Arati Prabhakar",
+  "question_date": "2023/05/30 (Tue) 22:22",
+  "is_abstention": false,
+  "user_id": "longmemeval_e3fc4d6e_d786be38",
+  "answer_session_ids": [
+    "answer_sharegpt_5m7gg5F_0"
+  ],
+  "retrieval": {
+    "search_query": "I wanted to follow up on our previous conversation about the fusion breakthrough at Lawrence Livermore National Laboratory. Can you remind me who is the President's Chief Advisor for Science and Technology mentioned in the article?",
+    "search_results": [
+      {
+        "memory": "The assistant provided a consolidated entity list from the article, highlighting DOE, NNSA, Lawrence Livermore National Laboratory, the National Ignition Facility, fusion ignition/scientific energy breakeven, clean power and nuclear deterrence themes, and key figures including Jennifer M. Granholm, Dr. Arati Prabhakar, Jill Hruby, and LLNL Director Dr. Kim Budil.",
+        "score": 0.7617616599000999,
+        "id": "4ad04015-65b2-4a3e-a109-7486c1d30b5d",
+        "created_at": "2026-11-02T11:35:51.461623-08:00",
+        "score_debug": {
+          "combined_score": 0.7617616599000999,
+          "semantic_score": 0.64314234,
+          "bm25_score": 0.0,
+          "entity_boost": 0.49950014985014995
+        }
+      },
+      {
+        "memory": "NNSA Administrator Jill Hruby praised Livermore Lab and NIF for the historic December 5, 2022 breakthrough, thanked supportive Members of Congress, and highlighted collaboration across DOE national laboratories and international partners; LLNL Director Dr. Kim Budil framed ignition as the culmination of 60 years of learning and problem-solving by U.S. national laboratories.",
+        "score": 0.7480129233333334,
+        "id": "f504e270-af3c-4372-ac47-3280ecf65208",
+        "created_at": "2026-11-02T11:35:51.457613-08:00",
+        "score_debug": {
+          "combined_score": 0.7480129233333334,
+          "semantic_score": 0.6533438,
+          "bm25_score": 0.0,
+          "entity_boost": 0.468675585
+        }
+      },
+      {
+        "memory": "The U.S. Department of Energy and the National Nuclear Security Administration announced that on December 5, 2022, Lawrence Livermore National Laboratory’s National Ignition Facility achieved fusion ignition (scientific energy breakeven), producing more energy from fusion than the laser energy used to drive it—the first controlled fusion experiment to reach this milestone.",
+        "score": 0.7400589665667666,
+        "id": "412ac4f1-afaf-457c-b248-9a762be1f77e",
+        "created_at": "2026-11-02T11:35:51.444289-08:00",
+        "score_debug": {
+          "combined_score": 0.7400589665667666,
+          "semantic_score": 0.6105883,
+          "bm25_score": 0.0,
+          "entity_boost": 0.49950014985014995
+        }
+      },
+      {
+        "memory": "U.S. Secretary of Energy Jennifer M. Granholm called the NIF ignition a landmark that will spur discovery, help provide clean power to combat climate change, and maintain a nuclear deterrent without testing; Dr. Arati Prabhakar (OSTP Director and the President’s Chief Advisor for Science and Technology) emphasized perseverance from theory to practice.",
+        "score": 0.6813282466666667,
+        "id": "db25c69b-80a2-407c-954f-0838107dd3fe",
+        "created_at": "2026-11-02T11:35:51.452581-08:00",
+        "score_debug": {
+          "combined_score": 0.6813282466666667,
+          "semantic_score": 0.5536754,
+          "bm25_score": 0.0,
+          "entity_boost": 0.46831697
+        }
+      },
+      {
+        "memory": "This breakthrough will provide unprecedented capability for NNSA’s Stockpile Stewardship Program and deliver insights into prospects for clean fusion energy, supporting President Biden’s goal of a net-zero carbon economy alongside advancements in national defense and the future of clean power.",
+        "score": 0.6366958713286714,
+        "id": "75a6d7c2-c58d-4605-b046-eb2269227e17",
+        "created_at": "2026-11-02T11:35:51.448437-08:00",
+        "score_debug": {
+          "combined_score": 0.6366958713286714,
+          "semantic_score": 0.5564008,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3986430069930071
+        }
+      },
+      {
+        "memory": "Assistant cited science diplomacy through the International Thermonuclear Experimental Reactor (ITER), a collaboration of 35 countries pursuing sustainable nuclear fusion energy, often viewed as a model of successful international scientific cooperation.",
+        "score": 0.61687599,
+        "id": "015f52e8-88e9-4833-8553-abed7e6b9d0d",
+        "created_at": "2026-11-02T09:57:19.787427-08:00",
+        "score_debug": {
+          "combined_score": 0.61687599,
+          "semantic_score": 0.51976705,
+          "bm25_score": 0.0,
+          "entity_boost": 0.405546935
+        }
+      },
+      {
+        "memory": "User was informed that Howard University has a long-standing partnership with NASA providing research and internship opportunities, collaborating on programs such as NSF Scholarships in STEM and the Center for Research and Education in Optical Sciences and Applications.",
+        "score": 0.5570891666666666,
+        "id": "d60d987a-4ef7-4b3d-ad2a-3fdfa21c8bf2",
+        "created_at": "2026-11-02T09:42:09.663923-08:00",
+        "score_debug": {
+          "combined_score": 0.5570891666666666,
+          "semantic_score": 0.4588365,
+          "bm25_score": 0.0,
+          "entity_boost": 0.37679725
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed that staying positive and pushing for change is important, and said progress in renewable energy and LGBTQ+ rights is amazing and gives them hope that further progress in other areas is achievable.",
+        "score": 0.4711250333333334,
+        "id": "46736c6b-489c-47a4-864f-b5d8e84b691c",
+        "created_at": "2026-11-02T11:25:45.108246-08:00",
+        "score_debug": {
+          "combined_score": 0.4711250333333334,
+          "semantic_score": 0.3493951,
+          "bm25_score": 0.0,
+          "entity_boost": 0.35729245
+        }
+      },
+      {
+        "memory": "The user was informed that Howard partners with the U.S. Department of Agriculture to offer internships focused on policy, research, and education, where students collaborate with USDA professionals and gain experience within the agency.",
+        "score": 0.4684702966666667,
+        "id": "758a49ae-efa3-41bb-a50f-07a3c2db9627",
+        "created_at": "2026-11-02T09:43:28.029218-08:00",
+        "score_debug": {
+          "combined_score": 0.4684702966666667,
+          "semantic_score": 0.35328323,
+          "bm25_score": 0.0,
+          "entity_boost": 0.349422215
+        }
+      },
+      {
+        "memory": "User was informed that in 2019 Howard University partnered with Amazon Web Services (AWS) to launch a cloud computing degree program, preparing students for cloud careers. AWS supports curriculum development, offers guest lectures from industry experts, provides access to AWS certification courses, and facilitates internships for Howard students.",
+        "score": 0.4535574487118194,
+        "id": "2db97126-468e-46f7-b09f-da2bbb3d8648",
+        "created_at": "2026-11-02T09:42:09.646005-08:00",
+        "score_debug": {
+          "combined_score": 0.4535574487118194,
+          "semantic_score": 0.35213694,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3281992330677291
+        }
+      },
+      {
+        "memory": "User wants the assistant to analyze the previously provided passages and their aligned questions now as the next step before generating new materials.",
+        "score": 0.44256426666666665,
+        "id": "71a288b6-84aa-4a1b-80b8-8f9408c13bd3",
+        "created_at": "2026-11-02T12:04:55.754985-08:00",
+        "score_debug": {
+          "combined_score": 0.44256426666666665,
+          "semantic_score": 0.34529647,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31854993
+        }
+      },
+      {
+        "memory": "User was informed that Lee collaborated closely with elite subordinates—especially Thomas “Stonewall” Jackson and James Longstreet—to enhance operational effectiveness, leveraging their tactical and strategic acumen to improve the Confederate Army’s battlefield performance.",
+        "score": 0.43902519999999995,
+        "id": "99cdb59b-e7df-4fa2-9a1e-d3e76d52c517",
+        "created_at": "2026-11-02T09:45:51.689543-08:00",
+        "score_debug": {
+          "combined_score": 0.43902519999999995,
+          "semantic_score": 0.33197445,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32656335
+        }
+      },
+      {
+        "memory": "The user was informed that Howard University’s Office of Community Engagement acts as a liaison with community organizations and government entities, creating partnerships for service projects and internships where students develop leadership skills, increase cultural awareness, contribute to community needs, and support social issues and local economic development.",
+        "score": 0.4383746286321381,
+        "id": "106d9314-3bd8-41be-9674-a16a15f9f070",
+        "created_at": "2026-11-02T09:41:07.436240-08:00",
+        "score_debug": {
+          "combined_score": 0.4383746286321381,
+          "semantic_score": 0.32259518,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33496676294820715
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for notable success stories and evidence of how effective non-traditional diplomacy approaches have been in practice, indicating a desire for concrete case studies and real-world outcomes beyond theoretical potential.",
+        "score": 0.43689944333333336,
+        "id": "085e20ce-36b4-46a8-9eeb-64bd443f0aaa",
+        "created_at": "2026-11-02T09:57:19.776768-08:00",
+        "score_debug": {
+          "combined_score": 0.43689944333333336,
+          "semantic_score": 0.31371358,
+          "bm25_score": 0.0,
+          "entity_boost": 0.341635585
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked about the impact of Howard University’s partnerships on Washington, D.C.’s local community, focusing on how these collaborations address social issues and promote economic development.",
+        "score": 0.43477068443559097,
+        "id": "e8be7cc9-448a-4f02-aa5e-f66ee375f82f",
+        "created_at": "2026-11-02T09:44:02.010062-08:00",
+        "score_debug": {
+          "combined_score": 0.43477068443559097,
+          "semantic_score": 0.32174394,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33041208665338645
+        }
+      },
+      {
+        "memory": "User was informed that Howard University improves healthcare access for underserved Washington, D.C. residents by partnering with local clinics and hospitals to deliver health education, medical assistance, and support for patients managing chronic illnesses.",
+        "score": 0.43314615776892423,
+        "id": "6eed640b-b2e6-4ff4-b885-72bef19b0a58",
+        "created_at": "2026-11-02T09:44:02.028818-08:00",
+        "score_debug": {
+          "combined_score": 0.43314615776892423,
+          "semantic_score": 0.31930715,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33041208665338645
+        }
+      },
+      {
+        "memory": "User is interested in emerging, non-traditional approaches to diplomacy and international cooperation and wants to understand their potential future impact on global relations.",
+        "score": 0.43118484666666673,
+        "id": "0ab8dd68-a6fb-4279-9a97-b31a437d6080",
+        "created_at": "2026-11-02T09:56:36.392986-08:00",
+        "score_debug": {
+          "combined_score": 0.43118484666666673,
+          "semantic_score": 0.31241637,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3343609
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user affirmed that learning from history and being proactive about emerging problems is essential, and asked which present-day challenges should be prioritized for collective action and solutions.",
+        "score": 0.43105094,
+        "id": "7652cd14-694d-4cc6-aab0-ee5f260e70ab",
+        "created_at": "2026-11-02T11:25:19.279474-08:00",
+        "score_debug": {
+          "combined_score": 0.43105094,
+          "semantic_score": 0.31295836,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33361805
+        }
+      },
+      {
+        "memory": "Assistant noted sustainability challenges for cultural, educational, and science diplomacy initiatives that require long-term investment; advised policymakers to ensure adequate, sustained funding and institutional support so programs achieve intended outcomes and avoid attrition.",
+        "score": 0.43061378666666666,
+        "id": "00f3413c-9d09-4ff1-b5a9-f196919f279d",
+        "created_at": "2026-11-02T09:58:54.427367-08:00",
+        "score_debug": {
+          "combined_score": 0.43061378666666666,
+          "semantic_score": 0.32806158,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3178591
+        }
+      },
+      {
+        "memory": "User was informed that Lee’s defensive posture had significant drawbacks: by ceding the initiative and waiting for Union attacks, the Confederacy allowed Federal forces to advance methodically and cut supply lines; defensive success alone could not overcome the Union’s superior resources, diminishing overall Confederate effectiveness.",
+        "score": 0.4297302666666667,
+        "id": "67454d62-0062-461a-8032-749e3eb197f7",
+        "created_at": "2026-11-02T09:47:40.420575-08:00",
+        "score_debug": {
+          "combined_score": 0.4297302666666667,
+          "semantic_score": 0.2869918,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3576036
+        }
+      },
+      {
+        "memory": "User was informed that in 2018 Howard University’s Graduate School of Business partnered with Booz Allen Hamilton to launch an Executive MBA program combining classroom learning with hands-on consulting. Booz Allen supplies guest speakers, mentors, and internship opportunities for Howard students.",
+        "score": 0.42957756871181935,
+        "id": "4d94d9b4-a165-46e5-bf1c-35d21ae501d9",
+        "created_at": "2026-11-02T09:42:09.653077-08:00",
+        "score_debug": {
+          "combined_score": 0.42957756871181935,
+          "semantic_score": 0.31616712,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3281992330677291
+        }
+      },
+      {
+        "memory": "User was provided a list of notable design leaders: Jony Ive (Apple), Dieter Rams (Braun), Paula Scher (Pentagram), Jonathan Adler (Jonathan Adler), and Yves Behar (fuseproject), cited for significant contributions to the design industry.",
+        "score": 0.42908893333333337,
+        "id": "1d05c435-af0c-4b54-9f69-cdd1e13c4a1d",
+        "created_at": "2026-11-02T12:06:34.425652-08:00",
+        "score_debug": {
+          "combined_score": 0.42908893333333337,
+          "semantic_score": 0.31193683,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33169657
+        }
+      },
+      {
+        "memory": "User is providing a series of reading passages with aligned questions for analysis only (not for answering now) and intends to later have the assistant write similar passages and questions; this message submits Passage 11 for storage and later analysis.",
+        "score": 0.4275603733333333,
+        "id": "49202620-0ffb-46d6-bfc0-3989e7439896",
+        "created_at": "2026-11-02T12:04:12.005622-08:00",
+        "score_debug": {
+          "combined_score": 0.4275603733333333,
+          "semantic_score": 0.31420106,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3271395
+        }
+      },
+      {
+        "memory": "User was provided UK companies with notable in-house design teams and leaders: BBC (Creative Director Greg McLeod), Dyson (Chief Design Officer Jake Dyson), Jaguar Land Rover (Director of Design Julian Thomson), Rolls-Royce (Director of Design Giles Taylor), and The Guardian (Creative Director Alex Breuer).",
+        "score": 0.42673877666666665,
+        "id": "c0ce5ca1-363b-45e7-901a-e076fe43e329",
+        "created_at": "2026-11-02T12:06:57.309182-08:00",
+        "score_debug": {
+          "combined_score": 0.42673877666666665,
+          "semantic_score": 0.28037515,
+          "bm25_score": 0.0,
+          "entity_boost": 0.359733015
+        }
+      },
+      {
+        "memory": "User was informed that Howard University and DC’s Department of Small and Local Business Development (DSLBD) created the Howard-District Business Incubator to support local small businesses with planning, marketing, and access to capital. Howard students consult with these businesses and provide operational support as part of the program.",
+        "score": 0.4264544220451527,
+        "id": "9b0ebe05-8658-4597-8f80-f5fc7ce9eb55",
+        "created_at": "2026-11-02T09:42:09.658125-08:00",
+        "score_debug": {
+          "combined_score": 0.4264544220451527,
+          "semantic_score": 0.3114824,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3281992330677291
+        }
+      },
+      {
+        "memory": "User requested a concrete example of customizing FreeBSD for high-performance computing (HPC), showing interest in applying FreeBSD’s modular architecture to optimize kernel features, networking, storage, and system parameters for compute-intensive workloads.",
+        "score": 0.42547416333333327,
+        "id": "61e197ab-6535-4db8-b9a3-49b037233470",
+        "created_at": "2026-11-02T11:55:37.825418-08:00",
+        "score_debug": {
+          "combined_score": 0.42547416333333327,
+          "semantic_score": 0.31842148,
+          "bm25_score": 0.0,
+          "entity_boost": 0.319789765
+        }
+      },
+      {
+        "memory": "The 'Station Eleven' comics depict a science‑fiction story about a space station called Station Eleven where survivors flee a dying Earth; the station symbolizes hope and new beginnings and mirrors Miranda’s processing of grief, loss, and disconnection.",
+        "score": 0.42476050666666665,
+        "id": "56c76750-8b74-4836-b48a-0d28220b1dc5",
+        "created_at": "2026-11-02T10:31:44.457367-08:00",
+        "score_debug": {
+          "combined_score": 0.42476050666666665,
+          "semantic_score": 0.30285966,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3342811
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user proposed creating a custom fitness dashboard that consolidates data from Fitbit, Strava, and personal swim logs to track fitness goals and progress in a unified view.",
+        "score": 0.4214416966666666,
+        "id": "0bc64529-9929-4425-b5f6-0118d83c9600",
+        "created_at": "2026-11-02T11:03:16.176851-08:00",
+        "score_debug": {
+          "combined_score": 0.4214416966666666,
+          "semantic_score": 0.27773938,
+          "bm25_score": 0.0,
+          "entity_boost": 0.354423165
+        }
+      },
+      {
+        "memory": "User was informed that multiple observational lines of evidence support supermassive black holes in galactic centers—stellar orbits, gas and dust kinematics, and radiation/jets—while theoretical models of galaxy formation rely on central black holes; science remains open to revision as new data emerge.",
+        "score": 0.4202289627172828,
+        "id": "35a20fcd-6e58-4fce-8af4-5f5be177604b",
+        "created_at": "2026-11-02T11:27:41.024938-08:00",
+        "score_debug": {
+          "combined_score": 0.4202289627172828,
+          "semantic_score": 0.28323752,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3471059240759241
+        }
+      },
+      {
+        "memory": "User was informed that Howard University promotes local economic development by supporting small businesses through partnerships that provide training, counseling, and technical assistance, enabling firms to grow, create jobs, and strengthen the District of Columbia’s economy.",
+        "score": 0.4201951,
+        "id": "06805730-9a5f-47b7-a8da-0535b377ea95",
+        "created_at": "2026-11-02T09:44:02.021365-08:00",
+        "score_debug": {
+          "combined_score": 0.4201951,
+          "semantic_score": 0.29753318,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33275947
+        }
+      },
+      {
+        "memory": "User plans to suggest to Sophia that they have lunch at The Apple Pan after their coffee meetup at Verve Coffee Roasters during the December 2026 Los Angeles trip.",
+        "score": 0.4182375357779981,
+        "id": "f901f37f-5ae9-43a6-8f97-c2fe8d2be80e",
+        "created_at": "2026-11-02T10:16:47.462652-08:00",
+        "score_debug": {
+          "combined_score": 0.4182375357779981,
+          "semantic_score": 0.3175456,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3098107036669971
+        }
+      },
+      {
+        "memory": "Assistant highlighted a public diplomacy success: the Fulbright Program, credited with fostering mutual understanding between nations and building durable cross-cultural relationships, demonstrating the effectiveness of cultural and educational exchanges in diplomacy.",
+        "score": 0.4170527233333334,
+        "id": "a1d0be47-fd10-40ae-94f0-3db35a453508",
+        "created_at": "2026-11-02T09:57:19.782491-08:00",
+        "score_debug": {
+          "combined_score": 0.4170527233333334,
+          "semantic_score": 0.3015902,
+          "bm25_score": 0.0,
+          "entity_boost": 0.323988885
+        }
+      },
+      {
+        "memory": "Assistant noted a digital diplomacy example: the U.S. State Department’s Arabic-language Twitter account, credited with improving engagement and relations with Arab states and promoting cross-cultural understanding via social media outreach.",
+        "score": 0.41699987666666666,
+        "id": "b7a92a39-674d-4114-93f7-da914c7171ec",
+        "created_at": "2026-11-02T09:57:19.797753-08:00",
+        "score_debug": {
+          "combined_score": 0.41699987666666666,
+          "semantic_score": 0.28279063,
+          "bm25_score": 0.0,
+          "entity_boost": 0.342709185
+        }
+      },
+      {
+        "memory": "The assistant agreed to attempt inferring educational standards for the user’s earlier questions lacking standards by analyzing later questions that include standards and applying knowledge of question types, while cautioning that the inferred alignments may not always be fully accurate.",
+        "score": 0.4151542395138195,
+        "id": "a6cca630-b5a6-4475-b175-799fe24c731c",
+        "created_at": "2026-11-02T12:04:37.820690-08:00",
+        "score_debug": {
+          "combined_score": 0.4151542395138195,
+          "semantic_score": 0.29806063,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3246707292707293
+        }
+      },
+      {
+        "memory": "User requested more information about Marathi, the language Rohan speaks fluently, indicating sustained interest in understanding Indian languages and culture beyond Hindi and seeking cultural-linguistic context connected to Maharashtra.",
+        "score": 0.4145787566666666,
+        "id": "7c6e767c-f19a-4af8-b42d-d49876768ca3",
+        "created_at": "2026-11-02T11:42:03.071492-08:00",
+        "score_debug": {
+          "combined_score": 0.4145787566666666,
+          "semantic_score": 0.30247766,
+          "bm25_score": 0.0,
+          "entity_boost": 0.319390475
+        }
+      },
+      {
+        "memory": "The user was informed that Howard University coordinates a D.C. Government Internship Program placing students in local agencies to gain experience in public service, policy, and administration; students work directly with government officials and learn the inner workings of D.C. government.",
+        "score": 0.41445620000000005,
+        "id": "cd447d4a-a515-494e-b5f1-8b1867410183",
+        "created_at": "2026-11-02T09:43:28.013403-08:00",
+        "score_debug": {
+          "combined_score": 0.41445620000000005,
+          "semantic_score": 0.2776622,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3440221
+        }
+      },
+      {
+        "memory": "Jack Nicklaus’ principal rivals included Arnold Palmer, Gary Player, and Tom Watson; with Palmer he formed the “Big Three” and dueled at the 1960 U.S. Open and 1962 Masters, while his rivalry with Watson featured the famous 1977 British Open final-round battle won by Watson.",
+        "score": 0.414072,
+        "id": "94b96baf-ab8b-43a5-bcee-20b8790e472d",
+        "created_at": "2026-11-02T11:05:04.238975-08:00",
+        "score_debug": {
+          "combined_score": 0.414072,
+          "semantic_score": 0.2789377,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3421703
+        }
+      },
+      {
+        "memory": "For Week 14, readings suggested are Haas (1992), 'Introduction: Epistemic communities and international policy coordination' in International Organization 46(1), 1–35, and Jenkins-Smith, Nohrstedt, Weible & Sabatier (2014), 'The advocacy coalition framework' in Theories of the Policy Process (pp. 183–224, Westview Press).",
+        "score": 0.41366456333333335,
+        "id": "fdd15ea8-3dc8-4ede-a198-b3de663bced9",
+        "created_at": "2026-11-02T12:10:20.319364-08:00",
+        "score_debug": {
+          "combined_score": 0.41366456333333335,
+          "semantic_score": 0.26548386,
+          "bm25_score": 0.0,
+          "entity_boost": 0.355012985
+        }
+      },
+      {
+        "memory": "User was informed that Lee also engineered strong defensive dispositions to protect Southern territory, positioning forces to maximize defensive effectiveness; this prolonged Confederate resistance against the Union but ultimately could not prevent the Confederacy’s defeat.",
+        "score": 0.41345598333333333,
+        "id": "ba4a42ba-44a8-4131-ae58-2df6ff132815",
+        "created_at": "2026-11-02T09:45:51.678532-08:00",
+        "score_debug": {
+          "combined_score": 0.41345598333333333,
+          "semantic_score": 0.2560862,
+          "bm25_score": 0.0,
+          "entity_boost": 0.364097775
+        }
+      },
+      {
+        "memory": "User does not believe that black holes are necessary for galaxies and suggests there may be undiscovered galaxy types without central black holes, expressing skepticism of the prevailing view that supermassive black holes are nearly ubiquitous in galactic centers.",
+        "score": 0.41342504938394936,
+        "id": "7353cc20-31b1-4a7d-9404-d16fb1b48e64",
+        "created_at": "2026-11-02T11:27:41.020301-08:00",
+        "score_debug": {
+          "combined_score": 0.41342504938394936,
+          "semantic_score": 0.27303165,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3471059240759241
+        }
+      },
+      {
+        "memory": "User was informed that, despite challenges, law enforcement capabilities are improving through adoption of advanced technologies, collaboration with private industry, and expanded intelligence sharing among agencies worldwide to strengthen detection, response, and coordinated action against cybercriminals.",
+        "score": 0.4133151,
+        "id": "a59da090-8b9a-4960-a2c6-bff10352d55b",
+        "created_at": "2026-11-02T11:56:55.982818-08:00",
+        "score_debug": {
+          "combined_score": 0.4133151,
+          "semantic_score": 0.27327973,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34669292
+        }
+      },
+      {
+        "memory": "Assistant identified legitimacy concerns for non-traditional diplomacy, especially efforts led by NGOs, business leaders, and academia; recommended building credibility through transparent communication, demonstrated subject-matter expertise, and a well-documented track record of problem-solving successes.",
+        "score": 0.41222504666666665,
+        "id": "cc1bee10-7ecc-4b5b-9e3f-9ac95334d310",
+        "created_at": "2026-11-02T09:58:54.420992-08:00",
+        "score_debug": {
+          "combined_score": 0.41222504666666665,
+          "semantic_score": 0.2956143,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32272327
+        }
+      },
+      {
+        "memory": "Assistant highlighted poor coordination between non-traditional and traditional diplomatic channels as an obstacle that creates inefficiencies and conflicting strategies; advised closer collaboration, routine information-sharing, and resource alignment among actors to harmonize efforts.",
+        "score": 0.4118324133333333,
+        "id": "c5250e03-fbd9-41fc-aab5-e4e5e59d9f0a",
+        "created_at": "2026-11-02T09:58:54.433339-08:00",
+        "score_debug": {
+          "combined_score": 0.4118324133333333,
+          "semantic_score": 0.2941798,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32356882
+        }
+      },
+      {
+        "memory": "User was informed that Howard University’s partnerships drive community service projects where students volunteer at schools, community centers, and shelters, providing support services and promoting health and wellness programs that positively impact Washington, D.C. neighborhoods.",
+        "score": 0.41154843110225764,
+        "id": "f060b56e-5f4f-43c1-b89b-581a10dc114e",
+        "created_at": "2026-11-02T09:44:02.016318-08:00",
+        "score_debug": {
+          "combined_score": 0.41154843110225764,
+          "semantic_score": 0.28691056,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33041208665338645
+        }
+      },
+      {
+        "memory": "User is interested in how Apple improves the environmental sustainability of its products and wants information about eco-friendly practices in consumer tech, indicating a desire to learn about sustainability initiatives by major electronics companies.",
+        "score": 0.41136670666666664,
+        "id": "3160fe33-cfca-464d-a2c5-8cfdfae172e3",
+        "created_at": "2026-11-02T10:26:47.448177-08:00",
+        "score_debug": {
+          "combined_score": 0.41136670666666664,
+          "semantic_score": 0.32337296,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2936771
+        }
+      },
+      {
+        "memory": "The assistant proposed assessments for Weeks 12–15: Week 12 policy memo using the Eightfold Path; Week 13 deliberation exercise on an environmental policy issue; Week 14 advocacy coalition mapping exercise; Week 15 comparative analysis of institutional reform initiatives across countries.",
+        "score": 0.4109268133333333,
+        "id": "99a15c8d-b82d-456f-9ca5-52128ef8c384",
+        "created_at": "2026-11-02T12:10:20.326479-08:00",
+        "score_debug": {
+          "combined_score": 0.4109268133333333,
+          "semantic_score": 0.29504532,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3213449
+        }
+      },
+      {
+        "memory": "User was informed that although Lee’s combined offensive and defensive approaches sometimes stretched Union deployments, the strategies were insufficient to overcome Union advantages, and the Confederacy ultimately failed to turn the war’s tide.",
+        "score": 0.41031988,
+        "id": "ee630536-7a9c-482e-9ccb-f9d4c3a9ced6",
+        "created_at": "2026-11-02T09:45:51.694455-08:00",
+        "score_debug": {
+          "combined_score": 0.41031988,
+          "semantic_score": 0.25305372,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3624261
+        }
+      },
+      {
+        "memory": "Assistant explained that suitability is issue-dependent: cultural and educational exchanges build mutual understanding and tolerance; science diplomacy fits science-driven issues like climate change and nuclear security; humanitarian diplomacy addresses disaster relief, public health, and refugee crises; and digital diplomacy fosters dialogue and cross-cultural communication. The assistant stressed no one-size-fits-all and advised combining non-traditional tools with traditional channels case by case to leverage complementary strengths across political, economic, cultural, and security domains.",
+        "score": 0.41009041333333335,
+        "id": "83c98476-a67e-4634-a438-230725e2904c",
+        "created_at": "2026-11-02T09:59:32.478857-08:00",
+        "score_debug": {
+          "combined_score": 0.41009041333333335,
+          "semantic_score": 0.28330517,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33183045
+        }
+      },
+      {
+        "memory": "The user was informed that through a partnership with JPMorgan Chase & Co., Howard University offers internships in finance, information technology, and operations where students work alongside industry professionals to gain hands-on experience and build practical skills.",
+        "score": 0.4099417,
+        "id": "c215d37b-3d71-46cb-82d9-cb185cb12188",
+        "created_at": "2026-11-02T09:43:28.017080-08:00",
+        "score_debug": {
+          "combined_score": 0.4099417,
+          "semantic_score": 0.2856199,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32929265
+        }
+      },
+      {
+        "memory": "User was informed that during the American Civil War, Robert E. Lee favored aggressive offensive operations—attacking to divert Union focus from objectives like Washington, D.C., aiming to erode Union morale and bolster Confederate confidence—which contributed to key Confederate victories at Fredericksburg and Chancellorsville.",
+        "score": 0.40926636,
+        "id": "cf6eace3-9351-46a6-b7c6-762088d616e7",
+        "created_at": "2026-11-02T09:45:51.672946-08:00",
+        "score_debug": {
+          "combined_score": 0.40926636,
+          "semantic_score": 0.25167644,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3622231
+        }
+      },
+      {
+        "memory": "User was informed that FreeBSD’s modular design uses loadable kernel modules so administrators can load only needed drivers and features, disable unnecessary services, and swap subsystems (e.g., file systems or network stacks) to match workloads like HPC, web servers, or storage, reducing overhead and improving flexibility and performance.",
+        "score": 0.40916006666666666,
+        "id": "a50d8f1e-c229-4532-a355-c0861f58797a",
+        "created_at": "2026-11-02T11:55:19.110527-08:00",
+        "score_debug": {
+          "combined_score": 0.40916006666666666,
+          "semantic_score": 0.2732509,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3404892
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed feeling inspired by seeing many people working to make a positive impact on major issues, which gives the user hope for the future.",
+        "score": 0.40895001666666664,
+        "id": "a194118d-466a-49d3-854a-f15850c52576",
+        "created_at": "2026-11-02T11:25:34.082837-08:00",
+        "score_debug": {
+          "combined_score": 0.40895001666666664,
+          "semantic_score": 0.3011638,
+          "bm25_score": 0.0,
+          "entity_boost": 0.312261225
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for specific examples of how Howard University’s partnerships address racial and social justice in Washington, D.C., reflecting interest in social justice–focused university–community collaborations and their local impact.",
+        "score": 0.4077519666666667,
+        "id": "46d295fc-9609-4ec5-b944-5cf7db5efe7d",
+        "created_at": "2026-11-02T09:44:41.822433-08:00",
+        "score_debug": {
+          "combined_score": 0.4077519666666667,
+          "semantic_score": 0.28799275,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3236352
+        }
+      },
+      {
+        "memory": "User was informed that, early in the war, Robert E. Lee tasked Colonel John S. Mosby to conduct guerrilla operations in the Shenandoah Valley; Mosby’s Raiders used hit-and-run raids to harass Union troops and supply lines, inflicting considerable damage as one of the Confederacy’s most notable guerrilla successes.",
+        "score": 0.4070330466666667,
+        "id": "64b7a5cb-4bc6-4984-a868-c7933c8b50bd",
+        "created_at": "2026-11-02T09:48:28.728427-08:00",
+        "score_debug": {
+          "combined_score": 0.4070330466666667,
+          "semantic_score": 0.28720665,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32334292
+        }
+      },
+      {
+        "memory": "User received an overview of preservation challenges and opportunities: many tribal communities face limited funding, infrastructure, and expertise, while opportunities include leveraging digital technologies, building partnerships among government, NGOs, and communities, and deep community engagement to sustain documentation, education, and cultural promotion.",
+        "score": 0.40692547333333334,
+        "id": "f60ec17d-1716-45ca-ae48-19be350ef4fb",
+        "created_at": "2026-11-02T11:44:18.725990-08:00",
+        "score_debug": {
+          "combined_score": 0.40692547333333334,
+          "semantic_score": 0.29906136,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31132685
+        }
+      },
+      {
+        "memory": "In 'Station Eleven', Miranda Carroll—Arthur Leander’s first wife—creates a series of graphic novels titled 'Station Eleven' that serve as a central motif, woven through the narrative via flashbacks and interludes to explore characters’ experiences, emotions, and connections.",
+        "score": 0.40677774000000005,
+        "id": "506d2274-79c8-4979-87c8-0fd70eada67d",
+        "created_at": "2026-11-02T10:31:44.446486-08:00",
+        "score_debug": {
+          "combined_score": 0.40677774000000005,
+          "semantic_score": 0.26473206,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34543455
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked whether traditional diplomacy might eventually be phased out given the rising importance of non-traditional diplomacy, seeking perspective on the long-term future of conventional diplomatic channels.",
+        "score": 0.4063922066666667,
+        "id": "b673fd86-76b9-44eb-a373-29f0bdd23d18",
+        "created_at": "2026-11-02T10:00:08.997775-08:00",
+        "score_debug": {
+          "combined_score": 0.4063922066666667,
+          "semantic_score": 0.27682126,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33276705
+        }
+      },
+      {
+        "memory": "User was informed about Indian government initiatives preserving tribal languages: the Tribal Language Centre (established 2019) supporting documentation, education, and cultural preservation; the National Tribal Research Institute (established 2019) conducting research and capacity-building; and the Ministry of Tribal Affairs launching language education programs and cultural festivals.",
+        "score": 0.40636448,
+        "id": "2eee200c-dede-4caa-ac26-1cb9ddd97e55",
+        "created_at": "2026-11-02T11:44:18.709495-08:00",
+        "score_debug": {
+          "combined_score": 0.40636448,
+          "semantic_score": 0.2956841,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31386262
+        }
+      },
+      {
+        "memory": "User was provided an overview of non-traditional diplomacy approaches: Public Diplomacy (media, cultural, educational exchanges), Track II Diplomacy (unofficial dialogues among non-state actors), Science Diplomacy (collaborative research), Digital Diplomacy (online and social media engagement), and Humanitarian Diplomacy (crisis and relief efforts), highlighting their promise for broader engagement, greater transparency, and addressing complex global challenges with a growing future role.",
+        "score": 0.4060515333333334,
+        "id": "36e81626-849b-484d-a81c-8d71bd960ca3",
+        "created_at": "2026-11-02T09:56:36.400403-08:00",
+        "score_debug": {
+          "combined_score": 0.4060515333333334,
+          "semantic_score": 0.26265,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3464273
+        }
+      },
+      {
+        "memory": "User was informed that Howard University advances education and youth development by partnering with local schools and organizations such as Boys and Girls Clubs to offer mentoring, tutoring, and college preparation programs for D.C. youth.",
+        "score": 0.4058717333333333,
+        "id": "3b21f6a0-419f-4ec9-9508-cf6a7865929b",
+        "created_at": "2026-11-02T09:44:02.033380-08:00",
+        "score_debug": {
+          "combined_score": 0.4058717333333333,
+          "semantic_score": 0.29273215,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31607545
+        }
+      },
+      {
+        "memory": "Assistant outlined challenges—linguistic erosion among youth, limited documentation, and lack of official recognition—and preservation initiatives: language documentation, education, cultural programs, and efforts by the Tribal Language Centre, the Central Institute of Indian Languages, and the National Tribal Research Institute.",
+        "score": 0.4050128866666667,
+        "id": "da107c53-17bd-4bbb-b3ad-775b8c37251b",
+        "created_at": "2026-11-02T11:43:34.045039-08:00",
+        "score_debug": {
+          "combined_score": 0.4050128866666667,
+          "semantic_score": 0.27497828,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33254105
+        }
+      },
+      {
+        "memory": "User was informed that Apple’s sustainability efforts could inspire other technology companies and even other industries to adopt similar initiatives, especially if Apple shows measurable reductions in its carbon footprint due to its significant industry influence.",
+        "score": 0.40500502,
+        "id": "8297791f-46de-41fa-990b-8e954ac05fdc",
+        "created_at": "2026-11-02T10:29:22.836891-08:00",
+        "score_debug": {
+          "combined_score": 0.40500502,
+          "semantic_score": 0.28767258,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31983495
+        }
+      },
+      {
+        "memory": "User requested concrete examples of virtual reality simulations that a lecturer can use to explain complex concepts, indicating interest in leveraging VR to enhance teaching, understanding, and engagement.",
+        "score": 0.4050036666666667,
+        "id": "9a15725f-4db3-48c2-b0b0-67966e27dbfd",
+        "created_at": "2026-11-02T12:01:47.209353-08:00",
+        "score_debug": {
+          "combined_score": 0.4050036666666667,
+          "semantic_score": 0.279089,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3284165
+        }
+      },
+      {
+        "memory": "User plans to remind Sophia that they first met on a flight from Chicago to New York around mid-October 2026, using that shared origin as a friendly icebreaker to catch up and reminisce about their initial conversation when they reconnect.",
+        "score": 0.4049764933333333,
+        "id": "ea2f6463-7d6d-46fb-85c9-2f2529e91c13",
+        "created_at": "2026-11-02T10:18:34.439017-08:00",
+        "score_debug": {
+          "combined_score": 0.4049764933333333,
+          "semantic_score": 0.28019834,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3272664
+        }
+      },
+      {
+        "memory": "User met an Indian man named Rohan around late October 2026 who speaks Hindi, Marathi, and English fluently.",
+        "score": 0.4012394333333333,
+        "id": "baf8efe6-d19e-4c19-bf1c-8ff3f4dd213f",
+        "created_at": "2026-11-02T11:41:23.986190-08:00",
+        "score_debug": {
+          "combined_score": 0.4012394333333333,
+          "semantic_score": 0.29706013,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30479902
+        }
+      },
+      {
+        "memory": "Assistant described humanitarian diplomacy during the West Africa Ebola outbreak, where coordinated efforts by governments, NGOs, and private-sector organizations contained the crisis and prevented a global pandemic, showcasing the impact of multi-actor cooperation.",
+        "score": 0.40000838666666666,
+        "id": "f757d9f2-af01-4fa3-b8d7-13831785ac90",
+        "created_at": "2026-11-02T09:57:19.793250-08:00",
+        "score_debug": {
+          "combined_score": 0.40000838666666666,
+          "semantic_score": 0.26075143,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33926115
+        }
+      },
+      {
+        "memory": "User was informed that low-mass stars, though less energetic, are numerous; they form abundantly in molecular clouds and, as they evolve and die, return heavy elements to the interstellar medium, gradually enriching gas and aiding subsequent generations of star formation.",
+        "score": 0.39796534417582424,
+        "id": "ecd6fe16-f807-4229-aa14-83924744a134",
+        "created_at": "2026-11-02T11:26:18.588654-08:00",
+        "score_debug": {
+          "combined_score": 0.39796534417582424,
+          "semantic_score": 0.26768428,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32926373626373634
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked how Howard University involves students in partnerships with local businesses, community organizations, and government entities, and what benefits students gain, indicating interest in university–community partnership models and student experiential learning outcomes.",
+        "score": 0.3977941752988048,
+        "id": "0dffbc1d-4a9e-4e05-a7c3-a5c9590b18f3",
+        "created_at": "2026-11-02T09:41:07.424252-08:00",
+        "score_debug": {
+          "combined_score": 0.3977941752988048,
+          "semantic_score": 0.2617245,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33496676294820715
+        }
+      },
+      {
+        "memory": "User was told that digital platforms are being used for preservation, including a Santhal tribe initiative in Jharkhand that developed a mobile app to teach the Santhali language and culture, demonstrating technology’s role in revitalization and broader outreach.",
+        "score": 0.3970944533333333,
+        "id": "313f0422-9c5c-4d80-bc8d-df164bf88b9e",
+        "created_at": "2026-11-02T11:44:18.721892-08:00",
+        "score_debug": {
+          "combined_score": 0.3970944533333333,
+          "semantic_score": 0.28460163,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31104005
+        }
+      },
+      {
+        "memory": "Assistant outlined an HPC-focused FreeBSD setup: build a custom kernel enabling SMP and high-performance NIC drivers; install MPI via packages; tune sysctl and related parameters (network buffers, disk I/O scheduling, memory management) for throughput/latency; and use ZFS for fast, resilient storage.",
+        "score": 0.3969412666666667,
+        "id": "a51e8197-14cf-4f8d-aaa9-f46870ab1d6a",
+        "created_at": "2026-11-02T11:55:37.829592-08:00",
+        "score_debug": {
+          "combined_score": 0.3969412666666667,
+          "semantic_score": 0.26291355,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33249835
+        }
+      },
+      {
+        "memory": "User was informed that Howard University maintains a longstanding partnership with the NAACP, supporting student chapters, hosting speaker events, and enabling student-led activism initiatives centered on civil rights and social justice.",
+        "score": 0.39658008333333333,
+        "id": "fd659efc-11fd-46fa-ba43-e42d2f23ee5a",
+        "created_at": "2026-11-02T09:44:41.831450-08:00",
+        "score_debug": {
+          "combined_score": 0.39658008333333333,
+          "semantic_score": 0.29524744,
+          "bm25_score": 0.0,
+          "entity_boost": 0.299622685
+        }
+      },
+      {
+        "memory": "The user was informed that the Howard University Small Business Development Center (SBDC) supports small businesses with training, counseling, and technical assistance, and that students can intern there to work directly with small business owners, gaining practical experience, skill development, and networking opportunities.",
+        "score": 0.3964516333333334,
+        "id": "7b1f982b-3aec-41cc-bca2-b55c2ca6b38f",
+        "created_at": "2026-11-02T09:41:07.430394-08:00",
+        "score_debug": {
+          "combined_score": 0.3964516333333334,
+          "semantic_score": 0.26626575,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3284117
+        }
+      },
+      {
+        "memory": "Assistant’s list included media and other sectors: Walt Disney (Large; Bob Iger), Warner Bros. (Large; Kevin Tsujihara), Wells Fargo (Large; Jason Maloney), and Lego (Large; Mark Stafford), all noted as having in-house graphic, motion, product, and UX design teams.",
+        "score": 0.39622246,
+        "id": "0d33d363-56c3-46c3-b420-4f16e750e197",
+        "created_at": "2026-11-02T12:09:02.113932-08:00",
+        "score_debug": {
+          "combined_score": 0.39622246,
+          "semantic_score": 0.26089054,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33344315
+        }
+      },
+      {
+        "memory": "User was informed that, despite various mitigation attempts, the interacting environmental, political, and economic pressures were too complex and multifaceted to be fully addressed in time, contributing to the Maya civilization’s collapse.",
+        "score": 0.39596978,
+        "id": "d2d7bb38-c5f7-4909-969d-27f0a761fce9",
+        "created_at": "2026-11-02T11:24:35.114142-08:00",
+        "score_debug": {
+          "combined_score": 0.39596978,
+          "semantic_score": 0.27292722,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32102745
+        }
+      },
+      {
+        "memory": "User is planning a trip to Los Angeles in December 2026 and has a meeting scheduled with a freelance journalist named Sophia; they intend to grab coffee together afterward. User originally met Sophia on a flight from Chicago to New York around mid-October 2026.",
+        "score": 0.39528885333333336,
+        "id": "1c0fb2df-c44e-4993-b8de-26c17472955f",
+        "created_at": "2026-11-02T10:13:18.401411-08:00",
+        "score_debug": {
+          "combined_score": 0.39528885333333336,
+          "semantic_score": 0.26360318,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3293301
+        }
+      },
+      {
+        "memory": "User was informed that supernovae from massive stars inject enormous energy and heavy elements into the interstellar medium; their shock waves can compress and cool nearby gas to trigger star formation or, conversely, drive gas out and temporarily suppress star formation locally.",
+        "score": 0.3952447333333333,
+        "id": "3841464c-bec6-496a-8781-2e13a761664a",
+        "created_at": "2026-11-02T11:26:18.597479-08:00",
+        "score_debug": {
+          "combined_score": 0.3952447333333333,
+          "semantic_score": 0.2507124,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3421547
+        }
+      },
+      {
+        "memory": "User was informed that Robert E. Lee’s aggressive offensives produced key Confederate victories at Fredericksburg, Chancellorsville, and Second Bull Run, but over-aggressiveness contributed to severe losses at Gettysburg; offensive tactics were a factor in eventual failure but not the sole cause.",
+        "score": 0.39516116,
+        "id": "26445744-1e30-4db3-9c4b-36d5e342071e",
+        "created_at": "2026-11-02T09:46:45.096283-08:00",
+        "score_debug": {
+          "combined_score": 0.39516116,
+          "semantic_score": 0.24947979,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34326195
+        }
+      },
+      {
+        "memory": "For Week 13, recommended readings are Fischer (2003), 'Reframing Public Policy: Discursive Politics and Deliberative Practices' (Oxford University Press), and Hajer (1995), 'The Politics of Environmental Discourse: Ecological Modernization and the Policy Process' (Oxford University Press).",
+        "score": 0.39505714000000003,
+        "id": "0c00c71b-402f-459d-bd79-e36123b8aab4",
+        "created_at": "2026-11-02T12:10:20.314637-08:00",
+        "score_debug": {
+          "combined_score": 0.39505714000000003,
+          "semantic_score": 0.25534046,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33724525
+        }
+      },
+      {
+        "memory": "The user was informed that high-priority global challenges include climate change (warming, sea-level rise, extreme weather), economic inequality (poverty and limited access to services), political polarization (mistrust and stalled cooperation), and public health threats like COVID-19, requiring collaborative, innovative, and sustainable responses.",
+        "score": 0.3949352666666666,
+        "id": "6bfb66cf-a1b3-42c7-a742-b83d0b526675",
+        "created_at": "2026-11-02T11:25:19.284392-08:00",
+        "score_debug": {
+          "combined_score": 0.3949352666666666,
+          "semantic_score": 0.25887185,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33353105
+        }
+      },
+      {
+        "memory": "User’s plan for future generation: produce multiple passage/question sets in two prompts per set (first the passage, then the questions). Each passage must include 5–10 questions with a variety of types, primarily A–D multiple-choice with some fill-in-the-blank, and should use all uploaded question types and standards.",
+        "score": 0.39492674,
+        "id": "f71dd6ed-6b9b-4a6b-8154-dc6f6de6894c",
+        "created_at": "2026-11-02T12:04:55.759373-08:00",
+        "score_debug": {
+          "combined_score": 0.39492674,
+          "semantic_score": 0.27763116,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31475895
+        }
+      },
+      {
+        "memory": "User expressed interest in astronomy and galaxy evolution by asking how different types of stars (massive, low-mass, binaries, and supernovae) contribute to the formation of galaxies and to star formation feedback processes.",
+        "score": 0.3948434333333333,
+        "id": "75cb062c-9842-43c9-81e9-613515ac52bc",
+        "created_at": "2026-11-02T11:26:18.579306-08:00",
+        "score_debug": {
+          "combined_score": 0.3948434333333333,
+          "semantic_score": 0.2696572,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32260795
+        }
+      },
+      {
+        "memory": "Kirsten, the young actress, is obsessed with the 'Station Eleven' comics, using them to understand the pre‑pandemic world and to find solace; the comics also connect her with other survivors and link disparate characters across the novel.",
+        "score": 0.39397666666666664,
+        "id": "f96d0075-97b1-4a95-98c4-a592c2a4370d",
+        "created_at": "2026-11-02T10:31:44.465362-08:00",
+        "score_debug": {
+          "combined_score": 0.39397666666666664,
+          "semantic_score": 0.2582955,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3326695
+        }
+      },
+      {
+        "memory": "Assistant noted Palmer retired from professional golf in 2006, continued as a course designer, worked with Golf Channel’s broadcasting team, and was inducted into the World Golf Hall of Fame in 1974.",
+        "score": 0.3937776164102565,
+        "id": "170ce6fb-3d94-44b8-b6da-f58612700924",
+        "created_at": "2026-11-02T11:06:23.334204-08:00",
+        "score_debug": {
+          "combined_score": 0.3937776164102565,
+          "semantic_score": 0.25840104,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3322653846153847
+        }
+      },
+      {
+        "memory": "User was informed that the Albanian government set a national target to raise renewable energy’s share to 38% by 2020, which entails further investment in renewable energy projects and infrastructure in Durrës to achieve and sustain this goal.",
+        "score": 0.3935732533333334,
+        "id": "ea5aef7e-6874-45b4-96bb-80062f578ab1",
+        "created_at": "2026-11-02T12:12:13.246318-08:00",
+        "score_debug": {
+          "combined_score": 0.3935732533333334,
+          "semantic_score": 0.26466838,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3256915
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed frustration that cybercrime is very difficult to completely eradicate and asked whether there is realistic hope for the future of cybersecurity.",
+        "score": 0.3930989133333333,
+        "id": "0e6fa8a4-1b90-4233-8843-0c708ee77b46",
+        "created_at": "2026-11-02T11:58:40.566906-08:00",
+        "score_debug": {
+          "combined_score": 0.3930989133333333,
+          "semantic_score": 0.27434385,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31530452
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for a must-try dish from New Orleans, Louisiana cuisine, indicating interest in exploring iconic local foods from New Orleans.",
+        "score": 0.39241654,
+        "id": "0ccb8c04-3848-4200-afac-8daf1888c489",
+        "created_at": "2026-11-02T12:02:58.258921-08:00",
+        "score_debug": {
+          "combined_score": 0.39241654,
+          "semantic_score": 0.29620314,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29242167
+        }
+      },
+      {
+        "memory": "On November 2, 2026, User expressed excitement to start reading 'The Brief Wondrous Life of Oscar Wao' by Junot Díaz, treating it as the kickoff to a broader goal of reading more diverse literature.",
+        "score": 0.3920292733333333,
+        "id": "132d463d-d1cd-487b-bcf1-13ee850077f9",
+        "created_at": "2026-11-02T10:35:38.707684-08:00",
+        "score_debug": {
+          "combined_score": 0.3920292733333333,
+          "semantic_score": 0.26365536,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32438855
+        }
+      },
+      {
+        "memory": "User was informed that most galaxies, including the Milky Way, host a supermassive black hole containing millions to billions of solar masses that grows by accreting gas and stars; during accretion it emits powerful radiation and outflows of ionized gas that impact the surrounding interstellar medium.",
+        "score": 0.3912383533333334,
+        "id": "1929af72-ada8-4a4d-bad9-10f366fdd310",
+        "created_at": "2026-11-02T11:26:48.533376-08:00",
+        "score_debug": {
+          "combined_score": 0.3912383533333334,
+          "semantic_score": 0.24962063,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3372369
+        }
+      },
+      {
+        "memory": "User requested that the assistant determine the appropriate educational standards for previously posted questions that did not include standards, using later questions with explicit standards as a reference to map or infer the correct standards for the earlier items.",
+        "score": 0.39109209951381957,
+        "id": "30a87fed-4631-47b0-929f-0789b77b7835",
+        "created_at": "2026-11-02T12:04:37.816924-08:00",
+        "score_debug": {
+          "combined_score": 0.39109209951381957,
+          "semantic_score": 0.26196742,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3246707292707293
+        }
+      },
+      {
+        "memory": "User was informed that Robert E. Lee’s defensive strategy sought to protect Confederate territory, conserve resources, and minimize casualties, thereby limiting Union advances and prolonging the war; at the Battle of Fredericksburg (December 1862), prepared defensive positions enabled Confederate forces to repel repeated Union assaults and win a tactical victory.",
+        "score": 0.39056119333333333,
+        "id": "26fcdeb2-c388-40c8-9118-f097f19f71b8",
+        "created_at": "2026-11-02T09:47:40.414019-08:00",
+        "score_debug": {
+          "combined_score": 0.39056119333333333,
+          "semantic_score": 0.24616489,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3396769
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user requested a content plan for 'Adapting to the New Normal: Emerging Construction Trends Amid the COVID-19 Pandemic,' to examine increased use of technology, modular construction, and sustainability, and to assess how these trends can mitigate rising costs in future projects in line with the earlier brief.",
+        "score": 0.39045428666666665,
+        "id": "9a66c47b-1cf0-4140-8c76-2ad7b222ad4e",
+        "created_at": "2026-11-02T10:02:38.355059-08:00",
+        "score_debug": {
+          "combined_score": 0.39045428666666665,
+          "semantic_score": 0.26828963,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3173918
+        }
+      },
+      {
+        "memory": "The user was informed that Howard University’s School of Business emphasizes experiential learning through programs like the Entrepreneurship Fellows Program and the Bison Consulting Group, where students consult for local businesses and nonprofits, gaining hands-on experience, stronger communication skills, and exposure to industry professionals.",
+        "score": 0.39022353529880477,
+        "id": "3baf356c-a03e-49c5-87ad-855059a9ab56",
+        "created_at": "2026-11-02T09:41:07.442281-08:00",
+        "score_debug": {
+          "combined_score": 0.39022353529880477,
+          "semantic_score": 0.25036854,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33496676294820715
+        }
+      },
+      {
+        "memory": "User has heard great things about The Apple Pan’s burgers and pies and is interested in trying them when meeting Sophia for lunch after coffee.",
+        "score": 0.38961668911133146,
+        "id": "6bdec485-5304-41a6-aa84-ae9ab71f9a1e",
+        "created_at": "2026-11-02T10:16:47.468346-08:00",
+        "score_debug": {
+          "combined_score": 0.38961668911133146,
+          "semantic_score": 0.27461433,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3098107036669971
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked how to prevent non-traditional diplomatic approaches from undermining traditional diplomatic channels and whether they can coexist effectively, emphasizing interest in integrating innovative methods with conventional diplomacy without eroding institutional roles or legitimacy.",
+        "score": 0.38865648,
+        "id": "a1fd001d-e230-4159-b6bf-b406ef64ed8a",
+        "created_at": "2026-11-02T09:58:12.260421-08:00",
+        "score_debug": {
+          "combined_score": 0.38865648,
+          "semantic_score": 0.24479012,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3381946
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked about internship opportunities Howard University offers through partnerships with local organizations, reflecting interest in internship pathways and experiential learning tied to university–community partnerships.",
+        "score": 0.38809546666666667,
+        "id": "53990012-3dd6-4ace-92d7-b613ee7c12e6",
+        "created_at": "2026-11-02T09:43:28.006335-08:00",
+        "score_debug": {
+          "combined_score": 0.38809546666666667,
+          "semantic_score": 0.2898381,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2923051
+        }
+      },
+      {
+        "memory": "Assistant’s list included large consumer and electronics brands with in-house design: General Electric (Large; Pasquale Romano), Panasonic (Large; Tetsuro Homma), PepsiCo (Large; Mauro Porcini), Procter & Gamble (Large; Phil Duncan), Samsung (Large; Lee Don-tae), Sony (Large; Shiro Kambe), Unilever (Large; Marc Mathieu), and Whirlpool (Large; Jennifer Spragg).",
+        "score": 0.38807569999999997,
+        "id": "335c7cc8-2241-4abb-bf92-1de2e7b6a4c1",
+        "created_at": "2026-11-02T12:09:02.105652-08:00",
+        "score_debug": {
+          "combined_score": 0.38807569999999997,
+          "semantic_score": 0.23279445,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3493191
+        }
+      },
+      {
+        "memory": "User was recommended VR simulation categories for lectures: Virtual Chemistry Lab (safe, cost-effective experiments; real-time 3D reactions), Virtual Human Anatomy (3D exploration of organs and systems), Virtual Physics Lab (manipulate variables in motion, waves, electricity), Virtual Robotics Lab (design/program/test robots), and Virtual History Tour (3D tours of civilizations, landmarks, events like the moon landing).",
+        "score": 0.3874919666666667,
+        "id": "51520d02-834e-4a5c-a1b8-1a6d6999368e",
+        "created_at": "2026-11-02T12:01:47.216459-08:00",
+        "score_debug": {
+          "combined_score": 0.3874919666666667,
+          "semantic_score": 0.25409845,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3271395
+        }
+      },
+      {
+        "memory": "User was informed that customizing FreeBSD has trade-offs: increased complexity and required expertise; potential hardware, driver, or application incompatibilities; added maintenance to keep custom changes and security patches aligned; and limited community support for nonstandard configurations.",
+        "score": 0.386938,
+        "id": "189d5eb7-0792-4914-a701-41e56030d4ba",
+        "created_at": "2026-11-02T11:55:55.557320-08:00",
+        "score_debug": {
+          "combined_score": 0.386938,
+          "semantic_score": 0.2657205,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3146865
+        }
+      },
+      {
+        "memory": "Week 4 recommended readings: Rossi, P. H., Lipsey, M. W., & Freeman, H. E. (2004). Evaluation: A Systematic Approach (7th ed.). Sage Publications; and Weiss, C. H. (1998). Evaluation: Methods for Studying Programs and Policies (2nd ed.). Prentice Hall.",
+        "score": 0.3866634133333333,
+        "id": "ba7be5ed-1a36-4a21-a7da-7df72159c372",
+        "created_at": "2026-11-02T12:09:48.282384-08:00",
+        "score_debug": {
+          "combined_score": 0.3866634133333333,
+          "semantic_score": 0.24106637,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33892875
+        }
+      },
+      {
+        "memory": "User was informed that Lee employed guerrilla tactics against Union supply lines and infrastructure to strain Northern logistics and lift Confederate morale; these efforts achieved limited success as Union forces adapted by strengthening troop movements and supply chains.",
+        "score": 0.3858441266666666,
+        "id": "2adf0b18-d5c2-40d1-b23d-cad8b030e21b",
+        "created_at": "2026-11-02T09:45:51.683942-08:00",
+        "score_debug": {
+          "combined_score": 0.3858441266666666,
+          "semantic_score": 0.23780999,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3409562
+        }
+      },
+      {
+        "memory": "The user was advised to seek feedback from a swim coach or experienced swimmer, practice consistently 2–3 times per week with a mix of technique-focused and endurance sessions, relax to reduce tension in shoulders, arms, and legs, and be patient for steady improvement.",
+        "score": 0.38495836,
+        "id": "6b35a47a-bd1a-4a18-b23c-c650006aa4f5",
+        "created_at": "2026-11-02T11:02:27.126920-08:00",
+        "score_debug": {
+          "combined_score": 0.38495836,
+          "semantic_score": 0.23461959,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34281795
+        }
+      },
+      {
+        "memory": "User was provided further entries among the official languages: Marathi (Maharashtra); Nepali (Sikkim and Nepal); Odia (Odisha); Punjabi (Punjab and Pakistan); and Sanskrit (an ancient language used in religious and academic contexts).",
+        "score": 0.38371148666666666,
+        "id": "0ef6fb2d-c2c6-4788-877c-a843a2fdf495",
+        "created_at": "2026-11-02T11:43:01.692216-08:00",
+        "score_debug": {
+          "combined_score": 0.38371148666666666,
+          "semantic_score": 0.23556823,
+          "bm25_score": 0.0,
+          "entity_boost": 0.339999
+        }
+      },
+      {
+        "memory": "User was provided approximate sizes and leaders of major in-house design teams: Apple (~300, led by Chief Design Officer Jony Ive), Google Design (~150, led by VP of Design Ivy Ross), IBM Design (~2,000, led by GM Phil Gilbert), Airbnb (~200, led by Global Head of Design Alex Schleifer), and Uber (~500, led by VP of Design Michael Gough).",
+        "score": 0.38321207333333335,
+        "id": "488be074-43ac-4274-b9ae-1b38d2bb4d8e",
+        "created_at": "2026-11-02T12:06:34.421561-08:00",
+        "score_debug": {
+          "combined_score": 0.38321207333333335,
+          "semantic_score": 0.21689281,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3579253
+        }
+      },
+      {
+        "memory": "Passage 11, “The Curb River,” is a narrative by Marshall about playing outside after rain with his sister Stella: her bow floats away in curb water like a river; they test floating items (stick, leaf, grass, flower, bigger stick) while a rock sinks; the water slows, Mom says wait for another rain; later it pours at school and Marshall looks forward to more curb‑river play.",
+        "score": 0.3829497,
+        "id": "5ebab74b-b94d-4b22-99a6-f0b39c9e215c",
+        "created_at": "2026-11-02T12:04:12.011050-08:00",
+        "score_debug": {
+          "combined_score": 0.3829497,
+          "semantic_score": 0.22126727,
+          "bm25_score": 0.0,
+          "entity_boost": 0.35315728
+        }
+      },
+      {
+        "memory": "Assistant’s list also included additional tech/platform entries: Intel (Large; John Maeda), Microsoft (Very Large; Jon Friedman), Pinterest (Medium; Evan Sharp), Salesforce (Large; Adam Gross), Twitter (Medium; Mike Kruzeniski), Uber (Large; Andrew Crow), Yahoo (Medium; Marissa Mayer), YouTube (Large; Margaret Stewart), Lyft (Large; Jesse McMillin), and Zillow (Medium; Joshua Swift).",
+        "score": 0.3822059933333333,
+        "id": "d3b9ecfd-12ca-4647-8dc2-6c1bea9f759c",
+        "created_at": "2026-11-02T12:09:02.093163-08:00",
+        "score_debug": {
+          "combined_score": 0.3822059933333333,
+          "semantic_score": 0.24926744,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32404155
+        }
+      },
+      {
+        "memory": "User was informed that massive stars, through intense radiation and stellar winds, ionize and heat nearby gas, carving bubbles that can merge into superbubbles and giant H II regions, reshaping the interstellar medium and sometimes compressing clouds to trigger new star formation.",
+        "score": 0.3819341070063271,
+        "id": "cc6a18af-9c61-4866-ae0a-7ce8098abf62",
+        "created_at": "2026-11-02T11:26:18.584608-08:00",
+        "score_debug": {
+          "combined_score": 0.3819341070063271,
+          "semantic_score": 0.24469167,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32820949050949055
+        }
+      },
+      {
+        "memory": "The user was informed that Howard University Hospital provides internships for students in health fields such as nursing, medicine, and pharmacy, allowing them to work with healthcare professionals in a real-world clinical environment.",
+        "score": 0.3810217533333333,
+        "id": "fdf00831-1011-4b0d-bb14-b1f4ffb9af11",
+        "created_at": "2026-11-02T09:43:28.025904-08:00",
+        "score_debug": {
+          "combined_score": 0.3810217533333333,
+          "semantic_score": 0.23203793,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3394947
+        }
+      },
+      {
+        "memory": "Week 5 recommended readings: Stone, D. (2012). Policy Paradox: The Art of Political Decision Making (3rd ed.). W. W. Norton & Company; and Birkland, T. A. (2014). An Introduction to the Policy Process. Routledge.",
+        "score": 0.38090372666666666,
+        "id": "6e5df52d-48a2-4771-b900-7daf212c9505",
+        "created_at": "2026-11-02T12:09:48.285919-08:00",
+        "score_debug": {
+          "combined_score": 0.38090372666666666,
+          "semantic_score": 0.24462944,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32672615
+        }
+      },
+      {
+        "memory": "The user was advised to schedule weekly or bi-weekly mentor–mentee check-ins that create space for open communication, honest feedback, questions, concerns, and progress reporting, enabling early course corrections to keep the mentee motivated and on track toward their goals.",
+        "score": 0.38081594,
+        "id": "4f652bb3-2e2b-4416-b4fc-99ba362a45fb",
+        "created_at": "2026-11-02T09:38:03.885281-08:00",
+        "score_debug": {
+          "combined_score": 0.38081594,
+          "semantic_score": 0.25050008,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32072383
+        }
+      },
+      {
+        "memory": "Assistant suggested interactive elements and wrap-up: hands-on activities like planting a seedling or feeding an animal; Q&A or discussions on topics such as pollinator health or climate change; and a conclusion with calls to action to support local farmers’ markets or CSAs and to start backyard gardens or composting.",
+        "score": 0.3806855333333334,
+        "id": "868e2509-63dd-4d28-8e8c-025ae95005e4",
+        "created_at": "2026-11-02T11:23:16.746688-08:00",
+        "score_debug": {
+          "combined_score": 0.3806855333333334,
+          "semantic_score": 0.2720987,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2989296
+        }
+      },
+      {
+        "memory": "Assistant advised reading Mig’s instructions, following recommended thinning ratios, and testing the rust paints on scrap plastic before use; also to apply subtly and gradually, blending transitions with a wet brush to achieve realistic rust on the T-34.",
+        "score": 0.3799319366666667,
+        "id": "65a1cfb8-c489-4817-9485-1c4848715b57",
+        "created_at": "2026-11-02T11:10:17.732990-08:00",
+        "score_debug": {
+          "combined_score": 0.3799319366666667,
+          "semantic_score": 0.22612159,
+          "bm25_score": 0.0,
+          "entity_boost": 0.343776315
+        }
+      },
+      {
+        "memory": "The user appreciated that the artists at the exhibition were experimenting with different techniques and pushing the boundaries of what is possible in abstract art, indicating a strong interest in innovation and boundary-challenging approaches within abstraction.",
+        "score": 0.37988400666666666,
+        "id": "602b5553-9eca-48f5-b1d0-763de7b0a47f",
+        "created_at": "2026-11-02T11:30:14.851837-08:00",
+        "score_debug": {
+          "combined_score": 0.37988400666666666,
+          "semantic_score": 0.23594856,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33387745
+        }
+      },
+      {
+        "memory": "User is currently exploring American Civil War military strategy, focusing on Robert E. Lee’s wartime strategies and their impact on the Confederate Army’s performance.",
+        "score": 0.3797871418448218,
+        "id": "6a955ab1-ec07-47e9-8143-1741752fc060",
+        "created_at": "2026-11-02T09:45:51.664919-08:00",
+        "score_debug": {
+          "combined_score": 0.3797871418448218,
+          "semantic_score": 0.27306348,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2966172327672328
+        }
+      },
+      {
+        "memory": "Planned sources and works include: Ed Diener (frequency vs. intensity), John Reich, Kathleen McGowan, The Science of Happiness, Eric G. Wilson, Andrew Solomon (TED Talk), Emily Smith (four pillars of meaning), Malcolm Gladwell (“Choice, happiness, and spaghetti sauce”), Sonja Lyubomirsky, Todd B. Kashdan, Robert Biswas-Diener, Chip Conley (TED Talk), Carlin Flora, and Leo Babauta.",
+        "score": 0.37875986666666667,
+        "id": "a4c641f9-0014-46d5-8ec6-163e52623791",
+        "created_at": "2026-11-02T09:55:06.030004-08:00",
+        "score_debug": {
+          "combined_score": 0.37875986666666667,
+          "semantic_score": 0.2349365,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3332033
+        }
+      },
+      {
+        "memory": "User was recommended practice and community resources for Python: LeetCode coding challenges, the Python Subreddit, Kaggle for datasets and competitions, the official Python documentation, and YouTube channels Corey Schafer, sentdex, and Traversy Media.",
+        "score": 0.37829837999999993,
+        "id": "1d50aa36-46bc-45c8-80db-63ceb12c6fa3",
+        "created_at": "2026-11-02T10:20:27.997592-08:00",
+        "score_debug": {
+          "combined_score": 0.37829837999999993,
+          "semantic_score": 0.25483552,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31261205
+        }
+      },
+      {
+        "memory": "User was informed that SMBH feedback can expel central gas and quench SMBH growth (explaining relatively small SMBHs in some galaxies), while heating and compressing outer gas can trigger star formation (positive feedback); heating can also prevent cooling, regulating star formation and overall galaxy growth.",
+        "score": 0.37826350660006663,
+        "id": "c264d733-635d-4898-b890-1431fb26ef0e",
+        "created_at": "2026-11-02T11:26:48.537435-08:00",
+        "score_debug": {
+          "combined_score": 0.37826350660006663,
+          "semantic_score": 0.25154516,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31585009990009993
+        }
+      },
+      {
+        "memory": "The assistant provided expanded wallet API documentation: supported coins and networks are BTC, ETH, and LTC; an example request and response were shown; the memo field is optional; and standard error responses were defined as 400 Bad Request, 401 Unauthorized, and 500 Internal Server Error.",
+        "score": 0.3782489466666667,
+        "id": "b9c5a20a-2458-4ccf-a5b4-23820107adeb",
+        "created_at": "2026-11-02T11:16:02.538633-08:00",
+        "score_debug": {
+          "combined_score": 0.3782489466666667,
+          "semantic_score": 0.23909152,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3282819
+        }
+      },
+      {
+        "memory": "User was recommended movement overviews on Abstract Expressionism: 'Abstract Expressionism' by David Anfam; 'The Abstract Expressionists' by Barbara Hess; and 'Action/Abstraction: Pollock, Hofmann, and the Debate that Changed American Art' by Evan R. Firestone and Nancy S. Steinhardt.",
+        "score": 0.3780752333333333,
+        "id": "78af6147-6f88-42c1-af62-b3a7cbd509fe",
+        "created_at": "2026-11-02T11:29:02.711995-08:00",
+        "score_debug": {
+          "combined_score": 0.3780752333333333,
+          "semantic_score": 0.21812905,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3489838
+        }
+      },
+      {
+        "memory": "Assistant recommended online resources on Russian folklore and culture relevant to the novel: The Russian Folklore Society; the Slavic and East European Folklore Association; Russian Cultural Heritage; the Met’s Heilbrunn Timeline of Art History (Russian Art); and the official Russian Orthodox Church website.",
+        "score": 0.3779177866666667,
+        "id": "d6905640-fa15-4911-8832-842e81331e98",
+        "created_at": "2026-11-02T11:40:05.712635-08:00",
+        "score_debug": {
+          "combined_score": 0.3779177866666667,
+          "semantic_score": 0.21896388,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3479128
+        }
+      },
+      {
+        "memory": "User was recommended Los Angeles coffee shops for meeting Sophia: Verve Coffee Roasters (West Hollywood, Santa Monica, Downtown LA), Intelligentsia Coffee (Silverlake, Venice, Pasadena), G&B Coffee (Grand Central Market, Downtown LA), Menotti's Coffee Stop (Venice), and Andante Coffee Roasters (Echo Park).",
+        "score": 0.3777783333333333,
+        "id": "c5d46650-b617-40e2-9f22-9027277eb8eb",
+        "created_at": "2026-11-02T10:13:18.406813-08:00",
+        "score_debug": {
+          "combined_score": 0.3777783333333333,
+          "semantic_score": 0.2519117,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3147558
+        }
+      },
+      {
+        "memory": "User requested a comprehensive table of the top 50 global companies with in-house teams across graphic design, motion graphics design, product design, and user experience design, indicating interest in broad coverage beyond prior UK-focused lists.",
+        "score": 0.37681552,
+        "id": "15446826-c392-446c-80c9-b75917ad4171",
+        "created_at": "2026-11-02T12:09:02.080789-08:00",
+        "score_debug": {
+          "combined_score": 0.37681552,
+          "semantic_score": 0.24077988,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3244434
+        }
+      },
+      {
+        "memory": "User requested an explanation of the causes and outcomes of World War II and how it shaped the global political landscape, indicating an interest in modern history and international relations.",
+        "score": 0.3761776866666667,
+        "id": "f941cae0-7f62-43e5-8094-7b2774db37c1",
+        "created_at": "2026-11-02T10:41:06.874929-08:00",
+        "score_debug": {
+          "combined_score": 0.3761776866666667,
+          "semantic_score": 0.28407955,
+          "bm25_score": 0.0,
+          "entity_boost": 0.28018698
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user committed to adopting long-term credit habits and working steadily to improve their credit score over time, prioritizing sustainable practices over quick fixes rather than seeking rapid, temporary boosts.",
+        "score": 0.37608496666666663,
+        "id": "d59c0f70-69a0-48a1-8af2-3815db7cf6f9",
+        "created_at": "2026-11-02T10:40:19.189465-08:00",
+        "score_debug": {
+          "combined_score": 0.37608496666666663,
+          "semantic_score": 0.2135145,
+          "bm25_score": 0.0,
+          "entity_boost": 0.35061295
+        }
+      },
+      {
+        "memory": "Assistant recommended including the user’s yoga classes and cycling events in the dashboard’s upcoming events section to provide a holistic schedule, support cross‑training benefits, avoid conflicts, and boost motivation and accountability.",
+        "score": 0.37542911333333334,
+        "id": "9510d147-1b0e-48d7-88f6-b1ea11633321",
+        "created_at": "2026-11-02T11:03:37.979075-08:00",
+        "score_debug": {
+          "combined_score": 0.37542911333333334,
+          "semantic_score": 0.24720807,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3159356
+        }
+      },
+      {
+        "memory": "In 1982, the Tylenol tampering incident involved cyanide-laced capsules that killed seven people; Tylenol was made by McNeil Consumer Products, a Johnson & Johnson subsidiary. The event spurred Procter & Gamble and other companies to improve tamper-evident packaging to protect consumers.",
+        "score": 0.3753927066666667,
+        "id": "ced2198b-5400-4f6a-b08e-7404f3efa810",
+        "created_at": "2026-11-02T09:24:44.606457-08:00",
+        "score_debug": {
+          "combined_score": 0.3753927066666667,
+          "semantic_score": 0.23209973,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33098933
+        }
+      },
+      {
+        "memory": "Assistant provided a new 10-sentence passage titled \"My Science Project\" about testing insulation materials (Styrofoam, cotton, bubble wrap) with temperature checks every 10 minutes over 4 hours, finding Styrofoam best, and added eight A–D questions: five comprehension items and three revision/wording tasks revising sentences 6, 5, and 9.",
+        "score": 0.3751967133333333,
+        "id": "7a89dad3-bdc6-4537-a7dd-a2c4d71652af",
+        "created_at": "2026-11-02T12:05:58.227775-08:00",
+        "score_debug": {
+          "combined_score": 0.3751967133333333,
+          "semantic_score": 0.25585297,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3069421
+        }
+      },
+      {
+        "memory": "Week 10 recommended readings: Bryson, J. M., Crosby, B. C., & Bloomberg, L. (2014). Public Value and Strategic Management: A Research Manifesto. Public Administration Review, 74(4), 463–476; and Reed, M. S. (2008). Stakeholder Participation for Environmental Management: A Literature Review. Biological Conservation, 141(10), 2417–2431.",
+        "score": 0.3751141233333333,
+        "id": "72133587-d31f-4b54-99cf-52c14d0f4530",
+        "created_at": "2026-11-02T12:09:48.307362-08:00",
+        "score_debug": {
+          "combined_score": 0.3751141233333333,
+          "semantic_score": 0.24561447,
+          "bm25_score": 0.0,
+          "entity_boost": 0.317056715
+        }
+      },
+      {
+        "memory": "User was informed that the Confederacy’s limited resources made sustaining a prolonged offensive war difficult, constraining Lee’s campaigns and contributing to ultimate Confederate defeat alongside battlefield outcomes.",
+        "score": 0.37495366,
+        "id": "f27945d5-b313-4123-833b-c6bbaa312e3f",
+        "created_at": "2026-11-02T09:46:45.100403-08:00",
+        "score_debug": {
+          "combined_score": 0.37495366,
+          "semantic_score": 0.23228699,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3301435
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked who the main players in the cyber crime world are, indicating an active interest in cybersecurity and understanding the landscape of cyber threat actors and ecosystems.",
+        "score": 0.37485675333333335,
+        "id": "5364ea11-16b0-48bb-8c02-00c259425ae9",
+        "created_at": "2026-11-02T11:56:30.157234-08:00",
+        "score_debug": {
+          "combined_score": 0.37485675333333335,
+          "semantic_score": 0.27203333,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2902518
+        }
+      },
+      {
+        "memory": "The user was recommended targeted swimming drills: kicking drills (flutter kick, frog kick), arm drills (catch-up drill, fingertip drill), and body-position work (side-kicking, swimming with a snorkel), along with visualization to reinforce efficient stroke mechanics.",
+        "score": 0.37482758666666666,
+        "id": "d9ddd998-7e36-44bd-985a-e5734cc78539",
+        "created_at": "2026-11-02T11:02:27.122335-08:00",
+        "score_debug": {
+          "combined_score": 0.37482758666666666,
+          "semantic_score": 0.23710865,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32513273
+        }
+      },
+      {
+        "memory": "User feels they have a solid foundation in Python after completing a four-week online workshop that began on February 15.",
+        "score": 0.37470323999999994,
+        "id": "e46e8f0b-137e-4853-8782-b8655b775bdf",
+        "created_at": "2026-11-02T10:23:45.136453-08:00",
+        "score_debug": {
+          "combined_score": 0.37470323999999994,
+          "semantic_score": 0.24664816,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3154067
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user reflected that World War II’s long-lasting global effects make them consider how present-day actions will shape the future, indicating an interest in drawing lessons from history to understand long-term societal and geopolitical consequences.",
+        "score": 0.37332363333333335,
+        "id": "df455dc3-3477-4b21-8183-b9a18d535f4b",
+        "created_at": "2026-11-02T10:44:41.780569-08:00",
+        "score_debug": {
+          "combined_score": 0.37332363333333335,
+          "semantic_score": 0.2454977,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31448775
+        }
+      },
+      {
+        "memory": "User received a step-by-step scikit-learn learning path: review ML fundamentals (supervised vs. unsupervised), learn Pandas and NumPy, practice scikit-learn for classification/regression/clustering with model evaluation and cross-validation, start on the Iris and Boston Housing datasets, then progress to projects and advanced topics (ensembles, PCA/t-SNE) and deep learning with Keras/TensorFlow.",
+        "score": 0.3733231666666667,
+        "id": "a6f5d515-697d-494d-8960-9f746dfbbb49",
+        "created_at": "2026-11-02T10:21:43.064523-08:00",
+        "score_debug": {
+          "combined_score": 0.3733231666666667,
+          "semantic_score": 0.23350435,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3264804
+        }
+      },
+      {
+        "memory": "Assistant explained that Palmer’s fan base, known as “Arnie’s Army,” drew its nickname from his Coast Guard service; fans often wore army-style hats, and Palmer remained humble and appreciative of their support.",
+        "score": 0.37242649641025644,
+        "id": "7c98090c-3766-4eb8-88e5-16e89bfc2c75",
+        "created_at": "2026-11-02T11:06:23.337997-08:00",
+        "score_debug": {
+          "combined_score": 0.37242649641025644,
+          "semantic_score": 0.22637436,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3322653846153847
+        }
+      },
+      {
+        "memory": "User asked whether black holes contribute to the formation of galaxies and how that works, signaling ongoing interest in galaxy evolution and feedback processes, especially the role of supermassive black holes in shaping gas dynamics, star formation, and overall galaxy growth.",
+        "score": 0.3717437446753247,
+        "id": "2568af67-eb1e-4b94-a417-901401a45309",
+        "created_at": "2026-11-02T11:26:48.527520-08:00",
+        "score_debug": {
+          "combined_score": 0.3717437446753247,
+          "semantic_score": 0.23528263,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32233298701298707
+        }
+      },
+      {
+        "memory": "User shared API details that usable network options are provided by the Market Data endpoint: GET /general/market_data returns all assets, each with a network array. Example shows Bitcoin with coin \"BTC\", \"_24hrs\" value \"1.046\", and a network entry id 4060 with network \"BNB\" named \"Binance Chain (BEP2)\".",
+        "score": 0.37115308,
+        "id": "73a2911a-c065-41da-a633-ef8bb2fa4029",
+        "created_at": "2026-11-02T11:16:19.450658-08:00",
+        "score_debug": {
+          "combined_score": 0.37115308,
+          "semantic_score": 0.20896015,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34776947
+        }
+      },
+      {
+        "memory": "User was provided examples of companies with very large in-house design teams: Apple, Google (Google Design), IBM, Airbnb, and Uber, noted for leading internal efforts on product UI, UX, and visual design across their platforms.",
+        "score": 0.37111920000000004,
+        "id": "9185a8e7-fcce-4c3f-b858-d12afefc0b01",
+        "created_at": "2026-11-02T12:06:16.568325-08:00",
+        "score_debug": {
+          "combined_score": 0.37111920000000004,
+          "semantic_score": 0.23865962,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31801918
+        }
+      },
+      {
+        "memory": "Assistant warned that cultural differences can hinder digital diplomacy and cultural exchanges; advised non-traditional actors to invest in cultural competence by understanding local norms and values and adapting engagement strategies respectfully to avoid missteps.",
+        "score": 0.3710997,
+        "id": "2e9c9050-b706-40d4-992a-d4ac9cae6cea",
+        "created_at": "2026-11-02T09:58:54.438944-08:00",
+        "score_debug": {
+          "combined_score": 0.3710997,
+          "semantic_score": 0.2845959,
+          "bm25_score": 0.0,
+          "entity_boost": 0.27205365
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user reflected that even the smallest decisions can significantly impact life and asked whether chance or luck plays a role in shaping destiny, indicating ongoing exploration of the fate-versus-free-will debate with curiosity about randomness alongside personal agency.",
+        "score": 0.37076346,
+        "id": "fa4669c6-55fc-468c-aa1c-2625e693e2c0",
+        "created_at": "2026-11-02T11:49:58.549615-08:00",
+        "score_debug": {
+          "combined_score": 0.37076346,
+          "semantic_score": 0.21394494,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34220025
+        }
+      },
+      {
+        "memory": "User requested a detailed biography of Arnold Palmer covering his amateur career, professional career, major rivals and friendships, Arnold’s Army, and his business career, and asked to finish with a table of all his major championship wins sorted by year with venues.",
+        "score": 0.37076043999999997,
+        "id": "070ab13b-3ce3-4a4e-a3cd-b2e0810eef24",
+        "created_at": "2026-11-02T11:05:48.965158-08:00",
+        "score_debug": {
+          "combined_score": 0.37076043999999997,
+          "semantic_score": 0.24873061,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30741005
+        }
+      },
+      {
+        "memory": "User was provided NGO-led efforts: Bhasha Research and Publication Centre (Vadodara, Gujarat) develops tribal language materials and dictionaries; Adivasi Academy (Tejgadh, Gujarat) provides education/training and conducts research and documentation; and Kachchh University’s Centre for Tribal Studies (Bhuj, Gujarat) runs research, language education, and cultural exchanges.",
+        "score": 0.3705433466666666,
+        "id": "a74bdd9e-f934-49f3-9e99-322e24cb141f",
+        "created_at": "2026-11-02T11:44:18.714599-08:00",
+        "score_debug": {
+          "combined_score": 0.3705433466666666,
+          "semantic_score": 0.22626854,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32954648
+        }
+      },
+      {
+        "memory": "User hopes other technology companies follow Apple’s lead in reducing environmental impact, expressing support for broader industry adoption of sustainability practices across consumer electronics and interest in companies prioritizing eco-friendly design and operations.",
+        "score": 0.37006596666666675,
+        "id": "1cbc3f25-d1a8-45cc-a735-407fec4d8f18",
+        "created_at": "2026-11-02T10:28:16.124355-08:00",
+        "score_debug": {
+          "combined_score": 0.37006596666666675,
+          "semantic_score": 0.3043794,
+          "bm25_score": 0.0,
+          "entity_boost": 0.25071955
+        }
+      },
+      {
+        "memory": "To boost engagement and education, the user was advised to offer hands-on activities (kids’ crafts/games, gardening or composting workshops, Q&A with farmers/experts), create educational displays on sustainable farming, farm-to-table, and conservation, and run a farmers’ market area selling fresh produce and value-added farm products.",
+        "score": 0.36989302251082257,
+        "id": "067977b6-41fd-4a1d-9cea-ac1c91aa9a33",
+        "created_at": "2026-11-02T11:22:41.130363-08:00",
+        "score_debug": {
+          "combined_score": 0.36989302251082257,
+          "semantic_score": 0.2220983,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3327412337662338
+        }
+      },
+      {
+        "memory": "User was informed that Howard University’s School of Communications runs a Civil Rights Tour with the National Museum of African American History and Culture, taking students to Southern U.S. civil rights sites to deepen understanding of the struggle for racial and social justice.",
+        "score": 0.36973776666666663,
+        "id": "b1a436e3-a308-4e93-9419-6df28c532872",
+        "created_at": "2026-11-02T09:44:41.838966-08:00",
+        "score_debug": {
+          "combined_score": 0.36973776666666663,
+          "semantic_score": 0.2516118,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30299485
+        }
+      },
+      {
+        "memory": "User is considering adding subtle scratches and paint chipping to the 1/35 T-34 to increase realism, inspired by reference builds with restrained, varied wear patterns, but has not yet decided on the exact approach.",
+        "score": 0.36935456666666666,
+        "id": "6a5e73c0-3248-460b-8f7d-65e6fa5f7bf7",
+        "created_at": "2026-11-02T11:11:07.717433-08:00",
+        "score_debug": {
+          "combined_score": 0.36935456666666666,
+          "semantic_score": 0.2358349,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31819695
+        }
+      },
+      {
+        "memory": "User was recommended for Day 5 in Kyoto to visit the Kyoto Imperial Palace in the morning (residence of the Emperor of Japan; free entry with advance reservation required), have tonkatsu at Katsukura for lunch, explore Nishiki Market’s 100+ food and souvenir shops in the afternoon, and eat ramen at Ippudo for dinner.",
+        "score": 0.3691904833333333,
+        "id": "22e72a3b-6544-4228-9325-84b6e717c938",
+        "created_at": "2026-11-02T11:47:23.631929-08:00",
+        "score_debug": {
+          "combined_score": 0.3691904833333333,
+          "semantic_score": 0.21548174,
+          "bm25_score": 0.0,
+          "entity_boost": 0.338303985
+        }
+      },
+      {
+        "memory": "User was informed that binary stars can exchange mass and energy, altering evolution and producing compact remnants—white dwarfs, neutron stars, and black holes—that impact their environments via accretion, intense radiation, and powerful jets and winds, injecting energy and momentum into surrounding galactic gas.",
+        "score": 0.3690079333333333,
+        "id": "79d13a98-f518-469f-bbb0-346ebb0f73e2",
+        "created_at": "2026-11-02T11:26:18.594139-08:00",
+        "score_debug": {
+          "combined_score": 0.3690079333333333,
+          "semantic_score": 0.21825835,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33525355
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user is planning their coffee runs for the week and asked to be reminded what rewards they can redeem with their points at The Daily Grind.",
+        "score": 0.36821729654345664,
+        "id": "19e09bdd-5b81-41b3-ac2f-2b95fded23d0",
+        "created_at": "2026-11-02T09:49:05.614076-08:00",
+        "score_debug": {
+          "combined_score": 0.36821729654345664,
+          "semantic_score": 0.23306076,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3192651848151849
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed specific interest in how ancient civilizations portrayed natural landscapes in art, asking about similarities and differences across cultures; this sharpens the user’s broader curiosity about ancient art history and iconography.",
+        "score": 0.36771371666666663,
+        "id": "f06902f8-bbc4-4979-b2dc-d47800d9bea4",
+        "created_at": "2026-11-02T11:59:44.673007-08:00",
+        "score_debug": {
+          "combined_score": 0.36771371666666663,
+          "semantic_score": 0.22918771,
+          "bm25_score": 0.0,
+          "entity_boost": 0.322382865
+        }
+      },
+      {
+        "memory": "Assistant’s list also named retail and food brands with in-house design teams: Nike (Large; John Hoke), Starbucks (Large; Scott Svenson), Target (Large; Todd Waterbury), McDonald's (Large; Colin Mitchell), and Williams-Sonoma (Large; Marta Benson).",
+        "score": 0.3675420166666667,
+        "id": "2485720c-74dc-417e-ba35-a04b236d6b78",
+        "created_at": "2026-11-02T12:09:02.109773-08:00",
+        "score_debug": {
+          "combined_score": 0.3675420166666667,
+          "semantic_score": 0.2246661,
+          "bm25_score": 0.0,
+          "entity_boost": 0.326646925
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned to increase the number of litter boxes in their home for Whiskers, their female cat, to see whether this change makes a positive difference in her comfort and routine.",
+        "score": 0.36661662666666667,
+        "id": "81d1fc8f-df2b-4ea5-9153-85c799c90805",
+        "created_at": "2026-11-02T11:01:09.495169-08:00",
+        "score_debug": {
+          "combined_score": 0.36661662666666667,
+          "semantic_score": 0.21182749,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33809745
+        }
+      },
+      {
+        "memory": "User is seeking insight into the specific challenges farmers in South China face getting approved for loans, expanding their ongoing interest beyond access methods and preferences to barriers within the credit approval process.",
+        "score": 0.36633764666666674,
+        "id": "63d9dcda-19fb-485c-a48c-c48ee69c08cc",
+        "created_at": "2026-11-02T09:35:07.766985-08:00",
+        "score_debug": {
+          "combined_score": 0.36633764666666674,
+          "semantic_score": 0.22764972,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32185675
+        }
+      },
+      {
+        "memory": "For Week 15, recommended readings are Grindle & Thomas (1989), 'Public Choices and Policy Change: The Political Economy of Reform in Developing Countries' (Johns Hopkins University Press), and Andrews (2018), 'The Limits of Institutional Reform in Development: Changing Rules for Realistic Solutions' (Cambridge University Press).",
+        "score": 0.36577691333333334,
+        "id": "ea25d811-a17d-4150-9c0f-1ed7005ec4b9",
+        "created_at": "2026-11-02T12:10:20.323355-08:00",
+        "score_debug": {
+          "combined_score": 0.36577691333333334,
+          "semantic_score": 0.22291017,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3257552
+        }
+      },
+      {
+        "memory": "In late October to early November 2026, the user has been experimenting with different cooking methods at home and making a deliberate effort to learn new techniques, reflecting an active focus on improving their cooking.",
+        "score": 0.3655122533333333,
+        "id": "b53f3141-1896-4758-aa9b-89ffe0e9b07e",
+        "created_at": "2026-11-02T10:12:27.794731-08:00",
+        "score_debug": {
+          "combined_score": 0.3655122533333333,
+          "semantic_score": 0.23018038,
+          "bm25_score": 0.0,
+          "entity_boost": 0.318088
+        }
+      },
+      {
+        "memory": "User received a 15-week outline with these weekly topics: Week 1 Introduction to Public Policy Analysis; Weeks 2–4 Policy Process (Formulation, Implementation, Evaluation); Weeks 5–7 Policy Actors (Stakeholders/Interest Groups, Political Institutions, Bureaucracies); Weeks 8–11 Policy Analysis Techniques (Cost–Benefit, Multi-Criteria, Stakeholder, Scenario); Weeks 12–14 Implementation (Strategies, Collaborative Governance, Public–Private Partnerships); Week 15 Evaluation & Future Directions (Policy Success/Failure).",
+        "score": 0.36547013,
+        "id": "7103b532-fbc2-45f6-802d-881da3406f47",
+        "created_at": "2026-11-02T12:09:22.855079-08:00",
+        "score_debug": {
+          "combined_score": 0.36547013,
+          "semantic_score": 0.21469152,
+          "bm25_score": 0.0,
+          "entity_boost": 0.333513675
+        }
+      },
+      {
+        "memory": "The user was advised that traditional diplomacy will not be phased out anytime soon and will remain vital; its structured, transparent negotiations and formal legitimacy complement non-traditional tools’ flexibility and stakeholder reach. Combining both approaches strengthens coordination, trust-building, and the ability to resolve complex issues across international relations.",
+        "score": 0.36546899666666666,
+        "id": "ebb95cf0-c311-4880-a051-98cfaf8061c0",
+        "created_at": "2026-11-02T10:00:09.002947-08:00",
+        "score_debug": {
+          "combined_score": 0.36546899666666666,
+          "semantic_score": 0.23101836,
+          "bm25_score": 0.0,
+          "entity_boost": 0.317185135
+        }
+      },
+      {
+        "memory": "User was informed that highly targeted sectors include healthcare (sensitive PHI), financial services (banking and payment data), government (espionage targets), education (student and staff PII), critical infrastructure (power, water, transport systems), and small and medium-sized enterprises (SMEs) that often have limited security resources.",
+        "score": 0.36542521333333333,
+        "id": "75c8f874-665a-4288-8a8b-ca1fea25aad9",
+        "created_at": "2026-11-02T11:57:49.026619-08:00",
+        "score_debug": {
+          "combined_score": 0.36542521333333333,
+          "semantic_score": 0.23236957,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31576825
+        }
+      },
+      {
+        "memory": "Week 3 recommended readings: Pressman, J., & Wildavsky, A. (1984). Implementation. University of California Press; and Hill, M., & Hupe, P. (2014). Implementing Public Policy: Governance in Theory and in Practice. Sage Publications.",
+        "score": 0.3650222,
+        "id": "8e6b197b-f8a2-4b96-a8aa-36d683d0881c",
+        "created_at": "2026-11-02T12:09:48.278376-08:00",
+        "score_debug": {
+          "combined_score": 0.3650222,
+          "semantic_score": 0.21465033,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33288297
+        }
+      },
+      {
+        "memory": "User was advised on Instagram Reels with background music: select tracks aligned with the brand and audience, keep clips concise, balance volumes so music doesn’t overpower visuals, experiment with music placement for narrative flow, add captions for sound-off viewers, and use royalty-free or properly licensed music.",
+        "score": 0.36496042666666667,
+        "id": "5cc2cf04-e7ae-43a4-afd6-08c786b44d03",
+        "created_at": "2026-11-02T11:52:27.974692-08:00",
+        "score_debug": {
+          "combined_score": 0.36496042666666667,
+          "semantic_score": 0.21750659,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32993405
+        }
+      },
+      {
+        "memory": "Assistant emphasized difficulties in evaluating long-term impacts of non-traditional diplomacy; recommended setting clear objectives and performance metrics, soliciting stakeholder feedback, conducting regular progress reviews, and using transparent evaluation frameworks to measure outcomes and guide improvements.",
+        "score": 0.36483869666666663,
+        "id": "b97184e4-4e7d-4231-9528-e9f8ca80e356",
+        "created_at": "2026-11-02T09:58:54.446531-08:00",
+        "score_debug": {
+          "combined_score": 0.36483869666666663,
+          "semantic_score": 0.21234652,
+          "bm25_score": 0.0,
+          "entity_boost": 0.334911525
+        }
+      },
+      {
+        "memory": "Assistant recommended audiovisual resources for additional context: Russian Folklore (documentary, 2017); The Romanovs (documentary series, 2018); and Andrei Rublev (film, 1966) by Andrei Tarkovsky, to enrich understanding of Russian history, religion, and artistic traditions connected to the novel.",
+        "score": 0.3641798866666666,
+        "id": "a5ca9cd6-4516-4593-91d9-0731c5003412",
+        "created_at": "2026-11-02T11:40:05.717588-08:00",
+        "score_debug": {
+          "combined_score": 0.3641798866666666,
+          "semantic_score": 0.22487313,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3213967
+        }
+      },
+      {
+        "memory": "User was provided UK companies with in-house teams for graphic design and motion-graphics marketing, with approximate sizes and leaders: BBC (Large; Greg McLeod), Burberry (Medium; Christopher Bailey), HSBC (Large; Peter Dawson), John Lewis (Medium; Paula Nickolds), Marks & Spencer (Large; Tony Hoggett), and O2 (Medium; Simon Davis).",
+        "score": 0.3641281333333333,
+        "id": "049cfa84-d412-4f24-b478-d9e6213d9d0b",
+        "created_at": "2026-11-02T12:07:29.823186-08:00",
+        "score_debug": {
+          "combined_score": 0.3641281333333333,
+          "semantic_score": 0.21750365,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32868855
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is building and painting a T-34 tank model with Vallejo Model Color and is considering trying Mig Productions’ rust paints to achieve a more realistic rust effect after hearing positive feedback about Mig’s rust line.",
+        "score": 0.3638821333333333,
+        "id": "e8dc7574-23b5-416d-90f2-12a56a50e0d0",
+        "created_at": "2026-11-02T11:08:42.306897-08:00",
+        "score_debug": {
+          "combined_score": 0.3638821333333333,
+          "semantic_score": 0.22431925,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32150395
+        }
+      },
+      {
+        "memory": "User was informed that by 1864 Union forces had improved counterinsurgency methods and drove most Confederate guerrilla groups underground; additionally, many Confederate leaders—including Lee—never fully embraced guerrilla warfare, preferring conventional operations, which further limited guerrilla tactics’ strategic effect on the broader war.",
+        "score": 0.3631235,
+        "id": "5a43754c-dcff-4f2b-bd43-607d9eca5777",
+        "created_at": "2026-11-02T09:48:28.736871-08:00",
+        "score_debug": {
+          "combined_score": 0.3631235,
+          "semantic_score": 0.2237179,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32096735
+        }
+      },
+      {
+        "memory": "User was informed that Howard University’s School of Law operates a Social Justice Law Clinic partnering with local organizations to deliver legal representation, community education, and advocacy for underserved communities, with law students handling civil rights, housing, and police misconduct cases.",
+        "score": 0.36281799,
+        "id": "706aa13f-68ef-41e8-983f-8600fd9c9da2",
+        "created_at": "2026-11-02T09:44:41.827220-08:00",
+        "score_debug": {
+          "combined_score": 0.36281799,
+          "semantic_score": 0.22928111,
+          "bm25_score": 0.0,
+          "entity_boost": 0.314945875
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked whether the destiny explored in the film 'Serenity' is predetermined or can be shaped, indicating an interest in philosophical discussions of fate versus free will in cinema.",
+        "score": 0.36216356,
+        "id": "25da43da-35b5-47e1-8664-3de247e55923",
+        "created_at": "2026-11-02T11:48:52.164453-08:00",
+        "score_debug": {
+          "combined_score": 0.36216356,
+          "semantic_score": 0.20898464,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3342607
+        }
+      },
+      {
+        "memory": "User was informed that despite episodic successes (e.g., Mosby’s raids and Confederate partisan activity in Missouri), Confederate guerrilla warfare had limited overall impact compared with decisive factors: Union logistics, resources, and overwhelming industrial and numerical superiority, which ultimately shaped the Civil War’s outcome.",
+        "score": 0.3617050933333334,
+        "id": "15f76b74-65f4-4902-b224-efd41ea16aec",
+        "created_at": "2026-11-02T09:48:28.744303-08:00",
+        "score_debug": {
+          "combined_score": 0.3617050933333334,
+          "semantic_score": 0.19323234,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3493253
+        }
+      },
+      {
+        "memory": "The user was recommended tactics to keep mentor–mentee check-ins engaging and productive: send a clear agenda in advance, ask open-ended questions, practice active listening with recaps, highlight progress and celebrate wins, provide specific actionable feedback, use visual progress charts, and foster a comfortable, collaborative environment.",
+        "score": 0.36158952000000005,
+        "id": "9ddaa0e6-e14e-4d7b-9397-26e20a3a25ba",
+        "created_at": "2026-11-02T09:38:46.923930-08:00",
+        "score_debug": {
+          "combined_score": 0.36158952000000005,
+          "semantic_score": 0.2298754,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31250888
+        }
+      },
+      {
+        "memory": "The user participates in The Daily Grind rewards program and has accumulated points to redeem; they want details on what rewards are eligible and how their points can be used.",
+        "score": 0.3614929632101233,
+        "id": "9034ed25-a254-43fc-8ed2-265d7c034f35",
+        "created_at": "2026-11-02T09:49:05.628838-08:00",
+        "score_debug": {
+          "combined_score": 0.3614929632101233,
+          "semantic_score": 0.22297426,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3192651848151849
+        }
+      },
+      {
+        "memory": "The user met a recruiter from a top consulting firm at a conference during October 26–November 1, 2026, and, being very busy in a new role, nearly forgot to follow up; the user wants to follow up during the week of November 9, 2026.",
+        "score": 0.36076003333333334,
+        "id": "b60ba093-1859-421b-9304-200fa4408a7d",
+        "created_at": "2026-11-02T10:49:51.638288-08:00",
+        "score_debug": {
+          "combined_score": 0.36076003333333334,
+          "semantic_score": 0.2807359,
+          "bm25_score": 0.0,
+          "entity_boost": 0.26040415
+        }
+      },
+      {
+        "memory": "User is seeking thought-provoking, socially conscious speculative or dystopian fiction and requested recommendations similar to 'The Power' by Naomi Alderman, indicating a preference for novels that challenge perspectives and explore power dynamics.",
+        "score": 0.35923558333333333,
+        "id": "952fa368-1384-4719-a737-e28fdbbf213d",
+        "created_at": "2026-11-02T10:29:52.972419-08:00",
+        "score_debug": {
+          "combined_score": 0.35923558333333333,
+          "semantic_score": 0.2086409,
+          "bm25_score": 0.0,
+          "entity_boost": 0.330212475
+        }
+      },
+      {
+        "memory": "Week 8 recommended readings: Boardman, A. E., Greenberg, D. H., Vining, A. R., & Weimer, D. L. (2018). Cost–Benefit Analysis: Concepts and Practice (5th ed.). Cambridge University Press; and Freeman, R. E., & Haskins, M. (Eds.). (2018). The Oxford Handbook of Corporate Social Responsibility. Oxford University Press.",
+        "score": 0.35918162333333337,
+        "id": "0b5cf30a-bd1a-40c1-abbd-fb5fc0044702",
+        "created_at": "2026-11-02T12:09:48.297725-08:00",
+        "score_debug": {
+          "combined_score": 0.35918162333333337,
+          "semantic_score": 0.18002406,
+          "bm25_score": 0.0,
+          "entity_boost": 0.358748375
+        }
+      },
+      {
+        "memory": "User was provided a Hierarchical Clustering example on the Iris dataset using scikit-learn: AgglomerativeClustering(n_clusters=3, linkage='ward') fit on iris.data with labels_; a SciPy dendrogram via scipy.cluster.hierarchy.linkage(X, 'ward'); and a matplotlib scatter (X[:,0] vs X[:,1]); with tips to try 'single'/'complete'/'average' linkages and inspect distance_threshold_ and children_.",
+        "score": 0.35887759,
+        "id": "7407215b-b2c3-46db-919b-b2c04a28d5c9",
+        "created_at": "2026-11-02T10:25:36.954220-08:00",
+        "score_debug": {
+          "combined_score": 0.35887759,
+          "semantic_score": 0.19256945,
+          "bm25_score": 0.0,
+          "entity_boost": 0.345746935
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked whether non-traditional diplomacy is better suited to specific issue areas or generally applicable across all diplomatic situations, indicating interest in practical applicability boundaries and when to use these approaches versus traditional channels.",
+        "score": 0.3582316466666666,
+        "id": "11d79ca6-3768-4595-aa98-0996491461b6",
+        "created_at": "2026-11-02T09:59:32.462375-08:00",
+        "score_debug": {
+          "combined_score": 0.3582316466666666,
+          "semantic_score": 0.21980122,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31754625
+        }
+      },
+      {
+        "memory": "User has been practicing the salsa 'forward and back' step and wants to improve timing, rhythm, and footwork, identifying these as current focus areas for skill development.",
+        "score": 0.35802041333333334,
+        "id": "d6da91f5-cb4f-4f8f-98ac-2997c64f859b",
+        "created_at": "2026-11-02T11:34:02.909051-08:00",
+        "score_debug": {
+          "combined_score": 0.35802041333333334,
+          "semantic_score": 0.19382189,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34320873
+        }
+      },
+      {
+        "memory": "User is evaluating potential downsides and limitations of customizing FreeBSD’s modular architecture, seeking to understand risks and trade-offs before deciding how extensively to optimize the system for specific use cases.",
+        "score": 0.3578735042224442,
+        "id": "7703879f-a01d-4a6d-946e-82d0d936c9a4",
+        "created_at": "2026-11-02T11:55:55.552229-08:00",
+        "score_debug": {
+          "combined_score": 0.3578735042224442,
+          "semantic_score": 0.22222659,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31458366633366636
+        }
+      },
+      {
+        "memory": "User was informed that renewable energy investments around Durrës are reducing reliance on fossil fuels, thereby mitigating emissions associated with air pollution and climate change.",
+        "score": 0.3575856966666667,
+        "id": "204a94a4-11f5-46de-b806-5114dce86130",
+        "created_at": "2026-11-02T12:11:51.647428-08:00",
+        "score_debug": {
+          "combined_score": 0.3575856966666667,
+          "semantic_score": 0.22556607,
+          "bm25_score": 0.0,
+          "entity_boost": 0.310812475
+        }
+      },
+      {
+        "memory": "The user is considering tracking progress in additional sports within their custom dashboard—specifically running and cycling—to expand beyond volleyball and capture a more complete view of their training and performance.",
+        "score": 0.35734664666666666,
+        "id": "7a69bc6a-50c5-438f-89bf-8e9bc5dce190",
+        "created_at": "2026-11-02T11:04:30.325355-08:00",
+        "score_debug": {
+          "combined_score": 0.35734664666666666,
+          "semantic_score": 0.22558862,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31043135
+        }
+      },
+      {
+        "memory": "User was provided additional official languages: Kannada (Karnataka); Kashmiri (Jammu and Kashmir, a union territory in northern India); Konkani (Goa and other parts of India); Maithili (Bihar); Malayalam (Kerala); and Manipuri (Manipur).",
+        "score": 0.3573218993359894,
+        "id": "f84e20b3-c68c-4bb4-a10f-9bc587a037c1",
+        "created_at": "2026-11-02T11:43:01.688639-08:00",
+        "score_debug": {
+          "combined_score": 0.3573218993359894,
+          "semantic_score": 0.2022701,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33371274900398407
+        }
+      },
+      {
+        "memory": "User and Sophia plan to take a stroll after their coffee and asked for recommendations for pleasant walking spots in West Hollywood.",
+        "score": 0.3572638333333333,
+        "id": "ecd4645e-b44d-4544-83d1-1ae4d8ca5650",
+        "created_at": "2026-11-02T10:14:12.991792-08:00",
+        "score_debug": {
+          "combined_score": 0.3572638333333333,
+          "semantic_score": 0.2769596,
+          "bm25_score": 0.0,
+          "entity_boost": 0.25893615
+        }
+      },
+      {
+        "memory": "User was recommended to enhance lectures by: opening with a captivating video; adding relevant, high-quality images; using animations and interactive media (simulations/VR) for abstract concepts; incorporating infographics and charts; weaving in humor and personal anecdotes; and interspersing multimedia to break up long sessions and refresh attention.",
+        "score": 0.35696906666666667,
+        "id": "7eda7d15-2363-4c8b-ba40-da3b31dd4aa5",
+        "created_at": "2026-11-02T12:01:26.389004-08:00",
+        "score_debug": {
+          "combined_score": 0.35696906666666667,
+          "semantic_score": 0.2201154,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3153382
+        }
+      },
+      {
+        "memory": "User was encouraged to take practical steps—recycling, volunteering, supporting local initiatives, and advocating for policy change—to help build a more sustainable and equitable future, with individual efforts inspiring others and scaling into broader social movements over time.",
+        "score": 0.3568897466666667,
+        "id": "28f6bf3b-0203-4bd4-8238-db5a1e4b3582",
+        "created_at": "2026-11-02T10:45:24.091074-08:00",
+        "score_debug": {
+          "combined_score": 0.3568897466666667,
+          "semantic_score": 0.21516582,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3201688
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the assistant delivered a structured content plan for 'Post-construction Stage: Assessing the Impact of Price Increases on Property Value,' addressing COVID-19 cost drivers, impacts on resale value and long-term ROI, value-maximizing upgrades (energy efficiency, functional design, quality finishes), accurate appraisals, maintenance schedules, and navigating market conditions with real estate professionals.",
+        "score": 0.35677665666666664,
+        "id": "bdecae85-332f-4477-8411-6db8e098aae4",
+        "created_at": "2026-11-02T10:02:38.347968-08:00",
+        "score_debug": {
+          "combined_score": 0.35677665666666664,
+          "semantic_score": 0.1904659,
+          "bm25_score": 0.0,
+          "entity_boost": 0.344699085
+        }
+      },
+      {
+        "memory": "User was recommended for Day 4: a day trip to Nara by train (~45 minutes) to visit Todai-ji Temple (600 yen), eat kakinoha-zushi at Nakatanidou, explore Nara Park with its deer (plus Kasuga-taisha Shrine and Nara National Museum), then return to Kyoto for yakiniku at Yakiniku Motoyama near Kyoto Station.",
+        "score": 0.35656728,
+        "id": "8db3be85-e550-40b1-b551-ecb2c7ab367b",
+        "created_at": "2026-11-02T11:46:55.008356-08:00",
+        "score_debug": {
+          "combined_score": 0.35656728,
+          "semantic_score": 0.21060987,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32424105
+        }
+      },
+      {
+        "memory": "Assistant explained AwardWallet’s workflow: sign up on the website or iOS/Android app, link loyalty accounts by entering credentials or importing data, and get real-time tracking of points and balances across programs, plus redemption tools to search award flights/hotels and estimate points needed.",
+        "score": 0.35656273333333327,
+        "id": "de3f3492-973a-4fb5-a13f-268c9aeb0a34",
+        "created_at": "2026-11-02T09:52:59.662780-08:00",
+        "score_debug": {
+          "combined_score": 0.35656273333333327,
+          "semantic_score": 0.22050163,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31434247
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user wants to accelerate credit score improvements quickly due to limited time and is seeking the fastest legitimate strategies to raise their score as soon as possible.",
+        "score": 0.35618813000000005,
+        "id": "b8403c12-c6cb-4e93-b792-140f025e61b7",
+        "created_at": "2026-11-02T10:38:54.773691-08:00",
+        "score_debug": {
+          "combined_score": 0.35618813000000005,
+          "semantic_score": 0.21933301,
+          "bm25_score": 0.0,
+          "entity_boost": 0.314949185
+        }
+      },
+      {
+        "memory": "Assistant supplied Market Data API documentation: Endpoint GET /general/market_data with no request parameters. The response includes fields name, coin, _24hrs, and a network array where each item has id, coin, network, and name. Example includes Bitcoin with a BNB (Binance Chain) network; 500 Internal Server Error is a possible error response.",
+        "score": 0.3557440890842491,
+        "id": "7ae22c33-381e-45c7-b04d-9588097f67d1",
+        "created_at": "2026-11-02T11:16:19.455073-08:00",
+        "score_debug": {
+          "combined_score": 0.3557440890842491,
+          "semantic_score": 0.20783976,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3257763736263736
+        }
+      },
+      {
+        "memory": "Assistant also explained India’s linguistic diversity beyond the 22 official languages: numerous tribal languages (Bhil, Gond, Santhal), regional dialects (e.g., Rajasthani as a Hindi dialect), and immigrant languages (Tibetan, Burmese, Afghan), all shaping India’s literature, music, art, and cuisine.",
+        "score": 0.3557231533333334,
+        "id": "c8afdd16-f0c3-40ab-935a-86bee1c0b033",
+        "created_at": "2026-11-02T11:43:01.700479-08:00",
+        "score_debug": {
+          "combined_score": 0.3557231533333334,
+          "semantic_score": 0.20427728,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32930745
+        }
+      },
+      {
+        "memory": "User was informed that the net influence of different stars on galaxy formation depends on the stellar initial mass function, interstellar metallicity, galaxy dynamics, and the interplay of gas, dust, and radiation, making these feedback processes central to models of galaxy origin and evolution.",
+        "score": 0.3556400333333333,
+        "id": "f40562fc-2114-438d-8a5f-67b393f837f2",
+        "created_at": "2026-11-02T11:26:18.600769-08:00",
+        "score_debug": {
+          "combined_score": 0.3556400333333333,
+          "semantic_score": 0.2211466,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31231345
+        }
+      },
+      {
+        "memory": "Assistant continued Palmer’s majors table: 1964 Masters — Augusta National Golf Club; 1966 U.S. Open — Olympic Club; 1970 Masters — Augusta National Golf Club.",
+        "score": 0.355477,
+        "id": "8959c68d-8075-408b-9665-d8b6cfb9b749",
+        "created_at": "2026-11-02T11:06:23.343420-08:00",
+        "score_debug": {
+          "combined_score": 0.355477,
+          "semantic_score": 0.2335538,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2996617
+        }
+      },
+      {
+        "memory": "User was informed that there is no compelling observational evidence for galaxies without central black holes; some dwarf galaxies lack active nuclei but may harbor dormant ('quiet') black holes. Rare compact 'red nugget' galaxies formed early with little black hole feedback are noted, yet they likely evolved to host SMBHs. Overall, most galaxies appear to contain central black holes.",
+        "score": 0.35503631333333335,
+        "id": "27dec653-4cf2-496e-b4bd-89d2c4e7d63f",
+        "created_at": "2026-11-02T11:27:12.292410-08:00",
+        "score_debug": {
+          "combined_score": 0.35503631333333335,
+          "semantic_score": 0.20140137,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3311531
+        }
+      },
+      {
+        "memory": "The user was recommended carbon footprint reduction actions: cut energy use (LED bulbs, unplug devices, adjust thermostats); drive less (walk, bike, public transit, carpool, ride-share); shift toward a plant-based diet; reduce waste (recycle, compost, avoid single‑use plastics); choose sustainable products/companies; conserve water (fix leaks, shorter showers, limit lawn watering); and contact elected officials to support climate‑friendly policies.",
+        "score": 0.3549255,
+        "id": "9330aadb-f413-46d5-9bb7-5a2168116141",
+        "created_at": "2026-11-02T10:47:51.753089-08:00",
+        "score_debug": {
+          "combined_score": 0.3549255,
+          "semantic_score": 0.263263,
+          "bm25_score": 0.0,
+          "entity_boost": 0.26912525
+        }
+      },
+      {
+        "memory": "User was recommended to create mud and dust on the T-34’s wheels and tracks using pigments, targeted washes, and drybrushing, layering gradually for realistic depth while blending transitions into surrounding areas.",
+        "score": 0.35472608666666666,
+        "id": "c5b05d2e-90ae-476f-a23d-d22d0b04b979",
+        "created_at": "2026-11-02T11:11:07.726672-08:00",
+        "score_debug": {
+          "combined_score": 0.35472608666666666,
+          "semantic_score": 0.20024188,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33184725
+        }
+      },
+      {
+        "memory": "The user was advised that tracking progress across multiple sports offers a holistic view of fitness, reveals cross-training benefits between disciplines, supports injury-risk management by monitoring workloads, and improves goal setting through more informed, balanced training plans.",
+        "score": 0.3547150266666667,
+        "id": "f05ff7db-28b7-4e5e-9e67-1a166f6ccac8",
+        "created_at": "2026-11-02T11:04:30.329754-08:00",
+        "score_debug": {
+          "combined_score": 0.3547150266666667,
+          "semantic_score": 0.21113549,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32093705
+        }
+      },
+      {
+        "memory": "Week 1 recommended readings: Dunn, W. N. (2017). Public Policy Analysis. Routledge; and Weimer, D. L., & Vining, A. R. (2017). Policy Analysis: Concepts and Practice. Routledge.",
+        "score": 0.35466172237762245,
+        "id": "d3362ce8-a9ec-4f01-8820-63d2ee258d3c",
+        "created_at": "2026-11-02T12:09:48.269048-08:00",
+        "score_debug": {
+          "combined_score": 0.35466172237762245,
+          "semantic_score": 0.20634615,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32564643356643364
+        }
+      },
+      {
+        "memory": "User was informed that Apple’s past sustainability efforts include powering facilities with 100% renewable energy, offering recycling/trade-in programs, using recycled aluminum in Macs/iPads and recycled tin in iPhone circuit boards, reducing packaging volume, and designing products for longevity to reduce e-waste.",
+        "score": 0.35436648,
+        "id": "031a2619-608a-4999-82aa-bef80a9632cd",
+        "created_at": "2026-11-02T10:26:47.456057-08:00",
+        "score_debug": {
+          "combined_score": 0.35436648,
+          "semantic_score": 0.23825067,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29329905
+        }
+      },
+      {
+        "memory": "User was recommended to expand each concession with reasons and context; substantiate claims with citable studies, data, statistics, and case evidence; add concrete examples for frequency-over-intensity, gratitude, and overcoming adversity; address risks of excessive positivity; and integrate detailed research findings across Sections I–II, with similarly rigorous development planned for Section III.",
+        "score": 0.3542771466666667,
+        "id": "19658539-a1fa-43dd-bcef-b8e56a3ff881",
+        "created_at": "2026-11-02T09:55:06.041607-08:00",
+        "score_debug": {
+          "combined_score": 0.3542771466666667,
+          "semantic_score": 0.21041967,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32099605
+        }
+      },
+      {
+        "memory": "The assistant recommended adding a volleyball league progress section to the dashboard tracking team win-loss record (with streaks and notable victories), individual performance metrics (kills, blocks, serves per game), league standings movement, and game statistics (points, errors, game duration) to enable data-driven improvement.",
+        "score": 0.3539037866666666,
+        "id": "5c4046aa-62e7-4156-95c5-c083b2432800",
+        "created_at": "2026-11-02T11:04:03.681950-08:00",
+        "score_debug": {
+          "combined_score": 0.3539037866666666,
+          "semantic_score": 0.18685843,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34399725
+        }
+      },
+      {
+        "memory": "User was recommended these thought-provoking novels: 'The Handmaid's Tale' by Margaret Atwood; 'The Girl with All the Gifts' by M.R. Carey; 'Station Eleven' by Emily St. John Mandel; 'The Three-Body Problem' by Liu Cixin; 'The Power Exchange' by Marta Randall.",
+        "score": 0.35355765333333333,
+        "id": "ddfbf3d2-1041-4a63-a3b4-54422c9cfa38",
+        "created_at": "2026-11-02T10:29:52.977298-08:00",
+        "score_debug": {
+          "combined_score": 0.35355765333333333,
+          "semantic_score": 0.18912178,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3412147
+        }
+      },
+      {
+        "memory": "Around early November 2026, the user is practicing the salsa 'forward and back' step and prioritizing better footwork and fuller body movement to refine overall technique beyond just timing.",
+        "score": 0.3530864533333333,
+        "id": "ca964f71-1858-4c48-b188-1bf6731788bc",
+        "created_at": "2026-11-02T11:34:59.694987-08:00",
+        "score_debug": {
+          "combined_score": 0.3530864533333333,
+          "semantic_score": 0.21211511,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31751457
+        }
+      }
+    ],
+    "search_latency_ms": 1567.9,
+    "total_results": 200
+  },
+  "cutoff_results": {
+    "top_200": {
+      "judgment": "PASS",
+      "score": 1.0,
+      "generated_answer": "Dr. Arati Prabhakar.",
+      "judge_raw": "yes",
+      "memories_evaluated": 200,
+      "reason": "Generated answer: Dr. Arati Prabhakar."
+    }
+  }
+}

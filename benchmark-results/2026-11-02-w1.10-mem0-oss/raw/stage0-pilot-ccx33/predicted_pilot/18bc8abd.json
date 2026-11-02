@@ -1,0 +1,2430 @@
+{
+  "question_id": "18bc8abd",
+  "question_type": "knowledge-update",
+  "question": "What brand of BBQ sauce am I currently obsessed with?",
+  "ground_truth_answer": "Kansas City Masterpiece",
+  "question_date": "2023/07/15 (Sat) 07:37",
+  "is_abstention": false,
+  "user_id": "longmemeval_18bc8abd_d786be38",
+  "answer_session_ids": [
+    "answer_fff743f5_1",
+    "answer_fff743f5_2"
+  ],
+  "retrieval": {
+    "search_query": "What brand of BBQ sauce am I currently obsessed with?",
+    "search_results": [
+      {
+        "memory": "User is currently obsessed with Kansas City Masterpiece BBQ sauce on their ribs and has been using it frequently lately.",
+        "score": 0.7973313134865135,
+        "id": "02560428-e129-42d1-b751-c2f53af77595",
+        "created_at": "2026-11-02T12:04:33.091703-08:00",
+        "score_debug": {
+          "combined_score": 0.7973313134865135,
+          "semantic_score": 0.7518672,
+          "bm25_score": 0.0,
+          "entity_boost": 0.4441297702297703
+        }
+      },
+      {
+        "memory": "User's current favorite BBQ sauce is Kansas City Masterpiece, but the user is open to trying other sauce options for pulled pork sandwiches.",
+        "score": 0.698953848951049,
+        "id": "f8933d43-6718-452f-b00d-f2acf9209fd2",
+        "created_at": "2026-11-02T12:06:44.184237-08:00",
+        "score_debug": {
+          "combined_score": 0.698953848951049,
+          "semantic_score": 0.6940892,
+          "bm25_score": 0.0,
+          "entity_boost": 0.35434157342657346
+        }
+      },
+      {
+        "memory": "User was recommended sauces to pair with pulled pork: Sweet Baby Ray's BBQ Sauce (sweet, tangy, thick), Franklin Barbecue BBQ Sauce (thinner, tangier Texas style), Bone Suckin' BBQ Sauce, Stubb's BBQ Sauce (sweet, smoky), and Dinosaur Bar-B-Que BBQ Sauce.",
+        "score": 0.6873,
+        "id": "3296dc4b-934f-45bb-b990-0fe3a5aff574",
+        "created_at": "2026-11-02T12:06:44.188835-08:00",
+        "score_debug": {
+          "combined_score": 0.6873,
+          "semantic_score": 0.574692,
+          "bm25_score": 0.0,
+          "entity_boost": 0.456258
+        }
+      },
+      {
+        "memory": "User was advised to apply BBQ sauce as a finishing glaze during the last 10–15 minutes of cooking pulled pork and to offer multiple sauce options so guests can customize their sandwiches.",
+        "score": 0.6772926199999999,
+        "id": "821c9d40-9c3d-4f1d-a2d4-645ba9647491",
+        "created_at": "2026-11-02T12:06:44.191351-08:00",
+        "score_debug": {
+          "combined_score": 0.6772926199999999,
+          "semantic_score": 0.51593983,
+          "bm25_score": 0.0,
+          "entity_boost": 0.4999991
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is planning to make BBQ pulled pork in addition to other BBQ dishes and is seeking tips on preparation and which woods are best for smoking it.",
+        "score": 0.6306870600000001,
+        "id": "7fd19328-953a-4388-9083-ec9b151ae0b5",
+        "created_at": "2026-11-02T12:06:15.093501-08:00",
+        "score_debug": {
+          "combined_score": 0.6306870600000001,
+          "semantic_score": 0.50957894,
+          "bm25_score": 0.0,
+          "entity_boost": 0.43645165
+        }
+      },
+      {
+        "memory": "User was recommended coleslaw as a classic BBQ side to complement ribs and brisket, providing a creamy, lightly vinegared crunch that balances the meats’ richness.",
+        "score": 0.61464584,
+        "id": "bdc09a38-5dce-44a5-b6f2-ba636cde2413",
+        "created_at": "2026-11-02T11:02:26.518792-08:00",
+        "score_debug": {
+          "combined_score": 0.61464584,
+          "semantic_score": 0.51584816,
+          "bm25_score": 0.0,
+          "entity_boost": 0.4061206
+        }
+      },
+      {
+        "memory": "User has recently (around late October to early November 2026) been experimenting with different pasta sauces and wants tips for making a good homemade tomato sauce using canned tomatoes.",
+        "score": 0.6096104333333333,
+        "id": "033a0584-ddc0-4764-a225-a002ffb28078",
+        "created_at": "2026-11-02T09:35:07.771134-08:00",
+        "score_debug": {
+          "combined_score": 0.6096104333333333,
+          "semantic_score": 0.5055499,
+          "bm25_score": 0.0,
+          "entity_boost": 0.40886575
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned to try Killer Hogs BBQ Rub on a brisket after hearing great things about it and asked for tips on how to prep the brisket before applying the rub.",
+        "score": 0.6062097655677655,
+        "id": "a9b2b328-ed81-4ba1-89ef-57a00f3ba0e5",
+        "created_at": "2026-11-02T11:00:59.709983-08:00",
+        "score_debug": {
+          "combined_score": 0.6062097655677655,
+          "semantic_score": 0.498113,
+          "bm25_score": 0.0,
+          "entity_boost": 0.4112016483516484
+        }
+      },
+      {
+        "memory": "User plans to host another backyard BBQ in early November 2026 and wants to try new recipes to change up the menu.",
+        "score": 0.5933239,
+        "id": "458e4fe6-d94a-4ece-b283-f422784d75c1",
+        "created_at": "2026-11-02T12:04:33.087828-08:00",
+        "score_debug": {
+          "combined_score": 0.5933239,
+          "semantic_score": 0.5042573,
+          "bm25_score": 0.0,
+          "entity_boost": 0.38572855
+        }
+      },
+      {
+        "memory": "User likes their food spicy and is especially interested in trying spicy salsas with tacos in Querétaro.",
+        "score": 0.5913942,
+        "id": "43391300-6b4c-479e-8bd9-2ab8b9b46c11",
+        "created_at": "2026-11-02T10:28:09.869209-08:00",
+        "score_debug": {
+          "combined_score": 0.5913942,
+          "semantic_score": 0.5247873,
+          "bm25_score": 0.0,
+          "entity_boost": 0.362304
+        }
+      },
+      {
+        "memory": "User likes the idea of experimenting with different marinades and is seeking options to use on grilled chicken and fish to add variety and flavor.",
+        "score": 0.5777792,
+        "id": "e13c796d-85b1-433e-b5cc-ec1dd3077755",
+        "created_at": "2026-11-02T09:39:40.255023-08:00",
+        "score_debug": {
+          "combined_score": 0.5777792,
+          "semantic_score": 0.5228226,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3438462
+        }
+      },
+      {
+        "memory": "User plans to make grilled pineapple for an upcoming BBQ, inspired by friend Emily, who previously brought grilled pineapple to the user's birthday party.",
+        "score": 0.5729762133333334,
+        "id": "d8e555c8-195a-477c-a618-177d91d2a8d8",
+        "created_at": "2026-11-02T12:05:19.588813-08:00",
+        "score_debug": {
+          "combined_score": 0.5729762133333334,
+          "semantic_score": 0.49849764,
+          "bm25_score": 0.0,
+          "entity_boost": 0.36096668
+        }
+      },
+      {
+        "memory": "User was recommended classic BBQ sides for ribs and brisket: creamy coleslaw with a hint of vinegar, sweet and smoky baked beans, grilled corn on the cob (butter, salt, pepper), and creamy potato salad with diced potatoes, mayonnaise, and herbs.",
+        "score": 0.5716006333333333,
+        "id": "744e52ef-e884-4375-a9c0-e67f59145ef0",
+        "created_at": "2026-11-02T10:57:07.601197-08:00",
+        "score_debug": {
+          "combined_score": 0.5716006333333333,
+          "semantic_score": 0.4555356,
+          "bm25_score": 0.0,
+          "entity_boost": 0.40186535
+        }
+      },
+      {
+        "memory": "User is planning to host another backyard BBQ in November 2026 and is seeking side dishes that pair well with ribs and brisket to complete the menu.",
+        "score": 0.5696198366666666,
+        "id": "bf874811-7acc-4edd-afe8-c1036fa2067d",
+        "created_at": "2026-11-02T10:57:07.596527-08:00",
+        "score_debug": {
+          "combined_score": 0.5696198366666666,
+          "semantic_score": 0.47664604,
+          "bm25_score": 0.0,
+          "entity_boost": 0.377783715
+        }
+      },
+      {
+        "memory": "The user was recommended gourmet burger toppings to elevate flavor: caramelized onions, mushrooms or bell peppers; crispy or applewood-smoked bacon; grilled pineapple; fried eggs; goat cheese; truffle aioli; grilled jalapeños; and pepper jack cheese.",
+        "score": 0.5688002333333334,
+        "id": "795c3338-1937-4032-8da2-a9acd325268c",
+        "created_at": "2026-11-02T12:05:53.901647-08:00",
+        "score_debug": {
+          "combined_score": 0.5688002333333334,
+          "semantic_score": 0.46743485,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3857655
+        }
+      },
+      {
+        "memory": "User was recommended Southern-inspired sides for the BBQ: braised collard greens with a smoky flavor, creamy mac and cheese, crispy deep-fried hushpuppies (cornbread batter balls), and crispy fried okra.",
+        "score": 0.5640511899999999,
+        "id": "dccfb42a-d1e1-4eaf-ba3a-f9a89b2ecbf2",
+        "created_at": "2026-11-02T10:57:07.606069-08:00",
+        "score_debug": {
+          "combined_score": 0.5640511899999999,
+          "semantic_score": 0.505243,
+          "bm25_score": 0.0,
+          "entity_boost": 0.340833785
+        }
+      },
+      {
+        "memory": "User has a new Weber gas grill that they love using for quick weeknight dinners.",
+        "score": 0.5626849566666667,
+        "id": "8cbc7384-3175-432a-8bd6-09a1c2eff88f",
+        "created_at": "2026-11-02T12:04:33.089706-08:00",
+        "score_debug": {
+          "combined_score": 0.5626849566666667,
+          "semantic_score": 0.5033353,
+          "bm25_score": 0.0,
+          "entity_boost": 0.340692135
+        }
+      },
+      {
+        "memory": "User was taught to manage acidity and texture in tomato sauce: add about 1/4 teaspoon baking soda to reduce acidity, optionally finish with dairy (heavy cream, butter, or Parmesan), simmer at least 30 minutes to meld flavors, make ahead to refrigerate or freeze, taste-adjust with salt, sugar, or herbs, and blend part or all of the sauce for smoothness.",
+        "score": 0.5618035266666667,
+        "id": "2fc0417f-bd25-4cc2-8d0a-a2ebd43496d4",
+        "created_at": "2026-11-02T09:35:07.790909-08:00",
+        "score_debug": {
+          "combined_score": 0.5618035266666667,
+          "semantic_score": 0.41958869,
+          "bm25_score": 0.0,
+          "entity_boost": 0.4231166
+        }
+      },
+      {
+        "memory": "User plans to cook a low-and-slow smoked brisket and requested tips on setting up their smoker for the recipe to ensure even cooking and good smoke.",
+        "score": 0.5606703199999999,
+        "id": "624b4782-cbed-4219-b41f-6ba0cc60e2ab",
+        "created_at": "2026-11-02T11:02:26.515407-08:00",
+        "score_debug": {
+          "combined_score": 0.5606703199999999,
+          "semantic_score": 0.4768602,
+          "bm25_score": 0.0,
+          "entity_boost": 0.36414528
+        }
+      },
+      {
+        "memory": "Assistant advised smoking brisket until about 160°F internal (around 4–5 hours), then wrapping and resting 2–3 hours, brushing with Kansas City Masterpiece BBQ sauce, and returning to the smoker ~30 minutes to set; also use a water pan to keep humidity.",
+        "score": 0.5549222268198468,
+        "id": "8452a59a-a541-41be-b6cc-09b6660e2af1",
+        "created_at": "2026-11-02T12:04:33.101384-08:00",
+        "score_debug": {
+          "combined_score": 0.5549222268198468,
+          "semantic_score": 0.38825357,
+          "bm25_score": 0.0,
+          "entity_boost": 0.4441297702297703
+        }
+      },
+      {
+        "memory": "User plans to cook a big batch of homemade tomato sauce around early November 2026 using canned tomatoes, onions, and bell peppers.",
+        "score": 0.5507081313147411,
+        "id": "e97693ee-aa02-4640-a049-68860829ef57",
+        "created_at": "2026-11-02T09:36:57.965013-08:00",
+        "score_debug": {
+          "combined_score": 0.5507081313147411,
+          "semantic_score": 0.47178894,
+          "bm25_score": 0.0,
+          "entity_boost": 0.35427325697211154
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned to make burgers and hot dogs and asked for ideas to make them more interesting, specifically seeking unique toppings and preparation methods they can use.",
+        "score": 0.54326348,
+        "id": "c3644176-065f-48c0-8c81-f616269ada14",
+        "created_at": "2026-11-02T12:05:53.897166-08:00",
+        "score_debug": {
+          "combined_score": 0.54326348,
+          "semantic_score": 0.4779203,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33697492
+        }
+      },
+      {
+        "memory": "The user was advised to pat the brisket dry, apply a binder such as yellow mustard, hot sauce, or olive oil, and then apply the Killer Hogs BBQ Rub evenly to coat all surfaces.",
+        "score": 0.5432209922344323,
+        "id": "74750129-b367-4cce-853b-8dc2133718fb",
+        "created_at": "2026-11-02T11:00:59.717335-08:00",
+        "score_debug": {
+          "combined_score": 0.5432209922344323,
+          "semantic_score": 0.40362984,
+          "bm25_score": 0.0,
+          "entity_boost": 0.4112016483516484
+        }
+      },
+      {
+        "memory": "User was advised to balance tomato sauce acidity with about 1/4 teaspoon baking soda or a 1/4 cup splash of red wine, simmer 2–3 hours (up to 6–8 hours or overnight) for deeper flavor, and freeze in airtight containers or bags for up to 6 months.",
+        "score": 0.5414144333333333,
+        "id": "399a3036-0c6e-4a57-8d92-4d7d8d79e074",
+        "created_at": "2026-11-02T09:36:57.974305-08:00",
+        "score_debug": {
+          "combined_score": 0.5414144333333333,
+          "semantic_score": 0.4386907,
+          "bm25_score": 0.0,
+          "entity_boost": 0.37343095
+        }
+      },
+      {
+        "memory": "User loves trying new foods and flavors and is enthusiastic about exploring more Indian dishes that use traditional spices.",
+        "score": 0.53884564,
+        "id": "8b2cb449-e915-4f87-ad89-2b9a24a21cc1",
+        "created_at": "2026-11-02T09:26:19.571948-08:00",
+        "score_debug": {
+          "combined_score": 0.53884564,
+          "semantic_score": 0.46535116,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3429173
+        }
+      },
+      {
+        "memory": "User plans to cook chicken parmesan again during the week of November 2, 2026, and is seeking a different simple, healthy side dish that will complement the rich parmesan flavor.",
+        "score": 0.5353815852614053,
+        "id": "50c9d7cc-baf5-432e-a733-306d3affd89b",
+        "created_at": "2026-11-02T09:29:32.237286-08:00",
+        "score_debug": {
+          "combined_score": 0.5353815852614053,
+          "semantic_score": 0.44788027,
+          "bm25_score": 0.0,
+          "entity_boost": 0.355192107892108
+        }
+      },
+      {
+        "memory": "User was recommended grilled chicken marinades: Lemon-Herb (olive oil, lemon juice, garlic, rosemary, salt); Asian-Glazed (soy sauce, honey, rice vinegar, ginger, sesame oil); Mediterranean (olive oil, lemon juice, garlic, oregano, thyme, red pepper flakes); Indian-Style (yogurt, lemon juice, garam masala, cumin, coriander, cayenne); Chipotle Lime (lime juice, olive oil, chipotle in adobo, garlic, cumin).",
+        "score": 0.5350464666666667,
+        "id": "c66c2676-5bdf-4685-9000-bf1acded4522",
+        "created_at": "2026-11-02T09:39:40.265471-08:00",
+        "score_debug": {
+          "combined_score": 0.5350464666666667,
+          "semantic_score": 0.41472745,
+          "bm25_score": 0.0,
+          "entity_boost": 0.38784225
+        }
+      },
+      {
+        "memory": "User was recommended lighter BBQ sides: cucumber salad with a light vinaigrette, grilled vegetables (bell peppers, zucchini, onions), warm crumbly cornbread, and a fresh fruit salad with seasonal fruits like watermelon, berries, and grapes.",
+        "score": 0.5341364466666666,
+        "id": "2272a6e6-e5e9-4d42-aa5b-fe68c24d9e24",
+        "created_at": "2026-11-02T10:57:07.610041-08:00",
+        "score_debug": {
+          "combined_score": 0.5341364466666666,
+          "semantic_score": 0.40871322,
+          "bm25_score": 0.0,
+          "entity_boost": 0.39249145
+        }
+      },
+      {
+        "memory": "For the upcoming brisket, the user intends to use Killer Hogs BBQ Rub and plans to trim excess fat and remove the silver skin before applying the rub to improve tenderness.",
+        "score": 0.5325652866666667,
+        "id": "86cbb83b-e5a3-45a0-b825-3e75a9e81562",
+        "created_at": "2026-11-02T11:02:26.512774-08:00",
+        "score_debug": {
+          "combined_score": 0.5325652866666667,
+          "semantic_score": 0.47814423,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3207037
+        }
+      },
+      {
+        "memory": "Assistant suggested internationally inspired burger variations: a Korean BBQ burger (beef marinated with gochujang, soy sauce, brown sugar) topped with kimchi slaw and cilantro; a Greek burger with feta, kalamata olives, tzatziki; and a Mexican burger with pepper jack, avocado, and chipotle mayo.",
+        "score": 0.5294624666666666,
+        "id": "116e48c4-254c-4e2c-aa41-8b487755120e",
+        "created_at": "2026-11-02T12:05:53.906376-08:00",
+        "score_debug": {
+          "combined_score": 0.5294624666666666,
+          "semantic_score": 0.38352925,
+          "bm25_score": 0.0,
+          "entity_boost": 0.41066445
+        }
+      },
+      {
+        "memory": "User was recommended grilled fish marinades: Citrus-Dill (olive oil, lemon juice, dill, garlic, salt); Asian-Inspired (soy sauce, honey, rice vinegar, ginger, sesame oil); Herb-Garlic (olive oil, garlic, parsley, thyme, lemon zest); Lime-Cilantro (lime juice, olive oil, cilantro, garlic, red pepper flakes); Balsamic Glaze (olive oil, balsamic vinegar, honey, thyme).",
+        "score": 0.52735734,
+        "id": "7122dcab-c8ab-4f66-bbbe-f50b5ed474ee",
+        "created_at": "2026-11-02T09:39:40.274128-08:00",
+        "score_debug": {
+          "combined_score": 0.52735734,
+          "semantic_score": 0.39669138,
+          "bm25_score": 0.0,
+          "entity_boost": 0.39434463
+        }
+      },
+      {
+        "memory": "For smoking pulled pork, the user was recommended mild woods: apple and cherry for fruity sweetness, hickory for classic smoke used sparingly, and pecan for nutty depth; stronger mesquite or oak were discouraged as they can overpower the meat.",
+        "score": 0.52723247,
+        "id": "237ffc74-04c2-40dd-9f4a-0175a8469d38",
+        "created_at": "2026-11-02T12:06:15.102419-08:00",
+        "score_debug": {
+          "combined_score": 0.52723247,
+          "semantic_score": 0.45334873,
+          "bm25_score": 0.0,
+          "entity_boost": 0.337499975
+        }
+      },
+      {
+        "memory": "User intends to try all of the previously recommended taco spots in Querétaro after hearing the suggestions.",
+        "score": 0.5242939,
+        "id": "87d1a47e-f96e-4c26-8036-2555a4acecc6",
+        "created_at": "2026-11-02T10:28:09.871680-08:00",
+        "score_debug": {
+          "combined_score": 0.5242939,
+          "semantic_score": 0.47977257,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30666828
+        }
+      },
+      {
+        "memory": "User was advised for canned-tomato sauce to choose high-quality San Marzano-style tomatoes (prefer crushed or diced), sauté onions and garlic in olive oil until soft and translucent (use a mix of yellow and red onions for depth), add tomato paste or sun-dried tomatoes for intensity, and season with basil, oregano, or bay leaves plus optional red pepper flakes for heat.",
+        "score": 0.52270948,
+        "id": "a6ad9d64-cde8-4ee1-82ab-438947e1c20f",
+        "created_at": "2026-11-02T09:35:07.782758-08:00",
+        "score_debug": {
+          "combined_score": 0.52270948,
+          "semantic_score": 0.37562287,
+          "bm25_score": 0.0,
+          "entity_boost": 0.40844135
+        }
+      },
+      {
+        "memory": "User likes the idea of sautéed spinach as a side and requested a simple recipe, guidance on how much garlic to use, and suggestions for additional ingredients to make it more interesting.",
+        "score": 0.5216997866666667,
+        "id": "8f719766-be3f-4548-b89a-19bbef9f75dd",
+        "created_at": "2026-11-02T09:32:03.604700-08:00",
+        "score_debug": {
+          "combined_score": 0.5216997866666667,
+          "semantic_score": 0.45815513,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32439455
+        }
+      },
+      {
+        "memory": "Assistant provided a simple brisket dry rub recipe: 2 tbsp brown sugar, 2 tbsp smoked paprika, 2 tbsp chili powder, 1 tbsp garlic powder, 1 tbsp onion powder, 1 tbsp salt, and 1 tbsp black pepper.",
+        "score": 0.5216333133333334,
+        "id": "7559cad0-e4a9-412f-ba98-e38cc1cdf2a2",
+        "created_at": "2026-11-02T12:04:33.097651-08:00",
+        "score_debug": {
+          "combined_score": 0.5216333133333334,
+          "semantic_score": 0.41055757,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3718924
+        }
+      },
+      {
+        "memory": "User plans in early November 2026 to season their homemade tomato sauce with garlic powder and to add onions and bell peppers for extra flavor and texture.",
+        "score": 0.5188550399999999,
+        "id": "85ee81ba-1fd2-4a3b-b604-efc23edc1537",
+        "created_at": "2026-11-02T09:37:41.434667-08:00",
+        "score_debug": {
+          "combined_score": 0.5188550399999999,
+          "semantic_score": 0.44758886,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3306937
+        }
+      },
+      {
+        "memory": "User plans to host another backyard BBQ around November 2026 and is seeking side dishes that pair well with ribs and brisket for menu planning.",
+        "score": 0.5186611866666667,
+        "id": "7d83da13-6146-4f3f-bb7b-4c767913b7c4",
+        "created_at": "2026-11-02T11:02:26.510300-08:00",
+        "score_debug": {
+          "combined_score": 0.5186611866666667,
+          "semantic_score": 0.48679048,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2912013
+        }
+      },
+      {
+        "memory": "User wants to add chopped onions to the skillet with garlic for added flavor in the sautéed spinach side for chicken parmesan, indicating a preference for onion–garlic flavors.",
+        "score": 0.5165778233333334,
+        "id": "df25935c-8c5b-497f-bcb9-e8f5e495a57a",
+        "created_at": "2026-11-02T09:33:29.660403-08:00",
+        "score_debug": {
+          "combined_score": 0.5165778233333334,
+          "semantic_score": 0.43719155,
+          "bm25_score": 0.0,
+          "entity_boost": 0.337675185
+        }
+      },
+      {
+        "memory": "User plans to try cooking some of the previously recommended Indian dishes at home and is seeking guidance on which spices to use more or less of depending on the dish.",
+        "score": 0.51309618,
+        "id": "788d9912-99bb-4f30-9d62-e36bb5cac79a",
+        "created_at": "2026-11-02T09:27:19.088636-08:00",
+        "score_debug": {
+          "combined_score": 0.51309618,
+          "semantic_score": 0.48166132,
+          "bm25_score": 0.0,
+          "entity_boost": 0.28798295
+        }
+      },
+      {
+        "memory": "User was recommended several spicy salsas to try in Querétaro: salsa roja (tomato, onion, garlic; serrano/jalapeño; medium-hot), salsa verde (tomatillo, cilantro; usually milder), habanero salsa (very hot; often with citrus and garlic), and chile de árbol salsa (very spicy). Start with small amounts and ask for extra chile.",
+        "score": 0.5120424666666666,
+        "id": "ebc1097b-b2fd-4ed8-9abc-40b2af08a3de",
+        "created_at": "2026-11-02T10:28:09.883278-08:00",
+        "score_debug": {
+          "combined_score": 0.5120424666666666,
+          "semantic_score": 0.3995519,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3685118
+        }
+      },
+      {
+        "memory": "User was advised to select ripe, sweet, and firm pineapples for grilling; 'Hawaiian Gold' or 'Smooth Cayenne' were recommended as popular varieties due to their sweetness and sturdy texture.",
+        "score": 0.5112982466666667,
+        "id": "a1285a80-a420-447e-b6d5-2f67ea290150",
+        "created_at": "2026-11-02T12:05:19.592341-08:00",
+        "score_debug": {
+          "combined_score": 0.5112982466666667,
+          "semantic_score": 0.41080222,
+          "bm25_score": 0.0,
+          "entity_boost": 0.35614515
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for recommendations on where to find high-quality Indian spices for home cooking and whether to buy them at regular grocery stores or seek better options.",
+        "score": 0.5065960666666667,
+        "id": "89fb08bf-389a-4a92-a229-ae6ee94d240e",
+        "created_at": "2026-11-02T09:28:04.888022-08:00",
+        "score_debug": {
+          "combined_score": 0.5065960666666667,
+          "semantic_score": 0.42593297,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33396113
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked about common spices used in Indian cuisine and how they are incorporated into dishes, indicating an interest in Indian cooking and spice usage.",
+        "score": 0.50534175,
+        "id": "8e0b10ad-6800-4fa5-84ba-0acb1b9f8053",
+        "created_at": "2026-11-02T09:24:39.795888-08:00",
+        "score_debug": {
+          "combined_score": 0.50534175,
+          "semantic_score": 0.45594734,
+          "bm25_score": 0.0,
+          "entity_boost": 0.302065285
+        }
+      },
+      {
+        "memory": "Additional brisket prep advice included letting the rubbed brisket sit at room temperature for about 1 hour before smoking, optionally injecting a marinade or mop sauce for extra flavor, and keeping it moist by spritzing hourly during smoking while following proper food safety.",
+        "score": 0.5041782933333333,
+        "id": "bf8f272a-f269-47aa-9fee-ff49f49cb7cc",
+        "created_at": "2026-11-02T11:00:59.721854-08:00",
+        "score_debug": {
+          "combined_score": 0.5041782933333333,
+          "semantic_score": 0.41037834,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3458891
+        }
+      },
+      {
+        "memory": "User prefers seasoning roasted vegetables with garlic powder because they have found it significantly enhances the vegetables' flavor.",
+        "score": 0.5014677533333334,
+        "id": "b63dfb3f-3a70-478a-95a2-048c19ac656e",
+        "created_at": "2026-11-02T09:29:32.242280-08:00",
+        "score_debug": {
+          "combined_score": 0.5014677533333334,
+          "semantic_score": 0.4096954,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34250623
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user decided to trim excess fat and remove the silver skin from their brisket before applying the rub, believing this improves tenderness as part of preparing a Low and Slow Smoked Brisket.",
+        "score": 0.5013869176626826,
+        "id": "eb31d98e-3250-4b9d-b01d-5447ad3ff735",
+        "created_at": "2026-11-02T11:01:33.496451-08:00",
+        "score_debug": {
+          "combined_score": 0.5013869176626826,
+          "semantic_score": 0.381617,
+          "bm25_score": 0.0,
+          "entity_boost": 0.37046337649402394
+        }
+      },
+      {
+        "memory": "User is interested in off-the-beaten-path vineyards in Tuscany that produce exceptional wines, indicating a preference for exploring lesser-known producers when considering Italian wine regions.",
+        "score": 0.4995629466666667,
+        "id": "33f8a487-d340-44ac-ba7a-d79d7a2356b6",
+        "created_at": "2026-11-02T11:02:26.524156-08:00",
+        "score_debug": {
+          "combined_score": 0.4995629466666667,
+          "semantic_score": 0.43350387,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31584055
+        }
+      },
+      {
+        "memory": "Additional side ideas were recommended for the BBQ: grilled or baked garlic bread, roasted sweet potatoes with herbs and spices, and a simple green salad with mixed greens, cherry tomatoes, and a light vinaigrette.",
+        "score": 0.49671902,
+        "id": "82cf810b-2ba9-4fbd-8440-011a3583c393",
+        "created_at": "2026-11-02T10:57:07.613845-08:00",
+        "score_debug": {
+          "combined_score": 0.49671902,
+          "semantic_score": 0.43647778,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30860075
+        }
+      },
+      {
+        "memory": "Additional BBQ tips were provided: use high-quality ingredients (fresh, never frozen beef and premium hot dogs); avoid overcooking and cook to safe internal temps (burgers 160°F, hot dogs 165°F); and offer creative buns like artisanal or pretzel buns, or lettuce wraps.",
+        "score": 0.4962339966666667,
+        "id": "66549469-2742-479a-99f8-45481571e464",
+        "created_at": "2026-11-02T12:05:53.920932-08:00",
+        "score_debug": {
+          "combined_score": 0.4962339966666667,
+          "semantic_score": 0.35743257,
+          "bm25_score": 0.0,
+          "entity_boost": 0.386918425
+        }
+      },
+      {
+        "memory": "User was provided identification cues for furniture, artwork, and ceramics/porcelain: for furniture, inspect carvings, signatures, labels, and styles (e.g., Chippendale, Victorian, Art Deco, Arts and Crafts); for artwork, verify signatures, dates, and provenance; for ceramics/porcelain, check maker’s marks and distinctive styles (e.g., Chinese export, Delft, Royal Worcester).",
+        "score": 0.49418480000000004,
+        "id": "64db0375-4452-4a3a-8306-b93955f76130",
+        "created_at": "2026-11-02T11:41:50.889544-08:00",
+        "score_debug": {
+          "combined_score": 0.49418480000000004,
+          "semantic_score": 0.4387144,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3025628
+        }
+      },
+      {
+        "memory": "Assistant recommended hot dog toppings and condiments: chili with shredded cheese and diced onions; Chicago-style (relish, onions, tomatoes, sport peppers, celery salt); Southwestern (chipotle peppers, avocado, sour cream); plus bacon jam, spicy mustard mixed with hot sauce, and chili-lime aioli.",
+        "score": 0.4937069666666667,
+        "id": "3b632db4-bf41-4d25-9e51-4b9e89d11ef2",
+        "created_at": "2026-11-02T12:05:53.913814-08:00",
+        "score_debug": {
+          "combined_score": 0.4937069666666667,
+          "semantic_score": 0.37837425,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3621862
+        }
+      },
+      {
+        "memory": "User was given marinade tips: include an acid (lemon juice or vinegar), use healthy oil (olive or avocado), add aromatics (garlic, ginger, onions) with complementary herbs/spices; marinate 30–60 minutes—no more than 2 hours for chicken and 30 minutes for fish; always marinate in the refrigerator.",
+        "score": 0.49264541666666667,
+        "id": "d2e4b3f7-fd98-41b0-b392-dfe8e64a7526",
+        "created_at": "2026-11-02T09:39:40.283040-08:00",
+        "score_debug": {
+          "combined_score": 0.49264541666666667,
+          "semantic_score": 0.3700627,
+          "bm25_score": 0.0,
+          "entity_boost": 0.368905425
+        }
+      },
+      {
+        "memory": "User received a Big Batch Tomato Sauce recipe: 2 large onions, 2 large bell peppers, 3–4 minced garlic cloves, 2 cups chopped fresh tomatoes (or 1 can crushed) plus 1 can diced and 1 can whole, 1 tsp each dried oregano and basil, salt and pepper; roast veg, sauté garlic, add tomatoes and herbs, simmer 2–3 hours, then cool and store or freeze.",
+        "score": 0.49151081999999996,
+        "id": "72ccc39c-85b6-4073-be2b-133c6c2b5a47",
+        "created_at": "2026-11-02T09:36:57.980449-08:00",
+        "score_debug": {
+          "combined_score": 0.49151081999999996,
+          "semantic_score": 0.344954,
+          "bm25_score": 0.0,
+          "entity_boost": 0.39231223
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked whether there are any current sales or discounts on walnuts available on the e-commerce websites they are considering, indicating continued interest in finding budget-friendly walnut options.",
+        "score": 0.49094311333333335,
+        "id": "af265949-38d5-427c-9c84-5c042ec87d42",
+        "created_at": "2026-11-02T11:30:37.212884-08:00",
+        "score_debug": {
+          "combined_score": 0.49094311333333335,
+          "semantic_score": 0.4452672,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29114747
+        }
+      },
+      {
+        "memory": "Further tips provided: watch closely to avoid burning, use a grill mat to prevent sticking, add mesquite or apple wood chips for smokiness, and serve warm or at room temperature with mint, basil, or a dollop of whipped cream.",
+        "score": 0.49022676666666665,
+        "id": "20c604f3-78ff-4c09-b580-3d0869bbc144",
+        "created_at": "2026-11-02T12:05:19.599638-08:00",
+        "score_debug": {
+          "combined_score": 0.49022676666666665,
+          "semantic_score": 0.39914647,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33619368
+        }
+      },
+      {
+        "memory": "The user was advised to trim the brisket by removing excess fat (especially on the fat cap) and to remove the silver skin from the underside to promote even cooking and better rub penetration.",
+        "score": 0.4881997333333333,
+        "id": "79e0c1ef-1530-485b-a358-bf9526cc3331",
+        "created_at": "2026-11-02T11:00:59.713597-08:00",
+        "score_debug": {
+          "combined_score": 0.4881997333333333,
+          "semantic_score": 0.37819523,
+          "bm25_score": 0.0,
+          "entity_boost": 0.35410437
+        }
+      },
+      {
+        "memory": "The user was advised to use a boneless pork shoulder/Boston butt (about 2–3 pounds), season at least 2 hours or overnight, smoke at 225–250°F for 8–10 hours, rest 30–60 minutes, and shred with forks, claws, or a stand mixer; monitor for 190–195°F internal, optionally add bacon, sausage, or butter in the last hour, and experiment with spices or sauces.",
+        "score": 0.48813980333333334,
+        "id": "3572532e-0663-469e-9533-822b3cd51a79",
+        "created_at": "2026-11-02T12:06:15.099071-08:00",
+        "score_debug": {
+          "combined_score": 0.48813980333333334,
+          "semantic_score": 0.38203683,
+          "bm25_score": 0.0,
+          "entity_boost": 0.350172875
+        }
+      },
+      {
+        "memory": "User was advised on spice usage: use cumin sparingly due to its strong, slightly bitter flavor (good in curries, roasted vegetables, and lentil soups); use turmeric for golden color and earthy notes in rice, soups, stews, and marinades.",
+        "score": 0.4857989733333333,
+        "id": "d93398de-4f32-4a82-8b1d-df0a5264dc51",
+        "created_at": "2026-11-02T09:27:19.096503-08:00",
+        "score_debug": {
+          "combined_score": 0.4857989733333333,
+          "semantic_score": 0.37094146,
+          "bm25_score": 0.0,
+          "entity_boost": 0.357757
+        }
+      },
+      {
+        "memory": "User received valuation guidance that value depends on condition, rarity or special editions, brand and model desirability (e.g., Remington, Underwood, Royal), age and historical significance, aesthetic appeal, and provenance such as documented ownership or exhibitions.",
+        "score": 0.4843923150582751,
+        "id": "deadc7ec-41b2-426c-a20f-dc9680696ae7",
+        "created_at": "2026-11-02T11:39:35.701715-08:00",
+        "score_debug": {
+          "combined_score": 0.4843923150582751,
+          "semantic_score": 0.43170106,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29488741258741263
+        }
+      },
+      {
+        "memory": "User was taught general incorporation methods: some spices are added at the beginning of cooking to infuse flavor, others are tempered or added at the end, some are used as garnish, and many are combined into spice blends.",
+        "score": 0.4836635,
+        "id": "2de95c74-013f-48e2-bac8-14e677f7ea0b",
+        "created_at": "2026-11-02T09:24:39.830774-08:00",
+        "score_debug": {
+          "combined_score": 0.4836635,
+          "semantic_score": 0.38062778,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34486747
+        }
+      },
+      {
+        "memory": "The user intends to seek out and try regional foods while attending Festival de la Sierra Gorda during their trip.",
+        "score": 0.48109784000000005,
+        "id": "4087259d-fdc3-4149-946b-88221f49cfa9",
+        "created_at": "2026-11-02T10:25:14.869831-08:00",
+        "score_debug": {
+          "combined_score": 0.48109784000000005,
+          "semantic_score": 0.40015736,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3214894
+        }
+      },
+      {
+        "memory": "User received cooking instructions for that sauce: sauté onions and bell peppers until tender and caramelized, add garlic powder or minced garlic for 1 minute, then tomatoes and herbs; simmer 2–3 hours and adjust seasoning. Balance acidity with a splash of red wine or about 1/4 tsp baking soda; cool, then store or freeze airtight. Red bell peppers yield a sweeter flavor.",
+        "score": 0.47846853333333333,
+        "id": "265bee65-c082-4184-a6e7-043e53f7795a",
+        "created_at": "2026-11-02T09:37:41.448402-08:00",
+        "score_debug": {
+          "combined_score": 0.47846853333333333,
+          "semantic_score": 0.35997415,
+          "bm25_score": 0.0,
+          "entity_boost": 0.35772865
+        }
+      },
+      {
+        "memory": "User was recommended Indian dishes for the party: Chicken Tikka Masala (marinated chicken in creamy tomato sauce), Samosas (spiced potato-and-pea pastries), and Palak Paneer (spinach with paneer), ideally paired with basmati rice or naan.",
+        "score": 0.47724115333333333,
+        "id": "ced91dcf-e776-4871-8b63-b8118054c861",
+        "created_at": "2026-11-02T10:36:09.152711-08:00",
+        "score_debug": {
+          "combined_score": 0.47724115333333333,
+          "semantic_score": 0.30763018,
+          "bm25_score": 0.0,
+          "entity_boost": 0.40823155
+        }
+      },
+      {
+        "memory": "User wants to pronounce Indian dish names correctly to impress their foodie friends and avoid embarrassment, reflecting enthusiasm to share newfound knowledge of Indian cuisine.",
+        "score": 0.4769566533333333,
+        "id": "738e22e9-f016-41cf-bf5b-da832c14693e",
+        "created_at": "2026-11-02T09:28:51.551448-08:00",
+        "score_debug": {
+          "combined_score": 0.4769566533333333,
+          "semantic_score": 0.42416608,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2912689
+        }
+      },
+      {
+        "memory": "User was recommended Argentine beverages for the dinner party: mate (yerba mate tea served in a shared gourd with a bombilla), Fernet and Coke, and Argentine wines including Malbec, Torrontés, and Cabernet Sauvignon.",
+        "score": 0.47651451333333333,
+        "id": "f7ba3001-9c63-4d57-a7ed-ae0f4656a441",
+        "created_at": "2026-11-02T10:40:06.814436-08:00",
+        "score_debug": {
+          "combined_score": 0.47651451333333333,
+          "semantic_score": 0.36922947,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3455423
+        }
+      },
+      {
+        "memory": "Additional reminders from the assistant for the user's brisket cook: be patient because low-and-slow smoking takes most of the day; keep the smoker clean and well maintained for food safety; and use a meat thermometer to reach an internal temperature of 160°F for medium-rare or 180°F for medium.",
+        "score": 0.47536700666666665,
+        "id": "5f31111b-7225-4fd8-8be6-2d0d25f6f1c3",
+        "created_at": "2026-11-02T11:01:33.512249-08:00",
+        "score_debug": {
+          "combined_score": 0.47536700666666665,
+          "semantic_score": 0.38461316,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32843735
+        }
+      },
+      {
+        "memory": "User was provided an overview of common Indian spices and uses: turmeric (adds color and flavor to curries, rice, and chutneys); cumin (roasted for earthy notes, ground for nutty taste in curries); coriander (ground seeds in blends; leaves as garnish); cardamom (sweets, biryanis, curries, tea); mustard seeds (tempering, pungent); fenugreek (curries, lentils, chutneys; medicinal properties); garam masala (blend incl. cinnamon, cardamom, cloves, cumin; used in biryanis, curries, soups).",
+        "score": 0.47384496666666664,
+        "id": "2ffc297a-ce09-4ed8-aa60-1f1caecbbb07",
+        "created_at": "2026-11-02T09:24:39.821498-08:00",
+        "score_debug": {
+          "combined_score": 0.47384496666666664,
+          "semantic_score": 0.37486482,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33590263
+        }
+      },
+      {
+        "memory": "User was instructed to temper mustard seeds in hot oil before adding other ingredients to release a nutty, pungent flavor, and to start with small amounts of spices and increase gradually to taste since it’s easier to add more than to remove excess.",
+        "score": 0.47354102000000003,
+        "id": "a6cba47a-0f80-4de8-93ac-62f85936afb2",
+        "created_at": "2026-11-02T09:27:19.109043-08:00",
+        "score_debug": {
+          "combined_score": 0.47354102000000003,
+          "semantic_score": 0.36084253,
+          "bm25_score": 0.0,
+          "entity_boost": 0.349469
+        }
+      },
+      {
+        "memory": "User was recommended Indian beverages for the dinner party: masala chai (spiced tea with milk and sugar), lassi (yogurt-based, sweet or salty), and nimbu pani (limeade with spices like cumin and black salt).",
+        "score": 0.4725625466666667,
+        "id": "d94f86cc-5d69-4202-b925-0f9de5aa3646",
+        "created_at": "2026-11-02T10:40:06.821308-08:00",
+        "score_debug": {
+          "combined_score": 0.4725625466666667,
+          "semantic_score": 0.37575227,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33309155
+        }
+      },
+      {
+        "memory": "User received a Basic Homemade Tomato Sauce recipe: 2 tbsp olive oil; 1 medium diced onion; 3 minced garlic cloves; 1 (28-oz) can crushed tomatoes; 1 tsp dried basil; 1 tsp dried oregano; salt/pepper; optional tomato paste, sun-dried tomatoes, red pepper flakes, heavy cream, or Parmesan. Steps: sauté onion/garlic; add tomatoes and herbs; stir in paste if using; simmer ≥30 minutes; adjust seasoning; use immediately or store airtight.",
+        "score": 0.46995743333333334,
+        "id": "42dcb94a-8991-4a60-96cf-41a1ab3cfdf9",
+        "created_at": "2026-11-02T09:35:07.800199-08:00",
+        "score_debug": {
+          "combined_score": 0.46995743333333334,
+          "semantic_score": 0.32278687,
+          "bm25_score": 0.0,
+          "entity_boost": 0.38214928
+        }
+      },
+      {
+        "memory": "User was recommended protein powder flavors for frozen-fruit smoothie packs: Vanilla (berries, mango, pineapple), Strawberries & Cream (strawberries, blueberries, raspberries), Mint Chocolate Chip (banana, pineapple, mango), Tropical Fruit (pineapple, mango, papaya), Peanut Butter Cup (banana, berries, spinach), and Cinnamon Swirl (apples, pears).",
+        "score": 0.4667364733333333,
+        "id": "9976f98b-5fd1-44f6-ae0c-14977c33fa9e",
+        "created_at": "2026-11-02T09:43:14.578690-08:00",
+        "score_debug": {
+          "combined_score": 0.4667364733333333,
+          "semantic_score": 0.35729408,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34281063
+        }
+      },
+      {
+        "memory": "Additional recommendations for Tuscan-area wineries included: Podere Poggio Scalette (Greve in Chianti; organic/biodynamic; unique Sangiovese blends), Casanova della Spinetta (Barbera d’Asti region; bold Barolo/Barbaresco), La Gerla (Montalcino; classic Brunello), Fattoria Le Pupille (Maremma; award-winning Morellino di Scansano; innovative), and Querciabella (Chianti Classico; organic/biodynamic; sustainability focus).",
+        "score": 0.4660817366666666,
+        "id": "92dcd3fb-2492-4685-8777-798dc030c430",
+        "created_at": "2026-11-02T11:02:26.536429-08:00",
+        "score_debug": {
+          "combined_score": 0.4660817366666666,
+          "semantic_score": 0.37654477,
+          "bm25_score": 0.0,
+          "entity_boost": 0.322577835
+        }
+      },
+      {
+        "memory": "Assistant proposed creative burger patty mix-ins: bacon and shredded cheddar mixed into the meat; sautéed mushrooms and onions for added moisture and flavor; and a spicy Southwestern blend with diced jalapeños, chili powder, and cumin.",
+        "score": 0.46474882666666667,
+        "id": "dc5c5664-a743-41cb-ab90-f530420f0dde",
+        "created_at": "2026-11-02T12:05:53.909695-08:00",
+        "score_debug": {
+          "combined_score": 0.46474882666666667,
+          "semantic_score": 0.33247864,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3646446
+        }
+      },
+      {
+        "memory": "Assistant provided a real-world example of a partnership gone wrong: the NFL’s deal with Papa John’s soured amid 2017 national-anthem protest controversy when CEO John Schnatter blamed the NFL for declining sales; the relationship deteriorated and the NFL ended its Papa John’s sponsorship in February 2018.",
+        "score": 0.4636588666666667,
+        "id": "a61e18d5-8044-4a5e-bba3-603d5d6d468b",
+        "created_at": "2026-11-02T09:45:47.052727-08:00",
+        "score_debug": {
+          "combined_score": 0.4636588666666667,
+          "semantic_score": 0.37803712,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31745118
+        }
+      },
+      {
+        "memory": "Assistant also provided pronunciations for Chana Masala (“CHA-na ma-SA-la”), Biryani (“BIR-ya-nee”), and Butter Chicken (“BUH-tur CHIK-in”) to help the user say these dish names correctly.",
+        "score": 0.4626192333333334,
+        "id": "c4b216d4-b63a-4489-a468-f482ee94a60d",
+        "created_at": "2026-11-02T09:28:51.562255-08:00",
+        "score_debug": {
+          "combined_score": 0.4626192333333334,
+          "semantic_score": 0.3803246,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31360425
+        }
+      },
+      {
+        "memory": "Assistant provided a tangy, creamy coleslaw recipe to cut smoked brisket’s richness, yielding about 4 cups (serves 8–10): 2 cups shredded cabbage, 1 cup shredded carrots, 1/2 cup mayonnaise, 2 tbsp apple cider vinegar, 1 tbsp Dijon mustard, 1 tsp sugar, salt, pepper, and 2 tbsp chopped parsley; whisk dressing, toss with vegetables, and chill 30+ minutes. Tips: use a mandoline/processor, adjust vinegar/sweetness, add jalapeños/red pepper flakes, or 1–2 tbsp sour cream/Greek yogurt.",
+        "score": 0.46220057333333325,
+        "id": "fee97384-a145-4196-9d08-7503f96cd8a8",
+        "created_at": "2026-11-02T12:04:59.415059-08:00",
+        "score_debug": {
+          "combined_score": 0.46220057333333325,
+          "semantic_score": 0.31493866,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3783622
+        }
+      },
+      {
+        "memory": "User was recommended Indian desserts for the dinner party: Gulab Jamun (fried milk dumplings in rose–cardamom syrup), Jalebi (crispy syrup-soaked spirals), and Kulfi (dense ice cream flavored with cardamom or saffron).",
+        "score": 0.46166551333333333,
+        "id": "90ae9e22-793b-4bc7-a3fd-5e111837b207",
+        "created_at": "2026-11-02T10:41:28.738803-08:00",
+        "score_debug": {
+          "combined_score": 0.46166551333333333,
+          "semantic_score": 0.33685207,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3556462
+        }
+      },
+      {
+        "memory": "User was recommended Poggio di Sotto in Montalcino (boutique winery known for elegant Brunellos; tastings and tours by appointment), Tenuta dell'Ornellaia in Bolgheri (high-end producer of celebrated Super Tuscans; tastings and tours by reservation), and Castello Banfi in the Brunello di Montalcino region (castle estate with award-winning Brunellos; tastings, tours, and gourmet dining).",
+        "score": 0.45992984000000003,
+        "id": "712eb801-40c9-4ac2-ab54-9061c93c05a6",
+        "created_at": "2026-11-02T11:03:57.889860-08:00",
+        "score_debug": {
+          "combined_score": 0.45992984000000003,
+          "semantic_score": 0.36572754,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32416722
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user was deciding which Tuscan vineyard to visit next and specifically sought hidden-gem, lesser-known wineries worth checking out for an upcoming visit.",
+        "score": 0.45984656000000007,
+        "id": "e30adb08-fa2a-4a2a-96d1-3bf05e583d09",
+        "created_at": "2026-11-02T11:04:28.447595-08:00",
+        "score_debug": {
+          "combined_score": 0.45984656000000007,
+          "semantic_score": 0.38995674,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2998131
+        }
+      },
+      {
+        "memory": "User was recommended additional Tuscan vineyards: Castello di Brolio in Chianti Classico (historic castle with a long winemaking tradition and stunning countryside views) and Barone Ricasoli in Chianti Classico (longstanding estate producing classic Chianti and Super Tuscan blends; tours and tastings offered year-round).",
+        "score": 0.45795557333333337,
+        "id": "272648b0-df89-4ab2-bfde-74c44646db7d",
+        "created_at": "2026-11-02T11:03:57.880558-08:00",
+        "score_debug": {
+          "combined_score": 0.45795557333333337,
+          "semantic_score": 0.35676506,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3301683
+        }
+      },
+      {
+        "memory": "User’s usual post-workout dinner is grilled chicken or fish served with quinoa and steamed vegetables.",
+        "score": 0.45733939999999995,
+        "id": "f2d6412d-e069-4bb2-b2a5-6a3f71ebd2c7",
+        "created_at": "2026-11-02T09:38:34.115486-08:00",
+        "score_debug": {
+          "combined_score": 0.45733939999999995,
+          "semantic_score": 0.3422697,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3437394
+        }
+      },
+      {
+        "memory": "User plans to make protein smoothie packs for post-workout recovery as of November 2, 2026, using frozen fruit and protein powder so a quick blend after gym sessions is easy.",
+        "score": 0.4569332,
+        "id": "7555888c-2256-4d26-a564-2312a999083d",
+        "created_at": "2026-11-02T09:43:14.569080-08:00",
+        "score_debug": {
+          "combined_score": 0.4569332,
+          "semantic_score": 0.366541,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3188588
+        }
+      },
+      {
+        "memory": "User was recommended protein-rich main courses: turkey or chicken burgers (lean, grilled or pan-seared, on whole-grain buns with avocado/veggies), grilled shrimp marinated in olive oil, garlic, and herbs with quinoa or brown rice, and pork tenderloin with teriyaki or BBQ alongside roasted sweet potatoes and steamed broccoli.",
+        "score": 0.4552057766666667,
+        "id": "67554cf4-36f5-4fcf-afa6-3d20986b132c",
+        "created_at": "2026-11-02T09:38:34.128346-08:00",
+        "score_debug": {
+          "combined_score": 0.4552057766666667,
+          "semantic_score": 0.24604535,
+          "bm25_score": 0.0,
+          "entity_boost": 0.436763315
+        }
+      },
+      {
+        "memory": "User was recommended Egyptian beverages for the dinner party: karkade (hibiscus tea served hot or cold, sweetened), sahlab (sweet milk drink thickened with orchid root powder, often flavored with cinnamon, cardamom, or rose water), and mint tea sweetened with sugar.",
+        "score": 0.45371948999999995,
+        "id": "06655d54-4942-4db4-bb9c-4cf2b508955f",
+        "created_at": "2026-11-02T10:40:06.827885-08:00",
+        "score_debug": {
+          "combined_score": 0.45371948999999995,
+          "semantic_score": 0.3719814,
+          "bm25_score": 0.0,
+          "entity_boost": 0.308597835
+        }
+      },
+      {
+        "memory": "User was provided a Garlic Powder Tomato Sauce recipe with ingredients: 2 tbsp olive oil; 1 large diced onion; 2 large diced bell peppers; 3–4 minced garlic cloves or 1/2 tsp garlic powder; 2 cups chopped fresh tomatoes or 1 can crushed; 1 can diced; 1 tsp dried oregano; 1 tsp dried basil; salt/pepper; optional red wine, beef broth, tomato paste, or aromatics like carrots, celery, or mushrooms.",
+        "score": 0.4535929,
+        "id": "26d84a61-99bc-4763-9cc7-eac6abff4385",
+        "created_at": "2026-11-02T09:37:41.442441-08:00",
+        "score_debug": {
+          "combined_score": 0.4535929,
+          "semantic_score": 0.28470743,
+          "bm25_score": 0.0,
+          "entity_boost": 0.39568192
+        }
+      },
+      {
+        "memory": "For smoker management during the user's Low and Slow Smoked Brisket, the assistant advised maintaining 225–250°F (110–120°C), adding wood as needed, checking the brisket about hourly to ensure even cooking and adjust vents or fuel, and wrapping the brisket after 4–5 hours to prevent drying and promote tenderness.",
+        "score": 0.45340775099601593,
+        "id": "265d26b5-eff4-49fb-9cee-3dfe2d068000",
+        "created_at": "2026-11-02T11:01:33.507379-08:00",
+        "score_debug": {
+          "combined_score": 0.45340775099601593,
+          "semantic_score": 0.30964825,
+          "bm25_score": 0.0,
+          "entity_boost": 0.37046337649402394
+        }
+      },
+      {
+        "memory": "The user was recommended sources for high-quality spices: local Indian grocery stores; online retailers specializing in ethically sourced spices such as The Spice House, Penzeys Spices, and Burlap & Barrel; farmer's markets; and grocery bulk bins for small-quantity trials.",
+        "score": 0.4520772466666667,
+        "id": "d93c3d6d-cd5f-4372-a7e8-47c1bf895740",
+        "created_at": "2026-11-02T09:28:04.908777-08:00",
+        "score_debug": {
+          "combined_score": 0.4520772466666667,
+          "semantic_score": 0.32814077,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3499751
+        }
+      },
+      {
+        "memory": "User was given optional add-ins for sautéed spinach: lemon juice or zest in the last minute, a pinch of red pepper flakes/crushed red pepper, chopped garlic scapes sautéed with the garlic, halved or quartered cherry tomatoes added with the garlic, and feta crumbled in at the end.",
+        "score": 0.4517733666666666,
+        "id": "514740b1-c940-49af-93c1-dbecbbe813c7",
+        "created_at": "2026-11-02T09:32:03.614478-08:00",
+        "score_debug": {
+          "combined_score": 0.4517733666666666,
+          "semantic_score": 0.3279603,
+          "bm25_score": 0.0,
+          "entity_boost": 0.34969975
+        }
+      },
+      {
+        "memory": "User was advised to roast chopped onions and bell peppers at 400°F (200°C) for 30–40 minutes before sautéing, caramelize onions 45–60 minutes for sweetness, and combine crushed, diced, and whole canned tomatoes for a more complex texture and flavor.",
+        "score": 0.4514545979814077,
+        "id": "cd122a89-00ce-4eb8-92bb-accd9e377db5",
+        "created_at": "2026-11-02T09:36:57.969864-08:00",
+        "score_debug": {
+          "combined_score": 0.4514545979814077,
+          "semantic_score": 0.32290864,
+          "bm25_score": 0.0,
+          "entity_boost": 0.35427325697211154
+        }
+      },
+      {
+        "memory": "User was recommended five additional Indian dishes using common spices: Butter Chicken (yogurt-marinated chicken; garam masala, coriander, turmeric), Samosas (pastry with spiced potatoes, peas, sometimes meat), Tandoori Chicken (yogurt, turmeric, cumin; tandoor-cooked), Chana Masala (chickpeas; cumin, coriander, garam masala; herb garnish), and Biryani (basmati rice; cardamom, cloves, cinnamon; meat or vegetables).",
+        "score": 0.45000850000000003,
+        "id": "74392ddc-686f-442a-9ec0-c1548a0b6220",
+        "created_at": "2026-11-02T09:26:19.584334-08:00",
+        "score_debug": {
+          "combined_score": 0.45000850000000003,
+          "semantic_score": 0.3028423,
+          "bm25_score": 0.0,
+          "entity_boost": 0.37217045
+        }
+      },
+      {
+        "memory": "Assistant suggested unique hot dog cooking methods: grill hot dogs for a caramelized, crispy exterior, or smoke them over low heat for 30 minutes to 1 hour to develop a deep, smoky flavor.",
+        "score": 0.4470194666666667,
+        "id": "1099c1ef-04c1-47b7-b256-8c56e1f3c587",
+        "created_at": "2026-11-02T12:05:53.916538-08:00",
+        "score_debug": {
+          "combined_score": 0.4470194666666667,
+          "semantic_score": 0.3285468,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3419824
+        }
+      },
+      {
+        "memory": "User was given further tips: ground coriander has a subtle, citrusy flavor suited to spice blends, while fresh coriander leaves add bright herbal notes to curries, chutneys, and soups; use cardamom very sparingly (a few pods or a pinch); garam masala imparts a warm, aromatic flavor to curries, stews, and soups.",
+        "score": 0.44694189,
+        "id": "0869b083-32d1-4ecf-a497-345f7b7c1717",
+        "created_at": "2026-11-02T09:27:19.103785-08:00",
+        "score_debug": {
+          "combined_score": 0.44694189,
+          "semantic_score": 0.34126776,
+          "bm25_score": 0.0,
+          "entity_boost": 0.329145075
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked whether the previously recommended off-the-beaten-path Tuscan vineyards (e.g., Podere Forte, Tenuta di Valgiano, Fattoria di Fèlsina, Terre del Marchesato, Valdipiatta) offer tours or tastings, indicating an interest in visiting and booking winery experiences.",
+        "score": 0.44676635000000003,
+        "id": "40a86592-3cfb-4ba2-a363-3dec7ee5b15f",
+        "created_at": "2026-11-02T11:02:47.006402-08:00",
+        "score_debug": {
+          "combined_score": 0.44676635000000003,
+          "semantic_score": 0.3693056,
+          "bm25_score": 0.0,
+          "entity_boost": 0.300843925
+        }
+      },
+      {
+        "memory": "User was recommended off-the-beaten-path Tuscan wineries: Podere Forte (Maremma; Bordeaux-style blends; organic), Tenuta di Valgiano (Lucca; biodynamic; elegant and complex), Fattoria di Fèlsina (Chianti Classico; traditional, age-worthy Sangiovese), Terre del Marchesato (Bolgheri; Super Tuscan; scenic views), and Valdipiatta (Montepulciano; exceptional Vino Nobile; innovative techniques).",
+        "score": 0.44556422000000007,
+        "id": "985735f3-b361-4da7-b784-5e83ae5f4841",
+        "created_at": "2026-11-02T11:02:26.531195-08:00",
+        "score_debug": {
+          "combined_score": 0.44556422000000007,
+          "semantic_score": 0.32535243,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3429939
+        }
+      },
+      {
+        "memory": "Assistant recommended selecting either a whole brisket (10–12 lb) or a flat (5–6 lb), cooking low-and-slow about 10–12 hours, and using woods like post oak, mesquite, or apple for smoke.",
+        "score": 0.44492126666666665,
+        "id": "fc29b5e8-4cde-4c11-b2f4-5d87fada2057",
+        "created_at": "2026-11-02T12:04:33.094722-08:00",
+        "score_debug": {
+          "combined_score": 0.44492126666666665,
+          "semantic_score": 0.3798004,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2875815
+        }
+      },
+      {
+        "memory": "User was recommended Petrolo in Val d'Arno (biodynamic; exceptional Sangiovese and Merlot blends; offers tours and tastings) and Avignonesi in Montepulciano (one of the oldest wineries; organic and biodynamic; award-winning Vino Nobile di Montepulciano; guided tours and tastings).",
+        "score": 0.44318948,
+        "id": "16a1e9a2-a27b-4b32-aabe-62cfddb83abc",
+        "created_at": "2026-11-02T11:03:57.884195-08:00",
+        "score_debug": {
+          "combined_score": 0.44318948,
+          "semantic_score": 0.34152585,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32325837
+        }
+      },
+      {
+        "memory": "For the user's Low and Slow Smoked Brisket, the assistant recommended smoker setup: use post oak wood chips or chunks; set the smoker to 225°F (110°C); place a water pan (water or beer) to help regulate moisture and temperature; add wood to coals or a smoker box; place the brisket fat side up; and set vents for a gentle smoke flow.",
+        "score": 0.44308941099601595,
+        "id": "5768294f-8cad-4700-904d-c2314e4fa8df",
+        "created_at": "2026-11-02T11:01:33.502676-08:00",
+        "score_debug": {
+          "combined_score": 0.44308941099601595,
+          "semantic_score": 0.29417074,
+          "bm25_score": 0.0,
+          "entity_boost": 0.37046337649402394
+        }
+      },
+      {
+        "memory": "User was recommended Egyptian dishes for the party: Koshari (lentils, rice, and pasta with tomato sauce and fried onions), Shawarma (thinly sliced lamb or chicken in pita with tomato, onion, and tahini), and Mahshi (stuffed grape leaves with rice and herbs).",
+        "score": 0.44286743999999995,
+        "id": "01f9c664-8c4b-4715-b4a4-effbdef80f37",
+        "created_at": "2026-11-02T10:36:09.164150-08:00",
+        "score_debug": {
+          "combined_score": 0.44286743999999995,
+          "semantic_score": 0.31917486,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3451263
+        }
+      },
+      {
+        "memory": "Assistant provided first-timer tips for eating escamoles: start with a small portion (share if unsure), choose a reputable restaurant/vendor, focus on taste and texture (similar to cottage cheese or soft scrambled eggs), try butter, garlic, and chile or add lemon juice or hot sauce, and expect an acquired taste.",
+        "score": 0.44233303333333335,
+        "id": "d95d4812-eea3-4527-b13b-b22f6bd803b0",
+        "created_at": "2026-11-02T10:26:00.204683-08:00",
+        "score_debug": {
+          "combined_score": 0.44233303333333335,
+          "semantic_score": 0.23980017,
+          "bm25_score": 0.0,
+          "entity_boost": 0.42369938
+        }
+      },
+      {
+        "memory": "User was recommended Egyptian desserts for the dinner party: Baklawa (layers of phyllo, nuts, and honey), Umm Ali (puff pastry bread pudding with milk and nuts), and Konafah (shredded phyllo with cheese and syrup).",
+        "score": 0.4402382133333333,
+        "id": "2e040f65-f013-447e-bc56-f393f0e4ebab",
+        "created_at": "2026-11-02T10:41:28.746030-08:00",
+        "score_debug": {
+          "combined_score": 0.4402382133333333,
+          "semantic_score": 0.31951672,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3408406
+        }
+      },
+      {
+        "memory": "User was recommended Argentine options for the dinner party: Asado (grilled meats with chimichurri), Empanadas (savory filled pastries), and Choripán (grilled chorizo on crusty bread), suitable as mains and appetizers.",
+        "score": 0.43885199999999996,
+        "id": "056be070-c8f6-4372-a949-26bbfc5d1588",
+        "created_at": "2026-11-02T10:36:09.146900-08:00",
+        "score_debug": {
+          "combined_score": 0.43885199999999996,
+          "semantic_score": 0.293701,
+          "bm25_score": 0.0,
+          "entity_boost": 0.364577
+        }
+      },
+      {
+        "memory": "User was given tips for styling graphic t-shirts under jackets or cardigans: choose complementary colors, balance lengths and volume, mix textures, keep layers open to feature the graphic, add pops of color, and try multi-layering (e.g., denim jacket with jeans, cardigan with fitted trousers, leather jacket with leggings or joggers).",
+        "score": 0.43660839999999995,
+        "id": "3acbeff4-b36e-40ad-8d64-8bd7c93ad728",
+        "created_at": "2026-11-02T11:12:12.718207-08:00",
+        "score_debug": {
+          "combined_score": 0.43660839999999995,
+          "semantic_score": 0.3641442,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2907684
+        }
+      },
+      {
+        "memory": "User is focusing on eating protein-rich dinners after gym sessions and is seeking healthy dinner ideas to add variety to their routine.",
+        "score": 0.4350607,
+        "id": "dac2d7fe-8bb3-40c9-83fd-8fe976eee102",
+        "created_at": "2026-11-02T09:38:34.111753-08:00",
+        "score_debug": {
+          "combined_score": 0.4350607,
+          "semantic_score": 0.3417285,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31086255
+        }
+      },
+      {
+        "memory": "User was recommended top taco spots in Querétaro: Taquería El Tópico (Centro Histórico; al pastor; also chicken, chorizo, steak, and grilled mushroom options), Tacos El Pata (San Pedrito; trompo pork), Tacos La Poblanita (Juriquilla; al pastor, bistec, lengua; fresh daily salsas), Tacos Don Gume (Colinas del Cimatario; suadero, tripa, chorizo), and Taquería El Infiernito (Los Arcos; tacos de canasta).",
+        "score": 0.43308987000000004,
+        "id": "ac6d3b21-141d-4205-a9d3-b09f20546e9f",
+        "created_at": "2026-11-02T10:26:43.154835-08:00",
+        "score_debug": {
+          "combined_score": 0.43308987000000004,
+          "semantic_score": 0.28690287,
+          "bm25_score": 0.0,
+          "entity_boost": 0.362731935
+        }
+      },
+      {
+        "memory": "User plans to include traditional beverages from Argentina, India, and Egypt to complement the multicultural food and background music at the upcoming dinner party, adding culturally authentic drink options for guests.",
+        "score": 0.4324801466666666,
+        "id": "31e3abf3-a6f4-483c-b48f-cff04217c835",
+        "created_at": "2026-11-02T10:40:06.808606-08:00",
+        "score_debug": {
+          "combined_score": 0.4324801466666666,
+          "semantic_score": 0.34707117,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30164905
+        }
+      },
+      {
+        "memory": "User received grilling steps: preheat grill to medium-high (375–400°F), cut pineapple into wedges or slices, brush with neutral oil, season with a pinch of salt and spices, and grill 2–3 minutes per side, flipping for even caramelization.",
+        "score": 0.43241381333333334,
+        "id": "55290eb9-943d-432b-a49c-c76ed764b235",
+        "created_at": "2026-11-02T12:05:19.596461-08:00",
+        "score_debug": {
+          "combined_score": 0.43241381333333334,
+          "semantic_score": 0.3208546,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32776612
+        }
+      },
+      {
+        "memory": "User was recommended Argentine desserts for the dinner party: Alfajores (dulce de leche sandwich cookies), Torta de Ricotta (ricotta cheesecake), and Dulce de Leche Cheesecake Bars.",
+        "score": 0.4299714333333333,
+        "id": "d076eb1d-1689-400d-8d3c-4852c9196fd9",
+        "created_at": "2026-11-02T10:41:28.725257-08:00",
+        "score_debug": {
+          "combined_score": 0.4299714333333333,
+          "semantic_score": 0.3128425,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33211465
+        }
+      },
+      {
+        "memory": "For the Argentina station, the user was recommended red, blue, and white decor, soccer-themed touches, and traditional textiles, plus activities like a DIY empanada-making station, a brief tango lesson, and a “Guess the Argentinean Wine” identification game.",
+        "score": 0.4286801,
+        "id": "0242f404-92df-4a83-9e34-ad6f28c0b8c9",
+        "created_at": "2026-11-02T10:43:21.009309-08:00",
+        "score_debug": {
+          "combined_score": 0.4286801,
+          "semantic_score": 0.31157857,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33144158
+        }
+      },
+      {
+        "memory": "User was recommended easy, animal-themed bake sale items: animal-shaped cookies (elephants, lions, giraffes); cupcakes with fondant toppers (elephants, rhinos, monkeys); chocolate paw prints (standalone or as toppings); animal-inspired trail mix (nuts, dried fruits, chocolate chips); and fruit skewers shaped like zebras, monkeys, and giraffes.",
+        "score": 0.4266268733333334,
+        "id": "f5071961-7145-4672-955b-09966272ee38",
+        "created_at": "2026-11-02T11:33:35.029024-08:00",
+        "score_debug": {
+          "combined_score": 0.4266268733333334,
+          "semantic_score": 0.31840116,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32153915
+        }
+      },
+      {
+        "memory": "User was recommended contemporary bands with a Led Zeppelin-like sound: Greta Van Fleet (blues-rock, powerful vocals, guitar-driven melodies; reminiscent of Led Zeppelin’s early work) and Rival Sons (bluesy hard rock with heavy riffs, strong vocals, and a vintage rock vibe).",
+        "score": 0.4236890466666667,
+        "id": "2514affc-ca16-4568-b83f-96d07c59a68f",
+        "created_at": "2026-11-02T11:55:01.905719-08:00",
+        "score_debug": {
+          "combined_score": 0.4236890466666667,
+          "semantic_score": 0.32783312,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30770045
+        }
+      },
+      {
+        "memory": "User received cooking guidelines for sides: roast at 425°F (220°C) — broccoli and zucchini for 15-20 minutes, asparagus for 12-15 minutes, and sweet potato wedges for 20-25 minutes; toss with olive oil, season with salt and pepper, and add lemon as suggested.",
+        "score": 0.42366176666666666,
+        "id": "a1ebd79c-84db-400a-9483-f8640b855a79",
+        "created_at": "2026-11-02T09:29:32.265914-08:00",
+        "score_debug": {
+          "combined_score": 0.42366176666666666,
+          "semantic_score": 0.29843807,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33705458
+        }
+      },
+      {
+        "memory": "The user was recommended Querétaro souvenirs: Otomi embroidery textiles (table runners, pillow covers, wall hangings), Talavera pottery (plates, bowls, vases, figurines), silver jewelry from Bernal, Huichol beadwork and yarn paintings, and locally produced tequila and mezcal from Querétaro distilleries.",
+        "score": 0.42223913333333335,
+        "id": "4a846837-459f-4afa-8bb2-90f9f2d830f8",
+        "created_at": "2026-11-02T10:22:50.821919-08:00",
+        "score_debug": {
+          "combined_score": 0.42223913333333335,
+          "semantic_score": 0.313915,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3194437
+        }
+      },
+      {
+        "memory": "Assistant suggested variations: swap nut butters (almond, cashew, or sunflower seed), add spices (cinnamon, nutmeg, or ginger), change sweeteners (maple syrup, coconut sugar, or dates), include chocolate chips, nuts, seeds, or dried fruit, or shape into bite-sized minis.",
+        "score": 0.41905405584415584,
+        "id": "4a3eb954-5a7b-47cf-ad94-3d89d73e89ce",
+        "created_at": "2026-11-02T09:41:49.171257-08:00",
+        "score_debug": {
+          "combined_score": 0.41905405584415584,
+          "semantic_score": 0.26261485,
+          "bm25_score": 0.0,
+          "entity_boost": 0.36596623376623383
+        }
+      },
+      {
+        "memory": "On November 2, 2026, User planned to try strawberries & cream protein powder with frozen mixed berries for post-workout smoothies, incorporating this combo into their make-ahead smoothie packs for easy blending after gym sessions.",
+        "score": 0.41839301666666673,
+        "id": "f0c8d570-f449-4379-bc3c-3e805b17193b",
+        "created_at": "2026-11-02T09:43:47.796831-08:00",
+        "score_debug": {
+          "combined_score": 0.41839301666666673,
+          "semantic_score": 0.32598585,
+          "bm25_score": 0.0,
+          "entity_boost": 0.301603675
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed hesitation about trying escamoles (ant larvae) and, for now, prefers to stick with traditional Mexican dishes—especially tacos and enchiladas—while in Querétaro.",
+        "score": 0.41755233333333336,
+        "id": "985f4208-2f19-4dca-9d40-cb828205e431",
+        "created_at": "2026-11-02T10:26:43.146024-08:00",
+        "score_debug": {
+          "combined_score": 0.41755233333333336,
+          "semantic_score": 0.3328618,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2934667
+        }
+      },
+      {
+        "memory": "User was recommended simple, healthy sides to pair with chicken parmesan: roasted broccoli (olive oil, salt, pepper, garlic powder), sautéed spinach (garlic, lemon, red pepper flakes; optional cherry tomatoes), grilled or roasted asparagus (olive oil, salt, pepper, lemon), a mixed green salad with light vinaigrette, roasted zucchini (basil or oregano), and roasted sweet potato wedges.",
+        "score": 0.41578956666666667,
+        "id": "8ad59edf-afad-483d-abbc-7b20af3fac52",
+        "created_at": "2026-11-02T09:29:32.257213-08:00",
+        "score_debug": {
+          "combined_score": 0.41578956666666667,
+          "semantic_score": 0.26382,
+          "bm25_score": 0.0,
+          "entity_boost": 0.35986435
+        }
+      },
+      {
+        "memory": "User was recommended plant-forward mains: lentil or chickpea curry (high protein and fiber; optionally add lean ground meat or tofu; serve with brown rice or whole-grain naan) and tofu stir-fry (marinated tofu with bell peppers, mushrooms, and snow peas over brown rice or quinoa).",
+        "score": 0.4147574,
+        "id": "43b43947-3207-4793-a26f-e614568ed618",
+        "created_at": "2026-11-02T09:38:34.135350-08:00",
+        "score_debug": {
+          "combined_score": 0.4147574,
+          "semantic_score": 0.2711107,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3510254
+        }
+      },
+      {
+        "memory": "User requested additional name patterns similar to 'Vystar' for Hyundai Motor Group’s Singapore smart factory naming project on November 2, 2026, showing interest in a futuristic, 'star'-themed direction and variants that echo the 'Vystar' style.",
+        "score": 0.41459798,
+        "id": "5957c4e2-8951-400c-b9b6-472b10121b5a",
+        "created_at": "2026-11-02T11:19:34.941595-08:00",
+        "score_debug": {
+          "combined_score": 0.41459798,
+          "semantic_score": 0.33262497,
+          "bm25_score": 0.0,
+          "entity_boost": 0.289272
+        }
+      },
+      {
+        "memory": "Assistant shared smoothie-pack prep advice: combine protein powder with chosen frozen fruit and a liquid such as almond milk or Greek yogurt in a blender bottle or bag, then blend post-workout; also choose powders without added sugars or artificial sweeteners.",
+        "score": 0.4143192766666666,
+        "id": "b0e3ede9-074d-46c2-9688-e050d0fd947f",
+        "created_at": "2026-11-02T09:43:14.584528-08:00",
+        "score_debug": {
+          "combined_score": 0.4143192766666666,
+          "semantic_score": 0.29886055,
+          "bm25_score": 0.0,
+          "entity_boost": 0.322618365
+        }
+      },
+      {
+        "memory": "User is planning a dinner party with a diverse, multicultural menu and specifically wants dishes from Argentina, India, and Egypt to accommodate guests from different cultural backgrounds.",
+        "score": 0.41288515624375627,
+        "id": "5edb621a-c145-4b66-ac02-00130af2742d",
+        "created_at": "2026-11-02T10:36:09.139115-08:00",
+        "score_debug": {
+          "combined_score": 0.41288515624375627,
+          "semantic_score": 0.3267921,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2925356343656344
+        }
+      },
+      {
+        "memory": "User was recommended five Indian recipes using common spices: Chicken Tikka Masala (yogurt-marinated chicken; turmeric, cumin; sauce with garam masala and fenugreek), Vegetable Korma (coconut milk; cardamom, coriander), Dal Makhani (black lentils; cumin, coriander; finished with cream), Aloo Gobi (potatoes, cauliflower; cumin, turmeric, ground coriander), and Chai Tea (black tea with cardamom, cinnamon, star anise).",
+        "score": 0.41243917666666663,
+        "id": "72d3ec4c-265b-4512-9bf5-d0268c095ac3",
+        "created_at": "2026-11-02T09:25:40.473138-08:00",
+        "score_debug": {
+          "combined_score": 0.41243917666666663,
+          "semantic_score": 0.2658339,
+          "bm25_score": 0.0,
+          "entity_boost": 0.352824865
+        }
+      },
+      {
+        "memory": "User was recommended websites for metalworking instruction: Instructables, The Spruce Crafts, Metalworking Tips, and Make:, offering step-by-step tutorials, project guides, tool information, and safety tips to complement hands-on practice.",
+        "score": 0.41169733999999997,
+        "id": "bec9de70-7fee-44c9-b8e4-9c1eab1a5cb6",
+        "created_at": "2026-11-02T10:06:50.384361-08:00",
+        "score_debug": {
+          "combined_score": 0.41169733999999997,
+          "semantic_score": 0.32776636,
+          "bm25_score": 0.0,
+          "entity_boost": 0.28977965
+        }
+      },
+      {
+        "memory": "The user was recommended to wear the graphic T-shirt, Everlane cashmere blend cardigan, and distressed denim jeans combo for specific occasions: weekend brunch, a casual dinner, or a relaxed evening out with friends, as a stylish casual-chic look.",
+        "score": 0.41093280000000004,
+        "id": "e7c6785b-44af-4abc-81c4-4a122eb03806",
+        "created_at": "2026-11-02T11:13:49.598769-08:00",
+        "score_debug": {
+          "combined_score": 0.41093280000000004,
+          "semantic_score": 0.3048632,
+          "bm25_score": 0.0,
+          "entity_boost": 0.311536
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user was recommended 'Vystar'-style naming options for Hyundai’s Singapore smart factory: Dynastar, Electrystar, Vivastar, Infostar, Techstar, Novastar, Nexstar, Omnistar, Genustar, and Powerstar.",
+        "score": 0.40989638666666667,
+        "id": "deaab850-e55a-488c-8449-5e2e74f08d56",
+        "created_at": "2026-11-02T11:19:34.944923-08:00",
+        "score_debug": {
+          "combined_score": 0.40989638666666667,
+          "semantic_score": 0.31581128,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2990333
+        }
+      },
+      {
+        "memory": "User was recommended local food spots near Festival de la Sierra Gorda: Comedor Javy (Jalpan de Serra; barbacoa), Restaurante La Cabaña (Pinal de Amoles; escamoles), Mercado de Jalpan (gorditas, tlacoyos, tamales), Xilitla Coffee & More (coffee from locally grown beans; snacks), and Quesadillas El Portal (Bucareli; mushroom or squash blossom quesadillas).",
+        "score": 0.4059989,
+        "id": "c66ab9f6-c368-4036-ba3f-b89d4b3c48a8",
+        "created_at": "2026-11-02T10:25:14.883046-08:00",
+        "score_debug": {
+          "combined_score": 0.4059989,
+          "semantic_score": 0.2906279,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31837045
+        }
+      },
+      {
+        "memory": "User was advised snack prep tips: portion into grab-and-go servings, store in airtight containers, label with date and ingredients, keep variety to prevent boredom, and refrigerate or freeze as needed; many options remain fresh for up to 5 days.",
+        "score": 0.40420367666666673,
+        "id": "03db4421-961e-43a2-b57b-fcdd1cf3feb9",
+        "created_at": "2026-11-02T09:40:43.947130-08:00",
+        "score_debug": {
+          "combined_score": 0.40420367666666673,
+          "semantic_score": 0.31680784,
+          "bm25_score": 0.0,
+          "entity_boost": 0.289497675
+        }
+      },
+      {
+        "memory": "The user was advised adhesives for bonding metal to wood: two-part epoxy for strong, gap-filling bonds; high-strength acrylic such as 3M 5200 Marine Adhesive Sealant for flexible, moisture-resistant bonds; cyanoacrylate (CA) for small inlays; and hot glue for light accents.",
+        "score": 0.40316276,
+        "id": "84c876d0-3d39-4d78-ac5a-c1a9d609a84d",
+        "created_at": "2026-11-02T10:03:38.246415-08:00",
+        "score_debug": {
+          "combined_score": 0.40316276,
+          "semantic_score": 0.31356174,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2911824
+        }
+      },
+      {
+        "memory": "User was recommended protein-rich sides and snacks: Greek yogurt with honey, nuts, and fruit; edamame with sea salt and chili powder; cottage cheese with fruit or nuts; hard-boiled eggs for quick snacks or salads; and chickpea or black bean salad with olive oil, lemon juice, and herbs.",
+        "score": 0.4029217766666666,
+        "id": "17afad25-c8b9-4945-9511-e31bd534640e",
+        "created_at": "2026-11-02T09:38:34.142380-08:00",
+        "score_debug": {
+          "combined_score": 0.4029217766666666,
+          "semantic_score": 0.26713428,
+          "bm25_score": 0.0,
+          "entity_boost": 0.337248385
+        }
+      },
+      {
+        "memory": "User was given basic Arabic greetings for the dinner party: 'مرحبا' (Marhaba, MAR-hah-bah, Hello), 'أهلا وسهلا' (Ahla wa sahla, AH-lah wah SAH-lah, Welcome), 'كيف يكن؟' (Kayf yekoun?, KEEF YAY-koon?, How are you?), 'شكرا' (Shukraan, SHOO-krah-n, Thank you), and 'تناول' (Tanaawul, TAH-nah-ool, Enjoy your meal).",
+        "score": 0.4009441166666667,
+        "id": "a1327489-b350-4ee6-9353-7ad521f8102b",
+        "created_at": "2026-11-02T10:37:52.171566-08:00",
+        "score_debug": {
+          "combined_score": 0.4009441166666667,
+          "semantic_score": 0.2984131,
+          "bm25_score": 0.0,
+          "entity_boost": 0.303003075
+        }
+      },
+      {
+        "memory": "Assistant advised garlic quantity is flexible: 2 cloves (about 1 tablespoon minced) offers balanced flavor; garlic lovers can add 1–2 extra cloves, while milder tastes can start with 1 clove and adjust. Cook spinach quickly over high heat to preserve nutrients and texture.",
+        "score": 0.40089869333333333,
+        "id": "999baa3c-16ba-4b3a-83c0-b39a5495c933",
+        "created_at": "2026-11-02T09:32:03.619549-08:00",
+        "score_debug": {
+          "combined_score": 0.40089869333333333,
+          "semantic_score": 0.26526424,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3360838
+        }
+      },
+      {
+        "memory": "User was recommended hard-shell carry-ons: Samsonite Omni PC 2.0 20\" (polycarbonate, 4.5/5 Amazon, 12k+ reviews, 6.3 lb, ~$60, 4 spinner wheels); Delsey Cruise 2.0 21\" (100% polycarbonate, 4.5/5, 5k+, 7.3 lb, ~$80, double spinners); Calpak Ambeur 20\" (polycarbonate, 4.5/5, 2k+, 5.5 lb, ~$50, 360° spinners).",
+        "score": 0.4001648766666667,
+        "id": "8fdf59e7-573b-4b55-b840-3ebb2a0c22d0",
+        "created_at": "2026-11-02T09:50:15.388820-08:00",
+        "score_debug": {
+          "combined_score": 0.4001648766666667,
+          "semantic_score": 0.2992033,
+          "bm25_score": 0.0,
+          "entity_boost": 0.301044015
+        }
+      },
+      {
+        "memory": "Assistant provided technique tips for the spinach recipe: cook chopped onions slowly over medium heat for 5–7 minutes to develop sweetness (stronger yellow/red onions may need longer), then add garlic for about 1 minute until lightly golden; avoid overcooking as onions can quickly burn. The caramelized onion–garlic combo deepens flavor.",
+        "score": 0.39978147999999997,
+        "id": "1ece6a83-d92c-4834-9aaf-e1d63ed708ba",
+        "created_at": "2026-11-02T09:33:29.679333-08:00",
+        "score_debug": {
+          "combined_score": 0.39978147999999997,
+          "semantic_score": 0.21622512,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3834471
+        }
+      },
+      {
+        "memory": "Assistant provided visiting details for Podere Forte: beyond its Bordeaux-style blends and organic farming, the estate has an on-site restaurant pairing wines with Tuscan cuisine and offers vineyard and winery tastings and tours.",
+        "score": 0.3987034666666667,
+        "id": "738cb700-9733-48f5-b87f-33a9f18c1ed2",
+        "created_at": "2026-11-02T11:03:30.637365-08:00",
+        "score_debug": {
+          "combined_score": 0.3987034666666667,
+          "semantic_score": 0.2860253,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3120299
+        }
+      },
+      {
+        "memory": "The assistant advised buying spices from trusted sources, selecting fresh and aromatic products free of preservatives or fillers, purchasing appropriate quantities (e.g., using bulk bins for small amounts), and asking store or market owners for recommendations to ensure quality and flavor.",
+        "score": 0.3973065866666667,
+        "id": "1a7ce566-a943-4cd6-936c-2f1d08d5d604",
+        "created_at": "2026-11-02T09:28:04.923358-08:00",
+        "score_debug": {
+          "combined_score": 0.3973065866666667,
+          "semantic_score": 0.29769728,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2982626
+        }
+      },
+      {
+        "memory": "Alex Bravo’s backstory: a former special forces operator with a background in quantum computing who lost his legs in the war; he now works as a doorman and busboy at Bar La Carreta.",
+        "score": 0.3964169108025309,
+        "id": "d0dcab88-eb0a-443c-b7b3-f14ef1ed3373",
+        "created_at": "2026-11-02T11:14:42.051871-08:00",
+        "score_debug": {
+          "combined_score": 0.3964169108025309,
+          "semantic_score": 0.29974157,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2948837962037963
+        }
+      },
+      {
+        "memory": "User was recommended hidden-gem wineries: Poderi Morini (Chianti Rufina; small, family-run, organic; personalized tours/tastings), Il Conventino a Montepulciano (historic convent; high-quality Vino Nobile), Tenuta di Ceppaiano (Pisa province; eco-friendly, organic; wine and olive oil tastings), Le Fonti a San Giorgio (Chianti Colli Fiorentini; organic/biodynamic; scenic views), and Fattoria La Valentina (Abruzzo; unique wines including a flagship Montepulciano).",
+        "score": 0.3946365666666667,
+        "id": "3d09ca22-782c-4491-bfa4-fbab21f9fec8",
+        "created_at": "2026-11-02T11:04:28.453293-08:00",
+        "score_debug": {
+          "combined_score": 0.3946365666666667,
+          "semantic_score": 0.2694278,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32252705
+        }
+      },
+      {
+        "memory": "User was given basic Hindi greetings for the dinner party: 'नमस्ते' (Namaste, NAH-mah-stay, Hello/Goodbye), 'स्वागत हे' (Swagat hai, SWAH-gah-t hay, Welcome), 'क्या हाल है?' (Kya haal hai?, KYAH HAH-l hay?, How are you?), 'धन्यवाद' (Dhanyavaad, dahn-yah-VAHD, Thank you), and 'चालो खाना' (Chalo khana, CHAH-loh KAH-nah, Let's eat!).",
+        "score": 0.3931576866666666,
+        "id": "f366de56-6386-454b-a315-0b54559ed8ab",
+        "created_at": "2026-11-02T10:37:52.161651-08:00",
+        "score_debug": {
+          "combined_score": 0.3931576866666666,
+          "semantic_score": 0.2766257,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31311083
+        }
+      },
+      {
+        "memory": "For the India station, the user was recommended vibrant red, orange, and yellow decor with saris/scarves, wooden carvings, brass lanterns, and a decorated puja area, plus a henna tattoo station, a short Bollywood dance lesson, and a “Spice Route” spice-identification game.",
+        "score": 0.3927820533333333,
+        "id": "4055bd28-dce9-4cd0-87b5-7e01e54c6375",
+        "created_at": "2026-11-02T10:43:21.017415-08:00",
+        "score_debug": {
+          "combined_score": 0.3927820533333333,
+          "semantic_score": 0.25830406,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33086902
+        }
+      },
+      {
+        "memory": "User was recommended additional YouTube channels to explore for photography and design learning: Tony & Chelsea Northrup, Jessica Kobeissi, The Futur, and Design Milk.",
+        "score": 0.39242002000000004,
+        "id": "bc89f5f0-840e-4be7-895e-34122edbf471",
+        "created_at": "2026-11-02T11:24:19.510232-08:00",
+        "score_debug": {
+          "combined_score": 0.39242002000000004,
+          "semantic_score": 0.28346908,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30516095
+        }
+      },
+      {
+        "memory": "User was recommended online stores for affordable walnuts: Amazon (broad selection including organic, roasted, and bulk; sortable by price), Walmart (various sizes and brands), Thrive Market (organic and non-GMO at wholesale prices), and Nuts.com (specialty nut retailer with organic/non-organic options in multiple sizes and forms).",
+        "score": 0.39028978,
+        "id": "b770f346-58ca-4857-b89b-c25efbe31b8e",
+        "created_at": "2026-11-02T11:30:07.816955-08:00",
+        "score_debug": {
+          "combined_score": 0.39028978,
+          "semantic_score": 0.2804684,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30496627
+        }
+      },
+      {
+        "memory": "User was provided a basic sautéed spinach recipe: 1 pound fresh spinach, 2 cloves garlic minced (about 1 tablespoon), 1 tablespoon olive oil, plus salt and pepper. Sauté garlic in oil 1–2 minutes, add spinach to wilt 1–2 minutes, fold and cook 2–3 minutes more, season, and serve hot with optional lemon.",
+        "score": 0.3890459333333333,
+        "id": "ad17eff3-a7c1-4d47-9d5a-060328b6c842",
+        "created_at": "2026-11-02T09:32:03.609241-08:00",
+        "score_debug": {
+          "combined_score": 0.3890459333333333,
+          "semantic_score": 0.25021645,
+          "bm25_score": 0.0,
+          "entity_boost": 0.33335245
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user was recommended easy-to-pronounce “vy”-pattern name options for the Hyundai Singapore smart factory: Vynex, Vytech, Vygen, Vytron, Vycore, Vyscape, Vylight, Vysmart, Vynova, and Vycro.",
+        "score": 0.38752402666666663,
+        "id": "df3ce9f7-44ae-4fb0-b74e-153c9eea0aac",
+        "created_at": "2026-11-02T11:19:57.243124-08:00",
+        "score_debug": {
+          "combined_score": 0.38752402666666663,
+          "semantic_score": 0.29210627,
+          "bm25_score": 0.0,
+          "entity_boost": 0.28917977
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user said they will make reservations before visiting Podere Forte and Fattoria di Fèlsina, confirming plans to go to these off-the-beaten-path Tuscan wineries.",
+        "score": 0.3867742533333334,
+        "id": "2ca825d4-6532-4cb3-b8ad-539ea434c01a",
+        "created_at": "2026-11-02T11:03:57.876665-08:00",
+        "score_debug": {
+          "combined_score": 0.3867742533333334,
+          "semantic_score": 0.2824599,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29770148
+        }
+      },
+      {
+        "memory": "User received an overview of 1970s classic rock emphasizing its evolution from blues, psychedelic, and folk roots into progressive, hard, and glam rock; a distinct sound with strong guitar riffs, powerful vocals, and prominent keyboards/synths; and theatrical live performances with elaborate light shows, pyrotechnics, and giant inflatables that shaped pop culture.",
+        "score": 0.3863914466666667,
+        "id": "5baf4d21-1a48-4f68-a94f-50dd797b7c3f",
+        "created_at": "2026-11-02T11:54:04.071322-08:00",
+        "score_debug": {
+          "combined_score": 0.3863914466666667,
+          "semantic_score": 0.28387862,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29570855
+        }
+      },
+      {
+        "memory": "User was recommended poets aligned with Warsan Shire’s style: Rupi Kaur ('Milk and Honey', 'The Sun and Her Flowers'), Nayyirah Waheed ('salt.'), and Ariana D. Den Bleyker ('A Somewhere Place').",
+        "score": 0.38282150333333337,
+        "id": "f37343bf-3fa0-4139-96e1-8124268c68a1",
+        "created_at": "2026-11-02T10:29:52.101643-08:00",
+        "score_debug": {
+          "combined_score": 0.38282150333333337,
+          "semantic_score": 0.23283312,
+          "bm25_score": 0.0,
+          "entity_boost": 0.341399135
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user said they want to combine wood with metal using metal inlays or accents to add industrial elements to their abstract sculpture and asked for suitable adhesives and attachment techniques.",
+        "score": 0.38242975333333334,
+        "id": "4e7181d5-5c3a-4743-819a-910637c03ce3",
+        "created_at": "2026-11-02T10:03:38.235098-08:00",
+        "score_debug": {
+          "combined_score": 0.38242975333333334,
+          "semantic_score": 0.28559873,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2880459
+        }
+      },
+      {
+        "memory": "User was recommended restaurants near the Hilton Hotel in Chicago: The Signature Room at the 95th (233 S. Wacker Dr), The Berghoff (17 W. Adams St), The Gage (24 S. Michigan Ave), The Purple Pig (500 N. Michigan Ave), and Lou Mitchell’s (565 W. Jackson Blvd).",
+        "score": 0.3810458333333333,
+        "id": "c879f053-bac4-48a5-b092-d8cb9850e723",
+        "created_at": "2026-11-02T11:34:26.631566-08:00",
+        "score_debug": {
+          "combined_score": 0.3810458333333333,
+          "semantic_score": 0.2500459,
+          "bm25_score": 0.0,
+          "entity_boost": 0.32152285
+        }
+      },
+      {
+        "memory": "User was given basic Spanish greetings for the dinner party: 'Hola' (OH-lah, Hello), 'Bienvenidos' (bee-en-vay-NEE-thos, Welcome), '¿Cómo estás?' (KOH-moh eh-STAH, How are you?), 'Gracias' (GRAH-see-ahs, Thank you), and 'Buen provecho' (BWEHN pro-VAY-cho, Enjoy your meal).",
+        "score": 0.38096887,
+        "id": "f2941fe4-1237-4daf-88a2-258ff658ab25",
+        "created_at": "2026-11-02T10:37:52.147810-08:00",
+        "score_debug": {
+          "combined_score": 0.38096887,
+          "semantic_score": 0.26211232,
+          "bm25_score": 0.0,
+          "entity_boost": 0.309340985
+        }
+      },
+      {
+        "memory": "User was informed that delivery from second-hand stores can be available: Goodwill (varies by location and item; call to confirm), Salvation Army (delivery for a fee), and Habitat for Humanity ReStore (delivery for a fee supporting the nonprofit). Policies should be confirmed with each Berkeley store.",
+        "score": 0.38035974,
+        "id": "eaee353e-1995-428a-a97e-89aa17c40383",
+        "created_at": "2026-11-02T11:21:21.639215-08:00",
+        "score_debug": {
+          "combined_score": 0.38035974,
+          "semantic_score": 0.27687636,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29366325
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user was recommended easy-to-pronounce 'ino'-pattern names for Hyundai Motor Group’s Singapore smart factory: Inovate, Inolite, Inozone, Inotech, Inogenix, Inosol, Inoflux, Inomind, Inosphere, and Inovista.",
+        "score": 0.38022363,
+        "id": "4c2d2202-bd2f-418e-9ffe-8f0fe9e80c43",
+        "created_at": "2026-11-02T11:20:16.544167-08:00",
+        "score_debug": {
+          "combined_score": 0.38022363,
+          "semantic_score": 0.27835637,
+          "bm25_score": 0.0,
+          "entity_boost": 0.291979075
+        }
+      },
+      {
+        "memory": "User was also recommended other contemporary poets to explore: Danez Smith ('Homie'), Shane McCrae ('The Language of Brokenness'), and Eve L. Ewing ('Electric Arches').",
+        "score": 0.3787687533333333,
+        "id": "1f7ae993-7562-4007-9ba0-5049e1df7676",
+        "created_at": "2026-11-02T10:29:52.106236-08:00",
+        "score_debug": {
+          "combined_score": 0.3787687533333333,
+          "semantic_score": 0.27095458,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29719855
+        }
+      },
+      {
+        "memory": "Assistant suggested color options and example palettes for the series: earthy (ochre, sienna, umber), pastels (soft pink, baby blue, mint green), bolds (cadmium red, ultramarine blue, yellow ochre); plus named themes—'Monet’s Garden' (soft greens, blues, yellows with pink/orange), 'Renoir’s Bouquet' (warm reds/oranges/yellows with green/blue), and 'Degas’ Dancer' (cool blues/grays/purples with beige/pink).",
+        "score": 0.37871222,
+        "id": "062e894f-afa0-41f1-83fe-66700409650b",
+        "created_at": "2026-11-02T11:59:12.512578-08:00",
+        "score_debug": {
+          "combined_score": 0.37871222,
+          "semantic_score": 0.26756266,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30050567
+        }
+      },
+      {
+        "memory": "User was advised to enhance meals and recovery by experimenting with marinades (olive oil, lemon juice, garlic, herbs), incorporating healthy fats (nuts, seeds, avocado, olive oil), and having a balanced post-workout snack with protein, complex carbs, and healthy fats within 30-60 minutes.",
+        "score": 0.37868372333333333,
+        "id": "1c503a7d-6b24-4ded-88de-097ef232345e",
+        "created_at": "2026-11-02T09:38:34.161574-08:00",
+        "score_debug": {
+          "combined_score": 0.37868372333333333,
+          "semantic_score": 0.28065267,
+          "bm25_score": 0.0,
+          "entity_boost": 0.287372915
+        }
+      },
+      {
+        "memory": "User was recommended reputable places to try escamoles: Restaurante La Cabaña in Pinal de Amoles, Querétaro, and Mesón de la Abundancia in Tlaxcala.",
+        "score": 0.37666906,
+        "id": "59d769c8-7cf7-42e0-9dee-31e2cba7299f",
+        "created_at": "2026-11-02T10:26:00.200273-08:00",
+        "score_debug": {
+          "combined_score": 0.37666906,
+          "semantic_score": 0.27775204,
+          "bm25_score": 0.0,
+          "entity_boost": 0.28725155
+        }
+      },
+      {
+        "memory": "User was recommended additional protein boosters: nuts and seeds (almonds, walnuts, chia, hemp) as toppings, higher-protein grains (amaranth, farro, bulgur) as swaps for quinoa or brown rice, and veggies like spinach, kale, and broccoli for supplemental protein.",
+        "score": 0.3752469396936397,
+        "id": "7f8f7b9a-d38b-4847-95f8-12c33ed274b4",
+        "created_at": "2026-11-02T09:38:34.151402-08:00",
+        "score_debug": {
+          "combined_score": 0.3752469396936397,
+          "semantic_score": 0.26512995,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2977404595404596
+        }
+      },
+      {
+        "memory": "User was recommended make-ahead, protein-rich snacks: energy balls (rolled oats, peanut butter, honey, chia, protein powder), protein smoothie packs (freeze Greek yogurt, fruit, protein powder), homemade turkey or chicken jerky, protein granola, mini egg-and-vegetable quiches, trail mix with nuts, seeds, and dried fruit, and protein mug muffins (protein powder, eggs, almond flour).",
+        "score": 0.37518379333333335,
+        "id": "b8e5e8f3-ca98-4924-b914-4354385f4a52",
+        "created_at": "2026-11-02T09:40:43.942689-08:00",
+        "score_debug": {
+          "combined_score": 0.37518379333333335,
+          "semantic_score": 0.19731459,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3654611
+        }
+      },
+      {
+        "memory": "Fun and Games: Alex navigates the seedy underworld of Zona Norte, contending with rival factions and shady operators while probing the potential uses and limits of the SCAM technology.",
+        "score": 0.3751476,
+        "id": "61de3d8a-6ef1-4d6f-be87-78f83b01c923",
+        "created_at": "2026-11-02T11:16:39.172336-08:00",
+        "score_debug": {
+          "combined_score": 0.3751476,
+          "semantic_score": 0.27366325,
+          "bm25_score": 0.0,
+          "entity_boost": 0.28905815
+        }
+      },
+      {
+        "memory": "User was advised techniques for adding patterns and texture to a wooden sphere or cube: burning or scorching for contrast, pyrography pen designs, inlaying small pieces of wood or other materials for intricate motifs, and applying varied stains or finishes to emphasize grain and surface patterns.",
+        "score": 0.37383641333333334,
+        "id": "305c1a63-326c-499e-b869-5e0b691e8bda",
+        "created_at": "2026-11-02T10:00:40.282054-08:00",
+        "score_debug": {
+          "combined_score": 0.37383641333333334,
+          "semantic_score": 0.27459162,
+          "bm25_score": 0.0,
+          "entity_boost": 0.286163
+        }
+      },
+      {
+        "memory": "Assistant provided a basic energy ball ingredient list: 2 cups rolled oats; 1 cup creamy peanut butter (or other nut/seed butter); 1/2 cup honey or maple syrup; 1/4 cup chia seeds; 1 scoop vanilla protein powder (optional); and a pinch of salt.",
+        "score": 0.3710868758441559,
+        "id": "651eb33b-5c5e-449d-beb8-93a51e2730cb",
+        "created_at": "2026-11-02T09:41:49.152910-08:00",
+        "score_debug": {
+          "combined_score": 0.3710868758441559,
+          "semantic_score": 0.19066408,
+          "bm25_score": 0.0,
+          "entity_boost": 0.36596623376623383
+        }
+      },
+      {
+        "memory": "User was advised to craft art descriptions by: listing title/medium/size; telling the inspiration story; explaining techniques in plain language; describing textures/effects with vivid sensory wording; keeping 1–2 concise paragraphs; adding relevant search keywords; and being transparent. An example titled “Whispers in the Wind” (12\" × 16\" watercolor on cold press) illustrated these principles.",
+        "score": 0.3678333333333333,
+        "id": "4f491b67-b742-440f-b80e-db33f255f0e8",
+        "created_at": "2026-11-02T11:57:41.834897-08:00",
+        "score_debug": {
+          "combined_score": 0.3678333333333333,
+          "semantic_score": 0.25234818,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29940182
+        }
+      },
+      {
+        "memory": "Assistant recommended ways to engage the user's friends and family in anti-poaching: share facts and statistics; communicate personal passion and stories; host a documentary night (e.g., BBC's Planet Earth or National Geographic anti-poaching programs); volunteer together (clean-ups, plantings); and organize fundraisers (charity walk, bake sale, yard sale) to donate to conservation groups.",
+        "score": 0.36718242666666673,
+        "id": "a6c8495d-c1cd-4a2f-9642-fbde174819be",
+        "created_at": "2026-11-02T11:32:07.257389-08:00",
+        "score_debug": {
+          "combined_score": 0.36718242666666673,
+          "semantic_score": 0.24822494,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3025487
+        }
+      },
+      {
+        "memory": "User was provided an overview of early typewriter history: the Sholes & Glidden Type-Writer was introduced in 1874 by Christopher Sholes; the QWERTY layout spread in the late 1800s; major makers included Remington, Underwood, and Royal.",
+        "score": 0.35861674172494173,
+        "id": "2393154a-8aa9-4e3b-8162-938d9539d1c0",
+        "created_at": "2026-11-02T11:39:35.691018-08:00",
+        "score_debug": {
+          "combined_score": 0.35861674172494173,
+          "semantic_score": 0.2430377,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29488741258741263
+        }
+      },
+      {
+        "memory": "User was recommended concise, futuristic English names for Hyundai’s Singapore smart factory that avoid 'auto/car/motor': Nova, Neofactory, Zenith, Apex, Innozone, Nexa, Lumina, Evozone, Proxen, Innovatec, Genesys, Futurion, Nexzone, NovaCore, Vortex, Eonzone, Nexus, Neogen, NeoCore, Innovitec, Innovex, Novazone, Vystar, Hyperion, Nexton, Infinia, NovaX, Neovate, Intellizone, NovaSonic.",
+        "score": 0.3540249133333333,
+        "id": "c49fd405-7598-4bde-a493-1ea5013a7a20",
+        "created_at": "2026-11-02T11:18:05.666869-08:00",
+        "score_debug": {
+          "combined_score": 0.3540249133333333,
+          "semantic_score": 0.2242168,
+          "bm25_score": 0.0,
+          "entity_boost": 0.30682057
+        }
+      },
+      {
+        "memory": "User was informed that walnut package prices vary by brand, size, and type: small bags typically cost about $3–$5, while larger or bulk bags generally range from $10 to $30 or more. Prices also differ for organic versus conventional and for shelled versus unshelled walnuts.",
+        "score": 0.35232206666666666,
+        "id": "c6395e05-5cfb-40fb-bbe5-c5b1a7e6fa4c",
+        "created_at": "2026-11-02T11:29:49.711621-08:00",
+        "score_debug": {
+          "combined_score": 0.35232206666666666,
+          "semantic_score": 0.2374261,
+          "bm25_score": 0.0,
+          "entity_boost": 0.291057
+        }
+      },
+      {
+        "memory": "User completed 10 laps at the Speed Demon Racing Track during the Turbocharged Tuesdays event on November 2, 2026, with an average speed of 85 mph.",
+        "score": 0.3473218066666666,
+        "id": "003106c5-5170-4106-abb4-13aa3d829b40",
+        "created_at": "2026-11-02T11:27:32.564765-08:00",
+        "score_debug": {
+          "combined_score": 0.3473218066666666,
+          "semantic_score": 0.22871044,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29227227
+        }
+      },
+      {
+        "memory": "User was recommended Led Zeppelin as a representative 1970s classic rock band. The recommendation noted they formed in 1968, blended blues, folk, and hard rock, and released landmark albums Led Zeppelin IV (1971) and Physical Graffiti (1975), with iconic songs including 'Stairway to Heaven,' 'Whole Lotta Love,' and 'Kashmir.'",
+        "score": 0.34638641333333337,
+        "id": "48135af9-1f8c-4d29-84bf-95d6acae01a9",
+        "created_at": "2026-11-02T11:54:24.985460-08:00",
+        "score_debug": {
+          "combined_score": 0.34638641333333337,
+          "semantic_score": 0.22785652,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2917231
+        }
+      },
+      {
+        "memory": "User was given a revised sautéed spinach with garlic and onions recipe: 1 lb fresh spinach, 1/2 medium onion chopped (~1/2 cup), 2 cloves garlic minced (~1 tbsp), 1 tbsp olive oil, salt and pepper. Steps: heat oil, sauté onion until translucent and starting to caramelize, add garlic until fragrant, add spinach in batches to wilt, gently fold to finish, season, and serve (optional lemon, red pepper flakes, cherry tomatoes, or feta).",
+        "score": 0.3462341033333333,
+        "id": "962c6c57-82d3-4c12-9b43-9c69a764be53",
+        "created_at": "2026-11-02T09:33:29.671416-08:00",
+        "score_debug": {
+          "combined_score": 0.3462341033333333,
+          "semantic_score": 0.17345193,
+          "bm25_score": 0.0,
+          "entity_boost": 0.345899225
+        }
+      },
+      {
+        "memory": "Catalyst: After a conflict at Bar La Carreta, Alex meets Gustavo Espinoza, prompting a dilemma about regaining his mobility and stepping into the perilous world orbiting the SCAM technology.",
+        "score": 0.34336073746919754,
+        "id": "50557b99-e307-485f-97ca-1bc8fc9059ec",
+        "created_at": "2026-11-02T11:14:42.030236-08:00",
+        "score_debug": {
+          "combined_score": 0.34336073746919754,
+          "semantic_score": 0.22015731,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2948837962037963
+        }
+      },
+      {
+        "memory": "Assistant detailed the Delsey Cruise 2.0 21\": Pros—larger 21\" capacity, 100% polycarbonate durability, smooth/quiet double-spinner wheels, multiple pockets, and a lifetime warranty. Cons—heavier at 7.3 lbs and pricier than Samsonite at about $80.",
+        "score": 0.33967618000000005,
+        "id": "df0b65d9-dcd2-4719-8f67-0c0ae072348e",
+        "created_at": "2026-11-02T09:51:27.445469-08:00",
+        "score_debug": {
+          "combined_score": 0.33967618000000005,
+          "semantic_score": 0.20943797,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3000763
+        }
+      },
+      {
+        "memory": "User was recommended engine prep for track use: ensure a clean high-flow air filter or cold-air intake; run 91–93 octane fuel if appropriate; verify spark plug gap and indexing; inspect ignition components (wires/coils/distributor); and consider ECU/fuel-injection tuning to optimize timing and boost (if applicable), plus check for intake/exhaust leaks or upgrade to a performance exhaust.",
+        "score": 0.33810819333333336,
+        "id": "ff14883d-15f5-4942-a3a7-96ee914e4c11",
+        "created_at": "2026-11-02T11:28:32.553527-08:00",
+        "score_debug": {
+          "combined_score": 0.33810819333333336,
+          "semantic_score": 0.21505477,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29210752
+        }
+      },
+      {
+        "memory": "In the Set-Up, Alex defends Lana Umbrana, an exotic dancer, from harassing mercenaries Tom, Chuck, and Jenna at Bar La Carreta, establishing his capabilities and key relationships early in the story.",
+        "score": 0.33741335,
+        "id": "392f3a0b-56b6-430a-86a4-b28ef800ca2f",
+        "created_at": "2026-11-02T11:16:39.158823-08:00",
+        "score_debug": {
+          "combined_score": 0.33741335,
+          "semantic_score": 0.2163555,
+          "bm25_score": 0.0,
+          "entity_boost": 0.289764525
+        }
+      },
+      {
+        "memory": "Assistant recommended appraisal resources for Qing porcelain: specialist appraisers or auction houses (Christie’s, Sotheby’s, Bonhams), museums with Chinese porcelain collections, reputable dealers and collectors, and reviewing comparable sales on trusted marketplaces.",
+        "score": 0.33705784,
+        "id": "345ae4f7-411d-4014-aea0-29c0d648582d",
+        "created_at": "2026-11-02T11:40:00.113096-08:00",
+        "score_debug": {
+          "combined_score": 0.33705784,
+          "semantic_score": 0.21748951,
+          "bm25_score": 0.0,
+          "entity_boost": 0.28809725
+        }
+      },
+      {
+        "memory": "Assistant recommended Times Square hotels: The Knickerbocker (4-star, rooftop bar), Hyatt Centric Times Square New York (4-star), Renaissance New York Times Square Hotel (4-star), DoubleTree by Hilton Hotel New York Times Square West (3-star), and The Westin New York at Times Square (4-star).",
+        "score": 0.3338823333333334,
+        "id": "ccbfecb0-653f-489d-8749-4dea9e1ae199",
+        "created_at": "2026-11-02T11:35:26.046262-08:00",
+        "score_debug": {
+          "combined_score": 0.3338823333333334,
+          "semantic_score": 0.18545747,
+          "bm25_score": 0.0,
+          "entity_boost": 0.31536603
+        }
+      },
+      {
+        "memory": "Typical Victorian music box traits include premium materials—woods like walnut, rosewood, and ebony; metals such as brass, silver, and gold; plus porcelain, ceramics, ivory, and tortoiseshell. Most used cylinder movements with pinned brass/steel cylinders plucking a comb. Decorations featured inlays, enamel or porcelain panels, gilded/silvered details, and figurines; tunes favored waltzes, polkas, and opera, with some interchangeable cylinders.",
+        "score": 0.32762995333333333,
+        "id": "bef0b7af-22b1-41d4-9acb-b6f31cf5bf23",
+        "created_at": "2026-11-02T11:39:05.439535-08:00",
+        "score_debug": {
+          "combined_score": 0.32762995333333333,
+          "semantic_score": 0.2052442,
+          "bm25_score": 0.0,
+          "entity_boost": 0.28620073
+        }
+      },
+      {
+        "memory": "Update to the Catalyst beat: The inciting incident is now Jericho’s accidental death caused by a vehicle owned by the AzureSoft corporation, replacing the previous bar conflict and launching Alex’s pursuit.",
+        "score": 0.3225722733333333,
+        "id": "a83d2dee-27e1-4ac0-89c2-01945e8d177d",
+        "created_at": "2026-11-02T11:15:42.633624-08:00",
+        "score_debug": {
+          "combined_score": 0.3225722733333333,
+          "semantic_score": 0.18986899,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29398942
+        }
+      },
+      {
+        "memory": "In the Set-Up, Alex defends Lana, an exotic dancer, from harassment by mercenaries Tom, Chuck, and Jenna, showcasing his capabilities and moral compass.",
+        "score": 0.32086386333333333,
+        "id": "5150a84c-7a19-45a6-9869-a11125c42e59",
+        "created_at": "2026-11-02T11:14:42.055338-08:00",
+        "score_debug": {
+          "combined_score": 0.32086386333333333,
+          "semantic_score": 0.19390318,
+          "bm25_score": 0.0,
+          "entity_boost": 0.287392615
+        }
+      },
+      {
+        "memory": "The user was given practical tips to organize an anti-poaching documentary movie night: choose a firm date and time; secure a comfortable venue with good lighting and sound (or host outdoors); offer themed refreshments; facilitate a post-film discussion to spur involvement; and widen attendance via social media or personalized invitations.",
+        "score": 0.32022073333333334,
+        "id": "b2509f68-bf23-456a-8569-67173cd73705",
+        "created_at": "2026-11-02T11:33:02.506765-08:00",
+        "score_debug": {
+          "combined_score": 0.32022073333333334,
+          "semantic_score": 0.1666365,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3136946
+        }
+      },
+      {
+        "memory": "Additional tips were provided: clean and degrease both wood and metal, lightly sand the wood for better key, choose metals such as aluminum, copper, or brass, design to distribute stress and weight evenly, and test adhesives and techniques on small samples first.",
+        "score": 0.31913334666666665,
+        "id": "b7727315-943e-47ea-bc39-494e5352570c",
+        "created_at": "2026-11-02T10:03:38.264053-08:00",
+        "score_debug": {
+          "combined_score": 0.31913334666666665,
+          "semantic_score": 0.18752247,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29117755
+        }
+      },
+      {
+        "memory": "User plans to serve BBQ pulled pork on buns topped with coleslaw and pickles at their upcoming BBQ around early November 2026.",
+        "score": 0.3189148533333333,
+        "id": "19d600be-249c-4071-8647-c5004ac539d1",
+        "created_at": "2026-11-02T12:06:44.181842-08:00",
+        "score_debug": {
+          "combined_score": 0.3189148533333333,
+          "semantic_score": 0.47837228,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Updated Set-Up will introduce key characters—Alex Bravo, Lana Umbrana, Gustavo Espinoza, Pakal Palen, and Jericho—while grounding Alex’s life in Zona Norte, his friendships with Lana and Jericho, and explaining the city’s societal hierarchy and the SCAM technology.",
+        "score": 0.3173602778954379,
+        "id": "d4fb1052-1549-4588-a110-b4c4c7c127e6",
+        "created_at": "2026-11-02T11:14:42.046507-08:00",
+        "score_debug": {
+          "combined_score": 0.3173602778954379,
+          "semantic_score": 0.18386726,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2921731568431569
+        }
+      },
+      {
+        "memory": "The Set-Up will also establish the dystopian world of Zona Norte and the ongoing struggle for power over the SCAM technology.",
+        "score": 0.3137173810922411,
+        "id": "6e6f541e-f627-4d58-b26b-f6304f00f6f0",
+        "created_at": "2026-11-02T11:14:42.048678-08:00",
+        "score_debug": {
+          "combined_score": 0.3137173810922411,
+          "semantic_score": 0.18418771,
+          "bm25_score": 0.0,
+          "entity_boost": 0.2863883616383617
+        }
+      },
+      {
+        "memory": "Assistant provided a historical overview of antique clocks: mechanical clocks emerged in the Middle Ages; Renaissance and Baroque periods emphasized ornate artistry; the Industrial Revolution enabled mass production and precision; and Victorian/Art Nouveau revived decorative design. Noted makers included Peter Henlein, Christiaan Huygens, Patek Philippe, and Cartier.",
+        "score": 0.3110388333333333,
+        "id": "0886ef62-6deb-4f26-8015-170531b53849",
+        "created_at": "2026-11-02T11:40:39.927658-08:00",
+        "score_debug": {
+          "combined_score": 0.3110388333333333,
+          "semantic_score": 0.1744321,
+          "bm25_score": 0.0,
+          "entity_boost": 0.29212615
+        }
+      },
+      {
+        "memory": "User received guidance for coins/currency, toys/dolls, sports memorabilia, and vinyl records: for coins, note mintage dates, mint marks, condition, and rarity; for toys/dolls, look for patents, trademarks, and manufacturer’s marks; for sports memorabilia, confirm autographs, game-used status, and provenance; for vinyl, check record labels, catalog numbers, and condition.",
+        "score": 0.3019699666666667,
+        "id": "64d245ff-1d3c-41cf-84b4-d0a56fad6929",
+        "created_at": "2026-11-02T11:41:50.896394-08:00",
+        "score_debug": {
+          "combined_score": 0.3019699666666667,
+          "semantic_score": 0.45295495,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant described Qing dynasty porcelain traits: thin, white, translucent bodies; intricate motifs (dragons, phoenixes, floral); decoration techniques including underglaze blue, overglaze enamels, and famille rose; notable glazes such as celadon, famille verte, and famille rose; and the use of marks/signatures to help date and attribute pieces.",
+        "score": 0.30149677999999996,
+        "id": "ec2c9db7-37b8-41c1-a04b-f1210c95ba72",
+        "created_at": "2026-11-02T11:40:00.101860-08:00",
+        "score_debug": {
+          "combined_score": 0.30149677999999996,
+          "semantic_score": 0.12585427,
+          "bm25_score": 0.0,
+          "entity_boost": 0.3263909
+        }
+      },
+      {
+        "memory": "User wants to learn about 1970s classic rock and asked what makes it special, indicating interest in its defining sound, landmark albums, and influential artists.",
+        "score": 0.2991372666666667,
+        "id": "da2fccf6-2628-40f7-9584-c91df07e3a9b",
+        "created_at": "2026-11-02T11:54:04.063757-08:00",
+        "score_debug": {
+          "combined_score": 0.2991372666666667,
+          "semantic_score": 0.4487059,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For Headspace, the user was guided to download the app, start with the free 'Take10' program (10 sessions), and meditate for 10 minutes a day, 3–5 times per week at a consistent time in a quiet, distraction-free space.",
+        "score": 0.29002358333333333,
+        "id": "a0ad9edc-bced-4a41-a02a-f71e255be85d",
+        "created_at": "2026-11-02T10:18:14.884756-08:00",
+        "score_debug": {
+          "combined_score": 0.29002358333333333,
+          "semantic_score": 0.13768744,
+          "bm25_score": 0.0,
+          "entity_boost": 0.297347935
+        }
+      },
+      {
+        "memory": "User is seeking contemporary bands most similar to Led Zeppelin, looking for modern artists that capture Led Zeppelin’s blues-rooted, hard-rock sound and overall vibe for discovery and comparison.",
+        "score": 0.28812202000000003,
+        "id": "7f7ab4d4-c077-49c5-82cf-1458bfd58b97",
+        "created_at": "2026-11-02T11:55:01.901849-08:00",
+        "score_debug": {
+          "combined_score": 0.28812202000000003,
+          "semantic_score": 0.43218303,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked about risks of brand partnerships in major sports leagues, specifically whether partnering with controversial brands could harm a league’s reputation and negatively impact fan engagement and revenue.",
+        "score": 0.285827,
+        "id": "627f2f8a-527e-4fca-a27c-e0d5a30f9504",
+        "created_at": "2026-11-02T09:44:48.302075-08:00",
+        "score_debug": {
+          "combined_score": 0.285827,
+          "semantic_score": 0.4287405,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received guidance on valuing antiques: evaluate provenance, rarity, condition and restorations, authenticity (signatures, marks, documentation), current market demand, comparable sales (auctions, private, dealer prices), and seek expert opinions from appraisers, dealers, and collectors.",
+        "score": 0.2840915333333333,
+        "id": "44336566-58e1-481b-9954-8b07632b8e4c",
+        "created_at": "2026-11-02T11:41:10.019966-08:00",
+        "score_debug": {
+          "combined_score": 0.2840915333333333,
+          "semantic_score": 0.4261373,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers modern, bright lamps and bought a new IKEA lamp around mid-October 2026 that has been working well and matches their existing furniture; the user wants additional lamps with a similar modern style.",
+        "score": 0.2824739,
+        "id": "5262d781-2d1a-4ab6-823d-44b68d5c046e",
+        "created_at": "2026-11-02T11:05:16.516528-08:00",
+        "score_debug": {
+          "combined_score": 0.2824739,
+          "semantic_score": 0.42371085,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User’s social circle for the dinner party includes coworker Maria from Argentina, neighbor Suresh from India, and Ahmed from Egypt, who is the new barista at the user’s favorite coffee shop.",
+        "score": 0.28009895333333334,
+        "id": "1d15a7d8-8622-4921-a6cc-387ac47f459f",
+        "created_at": "2026-11-02T10:41:28.720686-08:00",
+        "score_debug": {
+          "combined_score": 0.28009895333333334,
+          "semantic_score": 0.42014843,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User intends to host a bake sale to raise funds for wildlife conservation organizations working to prevent poaching and is seeking easy, animal-themed treats to make for the event.",
+        "score": 0.2776493,
+        "id": "f9c34e78-ddac-46f2-9dea-45ee496a7acc",
+        "created_at": "2026-11-02T11:33:35.021521-08:00",
+        "score_debug": {
+          "combined_score": 0.2776493,
+          "semantic_score": 0.41647395,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised evaluating packing apps by key features: customization from trip details, a robust database of suggested items, the ability to track packing progress with reminders, and support for item-specific notes.",
+        "score": 0.27725728666666666,
+        "id": "ac8777a8-13ab-4a35-ab5b-a9b86b64e4cc",
+        "created_at": "2026-11-02T09:55:35.681280-08:00",
+        "score_debug": {
+          "combined_score": 0.27725728666666666,
+          "semantic_score": 0.41588593,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned to check the websites of the previously recommended off-the-beaten-path Tuscan wineries to see what tours and tastings they currently offer, and expressed eagerness to try exceptional wines from these lesser-known producers.",
+        "score": 0.27712084666666664,
+        "id": "7e68945e-8ecb-4ac0-917f-eccbfd0f7dbc",
+        "created_at": "2026-11-02T11:03:03.205787-08:00",
+        "score_debug": {
+          "combined_score": 0.27712084666666664,
+          "semantic_score": 0.41568127,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In late October to early November 2026, the user has been wearing their distressed denim jeans frequently and loves how they fit.",
+        "score": 0.275743,
+        "id": "2ec05135-fbde-4fd3-bbee-d8fc181c359f",
+        "created_at": "2026-11-02T11:13:16.354009-08:00",
+        "score_debug": {
+          "combined_score": 0.275743,
+          "semantic_score": 0.4136145,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant provided a history of Chinese porcelain: origins in the Han dynasty (206 BCE–220 CE), flourishing in the Tang (618–907) with high-temperature kilns, and a Qing dynasty (1644–1912) golden age centered on Imperial Kilns in Jingdezhen, Jiangxi, producing court-quality and export wares.",
+        "score": 0.2721323,
+        "id": "ca7b82a4-f7c4-4091-b3d4-3f6e15739b22",
+        "created_at": "2026-11-02T11:40:00.095508-08:00",
+        "score_debug": {
+          "combined_score": 0.2721323,
+          "semantic_score": 0.12022153,
+          "bm25_score": 0.0,
+          "entity_boost": 0.28797692
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked whether brand partnerships can create conflicts between different sports leagues, including if two leagues partnering with the same company could cause issues, indicating interest in inter-league sponsorship dynamics and conflict risks.",
+        "score": 0.27152573333333335,
+        "id": "7cc5a1e3-2109-4593-9b38-b3841e03a43c",
+        "created_at": "2026-11-02T09:47:11.587586-08:00",
+        "score_debug": {
+          "combined_score": 0.27152573333333335,
+          "semantic_score": 0.4072886,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user sought detailed guidance on collaborating with influencers aligned with the user's brand values and target audience, asking how to find suitable creators and which collaboration formats to use to further improve social media engagement and growth.",
+        "score": 0.26837816,
+        "id": "e47b3ebd-2e70-4d4a-98d2-3747b2ed6125",
+        "created_at": "2026-11-02T11:50:11.091611-08:00",
+        "score_debug": {
+          "combined_score": 0.26837816,
+          "semantic_score": 0.40256724,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User feels bored with their current workout routine and wants to find an exercise they genuinely enjoy to improve motivation and consistency.",
+        "score": 0.2676581533333333,
+        "id": "2b1d3764-dc73-4d9a-ba29-32ecdf7114de",
+        "created_at": "2026-11-02T10:49:11.584978-08:00",
+        "score_debug": {
+          "combined_score": 0.2676581533333333,
+          "semantic_score": 0.40148723,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      }
+    ],
+    "search_latency_ms": 635.7,
+    "total_results": 200
+  },
+  "cutoff_results": {
+    "top_200": {
+      "judgment": "PASS",
+      "score": 1.0,
+      "generated_answer": "Kansas City Masterpiece.",
+      "judge_raw": "yes",
+      "memories_evaluated": 200,
+      "reason": "Generated answer: Kansas City Masterpiece."
+    }
+  }
+}

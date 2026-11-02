@@ -1,6 +1,6 @@
 # W1.10 (#81) — mem0 OSS: reproduced on its own harness, then read under our protocol
 
-Status: protocol frozen; harness built and smoke-tested; stage 0 (pilot) waits for a Linux box. Every number below is re-derived by
+Status: stage 0 (pilot) complete; stage 1 waits for the owner's choice of extraction model and spend. Every number below is re-derived by
 `regenerate.sh` from `raw/` once it exists; nothing is quoted before its stage has run.
 
 **Which system, and why.** mem0's open-source pipeline (Apache-2.0), the configuration behind the
@@ -101,3 +101,17 @@ MISSING, not reported. Self-reported mem0 numbers (93.4, 94.4, 91.6, 92.5) are n
 - 2026-11-02T16:55Z harness smoke (synthetic memories, not mem0's): `--retrieval-unit memory` read
   end to end in `run_longmemeval.py` (unit, file sha and per-cutoff histories recorded) and
   `run_locomo.py` (rank-order `date: text` lines, mem0's `convN_qM` ids mapped by position).
+- 2026-11-02 stage 0 on a ccx33 (Hetzner 174193386), 17:23Z to 20:22Z: mem0's runner, `--per-type 1
+  --seed 42 --max-workers 6`, 6 questions. Embedding on the box's CPU was ~70 s per add; from 18:56Z
+  TEI ran on a rented A100 (same image version and model revision; GPU and CPU vectors on 32 real
+  turns: cosine 1.00000 on all, nearest neighbours 32/32). RunPod's proxy refused urllib's default
+  agent until 19:00Z; 22 pairs failed ingestion in that window, so every pilot question is marked
+  ingestion-failed by the runner and no accuracy from it is read. Cost, by `stage0_cost.py` from
+  the usage log at `prices.json` (OpenAI's published gpt-5 rates):
+
+  | caller | calls | cost | per question | x500 questions |
+  |---|---|---|---|---|
+  | mem0 extraction (gpt-5) | 1,453 | $38.09 | $6.35 | $3,174 |
+  | their answerer + judge (gpt-5) | 12 | $0.18 | $0.03 | $15 |
+
+  Mean extraction latency 26.6 s; completion tokens (mostly reasoning) are 88 % of the cost.
