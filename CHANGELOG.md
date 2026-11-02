@@ -84,6 +84,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   both runners. `arena.py` is a blind pairwise arena for two variants' outputs over the same
   inputs (seeded order, every pair carries its seed, a tally that reveals the order; human or model
   chooser), after Letta's reflection arena. Self-checks: `check_cutoffs.py`, `check_arena.py`.
+- `run_memory_bench.py --chunker window|benchmark` (#80): the benchmark's own sentence-packed chunker
+  (`chunk_text_into_sentences`, ported verbatim from MemoryAgentBench @ `5380260`, MIT, notice
+  retained; `check_chunker.py` diffs the body against the clone) so the conflict-resolution cell can
+  be measured on the paper's 4,096-token ingestion axis beside E110; arm `cr-chunked-4096.json`.
 - `memory-bench/harness/run_memory_bench.py` loads `ai-hyz/MemoryAgentBench` at a pinned commit
   (`--dataset-revision`, default `7ea066982b14…`, the `main` of 2026-11-02 whose last data commit
   is `00d1946` of 2025-10-07); a branch name is refused and the revision is recorded in every
