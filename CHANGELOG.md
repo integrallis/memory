@@ -26,6 +26,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
+- Harness instruments (#76): `run_longmemeval.py` and `run_locomo.py` take `--cutoffs K,K,...`
+  (one retrieval at the largest k, a reader+judge pass at every k, `judged_by_cutoff` in the result:
+  the budget curve mem0's suite draws from one retrieval, without a second ingestion; rows keep
+  `hit_keys` so a result can be re-read later) and `--judge-mode answer|sufficiency|both`
+  (`instruments.SufficiencyJudge`: does the retrieved context alone contain what the gold answer
+  needs? reported per type and as a four-way agreement with the answer judge, which separates
+  reader failures from retrieval failures; abstention and adversarial questions excluded). The
+  shared pieces live in `memory-bench/harness/instruments.py` so a setting means the same thing on
+  both runners. `arena.py` is a blind pairwise arena for two variants' outputs over the same
+  inputs (seeded order, every pair carries its seed, a tally that reveals the order; human or model
+  chooser), after Letta's reflection arena. Self-checks: `check_cutoffs.py`, `check_arena.py`.
 - `memory-bench/harness/run_memory_bench.py` loads `ai-hyz/MemoryAgentBench` at a pinned commit
   (`--dataset-revision`, default `7ea066982b14…`, the `main` of 2026-11-02 whose last data commit
   is `00d1946` of 2025-10-07); a branch name is refused and the revision is recorded in every
@@ -37,8 +48,6 @@ Records what has changed in the codebase. Entries are factual and added as work 
   context sites, `check_hit_order.py` as the self-check, arms `cr-bench-prompt-{rank,oldest-first}`.
 - Search and get responses carry `occurredAt`, the event time a memory was stored with, beside
   `createdAt` (when it was recorded), so a reader can order memories by when things happened.
-
-### Changed
 - Dependencies: `modeljars` 0.1.34 → 0.1.73, which carries `models` 0.5.9 and `vectors` 0.1.32;
   `gradle.properties` records all three and the build's version guard checks that what resolves is
   what is declared. No source change was needed. Verified with `./gradlew build
