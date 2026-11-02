@@ -5,6 +5,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Changed
+- Harness instruments (#76): `run_longmemeval.py` and `run_locomo.py` take `--cutoffs K,K,...`
+  (one retrieval at the largest k, a reader+judge pass at every k, `judged_by_cutoff` in the result:
+  the budget curve mem0's suite draws from one retrieval, without a second ingestion; rows keep
+  `hit_keys` so a result can be re-read later) and `--judge-mode answer|sufficiency|both`
+  (`instruments.SufficiencyJudge`: does the retrieved context alone contain what the gold answer
+  needs? reported per type and as a four-way agreement with the answer judge, which separates
+  reader failures from retrieval failures; abstention and adversarial questions excluded). The
+  shared pieces live in `memory-bench/harness/instruments.py` so a setting means the same thing on
+  both runners. `arena.py` is a blind pairwise arena for two variants' outputs over the same
+  inputs (seeded order, every pair carries its seed, a tally that reveals the order; human or model
+  chooser), after Letta's reflection arena. Self-checks: `check_cutoffs.py`, `check_arena.py`.
 - Dependencies: `modeljars` 0.1.34 → 0.1.73, which carries `models` 0.5.9 and `vectors` 0.1.32;
   `gradle.properties` records all three and the build's version guard checks that what resolves is
   what is declared. No source change was needed. Verified with `./gradlew build
