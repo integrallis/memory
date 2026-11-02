@@ -66,6 +66,16 @@ def build():
             "question_types": ["single-session-user", "single-session-preference", "single-session-assistant",
                                "multi-session", "temporal-reasoning", "knowledge-update"],
         },
+        # The oracle split: the same 500 questions with only their evidence sessions as the haystack
+        # (1.9 sessions and 11 user turns per question against 244.8 in S). A control, never a headline:
+        # a number on it says how far retrieval difficulty is removed, which is what one vendor's
+        # 96.2 was measured on (#78, G12). Pinned to the revision read on 2026-11-02.
+        "dataset_oracle": {
+            "file": "longmemeval_oracle.json",
+            "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/98d7416c24/longmemeval_oracle.json",
+            "sha256": "821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c",
+            "questions": 500, "abstention": 30, "control": True,
+        },
         "judge": {
             "model": one(ev, "gpt-4o-2024-08-06"),
             "completion": {"n": 1, "temperature": 0, "max_tokens": 10},

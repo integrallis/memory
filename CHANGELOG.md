@@ -5,6 +5,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Changed
+- `run_longmemeval.py --split s|oracle` (#78): the oracle split (`longmemeval_oracle.json`, pinned to
+  revision `98d7416c24`, sha256 recorded in `lme_protocol.json` as `dataset_oracle`) runs under the
+  same protocol as a labelled control, `split` in every result and `-oracle` in the arm name;
+  `summarize_replicates.py` refuses to average replicates from different splits. The oracle haystack
+  is each question's evidence sessions only (1.9 sessions, 11 user turns per question against 244.8
+  in S), which is what one vendor's 96.2 was measured on; the control says what that is worth.
+- `vendor_judge.py` (#75): builds `vendor_judge_prompts.json` from mem0's benchmark suite at a
+  pinned commit by parsing (commit and sha256 recorded), checks it against the clone, and re-judges
+  a committed `judged_*.jsonl` under the vendor's unified "lean toward yes" prompt with the vendor's
+  verdict rule, model named and dated, no new answers; reports the delta per type against the
+  benchmark's own judge.
 - Cost and latency columns beside every accuracy row (W1.8, #79). The three harnesses record, per
   question, the reader's prompt and completion tokens as the vendor billed them (`reader_tokens_in`,
   `reader_tokens_out`) and the wall time of the memory search (`search_ms`); per run, a `cost` block
