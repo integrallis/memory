@@ -1,6 +1,6 @@
 # G12 (#78) — The oracle split: what a number measured without retrieval difficulty is worth
 
-Status: protocol frozen; run pending (this record is updated when it lands). Every number here is
+Status: complete (n=1, a control). Run on the dev laptop on the E112 jar; stopped by a 2-hour session limit at 400 of 500 and resumed from its checkpoint (`--resume`, one verdict per question). Every number here is
 re-derived by `regenerate.sh` from `raw/`.
 
 **Why.** agentmemory's 96.20 LongMemEval is measured on `longmemeval_oracle.json`
@@ -50,3 +50,46 @@ depends on the reader and judge, not on the box. The box type is recorded as suc
 | comparison | E112 `summary.json` (68.07 ± 0.42, per type) | committed |
 
 ## Log
+- 2026-11-02T05:39Z run started on the laptop, jar `e293a877…` (E112's), gemma, facts off, graph hops 0,
+  `/config` verified; 06:00Z–07:39Z 400 questions judged, then the session's 2-hour limit stopped the
+  script (and its server). 07:40Z resumed from the checkpoint with `run_longmemeval.py --resume`:
+  the 400 judged rows kept, 100 questions judged on a fresh server with the same jar (every
+  question is its own scope, so nothing carried over), outputs appended under the same run tag;
+  08:01Z complete, 0 store rejections, 0 question failures, 0 retries.
+
+## Result
+
+Oracle split control (n=1, jar 0.0.1-SNAPSHOT, dataset longmemeval_oracle.json sha 821a2034d219, reader gpt-4o-mini-2024-07-18, judge gpt-4o-2024-08-06):
+| arm | split | judged accuracy | task-avg | abstention |
+|---|---|---|---|---|
+| ours, E112 (headline) | S (244.8 user turns/question) | 68.07 ± 0.42 | 68.61 | 73.3 |
+| ours, this control | oracle (11 user turns/question) | 77.20 | 77.20 | 80.0 |
+
+Δ_oracle = +9.13 points overall. Per type (oracle / E112 / Δ):
+| type | oracle | E112 | Δ |
+|---|---|---|---|
+| knowledge-update | 83.3 | 76.9 | +6.4 |
+| multi-session | 66.9 | 52.6 | +14.3 |
+| single-session-assistant | 83.9 | 84.5 | -0.6 |
+| single-session-preference | 56.7 | 38.9 | +17.8 |
+| single-session-user | 97.1 | 94.8 | +2.4 |
+| temporal-reasoning | 75.2 | 63.9 | +11.3 |
+
+store rejections: 0; question failures: 0; turns stored (sum over questions): 5479; ingest seconds (sum): 5998; mean reader history tokens: 6293; resumed from: 400
+
+**Reading, as measured.** With retrieval difficulty removed — the haystack is the evidence sessions,
+eleven user turns per question instead of 245 — our pipeline reaches **77.20** under E112's exact
+reader, prompt and judge, **+9.13 points** over the 68.07 ± 0.42 it reaches on the real split. That
+is the inflation an oracle-split number carries for this pipeline, and it is quoted beside any
+citation of agentmemory's 96.2 (#62, #63). The hypothesis was wrong in size: it predicted twenty
+points or more, and the number says the opposite of what it assumed — with every evidence session in
+front of it, the reader still answers only 77 % of the questions correctly, so on the real split
+retrieval costs about nine points and the reader about twenty-three. Where the oracle helps is where
+retrieval was weakest on S: preference +17.8, multi-session +14.3, temporal-reasoning +11.3,
+knowledge-update +6.4; single-session-assistant does not move (−0.6: those questions need the
+assistant's turn, which the user-turn index never holds on either split), single-session-user +2.4.
+
+**What it does not say.** n=1 and a control: no interval, never a headline, never averaged with an
+S result (`summarize_replicates.py` refuses). Nothing about agentmemory beyond the split it chose;
+its reader and judge differ from these. The reader ceiling observed here is gpt-4o-mini's under the
+benchmark's step-by-step prompt, not a property of the data.
