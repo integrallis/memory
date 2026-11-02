@@ -26,6 +26,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
+- History rewritten on 2026-11-02: commit text and files made vendor-neutral, and main made
+  linear (each merge replaced by its branch commits; seven merge resolutions kept as their own
+  commits). `docs/history/2026-11-02-rewrite-map.tsv` maps every earlier commit cited by a record
+  to the commit that now carries it. Final trees are unchanged.
 - `run_longmemeval.py --index-unit turn|session` (#67): one memory per session (the user turns
   joined, as the calibrated leader indexes; both roles with `--index-roles both`), a session hit read
   whole; the arm name carries `-session`; arms `lme-s-session-k5` and `-k10` at W1.4's two budgets.
