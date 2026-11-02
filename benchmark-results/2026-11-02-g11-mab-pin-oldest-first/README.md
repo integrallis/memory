@@ -1,6 +1,6 @@
 # G11 (#77) — MemoryAgentBench pinned to a commit; the benchmark prompt with memories oldest-first
 
-Status: protocol frozen; harness change committed; runs pending (this record is updated when they land).
+Status: rank arm complete (n=3); oldest-first arm running (this record is updated when it lands).
 Every number reported here is re-derived by `regenerate.sh` from `raw/`.
 
 **Why.** Both the benchmark's harness and ours loaded `ai-hyz/MemoryAgentBench` at `main`, so two
@@ -58,3 +58,8 @@ differs from the arm's `require` block, is MISSING, not averaged.
   — one helper behind all four context sites, so the switch means the same thing on every code
   path), preflight prints the revision, `check_hit_order.py` is the self-check; the server's hit
   response gains `occurredAt` (event time) so the ordering has a key.
+- 2026-11-02T10:11Z **rank arm complete**, 3 of 3 ok on one cpx62 (≈ 1.7 h each, extraction-bound ingest;
+  0 failures): SubEM 64.38 / 64.62 / 65.75 → **64.92 ± 0.73** [63.10, 66.74]; FC-SH samples 87.7 / 78.3 /
+  85.3 / 75.0, FC-MH 58.3 / 50.7 / 49.0 / 35.0 (means over replicates); dataset revision
+  `7ea066982b14` and `hit_order: rank` read back from every result. Raw evidence in
+  `raw/rank-r{1,2,3}-cpx62/`; manifest `replicates-rank.json`. Oldest-first arm started 10:11Z.
