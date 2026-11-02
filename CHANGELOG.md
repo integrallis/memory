@@ -29,6 +29,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - `run_longmemeval.py --index-unit turn|session` (#67): one memory per session (the user turns
   joined, as the calibrated leader indexes; both roles with `--index-roles both`), a session hit read
   whole; the arm name carries `-session`; arms `lme-s-session-k5` and `-k10` at W1.4's two budgets.
+- BEAM arm (#82): `beam_protocol.py build/check` reads BEAM's protocol from the mem0 benchmark
+  suite at a pinned commit by parsing (question types, answer and judge prompts, scoring rules,
+  dataset ids and revisions, CC BY-SA licence) into `beam_protocol.json`; `beam_scoring.py` ports
+  the suite's aggregate scoring by reading and `check_beam_scoring.py` reproduces the suite's
+  committed 1M and 10M metric tables to the digit from their per-question evaluations; `run_beam.py`
+  ingests a split's conversations (one record per user+assistant exchange, anchors as event time),
+  answers with BEAM's prompt from the top-k memories at several cutoffs, judges per rubric nugget
+  (event ordering by Kendall τ-b) and scores as the suite does; arms `beam-100k-floor`,
+  `beam-100k-judged`, `beam-1m-judged`. The data is downloaded at run time and never committed.
 - `run_longmemeval.py --split s|oracle` (#78): the oracle split (`longmemeval_oracle.json`, pinned to
   revision `98d7416c24`, sha256 recorded in `lme_protocol.json` as `dataset_oracle`) runs under the
   same protocol as a labelled control, `split` in every result and `-oracle` in the arm name;
