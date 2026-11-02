@@ -1,0 +1,21 @@
+{
+  "name": "beam-100k-floor",
+  "description": "BEAM 100K floor: the reader alone with BEAM's answer prompt and no memories; the same judge.",
+  "competency": "BEAM",
+  "competency_flag": false,
+  "harness_script": "run_beam.py",
+  "server": false,
+  "require": {},
+  "preflight": false,
+  "harness": [
+    "--split",
+    "100K",
+    "--cache-dir",
+    "/root/datasets/beam",
+    "--floor",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-2024-08-06"
+  ]
+}
