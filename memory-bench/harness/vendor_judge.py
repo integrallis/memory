@@ -121,9 +121,24 @@ def rejudge(args):
             rows = rows[: args.max_questions]
         out_path = os.path.join(args.out, "rejudged_" + model + "_" + os.path.basename(judged_path))
         per_type = collections.defaultdict(lambda: {"official": 0, "vendor": 0, "n": 0, "flipped_to_yes": 0, "flipped_to_no": 0})
-        with open(out_path, "w", encoding="utf-8") as f:
+        done = {}
+        if args.resume and os.path.exists(out_path):
+            # verdicts already written stand; the run continues where it stopped (a run killed by a
+            # time limit is resumed, never re-judged, so the record keeps one verdict per answer)
+            for line in open(out_path, encoding="utf-8"):
+                if line.strip():
+                    row = json.loads(line)
+                    done[row["question_id"]] = row
+            print(f"  {os.path.basename(judged_path)}: resuming after {len(done)} verdicts", flush=True)
+        with open(out_path, "a" if args.resume else "w", encoding="utf-8") as f:
             for i, r in enumerate(rows):
                 e = data[r["question_id"]]
+                if r["question_id"] in done:
+                    prev = done[r["question_id"]]
+                    t = e["question_type"] + ("_abs" if "_abs" in r["question_id"] else "")
+                    p = per_type[t]; p["n"] += 1; p["official"] += prev["official"]; p["vendor"] += prev["vendor"]
+                    p["flipped_to_yes"] += (prev["vendor"] and not prev["official"]); p["flipped_to_no"] += (prev["official"] and not prev["vendor"])
+                    continue
                 prompt = record["prompt"].format(question=e["question"], answer=str(e["answer"]), response=r["hypothesis"], question_date=e.get("question_date", ""))
                 for attempt in range(4):
                     try:
@@ -168,6 +183,7 @@ def main():
     c = sub.add_parser("check"); c.add_argument("--clone", required=True)
     r = sub.add_parser("rejudge"); r.add_argument("--dataset", required=True); r.add_argument("--judged", nargs="+", required=True)
     r.add_argument("--model", required=True); r.add_argument("--out", required=True); r.add_argument("--max-questions", type=int, default=0)
+    r.add_argument("--resume", action="store_true", help="keep the verdicts already in the output files and judge only the rest")
     args = ap.parse_args()
     if args.cmd == "build":
         build(args.clone)
