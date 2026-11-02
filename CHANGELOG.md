@@ -5,6 +5,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Fixed
+- A store response carries the id that was written (#64). A near duplicate is written under its
+  own id (the store keeps both; `AdmissionTest` documents why), but `POST /api/v1/memories`
+  answered with the neighbour's record and "Memory created successfully", so a caller could not
+  address, pin or erase the record it had just created, and an erasure keyed on the returned id
+  would have erased the neighbour. The response now returns the written record with a message
+  naming the neighbour and the similarity; an exact duplicate answers with the record that
+  already holds the bytes and a message saying nothing was written (the status stays 201 on
+  every path: clients treat the store as idempotent). One LongMemEval-S question
+  stored 273 turns and got 253 distinct ids before this; the harness's `mapped_by_text` counter
+  stays as the check that it is 273 now.
 - A text longer than the embedder's token window is stored, not refused (#65). The in-process
   models refuse a sequence over their window (2,048 tokens for embeddinggemma) and the server
   relayed that as HTTP 400, so 188 of 122,407 LongMemEval user turns in one W1.2 replicate were
