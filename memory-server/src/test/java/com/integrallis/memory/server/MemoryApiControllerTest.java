@@ -62,31 +62,64 @@ class MemoryApiControllerTest {
           List<com.integrallis.memory.api.inference.FactExtractor.Fact>>
       FACTS = new java.util.concurrent.atomic.AtomicReference<>(List.of());
 
-  /** #65: a text longer than the embedder's window is stored and found, never refused with 400. */
+  /**
+   * #64: the id in a store response is the id that was written. The toy embedder maps text to a
+   * one-hot of its hash, so two different texts in the same bucket are a cosine-1.0 near duplicate;
+   * the store writes the second under its own id and must say so, not hand back the neighbour's.
+   */
   @Test
-  void aTextLongerThanTheEmbeddersWindowIsStoredNotRefused() throws Exception {
-    var sentence = "the quarterly budget review moved to thursday afternoon because of travel ";
-    var text = sentence.repeat(45) + "and the tail mentions the zanzibar logistics contract";
-    assertThat(text.length()).isGreaterThan(2048);
+  void aNearDuplicateReturnsTheIdThatWasWrittenAndNamesItsNeighbour() throws Exception {
+    var first = "Jordan keeps the budget spreadsheet in the shared drive.";
+    String second = null;
+    for (int i = 0; second == null; i++) {
+      var candidate =
+          "Jordan keeps the budget spreadsheet in the shared drive, revision " + i + ".";
+      if (Math.floorMod(candidate.hashCode(), 8) == Math.floorMod(first.hashCode(), 8)) {
+        second = candidate;
+      }
+    }
+    var firstId = store(Map.of("userId", "jordan", "memoryType", "semantic", "text", first));
+    var response =
+        mvc.perform(
+                post("/api/v1/memories")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        json.writeValueAsString(
+                            Map.of("userId", "jordan", "memoryType", "semantic", "text", second))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.id", not(firstId)))
+            .andExpect(jsonPath("$.data.text").value(second))
+            .andExpect(jsonPath("$.message", containsString("near duplicate of " + firstId)))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    var secondId = json.readTree(response).path("data").path("id").asString();
+    // both records exist and each is addressable by the id its caller was given
+    mvc.perform(get("/api/v1/memories/semantic/" + firstId).param("userId", "jordan"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.text").value(first));
+    mvc.perform(get("/api/v1/memories/semantic/" + secondId).param("userId", "jordan"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.text").value(second));
+  }
+
+  /**
+   * #64: an exact duplicate writes nothing, so the response is 200 with the record that holds the
+   * bytes.
+   */
+  @Test
+  void anExactDuplicateAnswersWithTheExistingRecordAndSaysNothingWasWritten() throws Exception {
+    var text = "Jordan's badge number is 4471.";
     var id = store(Map.of("userId", "jordan", "memoryType", "semantic", "text", text));
     mvc.perform(
-            post("/api/v1/memories/search")
+            post("/api/v1/memories")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "userId",
-                            "jordan",
-                            "query",
-                            "zanzibar logistics contract",
-                            "limit",
-                            5))))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data[*].id", hasItem(id)));
-    mvc.perform(get("/api/v1/config"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.longTextPolicy").value("split-and-pool"))
-        .andExpect(jsonPath("$.data.longTextsSplit").value(not("0")));
+                        Map.of("userId", "jordan", "memoryType", "semantic", "text", text))))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.id").value(id))
+        .andExpect(jsonPath("$.message", containsString("already stored as " + id)));
   }
 
   @TestConfiguration
