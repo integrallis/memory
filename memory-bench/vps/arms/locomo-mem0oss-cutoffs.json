@@ -1,0 +1,27 @@
+{
+  "competency": "LoCoMo",
+  "competency_flag": false,
+  "harness_script": "run_locomo.py",
+  "server": false,
+  "require": {},
+  "preflight": false,
+  "name": "locomo-mem0oss-cutoffs",
+  "description": "W1.10 (#81) stage 3: mem0 OSS's own top-200 search results per LoCoMo question (its runner, --predict-only, categories 1-5) read under E113's reader, prompt, Mem0-paper judge and LoCoMo F1, in rank order, at k=200 and the cutoffs 10/20/50. Uncalibrated: no mem0 OSS LoCoMo artefact exists. The dataset stays outside the repository.",
+  "harness": [
+    "--dataset",
+    "/root/datasets/locomo10.json",
+    "--download",
+    "--retrieval-from",
+    "/root/datasets/mem0oss_locomo_retrieval.jsonl",
+    "--retrieval-unit",
+    "memory",
+    "--retrieve-num",
+    "200",
+    "--cutoffs",
+    "10,20,50",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-mini-2024-07-18"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "competency": "LongMemEval-S",
+  "competency_flag": false,
+  "harness_script": "run_longmemeval.py",
+  "server": false,
+  "require": {},
+  "preflight": false,
+  "name": "lme-mem0oss-cutoffs",
+  "description": "W1.10 (#81) stage 2: mem0 OSS's own top-200 search results per question (stage 1's ingestion, converted by mem0_calibration.py convert, unit 'memory') read under E112's reader, reading prompt and judge at k=200 and the cutoffs 10/20/50 from one retrieval. The comparison row is the largest cutoff whose mean history is at most E112's 25,502 tokens (frozen in the record README). No server: the retrieval file is produced beforehand.",
+  "harness": [
+    "--dataset",
+    "/root/datasets/longmemeval_s_cleaned.json",
+    "--download",
+    "--retrieval-from",
+    "/root/datasets/mem0oss_lme_retrieval.jsonl",
+    "--retrieval-unit",
+    "memory",
+    "--retrieve-num",
+    "200",
+    "--cutoffs",
+    "10,20,50",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-2024-08-06",
+    "--reading",
+    "cot",
+    "--history-format",
+    "json"
+  ]
+}

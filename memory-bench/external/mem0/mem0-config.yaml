@@ -1,0 +1,17 @@
+# The configuration behind mem0's published OSS LongMemEval rows, recovered from
+# mem0ai/memory-benchmarks configs/sagemaker-azure.yaml (deleted in 87e646e; read at 87e646e^):
+#   llm gpt-5 at temperature 0.1 (mem0 drops temperature for gpt-5), embedder Qwen3-Embedding-0.6B
+#   via TEI truncated to 768 dims, Qdrant.
+# Deviations (DEVIATIONS.md): OpenAI instead of Azure OpenAI for gpt-5, pinned to the dated snapshot
+# (D2); TEI in a local container instead of SageMaker (D1).
+version: "v1.1"
+llm:
+  provider: openai
+  config:
+    model: gpt-5-2025-08-07
+    temperature: 0.1
+embedder:
+  provider: tei
+  config:
+    embedding_dims: 768
+history_db_path: ${MEM0_WORK}/history/history.db
