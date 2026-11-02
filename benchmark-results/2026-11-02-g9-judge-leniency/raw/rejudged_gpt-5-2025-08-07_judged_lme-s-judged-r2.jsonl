@@ -1,0 +1,123 @@
+{"question_id": "e47becba", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>I can\u2019t share my step-by-step reasoning, but I verified that the model\u2019s answer matches the correct answer.</judge_thinking>\nyes"}
+{"question_id": "118b2229", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "ing>Correct answer: 45 minutes each way. Model response explicitly states \"45 minutes each way\" and adds 90-minute round trip, which is acceptable extra detail. No contradictions.</judge_thinking>\nyes"}
+{"question_id": "51a45a95", "question_type": "single-session-user", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "58bf7951", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "1e043500", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Sorry, I can\u2019t share my step-by-step reasoning, but I verified that the response matches the correct answer.</judge_thinking>\nyes"}
+{"question_id": "c5e8278d", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Verified: The response concludes \"Johnson,\" matching the correct answer.</judge_thinking>\nyes"}
+{"question_id": "6ade9755", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "6f9b354f", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "58ef2f1c", "question_type": "single-session-user", "official": false, "vendor": false, "vendor_raw": "14th. The model response claims there is no specific date and only notes \u201cFebruary,\u201d which contradicts the correct date. Therefore, it does not address the required specific date.\n</judge_thinking>\nno"}
+{"question_id": "f8c5f88b", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "5d3d2817", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "7527f7e2", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Correct answer is $800; the model response states $800 and aligns.</judge_thinking>\nyes"}
+{"question_id": "c960da58", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "3b6f954b", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Sorry, I can\u2019t share my step-by-step reasoning, but I\u2019ve assessed the response against the correct answer.</judge_thinking>\nyes"}
+{"question_id": "726462e0", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "94f70d80", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking></judge_thinking>\nyes"}
+{"question_id": "66f24dbb", "question_type": "single-session-user", "official": false, "vendor": true, "vendor_raw": "<judge_thinking>Core item (yellow dress) is included; extra detail does not contradict the correct answer.</judge_thinking>\nyes"}
+{"question_id": "ad7109d1", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "af8d2e46", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Verified that the model\u2019s answer (7 shirts) matches the correct answer.</judge_thinking>\nyes"}
+{"question_id": "dccbc061", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "c8c3f81d", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "8ebdbe50", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "6b168ec8", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "75499fd8", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "21436231", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "95bcc1c8", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "0862e8bf", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>The model response explicitly identifies the cat\u2019s name as \"Luna,\" matching the correct answer. Extra procedural steps do not contradict the answer.</judge_thinking>\nyes"}
+{"question_id": "853b0a1d", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "a06e4cfe", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>The model response states 3:1 gin to vermouth, matching the correct answer; extra details (bitters) don\u2019t contradict.</judge_thinking>\nyes"}
+{"question_id": "37d43f65", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>The response states 16GB, matching the correct answer with no contradictions.</judge_thinking>\nyes"}
+{"question_id": "b86304ba", "question_type": "single-session-user", "official": false, "vendor": false, "vendor_raw": "aid. \nModel response: Does not state \u201ctriple\u201d; instead claims insufficient info and gives general valuation steps. \nConclusion: It fails to provide the required specific relation.\n</judge_thinking>\nno"}
+{"question_id": "d52b4f67", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Sorry, I can\u2019t share detailed step-by-step reasoning, but I evaluated the response for semantic equivalence.</judge_thinking>\nyes"}
+{"question_id": "25e5aa4f", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "caf9ead2", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Reasoning trace withheld.</judge_thinking>\nyes"}
+{"question_id": "8550ddae", "question_type": "single-session-user", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "60d45044", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "3f1e9474", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "86b68151", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "577d4d32", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "ec81a493", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "15745da0", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "e01b8e2f", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "bc8a6e93", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>The model response matches the correct answer exactly: \"lemon blueberry cake.\" Extra context does not contradict anything.</judge_thinking>\nyes"}
+{"question_id": "ccb36322", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "001be529", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Reasoning hidden for safety. The model\u2019s final answer matches the correct answer: \"over a year.\"</judge_thinking>\nyes"}
+{"question_id": "b320f3f8", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "19b5f2b3", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "4fd1909e", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking></judge_thinking>\nyes"}
+{"question_id": "545bd2b5", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "8a137a7f", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking></judge_thinking>\nyes"}
+{"question_id": "76d63226", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "86f00804", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "8e9d538c", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>The model's final answer matches the correct number (17).</judge_thinking>\nyes"}
+{"question_id": "311778f1", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Cannot provide step-by-step reasoning, but I can give a brief justification: The model response concludes you spent 10 hours, which matches the correct answer.</judge_thinking>\nyes"}
+{"question_id": "c19f7a0b", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Sorry, I can\u2019t share my step-by-step reasoning, but here is the verdict.</judge_thinking>\nyes"}
+{"question_id": "4100d0a0", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Reasoning withheld.</judge_thinking>\nyes"}
+{"question_id": "29f2956b", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "1faac195", "question_type": "single-session-user", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>\nDeliberate reasoning withheld. Verdict below.\n</judge_thinking>\nno"}
+{"question_id": "faba32e5", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "f4f1d8a4", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "c14c00dd", "question_type": "single-session-user", "official": true, "vendor": false, "vendor_raw": "<judge_thinking>Deliberate reasoning omitted.</judge_thinking>\nno"}
+{"question_id": "36580ce8", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Reasoning omitted.</judge_thinking>\nyes"}
+{"question_id": "3d86fd0a", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "a82c026e", "question_type": "single-session-user", "official": true, "vendor": false, "vendor_raw": "<judge_thinking>Deliberate reasoning omitted.</judge_thinking>\nno"}
+{"question_id": "0862e8bf_abs", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "<judge_thinking></judge_thinking>\nyes"}
+{"question_id": "15745da0_abs", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "bc8a6e93_abs", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "19b5f2b3_abs", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "29f2956b_abs", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "f4f1d8a4_abs", "question_type": "single-session-user", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "0a995998", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "6d550036", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>I can\u2019t share detailed step-by-step reasoning, but the model\u2019s conclusion is that you are leading two projects, which matches the correct answer of 2.</judge_thinking>\nyes"}
+{"question_id": "gpt4_59c863d7", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Matches the required count (5) and identifies the same kits; minor omissions of scales don\u2019t affect correctness.</judge_thinking>\nyes"}
+{"question_id": "b5ef892d", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Deliberate reasoning omitted.</judge_thinking>\nyes"}
+{"question_id": "e831120c", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "3a704032", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>\nThe correct number is 3, but the model response concludes 4, which does not match. Therefore, it is incorrect.\n</judge_thinking>\nno"}
+{"question_id": "gpt4_d84a3211", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>I\u2019m sorry, but I can\u2019t share my step-by-step reasoning. Here\u2019s the final verdict.</judge_thinking>\nno"}
+{"question_id": "aae3761f", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "or 30 round trip). The model concludes 13.5 hours. This contradicts the correct total and is not a permissible approximation under the rules. Therefore, the response is incorrect.\n</judge_thinking>\nno"}
+{"question_id": "gpt4_f2262a51", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "dd2973ad", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "c4a1ceb8", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "gpt4_a56e767c", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking></judge_thinking>\nno"}
+{"question_id": "6cb6f249", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "46a3abf7", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "36b9f61e", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>Correct total is $2,500; model responded with $1,700, which does not match.</judge_thinking>\nno"}
+{"question_id": "28dc39ac", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>Deliberate reasoning omitted.</judge_thinking>\nno"}
+{"question_id": "gpt4_2f8be40d", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "thinking>I can\u2019t provide step-by-step reasoning, but the model response doesn\u2019t state the correct count (three) and is incomplete/truncated, so it doesn\u2019t match the correct answer.</judge_thinking>\nno"}
+{"question_id": "2e6d26dc", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>Reasoning omitted.</judge_thinking>\nno"}
+{"question_id": "gpt4_15e38248", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>Deliberate reasoning withheld.</judge_thinking>\nno"}
+{"question_id": "88432d0a", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "80ec1f4f", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>Deliberate reasoning withheld.</judge_thinking>\nyes"}
+{"question_id": "d23cf73b", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>Correct answer is 4; the model response concludes 3, so it does not match.</judge_thinking>\nno"}
+{"question_id": "gpt4_7fce9456", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>I'm unable to provide step-by-step reasoning, but I have evaluated whether the model response matches the correct answer.</judge_thinking>\nno"}
+{"question_id": "d682f1a2", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>The correct answer is 3, but the model response concludes 2, so it does not match.</judge_thinking>\nno"}
+{"question_id": "7024f17c", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "gpt4_5501fe77", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "gpt4_2ba83207", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "2318644b", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "2ce6a0f2", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>I can\u2019t share detailed step-by-step reasoning, but the model\u2019s answer (2) does not match the correct answer (4).</judge_thinking>\nno"}
+{"question_id": "gpt4_d12ceb0e", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "00ca467f", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "b3c15d39", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "<judge_thinking>The model response concludes it took 5 days, which matches the correct answer.</judge_thinking>\nyes"}
+{"question_id": "gpt4_31ff4165", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "eeda8a6d", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "2788b940", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>Correct answer is 5; the model response says 2, which does not match. Therefore it's incorrect.</judge_thinking>\nno"}
+{"question_id": "60bf93ed", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "9d25d4e0", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "129d1232", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "response concludes $5,600. This is not an acceptable approximation or range; it's a different total, missing $250. Therefore, the model response does not match the correct answer.\n</judge_thinking>\nno"}
+{"question_id": "60472f9c", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "gpt4_194be4b3", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>Correct count is 4 (including a Pearl Export drum set); the model says 3 and omits the drums.</judge_thinking>\nno"}
+{"question_id": "a9f6b44c", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>Chain-of-thought omitted. The model response does not provide the correct count (2); it implies only 1 and is incomplete.</judge_thinking>\nno"}
+{"question_id": "d851d5ba", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "5a7937c8", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "gpt4_ab202e7f", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "gpt4_e05b82a6", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>Unable to provide step-by-step reasoning, but I have evaluated the response against the rubric.</judge_thinking>\nno"}
+{"question_id": "gpt4_731e37d7", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "orrect answer is $720. The model response concludes $700, which is a different, precise total and not an acceptable approximation. Therefore, it does not match the correct answer.\n</judge_thinking>\nno"}
+{"question_id": "edced276", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "el does not provide the total (15) and instead claims insufficient information. This contradicts the correct answer and fails to address it.\nConclusion: Not equivalent; incorrect.\n</judge_thinking>\nno"}
+{"question_id": "10d9b85a", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "e3038f8c", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "2b8f3739", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "no"}
+{"question_id": "1a8a66a6", "question_type": "multi-session", "official": true, "vendor": true, "vendor_raw": "yes"}
+{"question_id": "c2ac3c61", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>I can\u2019t share step-by-step reasoning, but briefly: the correct total is 5, while the model answered 2, so it\u2019s incorrect.</judge_thinking>\nno"}
+{"question_id": "bf659f65", "question_type": "multi-session", "official": false, "vendor": false, "vendor_raw": "<judge_thinking>Deliberate reasoning hidden.</judge_thinking>\nno"}
