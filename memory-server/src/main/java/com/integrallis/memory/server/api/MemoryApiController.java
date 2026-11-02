@@ -228,10 +228,10 @@ public class MemoryApiController {
               memory
                   .get(principalOf(request.userId(), tenant), scope, duplicate.existingId())
                   .orElse(record);
-          case AdmissionDecision.NearDuplicate near ->
-              memory
-                  .get(principalOf(request.userId(), tenant), scope, near.existingId())
-                  .orElse(record);
+          // Written under its own id (the store keeps both; AdmissionTest documents why), so the
+          // caller gets the id that was written. Handing back the neighbour's id left a REST
+          // caller unable to address, pin or erase the record it had just created (#64).
+          case AdmissionDecision.NearDuplicate near -> near.candidate();
           case AdmissionDecision.Contradicts contradicts -> contradicts.candidate();
         };
 
@@ -244,15 +244,28 @@ public class MemoryApiController {
 
     // The message distinguishes "we believe this now" from "we recorded this but did not believe
     // it over what we had". A caller told only "created" would reasonably assume the former.
+    // ... and "created" from "nothing was written": an exact duplicate answers with the record that
+    // already holds the bytes and says so, a near duplicate answers with the record that was
+    // written and names its neighbour, so the response id is always one the caller can act on
+    // (#64). The status stays 201 on every path: clients and the harnesses treat the store as
+    // idempotent, and ConsolidationFlowTest re-stores chunks across tests on that contract.
     var message =
-        decision instanceof AdmissionDecision.ContradictsUntrusted unseated
-            ? "Memory created, but it did not supersede "
-                + unseated.unseatedId()
-                + ": this claim is "
-                + unseated.candidateTrust()
-                + " and that one is "
-                + unseated.incumbentTrust()
-            : "Memory created successfully";
+        switch (decision) {
+          case AdmissionDecision.ContradictsUntrusted unseated ->
+              "Memory created, but it did not supersede "
+                  + unseated.unseatedId()
+                  + ": this claim is "
+                  + unseated.candidateTrust()
+                  + " and that one is "
+                  + unseated.incumbentTrust();
+          case AdmissionDecision.ExactDuplicate duplicate ->
+              "Nothing written: identical content already stored as " + duplicate.existingId();
+          case AdmissionDecision.NearDuplicate near ->
+              String.format(
+                  "Memory created as a near duplicate of %s (similarity %.2f); both are stored",
+                  near.existingId(), near.similarity());
+          default -> "Memory created successfully";
+        };
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(ApiResponse.success(toResponse(stored), message));
   }
@@ -792,6 +805,9 @@ public class MemoryApiController {
         record.scope().tenantId(),
         record.validity().recordedAt(),
         record.validity().recordedAt(),
+        // Event time, as the caller stored it (occurredAt), distinct from when it was recorded:
+        // a reader that orders memories by when things happened needs it on every hit (#77).
+        record.validity().validFrom(),
         record.lastAccessedAt(),
         record.accessCount(),
         "true".equals(record.metadata().get(LifecycleMaintenance.PINNED_KEY)),
