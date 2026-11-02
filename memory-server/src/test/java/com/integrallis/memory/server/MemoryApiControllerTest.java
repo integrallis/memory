@@ -20,6 +20,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -60,6 +61,66 @@ class MemoryApiControllerTest {
   private static final java.util.concurrent.atomic.AtomicReference<
           List<com.integrallis.memory.api.inference.FactExtractor.Fact>>
       FACTS = new java.util.concurrent.atomic.AtomicReference<>(List.of());
+
+  /**
+   * #64: the id in a store response is the id that was written. The toy embedder maps text to a
+   * one-hot of its hash, so two different texts in the same bucket are a cosine-1.0 near duplicate;
+   * the store writes the second under its own id and must say so, not hand back the neighbour's.
+   */
+  @Test
+  void aNearDuplicateReturnsTheIdThatWasWrittenAndNamesItsNeighbour() throws Exception {
+    var first = "Jordan keeps the budget spreadsheet in the shared drive.";
+    String second = null;
+    for (int i = 0; second == null; i++) {
+      var candidate =
+          "Jordan keeps the budget spreadsheet in the shared drive, revision " + i + ".";
+      if (Math.floorMod(candidate.hashCode(), 8) == Math.floorMod(first.hashCode(), 8)) {
+        second = candidate;
+      }
+    }
+    var firstId = store(Map.of("userId", "jordan", "memoryType", "semantic", "text", first));
+    var response =
+        mvc.perform(
+                post("/api/v1/memories")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        json.writeValueAsString(
+                            Map.of("userId", "jordan", "memoryType", "semantic", "text", second))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.id", not(firstId)))
+            .andExpect(jsonPath("$.data.text").value(second))
+            .andExpect(jsonPath("$.message", containsString("near duplicate of " + firstId)))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    var secondId = json.readTree(response).path("data").path("id").asString();
+    // both records exist and each is addressable by the id its caller was given
+    mvc.perform(get("/api/v1/memories/semantic/" + firstId).param("userId", "jordan"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.text").value(first));
+    mvc.perform(get("/api/v1/memories/semantic/" + secondId).param("userId", "jordan"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.text").value(second));
+  }
+
+  /**
+   * #64: an exact duplicate writes nothing, so the response is 200 with the record that holds the
+   * bytes.
+   */
+  @Test
+  void anExactDuplicateAnswersWithTheExistingRecordAndSaysNothingWasWritten() throws Exception {
+    var text = "Jordan's badge number is 4471.";
+    var id = store(Map.of("userId", "jordan", "memoryType", "semantic", "text", text));
+    mvc.perform(
+            post("/api/v1/memories")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of("userId", "jordan", "memoryType", "semantic", "text", text))))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.id").value(id))
+        .andExpect(jsonPath("$.message", containsString("already stored as " + id)));
+  }
 
   @TestConfiguration
   static class ToyEmbedder {
