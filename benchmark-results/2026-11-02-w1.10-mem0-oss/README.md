@@ -70,6 +70,18 @@ The dataset (CC BY-NC) stays outside this repository; only scores and ids are co
 memory-benchmarks commit differs from the pins, or whose question ids differ from the artefact, is
 MISSING, not reported. Self-reported mem0 numbers (93.4, 94.4, 91.6, 92.5) are never set beside ours.
 
+## Amendment A1 (2026-11-02, before stage 1 ran): the calibration target is the gpt-oss-120b artefact
+
+Stage 0 measured gpt-5 extraction at $6.35 per question ($3,174 for 500); the owner's budget for this
+work is under $100. mem0 committed three OSS runs with open extraction models, all with the same
+embedder, store, answerer and judge. Stage 1 therefore reproduces
+`results/oss/longmemeval_parasail_120b.json` (449/500 = **89.8**, extraction `gpt-oss-120b`) instead
+of the gpt-5 file. Everything else in the stage-1 rule stands; the tolerance is the same formula at
+the new artefact's own accuracy, **±3.75 points** (computed by `mem0_calibration.py compare`).
+Extraction runs on OpenRouter pinned to one fp4 host (deviation D4); the stage-2 and stage-3 rules
+are unchanged and read stage 1's retrieval. Gemma 4 31B (88.6) was the alternative; its hosted
+price is about 7x gpt-oss-120b's for input on OpenRouter, over the budget.
+
 ## Protocol (frozen)
 
 | element | value | source |

@@ -1,0 +1,16 @@
+# mem0's OSS configuration with gpt-oss-120b as the extraction model, the setup behind its committed
+# results/oss/longmemeval_parasail_120b.json (89.8): extraction gpt-oss-120b (theirs via Parasail,
+# fp4), embedder Qwen3-Embedding-0.6B via TEI at 768 dims, Qdrant; answerer and judge gpt-5.
+# Here the extraction runs through OpenRouter (OPENROUTER_API_KEY in the server's environment makes
+# mem0's OpenAI client use it), pinned by OR_PROVIDER to one fp4 host with fallbacks off (D4).
+version: "v1.1"
+llm:
+  provider: openai
+  config:
+    model: openai/gpt-oss-120b
+    temperature: 0.1
+embedder:
+  provider: tei
+  config:
+    embedding_dims: 768
+history_db_path: ${MEM0_WORK}/history-gptoss/history.db

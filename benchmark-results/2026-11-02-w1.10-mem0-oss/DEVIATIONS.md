@@ -16,3 +16,11 @@
   the day differs (their run: 2026-04-04 to -07; ours: this run's date), so a phrase like "last
   spring" resolves to a different year. Expected to touch temporal-reasoning; the direction is not
   known in advance.
+- **D4 — gpt-oss-120b host.** mem0's run used Parasail (the artefact's file name; fp4 on
+  OpenRouter's listing). Here extraction goes through OpenRouter pinned to PrimeIntellect (fp4,
+  fallbacks off), the cheapest fp4 host: Parasail's listed price is 3x the input and 5-7x the
+  output. Same weights family and quantisation class; the serving stack differs and is not
+  recorded upstream. mem0 sends temperature 0.1 for this model (it is not on mem0's reasoning-model
+  list at the pin), as it would have for theirs. Every call's host and billed cost are in the usage
+  log.
+
