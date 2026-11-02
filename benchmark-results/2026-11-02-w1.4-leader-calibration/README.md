@@ -1,8 +1,7 @@
 # W1.4 — One locally runnable leader, calibrated to its own number, then under our protocol
 
-Status: calibration complete and exact; comparison arm k=5 complete (n=3); comparison arm k=10 running
-(this record is updated when it lands). Every number below is re-derived by `regenerate.sh` from `raw/`
-and from E112's committed summaries.
+Status: complete. Calibration exact; comparison arms k=5 and k=10 complete (n=3 each); box deleted.
+Every number below is re-derived by `regenerate.sh` from `raw/` and from E112's committed summaries.
 
 **Which leader, and why.** MemPalace raw (MIT, `MemPalace/mempalace` @ `e8098348`, 2026-08-31). Its
 headline is **96.6 % R@5 on LongMemEval-S** — session-level retrieval recall with no LLM anywhere:
@@ -71,41 +70,58 @@ differences and the comparison is not run.
   is the same 500 rows with the ranked session ids, timestamps and metrics only (what `--retrieval-from`
   and the comparator read). The upstream file is MIT and lives in the reference clone, sha256 `2b71b5e514279c28…`.
 
-## Result (interim: k=5 complete, k=10 pending)
+- 2026-11-02T04:11Z **k=10 arm complete**, 3 of 3 ok on the same cpx22 (≈ 35 min each, 0 failures, 0 retries,
+  0 truncations): judged 71.20 / 71.20 / 69.20 → 70.53 ± 1.15, task-averaged 71.12;
+  mean reader history 25,952 tokens, which is the budget E112 read (25,502). Server 174052580 and firewall
+  11946868 deleted 04:11:58Z under the identity guard; inventory after: none.
+
+## Result
 
 One protocol for both systems: LongMemEval-S, the benchmark's reading prompt, reader
-`gpt-4o-mini-2024-07-18`, judge `gpt-4o-2024-08-06`, the same floor. Each system's retrieval unit
-and budget is printed beside its number; nothing else differs.
+`gpt-4o-mini-2024-07-18`, judge `gpt-4o-2024-08-06`, the same floor. Each system's retrieval unit and
+budget is printed beside its number; nothing else differs. Tables as `regenerate.sh` prints them.
 
-| arm | retrieval | reader sees | n | judged accuracy | margin over floor |
+| arm | retrieval unit, budget | n | judged accuracy | task-avg | margin over floor |
 |---|---|---|---|---|---|
-| **MemPalace raw** (MiniLM-L6 22M, one doc per session, no LLM) | top-5 sessions | ≈ 13.6k tokens | 3 | **71.60 ± 0.80** (72.40 / 70.80 / 71.60; 95% t-interval [69.61, 73.59]) | +65.8 |
-| ours, E112 (hybrid RRF, gemma-300m, user turns, no extraction) | top-50 turns → rounds | ≈ 25.5k tokens | 3 | 68.07 ± 0.42 | +62.3 |
-| floor (reader alone) | — | — | 1 | 5.80 | — |
+| ours, E112 (hybrid, gemma-300m, no extraction) | 50 turns → rounds | 3 | 68.07 ± 0.42 | 68.61 | +62.27 |
+| MemPalace raw (MiniLM sessions) | 5 sessions | 3 | 71.60 ± 0.80 | 73.51 | +65.80 |
+| MemPalace raw (MiniLM sessions) | 10 sessions | 3 | 70.53 ± 1.15 | 71.12 | +64.73 |
+| floor (reader alone) | — | 1 | 5.80 | 6.71 | — |
 
-Per type (means over three replicates):
+Replicates and 95 % t-intervals (df=2): MemPalace k=5 72.40 / 70.80 / 71.60, [69.61, 73.59]; MemPalace k=10 71.20 / 71.20 / 69.20,
+[67.66, 73.40]; ours (E112) [67.04, 69.10]. Reader budget, mean history tokens over the 500 questions: k=5 **13,568**,
+k=10 **25,952**, ours **25,502** — k=10 is the budget-matched row, k=5 reads about half our context.
 
-| type | MemPalace k=5 | ours k=50 turns | floor |
-|---|---|---|---|
-| single-session-user | 89.5 | 94.8 | 2.9 |
-| single-session-assistant | 94.6 | 84.5 | 23.2 |
-| knowledge-update | 80.8 | 76.9 | 2.6 |
-| temporal-reasoning | 62.7 | 63.9 | 3.0 |
-| multi-session | 60.2 | 52.6 | 5.3 |
-| single-session-preference | 53.3 | 38.9 | 3.3 |
-| abstention (30) | 76.7 | 73.3 | 10.0 |
+| type | ours k=50 turns | MemPalace k=5 | MemPalace k=10 | floor |
+|---|---|---|---|---|
+| knowledge-update | 76.9 | 80.8 | 84.6 | 2.6 |
+| multi-session | 52.6 | 60.1 | 54.6 | 5.3 |
+| single-session-assistant | 84.5 | 94.6 | 96.4 | 23.2 |
+| single-session-preference | 38.9 | 53.3 | 32.2 | 3.3 |
+| single-session-user | 94.8 | 89.5 | 96.7 | 2.9 |
+| temporal-reasoning | 63.9 | 62.7 | 62.2 | 3.0 |
+| abstention | 73.3 | 76.7 | 76.7 | 10.0 |
 
-**Reading, as measured.** Under one protocol the leader's retrieval beats ours by 3.5 points with
-its interval clear of ours, on about half the context. The profile says where: whole sessions carry
-the assistant's side and the conversational surroundings, which is what assistant-side (+10.1),
-preference (+14.4) and multi-session (+7.5) questions need; isolated user turns expanded to one
-round do not. Ours wins only on single-session-user (+5.2), where a precise turn is the whole
-answer. The embedder is not the explanation in the direction one would guess: MemPalace's is a
+**Reading, as measured.** Under one protocol the leader's retrieval beats ours at half the context
+(k=5: +3.5, its interval clear of ours) and at matched context (k=10: +2.5, where the
+intervals overlap at n=3, so the matched-budget lead is suggested, not established). Doubling the
+session budget did not move MemPalace raw outside its own interval (71.60 → 70.53): five
+sessions already carry what the reader needs, and five more add text, not evidence. The task-averaged
+number falls further (73.51 → 71.12) because the preference slice, 30 questions, swung from
+53.3 to 32.2 — six answers — which says the slices under 100 questions are not stable at n=3 and
+must not be read as effects on their own. Where the gap sits is the same at both budgets: whole
+sessions carry the assistant's side and the conversational surroundings, which is what assistant-side
+(+10.1 / +11.9) and knowledge-update (+3.9 / +7.7) questions need; multi-session is +7.5 at k=5 and
++2.0 at k=10; single-session-user is ours at k=5 (−5.3) and theirs at k=10 (+1.9); temporal-reasoning
+is even. The embedder is not the explanation in the direction one would guess: MemPalace's is a
 22M-parameter MiniLM against our 300M gemma. The retrieval unit is. This is the result the
 hypothesis predicted in direction and understated in size, and it is published as the null it is for
-"our deployable retrieval is competitive on LongMemEval": it is not, yet, at this unit.
+"our deployable retrieval is competitive on LongMemEval at this unit": it is not, at either budget.
+It is the measured gap that #67 (the session-unit arm) targets, and the catch-up plan's LongMemEval
+surpass criterion is set from this table: a lower bound above 73.59 at ≤ 13,568 tokens.
 
 **What it does not say.** Nothing about MemPalace's product beyond this retrieval; nothing about
 its published 96.6 % R@5 beyond that it reproduces exactly; nothing about extraction, consolidation
-or adjudication (neither arm runs them here). It is a one-benchmark, one-reader comparison and the
-k=10 arm (pending) says whether a larger session budget widens or narrows the gap.
+or adjudication (neither arm runs them here). It is a one-benchmark, one-reader comparison at n=3:
+the half-context lead is established, the matched-context lead is not (overlapping intervals), and
+the per-type slices are indicative only.

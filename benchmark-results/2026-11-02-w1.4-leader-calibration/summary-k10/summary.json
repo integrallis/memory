@@ -3,7 +3,7 @@
     "../replicates-k10.json"
   ],
   "arm": "lme-mempalace-k10",
-  "arm_file": "memory-bench/vps/arms/lme-mempalace-k10.json",
+  "arm_file": "/Users/briansam-bodden/Code/java-ai/projects/memory-w1.4/memory-bench/vps/arms/lme-mempalace-k10.json",
   "competency": "LongMemEval-S",
   "aggregate": {
     "requested": 3,
