@@ -12,6 +12,21 @@ from mem0.utils.factory import EmbedderFactory  # noqa: E402
 
 EmbedderFactory.provider_to_class["tei"] = "tei_embedder.TeiEmbedding"
 
+
+def _thread_census(path, every=120):
+    """Diagnostic only: live threads grouped by name prefix, appended to a file every two minutes."""
+    import collections, json, re, threading, time
+    while True:
+        names = collections.Counter(re.sub(r"[-_]?\d+(_\d+)?$", "", t.name) for t in threading.enumerate())
+        with open(path, "a") as f:
+            f.write(json.dumps({"t": round(time.time()), "total": sum(names.values()), "by_name": names.most_common(8)}) + "\n")
+        time.sleep(every)
+
+
+if os.environ.get("THREAD_CENSUS"):
+    import threading
+    threading.Thread(target=_thread_census, args=(os.environ["THREAD_CENSUS"],), daemon=True, name="census").start()
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(main.app, host="127.0.0.1", port=int(os.environ.get("MEM0_PORT", "8888")), workers=1)

@@ -29,3 +29,12 @@
   `OR_PROVIDER`/`OR_QUANT` in the hook). The serving host of every call is in the usage log, so the
   share each host served is reported beside the result.
 
+- **D5 — mem0 telemetry off (`MEM0_TELEMETRY=False`).** At the pin, every telemetry event builds a
+  new PostHog client (`mem0/memory/telemetry.py`, `capture_event`), and each starts a consumer
+  thread that never exits: under 40 parallel questions the server grew ~500 threads a minute
+  (thread census by name: ~2,250 unnamed `Thread-N` against 33 request workers), throughput fell
+  from ~10 to well under 1 call per second, and a watchdog had to restart it every ~10 minutes,
+  killing in-flight adds. Telemetry sends events to mem0's analytics service and touches no
+  extraction, scoring or storage path. Off from 23:31Z; threads then stayed at ~40 and throughput
+  returned to ~10 calls/s. Questions whose ingestion lost pairs to restarts are refilled by a
+  resume pass before they are scored.

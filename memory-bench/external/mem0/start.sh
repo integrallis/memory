@@ -20,6 +20,7 @@ for i in $(seq 1 120); do curl -sf localhost:8081/health >/dev/null && curl -sf 
 curl -sf localhost:8081/health >/dev/null || { echo "TEI not ready" >&2; docker logs --tail 20 mem0cal-tei >&2; exit 1; }
 export MEM0_CONFIG_PATH="$here/mem0-config.yaml" MEM0_SERVER_DIR="$MEM0_WORK/memory-benchmarks/docker/mem0"
 export QDRANT_HOST=localhost QDRANT_PORT=6333 COLLECTION_NAME="${COLLECTION_NAME:-memories}" TEI_URL=http://localhost:8081
+export MEM0_TELEMETRY=False  # D5: per-event telemetry clients leak a thread each and phone home
 export PYTHONPATH="$here/usage_hook" USAGE_TAG=mem0-server USAGE_LOG="${USAGE_LOG:-$MEM0_WORK/usage.jsonl}"
 nohup "$MEM0_WORK/venv/bin/python" "$here/serve.py" > "$MEM0_WORK/server.log" 2>&1 &
 echo $! > "$MEM0_WORK/server.pid"
