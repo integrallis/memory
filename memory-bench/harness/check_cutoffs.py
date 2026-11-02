@@ -71,6 +71,14 @@ def main():
     assert abs(suff["reader_failure_rate"] - 1 / 3) < 1e-9 and suff["retrieval_failure_rate"] == 0.0
     assert suff["per_type_n"] == {"knowledge-update": 1, "multi-session": 1, "single-session-user": 1}, "abstention rows excluded"
     assert "{history}" in lme.SUFFICIENCY_PROMPT and "{answer}" in lme.SUFFICIENCY_PROMPT
+    # #67: a session unit -- one memory per session, a hit reads the whole session
+    assert lme.session_text(entry["haystack_sessions"][0], "user") == "u00\nu01"
+    assert lme.session_text(entry["haystack_sessions"][0], "both").startswith("user: u00\nassistant: a00\n")
+    sid_map = {"m-s0": (0, None), "m-s2": (2, None)}
+    h, r, unmapped, *_ = lme.history_string(entry, [{"id": "m-s2"}, {"id": "m-s0"}], sid_map, {}, 5, "json")
+    assert r == 2 and unmapped == 0 and all(x in h for x in ("u20", "a20", "u21", "a21", "u00", "a01")), "a session hit reads every turn of the session"
+    assert h.index("u20") < h.index("u00"), "sessions sorted by date"
+    assert lme.hit_keys([{"id": "m-s2"}], sid_map, {}) == [[2, None]]
     print("check_cutoffs: ok")
     return 0
 
