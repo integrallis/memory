@@ -26,6 +26,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
+- `vendor_judge.py` (#75) also takes `--resume` (a run stopped by a time limit continues from its
+  output files, one verdict per answer). Measured 2026-11-02 (E116): on E112's 1,500 answers the
+  vendor's "lean toward yes" judge prompt adds +3.40 points under gpt-4o-2024-08-06 and +0.47 under
+  gpt-5-2025-08-07; the judge is not where the vendor's 93–94 comes from.
 - Cost and latency columns beside every accuracy row (W1.8, #79). The three harnesses record, per
   question, the reader's prompt and completion tokens as the vendor billed them (`reader_tokens_in`,
   `reader_tokens_out`) and the wall time of the memory search (`search_ms`); per run, a `cost` block

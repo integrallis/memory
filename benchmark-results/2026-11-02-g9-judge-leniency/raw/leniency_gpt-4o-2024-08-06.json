@@ -1,0 +1,315 @@
+{
+  "model": "gpt-4o-2024-08-06",
+  "prompt_sha256": "c4dc2f6e34e92f9958b62222a0ed520b3ce80dede68bba164dc7961c27dae515",
+  "prompt_commit": "4b61c5d",
+  "deviation": "temperature 0, no completion cap (the prompt asks for a thinking block before the verdict)",
+  "response_models": {
+    "gpt-4o-2024-08-06": 1500
+  },
+  "retries": 0,
+  "files": {
+    "judged_lme-s-judged-r1.jsonl": {
+      "n": 500,
+      "official_accuracy": 68.4,
+      "vendor_accuracy": 71.2,
+      "delta_points": 2.8,
+      "flipped_to_yes": 20,
+      "flipped_to_no": 6,
+      "per_type": {
+        "knowledge-update": {
+          "official": 56,
+          "vendor": 56,
+          "n": 72,
+          "flipped_to_yes": 1,
+          "flipped_to_no": 1,
+          "official_acc": 77.8,
+          "vendor_acc": 77.8
+        },
+        "knowledge-update_abs": {
+          "official": 5,
+          "vendor": 4,
+          "n": 6,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 1,
+          "official_acc": 83.3,
+          "vendor_acc": 66.7
+        },
+        "multi-session": {
+          "official": 61,
+          "vendor": 63,
+          "n": 121,
+          "flipped_to_yes": 2,
+          "flipped_to_no": 0,
+          "official_acc": 50.4,
+          "vendor_acc": 52.1
+        },
+        "multi-session_abs": {
+          "official": 8,
+          "vendor": 8,
+          "n": 12,
+          "flipped_to_yes": 1,
+          "flipped_to_no": 1,
+          "official_acc": 66.7,
+          "vendor_acc": 66.7
+        },
+        "single-session-assistant": {
+          "official": 47,
+          "vendor": 46,
+          "n": 56,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 1,
+          "official_acc": 83.9,
+          "vendor_acc": 82.1
+        },
+        "single-session-preference": {
+          "official": 13,
+          "vendor": 25,
+          "n": 30,
+          "flipped_to_yes": 12,
+          "flipped_to_no": 0,
+          "official_acc": 43.3,
+          "vendor_acc": 83.3
+        },
+        "single-session-user": {
+          "official": 61,
+          "vendor": 60,
+          "n": 64,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 1,
+          "official_acc": 95.3,
+          "vendor_acc": 93.8
+        },
+        "single-session-user_abs": {
+          "official": 6,
+          "vendor": 6,
+          "n": 6,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 0,
+          "official_acc": 100.0,
+          "vendor_acc": 100.0
+        },
+        "temporal-reasoning": {
+          "official": 81,
+          "vendor": 85,
+          "n": 127,
+          "flipped_to_yes": 4,
+          "flipped_to_no": 0,
+          "official_acc": 63.8,
+          "vendor_acc": 66.9
+        },
+        "temporal-reasoning_abs": {
+          "official": 4,
+          "vendor": 3,
+          "n": 6,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 1,
+          "official_acc": 66.7,
+          "vendor_acc": 50.0
+        }
+      },
+      "output": "rejudged_gpt-4o-2024-08-06_judged_lme-s-judged-r1.jsonl"
+    },
+    "judged_lme-s-judged-r2.jsonl": {
+      "n": 500,
+      "official_accuracy": 67.6,
+      "vendor_accuracy": 71.2,
+      "delta_points": 3.6,
+      "flipped_to_yes": 20,
+      "flipped_to_no": 2,
+      "per_type": {
+        "knowledge-update": {
+          "official": 53,
+          "vendor": 54,
+          "n": 72,
+          "flipped_to_yes": 1,
+          "flipped_to_no": 0,
+          "official_acc": 73.6,
+          "vendor_acc": 75.0
+        },
+        "knowledge-update_abs": {
+          "official": 4,
+          "vendor": 5,
+          "n": 6,
+          "flipped_to_yes": 1,
+          "flipped_to_no": 0,
+          "official_acc": 66.7,
+          "vendor_acc": 83.3
+        },
+        "multi-session": {
+          "official": 65,
+          "vendor": 65,
+          "n": 121,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 0,
+          "official_acc": 53.7,
+          "vendor_acc": 53.7
+        },
+        "multi-session_abs": {
+          "official": 9,
+          "vendor": 9,
+          "n": 12,
+          "flipped_to_yes": 1,
+          "flipped_to_no": 1,
+          "official_acc": 75.0,
+          "vendor_acc": 75.0
+        },
+        "single-session-assistant": {
+          "official": 48,
+          "vendor": 48,
+          "n": 56,
+          "flipped_to_yes": 1,
+          "flipped_to_no": 1,
+          "official_acc": 85.7,
+          "vendor_acc": 85.7
+        },
+        "single-session-preference": {
+          "official": 11,
+          "vendor": 22,
+          "n": 30,
+          "flipped_to_yes": 11,
+          "flipped_to_no": 0,
+          "official_acc": 36.7,
+          "vendor_acc": 73.3
+        },
+        "single-session-user": {
+          "official": 58,
+          "vendor": 59,
+          "n": 64,
+          "flipped_to_yes": 1,
+          "flipped_to_no": 0,
+          "official_acc": 90.6,
+          "vendor_acc": 92.2
+        },
+        "single-session-user_abs": {
+          "official": 6,
+          "vendor": 6,
+          "n": 6,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 0,
+          "official_acc": 100.0,
+          "vendor_acc": 100.0
+        },
+        "temporal-reasoning": {
+          "official": 82,
+          "vendor": 86,
+          "n": 127,
+          "flipped_to_yes": 4,
+          "flipped_to_no": 0,
+          "official_acc": 64.6,
+          "vendor_acc": 67.7
+        },
+        "temporal-reasoning_abs": {
+          "official": 2,
+          "vendor": 2,
+          "n": 6,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 0,
+          "official_acc": 33.3,
+          "vendor_acc": 33.3
+        }
+      },
+      "output": "rejudged_gpt-4o-2024-08-06_judged_lme-s-judged-r2.jsonl"
+    },
+    "judged_lme-s-judged-r3.jsonl": {
+      "n": 500,
+      "official_accuracy": 68.2,
+      "vendor_accuracy": 72.0,
+      "delta_points": 3.8,
+      "flipped_to_yes": 24,
+      "flipped_to_no": 5,
+      "per_type": {
+        "knowledge-update": {
+          "official": 57,
+          "vendor": 58,
+          "n": 72,
+          "flipped_to_yes": 1,
+          "flipped_to_no": 0,
+          "official_acc": 79.2,
+          "vendor_acc": 80.6
+        },
+        "knowledge-update_abs": {
+          "official": 5,
+          "vendor": 4,
+          "n": 6,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 1,
+          "official_acc": 83.3,
+          "vendor_acc": 66.7
+        },
+        "multi-session": {
+          "official": 59,
+          "vendor": 60,
+          "n": 121,
+          "flipped_to_yes": 2,
+          "flipped_to_no": 1,
+          "official_acc": 48.8,
+          "vendor_acc": 49.6
+        },
+        "multi-session_abs": {
+          "official": 8,
+          "vendor": 8,
+          "n": 12,
+          "flipped_to_yes": 1,
+          "flipped_to_no": 1,
+          "official_acc": 66.7,
+          "vendor_acc": 66.7
+        },
+        "single-session-assistant": {
+          "official": 47,
+          "vendor": 49,
+          "n": 56,
+          "flipped_to_yes": 2,
+          "flipped_to_no": 0,
+          "official_acc": 83.9,
+          "vendor_acc": 87.5
+        },
+        "single-session-preference": {
+          "official": 11,
+          "vendor": 22,
+          "n": 30,
+          "flipped_to_yes": 11,
+          "flipped_to_no": 0,
+          "official_acc": 36.7,
+          "vendor_acc": 73.3
+        },
+        "single-session-user": {
+          "official": 62,
+          "vendor": 62,
+          "n": 64,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 0,
+          "official_acc": 96.9,
+          "vendor_acc": 96.9
+        },
+        "single-session-user_abs": {
+          "official": 6,
+          "vendor": 6,
+          "n": 6,
+          "flipped_to_yes": 0,
+          "flipped_to_no": 0,
+          "official_acc": 100.0,
+          "vendor_acc": 100.0
+        },
+        "temporal-reasoning": {
+          "official": 83,
+          "vendor": 88,
+          "n": 127,
+          "flipped_to_yes": 6,
+          "flipped_to_no": 1,
+          "official_acc": 65.4,
+          "vendor_acc": 69.3
+        },
+        "temporal-reasoning_abs": {
+          "official": 3,
+          "vendor": 3,
+          "n": 6,
+          "flipped_to_yes": 1,
+          "flipped_to_no": 1,
+          "official_acc": 50.0,
+          "vendor_acc": 50.0
+        }
+      },
+      "output": "rejudged_gpt-4o-2024-08-06_judged_lme-s-judged-r3.jsonl"
+    }
+  }
+}
