@@ -33,11 +33,11 @@ import tools.jackson.databind.JsonNode;
  * was asked for.
  *
  * <p>A dated snapshot ends in a date: {@code -YYYY-MM-DD} as OpenAI writes it ({@code
- * gpt-4o-mini-2024-07-18}, {@code gpt-5-mini-2025-08-07}) or eight digits as some vendors do ({@code
- * vendor-model-4-5-20250929}). A provider prefix before a slash ({@code openai/gpt-4o-2024-08-06},
- * as routed proxies spell it) is allowed; the rule applies to the part after it. The check is
- * syntactic on purpose: whether the vendor serves the id is answered by the first response, whose
- * {@code model} field is kept and compared.
+ * gpt-4o-mini-2024-07-18}, {@code gpt-5-mini-2025-08-07}) or eight digits as some vendors do
+ * ({@code vendor-model-4-5-20250929}). A provider prefix before a slash ({@code
+ * openai/gpt-4o-2024-08-06}, as routed proxies spell it) is allowed; the rule applies to the part
+ * after it. The check is syntactic on purpose: whether the vendor serves the id is answered by the
+ * first response, whose {@code model} field is kept and compared.
  */
 public final class ModelSnapshots {
 

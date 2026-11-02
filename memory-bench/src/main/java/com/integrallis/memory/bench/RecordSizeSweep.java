@@ -137,7 +137,8 @@ public final class RecordSizeSweep {
       // Timed and printed as it goes. The first attempt at this sweep ran seventy-five minutes
       // without emitting a row, and the reason was only visible from outside the JVM: load average
       // 128 on six physical cores, because each embedder worker spins up its own native thread
-      // pool and those threads spin-wait. The working agreement already records that defect from a bench box.
+      // pool and those threads spin-wait. The working agreement already records that defect from a
+      // bench box.
       // A long run that reports nothing cannot be told from a hung one, so it now reports.
       var exampleVectors =
           timed(
