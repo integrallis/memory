@@ -26,6 +26,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
   window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
+- `memory-bench/harness/run_memory_bench.py` loads `ai-hyz/MemoryAgentBench` at a pinned commit
+  (`--dataset-revision`, default `7ea066982b14…`, the `main` of 2026-11-02 whose last data commit
+  is `00d1946` of 2025-10-07); a branch name is refused and the revision is recorded in every
+  result (`dataset.revision`) and printed by `preflight.py`. Both the benchmark's harness and ours
+  had loaded `main` (#77). `--hit-order rank|oldest-first` chooses how retrieved memories are
+  labelled `Memory 1..k` for the reader: retrieval rank (every cell before #77) or oldest event time
+  first, so the benchmark prompt's "a newer fact has a larger serial number" holds in the context
+  it reads (the benchmark repository's third-party arm does this); one helper behind all four
+  context sites, `check_hit_order.py` as the self-check, arms `cr-bench-prompt-{rank,oldest-first}`.
+- Search and get responses carry `occurredAt`, the event time a memory was stored with, beside
+  `createdAt` (when it was recorded), so a reader can order memories by when things happened.
+
+### Changed
 - Dependencies: `modeljars` 0.1.34 → 0.1.73, which carries `models` 0.5.9 and `vectors` 0.1.32;
   `gradle.properties` records all three and the build's version guard checks that what resolves is
   what is declared. No source change was needed. Verified with `./gradlew build

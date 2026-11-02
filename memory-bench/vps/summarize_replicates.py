@@ -162,6 +162,8 @@ def summarise_replicate(entry, base):
         **extra,
         "openai_retries": result.get("openai_retries", 0),
         "prompt": config.get("prompt"),
+        # which data the replicate measured; a result that cannot say is summarised as "(not recorded)"
+        "dataset_revision": ((result.get("dataset") or {}).get("revision") if isinstance(result, dict) else None),
         "reader_model": config.get("model"),
         "reader_models_resolved": result.get("reader_models_resolved"),
         "server": {k: server.get(k, "") for k in ("build", "retrieval", "index", "embedder", "facts",
