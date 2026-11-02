@@ -48,8 +48,6 @@ Records what has changed in the codebase. Entries are factual and added as work 
   context sites, `check_hit_order.py` as the self-check, arms `cr-bench-prompt-{rank,oldest-first}`.
 - Search and get responses carry `occurredAt`, the event time a memory was stored with, beside
   `createdAt` (when it was recorded), so a reader can order memories by when things happened.
-
-### Changed
 - Dependencies: `modeljars` 0.1.34 → 0.1.73, which carries `models` 0.5.9 and `vectors` 0.1.32;
   `gradle.properties` records all three and the build's version guard checks that what resolves is
   what is declared. No source change was needed. Verified with `./gradlew build
