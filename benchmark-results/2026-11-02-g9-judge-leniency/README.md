@@ -1,6 +1,6 @@
 # G9 (#75) — How much of a vendor's LongMemEval table is its judge
 
-Status: protocol frozen; runs pending (this record is updated when they land). Every number here is
+Status: gpt-4o-2024-08-06 re-judge complete (1,500 verdicts, 0 retries); gpt-5-2025-08-07 re-judge running (this record is updated when it lands). Every number here is
 re-derived by `regenerate.sh` from `raw/`.
 
 **Why.** mem0's published LongMemEval numbers (93.4 committed, 94.4 in its README) are judged by one
@@ -46,3 +46,42 @@ model may add or subtract; unknown.
 | official judge | E112's labels as committed (per-type prompts, `gpt-4o-2024-08-06`) | E112 |
 
 ## Log
+- 2026-11-02T06:25Z **gpt-4o-2024-08-06 re-judge complete**: 1,500 verdicts, 0 retries, every response from
+  the dated model. Table below as `regenerate.sh` prints it. gpt-5-2025-08-07 re-judge in progress.
+
+## Result (interim: gpt-4o-2024-08-06 complete, gpt-5-2025-08-07 pending)
+
+### judge model gpt-4o-2024-08-06 (prompt 4b61c5d sha c4dc2f6e34e9; temperature 0, no completion cap (the prompt asks for a thinking block before the verdict); responses {'gpt-4o-2024-08-06': 1500}; retries 0)
+| replicate | n | official (E112 judge) | vendor prompt | Δ points | flipped to yes | flipped to no |
+|---|---|---|---|---|---|---|
+| r1 | 500 | 68.40 | 71.20 | +2.80 | 20 | 6 |
+| r2 | 500 | 67.60 | 71.20 | +3.60 | 20 | 2 |
+| r3 | 500 | 68.20 | 72.00 | +3.80 | 24 | 5 |
+
+mean Δ over 3 replicates: +3.40 points (sd 0.53, min +2.80, max +3.80)
+
+| type | official (mean) | vendor (mean) | Δ |
+|---|---|---|---|
+| knowledge-update | 76.9 | 77.8 | +0.9 |
+| knowledge-update_abs | 77.8 | 72.2 | -5.5 |
+| multi-session | 51.0 | 51.8 | +0.8 |
+| multi-session_abs | 69.5 | 69.5 | +0.0 |
+| single-session-assistant | 84.5 | 85.1 | +0.6 |
+| single-session-preference | 38.9 | 76.6 | +37.7 |
+| single-session-user | 94.3 | 94.3 | +0.0 |
+| single-session-user_abs | 100.0 | 100.0 | +0.0 |
+| temporal-reasoning | 64.6 | 68.0 | +3.4 |
+| temporal-reasoning_abs | 50.0 | 44.4 | -5.6 |
+
+**Reading, as measured.** With the same model, the vendor's prompt alone raises the accuracy of
+identical answers by **+3.40 points** (sd 0.53 over three replicates; 20–24 verdicts flip to yes and
+2–6 to no per 500). The flip is not spread evenly: **single-session-preference goes from 38.9 to
+76.6 (+37.7)**, which is the prompt's personalisation and superset rules accepting recommendations
+the per-type judge rejects; temporal-reasoning gains +3.4; the other types move within a point, and
+the abstention subsets of knowledge-update and temporal-reasoning lose five points (the "lean toward
+yes" instruction counts a confident wrong answer as correct where the per-type abstention template
+asks whether the model recognised that there was nothing to find). Δ is the leniency the vendor's
+LongMemEval table carries on this judge model; the gpt-5 arm says what its judge model adds.
+
+**What it does not say.** Nothing about the vendor's retrieval or reader: these are our answers under
+both judges. The preference slice is 30 questions, so its +37.7 is eleven answers.
