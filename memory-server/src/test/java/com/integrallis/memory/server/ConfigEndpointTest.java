@@ -85,6 +85,8 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.factsCalls", is("")))
         .andExpect(jsonPath("$.data.rerankCalls", is("")))
         .andExpect(jsonPath("$.data.summarizerCalls", is("")))
+        .andExpect(jsonPath("$.data.longTextPolicy", is("split-and-pool")))
+        .andExpect(jsonPath("$.data.longTextsSplit", is("0")))
         .andExpect(jsonPath("$.data.build").exists());
   }
 
