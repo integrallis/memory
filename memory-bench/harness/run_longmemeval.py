@@ -154,7 +154,7 @@ def hit_keys(hits, id_map, text_map):
         key = id_map.get(hit.get("id"))
         if key is None:
             key = text_map.get((hit.get("sessionId"), (hit.get("text") or "").strip()))
-        keys.append(list(key) if key is not None else None)
+        keys.append([key[0], key[1]] if key is not None else None)
     return keys
 
 
@@ -205,9 +205,22 @@ def store_turn(client, text, user_id, session_id, occurred_at):
     return response.json().get("data", {}).get("id")
 
 
-def ingest(client, entry, user_id, roles, workers):
-    """Every indexed turn of the question's history into one fresh scope. Returns the id map and
-    counts; a failed store is counted, never hidden."""
+def session_text(session, roles):
+    """One session as one memory: the user turns joined by newlines (what MemPalace raw indexes),
+    or both roles as 'role: content' lines."""
+    lines = []
+    for turn in session:
+        content = (turn.get("content") or "").strip()
+        if not content or (roles == "user" and turn.get("role") != "user"):
+            continue
+        lines.append(content if roles == "user" else f"{turn.get('role')}: {content}")
+    return "\n".join(lines)
+
+
+def ingest(client, entry, user_id, roles, workers, unit="turn"):
+    """Every indexed turn of the question's history into one fresh scope -- or, with unit
+    'session', one memory per session (#67: the unit W1.4 measured as the leader's advantage).
+    Returns the id map and counts; a failed store is counted, never hidden."""
     items = []
     undated = 0
     for s, (session_id, date_text, session) in enumerate(
@@ -215,6 +228,11 @@ def ingest(client, entry, user_id, roles, workers):
         when = parse_date(date_text)
         if when is None:
             undated += 1
+        if unit == "session":
+            text = session_text(session, roles)
+            if text:
+                items.append((s, None, text, session_id, when))
+            continue
         for t, turn in enumerate(session):
             if roles == "user" and turn.get("role") != "user":
                 continue
@@ -277,9 +295,13 @@ def history_string(entry, hits, id_map, text_map, k, history_format):
             continue
         s, t = key
         session = entry["haystack_sessions"][s]
-        chunk = [dict(session[t])]
-        if t + 1 < len(session):
-            chunk.append(dict(session[t + 1]))
+        if t is None:
+            # a session unit: the whole session is read (run_generation.py's flat-session branch)
+            chunk = [dict(turn) for turn in session]
+        else:
+            chunk = [dict(session[t])]
+            if t + 1 < len(session):
+                chunk.append(dict(session[t + 1]))
         for turn in chunk:
             turn.pop("has_answer", None)
         rounds.append((entry["haystack_dates"][s], chunk))
@@ -397,6 +419,10 @@ def main():
     ap.add_argument("--retrieve-num", type=int, default=PROTOCOL["reading"]["defaults"]["topk_context"],
                     help="top-k turns read, each expanded to its round; the benchmark's default is 50")
     ap.add_argument("--store-workers", type=int, default=4)
+    ap.add_argument("--index-unit", choices=["turn", "session"], default="turn",
+                    help="what one memory is: a turn (the benchmark's turn index; every cell before #67) or a whole "
+                         "session (the user turns joined, as the calibrated leader indexes; with --index-roles both, "
+                         "both roles). A session hit is read whole, a turn hit as its round")
     ap.add_argument("--index-roles", choices=["user", "both"], default="user",
                     help="which turns become memories; the benchmark indexes user turns only")
     ap.add_argument("--reading", choices=["cot", "direct"], default="cot",
@@ -443,6 +469,8 @@ def main():
         # the S default path with the oracle split asked for: point at the oracle file beside it
         args.dataset = os.path.join(os.path.dirname(args.dataset), dataset_spec["file"])
     arm = "floor" if args.floor else ("external-retrieval" if args.retrieval_from else "judged")
+    if args.index_unit == "session" and not args.floor and not args.retrieval_from:
+        arm += "-session"
     if args.split == "oracle":
         arm += "-oracle"
     external, external_sha = (load_external_retrieval(args.retrieval_from) if args.retrieval_from else (None, None))
@@ -494,7 +522,7 @@ def main():
         "competency": COMPETENCY, "arm": arm, "timestamp": datetime.now(timezone.utc).isoformat(),
         "config": vars(args), "run_tag": run_tag, "server_config": server_config,
         "protocol": {"source": PROTOCOL["source"], "reading": args.reading, "history_format": args.history_format,
-                     "topk": args.retrieve_num, "index_roles": args.index_roles, "gen_length": gen_length,
+                     "topk": args.retrieve_num, "index_roles": args.index_roles, "index_unit": args.index_unit, "gen_length": gen_length,
                      "cutoffs": cutoffs, "judge_mode": args.judge_mode,
                      "context_limit_tokens": context_limit, "judge_completion": PROTOCOL["judge"]["completion"]},
         "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": dataset_spec["file"], "split": args.split,
@@ -580,7 +608,7 @@ def main():
                            retrieval_ids=ids[: args.retrieve_num])
             else:
                 user_id = f"{run_tag}-{qid}"
-                id_map, text_map, stored, failures, undated, seconds = ingest(client, entry, user_id, args.index_roles, args.store_workers)
+                id_map, text_map, stored, failures, undated, seconds = ingest(client, entry, user_id, args.index_roles, args.store_workers, args.index_unit)
                 total_turns += stored
                 total_seconds += seconds
                 hits = client.search(entry["question"], user_id, "longmemeval")

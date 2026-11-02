@@ -1,0 +1,55 @@
+{
+  "name": "lme-s-session-k10",
+  "description": "#67 session-unit arm: one memory per session (the user turns joined, as MemPalace raw indexes), hybrid top-10 sessions read whole, everything else as E112 (user turns indexed, the step-by-step prompt by gpt-4o-mini-2024-07-18, judged by gpt-4o-2024-08-06, no extraction). Cutoffs 5,10 read from one retrieval; the sufficiency judge beside the answer judge. The budget matches W1.4's k=10 sessions row.",
+  "competency": "LongMemEval-S",
+  "competency_flag": false,
+  "harness_script": "run_longmemeval.py",
+  "server": {
+    "env": {
+      "MEMORY_FACTS": "false",
+      "MEMORY_GRAPH_HOPS": "0",
+      "MEMORY_EMBEDDER": "gemma"
+    },
+    "jvm": [
+      "-Xmx12g",
+      "-Dvectors.gguf.threads=3"
+    ],
+    "workers_by_box": {
+      "ccx33": 2,
+      "cpx62": 5,
+      "cpx51": 5
+    },
+    "ready_timeout_seconds": 900
+  },
+  "require": {
+    "facts": "false",
+    "graphHops": "0",
+    "embedder": "gemma"
+  },
+  "preflight": false,
+  "harness": [
+    "--dataset",
+    "/root/datasets/longmemeval_s_cleaned.json",
+    "--download",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-2024-08-06",
+    "--retrieve-num",
+    "10",
+    "--store-workers",
+    "4",
+    "--index-roles",
+    "user",
+    "--reading",
+    "cot",
+    "--history-format",
+    "json",
+    "--index-unit",
+    "session",
+    "--cutoffs",
+    "5,10",
+    "--judge-mode",
+    "both"
+  ]
+}
