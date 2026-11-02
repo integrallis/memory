@@ -103,10 +103,7 @@ class MemoryApiControllerTest {
         .andExpect(jsonPath("$.data.text").value(second));
   }
 
-  /**
-   * #64: an exact duplicate writes nothing, so the response is 200 with the record that holds the
-   * bytes.
-   */
+  /** #64: an exact duplicate writes nothing; the response holds the existing record and says so. */
   @Test
   void anExactDuplicateAnswersWithTheExistingRecordAndSaysNothingWasWritten() throws Exception {
     var text = "Jordan's badge number is 4471.";
@@ -120,6 +117,8 @@ class MemoryApiControllerTest {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.data.id").value(id))
         .andExpect(jsonPath("$.message", containsString("already stored as " + id)));
+  }
+
   /** #65: a text longer than the embedder's window is stored and found, never refused with 400. */
   @Test
   void aTextLongerThanTheEmbeddersWindowIsStoredNotRefused() throws Exception {
