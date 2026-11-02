@@ -305,6 +305,12 @@ class MemoryServerClient:
         self.response_models = Counter()
         self.retrieve_num = retrieve_num
         self.prompt = prompt
+        # Cost and latency (W1.8, #79): every reader call's token usage, and the wall time of every
+        # search, so the columns beside an accuracy row are measured, never estimated.
+        from instruments import Usage  # local import: instruments imports this module for its constants
+        self.usage = Usage()
+        self.search_ms = []
+        self.last_search_ms = None
         self.max_answer_tokens = max_answer_tokens
         # Timeout and retries explicit, and retries handled here rather than inside the SDK so
         # they are VISIBLE. An untimed client blocks an arm forever on one hung connection: a
@@ -375,9 +381,12 @@ class MemoryServerClient:
             "enableReranking": False,
             "enableMacroAttention": False,
         }
+        search_start = time.time()
         response = requests.post(
             f"{self.base_url}/api/v1/memories/search", json=payload, timeout=600
         )
+        self.last_search_ms = round(1000 * (time.time() - search_start), 1)
+        self.search_ms.append(self.last_search_ms)
         response.raise_for_status()
         return response.json().get("data", [])
 
@@ -402,9 +411,12 @@ class MemoryServerClient:
                 "limit": limit,
                 "mode": "HYBRID",
             }
+            search_start = time.time()
             response = requests.post(
                 f"{self.base_url}/api/v1/memories/search", json=payload, timeout=600
             )
+            self.last_search_ms = round(1000 * (time.time() - search_start), 1)
+            self.search_ms.append(self.last_search_ms)
             response.raise_for_status()
             tier.extend(response.json().get("data", []))
         return tier
@@ -434,6 +446,7 @@ class MemoryServerClient:
 
     def search_trunks(self, query, user_id, namespace, limit=10):
         """Trunks come back through the ordinary type-filtered search, not a bespoke path."""
+        search_start = time.time()
         response = requests.post(
             f"{self.base_url}/api/v1/memories/search",
             json={
@@ -446,6 +459,8 @@ class MemoryServerClient:
             },
             timeout=600,
         )
+        self.last_search_ms = round(1000 * (time.time() - search_start), 1)
+        self.search_ms.append(self.last_search_ms)
         response.raise_for_status()
         return response.json().get("data", []) or []
 
@@ -530,6 +545,7 @@ class MemoryServerClient:
                         max_tokens=self.max_answer_tokens,
                     )
                 self.response_models[getattr(response, "model", None) or "(unreported)"] += 1
+                self.usage.add(response)
                 return response.choices[0].message.content
             except Exception as exc:  # noqa: BLE001 - transport faults are the point
                 self.openai_retries += 1
@@ -806,6 +822,9 @@ def run(args):
                         "query_time": time.time() - query_start,
                         "num_retrieved": len(hits),
                         "store_failures": failures,
+                        "reader_tokens_in": client.usage.last["prompt_tokens"],
+                        "reader_tokens_out": client.usage.last["completion_tokens"],
+                        "search_ms": client.last_search_ms,
                     }
                 )
             except Exception as exc:  # noqa: BLE001 - a transport fault is not a result
@@ -890,6 +909,14 @@ def run(args):
     except Exception as exc:  # noqa: BLE001 - the run is done; report, do not discard it
         results["server_config_after"] = {"error": str(exc)}
     after = results["server_config_after"]
+    from instruments import cost_block
+    rows_ = results["individual_results"]
+    per_sample_rows = {r["sample_idx"]: r for r in rows_}.values()
+    results["cost"] = cost_block(
+        {"reader": client.usage}, {"reader": client.response_models}, client.search_ms, rows_,
+        ingest={"seconds": round(sum(r.get("store_time") or 0 for r in per_sample_rows), 1), "turns_stored": None},
+        store_rejections=sum(r.get("store_failures") or 0 for r in per_sample_rows),
+        server_after=after if isinstance(after, dict) and "error" not in after else None)
     if after.get("facts") == "true":
         if after.get("factsModelResolved") not in ("", None) and \
                 after.get("factsModelResolved") != after.get("factsModel"):

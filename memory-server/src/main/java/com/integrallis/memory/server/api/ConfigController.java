@@ -188,12 +188,15 @@ public class ConfigController {
     config.put(
         "factsCallFailures",
         hostedExtractor == null ? "" : String.valueOf(hostedExtractor.callFailures()));
+    config.put(
+        "factsCalls", hostedExtractor == null ? "" : String.valueOf(hostedExtractor.calls()));
     var hostedReranker =
         rerank && rerankers.getIfAvailable() instanceof OpenAiReranker r ? r : null;
     config.put("rerankModelResolved", hostedReranker == null ? "" : hostedReranker.resolvedModel());
     config.put(
         "rerankResponseMismatches",
         hostedReranker == null ? "" : String.valueOf(hostedReranker.responseModelMismatches()));
+    config.put("rerankCalls", hostedReranker == null ? "" : String.valueOf(hostedReranker.calls()));
     config.put("canonicalPredicates", String.valueOf(canonicalPredicates));
     config.put("vocabulary", vocabulary == null || vocabulary.isBlank() ? "none" : vocabulary);
     config.put("summarizer", String.valueOf(summarizer));
@@ -203,6 +206,9 @@ public class ConfigController {
     config.put(
         "summarizerModelResolved",
         hostedSummarizer == null ? "" : hostedSummarizer.resolvedModel());
+    config.put(
+        "summarizerCalls",
+        hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.calls()));
     config.put(
         "summarizerResponseMismatches",
         hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.responseModelMismatches()));
