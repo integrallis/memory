@@ -36,6 +36,9 @@ raw transcript is complete and a summary only loses detail.
   `sessionMaxTokens` and `sessionKeepRecent` as the arm's `require` block states them stops before
   the first question; a question whose counters do not move under the compaction arm although its
   transcript exceeded the budget is a defect, not a data point.
+- Under the compaction arm, a question whose recall returns no memories although turns were promoted is a
+  defect, not a data point (the local smoke caught exactly this: the session lived in the default
+  tenant and the search read another; fixed before any run).
 
 ## Protocol (frozen)
 
@@ -50,6 +53,9 @@ raw transcript is complete and a summary only loses detail.
 
 ## Log
 
+- 2026-11-02 a one-question local smoke of the compaction arm: 550 turns replayed in 2,902 s, 17
+  compactions, 542 turns folded, 445 records promoted, summary present, 8 raw turns kept, judged
+  correct; `recalled=0` exposed the tenant mismatch fixed above.
 - 2026-11-02 the local two-question smoke replayed at ~0.2 turns/s on the laptop (every promoted
   turn is embedded, and assistant turns are long), so the arm runs on a stratified subset with
   questions replayed concurrently (`--workers`), per-session counts taken from each append's reply.

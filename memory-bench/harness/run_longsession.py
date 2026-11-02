@@ -75,19 +75,21 @@ class Sessions:
         self.base_url = base_url
         self.search_ms = []
 
+    NAMESPACE = "longmemeval"  # the tenant the session lives in and the search reads: one value on both paths
+
     def append(self, session, user_id, role, content, occurred_at):
         r = requests.post(f"{self.base_url}/api/v1/sessions/{session}/messages",
-                          json={"userId": user_id, "role": role, "content": content, "occurredAt": occurred_at}, timeout=600)
+                          json={"userId": user_id, "namespace": self.NAMESPACE, "role": role, "content": content, "occurredAt": occurred_at}, timeout=600)
         r.raise_for_status()
         return r.json()["data"]
 
     def get(self, session, user_id):
-        r = requests.get(f"{self.base_url}/api/v1/sessions/{session}", params={"userId": user_id}, timeout=120)
+        r = requests.get(f"{self.base_url}/api/v1/sessions/{session}", params={"userId": user_id, "namespace": self.NAMESPACE}, timeout=120)
         r.raise_for_status()
         return r.json()["data"]
 
     def delete(self, session, user_id):
-        requests.delete(f"{self.base_url}/api/v1/sessions/{session}", params={"userId": user_id}, timeout=120)
+        requests.delete(f"{self.base_url}/api/v1/sessions/{session}", params={"userId": user_id, "namespace": self.NAMESPACE}, timeout=120)
 
     def config(self):
         r = requests.get(f"{self.base_url}/api/v1/config", timeout=30)
@@ -262,7 +264,7 @@ def main():
                 blocks.append(("working memory", raw))
             recalled = []
             if args.recall_k > 0 and arm == "compact":
-                recalled = client.search(entry["question"], user_id, "longmemeval")[: args.recall_k]
+                recalled = client.search(entry["question"], user_id, Sessions.NAMESPACE)[: args.recall_k]
                 for hit in recalled:
                     blocks.append((hit.get("occurredAt") or hit.get("createdAt") or "", [{"role": "memory", "content": hit.get("text", "")}]))
             history = history_blocks(blocks, args.history_format)
