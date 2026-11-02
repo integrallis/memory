@@ -5,6 +5,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Changed
+- Cost and latency columns beside every accuracy row (W1.8, #79). The three harnesses record, per
+  question, the reader's prompt and completion tokens as the vendor billed them (`reader_tokens_in`,
+  `reader_tokens_out`) and the wall time of the memory search (`search_ms`); per run, a `cost` block
+  (`instruments.cost_block`, one shape for all three): hosted calls by resolved model id and by role
+  (reader, judge, sufficiency), tokens by role, the reader's mean prompt tokens (the budget), search
+  p50/p95, ingest wall time, store rejections, and the server's own hosted-call counters read back
+  from `/config` after the run. `summarize_replicates.py` prints the columns per replicate and
+  their means ("n/a" where a result predates them, never an estimate) and `--budget-matched
+  <other summary.json>` warns when two arms named as budget-matched differ by more than 5 % in
+  mean reader tokens; `check_summarize.py` is the self-check.
+- `/api/v1/config` reports `factsCalls`, `rerankCalls` and `summarizerCalls`: how many hosted calls
+  each stage has made since the server started (empty while the stage is off), so an arm's
+  server-side spend is counted, not inferred from its logs.
 - Harness instruments (#76): `run_longmemeval.py` and `run_locomo.py` take `--cutoffs K,K,...`
   (one retrieval at the largest k, a reader+judge pass at every k, `judged_by_cutoff` in the result:
   the budget curve mem0's suite draws from one retrieval, without a second ingestion; rows keep

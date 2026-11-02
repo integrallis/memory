@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Self-check for the cost and latency columns in summarize_replicates.py (W1.8, #79): the flattened
+fields, their aggregation over replicates, "n/a" where a result predates them, and the budget-matched
+warning firing at 10 % and staying silent at 3 %. No files, no model.
+
+    python3 check_summarize.py
+"""
+
+import sys
+
+import summarize_replicates as sr
+
+
+def main():
+    cost = {"reader_tokens_in_mean": 25502.4, "search_ms": {"p50": 41.0, "p95": 97.5, "n": 500, "mean": 48.2},
+            "hosted_calls": {"gpt-4o-mini-2024-07-18": 500, "gpt-4o-2024-08-06": 500}, "ingest_wall_s": 1812.3,
+            "store_rejections": 0}
+    f = sr.cost_fields(cost)
+    assert f == {"reader_tokens_in_mean": 25502.4, "search_ms_p50": 41.0, "search_ms_p95": 97.5,
+                 "hosted_calls_total": 1000, "ingest_wall_s": 1812.3, "store_rejections": 0}, f
+    assert sr.cost_fields(None) == {k: "n/a" for k in sr.COST_KEYS}, "a result without the block is n/a, never a guess"
+    assert sr.cost_fields({"search_ms": {}})["search_ms_p50"] == "n/a"
+
+    reps = [{"status": "ok", "cost": {"reader_tokens_in_mean": 100.0, "search_ms_p50": 10, "search_ms_p95": 20, "hosted_calls_total": 1000, "ingest_wall_s": 50, "store_rejections": 0}},
+            {"status": "ok", "cost": {"reader_tokens_in_mean": 120.0, "search_ms_p50": 30, "search_ms_p95": 60, "hosted_calls_total": 1000, "ingest_wall_s": 70, "store_rejections": 2}},
+            {"status": "missing"}]
+    agg = sr.cost_aggregate(reps)
+    assert agg["reader_tokens_in_mean"] == 110.0 and agg["search_ms_p50"] == 20.0 and agg["search_ms_p95"] == 40.0, agg
+    assert agg["store_rejections"] == 1.0 and agg["ingest_wall_s"] == 60.0
+    mixed = sr.cost_aggregate(reps[:1] + [{"status": "ok", "cost": sr.cost_fields(None)}])
+    assert mixed["reader_tokens_in_mean"] == "n/a", "one replicate without the column makes the mean n/a"
+
+    a = {"cost": {"reader_tokens_in_mean": 25502.0}}
+    assert sr.budget_warning(a, {"cost": {"reader_tokens_in_mean": 25952.0}}, "k10").startswith("budget-matched"), "1.7 % apart"
+    assert sr.budget_warning(a, {"cost": {"reader_tokens_in_mean": 24700.0}}, "x").startswith("budget-matched"), "3.1 % apart"
+    assert sr.budget_warning(a, {"cost": {"reader_tokens_in_mean": 22950.0}}, "k5").startswith("WARNING"), "10 % apart"
+    assert sr.budget_warning(a, {"cost": {"reader_tokens_in_mean": "n/a"}}, "old").startswith("budget: cannot compare")
+    print("check_summarize: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

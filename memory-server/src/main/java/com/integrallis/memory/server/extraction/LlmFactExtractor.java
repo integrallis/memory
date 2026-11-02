@@ -95,6 +95,7 @@ public final class LlmFactExtractor implements FactExtractor {
   private volatile String resolvedModel = "";
   private final AtomicInteger responseModelMismatches = new AtomicInteger();
   private final AtomicInteger callFailures = new AtomicInteger();
+  private final AtomicInteger calls = new AtomicInteger();
 
   public LlmFactExtractor(String model) {
     this(model, PredicateResolver.morphologyOnly());
@@ -161,6 +162,11 @@ public final class LlmFactExtractor implements FactExtractor {
    * served something other than what was asked for, and {@link #responseModelMismatches()} counts
    * how often.
    */
+  /** How many hosted calls this stage has made since the server started (W1.8, #79). */
+  public int calls() {
+    return calls.get();
+  }
+
   public String resolvedModel() {
     return resolvedModel;
   }
@@ -230,6 +236,7 @@ public final class LlmFactExtractor implements FactExtractor {
               .timeout(Duration.ofSeconds(180))
               .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
               .build();
+      calls.incrementAndGet();
       var response = client.send(request, HttpResponse.BodyHandlers.ofString());
       if (response.statusCode() != 200) {
         failure = "HTTP " + response.statusCode();

@@ -44,6 +44,7 @@ public final class OpenAiReranker implements Reranker {
   private final String key;
   private volatile String resolvedModel = "";
   private final AtomicInteger responseModelMismatches = new AtomicInteger();
+  private final AtomicInteger calls = new AtomicInteger();
 
   public OpenAiReranker(String model) {
     this.model = ModelSnapshots.requireDated(model, "memory.server.rerank.model");
@@ -59,6 +60,11 @@ public final class OpenAiReranker implements Reranker {
   }
 
   /** The id the vendor reported on the latest response; empty before the first. */
+  /** How many hosted calls this stage has made since the server started (W1.8, #79). */
+  public int calls() {
+    return calls.get();
+  }
+
   public String resolvedModel() {
     return resolvedModel;
   }
@@ -102,6 +108,7 @@ public final class OpenAiReranker implements Reranker {
               .timeout(Duration.ofSeconds(60))
               .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
               .build();
+      calls.incrementAndGet();
       var response = client.send(request, HttpResponse.BodyHandlers.ofString());
       if (response.statusCode() != 200) {
         return retrievalOrder(documents.size());
