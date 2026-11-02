@@ -429,6 +429,10 @@ def main():
                     help="assert the server reports this setting before running; repeatable")
     ap.add_argument("--output-dir", default="./results")
     ap.add_argument("--checkpoint-every", type=int, default=10)
+    ap.add_argument("--resume", default=None, metavar="PARTIAL_JSON",
+                    help="continue a run from its checkpoint: rows already judged (or failed) are kept, their questions "
+                         "skipped, the jsonl outputs appended; the run tag must be the checkpoint's. A run stopped by a "
+                         "time limit is resumed, never re-judged, so the record keeps one verdict per question")
     args = ap.parse_args()
 
     if not os.environ.get("OPENAI_API_KEY"):
@@ -507,8 +511,23 @@ def main():
     partial = os.path.join(args.output_dir, f"partial_{COMPETENCY}_{run_tag}.json")
     hyp_path = os.path.join(args.output_dir, f"hypotheses_{run_tag}.jsonl")
     judged_path = os.path.join(args.output_dir, f"judged_{run_tag}.jsonl")
-    hyp_f = open(hyp_path, "w", encoding="utf-8")
-    judged_f = open(judged_path, "w", encoding="utf-8")
+    resumed = {}
+    if args.resume:
+        prior = json.load(open(args.resume, encoding="utf-8"))
+        if prior.get("run_tag") != run_tag:
+            raise SystemExit(f"--resume: the checkpoint's run tag is {prior.get('run_tag')!r}; pass --run-tag {prior.get('run_tag')}")
+        for r in prior.get("rows", []):
+            if r.get("label") is not None or r.get("failed"):
+                resumed[r["question_id"]] = r
+        results["rows"] = list(resumed.values())
+        results["question_failures"] = sum(1 for r in resumed.values() if r.get("failed"))
+        results["ingest"] = prior.get("ingest") or {}
+        results["resumed_from"] = {"checkpoint": os.path.basename(args.resume), "rows": len(resumed), "prior_reader_models_resolved": prior.get("reader_models_resolved"),
+                                   "prior_judge_models_resolved": prior.get("judge_models_resolved"), "prior_openai_retries": prior.get("openai_retries"),
+                                   "prior_judge_retries": prior.get("judge_retries")}
+        print(f"[resume] {len(resumed)} questions kept from {args.resume}; {len(questions) - len(resumed)} to go", flush=True)
+    hyp_f = open(hyp_path, "a" if args.resume else "w", encoding="utf-8")
+    judged_f = open(judged_path, "a" if args.resume else "w", encoding="utf-8")
 
     def checkpoint():
         results["reader_models_resolved"] = dict(client.response_models)
@@ -532,9 +551,12 @@ def main():
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 
-    total_turns = total_seconds = 0.0
+    total_turns = float((results.get("ingest") or {}).get("turns_stored") or 0)
+    total_seconds = float((results.get("ingest") or {}).get("seconds") or 0)
     for index, entry in enumerate(questions):
         qid = entry["question_id"]
+        if qid in resumed:
+            continue
         row = {"question_id": qid, "question_type": entry["question_type"], "abstention": "_abs" in qid,
                "question": entry["question"], "answer": entry["answer"], "question_date": entry["question_date"]}
         try:
