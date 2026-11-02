@@ -1,0 +1,9 @@
+{
+  "question_id": "gpt4_2655b836",
+  "user_id": "longmemeval_gpt4_2655b836_d786be38",
+  "run_id": "d786be38",
+  "chunk_size": 2,
+  "total_pairs_processed": 230,
+  "total_pairs_failed": 4,
+  "completed_at": "2026-11-02T20:09:38.302214"
+}

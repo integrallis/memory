@@ -1,0 +1,9 @@
+{
+  "question_id": "e3fc4d6e",
+  "user_id": "longmemeval_e3fc4d6e_d786be38",
+  "run_id": "d786be38",
+  "chunk_size": 2,
+  "total_pairs_processed": 257,
+  "total_pairs_failed": 4,
+  "completed_at": "2026-11-02T20:17:12.330090"
+}

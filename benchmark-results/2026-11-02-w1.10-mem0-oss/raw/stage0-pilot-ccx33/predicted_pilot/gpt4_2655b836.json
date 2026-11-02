@@ -1,0 +1,2431 @@
+{
+  "question_id": "gpt4_2655b836",
+  "question_type": "temporal-reasoning",
+  "question": "What was the first issue I had with my new car after its first service?",
+  "ground_truth_answer": "GPS system not functioning correctly",
+  "question_date": "2023/04/10 (Mon) 10:15",
+  "is_abstention": false,
+  "user_id": "longmemeval_gpt4_2655b836_d786be38",
+  "answer_session_ids": [
+    "answer_4be1b6b4_1",
+    "answer_4be1b6b4_2",
+    "answer_4be1b6b4_3"
+  ],
+  "retrieval": {
+    "search_query": "What was the first issue I had with my new car after its first service?",
+    "search_results": [
+      {
+        "memory": "User had their car serviced for the first time on March 15, 2026, and described it as a great experience.",
+        "score": 0.7181988,
+        "id": "b4761526-205a-477c-9436-0a57b13b66f3",
+        "created_at": "2026-11-02T11:52:47.300808-08:00",
+        "score_debug": {
+          "combined_score": 0.7181988,
+          "semantic_score": 0.7181988,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User had their car serviced for the first time on March 15, 2026, and described the appointment as a great experience.",
+        "score": 0.6961359,
+        "id": "4416fa76-ddfd-4b2f-9eb1-3bd7f40358c0",
+        "created_at": "2026-11-02T11:49:43.425463-08:00",
+        "score_debug": {
+          "combined_score": 0.6961359,
+          "semantic_score": 0.6961359,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User experienced a car GPS system issue that felt frustrating but was resolved quickly, leaving the user satisfied that the problem was addressed without prolonged downtime.",
+        "score": 0.5690775,
+        "id": "e5c50877-ee73-435e-bd2e-544a5f75f863",
+        "created_at": "2026-11-02T11:04:49.963589-08:00",
+        "score_debug": {
+          "combined_score": 0.5690775,
+          "semantic_score": 0.5690775,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to visit a local auto detailer soon and intends to ask detailed questions about services, products (including wax type), warranties, turnaround time, and processes discussed previously to ensure a good fit before booking waxing and full detailing for their car.",
+        "score": 0.5355876,
+        "id": "a798d78f-3ccc-4e39-b126-f0b8509ce8b0",
+        "created_at": "2026-11-02T11:04:49.947611-08:00",
+        "score_debug": {
+          "combined_score": 0.5355876,
+          "semantic_score": 0.5355876,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to ask the detailer about interior services such as upholstery cleaning, carpet shampooing, and glass treatment to maintain the car’s cabin in top condition.",
+        "score": 0.52451324,
+        "id": "6f7f7837-fc6c-4653-adfe-7ba4efed0498",
+        "created_at": "2026-11-02T11:06:22.350977-08:00",
+        "score_debug": {
+          "combined_score": 0.52451324,
+          "semantic_score": 0.52451324,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user experienced a car GPS issue on March 22, 2026, returned the vehicle to the dealership, and had the entire GPS system replaced; after replacement, the navigation now works flawlessly.",
+        "score": 0.524365,
+        "id": "a05026b5-5c17-4d64-9c68-c778c7a9aa01",
+        "created_at": "2026-11-02T11:04:07.819868-08:00",
+        "score_debug": {
+          "combined_score": 0.524365,
+          "semantic_score": 0.524365,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is tracking gas mileage and averaging about 32 miles per gallon with the current car, which is an improvement over the user's previous car.",
+        "score": 0.5029789,
+        "id": "0107d8db-d387-4b37-8f9c-cbb8e3a842ff",
+        "created_at": "2026-11-02T11:53:47.816112-08:00",
+        "score_debug": {
+          "combined_score": 0.5029789,
+          "semantic_score": 0.5029789,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user owns a silver Honda Civic, purchased on February 10 (year not specified), described as a new car, and wants to fully utilize its features—especially the integrated GPS navigation—on upcoming drives.",
+        "score": 0.4858662,
+        "id": "0dbfaedd-31e4-4f58-8f30-8f871324fb10",
+        "created_at": "2026-11-02T11:07:59.981481-08:00",
+        "score_debug": {
+          "combined_score": 0.4858662,
+          "semantic_score": 0.4858662,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is tracking fuel economy and currently averages around 32 miles per gallon, which is an improvement over the user's previous car.",
+        "score": 0.47922015,
+        "id": "e49fea0e-9baa-4fc1-899a-7ec5d9692548",
+        "created_at": "2026-11-02T11:52:47.303428-08:00",
+        "score_debug": {
+          "combined_score": 0.47922015,
+          "semantic_score": 0.47922015,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to ask the auto detailer specifically about additional services such as interior cleaning and paint protection during the upcoming visit to tailor the detailing package to User’s needs.",
+        "score": 0.4768278,
+        "id": "9ce85e72-d5a9-4a6f-babc-a17964aad829",
+        "created_at": "2026-11-02T11:05:47.439856-08:00",
+        "score_debug": {
+          "combined_score": 0.4768278,
+          "semantic_score": 0.4768278,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to investigate legal and service history: contact city or county planning departments for outstanding issues or violations; review court and property records for lawsuits or disputes; examine warranty and customer service policies; and ensure all promises, contract terms, and warranty details are put in writing.",
+        "score": 0.4682236,
+        "id": "acf5bfd4-36c0-4dfa-b0a5-c2af23f6f85f",
+        "created_at": "2026-11-02T10:17:41.434170-08:00",
+        "score_debug": {
+          "combined_score": 0.4682236,
+          "semantic_score": 0.4682236,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on selecting a car detailer: check Google/Yelp/Facebook reviews and referrals; verify credentials (IDA/NDA), equipment, and products; inspect before‑after work or the shop; request a detailed quote (wax, polish, coatings, interior, headlight restoration, paint correction); confirm liability insurance; ensure experience with User’s vehicle type; clarify turnaround time; and trust instincts.",
+        "score": 0.465185,
+        "id": "4fd208ba-1114-4200-8bfc-b185d464ac7f",
+        "created_at": "2026-11-02T11:03:46.953199-08:00",
+        "score_debug": {
+          "combined_score": 0.465185,
+          "semantic_score": 0.465185,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to ask the chosen auto detailer about special promotions, package deals, and loyalty programs to save on waxing, paint protection, and interior services.",
+        "score": 0.46071982,
+        "id": "95013f41-4e49-4059-8ce5-c2ee89fc97b2",
+        "created_at": "2026-11-02T11:05:47.449451-08:00",
+        "score_debug": {
+          "combined_score": 0.46071982,
+          "semantic_score": 0.46071982,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2026, the user has researched local auto detailers and found one with great reviews; the user is considering taking their car there for wax and detailing but is still comparing other options before deciding.",
+        "score": 0.45282945,
+        "id": "ee373bbf-3861-42b1-8e53-4125ac0dee7b",
+        "created_at": "2026-11-02T11:04:07.816259-08:00",
+        "score_debug": {
+          "combined_score": 0.45282945,
+          "semantic_score": 0.45282945,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is concerned about highway fuel efficiency for upcoming long drives to Yellowstone and reports averaging about 32 miles per gallon in city driving with their silver Honda Civic.",
+        "score": 0.45032567,
+        "id": "efc56929-16b3-4504-bd07-2738f0e6dbf2",
+        "created_at": "2026-11-02T11:09:37.621853-08:00",
+        "score_debug": {
+          "combined_score": 0.45032567,
+          "semantic_score": 0.45032567,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was informed that common issues with newer in-car GPS systems include software glitches (often fixed by updates), satellite signal obstructions, outdated map data requiring updates, occasional hardware failures of antennas/receivers, integration problems with infotainment or smartphones, and cybersecurity risks mitigated by keeping vehicle software current.",
+        "score": 0.44964397,
+        "id": "ed88994a-08b8-4e35-9a69-de71470bb912",
+        "created_at": "2026-11-02T11:04:07.828826-08:00",
+        "score_debug": {
+          "combined_score": 0.44964397,
+          "semantic_score": 0.44964397,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to expand vehicle tracking beyond average MPG by monitoring fuel-efficiency trends over time, comparing MPG across city versus highway and different weather conditions, and logging maintenance and repair costs to understand total cost of ownership and detect emerging performance issues.",
+        "score": 0.44591498,
+        "id": "745e9598-e91e-45a3-ae19-f2bae40d6a13",
+        "created_at": "2026-11-02T11:50:30.236874-08:00",
+        "score_debug": {
+          "combined_score": 0.44591498,
+          "semantic_score": 0.44591498,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2026, the user is very satisfied with a new internet plan, describing it as a huge upgrade over their previous service.",
+        "score": 0.44583285,
+        "id": "c70d790a-ebff-4ea7-b543-bbe4d950674b",
+        "created_at": "2026-11-02T11:23:46.947326-08:00",
+        "score_debug": {
+          "combined_score": 0.44583285,
+          "semantic_score": 0.44583285,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user intends to get a car wax and detailing done soon and is seeking a reputable local detailer, planning to choose one using review websites and personal referrals.",
+        "score": 0.44492513,
+        "id": "42bc87c0-d609-4b67-9802-88307f97ba83",
+        "created_at": "2026-11-02T11:53:47.826841-08:00",
+        "score_debug": {
+          "combined_score": 0.44492513,
+          "semantic_score": 0.44492513,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning a 5-day scenic road trip from their hometown to Yellowstone National Park, has long wanted to visit, prefers budget-friendly accommodations and dining, and intends to use lane departure warning and blind spot detection features of the car/GPS system to enhance safety.",
+        "score": 0.44433144,
+        "id": "88990206-af0d-4c24-9b7f-fecf929afd2e",
+        "created_at": "2026-11-02T11:08:49.867417-08:00",
+        "score_debug": {
+          "combined_score": 0.44433144,
+          "semantic_score": 0.44433144,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User intends to research car insurance companies and safe-driver discount programs that were recommended earlier to potentially further reduce their insurance premium.",
+        "score": 0.44229573,
+        "id": "131e892a-6705-4a02-a175-dfb9a16bafe4",
+        "created_at": "2026-11-02T11:06:22.339187-08:00",
+        "score_debug": {
+          "combined_score": 0.44229573,
+          "semantic_score": 0.44229573,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on fuel‑efficiency maintenance: keep up with oil, air filter, and spark plug changes; maintain recommended tire pressures (can improve mpg by up to 3%); use manufacturer‑specified oil; enable eco‑mode/start‑stop; ensure the gas cap seals properly; and consider fuel‑system cleaning additives.",
+        "score": 0.44191724,
+        "id": "ce2c6d72-a4c7-417f-a241-2dd6c8028ae7",
+        "created_at": "2026-11-02T11:05:18.885988-08:00",
+        "score_debug": {
+          "combined_score": 0.44191724,
+          "semantic_score": 0.44191724,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User remains unsure about flying with American Airlines for the upcoming Miami trip after a terrible in-flight entertainment experience on November 2, 2026, and is specifically seeking details on the airline’s customer service and how it handles flight disruptions.",
+        "score": 0.44067585,
+        "id": "dc490bff-2bd6-4b86-a48b-1c7a33f7f845",
+        "created_at": "2026-11-02T09:26:01.789235-08:00",
+        "score_debug": {
+          "combined_score": 0.44067585,
+          "semantic_score": 0.44067585,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User regularly fills up at a Shell gas station near their office and earns points through Shell’s rewards program; they are considering whether to continue refueling at Shell during upcoming travel to maximize rewards versus choosing cheaper non-Shell stations.",
+        "score": 0.4399473,
+        "id": "310df89f-425c-4a43-91d8-d1fd7fc37a94",
+        "created_at": "2026-11-02T11:10:07.668387-08:00",
+        "score_debug": {
+          "combined_score": 0.4399473,
+          "semantic_score": 0.4399473,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, User had a terrible experience with American Airlines’ in-flight entertainment on a flight from New York to Los Angeles, which raised concerns about the carrier’s system for the upcoming Miami trip.",
+        "score": 0.43917996,
+        "id": "9294a3cf-a1bd-468a-91e4-056120d5149c",
+        "created_at": "2026-11-02T09:24:56.715034-08:00",
+        "score_debug": {
+          "combined_score": 0.43917996,
+          "semantic_score": 0.43917996,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, User is planning to get User's car waxed and detailed soon and requested guidance on how to choose a reputable auto detailer.",
+        "score": 0.43449563,
+        "id": "0b9102a3-9f9f-422e-98c0-688acc700fc9",
+        "created_at": "2026-11-02T11:03:46.945977-08:00",
+        "score_debug": {
+          "combined_score": 0.43449563,
+          "semantic_score": 0.43449563,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of early November 2026, the user has flown frequently recently and feels experienced with different airlines.",
+        "score": 0.43361655,
+        "id": "e678c601-05eb-4f45-ac93-1d76dddee96b",
+        "created_at": "2026-11-02T12:00:23.958612-08:00",
+        "score_debug": {
+          "combined_score": 0.43361655,
+          "semantic_score": 0.43361655,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Around early November 2026, the user redeemed 50,000 credit card points for a $500 gift card to a car accessories store and purchased a car cover, floor mats, and a steering wheel cover; the user is very happy with these upgrades.",
+        "score": 0.4318763,
+        "id": "377d017c-4b0e-4e0c-adfe-adc491bc8043",
+        "created_at": "2026-11-02T11:53:47.821399-08:00",
+        "score_debug": {
+          "combined_score": 0.4318763,
+          "semantic_score": 0.4318763,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User owns a silver Honda Civic and is exploring wax and protection options suited to its paint finish as part of their upcoming detailing plans.",
+        "score": 0.42733598,
+        "id": "731a2751-4fae-442e-93ad-46947b1861fb",
+        "created_at": "2026-11-02T11:04:49.950346-08:00",
+        "score_debug": {
+          "combined_score": 0.42733598,
+          "semantic_score": 0.42733598,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to ask about security and data privacy protections for the smart home (measures to prevent hacking and safeguard homeowner data) and to seek feedback from prior buyers on satisfaction with features and post‑sale support.",
+        "score": 0.42272732,
+        "id": "85471448-9e9e-4cb1-ae9c-733bf16b0e62",
+        "created_at": "2026-11-02T10:18:38.581691-08:00",
+        "score_debug": {
+          "combined_score": 0.42272732,
+          "semantic_score": 0.42272732,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was warned about red flags when choosing a detailer: unrealistically low prices, lack of transparency about process or products, poor communication or unresponsiveness, unprofessional or dirty facilities, and no clear warranty or service guarantee.",
+        "score": 0.42257935,
+        "id": "7a9e6eaa-ac05-4238-8302-d47f73a786ea",
+        "created_at": "2026-11-02T11:03:46.957339-08:00",
+        "score_debug": {
+          "combined_score": 0.42257935,
+          "semantic_score": 0.42257935,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to get their silver Honda Civic professionally waxed and fully detailed before their planned 5-day road trip to Yellowstone National Park to protect the paint and interior and start the trip with a clean, protected vehicle.",
+        "score": 0.42093724,
+        "id": "bb02439a-80f1-4de9-ab54-07740cc4f87a",
+        "created_at": "2026-11-02T11:11:20.466985-08:00",
+        "score_debug": {
+          "combined_score": 0.42093724,
+          "semantic_score": 0.42093724,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to ask the auto detailer specifically about promotions or discounts during the upcoming visit, aiming to reduce costs for waxing, paint protection, and interior services in addition to other questions already planned.",
+        "score": 0.4200189,
+        "id": "f5414179-d37b-4cd3-95d8-76f51746731a",
+        "created_at": "2026-11-02T11:06:22.336354-08:00",
+        "score_debug": {
+          "combined_score": 0.4200189,
+          "semantic_score": 0.4200189,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User redeemed 50,000 credit card points around early November 2026 for a $500 gift card to a car accessories store and used it to buy a new car cover, floor mats, and a steering wheel cover; the user is very happy with these purchases.",
+        "score": 0.41952285,
+        "id": "a4a24d28-dd56-4678-857c-d86680bd756c",
+        "created_at": "2026-11-02T11:51:16.976148-08:00",
+        "score_debug": {
+          "combined_score": 0.41952285,
+          "semantic_score": 0.41952285,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed frustration with the assistant’s lack of personality and creativity in music discussions, emphasizing a desire for subjective, concrete takes on standout album tracks, and stating that human-written music blogs provide more useful insights than the assistant’s data-driven, impersonal replies.",
+        "score": 0.41534802,
+        "id": "d4aaebaf-45eb-4000-9bfa-3ad60683a48d",
+        "created_at": "2026-11-02T10:25:43.368876-08:00",
+        "score_debug": {
+          "combined_score": 0.41534802,
+          "semantic_score": 0.41534802,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has flown with Emirates before on an itinerary from New York to Dubai with a layover before continuing to Mumbai, and was very impressed by Emirates' service and hospitality during that trip.",
+        "score": 0.41506678,
+        "id": "bfdf2028-5c86-4fcd-b444-808c3fcad04a",
+        "created_at": "2026-11-02T12:01:08.576190-08:00",
+        "score_debug": {
+          "combined_score": 0.41506678,
+          "semantic_score": 0.41506678,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was additionally advised to verify certifications when choosing an auto detailer, specifically to look for International Detailing Association (IDA) membership or Automotive Service Excellence (ASE) credentials.",
+        "score": 0.41389424,
+        "id": "411a9fad-57c9-4c6f-b976-870d0ebcbfd2",
+        "created_at": "2026-11-02T11:52:47.315294-08:00",
+        "score_debug": {
+          "combined_score": 0.41389424,
+          "semantic_score": 0.41389424,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to perform firsthand quality checks on the developer: request references and call past customers; drive by previous developments to assess construction quality and long-term maintenance; and talk to current neighbors in those communities about satisfaction and recurring issues.",
+        "score": 0.4136397,
+        "id": "2ea29310-44e3-4f6c-8024-a50c5b719dc1",
+        "created_at": "2026-11-02T10:17:41.428536-08:00",
+        "score_debug": {
+          "combined_score": 0.4136397,
+          "semantic_score": 0.4136397,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User redeemed 50,000 credit card reward points for a $500 gift card to a car accessories store and used it to buy a car cover, floor mats, and a steering wheel cover; user is very happy with these accessories.",
+        "score": 0.41259477,
+        "id": "f1754e53-1487-4eed-9737-a400b8408ed5",
+        "created_at": "2026-11-02T11:52:47.310936-08:00",
+        "score_debug": {
+          "combined_score": 0.41259477,
+          "semantic_score": 0.41259477,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking car insurance options that reward safe driving with discounts and wants recommendations on insurers offering telematics-based safe‑driver programs.",
+        "score": 0.41224456,
+        "id": "277f41db-ac35-4499-978b-f58f434558c0",
+        "created_at": "2026-11-02T11:05:47.442621-08:00",
+        "score_debug": {
+          "combined_score": 0.41224456,
+          "semantic_score": 0.41224456,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User helped their friend Emily move to a new apartment around late October 2026, using User’s car to transport some of Emily’s furniture; Emily was appreciative, and they enjoyed catching up during the move.",
+        "score": 0.40812963,
+        "id": "c76bc651-d0ba-45c9-9e9f-e8a23628b26a",
+        "created_at": "2026-11-02T11:06:22.333263-08:00",
+        "score_debug": {
+          "combined_score": 0.40812963,
+          "semantic_score": 0.40812963,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is considering scheduling car waxing and detailing every 3–4 months to maintain the car’s appearance and protect the paint.",
+        "score": 0.4080977,
+        "id": "a514df9c-cd11-4d5f-9374-12859604ee4f",
+        "created_at": "2026-11-02T11:53:47.823965-08:00",
+        "score_debug": {
+          "combined_score": 0.4080977,
+          "semantic_score": 0.4080977,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given additional highway fuel-efficiency tips for the Honda Civic: maintain moderate speeds around 60–70 mph, use the correct gear, limit A/C use and prefer windows at lower speeds, and actively monitor MPG via the trip computer or a fuel-log app.",
+        "score": 0.40803862,
+        "id": "12c275f3-184b-4e1a-b516-ed893cc37d8f",
+        "created_at": "2026-11-02T11:09:37.627031-08:00",
+        "score_debug": {
+          "combined_score": 0.40803862,
+          "semantic_score": 0.40803862,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, User has been tracking fuel economy and is averaging about 32 miles per gallon in their current car, which is better than their previous vehicle.",
+        "score": 0.40523794,
+        "id": "48197243-8078-4394-8550-0cd2e4f8145e",
+        "created_at": "2026-11-02T11:05:18.880091-08:00",
+        "score_debug": {
+          "combined_score": 0.40523794,
+          "semantic_score": 0.40523794,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on service delivery options: book a reputable local detailing shop, hire a mobile detailing service that comes to the user's location for convenience, or choose a DIY detail using purchased products and step-by-step guides.",
+        "score": 0.4023819,
+        "id": "4f0f21d5-fcf3-493e-93ce-5358c7e2f3e3",
+        "created_at": "2026-11-02T11:11:20.474971-08:00",
+        "score_debug": {
+          "combined_score": 0.4023819,
+          "semantic_score": 0.4023819,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers less robotic, more opinionated responses from the assistant during music discussions; they want concrete takes on standout performances on individual album tracks rather than generic, purely data-driven summaries.",
+        "score": 0.40182993,
+        "id": "2e50441a-a0a5-4be2-87cf-77b3fa6b8f99",
+        "created_at": "2026-11-02T10:25:12.988831-08:00",
+        "score_debug": {
+          "combined_score": 0.40182993,
+          "semantic_score": 0.40182993,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User uses the Shell gas station near their office and participates in the Shell rewards program to earn points on fuel purchases.",
+        "score": 0.40059417,
+        "id": "d8c1bc13-8801-4c88-8edd-536b2b38e2d3",
+        "created_at": "2026-11-02T11:52:47.305424-08:00",
+        "score_debug": {
+          "combined_score": 0.40059417,
+          "semantic_score": 0.40059417,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User uses the Shell gas station near their office and participates in the Shell rewards program to earn points on fuel purchases.",
+        "score": 0.40055677,
+        "id": "bbd3a287-6d72-4b64-a797-0c0997ca3150",
+        "created_at": "2026-11-02T11:53:47.818148-08:00",
+        "score_debug": {
+          "combined_score": 0.40055677,
+          "semantic_score": 0.40055677,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to check review websites and ask around for referrals when selecting an auto detailer to maintain the car’s appearance and protect the paint through waxing and full detailing, prioritizing a reputable, well-reviewed provider.",
+        "score": 0.3997419,
+        "id": "8a9faec5-212d-4d96-87a6-539558f51eb1",
+        "created_at": "2026-11-02T11:50:12.416115-08:00",
+        "score_debug": {
+          "combined_score": 0.3997419,
+          "semantic_score": 0.3997419,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is evaluating whether to focus on earning fuel rewards exclusively with Shell (via the Shell station near the user’s office) or to participate in multiple gas station loyalty programs to earn points more flexibly.",
+        "score": 0.39710924,
+        "id": "d3a8265f-5ea3-44a3-b228-e13d6f5d91c3",
+        "created_at": "2026-11-02T11:51:00.972426-08:00",
+        "score_debug": {
+          "combined_score": 0.39710924,
+          "semantic_score": 0.39710924,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised that concentrating on one gas station’s rewards program accelerates point accumulation and targeted offers but reduces flexibility, while earning across multiple programs offers better prices and flexibility but dilutes points and adds tracking complexity; review program terms.",
+        "score": 0.39614367,
+        "id": "35a3d543-def4-4b31-a334-4122cc1e8227",
+        "created_at": "2026-11-02T11:51:00.975912-08:00",
+        "score_debug": {
+          "combined_score": 0.39614367,
+          "semantic_score": 0.39614367,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised sneaker care and environment tips: clean regularly with a soft-bristled brush and gentle solution, avoid direct sunlight or use UV-filtering glass/acrylic, maintain consistent temperature and humidity, and handle carefully to prevent stretching, bending, or creasing.",
+        "score": 0.39591268,
+        "id": "482ee289-2a2c-43c7-846a-6fbbe9ac9c2e",
+        "created_at": "2026-11-02T09:50:29.879359-08:00",
+        "score_debug": {
+          "combined_score": 0.39591268,
+          "semantic_score": 0.39591268,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is planning a road trip soon and wants help selecting the best route while maximizing use of their Honda Civic’s GPS and in-car features to navigate efficiently and get the most from the system.",
+        "score": 0.39311114,
+        "id": "e3b947a5-21a8-4502-b62c-9fb26ee63ea8",
+        "created_at": "2026-11-02T11:07:59.977553-08:00",
+        "score_debug": {
+          "combined_score": 0.39311114,
+          "semantic_score": 0.39311114,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User does not trust any news sources and believes all outlets have biases and agendas, expressing skepticism about the trustworthiness of media reporting overall.",
+        "score": 0.39053497,
+        "id": "5b71fa2f-34e8-450f-9fff-7aa6c1e64df2",
+        "created_at": "2026-11-02T09:56:02.454639-08:00",
+        "score_debug": {
+          "combined_score": 0.39053497,
+          "semantic_score": 0.39053497,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to take a hybrid approach: refuel at Shell when convenient and competitively priced to maximize rewards; otherwise, use comparison apps to choose cheaper stations and consider joining other station loyalty programs or leveraging cash/military discounts when advantageous.",
+        "score": 0.3894131,
+        "id": "a43b8af0-09ef-4359-b70c-5aa4a4ae7e36",
+        "created_at": "2026-11-02T11:10:07.675973-08:00",
+        "score_debug": {
+          "combined_score": 0.3894131,
+          "semantic_score": 0.3894131,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to watch for fee-related warning signs: high HOA fees (calculate as a percentage of the mortgage payment), frequent increases, unusual or hidden charges like “working capital” or “reserve” fees, over-reliance on fines for revenue, and high fees without matching amenities or services.",
+        "score": 0.38623512,
+        "id": "8fe27905-8273-4ccd-bcf0-cd1801ac2fe7",
+        "created_at": "2026-11-02T10:14:41.508544-08:00",
+        "score_debug": {
+          "combined_score": 0.38623512,
+          "semantic_score": 0.38623512,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended car care brands for pre-trip detailing: Meguiar's and Chemical Guys for widely available waxes, sealants, and cleaners, plus Autoglym as a premium option for high-end protection and shine.",
+        "score": 0.3848688,
+        "id": "c9f7574e-3348-4b94-afac-35f3cbc90536",
+        "created_at": "2026-11-02T11:11:20.471225-08:00",
+        "score_debug": {
+          "combined_score": 0.3848688,
+          "semantic_score": 0.3848688,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User asked to learn more about grey water systems on November 2, 2026, indicating a focused interest in understanding how they work and what maintenance they require.",
+        "score": 0.3821737,
+        "id": "d3b92b6f-fda2-4840-b23d-25812f6b566d",
+        "created_at": "2026-11-02T11:48:01.715065-08:00",
+        "score_debug": {
+          "combined_score": 0.3821737,
+          "semantic_score": 0.3821737,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is researching a neighborhood’s HOA fees as part of their home search on November 2, 2026, and wants to identify potential red flags before deciding on a purchase.",
+        "score": 0.38138306,
+        "id": "aed3a69e-47ad-4add-81fa-e5d0fd73bc75",
+        "created_at": "2026-11-02T10:14:41.492226-08:00",
+        "score_debug": {
+          "combined_score": 0.38138306,
+          "semantic_score": 0.38138306,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User decided to adopt a hybrid refueling strategy for the upcoming road trip: use gas price comparison apps to find the best deals and fill up at Shell stations only when their prices are competitive, aiming to earn Shell rewards while minimizing overall fuel costs.",
+        "score": 0.38029072,
+        "id": "6f5e30b7-5edd-475c-a6f6-7b7aed0fdea3",
+        "created_at": "2026-11-02T11:10:37.175246-08:00",
+        "score_debug": {
+          "combined_score": 0.38029072,
+          "semantic_score": 0.38029072,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised that an effective car care cadence is: wash every 1–2 weeks, wax every 2–3 months, and full detailing every 3–4 months; waxing every 3–4 months is a solid baseline, with frequency adjusted for climate, driving habits, and paint or coating type.",
+        "score": 0.3800031,
+        "id": "9b83f298-2479-4a3b-8791-8ffb58e6c84a",
+        "created_at": "2026-11-02T11:50:12.419501-08:00",
+        "score_debug": {
+          "combined_score": 0.3800031,
+          "semantic_score": 0.3800031,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is considering whether to concentrate earning fuel rewards at a single gas station (such as Shell) or split purchases across multiple stations to optimize benefits.",
+        "score": 0.37892953,
+        "id": "e6492b09-598a-402e-a198-a10d8a191958",
+        "created_at": "2026-11-02T11:52:47.307780-08:00",
+        "score_debug": {
+          "combined_score": 0.37892953,
+          "semantic_score": 0.37892953,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User's favorite spot in Hawaii is a local cafe known for amazing coffee and a great atmosphere; the cafe holds personal significance, and the user wants to share a personal story explaining what makes it special.",
+        "score": 0.37457985,
+        "id": "1b7957db-70ad-4f37-af2f-24db5275c5ce",
+        "created_at": "2026-11-02T11:31:54.801909-08:00",
+        "score_debug": {
+          "combined_score": 0.37457985,
+          "semantic_score": 0.37457985,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user stated they no longer need the assistant’s help because its responses feel canned and unhelpful, and that they plan to seek conversations with real humans who they believe actually know what they’re talking about.",
+        "score": 0.37397736,
+        "id": "b524fe73-197a-4274-9752-42f0b034ab0f",
+        "created_at": "2026-11-02T10:26:08.009089-08:00",
+        "score_debug": {
+          "combined_score": 0.37397736,
+          "semantic_score": 0.37397736,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended to use gas price comparison apps—GasBuddy, Waze, or Google Maps—to locate cheaper fuel along their route and make informed refueling decisions when Shell prices are higher.",
+        "score": 0.37317732,
+        "id": "36617615-5bbf-4bb0-bc10-ea5a62783642",
+        "created_at": "2026-11-02T11:10:07.672506-08:00",
+        "score_debug": {
+          "combined_score": 0.37317732,
+          "semantic_score": 0.37317732,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User acquired a limited edition Nike Air Jordan 'Black Toe' pair in their size from a reputable seller after checking online marketplaces and sneaker forums daily; the sneakers arrived the week of October 26–November 1, 2026, and the user has been wearing them non-stop since.",
+        "score": 0.3724863,
+        "id": "36e26bb3-24cd-4836-a01c-2024b79f8dbe",
+        "created_at": "2026-11-02T09:50:29.863789-08:00",
+        "score_debug": {
+          "combined_score": 0.3724863,
+          "semantic_score": 0.3724863,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided a sample weekly Twitter schedule: Monday Motivation quote image at 8:00 am (#MotivationMonday); Tuesday industry tip at 12:00 pm (#TipTuesday); Wednesday engagement question at 3:00 pm (#WednesdayWisdom); Thursday throwback post at 10:00 am (#ThrowbackThursday); Friday customer/partner feature at 2:00 pm (#FeatureFriday); Saturday relaxing quote at 10:00 am (#WeekendWisdom); Sunday no post.",
+        "score": 0.36999905,
+        "id": "4766723d-42c1-4b33-869e-4c412b3d5f8b",
+        "created_at": "2026-11-02T10:28:15.458432-08:00",
+        "score_debug": {
+          "combined_score": 0.36999905,
+          "semantic_score": 0.36999905,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers sharing a tip or recommendation for their next Instagram post to boost engagement and asked about popular formats (photo, video, or Story) to present it.",
+        "score": 0.36577457,
+        "id": "348c21a6-7144-435d-9be1-d8543d73f802",
+        "created_at": "2026-11-02T11:30:39.419041-08:00",
+        "score_debug": {
+          "combined_score": 0.36577457,
+          "semantic_score": 0.36577457,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User expressed feeling disheartened about the challenges Lesotho faces in achieving better national literacy rates.",
+        "score": 0.36549538,
+        "id": "82c85b45-f9b3-4c36-9639-22dc2019a9c1",
+        "created_at": "2026-11-02T12:08:05.595419-08:00",
+        "score_debug": {
+          "combined_score": 0.36549538,
+          "semantic_score": 0.36549538,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User acquired a rare blue Snaggletooth action figure from a thrift store around mid-October 2026 and feels on a roll expanding their collectibles recently.",
+        "score": 0.36446333,
+        "id": "84e9f842-1614-4320-b797-94713c651a7f",
+        "created_at": "2026-11-02T09:45:49.964509-08:00",
+        "score_debug": {
+          "combined_score": 0.36446333,
+          "semantic_score": 0.36446333,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to verify device and ecosystem compatibility (e.g., Amazon Alexa, Google Home) and assess the control experience—proprietary versus third‑party interfaces—and the overall ease of use for managing smart home features.",
+        "score": 0.3644519,
+        "id": "a2acdbb6-fc45-4432-8902-606ea8788d46",
+        "created_at": "2026-11-02T10:18:38.573793-08:00",
+        "score_debug": {
+          "combined_score": 0.3644519,
+          "semantic_score": 0.3644519,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was informed that New Statesman frequently covers social justice issues—inequality, racism, human rights, and gender equality—while some outlets focus more on political and economic news than on social issues.",
+        "score": 0.36358654,
+        "id": "eaa669af-32a6-4a16-b4eb-a3093a495730",
+        "created_at": "2026-11-02T09:50:56.377760-08:00",
+        "score_debug": {
+          "combined_score": 0.36358654,
+          "semantic_score": 0.36358654,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended display case types to showcase the 1960s Omega Seamaster: glass-fronted wooden cases, acrylic cases, watch winder cases for automatics, shadow box cases with related items (vintage ads, parts, history photos), and rotating multi-watch display cases.",
+        "score": 0.36338025,
+        "id": "0938c049-9f95-4dea-84b0-3fceb1806a24",
+        "created_at": "2026-11-02T09:45:49.970520-08:00",
+        "score_debug": {
+          "combined_score": 0.36338025,
+          "semantic_score": 0.36338025,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was additionally advised to set a per-gallon price threshold for refueling decisions, use cashback apps such as Ibotta, Fetch Rewards, and Checkout 51, leverage credit card or membership gas discounts, and prefer off-peak fueling (avoiding morning/evening rush hours) without sacrificing convenience when tired.",
+        "score": 0.3622204,
+        "id": "799c9212-7253-423a-8a44-f86d40734d6d",
+        "created_at": "2026-11-02T11:10:37.179504-08:00",
+        "score_debug": {
+          "combined_score": 0.3622204,
+          "semantic_score": 0.3622204,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to smooth the appraisal process by asking about typical turnaround time during the initial consultation, establishing clear communication channels for updates, and planning ahead for deadlines such as insurance renewals or planned sales.",
+        "score": 0.3619399,
+        "id": "9a38c821-d441-4be1-90cb-46bacd62a1e5",
+        "created_at": "2026-11-02T11:22:04.670887-08:00",
+        "score_debug": {
+          "combined_score": 0.3619399,
+          "semantic_score": 0.3619399,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received tips for a smoother American Airlines experience during disruptions: download the American Airlines app for updates and mobile boarding passes, enroll in flight alerts, review U.S. DOT passenger rights, and pack essentials like a portable charger, snacks, and a book or tablet.",
+        "score": 0.36164108,
+        "id": "53f7ca4e-e674-4a1c-ac3d-f1ed26e6487a",
+        "created_at": "2026-11-02T09:26:01.812314-08:00",
+        "score_debug": {
+          "combined_score": 0.36164108,
+          "semantic_score": 0.36164108,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on fuel‑saving driving and trip habits: accelerate and brake smoothly, use cruise control for steady highway speeds, avoid idling longer than 30 seconds, remove unnecessary cargo weight, plan efficient routes and combine errands, and apply techniques like coasting to a stop and using neutral while idling.",
+        "score": 0.36161655,
+        "id": "693b1667-4fee-448b-b5e6-4329cf0fdeac",
+        "created_at": "2026-11-02T11:05:18.892526-08:00",
+        "score_debug": {
+          "combined_score": 0.36161655,
+          "semantic_score": 0.36161655,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided an overview of Green Chef: a meal kit service focused on healthy, organic, sustainable ingredients with diet-specific plans (Omnivore, Carnivore, Vegan, Vegetarian, Gluten-Free, Paleo). It involves choosing a plan, selecting weekly recipes, receiving pre-measured ingredients, and cooking at home.",
+        "score": 0.36010113,
+        "id": "2163e2ae-030a-440a-8248-d987c6fdbc6e",
+        "created_at": "2026-11-02T10:50:59.693682-08:00",
+        "score_debug": {
+          "combined_score": 0.36010113,
+          "semantic_score": 0.36010113,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received implementation guidance for Morning Pages: use a dedicated journal; write first thing before checking the phone; write without editing; aim for three pages; ignore grammar; practice consistently every day, including weekends; and be patient and kind during the process.",
+        "score": 0.35945752,
+        "id": "7299e10c-2d61-4928-a033-53a9298e43f2",
+        "created_at": "2026-11-02T11:41:54.357130-08:00",
+        "score_debug": {
+          "combined_score": 0.35945752,
+          "semantic_score": 0.35945752,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, User paid their auto insurance premium online via their bank’s mobile app and saw the premium decrease by $20 per month due to User’s safe driving record.",
+        "score": 0.35793424,
+        "id": "4c1756aa-cf0a-41ed-a2c0-841bb82b5f6d",
+        "created_at": "2026-11-02T11:05:47.437347-08:00",
+        "score_debug": {
+          "combined_score": 0.35793424,
+          "semantic_score": 0.35793424,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User expressed specific interest in the Neutrogena Hydro Boost Water Gel as a budget-friendly moisturizer while exploring ultra-low-cost options on November 2, 2026.",
+        "score": 0.35789728,
+        "id": "a2f46ff2-dc60-45a7-bc6b-c0f0d6e572ff",
+        "created_at": "2026-11-02T11:39:43.515623-08:00",
+        "score_debug": {
+          "combined_score": 0.35789728,
+          "semantic_score": 0.35789728,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User feels saddened by the harm plastic pollution causes to albatrosses and is seeking concrete actions to help protect these seabirds and other marine life.",
+        "score": 0.3576957,
+        "id": "57d60078-4f9c-427c-9ed0-4794d7047521",
+        "created_at": "2026-11-02T11:12:20.100091-08:00",
+        "score_debug": {
+          "combined_score": 0.3576957,
+          "semantic_score": 0.3576957,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised that HOA cons can include recurring fees that may increase and special assessments; strict rules on exterior modifications, parking, and pets; bureaucratic processes and slow decisions; conflicts over rule enforcement; and reduced flexibility to modify property or pursue certain activities.",
+        "score": 0.35763475,
+        "id": "b92c49d3-ded5-4b6c-bf7d-ead47bdde306",
+        "created_at": "2026-11-02T10:16:16.045909-08:00",
+        "score_debug": {
+          "combined_score": 0.35763475,
+          "semantic_score": 0.35763475,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User requested a comparison of New Statesman's coverage of Brexit, climate change, and social justice to other news sources, indicating interest in media analysis and how different outlets frame these issues.",
+        "score": 0.3561234,
+        "id": "c4e2d348-17d3-40b9-9e96-8346b200d3de",
+        "created_at": "2026-11-02T09:50:56.353542-08:00",
+        "score_debug": {
+          "combined_score": 0.3561234,
+          "semantic_score": 0.3561234,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user wants to improve personal spending habits and requested help tracking all expenses from the past month to understand where their money is going.",
+        "score": 0.35470945,
+        "id": "e8ad6d0b-0a43-4260-a4ce-42d524f3b9c1",
+        "created_at": "2026-11-02T09:29:34.252682-08:00",
+        "score_debug": {
+          "combined_score": 0.35470945,
+          "semantic_score": 0.35470945,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is frustrated that society relies heavily on plastic and that better alternatives are lacking, and is actively seeking innovative solutions to reduce plastic reliance and pollution.",
+        "score": 0.35440183,
+        "id": "39fe68cd-c345-4bf7-a38f-149727962f56",
+        "created_at": "2026-11-02T11:13:06.031893-08:00",
+        "score_debug": {
+          "combined_score": 0.35440183,
+          "semantic_score": 0.35440183,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided detailed benefits of Morning Pages: clearing mental clutter, boosting creativity, improving mental clarity, enhancing self-awareness, and fostering mindfulness through daily, uncensored stream-of-consciousness writing.",
+        "score": 0.35413814,
+        "id": "2ad2ba4b-f9d0-4ddf-abba-2a5bdf89409b",
+        "created_at": "2026-11-02T11:41:54.353800-08:00",
+        "score_debug": {
+          "combined_score": 0.35413814,
+          "semantic_score": 0.35413814,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User baked a cake using a new recipe for their niece’s birthday party on the weekend of October 31–November 1, 2026, and it turned out amazingly well.",
+        "score": 0.3529163,
+        "id": "2d130441-57d2-4b85-a2a6-6ee3510f463d",
+        "created_at": "2026-11-02T10:08:27.765759-08:00",
+        "score_debug": {
+          "combined_score": 0.3529163,
+          "semantic_score": 0.3529163,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user has been using multiple food delivery services and wants to try the Green Chef meal kit soon to compare its healthfulness, value, and convenience with their current services.",
+        "score": 0.35281095,
+        "id": "1b1ae4a5-873d-4431-82e4-7fdeb5756e07",
+        "created_at": "2026-11-02T10:50:59.688292-08:00",
+        "score_debug": {
+          "combined_score": 0.35281095,
+          "semantic_score": 0.35281095,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User requested 10 headline options for the Fitclass Home Page, explicitly split between two audiences: 5 targeted to trainers and 5 targeted to attendees.",
+        "score": 0.35240668,
+        "id": "3c0bc01c-f8ac-4728-9ffe-db4ab3da5cf6",
+        "created_at": "2026-11-02T11:16:43.074060-08:00",
+        "score_debug": {
+          "combined_score": 0.35240668,
+          "semantic_score": 0.35240668,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended Instagram ideas: a Hawaii follow-up/behind-the-scenes post; a guess-the-location question; tips or hidden gems; before-and-after; Q&A; collaborations; a personal story; a top 5 list; a throwback; or a giveaway with a travel/local brand, plus using relevant hashtags and tags.",
+        "score": 0.3521561,
+        "id": "2e7835a6-75bc-4e7f-91a8-722628bab501",
+        "created_at": "2026-11-02T11:30:07.919600-08:00",
+        "score_debug": {
+          "combined_score": 0.3521561,
+          "semantic_score": 0.3521561,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received Hawaii-specific Reel tips: include scenic or aerial shots to showcase Hawaii’s beauty; share a brief personal anecdote about the recommendation; highlight what makes it unique; use relevant hashtags and tag the location or business to improve discoverability.",
+        "score": 0.35136518,
+        "id": "97e8b36d-dbe4-4dd4-9e6e-2538c80583eb",
+        "created_at": "2026-11-02T11:31:18.270908-08:00",
+        "score_debug": {
+          "combined_score": 0.35136518,
+          "semantic_score": 0.35136518,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User expressed disbelief that humans created a near-permanent material harmful to the environment and asked why society relies so heavily on plastic, reflecting concern about plastic’s persistence and environmental impact.",
+        "score": 0.349877,
+        "id": "9b65ddad-e274-4b1e-94e4-2dbb229f8cf4",
+        "created_at": "2026-11-02T11:12:42.787005-08:00",
+        "score_debug": {
+          "combined_score": 0.349877,
+          "semantic_score": 0.349877,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User enjoys The King of Random’s DIY tutorials and life hacks and is specifically seeking DIY home decor and organization projects to optimize space and reduce household clutter, prioritizing practical, space-saving solutions for a tidier home.",
+        "score": 0.34975028,
+        "id": "ee149d3a-9807-450f-9ae6-3f9ec41a4e76",
+        "created_at": "2026-11-02T12:05:30.154183-08:00",
+        "score_debug": {
+          "combined_score": 0.34975028,
+          "semantic_score": 0.34975028,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on choosing a well-matched therapist: prioritize specialists in the user’s concern (e.g., anxiety), seek therapists experienced with similar clients, request referrals from trusted people or providers, use a free consultation to gauge rapport and approach, and trust instincts—switch therapists if the fit isn’t right.",
+        "score": 0.3494677,
+        "id": "2ad04e2e-bf6f-4f01-b5d7-39b2c8da352b",
+        "created_at": "2026-11-02T11:55:40.546460-08:00",
+        "score_debug": {
+          "combined_score": 0.3494677,
+          "semantic_score": 0.3494677,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on buying practices for vintage cameras: research seller reputation and reviews, request detailed descriptions and high-quality photos, check condition and any restorations, negotiate price when possible, and consider a professional inspection or appraisal.",
+        "score": 0.3485185,
+        "id": "f05f0d1a-a8b3-4b1d-8a99-c9a7220f75ee",
+        "created_at": "2026-11-02T09:46:44.494867-08:00",
+        "score_debug": {
+          "combined_score": 0.3485185,
+          "semantic_score": 0.3485185,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user baked a chocolate cake for their niece’s birthday party on the weekend of October 31–November 1, 2026, and it was a huge success, motivating further experimentation with flavors and decorating.",
+        "score": 0.34735817,
+        "id": "c7207dc2-bd7b-40af-918e-17e70779065c",
+        "created_at": "2026-11-02T10:12:18.832853-08:00",
+        "score_debug": {
+          "combined_score": 0.34735817,
+          "semantic_score": 0.34735817,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For expense tracking, the user was advised to use these categories: Housing, Food, Transportation, Insurance, Debt Repayment, Entertainment, Clothing, Health and Wellness, Gifts, and Miscellaneous for clearer analysis of last month’s spending.",
+        "score": 0.34708515,
+        "id": "013f9860-65e8-4110-9b32-e2853987bc9f",
+        "created_at": "2026-11-02T09:29:34.268440-08:00",
+        "score_debug": {
+          "combined_score": 0.34708515,
+          "semantic_score": 0.34708515,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided EPA reference figures for a 2022 Honda Civic sedan with CVT (32 mpg city, 42 mpg highway, 36 mpg combined) and an expectation of roughly 38–40 mpg on the highway under moderate driving as a planning benchmark.",
+        "score": 0.34628564,
+        "id": "56407032-3643-4c2e-80c3-a92ca6948006",
+        "created_at": "2026-11-02T11:09:37.630594-08:00",
+        "score_debug": {
+          "combined_score": 0.34628564,
+          "semantic_score": 0.34628564,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User shops online and finds it harder to track spending when no physical receipt is provided; the user asked for the best way to track online expenses to stay on top of purchases.",
+        "score": 0.34615183,
+        "id": "cc22df79-32dd-49a3-9dca-67d82c17e6b2",
+        "created_at": "2026-11-02T09:37:12.365720-08:00",
+        "score_debug": {
+          "combined_score": 0.34615183,
+          "semantic_score": 0.34615183,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is deciding between scheduling individual items and purchasing a blanket policy to insure their rare-item collection and requested guidance on which approach is better.",
+        "score": 0.34211206,
+        "id": "dd9764f1-f2e2-4c22-8280-651b7b8cd682",
+        "created_at": "2026-11-02T11:21:12.808689-08:00",
+        "score_debug": {
+          "combined_score": 0.34211206,
+          "semantic_score": 0.34211206,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user considered ordering Pizza Hut buffalo wings again; on a prior order they liked the wings but found the buffalo sauce a bit too spicy, indicating a preference for a milder heat level.",
+        "score": 0.34196755,
+        "id": "68bcd8b2-9133-4da8-9bf7-b08be668eeeb",
+        "created_at": "2026-11-02T10:49:11.588938-08:00",
+        "score_debug": {
+          "combined_score": 0.34196755,
+          "semantic_score": 0.34196755,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to review homeowner support for smart systems—training, documentation, and ongoing maintenance—along with written warranties or guarantees that specify duration and coverage for the smart home components.",
+        "score": 0.3418578,
+        "id": "408086db-90f2-4682-8f8d-2298967b0b95",
+        "created_at": "2026-11-02T10:18:38.577204-08:00",
+        "score_debug": {
+          "combined_score": 0.3418578,
+          "semantic_score": 0.3418578,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to download movies or TV shows to their own device before flying as a contingency in case the in‑flight entertainment is unavailable or underperforms.",
+        "score": 0.3402096,
+        "id": "73454f9c-3f63-4967-afd6-6829735af692",
+        "created_at": "2026-11-02T09:24:56.742187-08:00",
+        "score_debug": {
+          "combined_score": 0.3402096,
+          "semantic_score": 0.3402096,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Around early November 2026, the user started a new playthrough of 'The Witcher 3' on the highest difficulty setting.",
+        "score": 0.3386644,
+        "id": "5b44d036-1ddf-4f89-875d-122ef02e5952",
+        "created_at": "2026-11-02T11:45:07.603115-08:00",
+        "score_debug": {
+          "combined_score": 0.3386644,
+          "semantic_score": 0.3386644,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user emphasized prioritizing environmental sustainability in any London Underground expansion and asked how the government is addressing sustainability concerns in the network’s development.",
+        "score": 0.3385803,
+        "id": "37c16904-9437-4c82-8cb8-49a6601841ba",
+        "created_at": "2026-11-02T10:24:32.064049-08:00",
+        "score_debug": {
+          "combined_score": 0.3385803,
+          "semantic_score": 0.3385803,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user acknowledged the London Underground’s positive community and economic impacts from government investment but expressed concern about overcrowding and aging infrastructure, asking what government actions are being taken to address these challenges.",
+        "score": 0.3380351,
+        "id": "9a0249e6-b886-4e7a-b6b2-c36442bb7e69",
+        "created_at": "2026-11-02T10:22:46.034504-08:00",
+        "score_debug": {
+          "combined_score": 0.3380351,
+          "semantic_score": 0.3380351,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised that Linux kernel 2.6.9 is very old and outdated, and that using a more recent kernel would provide better compatibility and support than persisting with 2.6.9.",
+        "score": 0.33765435,
+        "id": "94b5adfa-24d6-4965-9f20-5a5ffd9cf3e7",
+        "created_at": "2026-11-02T09:56:46.880064-08:00",
+        "score_debug": {
+          "combined_score": 0.33765435,
+          "semantic_score": 0.33765435,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user wants to stay on top of new and exciting musical theatre, asking for updates about upcoming musicals and productions to keep current with what is being released and staged.",
+        "score": 0.33730528,
+        "id": "dc887524-27db-452a-b25f-3de7b59c058e",
+        "created_at": "2026-11-02T10:38:54.176341-08:00",
+        "score_debug": {
+          "combined_score": 0.33730528,
+          "semantic_score": 0.33730528,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to review the HOA’s governing documents, budgets, and meeting minutes to understand rules, financial practices, and management quality before committing to buying in the community.",
+        "score": 0.33712506,
+        "id": "29ec0213-2046-4d85-bfb1-5f0f10609ba5",
+        "created_at": "2026-11-02T10:14:41.525156-08:00",
+        "score_debug": {
+          "combined_score": 0.33712506,
+          "semantic_score": 0.33712506,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided an example 5-part Twitter thread titled \"5 Common Mistakes to Avoid in [Industry/Niche]\": an intro with a stat/problem and goal; tweets detailing Mistakes #1–#3 with solutions using an infographic, a short video/GIF, and a quote/stat; and a final summary with a CTA and hashtags (e.g., #IndustryTips, #LearnWithMe).",
+        "score": 0.33643022,
+        "id": "9ce1cf67-7c19-4484-bdfd-d8727d11fd28",
+        "created_at": "2026-11-02T10:30:50.625565-08:00",
+        "score_debug": {
+          "combined_score": 0.33643022,
+          "semantic_score": 0.33643022,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user woke up at 7:30 am and wants to make the most of the morning while planning the day, seeking guidance on effective ways to prioritize tasks.",
+        "score": 0.33577654,
+        "id": "074c72ff-404e-4645-b721-10e76ceb865b",
+        "created_at": "2026-11-02T10:52:08.799525-08:00",
+        "score_debug": {
+          "combined_score": 0.33577654,
+          "semantic_score": 0.33577654,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was given a step-by-step process to track last month’s expenses: gather receipts plus bank and credit card statements; record every transaction (including small items) with date, category, description, and amount; and share as a list, screenshot, or spreadsheet so the assistant can organize and analyze.",
+        "score": 0.3353787,
+        "id": "d39996e6-712a-4ce0-8f75-c9df424a3971",
+        "created_at": "2026-11-02T09:29:34.261928-08:00",
+        "score_debug": {
+          "combined_score": 0.3353787,
+          "semantic_score": 0.3353787,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "At a gaming convention the user attended, they played demos of 'Cyberpunk 2077' and 'Halo Infinite' and found the graphics and gameplay smooth, immersive, and impressive.",
+        "score": 0.3341666,
+        "id": "f883e539-08bf-4992-b304-b5a0c23e0d14",
+        "created_at": "2026-11-02T11:45:07.608913-08:00",
+        "score_debug": {
+          "combined_score": 0.3341666,
+          "semantic_score": 0.3341666,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "An H&M promotional email received around October 12, 2026 kicked off the user's shopping spree over the past month.",
+        "score": 0.33390635,
+        "id": "6fa5d94e-685a-4055-9c7c-6bd07e054437",
+        "created_at": "2026-11-02T09:32:04.852652-08:00",
+        "score_debug": {
+          "combined_score": 0.33390635,
+          "semantic_score": 0.33390635,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user recently upgraded their router to improve internet speeds and range, completing the upgrade around late October 2026.",
+        "score": 0.33384877,
+        "id": "9612b92a-6012-4822-9e07-beca76187076",
+        "created_at": "2026-11-02T11:25:34.385679-08:00",
+        "score_debug": {
+          "combined_score": 0.33384877,
+          "semantic_score": 0.33384877,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Around early November 2026, the user became interested in ASMR content and has been enjoying videos from the creators Gentle Whispering and Heather Feather.",
+        "score": 0.3334262,
+        "id": "0bfbc60b-3677-428b-9f70-b18bc835602a",
+        "created_at": "2026-11-02T12:04:48.162227-08:00",
+        "score_debug": {
+          "combined_score": 0.3334262,
+          "semantic_score": 0.3334262,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user considered ordering Pizza Hut online and asked for healthier item choices to better manage calories, fat, and sodium.",
+        "score": 0.33340555,
+        "id": "50dd76d5-23e0-4925-8a5a-9778d7ae733c",
+        "created_at": "2026-11-02T10:44:59.540675-08:00",
+        "score_debug": {
+          "combined_score": 0.33340555,
+          "semantic_score": 0.33340555,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended task prioritization methods: Eisenhower Matrix (urgent/important quadrants), ABC Analysis (A/B/C labels), Most Important Task (MIT), time blocking, breaking large tasks into smaller steps, prioritizing by energy levels, and creating a 'Stop Doing' list.",
+        "score": 0.33316523,
+        "id": "97501861-b04b-41bf-b373-da37ab67e398",
+        "created_at": "2026-11-02T10:52:08.804782-08:00",
+        "score_debug": {
+          "combined_score": 0.33316523,
+          "semantic_score": 0.33316523,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was also encouraged to search offline venues for rare finds, including local used bookstores, antique shops, and book fairs, which can yield hidden gems for a first edition collection.",
+        "score": 0.33266667,
+        "id": "361a86d2-8775-40ca-949d-775a8e9f92e7",
+        "created_at": "2026-11-02T09:47:39.235227-08:00",
+        "score_debug": {
+          "combined_score": 0.33266667,
+          "semantic_score": 0.33266667,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user acknowledged procrastinating on booking a doctor's appointment for some time and sought to categorize it using the Eisenhower Matrix, indicating an intention to finally schedule it.",
+        "score": 0.33262506,
+        "id": "d694bba1-6190-4cf7-bfc3-09ed7a65bb38",
+        "created_at": "2026-11-02T10:56:28.806825-08:00",
+        "score_debug": {
+          "combined_score": 0.33262506,
+          "semantic_score": 0.33262506,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User requested a welcome message for the Fitclass Home Page Hero Section, asking for copy to introduce the platform on the main homepage hero area.",
+        "score": 0.3323465,
+        "id": "e2ad40b0-966d-4177-8a04-a6dbbdcebde4",
+        "created_at": "2026-11-02T11:16:14.947619-08:00",
+        "score_debug": {
+          "combined_score": 0.3323465,
+          "semantic_score": 0.3323465,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User requested a block-by-block outline for a Fitclass 'Trainers' page that explains trainer benefits (reach a global audience, earn money through tips, use Fitclass as a social platform to grow followers) and provides how-to guidance for listing classes and managing class schedules and reservations.",
+        "score": 0.33215714,
+        "id": "39770851-e435-4b21-9d2a-53b55c3f672c",
+        "created_at": "2026-11-02T11:14:31.551275-08:00",
+        "score_debug": {
+          "combined_score": 0.33215714,
+          "semantic_score": 0.33215714,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user plans to check the installation requirements for their chosen modular cable management system to ensure the setup will be straightforward and easy to complete.",
+        "score": 0.33176327,
+        "id": "34808e52-e517-45a1-b6f6-e94ec3512a3d",
+        "created_at": "2026-11-02T11:25:34.383458-08:00",
+        "score_debug": {
+          "combined_score": 0.33176327,
+          "semantic_score": 0.33176327,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to choose paint protection labeled 'clear-coat safe' or 'advanced paint safe,' prioritize high Carnauba content (20%+), consider synthetic sealants or ceramic coatings for longevity, avoid abrasive formulas, target a neutral pH around 7, and ask the detailer whether their product suits the car’s finish.",
+        "score": 0.33161908,
+        "id": "e5583537-42d5-4114-855d-9059f12953e7",
+        "created_at": "2026-11-02T11:04:49.955682-08:00",
+        "score_debug": {
+          "combined_score": 0.33161908,
+          "semantic_score": 0.33161908,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to verify professional certifications when choosing a car detailer, specifically International Detailing Association (IDA) or National Institute for Automotive Service Excellence (ASE) credentials, as an indicator of training and standards.",
+        "score": 0.33155912,
+        "id": "12801844-b2a7-4de4-9d81-e034936e7127",
+        "created_at": "2026-11-02T11:49:43.428441-08:00",
+        "score_debug": {
+          "combined_score": 0.33155912,
+          "semantic_score": 0.33155912,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to investigate governance and legal risks: unresolved disputes or lawsuits involving the HOA, unqualified or unlicensed management, conflicts of interest among board members or managers, and high turnover on the HOA board indicating instability or poor governance.",
+        "score": 0.33146396,
+        "id": "0c333093-be70-4e5f-bc99-1f2aa4d7943c",
+        "created_at": "2026-11-02T10:14:41.521298-08:00",
+        "score_debug": {
+          "combined_score": 0.33146396,
+          "semantic_score": 0.33146396,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is organizing a collectible sneaker collection and seeks storage and display solutions that preserve condition while keeping pairs easy to view and access.",
+        "score": 0.33113194,
+        "id": "cacfff93-d53d-42bf-9da9-306cfdcc4a79",
+        "created_at": "2026-11-02T09:50:29.867886-08:00",
+        "score_debug": {
+          "combined_score": 0.33113194,
+          "semantic_score": 0.33113194,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user affirmed they must continue working with the Linux kernel version 2.6.9 despite recognizing it is outdated, for unspecified reasons requiring use of that legacy version.",
+        "score": 0.33112472,
+        "id": "9e1f84d2-79ef-403f-a7d0-94b09e0e8139",
+        "created_at": "2026-11-02T09:57:09.573993-08:00",
+        "score_debug": {
+          "combined_score": 0.33112472,
+          "semantic_score": 0.33112472,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to review bank and credit card statements and enable purchase notifications for online transactions, and to leverage retailer services like Amazon Business or Amazon Rewards for automatic purchase history and expense tracking.",
+        "score": 0.33097804,
+        "id": "a17a1436-bbab-406a-968c-695fce857106",
+        "created_at": "2026-11-02T09:37:12.383589-08:00",
+        "score_debug": {
+          "combined_score": 0.33097804,
+          "semantic_score": 0.33097804,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed interest in Julia Cameron’s Morning Pages and asked how to incorporate the practice into their daily routine.",
+        "score": 0.33095497,
+        "id": "f1fe0463-d5d1-4fc2-9d96-634234c6f6cc",
+        "created_at": "2026-11-02T11:41:54.350674-08:00",
+        "score_debug": {
+          "combined_score": 0.33095497,
+          "semantic_score": 0.33095497,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed interest in trying Olay Regenerist Micro-Sculpting Cream and specifically asked whether it is suitable for oily skin.",
+        "score": 0.3301202,
+        "id": "75e216f9-be91-45c9-bce6-2859db107f72",
+        "created_at": "2026-11-02T11:37:16.383825-08:00",
+        "score_debug": {
+          "combined_score": 0.3301202,
+          "semantic_score": 0.3301202,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is planning to start a collectible book collection focused on first edition novels by the user’s favorite authors and is seeking online bookstores and resources to locate rare titles.",
+        "score": 0.32980192,
+        "id": "6b1a6c0e-dd7a-4d44-b486-f72fa7c7136a",
+        "created_at": "2026-11-02T09:47:39.219250-08:00",
+        "score_debug": {
+          "combined_score": 0.32980192,
+          "semantic_score": 0.32980192,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In the week leading up to November 2, 2026, the user watched 'Hamilton' twice on Disney+, was blown away by the musical numbers and story, and persuaded their family to join for the second viewing.",
+        "score": 0.32971382,
+        "id": "c2ce0ae5-7925-46fb-aebf-2cf742fca24c",
+        "created_at": "2026-11-02T10:38:54.170285-08:00",
+        "score_debug": {
+          "combined_score": 0.32971382,
+          "semantic_score": 0.32971382,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User requested an explanation of the Reagan administration’s economic policies and their impacts, indicating an interest in U.S. economic history and macroeconomic policy analysis, particularly the era commonly termed ‘Reaganomics.’",
+        "score": 0.3295542,
+        "id": "f6e9e97e-2efb-4e8e-823f-d857ec0d26e1",
+        "created_at": "2026-11-02T09:43:35.727733-08:00",
+        "score_debug": {
+          "combined_score": 0.3295542,
+          "semantic_score": 0.3295542,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has been collecting rare items and around early November 2026 found a rare 1985 edition of 'The Hitchhiker's Guide to the Galaxy' by Douglas Adams at a garage sale for $5, illustrating the kind of valuable finds the user is making.",
+        "score": 0.3295007,
+        "id": "9657b5e1-769e-4c1e-b2f0-20ce7cef4fe3",
+        "created_at": "2026-11-02T11:20:54.642165-08:00",
+        "score_debug": {
+          "combined_score": 0.3295007,
+          "semantic_score": 0.3295007,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In the month leading up to November 2, 2026, the user engaged in a shopping spree, doing a lot of shopping while deliberately seeking out sales and discounts to control costs.",
+        "score": 0.32923794,
+        "id": "4aa7a1f6-e28a-470e-96b0-53a43b67ee7c",
+        "created_at": "2026-11-02T09:32:04.845476-08:00",
+        "score_debug": {
+          "combined_score": 0.32923794,
+          "semantic_score": 0.32923794,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User feels comforted knowing there are oversight and accountability measures in place for AI-powered surveillance, expressing greater confidence when formal controls exist to guide and constrain their use.",
+        "score": 0.3290429,
+        "id": "5d1d699c-8558-49c8-b7a5-91dbab869b9d",
+        "created_at": "2026-11-02T11:27:42.202443-08:00",
+        "score_debug": {
+          "combined_score": 0.3290429,
+          "semantic_score": 0.3290429,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user has Emirates frequent flyer miles and is trying to redeem them to book an upcoming trip to Europe.",
+        "score": 0.32898903,
+        "id": "490f92e6-8496-4218-ad94-6a948a15fd3c",
+        "created_at": "2026-11-02T12:00:23.961045-08:00",
+        "score_debug": {
+          "combined_score": 0.32898903,
+          "semantic_score": 0.32898903,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User baked a ciabatta using a similar type of bread flour during the week of October 26 to November 1, 2026, and it turned out very well.",
+        "score": 0.3287223,
+        "id": "240919b2-72de-4c47-b9f3-b996dc8955b9",
+        "created_at": "2026-11-02T10:06:46.210810-08:00",
+        "score_debug": {
+          "combined_score": 0.3287223,
+          "semantic_score": 0.3287223,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User designs and showcases upcycled home decor and is actively seeking inspiration and popular trends to develop new items for their next event.",
+        "score": 0.32867876,
+        "id": "7cb01426-10d4-4bb6-8b73-659912244b93",
+        "created_at": "2026-11-02T11:56:08.836445-08:00",
+        "score_debug": {
+          "combined_score": 0.32867876,
+          "semantic_score": 0.32867876,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was informed that the proposed Anglican Covenant in 2004 aimed to establish accountability and unity across the Communion, but it was controversial for appearing to centralize authority and threaten the autonomy of individual provinces.",
+        "score": 0.32741576,
+        "id": "27392fa2-75be-4dae-a603-c3992f52e446",
+        "created_at": "2026-11-02T11:33:57.699864-08:00",
+        "score_debug": {
+          "combined_score": 0.32741576,
+          "semantic_score": 0.32741576,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "When pricing upcycled home decor, the user was advised to factor in the original material value, the time and effort required to transform it, and the piece’s uniqueness and creativity.",
+        "score": 0.32734782,
+        "id": "5bb9fac8-97f3-4b7e-a750-e13d273b6c53",
+        "created_at": "2026-11-02T11:57:57.453031-08:00",
+        "score_debug": {
+          "combined_score": 0.32734782,
+          "semantic_score": 0.32734782,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was informed that The Episcopal Church (USA) faced backlash for ordaining openly gay clergy and performing same-sex marriages, prompting some African Anglican provinces to form breakaway churches or alliances.",
+        "score": 0.32685983,
+        "id": "b81953e5-5ffe-47a9-9d49-da8cc12b0652",
+        "created_at": "2026-11-02T11:34:26.646547-08:00",
+        "score_debug": {
+          "combined_score": 0.32685983,
+          "semantic_score": 0.32685983,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User requested SEO and social sharing assets for the Fitclass Home Page, including the HTML title tag, meta description, keyword list, Open Graph (OG) title and description, and headline text to use in Canva for the OG image.",
+        "score": 0.32590395,
+        "id": "6b63ea93-3226-4a34-9276-d34e3056f8e6",
+        "created_at": "2026-11-02T11:17:09.062782-08:00",
+        "score_debug": {
+          "combined_score": 0.32590395,
+          "semantic_score": 0.32590395,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User requested specific CTA copy for the Fitclass 'Get Fit at Home' page hero, asking for the text to display above the button as well as the exact wording for the CTA button label.",
+        "score": 0.32583198,
+        "id": "a43af065-ac91-4428-84e5-7a117b407d7e",
+        "created_at": "2026-11-02T11:15:34.545715-08:00",
+        "score_debug": {
+          "combined_score": 0.32583198,
+          "semantic_score": 0.32583198,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User spent an entire weekend organizing the coin collection, categorizing pieces and storing them in specialized albums and folders after the coins had been scattered around the apartment.",
+        "score": 0.32579648,
+        "id": "eb65ac5d-78dc-4fca-8021-9fbafc31afda",
+        "created_at": "2026-11-02T09:49:06.958303-08:00",
+        "score_debug": {
+          "combined_score": 0.32579648,
+          "semantic_score": 0.32579648,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to compare airlines using these selection factors: route network and connections, fare, seat comfort (pitch, width, legroom), in-flight amenities (Wi‑Fi, power, entertainment), food options for dietary needs, baggage policy and fees, and customer service reputation.",
+        "score": 0.32549578,
+        "id": "1a76f741-6983-433b-83fd-04663866b2d6",
+        "created_at": "2026-11-02T11:59:28.318900-08:00",
+        "score_debug": {
+          "combined_score": 0.32549578,
+          "semantic_score": 0.32549578,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised that HOA transparency and communication red flags include unclear or missing information about fees and payment structures, lack of budget transparency, poor responsiveness from the HOA, and rules that are vague, overly restrictive, or frequently changing.",
+        "score": 0.32520264,
+        "id": "d827cb66-c37a-45d1-bca3-653b778b2906",
+        "created_at": "2026-11-02T10:14:41.500607-08:00",
+        "score_debug": {
+          "combined_score": 0.32520264,
+          "semantic_score": 0.32520264,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to verify ticket type, pack lightly to avoid checked bag fees, place essentials in a carry-on to mitigate lost-luggage risk, weigh and measure bags to meet airline limits, and use any available fee waivers from credit cards or loyalty status.",
+        "score": 0.3247248,
+        "id": "c1f3e94a-80df-4b24-8490-53f8b00e7f02",
+        "created_at": "2026-11-02T09:26:49.096010-08:00",
+        "score_debug": {
+          "combined_score": 0.3247248,
+          "semantic_score": 0.3247248,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The assistant assessed the user’s text as likely produced by a simple substitution cipher (each letter replaced by another) and stated that without the specific key used to create the cipher, the message cannot be deciphered.",
+        "score": 0.32461652,
+        "id": "84899122-9a32-4836-877f-b953e6117e88",
+        "created_at": "2026-11-02T11:28:48.819374-08:00",
+        "score_debug": {
+          "combined_score": 0.32461652,
+          "semantic_score": 0.32461652,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "'Freestyle Love Supreme' was described to the user as an improvisational, experimental hip-hop show where each performance is unique and shaped by the cast and audience, emphasizing themes of identity, community, and the power of music.",
+        "score": 0.3242813,
+        "id": "3e35e4c1-177e-4eac-9bd7-a28dce700c58",
+        "created_at": "2026-11-02T10:36:54.026284-08:00",
+        "score_debug": {
+          "combined_score": 0.3242813,
+          "semantic_score": 0.3242813,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended ASMR communities and resources: the ASMR Subreddit, an ASMR Discord server, ASMR Hub (news, articles, channel directory), and an ASMR-focused podcast with creator interviews.",
+        "score": 0.32413045,
+        "id": "793636c0-6b42-49e3-ac54-ea55c1aa1211",
+        "created_at": "2026-11-02T12:04:48.171344-08:00",
+        "score_debug": {
+          "combined_score": 0.32413045,
+          "semantic_score": 0.32413045,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is highly excited about 'Cyberpunk 2077' and pre-ordered the game at a gaming convention around October 31–November 1, 2026, expressing satisfaction with the purchase.",
+        "score": 0.32391667,
+        "id": "d76c581e-bc96-46de-b08b-cabbca800d9c",
+        "created_at": "2026-11-02T11:44:31.101173-08:00",
+        "score_debug": {
+          "combined_score": 0.32391667,
+          "semantic_score": 0.32391667,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user said none of the suggested self-care strategies for chronic pain appeal to them and asked if they could ignore the pain and hope it goes away on its own, reinforcing their preference to avoid both medical and self-management interventions.",
+        "score": 0.32347637,
+        "id": "ccbce890-83a5-420b-a8e4-6c899f5c6ee6",
+        "created_at": "2026-11-02T11:20:18.400034-08:00",
+        "score_debug": {
+          "combined_score": 0.32347637,
+          "semantic_score": 0.32347637,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user received ASMR exploration tips: experiment with different triggers, start with gentle content, use headphones for immersion, and create a relaxing environment (e.g., comfortable, quiet space with a weighted blanket or pillow).",
+        "score": 0.32226497,
+        "id": "93958292-bf5d-4833-998a-6554e9a0bd4b",
+        "created_at": "2026-11-02T12:04:48.174552-08:00",
+        "score_debug": {
+          "combined_score": 0.32226497,
+          "semantic_score": 0.32226497,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user decided to purchase the Anker PowerStrip 6, specifically because they like its compact design and built-in cable management features.",
+        "score": 0.32219887,
+        "id": "5f73d820-4199-470c-b5fb-a4fd736b6796",
+        "created_at": "2026-11-02T11:25:34.381251-08:00",
+        "score_debug": {
+          "combined_score": 0.32219887,
+          "semantic_score": 0.32219887,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user recently baked a sugar-free banana bread using stevia around late October 2026, and it turned out surprisingly well, motivating further exploration of sugar-free baking techniques.",
+        "score": 0.32184502,
+        "id": "1a70504d-e8fb-417b-9210-9f1af94da23a",
+        "created_at": "2026-11-02T10:10:18.539188-08:00",
+        "score_debug": {
+          "combined_score": 0.32184502,
+          "semantic_score": 0.32184502,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was told about mechanics and updates for 'Cyberpunk 2077': deep character customization (backgrounds, skills, cybernetics), combat or stealth with hacking, relationships and romance that affect outcomes, vehicle customization, the 'braindance' feature to relive memories; no multiplayer at launch (considered post-launch), demanding PC specs, and a 'The Gig' trailer released in June.",
+        "score": 0.32175627,
+        "id": "5d066f46-3845-4978-9b74-aa92425bffe5",
+        "created_at": "2026-11-02T11:44:08.615001-08:00",
+        "score_debug": {
+          "combined_score": 0.32175627,
+          "semantic_score": 0.32175627,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User learned about grey water system types: simple single‑tank setups suitable for small households versus more complex multi‑tank systems with pumps for larger households or commercial applications.",
+        "score": 0.32147944,
+        "id": "51a3911e-c7b5-4107-baaa-ced4158454ca",
+        "created_at": "2026-11-02T11:48:01.731107-08:00",
+        "score_debug": {
+          "combined_score": 0.32147944,
+          "semantic_score": 0.32147944,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received an HOA evaluation checklist: review the CC&Rs; understand enforcement procedures and penalties; assess rule reasonableness and variance/exception processes; research enforcement history; attend an HOA meeting; speak with residents; review the budget and included services; check for pending litigation; and consider professional management if the HOA is self-managed.",
+        "score": 0.32116878,
+        "id": "fd7176d9-c0d7-458b-bc83-f535083ffff7",
+        "created_at": "2026-11-02T10:16:16.051958-08:00",
+        "score_debug": {
+          "combined_score": 0.32116878,
+          "semantic_score": 0.32116878,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user decided to use a modular cable management system because they value the flexibility to customize components to fit their specific needs.",
+        "score": 0.3204966,
+        "id": "a1c51b60-8b7f-4596-8fcf-3358174a26d7",
+        "created_at": "2026-11-02T11:24:53.980440-08:00",
+        "score_debug": {
+          "combined_score": 0.3204966,
+          "semantic_score": 0.3204966,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User recently discovered the YouTube channel 'The King of Random' around early November 2026 and is obsessed with its DIY tutorials and life-hack projects.",
+        "score": 0.31987393,
+        "id": "63900754-e977-4fba-b268-89b2b2c89eb4",
+        "created_at": "2026-11-02T12:03:16.493016-08:00",
+        "score_debug": {
+          "combined_score": 0.31987393,
+          "semantic_score": 0.31987393,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants to deepen their knowledge of the stock market and investing strategies and asked for starter learning resources on November 2, 2026.",
+        "score": 0.3197993,
+        "id": "27b98480-28f3-418c-8c59-d36f5f38cbfa",
+        "created_at": "2026-11-02T12:06:03.074426-08:00",
+        "score_debug": {
+          "combined_score": 0.3197993,
+          "semantic_score": 0.3197993,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for an overview of significant controversies or conflicts within the Anglican Church related to its governance and power structure.",
+        "score": 0.31967515,
+        "id": "da2df7e3-abde-4ad7-a1f2-9b1e2e4db7bb",
+        "created_at": "2026-11-02T11:33:57.680602-08:00",
+        "score_debug": {
+          "combined_score": 0.31967515,
+          "semantic_score": 0.31967515,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked to learn about Ethiopian cultural nuances, specifically the importance of coffee culture and its connection to social etiquette.",
+        "score": 0.31888074,
+        "id": "be8e1ca8-f7c9-4d4c-a030-79755df6251f",
+        "created_at": "2026-11-02T11:01:21.023654-08:00",
+        "score_debug": {
+          "combined_score": 0.31888074,
+          "semantic_score": 0.31888074,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning a trip to Europe later in 2026 and is evaluating which airline to fly with, seeking recommendations to choose the best carrier.",
+        "score": 0.3188755,
+        "id": "bcd59874-ac30-4dd5-ac7a-9c85831d011b",
+        "created_at": "2026-11-02T11:59:28.309119-08:00",
+        "score_debug": {
+          "combined_score": 0.3188755,
+          "semantic_score": 0.3188755,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant additionally advised to keep tweets concise and scannable (short sentences, bullet points), use relevant popular hashtags to expand reach, respond promptly to comments and DMs, and monitor analytics to identify high-performing content and refine the plan.",
+        "score": 0.31874412,
+        "id": "9c6cf5d1-848d-4b40-a6f7-7ee3c428d5af",
+        "created_at": "2026-11-02T10:28:15.466881-08:00",
+        "score_debug": {
+          "combined_score": 0.31874412,
+          "semantic_score": 0.31874412,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was informed that smart technology is being explored on the London Underground to improve journeys, including real-time train and schedule information to enhance trip planning and help ease congestion.",
+        "score": 0.31847176,
+        "id": "2a4ab810-f9fa-4b1d-ab60-b50c291c9251",
+        "created_at": "2026-11-02T10:22:46.045695-08:00",
+        "score_debug": {
+          "combined_score": 0.31847176,
+          "semantic_score": 0.31847176,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was informed that Laysan, Black-browed, and Grey-headed albatrosses have been observed eating plastic, which causes stomach fullness, reduced space for real food, poor nutrient uptake, malnutrition, digestive blockages, starvation, and can be fatal.",
+        "score": 0.31766218,
+        "id": "cb0adc30-b395-49fe-a2ca-c73c4a2b50de",
+        "created_at": "2026-11-02T11:11:35.168884-08:00",
+        "score_debug": {
+          "combined_score": 0.31766218,
+          "semantic_score": 0.31766218,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was informed that conflicts within the Anglican Church have produced division and fragmentation, with some provinces breaking away from the Anglican Communion over disputes about doctrine and practice.",
+        "score": 0.31764308,
+        "id": "8649de61-e680-4ccb-a993-6a10931994a7",
+        "created_at": "2026-11-02T11:34:26.641505-08:00",
+        "score_debug": {
+          "combined_score": 0.31764308,
+          "semantic_score": 0.31764308,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to consider popular detailing add-ons: ceramic coating (a premium, invisible barrier that can last for months or even years), paint correction to remove imperfections, and comprehensive interior detailing for upholstery, carpets, and interior surfaces.",
+        "score": 0.3174504,
+        "id": "1faa10ba-efeb-4bec-b350-eaf502e22788",
+        "created_at": "2026-11-02T11:11:20.478926-08:00",
+        "score_debug": {
+          "combined_score": 0.3174504,
+          "semantic_score": 0.3174504,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is on a musical-watching kick, rewatched 'Hamilton' twice in the week leading up to that date, is still humming its songs, and is actively seeking recommendations for new musicals to watch.",
+        "score": 0.31648183,
+        "id": "931c4908-5e3f-4a64-8db9-ae35c14fcd3d",
+        "created_at": "2026-11-02T10:32:27.982120-08:00",
+        "score_debug": {
+          "combined_score": 0.31648183,
+          "semantic_score": 0.31648183,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user is still considering American Airlines for a planned Miami trip but, due to concerns about customer service, specifically requested detailed information on American’s baggage policy, prioritizing clarity on checked baggage rules and associated fees before booking.",
+        "score": 0.31625745,
+        "id": "ab9d50ab-954e-4aa2-b30b-ffa4f5077e59",
+        "created_at": "2026-11-02T09:26:49.052080-08:00",
+        "score_debug": {
+          "combined_score": 0.31625745,
+          "semantic_score": 0.31625745,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was informed that the role and inclusion of LGBTQ+ individuals has deeply divided Anglican provinces, with some embracing affirming practices and others rejecting them, leading to doctrinal conflict and strains on the Communion’s governance.",
+        "score": 0.31562918,
+        "id": "34ab0479-0697-4795-b01e-228e7bc23bdf",
+        "created_at": "2026-11-02T11:33:57.689457-08:00",
+        "score_debug": {
+          "combined_score": 0.31562918,
+          "semantic_score": 0.31562918,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended Instagram formats for sharing a recommendation: a photo with a detailed caption, an Instagram Story with a swipe-up link, Reels, IGTV, a carousel, an infographic, and collaborating with a local influencer, business, or expert.",
+        "score": 0.3152593,
+        "id": "249e3c03-d17c-402a-a143-3bbbdadb2736",
+        "created_at": "2026-11-02T11:30:39.423229-08:00",
+        "score_debug": {
+          "combined_score": 0.3152593,
+          "semantic_score": 0.3152593,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user said they like using a weekly theme for Twitter but prefer to keep it manageable by focusing on one or two content types rather than many, aiming to sustain engagement while reducing content creation overhead.",
+        "score": 0.3150138,
+        "id": "b84003d6-371b-4d46-9dd8-a8362b2c70fe",
+        "created_at": "2026-11-02T10:29:22.832904-08:00",
+        "score_debug": {
+          "combined_score": 0.3150138,
+          "semantic_score": 0.3150138,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to assess HOA financial health by checking for high homeowner delinquency rates and inadequate reserve funds for maintenance, repairs, and replacements, which can lead to special assessments or future fee hikes.",
+        "score": 0.31477675,
+        "id": "1112af4b-dabb-40e1-be12-d963a2252260",
+        "created_at": "2026-11-02T10:14:41.515503-08:00",
+        "score_debug": {
+          "combined_score": 0.31477675,
+          "semantic_score": 0.31477675,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2026, the user is seeking guidance on proper storage and insurance for their rare item collection to preserve condition and protect value.",
+        "score": 0.3145464,
+        "id": "a01aaee3-c0d6-4c3e-83cb-d56f89494719",
+        "created_at": "2026-11-02T11:20:54.644342-08:00",
+        "score_debug": {
+          "combined_score": 0.3145464,
+          "semantic_score": 0.3145464,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended sneaker display options: display cases with glass or acrylic fronts and individual slots, shelves or racks with dedicated slots, rotating displays to show different angles, and shadow boxes annotated with details such as limited edition numbers or release dates.",
+        "score": 0.31360796,
+        "id": "7afb21b2-ce6c-40aa-9256-ce5afe7db789",
+        "created_at": "2026-11-02T09:50:29.875418-08:00",
+        "score_debug": {
+          "combined_score": 0.31360796,
+          "semantic_score": 0.31360796,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has a collectible coin collection spanning over 20 countries, including rare coins from ancient civilizations such as Greece and Rome.",
+        "score": 0.31264168,
+        "id": "51479a0b-c237-4b03-baa0-66fb357c24fa",
+        "created_at": "2026-11-02T09:49:06.952416-08:00",
+        "score_debug": {
+          "combined_score": 0.31264168,
+          "semantic_score": 0.31264168,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on coin care: handle with clean, dry hands or gloves; avoid direct sunlight or use UV-filtering glass/acrylic; maintain consistent temperature and humidity; and consider third-party grading and certification by PCGS or NGC for rare or valuable coins.",
+        "score": 0.3123861,
+        "id": "03878db2-b519-4011-9299-0483ec722a9f",
+        "created_at": "2026-11-02T09:49:06.978150-08:00",
+        "score_debug": {
+          "combined_score": 0.3123861,
+          "semantic_score": 0.3123861,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed interest in startup fundamentals by asking about the Business Model Canvas, seeking to understand what it is and the elements it covers.",
+        "score": 0.3118743,
+        "id": "e6f74e08-0a59-4efa-a720-c881a79d767b",
+        "created_at": "2026-11-02T10:39:22.412541-08:00",
+        "score_debug": {
+          "combined_score": 0.3118743,
+          "semantic_score": 0.3118743,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User remains concerned about potential misuse of AI-powered surveillance technologies and specifically seeks ways to ensure that established guidelines and regulations are actually followed, signaling interest in concrete compliance, enforcement, and oversight mechanisms beyond high-level principles.",
+        "score": 0.31178808,
+        "id": "3ae81ba0-b3ee-4604-bee8-261b55161c10",
+        "created_at": "2026-11-02T11:27:19.819570-08:00",
+        "score_debug": {
+          "combined_score": 0.31178808,
+          "semantic_score": 0.31178808,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User returned from a Hawaii vacation around early November 2026 and is using the trip as context for new Instagram content, including a Reel about a favorite local cafe.",
+        "score": 0.3110922,
+        "id": "9a816994-bb8a-443d-94c6-32280711ab44",
+        "created_at": "2026-11-02T11:32:47.428879-08:00",
+        "score_debug": {
+          "combined_score": 0.3110922,
+          "semantic_score": 0.3110922,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to maximize navigation and safety on the trip by updating GPS maps, enabling lane departure warning and blind spot detection, using voice commands for destinations, taking regular breaks, checking road conditions and weather before departure, and downloading a traffic and weather app to avoid closures or construction.",
+        "score": 0.311034,
+        "id": "bbc807ea-12b9-4fd5-964b-e90a888ed4b8",
+        "created_at": "2026-11-02T11:08:49.886689-08:00",
+        "score_debug": {
+          "combined_score": 0.311034,
+          "semantic_score": 0.311034,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised to consider logistics and support services: district transportation and bus eligibility or restrictions; quality and availability of before‑ and after‑school programs; special education services and accommodations; and planned developments, renovations, or new schools that could affect assignments.",
+        "score": 0.31025147,
+        "id": "1c4a1b90-41a5-4d8a-a7fc-39556fbfdf8c",
+        "created_at": "2026-11-02T10:13:45.460337-08:00",
+        "score_debug": {
+          "combined_score": 0.31025147,
+          "semantic_score": 0.31025147,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is interested in trying the Instagram Reels feature specifically to share a recommendation and asked for guidance on making an engaging Reel as part of their ongoing Instagram content strategy.",
+        "score": 0.3099177,
+        "id": "518b881c-b939-4763-8ec4-a04e59a5edb5",
+        "created_at": "2026-11-02T11:31:18.261807-08:00",
+        "score_debug": {
+          "combined_score": 0.3099177,
+          "semantic_score": 0.3099177,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user declined previously suggested medical options for chronic pain (injections, procedures, or medications) and prefers to manage pain without medical intervention, requesting self-care approaches instead.",
+        "score": 0.30977166,
+        "id": "8d86a3d0-020c-4bb7-96b7-476c18b655c2",
+        "created_at": "2026-11-02T11:19:03.828338-08:00",
+        "score_debug": {
+          "combined_score": 0.30977166,
+          "semantic_score": 0.30977166,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was informed that the ordination of women as priests and bishops is a major Anglican Communion controversy, with some provinces adopting it and others opposing it on biblical and traditional grounds, creating tensions over authority and governance.",
+        "score": 0.30976588,
+        "id": "782ed2cb-193e-4da2-adba-629e7d302965",
+        "created_at": "2026-11-02T11:33:57.686325-08:00",
+        "score_debug": {
+          "combined_score": 0.30976588,
+          "semantic_score": 0.30976588,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User just returned from a vacation in Hawaii around November 2, 2026, which became the subject of recent Instagram content.",
+        "score": 0.30960712,
+        "id": "ee0a8fc9-e188-409e-82ba-2d35578ebdf8",
+        "created_at": "2026-11-02T11:30:07.909824-08:00",
+        "score_debug": {
+          "combined_score": 0.30960712,
+          "semantic_score": 0.30960712,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised on protecting the car’s interior when hauling large or heavy items: use durable floor mats, seat covers or throw blankets/seat shields, a cargo mat or liner, secure cargo with straps or nets, clean spills immediately, vacuum regularly, use a dashboard protector, add door-sill protectors, use a trunk organizer, and condition leather seats.",
+        "score": 0.3095431,
+        "id": "66b94c00-f2bc-4dd6-b884-63608868b4bf",
+        "created_at": "2026-11-02T11:06:22.347940-08:00",
+        "score_debug": {
+          "combined_score": 0.3095431,
+          "semantic_score": 0.3095431,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of early November 2026, the user has been ordering from Pizza Hut frequently and habitually chooses mushrooms, onions, and extra cheese as pizza toppings; this is the user’s go-to combination.",
+        "score": 0.30693293,
+        "id": "dcad1ec5-99f1-4616-8061-d851820ce040",
+        "created_at": "2026-11-02T10:49:42.675841-08:00",
+        "score_debug": {
+          "combined_score": 0.30693293,
+          "semantic_score": 0.30693293,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to try a new chocolate cake recipe with mocha frosting and is eager to experiment with different flavor combinations and cake-decorating techniques.",
+        "score": 0.3068332,
+        "id": "845db09b-9d2e-4a2f-85f0-91295763f12c",
+        "created_at": "2026-11-02T10:12:18.828666-08:00",
+        "score_debug": {
+          "combined_score": 0.3068332,
+          "semantic_score": 0.3068332,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was informed that American Airlines handles flight disruptions by rebooking or re-routing customers (including via partner airlines), may offer compensation such as vouchers, hotel stays, or meal allowances for significant delays or overnight stranding, and sends proactive updates by email, text, and its mobile app.",
+        "score": 0.30663323,
+        "id": "4abdaac1-e943-41f5-b020-b5b765ecbfa1",
+        "created_at": "2026-11-02T09:26:01.795949-08:00",
+        "score_debug": {
+          "combined_score": 0.30663323,
+          "semantic_score": 0.30663323,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended niche ASMR channels: ASMR Bakery (baking/cooking sounds), ASMR Woodworking, ASMR Medical (medical role-plays), ASMR Gaming, and ASMR Nature Escapes (rain, ocean, forest ambience).",
+        "score": 0.30612916,
+        "id": "11bbc137-d266-4c56-ba7b-dd2454829587",
+        "created_at": "2026-11-02T12:04:48.168577-08:00",
+        "score_debug": {
+          "combined_score": 0.30612916,
+          "semantic_score": 0.30612916,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is exploring ways to manage chronic pain without relying on long-term prescription painkillers and asked for alternative treatments to consider.",
+        "score": 0.30548903,
+        "id": "252bfbcb-0efd-4de7-8109-8690fc1a9bf0",
+        "created_at": "2026-11-02T11:18:06.402255-08:00",
+        "score_debug": {
+          "combined_score": 0.30548903,
+          "semantic_score": 0.30548903,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User hopes that more religious institutions will prioritize inclusivity and social justice in the future, reflecting a personal value preference for inclusive, socially engaged faith communities and optimism about continued adaptation to changing cultural norms.",
+        "score": 0.30430734,
+        "id": "9b6b0430-59fb-43f5-a1d5-1a8bdcf3913b",
+        "created_at": "2026-11-02T11:36:18.686989-08:00",
+        "score_debug": {
+          "combined_score": 0.30430734,
+          "semantic_score": 0.30430734,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned to try a new sourdough recipe and requested help converting the recipe’s ingredient measurements from grams to cups.",
+        "score": 0.30411312,
+        "id": "c1730326-2437-4e05-a755-43457b56b523",
+        "created_at": "2026-11-02T10:04:43.940419-08:00",
+        "score_debug": {
+          "combined_score": 0.30411312,
+          "semantic_score": 0.30411312,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was informed that New Statesman has been highly critical of Brexit, emphasizing potential negative economic consequences and UK division, while some other outlets present more positive narratives about benefits of leaving the European Union.",
+        "score": 0.3037447,
+        "id": "1b35086f-483b-4459-8466-219e551d2a9e",
+        "created_at": "2026-11-02T09:50:56.367761-08:00",
+        "score_debug": {
+          "combined_score": 0.3037447,
+          "semantic_score": 0.3037447,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      }
+    ],
+    "search_latency_ms": 602.5,
+    "total_results": 200
+  },
+  "cutoff_results": {
+    "top_200": {
+      "judgment": "PASS",
+      "score": 1.0,
+      "generated_answer": "Your in-car GPS malfunctioned—it had to be replaced by the dealership.",
+      "judge_raw": "yes",
+      "memories_evaluated": 200,
+      "reason": "Generated answer: Your in-car GPS malfunctioned—it had to be replaced by the dealership."
+    }
+  }
+}

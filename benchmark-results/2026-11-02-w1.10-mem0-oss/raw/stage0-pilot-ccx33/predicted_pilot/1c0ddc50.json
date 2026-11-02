@@ -1,0 +1,2429 @@
+{
+  "question_id": "1c0ddc50",
+  "question_type": "single-session-preference",
+  "question": "Can you suggest some activities I can do during my commute to work?",
+  "ground_truth_answer": "The user would prefer suggestions related to listening to new podcasts or audiobooks, especially the genre beyond true crime or self-improvement, such as history. They may not be interested in activities that require visual attention, such as reading or watching videos, as they are commuting. The user would not prefer general podcast topics such as true crime or self-improvement, as the user wants to explore other topics.",
+  "question_date": "2023/05/30 (Tue) 13:09",
+  "is_abstention": false,
+  "user_id": "longmemeval_1c0ddc50_d786be38",
+  "answer_session_ids": [
+    "answer_8da8c7e0"
+  ],
+  "retrieval": {
+    "search_query": "Can you suggest some activities I can do during my commute to work?",
+    "search_results": [
+      {
+        "memory": "As of November 2, 2026, the user recognizes wasting time checking email and social media during commuting and, with a planned bike commute, wants productive and enjoyable audio-based alternatives for the ride to replace phone scrolling.",
+        "score": 0.6674118,
+        "id": "22d56242-eff8-4873-bbeb-4020bb6daf5f",
+        "created_at": "2026-11-02T10:30:29.997021-08:00",
+        "score_debug": {
+          "combined_score": 0.6674118,
+          "semantic_score": 0.6674118,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user is considering buying a new bike to commute to work and asked for help determining the safest, most efficient route from their home to the office, seeking guidance on the logistics of bike commuting.",
+        "score": 0.65534735,
+        "id": "d8546134-2228-45a5-bc08-b0903cee6624",
+        "created_at": "2026-11-02T10:27:35.295464-08:00",
+        "score_debug": {
+          "combined_score": 0.65534735,
+          "semantic_score": 0.65534735,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user has observed that the bus is always crowded on Mondays, the start of the workweek, and wants to avoid that chaos, which is motivating them to explore commuting by bike instead.",
+        "score": 0.65358686,
+        "id": "3252b33e-a3d3-4fe1-84b6-409d168212dc",
+        "created_at": "2026-11-02T10:27:35.300956-08:00",
+        "score_debug": {
+          "combined_score": 0.65358686,
+          "semantic_score": 0.65358686,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended comfort-zone challenges: start a new hobby (sport, art, or dance class), attend community events or join a social group, volunteer for a meaningful cause, join a public speaking group or class, and travel solo or with an unfamiliar group.",
+        "score": 0.63584816,
+        "id": "ff036c56-512f-44ea-9651-6ccd905a4fa3",
+        "created_at": "2026-11-02T11:44:36.816934-08:00",
+        "score_debug": {
+          "combined_score": 0.63584816,
+          "semantic_score": 0.63584816,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant suggested balancing fast and slow songs in the road trip playlist and adding comedy sketches, podcast episodes, or audiobooks to provide variety and pacing during the drive.",
+        "score": 0.6321087,
+        "id": "d680d51e-b1b0-4fc3-b331-03c01ac36814",
+        "created_at": "2026-11-02T10:47:11.297177-08:00",
+        "score_debug": {
+          "combined_score": 0.6321087,
+          "semantic_score": 0.6321087,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user set a bike commute from 123 Oak St to 456 Main St, prefers to avoid busy roads and steep hills, plans to use a hybrid bike, and expects to ride on weekdays during rush hour while still unsure of exact distance and time.",
+        "score": 0.6320179,
+        "id": "982ef8e2-3a3e-41e5-8c4d-8b2e9e1a2fe8",
+        "created_at": "2026-11-02T10:28:55.667189-08:00",
+        "score_debug": {
+          "combined_score": 0.6320179,
+          "semantic_score": 0.6320179,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended productivity-focused audio options for bike commuting: audiobooks and podcasts (via Audible, Scribd, or Apple Podcasts), language learning apps (Duolingo, Babbel, Rosetta Stone), news or industry podcasts, and using ride time for mental preparation and daily prioritization.",
+        "score": 0.6222658,
+        "id": "4e8b8672-3452-48f3-9edd-c9f46b5d50b5",
+        "created_at": "2026-11-02T10:30:30.004489-08:00",
+        "score_debug": {
+          "combined_score": 0.6222658,
+          "semantic_score": 0.6222658,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended additional trip ideas to boost fun and memories: theme days (beachy dress code or ridiculous hats), a shared journal with rotating entries, group challenges or dares (try new foods or activities), spontaneous adventures (beach hikes or last-minute fishing), and a nightly gratitude circle.",
+        "score": 0.6194171,
+        "id": "e9835ac1-caa9-4191-80bc-e542e276bb0f",
+        "created_at": "2026-11-02T10:45:28.692940-08:00",
+        "score_debug": {
+          "combined_score": 0.6194171,
+          "semantic_score": 0.6194171,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants to incorporate a 30-minute jog into their morning routine before work and is seeking strategies to prioritize tasks so the run happens consistently.",
+        "score": 0.61226106,
+        "id": "b159696f-7480-449a-9410-121d123e0475",
+        "created_at": "2026-11-02T09:55:25.623186-08:00",
+        "score_debug": {
+          "combined_score": 0.61226106,
+          "semantic_score": 0.61226106,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User intends to follow up by getting a bike lock and looking into access to a bike rack so the bike can be stored securely during work hours while commuting by bike.",
+        "score": 0.609959,
+        "id": "1a123175-8f4d-458a-8d5f-0903a45036a9",
+        "created_at": "2026-11-02T10:32:21.272973-08:00",
+        "score_debug": {
+          "combined_score": 0.609959,
+          "semantic_score": 0.609959,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user's commute is about 40 minutes each way, and they want to organize a listening schedule around that commute time for podcasts.",
+        "score": 0.60662174,
+        "id": "adcf738e-d159-434b-b264-f16fe9b103b0",
+        "created_at": "2026-11-02T11:38:30.019656-08:00",
+        "score_debug": {
+          "combined_score": 0.60662174,
+          "semantic_score": 0.60662174,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For entertainment on bike rides, the user was recommended music playlists; storytelling podcasts such as 'How I Built This' and 'Stuff You Should Know'; comedy podcasts or audiobooks; and calming options like nature sounds or guided meditations.",
+        "score": 0.60428655,
+        "id": "f441849b-47ce-4558-93e0-da11a4a68ae1",
+        "created_at": "2026-11-02T10:30:30.010925-08:00",
+        "score_debug": {
+          "combined_score": 0.60428655,
+          "semantic_score": 0.60428655,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For the afternoon slump, the user was given options to recharge: take a 20–30 minute power nap, engage in a creative activity or brainstorming, make a phone call or schedule a meeting to break monotony, and do stretching or light exercise to boost energy.",
+        "score": 0.60251164,
+        "id": "0fcd6348-94c4-4094-a0af-34006f29e2b0",
+        "created_at": "2026-11-02T09:57:21.613529-08:00",
+        "score_debug": {
+          "combined_score": 0.60251164,
+          "semantic_score": 0.60251164,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers to treat travel itineraries as flexible guides, viewing activities and timings as suggestions to be adjusted based on interests and schedule.",
+        "score": 0.58904463,
+        "id": "a043c106-1f95-4aa9-8bb9-18b4f99593c8",
+        "created_at": "2026-11-02T11:41:27.816858-08:00",
+        "score_debug": {
+          "combined_score": 0.58904463,
+          "semantic_score": 0.58904463,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended lunch-break self-care activities: 10–15 minutes of mindful breathing (inhale 4s, hold 4s, exhale 4s), a 10–15 minute guided meditation via Headspace or Calm, progressive muscle relaxation, a 10–15 minute mindful walk, 10–15 minutes of journaling, gentle stretching or yoga, calming music, and a 5–10 minute gratitude practice.",
+        "score": 0.58086056,
+        "id": "ad03537e-b56e-4c2c-8642-c24509591b1b",
+        "created_at": "2026-11-02T10:21:27.755647-08:00",
+        "score_debug": {
+          "combined_score": 0.58086056,
+          "semantic_score": 0.58086056,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants to integrate self-care into lunch breaks to better manage current anxiety while still meeting deadlines, specifically requesting short meditation and deep-breathing exercises as practical midday options.",
+        "score": 0.57623863,
+        "id": "42257505-92dd-4b97-9dd6-8d0c6e5f479f",
+        "created_at": "2026-11-02T10:21:27.747657-08:00",
+        "score_debug": {
+          "combined_score": 0.57623863,
+          "semantic_score": 0.57623863,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user began planning a week-long road trip with friends to a beach destination and requested help identifying optimal driving routes and suitable accommodations for the group.",
+        "score": 0.57547057,
+        "id": "8306aa9e-3ee9-4c84-9156-1c5c163c88c5",
+        "created_at": "2026-11-02T10:40:36.145159-08:00",
+        "score_debug": {
+          "combined_score": 0.57547057,
+          "semantic_score": 0.57547057,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended evening activities for their Outer Banks stay: a themed or secret-ingredient group cook-off, game night with board games or cards, karaoke night using a machine or app, a campfire or fire pit (if the rental allows) with s’mores and ghost stories, and a group photo shoot with props and backdrops.",
+        "score": 0.5730763,
+        "id": "6491e349-d1eb-46dd-b307-69b29641f20e",
+        "created_at": "2026-11-02T10:45:28.683833-08:00",
+        "score_debug": {
+          "combined_score": 0.5730763,
+          "semantic_score": 0.5730763,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant suggested schedule adjustments: start earlier (e.g., 8:30 AM), take breaks every 60–90 minutes, block time for self-care (a 30-minute lunch, short walk, or stretching), and consider one weekly work-from-home day to reduce commuting stress.",
+        "score": 0.5661203,
+        "id": "6c537967-5dc1-4f15-88a4-7cee534f8b9e",
+        "created_at": "2026-11-02T10:18:18.360284-08:00",
+        "score_debug": {
+          "combined_score": 0.5661203,
+          "semantic_score": 0.5661203,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed excitement to start intentionally building self-confidence and more meaningful relationships, and asked for specific activity ideas to help step out of their comfort zone.",
+        "score": 0.5646918,
+        "id": "4c588c18-bf41-4510-8052-26744d2104e0",
+        "created_at": "2026-11-02T11:44:36.813224-08:00",
+        "score_debug": {
+          "combined_score": 0.5646918,
+          "semantic_score": 0.5646918,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given a suggested morning plan to fit a 30-minute jog before work: example schedule—6:30 am wake, 6:40–7:10 jog, 7:10–7:25 shower/dress, 7:25–7:40 quick breakfast, 7:40–8:00 prep, 8:30 leave. Tips included prepping clothes/food the night before, streamlining breakfast (oatmeal/yogurt), limiting social/email until after, allocating 15–20 minutes to shower/dress, using accountability, and starting with 20–25 minutes if new.",
+        "score": 0.560907,
+        "id": "88da63e7-aea7-4a1e-86d9-d02947bba3e7",
+        "created_at": "2026-11-02T09:55:25.633400-08:00",
+        "score_debug": {
+          "combined_score": 0.560907,
+          "semantic_score": 0.560907,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to use online mapping tools to obtain a more precise estimate of driving time and distance for their upcoming road trip, following earlier discussions about route planning.",
+        "score": 0.559018,
+        "id": "3f489d6b-69b9-48ab-b0d4-1f49b7d14de3",
+        "created_at": "2026-11-02T09:29:11.777842-08:00",
+        "score_debug": {
+          "combined_score": 0.559018,
+          "semantic_score": 0.559018,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended a structured weekly history-podcast plan for 40-minute commutes: create a playlist; Mon–Tue listen to Hardcore History, Wed–Thu to Lore, Fri to The Dollop; choose 30–60 minute episodes, binge series when desired, consider tone (Dollop lighthearted; Hardcore History/Lore serious), and take breaks.",
+        "score": 0.5575458,
+        "id": "81b0d66f-2dbd-4efd-a141-9e8a7a5ed9d6",
+        "created_at": "2026-11-02T11:38:30.027299-08:00",
+        "score_debug": {
+          "combined_score": 0.5575458,
+          "semantic_score": 0.5575458,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant provided commute tips for the recommended route: watch for heavier pedestrian traffic on the creek path during peak hours; expect some traffic on Main St but use the bike lanes; add front/rear lights or reflectors for early or late rides; and check for construction or closures and adjust accordingly.",
+        "score": 0.55556285,
+        "id": "50ac6ed8-c19f-4361-bca7-bf056e420e69",
+        "created_at": "2026-11-02T10:28:55.683826-08:00",
+        "score_debug": {
+          "combined_score": 0.55556285,
+          "semantic_score": 0.55556285,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants an upbeat, fun road trip playlist to keep everyone energized during the drive and is seeking song recommendations to create a lively, high-energy soundtrack for the journey.",
+        "score": 0.55460894,
+        "id": "3abe85d2-f538-464b-a94e-b9ee389e9126",
+        "created_at": "2026-11-02T10:47:11.258790-08:00",
+        "score_debug": {
+          "combined_score": 0.55460894,
+          "semantic_score": 0.55460894,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised setting fixed afternoon or evening timeslots for Project 2 and Project 3, scheduling lunch self-care (meditation, stretching, or a short walk) and evening unwinding (reading, music, or yoga), considering support from friends/family or a mental health professional, and celebrating small victories to sustain motivation.",
+        "score": 0.55454564,
+        "id": "b098a1b0-9b33-4317-a71d-73da9829ae5c",
+        "created_at": "2026-11-02T10:20:26.078713-08:00",
+        "score_debug": {
+          "combined_score": 0.55454564,
+          "semantic_score": 0.55454564,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning a 4-day trip to Barcelona and wants an itinerary that prioritizes food and culture, seeking structured recommendations to guide daily activities and meals.",
+        "score": 0.5542908,
+        "id": "2407ec30-cd9e-41de-b330-a5d084878570",
+        "created_at": "2026-11-02T11:41:01.326372-08:00",
+        "score_debug": {
+          "combined_score": 0.5542908,
+          "semantic_score": 0.5542908,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Additional road trip tips were recommended: keep snacks accessible in a cooler or bin; bring a small blanket or pillow; carry a basic toolkit (screwdrivers, pliers, wrench); check oil, tire pressure, and brakes before departure; take breaks every few hours; check the weather forecast; and confirm friends’ specific needs.",
+        "score": 0.5494272,
+        "id": "bf3bb6fd-c533-411e-9e91-5ce1f31888f9",
+        "created_at": "2026-11-02T09:30:52.767273-08:00",
+        "score_debug": {
+          "combined_score": 0.5494272,
+          "semantic_score": 0.5494272,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning a road trip with friends and is seeking an estimate of driving time and distance between two cities for the upcoming trip, ideally based on the most direct route.",
+        "score": 0.5474524,
+        "id": "fdcf9a23-b645-4570-b1c0-a4ec6e68f3c0",
+        "created_at": "2026-11-02T09:26:30.655715-08:00",
+        "score_debug": {
+          "combined_score": 0.5474524,
+          "semantic_score": 0.5474524,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In early November 2026, the user noticed spending more time indoors and is using that time to catch up on a backlog of books from their personal reading list.",
+        "score": 0.54489434,
+        "id": "92d9aa29-7069-4053-ae93-aa3070546303",
+        "created_at": "2026-11-02T12:03:16.676608-08:00",
+        "score_debug": {
+          "combined_score": 0.54489434,
+          "semantic_score": 0.54489434,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned a drive from their city home to a nearby mountain resort and estimated the trip would take about 2–3 hours; they asked for a more precise driving time and distance estimate based on the route.",
+        "score": 0.54246724,
+        "id": "9cd0b102-5398-4063-9df6-ec0546e54105",
+        "created_at": "2026-11-02T09:27:17.131963-08:00",
+        "score_debug": {
+          "combined_score": 0.54246724,
+          "semantic_score": 0.54246724,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to reinforce self-care habits by practicing at the same time each day for consistency, choosing convenient anywhere activities, learning to say no to nonessential tasks, and practicing self-compassion during stressful periods and setbacks.",
+        "score": 0.5422802,
+        "id": "750719c3-7033-46f0-a141-b8d4eb1bbbb4",
+        "created_at": "2026-11-02T10:23:37.537275-08:00",
+        "score_debug": {
+          "combined_score": 0.5422802,
+          "semantic_score": 0.5422802,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended productivity momentum strategies: prioritize critical tasks during the 9:00 am–12:00 pm peak, break large tasks into smaller chunks, use the Pomodoro Technique (25/5 with a 15–30 minute longer break after four), pre-schedule breaks, and minimize distractions with website blockers and notification controls.",
+        "score": 0.5411824,
+        "id": "3ecf6c2e-2e3b-4f9e-823d-2d107c2b6e72",
+        "created_at": "2026-11-02T09:57:21.603854-08:00",
+        "score_debug": {
+          "combined_score": 0.5411824,
+          "semantic_score": 0.5411824,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received additional Tokyo tips: use a Suica or Pasmo transit card; learn basic phrases (“konnichiwa,” “arigatou,” “sumimasen”); expect crowds and lines at popular sights; try matcha-flavored treats, grilled squid, and Japanese craft beer; explore neighborhoods like Harajuku, Omotesando, and Daikanyama.",
+        "score": 0.5397444,
+        "id": "73e98638-a315-41ee-984e-fa303bc95205",
+        "created_at": "2026-11-02T11:46:03.968400-08:00",
+        "score_debug": {
+          "combined_score": 0.5397444,
+          "semantic_score": 0.5397444,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User typically experiences an energy slump around 2:00 pm and is seeking practical ways to maintain focus and steady energy throughout the day.",
+        "score": 0.5377176,
+        "id": "2e642661-7d59-4126-91f4-e2c6e7a7eba0",
+        "created_at": "2026-11-02T09:56:31.767412-08:00",
+        "score_debug": {
+          "combined_score": 0.5377176,
+          "semantic_score": 0.5377176,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended experiential Mother's Day gifts: breakfast in bed featuring her favorite dishes; an outdoor activity like a picnic, hike, or bike ride; or tickets to a concert, play, or musical performance.",
+        "score": 0.5346508,
+        "id": "c7ea097e-da1b-46c1-b42c-fd2ce2d8d461",
+        "created_at": "2026-11-02T10:50:21.405223-08:00",
+        "score_debug": {
+          "combined_score": 0.5346508,
+          "semantic_score": 0.5346508,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended car games to enjoy on the Outer Banks road trip with friends: the License Plate Game, Road Trip Bingo (with items like cows or rest stops), Would You Rather, Car Karaoke sing-alongs, and 20 Questions.",
+        "score": 0.53450924,
+        "id": "7cee62c2-8c20-494e-8697-38ddf1a58911",
+        "created_at": "2026-11-02T10:45:28.662329-08:00",
+        "score_debug": {
+          "combined_score": 0.53450924,
+          "semantic_score": 0.53450924,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User lacks access to suitable hills near their usual running routes, is concerned about completing the Tuesday hill repeat sessions in their 8-week 5K plan, and requested to substitute those workouts with either a track session or a tempo run.",
+        "score": 0.5332447,
+        "id": "ef2b7f44-01e0-483b-9d4f-8a819b069ca9",
+        "created_at": "2026-11-02T11:31:01.091583-08:00",
+        "score_debug": {
+          "combined_score": 0.5332447,
+          "semantic_score": 0.5332447,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User experiences a consistent energy dip around 2:00 pm that affects focus and productivity and is seeking healthy snack options to provide a natural energy boost during that time.",
+        "score": 0.5322245,
+        "id": "7d6f52e6-5930-41a4-a766-9c7fd2e4dd6b",
+        "created_at": "2026-11-02T09:58:25.456860-08:00",
+        "score_debug": {
+          "combined_score": 0.5322245,
+          "semantic_score": 0.5322245,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user prepared for an upcoming road trip and planned to pack energy bars, nuts, and bottled water, asking for additional snack and supply recommendations.",
+        "score": 0.52858835,
+        "id": "35367561-9368-4069-b567-526feacf1412",
+        "created_at": "2026-11-02T09:30:52.731415-08:00",
+        "score_debug": {
+          "combined_score": 0.52858835,
+          "semantic_score": 0.52858835,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user has been actively trying to reduce their carbon footprint but feels unsure about effective methods and is seeking practical, actionable guidance to do it well.",
+        "score": 0.5270514,
+        "id": "d825af3b-86ee-4278-a16f-12bb31770d84",
+        "created_at": "2026-11-02T11:10:34.179526-08:00",
+        "score_debug": {
+          "combined_score": 0.5270514,
+          "semantic_score": 0.5270514,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user has been taking a 7:45 am bus and wants to depart for the weekday bike commute around 7:45 am to arrive at the office by 8:30 am, aligning the bike schedule with their prior bus routine.",
+        "score": 0.52405316,
+        "id": "33ceb681-3a6a-4fc5-8fd2-68aeed035702",
+        "created_at": "2026-11-02T10:29:42.046173-08:00",
+        "score_debug": {
+          "combined_score": 0.52405316,
+          "semantic_score": 0.52405316,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking simple, healthy breakfast recipes that can be prepared in advance and grabbed on the go.",
+        "score": 0.52397734,
+        "id": "2350a866-18ab-41fb-8f8a-187b2b4edf6b",
+        "created_at": "2026-11-02T11:24:09.441390-08:00",
+        "score_debug": {
+          "combined_score": 0.52397734,
+          "semantic_score": 0.52397734,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned to prepare sandwiches and homemade energy balls for an upcoming road trip and requested recommendations to decide which type of energy balls to make.",
+        "score": 0.52374196,
+        "id": "6c4d1daa-570a-4c9b-9dc7-076939d30320",
+        "created_at": "2026-11-02T09:32:25.900101-08:00",
+        "score_debug": {
+          "combined_score": 0.52374196,
+          "semantic_score": 0.52374196,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended beach and outdoor activities for the Outer Banks trip: beach volleyball (or cornhole, ladder toss, giant Jenga), a beach scavenger hunt, surfing or paddleboarding via lessons or rentals, Beach Olympics (sand-digging, beach sprints, sandcastles), and sunset watching or stargazing with snacks.",
+        "score": 0.51876485,
+        "id": "82fd43a5-b8eb-4448-aada-e3e7870a87d9",
+        "created_at": "2026-11-02T10:45:28.675072-08:00",
+        "score_debug": {
+          "combined_score": 0.51876485,
+          "semantic_score": 0.51876485,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user confirmed the suggested bike route from 123 Oak St to 456 Main St looks good but is concerned rush hour could extend the travel time beyond the initial estimate.",
+        "score": 0.51725733,
+        "id": "2a7b8918-757f-4907-a1d0-0a14bf264c3e",
+        "created_at": "2026-11-02T10:29:42.042320-08:00",
+        "score_debug": {
+          "combined_score": 0.51725733,
+          "semantic_score": 0.51725733,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant suggested a tempo alternative for Tuesday: 2K warm-up, 2–3K at 6:00–6:30 min/mile on a consistent, interruption-free route, then a 1K cool-down; adjust intensity or volume if fatigued or recovery is difficult to achieve similar benefits to hill repeats.",
+        "score": 0.5167438,
+        "id": "7502ceeb-91c3-49d3-8e51-11c89341f226",
+        "created_at": "2026-11-02T11:31:01.099341-08:00",
+        "score_debug": {
+          "combined_score": 0.5167438,
+          "semantic_score": 0.5167438,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For the 2:00 pm slump, the user was advised to take a 10–15 minute walk outside, do a quick workout or stretching, eat a healthy snack (fruit, nuts, or an energy bar), change environment, and practice brief mindfulness (deep breathing or a short meditation) to refocus.",
+        "score": 0.51674354,
+        "id": "1e2cf281-8d26-4cf3-862c-a4d7489b7021",
+        "created_at": "2026-11-02T09:56:31.779643-08:00",
+        "score_debug": {
+          "combined_score": 0.51674354,
+          "semantic_score": 0.51674354,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended specific tools to track volunteering: Track it Forward and VolunteerMatch to log hours, DonateWell to track monetary donations, and cloud storage services (Google Drive, Dropbox, OneDrive) to centralize and back up receipts and documentation.",
+        "score": 0.51653826,
+        "id": "a8fe5c02-91eb-4a94-87d0-467b5696c126",
+        "created_at": "2026-11-02T12:09:42.359060-08:00",
+        "score_debug": {
+          "combined_score": 0.51653826,
+          "semantic_score": 0.51653826,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user reports being most productive in the mornings, especially between 9:00 am and 12:00 pm, and is looking to maintain that productivity through the rest of the day.",
+        "score": 0.51525134,
+        "id": "50f733d5-2aa8-437c-81c4-a86e68f73ad0",
+        "created_at": "2026-11-02T09:57:21.597796-08:00",
+        "score_debug": {
+          "combined_score": 0.51525134,
+          "semantic_score": 0.51525134,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended to use Trello or Asana, in addition to calendar reminders, to manage tasks and schedule reminders for volunteer events and deadlines, helping them stay on top of commitments throughout the year.",
+        "score": 0.51473844,
+        "id": "b058da23-3fa6-4735-9ecc-106c4e4d97ce",
+        "created_at": "2026-11-02T12:10:16.650125-08:00",
+        "score_debug": {
+          "combined_score": 0.51473844,
+          "semantic_score": 0.51473844,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended digital tools to organize volunteering: VolunteerHub, SignUpGenius, Timecounts; spreadsheets (Google Sheets, Microsoft Excel); mobile apps (Track it Forward, VolunteerMatch); scheduling with Google Calendar or Apple Calendar; and task management via Trello or Asana.",
+        "score": 0.5146916,
+        "id": "19d2129d-1e96-4c33-a1b4-3186366c01f0",
+        "created_at": "2026-11-02T12:07:32.179721-08:00",
+        "score_debug": {
+          "combined_score": 0.5146916,
+          "semantic_score": 0.5146916,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant provided rush-hour biking tips: wear bright or reflective clothing for visibility, anticipate heavier traffic and pedestrians near intersections and bus stops, use bike lanes and paths when available, and stay vigilant and adaptable to changing conditions.",
+        "score": 0.51335996,
+        "id": "eb75af37-2227-4527-9970-9b2b7c1ce265",
+        "created_at": "2026-11-02T10:29:42.057583-08:00",
+        "score_debug": {
+          "combined_score": 0.51335996,
+          "semantic_score": 0.51335996,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended all-day energy strategies: prioritize 7–9 hours of sleep; hydrate with about 8 cups (64 oz) of water; eat balanced meals; take 5–15 minute breaks; get fresh air; exercise 30 minutes daily; manage stress (meditation, deep breathing, yoga); stay organized with a planner/app; limit caffeine and sugar; and get morning sunlight.",
+        "score": 0.51261806,
+        "id": "2d92305b-25ee-4fe3-9a19-ec3e53dca4e4",
+        "created_at": "2026-11-02T09:56:31.773472-08:00",
+        "score_debug": {
+          "combined_score": 0.51261806,
+          "semantic_score": 0.51261806,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Since February 2026, the user has been playing squash with their colleague Ryan every Thursday at lunchtime; by November 2, 2026, they have completed 9 games together, reinforcing an active weekly routine and social fitness habit.",
+        "score": 0.51258105,
+        "id": "cf1e1f8d-eace-4ce6-b41e-0ac3cbed3877",
+        "created_at": "2026-11-02T11:29:57.919886-08:00",
+        "score_debug": {
+          "combined_score": 0.51258105,
+          "semantic_score": 0.51258105,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has never visited Yellowstone National Park before and is seeking attraction and route recommendations for an upcoming road trip there.",
+        "score": 0.51214457,
+        "id": "735beef9-edf1-462a-b807-b7d1b7dff6c8",
+        "created_at": "2026-11-02T12:11:21.705024-08:00",
+        "score_debug": {
+          "combined_score": 0.51214457,
+          "semantic_score": 0.51214457,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is planning a trip to Nashville in the near future and wants to check out good live music venues during the visit.",
+        "score": 0.5111499,
+        "id": "76729e73-59a1-4b66-9bce-2c42390dcc2d",
+        "created_at": "2026-11-02T10:07:42.462891-08:00",
+        "score_debug": {
+          "combined_score": 0.5111499,
+          "semantic_score": 0.5111499,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant revised the bike commute estimate to 35–45 minutes for the 2.6-mile route when leaving around 7:45 am during rush hour, and recommended leaving around 7:30 am to ensure an 8:30 am arrival, accounting for slower pace, intersections, and potential construction delays.",
+        "score": 0.5102907,
+        "id": "762da6c2-c62b-40f7-b7c5-57c73a4f5ff3",
+        "created_at": "2026-11-02T10:29:42.051591-08:00",
+        "score_debug": {
+          "combined_score": 0.5102907,
+          "semantic_score": 0.5102907,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to sustain energy and focus by hydrating and keeping healthy snacks, taking short outdoor walks for fresh air and sunlight, maintaining a clean and organized workspace, leveraging daily energy peaks to assign tasks, and regularly reviewing progress to adjust plans.",
+        "score": 0.5100185,
+        "id": "a052019a-727f-4e24-a759-9ecb06c3665c",
+        "created_at": "2026-11-02T09:57:21.608791-08:00",
+        "score_debug": {
+          "combined_score": 0.5100185,
+          "semantic_score": 0.5100185,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to visit an onsen (hot spring) while in Tokyo and asked for recommendations of good onsen to try during the trip.",
+        "score": 0.50998455,
+        "id": "f17f33d5-96bf-4158-9edd-bc95c560f458",
+        "created_at": "2026-11-02T11:46:41.626773-08:00",
+        "score_debug": {
+          "combined_score": 0.50998455,
+          "semantic_score": 0.50998455,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User runs resource-intensive projects on their laptop, a workload that tends to drain the battery more quickly during work sessions.",
+        "score": 0.50612944,
+        "id": "a17f87cf-3012-4eae-afd9-ae5ecc6f9d4a",
+        "created_at": "2026-11-02T11:19:40.608478-08:00",
+        "score_debug": {
+          "combined_score": 0.50612944,
+          "semantic_score": 0.50612944,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant suggested activity ideas for the siblings’ camping trip: campfire cooking or a potluck; group hikes or nature walks; outdoor games (capture the flag, frisbee, badminton); stargazing; campfire stories and sharing favorite memories; a jam session or sing-along; a group photography walk; and a nature scavenger hunt.",
+        "score": 0.5054706,
+        "id": "d1095c39-8d15-4847-9dc9-b925afaa1d1e",
+        "created_at": "2026-11-02T09:49:44.536367-08:00",
+        "score_debug": {
+          "combined_score": 0.5054706,
+          "semantic_score": 0.5054706,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User typically works 9:00 AM–5:00 PM but is open to adjusting their schedule to better manage workload and reduce anxiety while prioritizing well-being.",
+        "score": 0.50467294,
+        "id": "d1f7c0f5-bbe7-4942-9e6b-4bf897574a42",
+        "created_at": "2026-11-02T10:18:18.352678-08:00",
+        "score_debug": {
+          "combined_score": 0.50467294,
+          "semantic_score": 0.50467294,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User chose the track workout as the substitute for hill repeats in their 5K training and will find a local track to complete 400 m repeat sessions during the 8-week build, committing to this change to help improve their 5K time.",
+        "score": 0.5041967,
+        "id": "999388e0-e701-4fc6-8bb4-b8be3a9d4816",
+        "created_at": "2026-11-02T11:31:47.014824-08:00",
+        "score_debug": {
+          "combined_score": 0.5041967,
+          "semantic_score": 0.5041967,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended a day trip to Ocracoke Island via ferry to explore the village, visit the Ocracoke Lighthouse, and enjoy lunch at local eateries.",
+        "score": 0.50411046,
+        "id": "c3c134f1-c924-423b-8000-ef9334748a03",
+        "created_at": "2026-11-02T10:42:01.247421-08:00",
+        "score_debug": {
+          "combined_score": 0.50411046,
+          "semantic_score": 0.50411046,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking effective ways to improve their public speaking skills and requested practical tips to develop this ability on November 2, 2026.",
+        "score": 0.5023123,
+        "id": "e2a20ec6-0f35-4988-b94a-d0c88b3f376c",
+        "created_at": "2026-11-02T11:26:04.308695-08:00",
+        "score_debug": {
+          "combined_score": 0.5023123,
+          "semantic_score": 0.5023123,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For the Denver trip, the user was advised to check each venue’s online event calendars and schedules and to visit bars or venues during the day or early evening when it’s less crowded to increase chances of surprise performances or casual musician encounters.",
+        "score": 0.5022601,
+        "id": "6e5dfb41-7357-485e-8a08-42e08ab93ea1",
+        "created_at": "2026-11-02T10:09:46.424281-08:00",
+        "score_debug": {
+          "combined_score": 0.5022601,
+          "semantic_score": 0.5022601,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is considering adding a day trip to Nikko from Tokyo during their November 2026 visit and requested help planning it.",
+        "score": 0.5018983,
+        "id": "ae401819-f311-41ef-b0e9-3732c01d6602",
+        "created_at": "2026-11-02T11:48:24.703510-08:00",
+        "score_debug": {
+          "combined_score": 0.5018983,
+          "semantic_score": 0.5018983,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user asked for help estimating the fuel cost for an upcoming road trip in order to anticipate total fuel expenses before traveling.",
+        "score": 0.50003505,
+        "id": "ac088d4c-faa1-4a66-aafc-d6815e18a399",
+        "created_at": "2026-11-02T12:10:36.890372-08:00",
+        "score_debug": {
+          "combined_score": 0.50003505,
+          "semantic_score": 0.50003505,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has been feeling overwhelmed around late October to early November 2026 and prefers mindful breathing and short meditation sessions; the user also intends to try progressive muscle relaxation to calm down, improve focus, and manage anxiety.",
+        "score": 0.4999843,
+        "id": "cf4ce26e-ec85-45d9-b266-a3f1571c5d9c",
+        "created_at": "2026-11-02T10:22:47.269642-08:00",
+        "score_debug": {
+          "combined_score": 0.4999843,
+          "semantic_score": 0.4999843,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised winter-morning strategies to ease waking: get morning sunlight, keep a consistent wake-up time (including weekends), use a sunrise-simulating wake-up light, pick a motivating morning activity (reading, meditating, or exercising), and make the bedroom warm and cozy.",
+        "score": 0.49880964,
+        "id": "ef4c79ed-794d-4087-b189-19b2adfc1557",
+        "created_at": "2026-11-02T12:02:15.294098-08:00",
+        "score_debug": {
+          "combined_score": 0.49880964,
+          "semantic_score": 0.49880964,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised describing field experience as biking out to the ponds on a daily basis to collect measurements and tend the ponds, emphasizing how this built time-management skills and the ability to work under pressure and handle unexpected challenges in the field.",
+        "score": 0.49785405,
+        "id": "de8651ab-6fc0-4011-8fab-b129ef99e44e",
+        "created_at": "2026-11-02T10:38:12.174448-08:00",
+        "score_debug": {
+          "combined_score": 0.49785405,
+          "semantic_score": 0.49785405,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant estimated the drive to the Outer Banks at roughly 6–8 hours depending on the starting point and suggested stopping in Richmond, Virginia, or Raleigh, North Carolina, for lunch and sightseeing en route.",
+        "score": 0.4961658,
+        "id": "0583c93d-31da-49c0-b88d-6803d02ae2af",
+        "created_at": "2026-11-02T10:42:01.253071-08:00",
+        "score_debug": {
+          "combined_score": 0.4961658,
+          "semantic_score": 0.4961658,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user has started listening to podcasts during their bus commute, particularly 'How I Built This,' and finds the entrepreneurs’ stories inspiring and enjoyable.",
+        "score": 0.49546897,
+        "id": "3adea8ab-6f32-4e08-83e5-fe073c12952a",
+        "created_at": "2026-11-02T10:31:05.705367-08:00",
+        "score_debug": {
+          "combined_score": 0.49546897,
+          "semantic_score": 0.49546897,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is worried about juggling the report, Project 2, and Project 3 deadlines over the next two weeks and fears not having enough time for self-care while meeting these commitments.",
+        "score": 0.49533087,
+        "id": "fae0c20e-e01e-4469-875b-f8145909b5d9",
+        "created_at": "2026-11-02T10:20:26.069913-08:00",
+        "score_debug": {
+          "combined_score": 0.49533087,
+          "semantic_score": 0.49533087,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user and their siblings are all adults and want their upcoming camping trip to be fun and memorable, focusing on shared activities while accommodating adult preferences and schedules.",
+        "score": 0.4942191,
+        "id": "76ebe10f-b4e6-4e2c-8c09-458baed392c6",
+        "created_at": "2026-11-02T09:49:44.522674-08:00",
+        "score_debug": {
+          "combined_score": 0.4942191,
+          "semantic_score": 0.4942191,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended resources to find social and public speaking groups: Meetup, Toastmasters (local chapters worldwide), local community centers or libraries, Facebook or LinkedIn groups, and Eventbrite for interest-based events nearby.",
+        "score": 0.49385017,
+        "id": "45fe6abf-52ed-4c0b-9608-7da7f83e6cf2",
+        "created_at": "2026-11-02T11:45:00.321106-08:00",
+        "score_debug": {
+          "combined_score": 0.49385017,
+          "semantic_score": 0.49385017,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant proposed Outer Banks activities and sights: visit the Wright Brothers National Memorial, Jockey’s Ridge State Park, and the North Carolina Aquarium on Roanoke Island; consider dolphin-watching tours, kayaking, surfing, paddleboarding, relaxation days on the beach, and optional sunset cruises or a beach bonfire.",
+        "score": 0.49227965,
+        "id": "696e5b11-7555-4c8a-87ad-e43d4e1d12f7",
+        "created_at": "2026-11-02T10:42:01.241065-08:00",
+        "score_debug": {
+          "combined_score": 0.49227965,
+          "semantic_score": 0.49227965,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received tips for visiting USJ’s Wizarding World: consider Universal Express Pass during peak seasons, take time to enjoy immersive details, watch The Nighttime Lights at Hogwarts Castle, and check USJ’s website for seasonal events and updates.",
+        "score": 0.4922631,
+        "id": "6b7e42fb-e45d-4653-8015-191ab3306975",
+        "created_at": "2026-11-02T12:04:51.174631-08:00",
+        "score_debug": {
+          "combined_score": 0.4922631,
+          "semantic_score": 0.4922631,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended additional road trip snacks and beverages beyond their list: dried fruits (apricots, cranberries, raisins), jerky (beef, turkey, chicken), fresh fruits (apples, oranges, bananas, grapes), sandwiches or crackers, energy balls, granola or energy chews, plus coffee/tea, juice boxes, and energy drinks.",
+        "score": 0.49059585,
+        "id": "842a4943-50c9-43c4-bffd-b8d1ba6d6d9c",
+        "created_at": "2026-11-02T09:30:52.743586-08:00",
+        "score_debug": {
+          "combined_score": 0.49059585,
+          "semantic_score": 0.49059585,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended replacing Tuesday hill repeats with a track workout: 2K warm-up, 4–6×400 m at 1:30–1:45 per 400 m on a local track or flat measured route, then a 1K cool-down, to build speed and endurance comparable to hills.",
+        "score": 0.48890147,
+        "id": "12661ea6-77e4-4b24-bc4c-2d7b8f04167e",
+        "created_at": "2026-11-02T11:31:01.095652-08:00",
+        "score_debug": {
+          "combined_score": 0.48890147,
+          "semantic_score": 0.48890147,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Onsen travel tips were provided: research and follow local onsen rules and etiquette; some facilities may lack English-speaking staff, so basic Japanese or a translation app helps; many onsen are open year-round but can close temporarily for weather or maintenance.",
+        "score": 0.4882846,
+        "id": "b7e0691f-14e7-40d6-aedf-1d854fc7c259",
+        "created_at": "2026-11-02T11:49:53.045595-08:00",
+        "score_debug": {
+          "combined_score": 0.4882846,
+          "semantic_score": 0.4882846,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given specific day-trip targets: Nagano City via Shinkansen from Tokyo Station (~1.5 hours) to visit Zenko-ji Temple and the Alps’ foothills, or Karuizawa (~1 hour) for nature, shopping at Karuizawa Prince Shopping Plaza, and wooded strolls; both options allow limited exploration time.",
+        "score": 0.48789567,
+        "id": "b5930430-68ad-45e4-b565-dfd908ac6141",
+        "created_at": "2026-11-02T11:48:58.620209-08:00",
+        "score_debug": {
+          "combined_score": 0.48789567,
+          "semantic_score": 0.48789567,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user decided to step outside their comfort zone by attending local social events and joining a public speaking group to build confidence and form more meaningful relationships.",
+        "score": 0.48770472,
+        "id": "fd7cc663-1f41-4dfe-b2c2-28dac08e3bbe",
+        "created_at": "2026-11-02T11:45:00.317059-08:00",
+        "score_debug": {
+          "combined_score": 0.48770472,
+          "semantic_score": 0.48770472,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User intends to start a structured volunteer log to organize their volunteer work and is seeking template examples as a starting point.",
+        "score": 0.4869066,
+        "id": "71ff86d7-9564-4ca7-b5a8-1af535d863e2",
+        "created_at": "2026-11-02T12:08:15.421070-08:00",
+        "score_debug": {
+          "combined_score": 0.4869066,
+          "semantic_score": 0.4869066,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User feels confident about their 5K training and preparation, finds the target pace guidelines helpful, plans to practice pacing during training runs, and intends to stay relaxed and focused on race day.",
+        "score": 0.48685473,
+        "id": "e5b13363-448b-4c3c-bc85-60b85d231eb8",
+        "created_at": "2026-11-02T11:33:25.019259-08:00",
+        "score_debug": {
+          "combined_score": 0.48685473,
+          "semantic_score": 0.48685473,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning a trip to Tokyo in November 2026 and is looking for must-see attractions and restaurant recommendations to build an itinerary.",
+        "score": 0.48472053,
+        "id": "0bb4498d-81e1-4ef5-ba11-4da321a79c2e",
+        "created_at": "2026-11-02T11:46:03.953222-08:00",
+        "score_debug": {
+          "combined_score": 0.48472053,
+          "semantic_score": 0.48472053,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended to add running drills for efficiency: 4-6 strides (100-200 m fast with full recovery) after easy runs 1-2x/week, and high-knees 2-3x/week emphasizing quick turnover and proper form.",
+        "score": 0.48255175,
+        "id": "8d849c49-e6b1-48e0-98d3-7516ff509332",
+        "created_at": "2026-11-02T11:33:25.023440-08:00",
+        "score_debug": {
+          "combined_score": 0.48255175,
+          "semantic_score": 0.48255175,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised Yellowstone driving tips: fuel up whenever possible because gas stations are scarce inside the park, and drive carefully on narrow, winding roads while watching for wildlife.",
+        "score": 0.48187876,
+        "id": "fde4154e-d901-4675-b44b-bfde65f8bf25",
+        "created_at": "2026-11-02T12:11:21.722450-08:00",
+        "score_debug": {
+          "combined_score": 0.48187876,
+          "semantic_score": 0.48187876,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has been listening heavily to movie soundtracks around late October to early November 2026, especially Hans Zimmer, and keeps a dedicated Spotify playlist for film scores that they update weekly. These soundtracks help the user concentrate while working on their projects.",
+        "score": 0.48106217,
+        "id": "fb9c5fdc-d58a-4a08-a527-b85cc3289c00",
+        "created_at": "2026-11-02T09:42:11.890901-08:00",
+        "score_debug": {
+          "combined_score": 0.48106217,
+          "semantic_score": 0.48106217,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised ways to set recurring 'Game Night' reminders: create a weekly Thursday 8:00 pm event in a digital calendar (Google/Apple/Outlook), use a reminders app to schedule a weekly alert with notes/location, or issue a voice command to Siri/Google Assistant/Alexa.",
+        "score": 0.48025253,
+        "id": "85c41450-63fd-42a4-8ce6-f24c97db9488",
+        "created_at": "2026-11-02T09:54:36.956102-08:00",
+        "score_debug": {
+          "combined_score": 0.48025253,
+          "semantic_score": 0.48025253,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given additional template resources: a printable Volunteer Log Template PDF (https://www.volunteerhub.com/wp-content/uploads/2019/04/Volunteer-Log-Template.pdf), a customizable tracker in Canva, and platforms with built-in logging—VolunteerHub, Timecounts, and SignUpGenius (often with free tiers or trials).",
+        "score": 0.4793573,
+        "id": "d37970e4-9fe9-4460-8750-73c12a896744",
+        "created_at": "2026-11-02T12:08:15.432707-08:00",
+        "score_debug": {
+          "combined_score": 0.4793573,
+          "semantic_score": 0.4793573,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised Nikko tips: expect crowds and consider early or late visits, wear comfortable walking shoes, consider the Nikko All-Area Pass for attractions and transit, and try local specialties such as yuba and grilled trout.",
+        "score": 0.4785025,
+        "id": "b3553ea0-0a5d-442a-9930-0ab911b37149",
+        "created_at": "2026-11-02T11:48:24.713566-08:00",
+        "score_debug": {
+          "combined_score": 0.4785025,
+          "semantic_score": 0.4785025,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended personalized Mother's Day gifts: engraved jewelry with a birthstone, name, or special message; a personalized photo album of loved ones; or monogrammed items like a tote bag, mug, or blanket.",
+        "score": 0.47596195,
+        "id": "69e060dd-91d5-4a67-b917-76ec3e53a428",
+        "created_at": "2026-11-02T10:50:21.380537-08:00",
+        "score_debug": {
+          "combined_score": 0.47596195,
+          "semantic_score": 0.47596195,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking help to prioritize tasks and create a realistic workload management schedule that includes self-care, with the goal of managing responsibilities effectively and preventing another anxiety-triggered panic attack.",
+        "score": 0.47277695,
+        "id": "4d404914-e16d-4f5b-ae41-ac7d533ac2a2",
+        "created_at": "2026-11-02T10:16:48.846396-08:00",
+        "score_debug": {
+          "combined_score": 0.47277695,
+          "semantic_score": 0.47277695,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was advised to pack key supplies: a first-aid kit (band-aids, antiseptic wipes, pain relievers, medications), a roadside emergency kit (jumper cables, flashlight, reflective triangles), paper maps or a backup GPS device, sunglasses, sunscreen, earplugs/eye masks, trash bags/small trash can, phone chargers/power banks, and entertainment (music, audiobooks, games).",
+        "score": 0.47257638,
+        "id": "8e4c4f1f-6c11-4f29-aff1-db85f3c6be0b",
+        "created_at": "2026-11-02T09:30:52.758950-08:00",
+        "score_debug": {
+          "combined_score": 0.47257638,
+          "semantic_score": 0.47257638,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user plans to check out some of the assistant’s recent movie recommendations and continue exploring new films as of November 2, 2026.",
+        "score": 0.4725048,
+        "id": "08f9aadf-12f0-43ff-99fe-dc3028b46754",
+        "created_at": "2026-11-02T11:01:20.306379-08:00",
+        "score_debug": {
+          "combined_score": 0.4725048,
+          "semantic_score": 0.4725048,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User experienced a major panic attack at work around September 21, 2026 (approximately six weeks before November 2, 2026), which is motivating them to avoid a recurrence while handling current work pressures.",
+        "score": 0.4722694,
+        "id": "f6fde843-33d5-4967-b3cd-8db6cc65095c",
+        "created_at": "2026-11-02T10:16:48.842590-08:00",
+        "score_debug": {
+          "combined_score": 0.4722694,
+          "semantic_score": 0.4722694,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to start using Headspace’s guided meditation recordings during lunch breaks beginning around November 2, 2026, noting the app’s convenience and positive reputation to support midday self-care while managing work-related anxiety and deadline stress.",
+        "score": 0.4720548,
+        "id": "9ef85e87-2d1e-4b2c-93bd-9d909fae3ee2",
+        "created_at": "2026-11-02T10:23:37.533217-08:00",
+        "score_debug": {
+          "combined_score": 0.4720548,
+          "semantic_score": 0.4720548,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user decided to reduce the intensity of squash games with colleague Ryan so they can still enjoy playing without exhausting themselves and conserve energy for running, specifically to support training for their upcoming 5K charity run.",
+        "score": 0.4717921,
+        "id": "317e5a7c-d5c6-492a-8cca-0fb502d22d51",
+        "created_at": "2026-11-02T11:32:36.072070-08:00",
+        "score_debug": {
+          "combined_score": 0.4717921,
+          "semantic_score": 0.4717921,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is planning to participate in another charity run soon and wants a targeted 5K training plan to improve their finishing time, indicating a goal-oriented focus on running performance beyond general fitness runs.",
+        "score": 0.47171998,
+        "id": "ec0f9b2b-0d5e-48d1-b793-df137ef5782d",
+        "created_at": "2026-11-02T11:29:57.916470-08:00",
+        "score_debug": {
+          "combined_score": 0.47171998,
+          "semantic_score": 0.47171998,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to optimize voice search by using explicit commands ('Search for [movie name]', 'Find [TV show name]') for precise results, natural-language queries ('What’s on Netflix?') for broader discovery, leveraging context-aware search within apps, and testing variations like '[Movie name] on Netflix', 'Netflix [movie name]', and 'What’s new on [app name]?'.",
+        "score": 0.47032636,
+        "id": "10be0473-9ddf-4da1-a2c3-5ee8c6238cd5",
+        "created_at": "2026-11-02T11:15:20.277698-08:00",
+        "score_debug": {
+          "combined_score": 0.47032636,
+          "semantic_score": 0.47032636,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User intends to photograph their Camry with Yellowstone scenery in the background during the trip and wants to showcase their newly acquired floor mats in the photos.",
+        "score": 0.4697371,
+        "id": "96bb1fd7-d2cb-4d17-a982-b6540bcccec8",
+        "created_at": "2026-11-02T12:12:24.913090-08:00",
+        "score_debug": {
+          "combined_score": 0.4697371,
+          "semantic_score": 0.4697371,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning an upcoming trip to Tokyo and wants to include visits to theme parks, particularly Tokyo Disneyland and other parks known for seasonal events.",
+        "score": 0.46970698,
+        "id": "3b805a67-a1af-40fa-b59c-6f4c376568b8",
+        "created_at": "2026-11-02T12:04:12.688511-08:00",
+        "score_debug": {
+          "combined_score": 0.46970698,
+          "semantic_score": 0.46970698,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has been actively volunteering at charity events in the months leading up to November 2026 and is seeking advice to stay organized, specifically on tracking volunteer hours and donations.",
+        "score": 0.46961576,
+        "id": "471f90a8-bfc4-4b42-88c8-2d265bcf1d6b",
+        "created_at": "2026-11-02T12:07:32.168753-08:00",
+        "score_debug": {
+          "combined_score": 0.46961576,
+          "semantic_score": 0.46961576,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user committed to trying the previously provided router optimization tips to further improve home network performance.",
+        "score": 0.46888235,
+        "id": "e415c3f0-2725-4f3d-9cea-eb60e89599ab",
+        "created_at": "2026-11-02T11:17:01.410087-08:00",
+        "score_debug": {
+          "combined_score": 0.46888235,
+          "semantic_score": 0.46888235,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Additional guidance provided: warm up 10–15 minutes before runs; add strength training 1–2×/week focusing on core, glutes, and legs; maintain solid nutrition and hydration; aim for 7–8 hours of sleep; progress mileage and intensity gradually; use visualization and motivation to stay focused.",
+        "score": 0.46862957,
+        "id": "aa8c5b30-c4b3-465e-b57e-aa155befd278",
+        "created_at": "2026-11-02T11:30:34.947129-08:00",
+        "score_debug": {
+          "combined_score": 0.46862957,
+          "semantic_score": 0.46862957,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended healthy snacks to boost energy during the 2:00 pm slump: nuts and seeds (almonds, cashews, pumpkin, chia); fresh fruit (apples, bananas, berries); homemade energy balls (oats, nuts, seeds, dried fruit); protein snacks (Greek yogurt, hard‑boiled eggs, cottage cheese); whole‑grain crackers with avocado or peanut butter; edamame; trail mix; dark chocolate (at least 70% cocoa); apple with almond butter; and smoothies (fruit, Greek yogurt, nuts/seeds).",
+        "score": 0.46816868,
+        "id": "716ce8ef-7021-4303-9cbd-52538635f420",
+        "created_at": "2026-11-02T09:58:25.464870-08:00",
+        "score_debug": {
+          "combined_score": 0.46816868,
+          "semantic_score": 0.46816868,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to ask their employer for a donation or sponsorship to support their volunteer work and related charity events.",
+        "score": 0.46780398,
+        "id": "0e62debe-f3ee-4860-a58f-5584ecdacc0b",
+        "created_at": "2026-11-02T12:08:49.662951-08:00",
+        "score_debug": {
+          "combined_score": 0.46780398,
+          "semantic_score": 0.46780398,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised using a project management tool like Trello or Asana to break work into tasks and setting realistic task deadlines with buffer time for unexpected issues.",
+        "score": 0.4676063,
+        "id": "9c85e086-9525-494a-854b-827f2e4a3e8b",
+        "created_at": "2026-11-02T10:18:18.362932-08:00",
+        "score_debug": {
+          "combined_score": 0.4676063,
+          "semantic_score": 0.4676063,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended a Microsoft Excel Volunteer Log with columns: Date; Organization; Event/Project; Hours Volunteered; Tasks/Activities; Skills Used; Impact/Outcomes; Notes, either via a pre-designed Microsoft template or a custom sheet.",
+        "score": 0.46759507,
+        "id": "047ea62d-77f3-479b-b205-d31507d1624b",
+        "created_at": "2026-11-02T12:08:15.429071-08:00",
+        "score_debug": {
+          "combined_score": 0.46759507,
+          "semantic_score": 0.46759507,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is seeking guidance on how to build stronger and more meaningful relationships with others and requested actionable advice on November 2, 2026.",
+        "score": 0.4671656,
+        "id": "7a5b492c-e9a5-46c7-afde-1300d29f7401",
+        "created_at": "2026-11-02T11:43:48.647626-08:00",
+        "score_debug": {
+          "combined_score": 0.4671656,
+          "semantic_score": 0.4671656,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to stay at the Park Hyatt Tokyo for the Tokyo visit and is looking for nearby onsen (hot springs) to try during the stay.",
+        "score": 0.466642,
+        "id": "b058ff23-72e2-4678-8bbe-19ff73e56a04",
+        "created_at": "2026-11-02T11:47:41.369499-08:00",
+        "score_debug": {
+          "combined_score": 0.466642,
+          "semantic_score": 0.466642,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended snack ideas for camping: customizable Trail Mix (nuts, seeds, dried fruits) and Campfire Popcorn popped in a pot over the fire and seasoned with herbs and spices.",
+        "score": 0.46600902,
+        "id": "2f919ecc-a374-41ce-a09c-7c5f08304b8e",
+        "created_at": "2026-11-02T09:53:53.090399-08:00",
+        "score_debug": {
+          "combined_score": 0.46600902,
+          "semantic_score": 0.46600902,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended playlist-personalization ideas: add songs popular during college or other significant periods; include tracks from memorable parties or events; choose songs with lyrics reflecting group values or inside jokes; add songs introduced by specific friends; and take turns sharing the story behind each song.",
+        "score": 0.46486774,
+        "id": "82d63378-54d0-4aac-a69f-0916b548fc4c",
+        "created_at": "2026-11-02T10:48:34.844580-08:00",
+        "score_debug": {
+          "combined_score": 0.46486774,
+          "semantic_score": 0.46486774,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended online resources for global winter festivals and traditions: Atlas Obscura's Winter Festivals Guide and The Culture Trip's 'Winter Festivals Around the World' overview article.",
+        "score": 0.46442494,
+        "id": "3b6e6520-0d99-4dd8-a1ec-6be4bbe7a1e6",
+        "created_at": "2026-11-02T12:01:37.820677-08:00",
+        "score_debug": {
+          "combined_score": 0.46442494,
+          "semantic_score": 0.46442494,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended resources to find nearby campgrounds: Recreation.gov, Campendium, RV LIFE, Good Sam Club, and Google Maps, along with advice to weigh distance, amenities, and activities and to book campsites in advance, especially in peak season.",
+        "score": 0.46337295,
+        "id": "5b923561-4443-42e0-8104-5ed1b650554e",
+        "created_at": "2026-11-02T09:48:32.623769-08:00",
+        "score_debug": {
+          "combined_score": 0.46337295,
+          "semantic_score": 0.46337295,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended short Yellowstone hikes to get off the beaten path: the Mystic Falls Trail and the Natural Bridge Trail.",
+        "score": 0.46066868,
+        "id": "df549913-b454-41ec-be74-1d3f798bbc04",
+        "created_at": "2026-11-02T12:11:21.716259-08:00",
+        "score_debug": {
+          "combined_score": 0.46066868,
+          "semantic_score": 0.46066868,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended ways to reduce their carbon footprint: improve home energy efficiency (turn off lights/electronics, use LED bulbs and efficient appliances, adjust thermostats); conserve water (shorter showers, fix leaks, low-flow aerators); shift transportation (walk, bike, public transit; consider an electric or hybrid car); cut food waste (meal plan, buy only what’s needed, compost; choose local, seasonal, organic); reduce single-use plastics with reusables; and support clean energy by switching to solar, wind, or hydroelectric and advocating pro–clean-energy policies.",
+        "score": 0.45984173,
+        "id": "b7f278ba-f668-4a1c-a4d6-9302aadb599b",
+        "created_at": "2026-11-02T11:10:34.189818-08:00",
+        "score_debug": {
+          "combined_score": 0.45984173,
+          "semantic_score": 0.45984173,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has been waking up at 7:30 am on weekdays to get a head start on the day and is seeking healthy breakfast options that can be prepared quickly in about 15–20 minutes.",
+        "score": 0.45969662,
+        "id": "5e992bc2-3976-4967-83d5-d42a2693998a",
+        "created_at": "2026-11-02T09:56:00.232269-08:00",
+        "score_debug": {
+          "combined_score": 0.45969662,
+          "semantic_score": 0.45969662,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers a roleplay style where the assistant speaks as a stern elder spacer mentoring the user as a young apprentice, especially when explaining CoModularism, using a firm, direct, instructional tone.",
+        "score": 0.4595427,
+        "id": "293f339c-33d9-4e07-b2ac-7c544936f925",
+        "created_at": "2026-11-02T11:54:09.352025-08:00",
+        "score_debug": {
+          "combined_score": 0.4595427,
+          "semantic_score": 0.4595427,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User struggles with pre-speech nerves and public speaking anxiety and is seeking strategies to calm down before delivering a talk on November 2, 2026.",
+        "score": 0.45803267,
+        "id": "bfd2d369-d3ba-4c97-b901-50b96b2bea2a",
+        "created_at": "2026-11-02T11:26:32.642049-08:00",
+        "score_debug": {
+          "combined_score": 0.45803267,
+          "semantic_score": 0.45803267,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant proposed a support plan: gather details on the user’s projects, deadlines, and stressors; break work into manageable tasks; prioritize by deadline and importance; create a realistic schedule with regular breaks and self-care time; and identify stressors with mitigation strategies.",
+        "score": 0.45774406,
+        "id": "61c2a966-eb3c-44f1-a1df-e6fe5448ee63",
+        "created_at": "2026-11-02T10:16:48.850002-08:00",
+        "score_debug": {
+          "combined_score": 0.45774406,
+          "semantic_score": 0.45774406,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended pre-speech calming strategies: prepare thoroughly; practice deep breathing; visualize success; start small with friends, family, or small groups; use positive self-talk; incorporate relaxation such as meditation, yoga, or gentle exercise; and arrive early to acclimate to the venue.",
+        "score": 0.45673954,
+        "id": "53edcc8d-81b6-4e51-aafe-e3edb7528560",
+        "created_at": "2026-11-02T11:26:32.646822-08:00",
+        "score_debug": {
+          "combined_score": 0.45673954,
+          "semantic_score": 0.45673954,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended making the campfire photo share engaging by using storytelling themes, curating a concise 'greatest hits' set, adding captions with names/dates, preparing anecdotes, a 'mystery photo' guessing game, open-ended prompts to spark stories, interactive props, a nostalgic playlist, and sensitivity to emotions.",
+        "score": 0.45492122,
+        "id": "b74fb406-926c-4663-a437-57353e56d44f",
+        "created_at": "2026-11-02T09:50:42.698682-08:00",
+        "score_debug": {
+          "combined_score": 0.45492122,
+          "semantic_score": 0.45492122,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended a bike route from 123 Oak St to 456 Main St: go east on Oak St 0.2 miles, left on Elm St 0.4 miles, right onto the creekside bike path for ~1.5 miles, then left onto Main St for ~0.5 miles to arrive. Total ~2.6 miles, minimal 50–70 ft gain, mostly bike path/quiet streets with a short Main St segment with bike lanes, estimated 20–30 minutes.",
+        "score": 0.452725,
+        "id": "fffc3980-01c3-4c55-a264-4856e6c69e56",
+        "created_at": "2026-11-02T10:28:55.675693-08:00",
+        "score_debug": {
+          "combined_score": 0.452725,
+          "semantic_score": 0.452725,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended hobby- and interest-based Mother's Day gifts: a cooking class or wine tasting; high-quality gardening tools or a beautiful planter; or a subscription to a book club or art supply service.",
+        "score": 0.45239976,
+        "id": "d32f8fe4-9d2e-4e61-a69e-1154724121b1",
+        "created_at": "2026-11-02T10:50:21.395290-08:00",
+        "score_debug": {
+          "combined_score": 0.45239976,
+          "semantic_score": 0.45239976,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User wants to personalize their group playlist by adding songs that are meaningful to their friend group—especially college-era tracks and songs that recall good times they’ve shared—so the playlist feels special, nostalgic, and tailored to their memories together.",
+        "score": 0.4521625,
+        "id": "33d4c38c-10ef-418c-ac46-c985c09306fe",
+        "created_at": "2026-11-02T10:48:34.836062-08:00",
+        "score_debug": {
+          "combined_score": 0.4521625,
+          "semantic_score": 0.4521625,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended other thoughtful Mother's Day ideas: a gourmet food basket; a customized mug or teapot with a heartfelt message; or a handwritten letter expressing appreciation and love.",
+        "score": 0.4520135,
+        "id": "39f7867c-f12e-457e-9aa8-a3dd51f73178",
+        "created_at": "2026-11-02T10:50:21.408959-08:00",
+        "score_debug": {
+          "combined_score": 0.4520135,
+          "semantic_score": 0.4520135,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended closet-tracking apps: Closet (iOS/Android), Stylebook (iOS), Closet Organizer (Android), Fashionista (iOS), and Hanger (iOS/Android). These allow photo uploads, outfit creation, and wear-date tracking to optimize wardrobe use.",
+        "score": 0.45097947,
+        "id": "5d9cac1f-a7df-4d83-85ca-7cde14e7745f",
+        "created_at": "2026-11-02T11:57:11.921770-08:00",
+        "score_debug": {
+          "combined_score": 0.45097947,
+          "semantic_score": 0.45097947,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to take their time and fully enjoy the scenery when visiting the Norris Geyser Basin during the upcoming Yellowstone trip, intending to explore the area at a relaxed pace rather than rushing.",
+        "score": 0.44869226,
+        "id": "14a0acd6-9611-4358-bd17-bb488c7da09b",
+        "created_at": "2026-11-02T12:12:24.910700-08:00",
+        "score_debug": {
+          "combined_score": 0.44869226,
+          "semantic_score": 0.44869226,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user said they will check the recommended projectile motion practice resources to get more problems (including with air resistance) and continue improving their problem-solving skills.",
+        "score": 0.44828802,
+        "id": "594020b3-5016-403c-b06c-6f043f8a1bb8",
+        "created_at": "2026-11-02T11:06:34.649784-08:00",
+        "score_debug": {
+          "combined_score": 0.44828802,
+          "semantic_score": 0.44828802,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended strategies to avoid forgetting lines during a speech: rehearse extensively; use note cards or an outline; avoid verbatim memorization and speak from key points; engage the audience; use visuals; build in pauses; and stay calm, referring to notes if needed.",
+        "score": 0.4475045,
+        "id": "ee554ee2-6d43-4ede-ac18-8ecd513af8df",
+        "created_at": "2026-11-02T11:26:49.667279-08:00",
+        "score_debug": {
+          "combined_score": 0.4475045,
+          "semantic_score": 0.4475045,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For Lollapalooza prep, the user was advised to check the lineup and schedule, plan their day with flexibility, secure festival tickets and book Chicago accommodations early, and download the official Lollapalooza app for navigation, schedules, and real-time updates.",
+        "score": 0.44635487,
+        "id": "b6d0c87d-dd02-4955-887d-cb28e7898a81",
+        "created_at": "2026-11-02T10:11:10.950438-08:00",
+        "score_debug": {
+          "combined_score": 0.44635487,
+          "semantic_score": 0.44635487,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant suggested portable display options for sharing photos/documents at the campfire: a photo album or scrapbook (with adhesive pages for notes), a tablet or laptop running a digital photo frame app, a portable display stand or album with stand, and a DIY twine-and-clothespins display on cardboard or a small easel.",
+        "score": 0.44634128,
+        "id": "bb8cb0b8-1c17-48b4-b7a1-5a3de7e1d67d",
+        "created_at": "2026-11-02T09:50:42.704349-08:00",
+        "score_debug": {
+          "combined_score": 0.44634128,
+          "semantic_score": 0.44634128,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended self-care strategies including deep breathing, progressive muscle relaxation, and mindfulness meditation, scheduling them around peak anxiety times, and seeking support from friends, family, or a mental health professional.",
+        "score": 0.44541895,
+        "id": "e014fe9c-1d76-4c12-81e9-06f76f3bf085",
+        "created_at": "2026-11-02T10:18:18.366222-08:00",
+        "score_debug": {
+          "combined_score": 0.44541895,
+          "semantic_score": 0.44541895,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User has been listening heavily to true crime and self-improvement podcasts and enjoys playing them during their commute, but now wants to branch into other genres and is seeking fresh podcast recommendations to diversify their listening.",
+        "score": 0.4446271,
+        "id": "796dfa9c-55da-45ba-943f-55451ef7fbf3",
+        "created_at": "2026-11-02T11:37:19.564189-08:00",
+        "score_debug": {
+          "combined_score": 0.4446271,
+          "semantic_score": 0.4446271,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Safety and gear guidance for listening while biking was recommended: keep volume low to stay aware, avoid isolating earbuds; consider a waterproof phone case and a bike-mounted holder or armband to secure the device; and take short breaks to stretch, hydrate, and rest ears.",
+        "score": 0.4443453,
+        "id": "cd756d4c-070b-401b-ad7d-74f1dd6d016d",
+        "created_at": "2026-11-02T10:30:30.019934-08:00",
+        "score_debug": {
+          "combined_score": 0.4443453,
+          "semantic_score": 0.4443453,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised treating self-care as non-negotiable, starting with short sessions and experimenting to find what works, communicating needs with the team or manager for flexibility and support, and prioritizing 7–8 hours of nightly sleep to help regulate anxiety.",
+        "score": 0.44366884,
+        "id": "fa08bb16-87aa-4a14-8ffd-5a8b57c484d1",
+        "created_at": "2026-11-02T10:21:27.763048-08:00",
+        "score_debug": {
+          "combined_score": 0.44366884,
+          "semantic_score": 0.44366884,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended luxury and relaxation Mother's Day gifts: a spa day with massages and facials; a cozy robe and slippers; or an aromatherapy set with an essential oil diffuser and scented candles.",
+        "score": 0.44365495,
+        "id": "8943cf34-8fb2-4444-955f-4268724c3155",
+        "created_at": "2026-11-02T10:50:21.387419-08:00",
+        "score_debug": {
+          "combined_score": 0.44365495,
+          "semantic_score": 0.44365495,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User asked for innovative methods to reduce plastic waste at home and wants practical, eco-friendly habits they can adopt in their household.",
+        "score": 0.44363254,
+        "id": "1c5e9955-280c-4917-9a92-7837814a1a9f",
+        "created_at": "2026-11-02T10:24:11.038855-08:00",
+        "score_debug": {
+          "combined_score": 0.44363254,
+          "semantic_score": 0.44363254,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided progressive muscle relaxation tips: find a quiet, comfortable space; sit or lie down; progress from toes to head; tense each muscle group 5–10 seconds, release 5–10 seconds, repeat 2–3 times; focus on relaxation sensations; breathe naturally; and practice regularly.",
+        "score": 0.4434334,
+        "id": "d3430bb7-0a96-4004-b4e3-5d509cea2ee3",
+        "created_at": "2026-11-02T10:22:47.278777-08:00",
+        "score_debug": {
+          "combined_score": 0.4434334,
+          "semantic_score": 0.4434334,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant advised managing Thursday squash with Ryan during the 8-week 5K plan to prioritize running: reduce match intensity to casual play, consider rescheduling to earlier in the week (Tuesday or Wednesday), or take a temporary break if recovery is affected.",
+        "score": 0.44300324,
+        "id": "74f53591-8c75-496a-9494-11be73c25506",
+        "created_at": "2026-11-02T11:31:47.018676-08:00",
+        "score_debug": {
+          "combined_score": 0.44300324,
+          "semantic_score": 0.44300324,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to drive Yellowstone's Grand Loop Road to see the main attractions and to explore the Norris Geyser Basin, asking for can’t-miss trails and features within the basin.",
+        "score": 0.44256103,
+        "id": "ab8209e8-af16-49a5-bea7-32244ee884df",
+        "created_at": "2026-11-02T12:11:53.593297-08:00",
+        "score_debug": {
+          "combined_score": 0.44256103,
+          "semantic_score": 0.44256103,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers using a spreadsheet to track volunteer work, especially their volunteer hours and donations, because they are doing many charity events and want a reliable, centralized record.",
+        "score": 0.44249487,
+        "id": "b5a9918d-dc2e-4ee9-8eb4-767e6b57e99a",
+        "created_at": "2026-11-02T12:08:49.658476-08:00",
+        "score_debug": {
+          "combined_score": 0.44249487,
+          "semantic_score": 0.44249487,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is considering visiting the Japanese Alps during their Japan trip and is evaluating whether it’s feasible to do as a day trip from Tokyo.",
+        "score": 0.44137907,
+        "id": "18190de5-ace7-4833-beb2-cff58bbb9775",
+        "created_at": "2026-11-02T11:48:58.607841-08:00",
+        "score_debug": {
+          "combined_score": 0.44137907,
+          "semantic_score": 0.44137907,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned a road trip from their hometown to Yellowstone National Park totaling about 1,400 miles round trip, expects to drive roughly 300 miles per day, and noted their Camry averages around 28 mpg on the highway; local fuel price is about $2.75 per gallon though route prices are uncertain.",
+        "score": 0.44080964,
+        "id": "50d19255-14cc-4dc6-b3d3-8016badad0ff",
+        "created_at": "2026-11-02T12:10:58.069524-08:00",
+        "score_debug": {
+          "combined_score": 0.44080964,
+          "semantic_score": 0.44080964,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning a family camping trip with their siblings and is looking for good camping spots near the parents' house to make the outing convenient for everyone.",
+        "score": 0.4404077,
+        "id": "62b4ee87-31a3-4f07-8c61-917bf64570a3",
+        "created_at": "2026-11-02T09:48:32.605710-08:00",
+        "score_debug": {
+          "combined_score": 0.4404077,
+          "semantic_score": 0.4404077,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User’s business serves a local audience, and the user realized that location-based hashtags are a relevant tactic they had not previously considered.",
+        "score": 0.44037494,
+        "id": "356177e5-9336-43b2-9f5b-7045cf44d9b1",
+        "created_at": "2026-11-02T11:34:56.023136-08:00",
+        "score_debug": {
+          "combined_score": 0.44037494,
+          "semantic_score": 0.44037494,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On April 10 (year not specified), the user volunteered at a charity gala and described it as a great experience.",
+        "score": 0.44011113,
+        "id": "c5abd5e1-4e33-411c-94c3-985eb326f5da",
+        "created_at": "2026-11-02T12:08:49.660594-08:00",
+        "score_debug": {
+          "combined_score": 0.44011113,
+          "semantic_score": 0.44011113,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User’s plan for Weeks 3–4: Monday morning easy 3.5K; Wednesday lunch 2K warm-up, 5×600 m at 2:45–3:00 per 600 m, 1K cool-down; Friday morning easy 3.5K; Sunday morning long run 4–5K at a moderate, steady pace to build endurance.",
+        "score": 0.43983135,
+        "id": "d4e516e8-347e-4fd3-aedb-52067fad17ef",
+        "created_at": "2026-11-02T11:30:34.936386-08:00",
+        "score_debug": {
+          "combined_score": 0.43983135,
+          "semantic_score": 0.43983135,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user shared struggling with being too self-conscious around new people and asked for help becoming more comfortable in their own skin, particularly when meeting or interacting with people for the first time.",
+        "score": 0.4393144,
+        "id": "25ca9db9-7cd5-475c-bc1f-4055933e7f1c",
+        "created_at": "2026-11-02T11:44:20.724350-08:00",
+        "score_debug": {
+          "combined_score": 0.4393144,
+          "semantic_score": 0.4393144,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended business and culture podcasts: 'How I Built This' with Guy Raz, 'The Tim Ferriss Show' by Tim Ferriss, and 'Stuff Mom Never Told You' by Emilie Aries and Bridget Todd, covering entrepreneurship, long-form interviews, and feminist culture.",
+        "score": 0.43907917,
+        "id": "95be3544-ac78-4a74-9b57-298277501e20",
+        "created_at": "2026-11-02T11:37:19.583513-08:00",
+        "score_debug": {
+          "combined_score": 0.43907917,
+          "semantic_score": 0.43907917,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User plans to ask their siblings to bring their favorite camping recipes to share and to host a friendly cook-off during their upcoming siblings' camping trip.",
+        "score": 0.4384796,
+        "id": "b6948fce-3266-4197-98ff-d9a0878e3e06",
+        "created_at": "2026-11-02T09:53:53.067673-08:00",
+        "score_debug": {
+          "combined_score": 0.4384796,
+          "semantic_score": 0.4384796,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User’s plan for Weeks 5–6: Monday morning easy 4K; Tuesday lunch hill repeats—2K warm-up, 6×200 m climbs at 45–50 seconds per 200 m, 1K cool-down; Wednesday lunch 2K warm-up, 3×1200 m at 4:30–4:45 per 1200 m, 1K cool-down; Friday morning easy 4K.",
+        "score": 0.43757048,
+        "id": "46dc52ea-db6c-4f84-98dd-252e247a2d40",
+        "created_at": "2026-11-02T11:30:34.940321-08:00",
+        "score_debug": {
+          "combined_score": 0.43757048,
+          "semantic_score": 0.43757048,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User attended a music festival in San Bernardino that featured a diverse lineup of artists and had a blast enjoying the performances.",
+        "score": 0.437474,
+        "id": "6722efad-a306-4d21-83e6-8ca3182e0230",
+        "created_at": "2026-11-02T11:03:26.441799-08:00",
+        "score_debug": {
+          "combined_score": 0.437474,
+          "semantic_score": 0.437474,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user went to Walmart during the week of October 26–November 1, 2026 to buy the chicken nuggets referenced in this conversation and is unsure whether the trip occurred on Wednesday or Thursday.",
+        "score": 0.437164,
+        "id": "f2d7b08d-9ce8-4132-914b-1a14177930e9",
+        "created_at": "2026-11-02T11:23:35.777986-08:00",
+        "score_debug": {
+          "combined_score": 0.437164,
+          "semantic_score": 0.437164,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user plans to ask their parents for specific nearby campsite recommendations and to research options using online resources before selecting where to camp with their siblings.",
+        "score": 0.4369872,
+        "id": "ce8dbd64-14cf-4a3f-9d9e-4b8f002f81a1",
+        "created_at": "2026-11-02T09:49:44.519866-08:00",
+        "score_debug": {
+          "combined_score": 0.4369872,
+          "semantic_score": 0.4369872,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is an intermediate runner with a 5K personal best of 27 minutes 15 seconds, has about 8 weeks until the charity run (around December 28, 2026), can train 3–4 days per week using a mix of morning and lunch-break sessions, and aims to cut at least 1 minute from their current PB.",
+        "score": 0.4369306,
+        "id": "c5481358-06fb-42c5-87b1-e57355815015",
+        "created_at": "2026-11-02T11:30:34.929071-08:00",
+        "score_debug": {
+          "combined_score": 0.4369306,
+          "semantic_score": 0.4369306,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided a rough estimate for the drive to Willow Creek: approximately 120–180 miles (193–290 km), based on assumed highway speeds of 60–70 mph (97–113 km/h), with advice to use Google Maps or Waze and check for closures or construction.",
+        "score": 0.436832,
+        "id": "ef76223e-d903-4cdf-bf4f-a46b2691d0bd",
+        "created_at": "2026-11-02T09:28:04.898765-08:00",
+        "score_debug": {
+          "combined_score": 0.436832,
+          "semantic_score": 0.436832,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "In early November 2026, the user was reading a book about the history of winter festivals around the world, which deepened the user’s desire to explore the cultural significance of winter across different regions.",
+        "score": 0.4361503,
+        "id": "7e9cc531-829a-4bbe-82b3-a51de49cd58d",
+        "created_at": "2026-11-02T12:02:15.286496-08:00",
+        "score_debug": {
+          "combined_score": 0.4361503,
+          "semantic_score": 0.4361503,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Starting November 2, 2026, the user requests all assistant replies be formatted in Markdown, avoid any backslash characters and code blocks, and use https://source.unsplash.com/1280x720/? for images when needed.",
+        "score": 0.43537828,
+        "id": "9e2fadff-92e7-45ba-b150-f824c25154a8",
+        "created_at": "2026-11-02T11:45:26.222886-08:00",
+        "score_debug": {
+          "combined_score": 0.43537828,
+          "semantic_score": 0.43537828,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User intends to buy a Mother's Day gift for their mom and asked for ideas because they are unsure what to choose, seeking a thoughtful, personalized present.",
+        "score": 0.43472663,
+        "id": "e9f196f5-2035-433d-9847-f7523c178f60",
+        "created_at": "2026-11-02T10:50:21.374787-08:00",
+        "score_debug": {
+          "combined_score": 0.43472663,
+          "semantic_score": 0.43472663,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended checking Tokyo Disneyland’s official website for Halloween event dates, schedules, and details on special attractions and experiences, and advised planning ahead to maximize time in the park.",
+        "score": 0.43470025,
+        "id": "c80427ae-3a32-4b16-a20f-cf9109491458",
+        "created_at": "2026-11-02T12:06:17.781272-08:00",
+        "score_debug": {
+          "combined_score": 0.43470025,
+          "semantic_score": 0.43470025,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised Halloween visit tips for Universal Studios Japan: expect heavier crowds on weekends and holidays, consider dressing in costume, some attractions add special Halloween elements, and check the park website and schedules for specifics.",
+        "score": 0.43453866,
+        "id": "4a14aa01-ed18-4baa-806c-6179d9d974cd",
+        "created_at": "2026-11-02T12:05:29.897577-08:00",
+        "score_debug": {
+          "combined_score": 0.43453866,
+          "semantic_score": 0.43453866,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user expressed a specific concern about forgetting lines during a speech and asked for practical prevention strategies to maintain recall and composure while presenting.",
+        "score": 0.43342882,
+        "id": "c514c2a4-362a-42d9-9628-397e0e65e523",
+        "created_at": "2026-11-02T11:26:49.662919-08:00",
+        "score_debug": {
+          "combined_score": 0.43342882,
+          "semantic_score": 0.43342882,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user sought new winter hiking trails in a nearby state park and asked for advice on staying warm while hiking in cold weather, indicating plans to hike during the winter season.",
+        "score": 0.4327822,
+        "id": "5d4976b4-217d-4ac4-9b4d-c75f4a18ce3b",
+        "created_at": "2026-11-02T12:00:53.196642-08:00",
+        "score_debug": {
+          "combined_score": 0.4327822,
+          "semantic_score": 0.4327822,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended online wardrobe tools: Closet Inventory (web) for a virtual closet with wear-date reports and Wardrobe Tracker (web spreadsheet) to log purchase dates, wear dates, and maintenance reminders.",
+        "score": 0.4319752,
+        "id": "76998fc7-6567-4cd2-8935-521121e5b084",
+        "created_at": "2026-11-02T11:57:11.924599-08:00",
+        "score_debug": {
+          "combined_score": 0.4319752,
+          "semantic_score": 0.4319752,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User received onsen etiquette and planning tips: wash thoroughly before entering baths; tattoos may be restricted (some allow coverage); no photos; most venues separate men’s and women’s baths; some staff may not speak English; check for amenities like massages, facials, and food services.",
+        "score": 0.4310113,
+        "id": "77b29ca9-ef62-4992-811d-45775dab3c9e",
+        "created_at": "2026-11-02T11:46:41.640321-08:00",
+        "score_debug": {
+          "combined_score": 0.4310113,
+          "semantic_score": 0.4310113,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is considering starting a movie journal to track all the films they watch, including notes and ratings, so they can better remember what they've seen and organize their viewing history.",
+        "score": 0.43088415,
+        "id": "4aedb7e2-d49f-4dee-8443-da533bd143d2",
+        "created_at": "2026-11-02T11:01:20.286026-08:00",
+        "score_debug": {
+          "combined_score": 0.43088415,
+          "semantic_score": 0.43088415,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User prefers concise, fact-focused bullet points in responses and asked that previously provided bullets be shortened while retaining the key facts.",
+        "score": 0.43064362,
+        "id": "cc9eedec-0d14-4227-9028-8bcf6cd0bbc6",
+        "created_at": "2026-11-02T11:42:10.903628-08:00",
+        "score_debug": {
+          "combined_score": 0.43064362,
+          "semantic_score": 0.43064362,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "As of November 2, 2026, the user is seeking help organizing their closet and wants apps or tools to inventory clothing and track what they own along with the last date each item was worn.",
+        "score": 0.43012497,
+        "id": "b7ee4e04-ccdb-477f-8b6b-bd1c8707f705",
+        "created_at": "2026-11-02T11:57:11.917410-08:00",
+        "score_debug": {
+          "combined_score": 0.43012497,
+          "semantic_score": 0.43012497,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised that while a day trip from Tokyo to the Japanese Alps (Nagano Prefecture) is technically possible, it would be rushed; allocating 2–3 days is recommended to fully enjoy hiking, traditional villages, onsen, ski resorts, and cultural experiences. Travel to alpine areas can take 4–6 hours, though Shinkansen reach Nagano (~1.5 h) and Karuizawa (~1 h).",
+        "score": 0.42864186,
+        "id": "7c6d6101-f6b2-477e-855e-7dcd7dfe3db6",
+        "created_at": "2026-11-02T11:48:58.614618-08:00",
+        "score_debug": {
+          "combined_score": 0.42864186,
+          "semantic_score": 0.42864186,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "On November 2, 2026, the user planned to make a trail mix with nuts and dried fruit and expressed a preference for a sweet-and-salty combination, asking for ingredient suggestions.",
+        "score": 0.42837128,
+        "id": "6f7c2bdb-dcd2-402f-89d4-683f3206e909",
+        "created_at": "2026-11-02T11:22:40.278078-08:00",
+        "score_debug": {
+          "combined_score": 0.42837128,
+          "semantic_score": 0.42837128,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Festival-day advice for Lollapalooza included arriving early, anticipating crowds and lines, avoiding peak times for food and bathrooms, staying hydrated and eating regularly, exploring the grounds to discover new artists, food, and art, and following festival rules and respecting staff and security.",
+        "score": 0.42815349,
+        "id": "064c2303-9129-4bea-a889-1ae92635cd13",
+        "created_at": "2026-11-02T10:11:10.960827-08:00",
+        "score_debug": {
+          "combined_score": 0.42815349,
+          "semantic_score": 0.42815349,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User just returned from a family trip to their lake house around November 2, 2026; the lake house is about a one-hour drive from the user's city home, and the experience was amazing.",
+        "score": 0.42797688,
+        "id": "753b2d7d-59fb-49b6-b887-7d2fd738f576",
+        "created_at": "2026-11-02T09:26:30.664572-08:00",
+        "score_debug": {
+          "combined_score": 0.42797688,
+          "semantic_score": 0.42797688,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised to set aside regular time—weekly, bi-weekly, or monthly—to update volunteer and donation logs and organize supporting documents to maintain complete, up-to-date records.",
+        "score": 0.42734396,
+        "id": "5ace0d56-5db9-4a7e-ba4e-f48219900a62",
+        "created_at": "2026-11-02T12:10:16.658540-08:00",
+        "score_debug": {
+          "combined_score": 0.42734396,
+          "semantic_score": 0.42734396,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended tips to make a Shutterfly photo album special for their mom: include a mix of old/new photos; add captions or quotes with dates/context; use a theme or color scheme matching her favorites; include handwritten notes/stories; choose an appropriate size/shape; and check Shutterfly promotions.",
+        "score": 0.4270255,
+        "id": "2aa2c32d-1a73-439c-8935-d62f625e77ce",
+        "created_at": "2026-11-02T10:52:06.371864-08:00",
+        "score_debug": {
+          "combined_score": 0.4270255,
+          "semantic_score": 0.4270255,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User likes the personalized photo album idea for a Mother’s Day gift and prefers using Shutterfly, having had good experiences with the service; the user most recently used Shutterfly for their brother’s anniversary gift around late October 2026.",
+        "score": 0.42689914,
+        "id": "260789cc-c968-435f-889a-5f7922fc7ba8",
+        "created_at": "2026-11-02T10:52:06.366537-08:00",
+        "score_debug": {
+          "combined_score": 0.42689914,
+          "semantic_score": 0.42689914,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User spent two full days with family at their lake house the weekend of October 31–November 1, 2026, about an hour’s drive from their city home, and had a great time lounging by the lake and going for a hike.",
+        "score": 0.42667514,
+        "id": "88094989-083d-41b5-b7f4-6b8726085523",
+        "created_at": "2026-11-02T09:29:11.773003-08:00",
+        "score_debug": {
+          "combined_score": 0.42667514,
+          "semantic_score": 0.42667514,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended Yellowstone photo ideas: shoot the Camry in front of Old Faithful, Grand Prismatic Spring, and the Upper and Lower Yellowstone Falls, and capture rustic scenes along scenic drives or near lakes/rivers, while respecting park rules and other visitors.",
+        "score": 0.42658877,
+        "id": "c3405618-ebb7-479e-ab6c-3f3868071e2a",
+        "created_at": "2026-11-02T12:12:24.916363-08:00",
+        "score_debug": {
+          "combined_score": 0.42658877,
+          "semantic_score": 0.42658877,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "The user was recommended five road trip–friendly energy ball recipes: Peanut Butter Banana Bites, Chocolate Chip Energy Bites, Coconut Lime Energy Balls, Cranberry Orange Energy Balls, and Nutty Energy Bites, generally built on oats, nut butter, and honey with flavored add-ins.",
+        "score": 0.4238518,
+        "id": "b5fa12e8-80b8-48c2-ab44-8c52fe1ba50e",
+        "created_at": "2026-11-02T09:32:25.907416-08:00",
+        "score_debug": {
+          "combined_score": 0.4238518,
+          "semantic_score": 0.4238518,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Additional bike security guidance was provided: always lock the bike to a fixed object (e.g., rack or lamppost), register the bike with local authorities or a registration service to aid recovery if stolen, and consider a bike insurance policy.",
+        "score": 0.42305583,
+        "id": "8f47a9e6-364d-491c-a5ea-8935ce32dfef",
+        "created_at": "2026-11-02T10:31:05.719220-08:00",
+        "score_debug": {
+          "combined_score": 0.42305583,
+          "semantic_score": 0.42305583,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided expansion ideas for their card game: introduce new card types (curse cards that hinder, spell cards with varied effects); add new rule cards (swap hands, turn time limits, required pre-turn actions); launch themed sets (vampire, zombie, superhero) with unique mechanics; and include modes—solo vs preset objectives, cooperative objectives, plus multiplayer variants like team play and elimination.",
+        "score": 0.42300946,
+        "id": "3de1a392-194b-499d-8e07-06acdd9c8aeb",
+        "created_at": "2026-11-02T12:20:09.049970-08:00",
+        "score_debug": {
+          "combined_score": 0.42300946,
+          "semantic_score": 0.42300946,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Assistant recommended confidence-building strategies for social settings: establish a self-care routine (exercise, healthy eating, adequate sleep, relaxation), challenge negative self-talk with positive affirmations, do enjoyable activities, build a supportive circle, take small steps outside the comfort zone, focus on strengths, and practice consistently with patience.",
+        "score": 0.42237234,
+        "id": "3af014ba-14b2-4542-97b9-020f2bb30d82",
+        "created_at": "2026-11-02T11:44:20.728620-08:00",
+        "score_debug": {
+          "combined_score": 0.42237234,
+          "semantic_score": 0.42237234,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised Yellowstone logistics: peak-season crowds occur June–August; visit early or late to avoid lines; stay inside the park or in West Yellowstone or Gardiner to reduce travel time; and prepare for variable weather with layers, sunscreen, a camera, and a reusable water bottle.",
+        "score": 0.42167136,
+        "id": "dcbc3703-6919-422c-aa25-e92b03137c7e",
+        "created_at": "2026-11-02T12:11:21.719897-08:00",
+        "score_debug": {
+          "combined_score": 0.42167136,
+          "semantic_score": 0.42167136,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is concerned that reducing household plastic waste may be too difficult to implement in daily life because it seems to require a lot of effort and advance planning.",
+        "score": 0.42156368,
+        "id": "7f0b4d93-cc7f-4357-91bf-66d29728894a",
+        "created_at": "2026-11-02T10:26:21.393936-08:00",
+        "score_debug": {
+          "combined_score": 0.42156368,
+          "semantic_score": 0.42156368,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided three additional at-home BJJ warm-up drills to complement shrimping, knee cutters, bridge and roll, and guard retention: dynamic stretching, jumping jacks, and lunges.",
+        "score": 0.4208411,
+        "id": "1bb21667-a77c-47ea-9742-da9082f997b4",
+        "created_at": "2026-11-02T09:36:26.652783-08:00",
+        "score_debug": {
+          "combined_score": 0.4208411,
+          "semantic_score": 0.4208411,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was additionally advised to share their volunteer log with organizations or coordinators when documentation of hours is required and to keep the log secure and confidential if it contains sensitive information.",
+        "score": 0.42077243,
+        "id": "cd017a32-3711-4b28-9597-4d0dac60b573",
+        "created_at": "2026-11-02T12:08:15.435487-08:00",
+        "score_debug": {
+          "combined_score": 0.42077243,
+          "semantic_score": 0.42077243,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was given ease-of-adoption strategies for reducing plastic waste: start with one simple swap (e.g., a reusable shopping bag or stainless steel water bottle), plan ahead by carrying reusables to avoid single-use purchases, buy in bulk to cut packaging, compost food scraps to skip plastic-lined bags, and research options to build awareness.",
+        "score": 0.42062753,
+        "id": "71e54090-678a-43a0-a959-b159724515b4",
+        "created_at": "2026-11-02T10:26:21.400623-08:00",
+        "score_debug": {
+          "combined_score": 0.42062753,
+          "semantic_score": 0.42062753,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended PMR resources: guided recordings on Headspace, Calm, and Insight Timer; YouTube guided sessions; mobile apps like Relax Melodies and Progressive Muscle Relaxation; plus books/articles and online courses or workshops for deeper instruction.",
+        "score": 0.4204818,
+        "id": "42443f65-f52c-42f8-beca-fe8b6f73d343",
+        "created_at": "2026-11-02T10:22:47.287509-08:00",
+        "score_debug": {
+          "combined_score": 0.4204818,
+          "semantic_score": 0.4204818,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User’s plan for Weeks 7–8 (taper): Monday morning easy 3.5K; Wednesday lunch 2K warm-up, 2×800 m at 3:15–3:30 per 800 m, 1K cool-down; Friday morning easy 3K, reducing volume to stay sharp before race day.",
+        "score": 0.42035544,
+        "id": "685e15ac-2dae-4d0c-b0ea-dbbb6e0a22f7",
+        "created_at": "2026-11-02T11:30:34.943497-08:00",
+        "score_debug": {
+          "combined_score": 0.42035544,
+          "semantic_score": 0.42035544,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Around November 2, 2026, the user finished reading a book about the history of winter festivals around the world, found it fascinating, and feels even more motivated to explore the cultural significance of winter across different regions.",
+        "score": 0.4203363,
+        "id": "3cc00c89-dd90-4cce-b328-716d7bda30ca",
+        "created_at": "2026-11-02T12:03:16.673694-08:00",
+        "score_debug": {
+          "combined_score": 0.4203363,
+          "semantic_score": 0.4203363,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "Compatibility and integration tips included ensuring device support for the user’s smartphone operating system and leveraging IFTTT integrations for customizable automations.",
+        "score": 0.42016244,
+        "id": "69c98e62-3b00-4f24-834b-4d8ff7665bc8",
+        "created_at": "2026-11-02T11:17:01.444509-08:00",
+        "score_debug": {
+          "combined_score": 0.42016244,
+          "semantic_score": 0.42016244,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "For maintaining a movie journal, the user was recommended to choose a format that fits them: a physical notebook, digital tools like Evernote or Google Docs, or dedicated apps such as Letterboxd or Film Diary.",
+        "score": 0.41942802,
+        "id": "c43840ef-51eb-468f-b505-19542c0ae264",
+        "created_at": "2026-11-02T11:01:20.290280-08:00",
+        "score_debug": {
+          "combined_score": 0.41942802,
+          "semantic_score": 0.41942802,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User is planning to experience the Wizarding World of Harry Potter at Universal Studios Japan during the Halloween season and is excited to visit when seasonal decorations and themed events are in full effect.",
+        "score": 0.41863787,
+        "id": "6f867d36-ee30-4b9a-8fef-234e8e552c3f",
+        "created_at": "2026-11-02T12:06:17.771780-08:00",
+        "score_debug": {
+          "combined_score": 0.41863787,
+          "semantic_score": 0.41863787,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended relationship-building strategies: be authentic; listen attentively; communicate clearly and respectfully; show empathy and small kindnesses; invest consistent time; respect boundaries; and practice apologizing and forgiving to repair ruptures.",
+        "score": 0.4185237,
+        "id": "637a523e-800d-42bf-8bc9-d4c53c7acd6d",
+        "created_at": "2026-11-02T11:43:48.652807-08:00",
+        "score_debug": {
+          "combined_score": 0.4185237,
+          "semantic_score": 0.4185237,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was advised additional winter hiking practices: hydrate with water/electrolytes and avoid caffeine/alcohol; carry high-energy snacks (nuts, dried fruit, energy bars); monitor for numbness or tingling and adjust layers; hike with a buddy; pack a first-aid kit, map, compass, headlamp/flashlight, spare clothes, and an emergency blanket; and check weather and park conditions before departure.",
+        "score": 0.4172588,
+        "id": "9f3de924-37f2-4192-870c-8840eecb68be",
+        "created_at": "2026-11-02T12:00:53.214152-08:00",
+        "score_debug": {
+          "combined_score": 0.4172588,
+          "semantic_score": 0.4172588,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was recommended supplemental strength, core, and plyometric work: calf raises 2-3x/week; glute bridges 2-3x/week; core 2-3x/week (planks, Russian twists, leg raises); plyometrics 1-2x/week (jump squats, box jumps, burpees); and full-body strength 1-2x/week (squats, lunges, deadlifts), progressing gradually and listening to the body.",
+        "score": 0.4171065,
+        "id": "e7ba8c14-be58-4a8c-ac4e-f87b40d2b18c",
+        "created_at": "2026-11-02T11:33:25.031719-08:00",
+        "score_debug": {
+          "combined_score": 0.4171065,
+          "semantic_score": 0.4171065,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      },
+      {
+        "memory": "User was provided an 8-week 5K plan (Weeks 1–2): Monday morning easy 3K; Wednesday lunch 2K warm-up, 4×800 m at 3:30–3:45 per 800 m, then 1K cool-down; Friday morning easy 3K. Focus is conversational pace on easy runs to build aerobic base.",
+        "score": 0.41683576,
+        "id": "b1ecb98b-6a4f-44da-9a63-aec19cf25745",
+        "created_at": "2026-11-02T11:30:34.932956-08:00",
+        "score_debug": {
+          "combined_score": 0.41683576,
+          "semantic_score": 0.41683576,
+          "bm25_score": 0.0,
+          "entity_boost": 0.0
+        }
+      }
+    ],
+    "search_latency_ms": 638.8,
+    "total_results": 200
+  },
+  "cutoff_results": {
+    "top_200": {
+      "judgment": "PASS",
+      "score": 1.0,
+      "generated_answer": "Here are commute-friendly ideas, tailored to how you travel:\n\nIf biking\n- Podcasts/audiobooks: queue 35–45 minute episodes; try history (Hardcore History, Lore), culture (Stuff Mom Never Told You), or storytelling/comedy for variety.\n- Language practice: short speaking/listening drills (Duolingo/Babbel audio-only).\n- Mindfulness-on-the-move: 5–10 minutes of breathing prompts or a walking/biking meditation track (keep awareness high).\n- Daily focus: record a 60‑second voice memo with your top 3 priorities.\n- Public speaking reps: rehearse key points or an outline out loud.\n- Music for energy/focus: your film-score playlist (e.g., Hans Zimmer) at low volume.\n- Safety: keep volume low, use one ear/open or bone‑conduction earbuds, and mount your phone; skip noise-canceling.\n\nIf on bus/train\n- Podcasts/audiobooks: mix your usual picks with new genres (history, business, narrative).\n- Read or annotate: Kindle/ebook or a saved article; jot action items in Notes.\n- Language learning: one lesson + 2–3 minutes of vocab review.\n- Micro‑planning: outline today’s schedule and the first task you’ll start at your desk.\n- Mindfulness: 5–10 minute guided session (Headspace) to arrive calm and focused.\n- Light journaling: gratitude (3 lines) or a quick idea dump.\n\nPro tips\n- Create a weekly 40‑minute playlist/queue before Monday.\n- Download episodes/music offline to avoid signal issues.\n- Keep it phone‑scroll free by using “Do Not Disturb” and a pre-set audio queue.",
+      "judge_raw": "<judge_thinking>\nCore requirement: prioritize audio activities (podcasts/audiobooks) beyond true crime/self-improvement (e.g., history); avoid suggesting visually demanding activities; avoid true crime/self-improvement topics.\n\nModel response: \n- Strongly emphasizes podcasts/audiobooks with examples beyond true crime/self-improvement (history, culture, storytelling/comedy, narrative; business is adjacent but not self-help).\n- Offers additional audio-friendly options (language drills, mindfulness, planning, voice memos, music) and safety tips.\n- Mentions reading for bus/train (a visual activity), but it’s secondary and context-appropriate; overall thrust remains audio-first.\n- Does not suggest true crime or self-improvement podcasts.\n\nConclusion: Meets the intent; minor inclusion of reading doesn’t violate “may not prefer.” \n</judge_thinking>\nyes",
+      "memories_evaluated": 200,
+      "reason": "Generated answer: Here are commute-friendly ideas, tailored to how you travel:\n\nIf biking\n- Podcasts/audiobooks: queue 35–45 minute episodes; try history (Hardcore History, Lore), culture (Stuff Mom Never Told You), or storytelling/comedy for variety.\n- Language practice: short speaking/listening drills (Duolingo/Babbel audio-only).\n- Mindfulness-on-the-move: 5–10 minutes of breathing prompts or a walking/biking meditation track (keep awareness high).\n- Daily focus: record a 60‑second voice memo with your top 3 p"
+    }
+  }
+}
