@@ -25,8 +25,9 @@ class TeiEmbedding(EmbeddingBase):
         logger.info("TEI embedder: url=%s, dims=%d", self.url, self.dims)
 
     def _post(self, texts):
+        # an explicit agent: a proxied GPU endpoint (RunPod) answers 403 to urllib's default one
         req = urllib.request.Request(self.url, data=json.dumps({"inputs": texts}).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"}, method="POST")
+                                     headers={"Content-Type": "application/json", "User-Agent": "memory-bench-tei/1"}, method="POST")
         with urllib.request.urlopen(req, timeout=120) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
