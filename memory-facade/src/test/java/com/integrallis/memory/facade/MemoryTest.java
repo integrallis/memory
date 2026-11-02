@@ -100,6 +100,60 @@ class MemoryTest {
     }
   }
 
+  /**
+   * A text longer than the embedder's window is stored, not refused (#65). The toy refuses over 80
+   * characters as the in-process models refuse over their token window; it embeds a bag of words so
+   * a query made of the tail's words lands on the pooled vector.
+   */
+  @Test
+  void aTextLongerThanTheEmbeddersWindowIsAdmittedAndRecalledByItsTail() {
+    Embedder windowed =
+        new Embedder() {
+          @Override
+          public float[] embed(String text) {
+            if (text.length() > 80) {
+              throw new IllegalArgumentException(
+                  "sequence of "
+                      + text.length()
+                      + " tokens exceeds the model's context length of 80");
+            }
+            var vector = new float[32];
+            for (var word : text.split("\\s+")) {
+              if (!word.isEmpty()) {
+                vector[Math.floorMod(word.hashCode(), 32)] += 1;
+              }
+            }
+            return vector;
+          }
+
+          @Override
+          public int dimension() {
+            return 32;
+          }
+        };
+    var mem = Memory.builder().embedder(windowed).clock(clock).build();
+    var head =
+        "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november";
+    var tail = "oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu omega";
+    var decision =
+        mem.remember(
+            SELF,
+            MemoryRecord.create(
+                "long-1",
+                JORDAN,
+                "semantic",
+                head + " " + tail + " " + head + " " + tail,
+                Map.of(),
+                T0));
+    assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
+    assertThat(mem.recall(SELF, JORDAN, "whiskey xray yankee zulu", 5))
+        .extracting(MemoryRecord::id)
+        .contains("long-1");
+    assertThat(mem.longTexts().splitTexts()).isEqualTo(1);
+    assertThat(mem.longTexts().policy()).isEqualTo("split-and-pool");
+    mem.close();
+  }
+
   @Test
   void oneRequiredArgumentStandsUpAWorkingSystem() {
     var decision =

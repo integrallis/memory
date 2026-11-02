@@ -4,6 +4,27 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+### Fixed
+- A store response carries the id that was written (#64). A near duplicate is written under its
+  own id (the store keeps both; `AdmissionTest` documents why), but `POST /api/v1/memories`
+  answered with the neighbour's record and "Memory created successfully", so a caller could not
+  address, pin or erase the record it had just created, and an erasure keyed on the returned id
+  would have erased the neighbour. The response now returns the written record with a message
+  naming the neighbour and the similarity; an exact duplicate answers with the record that
+  already holds the bytes and a message saying nothing was written (the status stays 201 on
+  every path: clients treat the store as idempotent). One LongMemEval-S question
+  stored 273 turns and got 253 distinct ids before this; the harness's `mapped_by_text` counter
+  stays as the check that it is 273 now.
+- A text longer than the embedder's token window is stored, not refused (#65). The in-process
+  models refuse a sequence over their window (2,048 tokens for embeddinggemma) and the server
+  relayed that as HTTP 400, so 188 of 122,407 LongMemEval user turns in one W1.2 replicate were
+  never stored. `WindowedEmbedder` (memory-core) now wraps every embedder the facade is given:
+  a refused text is split at whitespace until every piece embeds and the record's vector is the
+  pieces' length-weighted mean at their norm; the full text is stored and indexed lexically. A
+  refusal that is not about length still propagates. `/api/v1/config` reports `longTextPolicy`
+  (`split-and-pool`), `longTextsSplit` and `longTextMaxPieces`, so an arm records how often the
+  window was hit; the facade exposes the same through `Memory.longTexts()`.
+
 ### Changed
 - `run_longmemeval.py --split s|oracle` (#78): the oracle split (`longmemeval_oracle.json`, pinned to
   revision `98d7416c24`, sha256 recorded in `lme_protocol.json` as `dataset_oracle`) runs under the
@@ -19,6 +40,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   a committed `judged_*.jsonl` under the vendor's unified "lean toward yes" prompt with the vendor's
   verdict rule, model named and dated, no new answers; reports the delta per type against the
   benchmark's own judge.
+- `vendor_judge.py` (#75) also takes `--resume` (a run stopped by a time limit continues from its
+  output files, one verdict per answer). Measured 2026-11-02 (E116): on E112's 1,500 answers the
+  vendor's "lean toward yes" judge prompt adds +3.40 points under gpt-4o-2024-08-06 and +0.47 under
+  gpt-5-2025-08-07; the judge is not where the vendor's 93–94 comes from.
 - Cost and latency columns beside every accuracy row (W1.8, #79). The three harnesses record, per
   question, the reader's prompt and completion tokens as the vendor billed them (`reader_tokens_in`,
   `reader_tokens_out`) and the wall time of the memory search (`search_ms`); per run, a `cost` block
@@ -43,6 +68,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   both runners. `arena.py` is a blind pairwise arena for two variants' outputs over the same
   inputs (seeded order, every pair carries its seed, a tally that reveals the order; human or model
   chooser), after Letta's reflection arena. Self-checks: `check_cutoffs.py`, `check_arena.py`.
+- `memory-bench/harness/run_memory_bench.py` loads `ai-hyz/MemoryAgentBench` at a pinned commit
+  (`--dataset-revision`, default `7ea066982b14…`, the `main` of 2026-11-02 whose last data commit
+  is `00d1946` of 2025-10-07); a branch name is refused and the revision is recorded in every
+  result (`dataset.revision`) and printed by `preflight.py`. Both the benchmark's harness and ours
+  had loaded `main` (#77). `--hit-order rank|oldest-first` chooses how retrieved memories are
+  labelled `Memory 1..k` for the reader: retrieval rank (every cell before #77) or oldest event time
+  first, so the benchmark prompt's "a newer fact has a larger serial number" holds in the context
+  it reads (the benchmark repository's third-party arm does this); one helper behind all four
+  context sites, `check_hit_order.py` as the self-check, arms `cr-bench-prompt-{rank,oldest-first}`.
+- Search and get responses carry `occurredAt`, the event time a memory was stored with, beside
+  `createdAt` (when it was recorded), so a reader can order memories by when things happened.
 - Dependencies: `modeljars` 0.1.34 → 0.1.73, which carries `models` 0.5.9 and `vectors` 0.1.32;
   `gradle.properties` records all three and the build's version guard checks that what resolves is
   what is declared. No source change was needed. Verified with `./gradlew build
