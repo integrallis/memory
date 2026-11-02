@@ -26,6 +26,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
+- `run_longmemeval.py --index-unit turn|session` (#67): one memory per session (the user turns
+  joined, as the calibrated leader indexes; both roles with `--index-roles both`), a session hit read
+  whole; the arm name carries `-session`; arms `lme-s-session-k5` and `-k10` at W1.4's two budgets.
 - BEAM arm (#82): `beam_protocol.py build/check` reads BEAM's protocol from the mem0 benchmark
   suite at a pinned commit by parsing (question types, answer and judge prompts, scoring rules,
   dataset ids and revisions, CC BY-SA licence) into `beam_protocol.json`; `beam_scoring.py` ports
