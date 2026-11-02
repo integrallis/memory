@@ -48,6 +48,7 @@ from openai import OpenAI
 
 import locomo_scoring
 import instruments
+import external_memory
 import model_ids
 import run_memory_bench as bench
 
@@ -302,6 +303,12 @@ def main():
                          "the retrieved context alone contains what the gold answer needs; both: both, with their agreement (#76)")
     ap.add_argument("--max-questions", type=int, default=None, help="per conversation")
     ap.add_argument("--run-tag", default=None)
+    ap.add_argument("--retrieval-from", default=None, metavar="JSONL",
+                    help="read an external system's retrieval (a retrieval log, `mem0_calibration.py convert`) instead of "
+                         "this server: its ranked items under this arm's reader, prompt, judge and F1 (#81)")
+    ap.add_argument("--retrieval-unit", choices=["memory"], default="memory",
+                    help="what an item in --retrieval-from is; 'memory' = an extracted memory carrying its own text, "
+                         "read in rank order as `date: text` lines (E113's dialog-mode reading)")
     ap.add_argument("--require", action="append", metavar="KEY=VALUE")
     ap.add_argument("--output-dir", default="./results")
     ap.add_argument("--checkpoint-every", type=int, default=50)
@@ -310,10 +317,14 @@ def main():
     if not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("FATAL: OPENAI_API_KEY is not set")
     run_tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-    arm = "floor" if args.floor else "judged"
+    arm = "floor" if args.floor else ("external-retrieval" if args.retrieval_from else "judged")
+    external = external_sha = None
+    if args.retrieval_from:
+        external, external_sha, _ = external_memory.load_ranked(args.retrieval_from, args.retrieval_unit)
     max_tokens = PROTOCOL["reading"]["completion"]["max_tokens"]
     print(f"{COMPETENCY} {arm} arm — reader {args.model}, judge {args.judge_model}, k={args.retrieve_num}, tag {run_tag}")
     data, dataset_sha = load_dataset(args.dataset, args.download)
+    conv_index = {c["sample_id"]: i for i, c in enumerate(data)}  # before filtering: mem0 names conversations by position
     if args.conversations:
         wanted = {s.strip() for s in args.conversations.split(",") if s.strip()}
         data = [c for c in data if c["sample_id"] in wanted]
@@ -328,7 +339,7 @@ def main():
     probe(judge.client, args.judge_model, "judge")
 
     server_config = {}
-    if not args.floor:
+    if not args.floor and external is None:
         if not client.healthy():
             raise SystemExit(f"server at {args.base_url} failed the health check")
         server_config = client.config()
@@ -349,6 +360,8 @@ def main():
         "protocol": {"source": PROTOCOL["source"], "topk": args.retrieve_num, "cutoffs": cutoffs, "judge_mode": args.judge_mode, "reader_completion": PROTOCOL["reading"]["completion"],
                      "judge": PROTOCOL["scoring"]["mem0_judge"], "locomo_f1": PROTOCOL["scoring"]["locomo_f1"]},
         "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"]},
+        "external_retrieval": ({"path": args.retrieval_from, "sha256": external_sha, "unit": args.retrieval_unit,
+                                "questions": len(external)} if external is not None else None),
         "reader_model": args.model, "reader_models_resolved": {},
         "judge_model": args.judge_model, "judge_models_resolved": {},
         "openai_retries": 0, "judge_retries": 0, "judge_unparsed": 0, "question_failures": 0,
@@ -390,7 +403,7 @@ def main():
         conv = conversation["conversation"]
         speakers = (conv.get("speaker_a", ""), conv.get("speaker_b", ""))
         id_map = text_map = None
-        if not args.floor:
+        if not args.floor and external is None:
             user_id = f"{run_tag}-{sid}"
             id_map, text_map, stored, failures, undated, seconds = ingest(client, conv, user_id, args.store_workers)
             total_turns += stored
@@ -409,6 +422,17 @@ def main():
                 if args.floor:
                     prompt = P["CONV_START_PROMPT"].format(*speakers) + "\n\n" + template.format(posed)
                     row.update(retrieved=0, context_lines=0, unmapped=0, mapped_by_text=0)
+                elif external is not None:
+                    key = external_memory.locomo_key(conv_index[sid], i)
+                    items = external.get(key)
+                    if items is None:
+                        raise KeyError(f"no retrieval results for {key} ({qid}) in {args.retrieval_from}")
+                    sep, join = P["context_date_sep"], P["context_line_sep"]
+                    context, lines = external_memory.memory_context(items, args.retrieve_num, sep, join)
+                    contexts = {c: external_memory.memory_context(items, c, sep, join)[0] for c in cutoffs if c != args.retrieve_num}
+                    prompt = context + "\n\n" + template.format(posed)
+                    row.update(retrieved=len(items), context_lines=lines, unmapped=0, mapped_by_text=0,
+                               external_key=key, evidence_recall=None)
                 else:
                     hits = client.search(qa["question"], user_id, "locomo")
                     context, dia_ids, unmapped, by_text = context_of(hits, id_map, text_map, args.retrieve_num)
@@ -435,7 +459,7 @@ def main():
                            judge_label=label, judge_response=judge_text)
                 if raw is not None:
                     row.update(reader_tokens_in=client.usage.last["prompt_tokens"], reader_tokens_out=client.usage.last["completion_tokens"])
-                if not args.floor:
+                if not args.floor and external is None:
                     row["search_ms"] = client.last_search_ms
                 if sufficiency is not None and not args.floor:
                     if category == 5:
@@ -473,7 +497,7 @@ def main():
     pred_f.close()
     results["ingest"] = {"turns_stored": int(total_turns), "seconds": round(total_seconds, 1),
                          "turns_per_second": round(total_turns / total_seconds, 2) if total_seconds else None}
-    if not args.floor:
+    if not args.floor and external is None:
         try:
             results["server_config_after"] = client.config()
         except Exception as exc:  # noqa: BLE001

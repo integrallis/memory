@@ -1,0 +1,9 @@
+tei_embedder.py is derived from mem0ai/memory-benchmarks docker/mem0/sagemaker_embedder.py
+(identical at edcd6f1d42400837b1fcb6997716f1769dc51a37, which carries no LICENSE file, and at
+4b61c5d, after the repository's relicensing in f75666d), Copyright mem0ai, licensed under the
+Apache License, Version 2.0: https://github.com/mem0ai/memory-benchmarks/blob/main/LICENSE
+(http://www.apache.org/licenses/LICENSE-2.0). Changes: the request is sent over HTTP to a local
+text-embeddings-inference container instead of a SageMaker endpoint.
+
+Everything else in this directory is original to this repository. mem0 itself and the
+memory-benchmarks harness are fetched at pinned commits by setup.sh and are not redistributed.

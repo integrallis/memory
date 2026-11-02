@@ -1,0 +1,18 @@
+# Deviations from mem0's own setup (W1.10, #81)
+
+- **D1 — embedder hosting.** mem0 served Qwen3-Embedding-0.6B from text-embeddings-inference on
+  SageMaker (`tei-qwen-600m-staging`); here the same weights at the revision current on the run
+  date run in TEI 1.9.3 locally, and `tei_embedder.py` sends the same request and applies the same
+  768-dim truncation as their `sagemaker_embedder.py`. The SageMaker TEI version is not recorded
+  upstream. TEI runs with `--max-batch-tokens 4096` (the default 16,384 was OOM-killed in an 8 GB
+  Docker VM at warm-up); batching changes throughput, not the vectors.
+- **D2 — gpt-5 host and snapshot.** Their extraction ran on Azure OpenAI deployment `gpt-5`, their
+  answerer and judge on OpenAI `gpt-5`; here all three run on OpenAI, pinned to `gpt-5-2025-08-07`.
+  The snapshot behind their alias on the run date is not recorded; the usage log records the model
+  served on every call.
+- **D3 — the date mem0 believes it is.** Their OSS server never forwards the session timestamp to
+  `Memory.add()` (`docker/mem0/main.py`, `add_memories`), so mem0 stamps every memory with ingestion
+  time and the extractor resolves relative dates against the day it runs. Reproduced unchanged;
+  the day differs (their run: 2026-04-04 to -07; ours: this run's date), so a phrase like "last
+  spring" resolves to a different year. Expected to touch temporal-reasoning; the direction is not
+  known in advance.

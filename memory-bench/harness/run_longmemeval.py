@@ -57,6 +57,7 @@ from openai import OpenAI
 import model_ids
 import run_memory_bench as bench
 import instruments
+import external_memory
 from instruments import SUFFICIENCY_PROMPT, SufficiencyJudge, cutoff_plan  # noqa: F401 - re-exported for check_cutoffs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -433,9 +434,11 @@ def main():
                     help="read retrieval results from a LongMemEval-format retrieval log (one line per question with "
                          "retrieval_results.ranked_items[].corpus_id) instead of this server: an external system's "
                          "retrieval under this arm's reader, judge and floor (W1.4)")
-    ap.add_argument("--retrieval-unit", choices=["session", "turn"], default="session",
+    ap.add_argument("--retrieval-unit", choices=["session", "turn", "memory"], default="session",
                     help="what a corpus_id in --retrieval-from names; with 'session' the whole session is read "
-                         "(run_generation.py flat-session), with 'turn' the turn is expanded to its round (flat-turn)")
+                         "(run_generation.py flat-session), with 'turn' the turn is expanded to its round (flat-turn), "
+                         "with 'memory' the item is an extracted memory carrying its own text (mem0, #81): the top k "
+                         "by rank, read oldest-first, one block per date")
     ap.add_argument("--cutoffs", default="", metavar="K,K,...",
                     help="also read and judge the same retrieval at these k (the arm's --retrieve-num is always "
                          "included); one retrieval, one ingestion, a reader+judge pass per k (#76)")
@@ -473,7 +476,10 @@ def main():
         arm += "-session"
     if args.split == "oracle":
         arm += "-oracle"
-    external, external_sha = (load_external_retrieval(args.retrieval_from) if args.retrieval_from else (None, None))
+    if args.retrieval_from and args.retrieval_unit == "memory":
+        external, external_sha, _ = external_memory.load_ranked(args.retrieval_from, "memory")
+    else:
+        external, external_sha = (load_external_retrieval(args.retrieval_from) if args.retrieval_from else (None, None))
     gen_length = PROTOCOL["reading"]["gen_length"][args.reading]
     model_max = PROTOCOL["reading"]["model_max_length"].get(args.model, 128000)
     context_limit = model_max - gen_length - 1000
@@ -598,10 +604,18 @@ def main():
                 ids = external.get(qid)
                 if ids is None:
                     raise KeyError(f"no retrieval results for {qid} in {args.retrieval_from}")
-                history, rounds, unmapped = history_from_external(entry, ids, args.retrieval_unit, args.retrieve_num, args.history_format)
+                if args.retrieval_unit == "memory":
+                    block = PROTOCOL["reading"]["session_block"]
+                    history, rounds = external_memory.memory_history(ids, args.retrieve_num, block)
+                    unmapped = 0
+                    histories = {c: external_memory.memory_history(ids, c, block)[0]
+                                 for c in cutoffs if c != args.retrieve_num}
+                    ids = [it["corpus_id"] for it in ids]
+                else:
+                    history, rounds, unmapped = history_from_external(entry, ids, args.retrieval_unit, args.retrieve_num, args.history_format)
+                    histories = {c: history_from_external(entry, ids, args.retrieval_unit, c, args.history_format)[0]
+                                 for c in cutoffs if c != args.retrieve_num}
                 history, history_tokens, truncated = truncate(history, encoding, context_limit)
-                histories = {c: history_from_external(entry, ids, args.retrieval_unit, c, args.history_format)[0]
-                             for c in cutoffs if c != args.retrieve_num}
                 prompt = PROTOCOL["reading"]["templates"][args.reading].format(history, entry["question_date"], entry["question"])
                 row.update(turns_stored=0, store_failures=0, retrieved=len(ids), rounds=rounds, unmapped=unmapped,
                            mapped_by_text=0, history_tokens=history_tokens, truncated=truncated, ingest_seconds=0.0,

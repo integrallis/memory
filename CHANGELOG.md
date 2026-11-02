@@ -147,6 +147,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- mem0 OSS calibration harness (W1.10, #81): `memory-bench/external/mem0/` builds mem0's own OSS
+  benchmark stack at the commits behind its published OSS LongMemEval rows (mem0 `a6130c5`,
+  memory-benchmarks `edcd6f1`, Python dependencies resolved as of the run date, Qwen3-Embedding-0.6B
+  in TEI, Qdrant 1.17.1) and records every OpenAI response's usage. `external_memory.py` carries an
+  external system's extracted memories as retrieval unit `memory`: `run_longmemeval.py
+  --retrieval-unit memory` reads the top k oldest-first in date blocks, `run_locomo.py
+  --retrieval-from ... --retrieval-unit memory` reads them in rank order as E113 does.
+  `mem0_calibration.py convert` turns mem0's runner output into a retrieval log; `compare` checks a
+  run against the committed artefact (identical ids, verdict agreement, per type) and exits 1
+  outside the frozen tolerance (1.96·√2·SE). Arms `lme-mem0oss-cutoffs`, `locomo-mem0oss-cutoffs`.
+  Protocol and decision rules in `benchmark-results/2026-11-02-w1.10-mem0-oss/`.
 - Working-memory sessions over REST (W1.5, #10): `POST /api/v1/sessions/{id}/messages` appends a
   turn, `GET /api/v1/sessions/{id}` reads the session (summary, raw turns with their consumed flag,
   budget), `POST .../promote` extracts the unconsumed turns and promotes them into long-term memory
