@@ -1,6 +1,6 @@
 # G11 (#77) — MemoryAgentBench pinned to a commit; the benchmark prompt with memories oldest-first
 
-Status: rank arm complete (n=3); oldest-first arm running (this record is updated when it lands).
+Status: complete. Both arms n=3. **Null: oldest-first does not clear the decision rule; rank order stays.**
 Every number reported here is re-derived by `regenerate.sh` from `raw/`.
 
 **Why.** Both the benchmark's harness and ours loaded `ai-hyz/MemoryAgentBench` at `main`, so two
@@ -63,3 +63,22 @@ differs from the arm's `require` block, is MISSING, not averaged.
   85.3 / 75.0, FC-MH 58.3 / 50.7 / 49.0 / 35.0 (means over replicates); dataset revision
   `7ea066982b14` and `hit_order: rank` read back from every result. Raw evidence in
   `raw/rank-r{1,2,3}-cpx62/`; manifest `replicates-rank.json`. Oldest-first arm started 10:11Z.
+- 2026-11-02T15:49Z **oldest-first arm complete**, 3 of 3 ok on the same cpx62 and jar (`206abb16c81a`, commit
+  `fe7aed8`): SubEM 65.88 / 64.75 / 65.50 → **65.38 ± 0.58** [63.95, 66.81]; FC-SH samples 92.0 / 80.0 / 86.0 /
+  77.0, FC-MH 55.7 / 43.3 / 54.0 / 35.0 (means over replicates); revision `7ea066982b14` and
+  `hit_order: oldest-first` read back from every result. Raw evidence in `raw/oldest-first-r{1,2,3}-cpx62/`.
+
+## Result (re-derived by `regenerate.sh`)
+
+| arm | n | FC average (SubEM, mean ± sd, 95% t) |
+|---|---|---|
+| rank order | 3 | 64.92 ± 0.73 [63.10, 66.74] |
+| oldest-first | 3 | 65.38 ± 0.58 [63.95, 66.81] |
+
+**Decision: null.** The oldest-first mean lies inside the rank arm's 95 % interval, so the rule's
+first condition fails and rank order stays the default; the slice condition is not reached. The
+hypothesis's direction held on single-hop (every FC-SH sample's mean is higher under oldest-first,
+by 0.7 to 4.3 points) and multi-hop moved both ways (−7.4 at 32k, +5.0 at 64k), but at n=3 neither
+the average nor the reading of slices supports adoption. What this cannot test: the production
+prompt, which has no serial-number rule (E110 not re-run, as frozen above). The pin itself is a
+recorded fact, not a measurement.
