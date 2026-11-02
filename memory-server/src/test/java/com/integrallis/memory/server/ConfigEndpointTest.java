@@ -86,6 +86,12 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.sessionKeepRecent", is("4")))
         .andExpect(jsonPath("$.data.sessionAutoCompact", is("false")))
         .andExpect(jsonPath("$.data.sessionCompactions", is("0")))
+        // hosted-call counters (W1.8): empty while the stage is off, a count once it has run
+        .andExpect(jsonPath("$.data.factsCalls", is("")))
+        .andExpect(jsonPath("$.data.rerankCalls", is("")))
+        .andExpect(jsonPath("$.data.summarizerCalls", is("")))
+        .andExpect(jsonPath("$.data.longTextPolicy", is("split-and-pool")))
+        .andExpect(jsonPath("$.data.longTextsSplit", is("0")))
         .andExpect(jsonPath("$.data.build").exists());
   }
 
