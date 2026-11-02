@@ -1,0 +1,61 @@
+{
+  "name": "ls-compact",
+  "description": "W1.5 compaction arm: the same replay with auto-compaction on (budget 8,000 estimated tokens, keep-recent 4, summarizer gpt-4o-mini-2024-07-18): an append that outgrows the budget promotes the turns into long-term memory and folds the consumed ones into the summary; the reader sees the summary, the raw window and the top-20 recalled memories. Compactions read from /config's counters per question.",
+  "competency": "LongMemEval-S-longsession",
+  "competency_flag": false,
+  "harness_script": "run_longsession.py",
+  "server": {
+    "env": {
+      "MEMORY_FACTS": "false",
+      "MEMORY_GRAPH_HOPS": "0",
+      "MEMORY_EMBEDDER": "gemma",
+      "MEMORY_SESSION_AUTO_COMPACT": "true",
+      "MEMORY_SESSION_MAX_TOKENS": "8000",
+      "MEMORY_SESSION_KEEP_RECENT": "4",
+      "MEMORY_SUMMARIZER": "true",
+      "MEMORY_SUMMARIZER_MODEL": "gpt-4o-mini-2024-07-18"
+    },
+    "jvm": [
+      "-Xmx12g",
+      "-Dvectors.gguf.threads=3"
+    ],
+    "workers_by_box": {
+      "ccx33": 2,
+      "cpx62": 5,
+      "cpx51": 5
+    },
+    "ready_timeout_seconds": 900
+  },
+  "require": {
+    "facts": "false",
+    "graphHops": "0",
+    "embedder": "gemma",
+    "sessionAutoCompact": "true",
+    "sessionMaxTokens": "8000",
+    "sessionKeepRecent": "4",
+    "summarizer": "true",
+    "summarizerModel": "gpt-4o-mini-2024-07-18"
+  },
+  "preflight": false,
+  "harness": [
+    "--dataset",
+    "/root/datasets/longmemeval_s_cleaned.json",
+    "--download",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-2024-08-06",
+    "--reading",
+    "cot",
+    "--history-format",
+    "json",
+    "--recall-k",
+    "20",
+    "--subset",
+    "150",
+    "--seed",
+    "20261102",
+    "--workers",
+    "5"
+  ]
+}

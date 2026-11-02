@@ -58,6 +58,10 @@ public class ConfigController {
   private final RetrievalSettings retrieval;
   private final TypeRegistry types;
   private final String embedder;
+  private final SessionCounters sessionCounters;
+  private final int sessionMaxTokens;
+  private final int sessionKeepRecent;
+  private final boolean sessionAutoCompact;
   private final int embedderWorkers;
   private final boolean rerank;
   private final String rerankModel;
@@ -84,6 +88,10 @@ public class ConfigController {
   public ConfigController(
       RetrievalSettings retrieval,
       TypeRegistry types,
+      SessionCounters sessionCounters,
+      @Value("${memory.server.sessions.max-tokens:8000}") int sessionMaxTokens,
+      @Value("${memory.server.sessions.keep-recent:4}") int sessionKeepRecent,
+      @Value("${memory.server.sessions.auto-compact:false}") boolean sessionAutoCompact,
       @Value("${memory.server.embedder:gemma}") String embedder,
       @Value("${memory.server.embedder-workers:0}") int embedderWorkers,
       @Value("${memory.server.rerank.enabled:false}") boolean rerank,
@@ -114,6 +122,10 @@ public class ConfigController {
     this.retrieval = retrieval;
     this.types = types;
     this.embedder = embedder;
+    this.sessionCounters = sessionCounters;
+    this.sessionMaxTokens = sessionMaxTokens;
+    this.sessionKeepRecent = sessionKeepRecent;
+    this.sessionAutoCompact = sessionAutoCompact;
     this.embedderWorkers = embedderWorkers;
     this.rerank = rerank;
     this.rerankModel = rerankModel;
@@ -160,12 +172,16 @@ public class ConfigController {
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
     config.put("embedder", embedder);
     config.put("embedderWorkers", String.valueOf(embedderWorkers));
-    // The embedder's window is handled, not relayed as a refusal (#65): the policy's name and how
-    // often it has been hit, so an arm can report what fraction of its texts were pooled.
-    var longTexts = memory.longTexts();
-    config.put("longTextPolicy", longTexts.policy());
-    config.put("longTextsSplit", String.valueOf(longTexts.splitTexts()));
-    config.put("longTextMaxPieces", String.valueOf(longTexts.maxPieces()));
+    // Working-memory sessions (W1.5, #10): the budget and window, and what has fired since start,
+    // so an arm reads "compaction fired" from the server rather than inferring it.
+    config.put("sessionMaxTokens", String.valueOf(sessionMaxTokens));
+    config.put("sessionKeepRecent", String.valueOf(sessionKeepRecent));
+    config.put("sessionAutoCompact", String.valueOf(sessionAutoCompact));
+    config.put("sessionMessagesAppended", String.valueOf(sessionCounters.messagesAppended.get()));
+    config.put("sessionPromotions", String.valueOf(sessionCounters.promotions.get()));
+    config.put("sessionRecordsPromoted", String.valueOf(sessionCounters.recordsPromoted.get()));
+    config.put("sessionCompactions", String.valueOf(sessionCounters.compactions.get()));
+    config.put("sessionMessagesFolded", String.valueOf(sessionCounters.messagesFolded.get()));
     config.put("rerank", String.valueOf(rerank));
     config.put("rerankModel", rerank ? rerankModel : "");
     config.put("rerankOverFetch", rerank ? String.valueOf(rerankOverFetch) : "");

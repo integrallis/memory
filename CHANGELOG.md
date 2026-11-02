@@ -4,26 +4,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
-### Fixed
-- A store response carries the id that was written (#64). A near duplicate is written under its
-  own id (the store keeps both; `AdmissionTest` documents why), but `POST /api/v1/memories`
-  answered with the neighbour's record and "Memory created successfully", so a caller could not
-  address, pin or erase the record it had just created, and an erasure keyed on the returned id
-  would have erased the neighbour. The response now returns the written record with a message
-  naming the neighbour and the similarity; an exact duplicate answers with the record that
-  already holds the bytes and a message saying nothing was written (the status stays 201 on
-  every path: clients treat the store as idempotent). One LongMemEval-S question
-  stored 273 turns and got 253 distinct ids before this; the harness's `mapped_by_text` counter
-  stays as the check that it is 273 now.
-- A text longer than the embedder's token window is stored, not refused (#65). The in-process
-  models refuse a sequence over their window (2,048 tokens for embeddinggemma) and the server
-  relayed that as HTTP 400, so 188 of 122,407 LongMemEval user turns in one W1.2 replicate were
-  never stored. `WindowedEmbedder` (memory-core) now wraps every embedder the facade is given:
-  a refused text is split at whitespace until every piece embeds and the record's vector is the
-  pieces' length-weighted mean at their norm; the full text is stored and indexed lexically. A
-  refusal that is not about length still propagates. `/api/v1/config` reports `longTextPolicy`
-  (`split-and-pool`), `longTextsSplit` and `longTextMaxPieces`, so an arm records how often the
-  window was hit; the facade exposes the same through `Memory.longTexts()`.
+### Added
+- Working-memory sessions over REST (W1.5, #10): `POST /api/v1/sessions/{id}/messages` appends a
+  turn, `GET /api/v1/sessions/{id}` reads the session (summary, raw turns with their consumed flag,
+  budget), `POST .../promote` extracts the unconsumed turns and promotes them into long-term memory
+  through admission, `POST .../compact` folds the consumed turns beyond the recent window into the
+  summary (409 without a summarizer), `DELETE` clears the session. Settings
+  `memory.server.sessions.max-tokens` (8000), `keep-recent` (4) and `auto-compact` (false; on, an
+  append that outgrows the budget promotes and compacts as the capture advisor does in-process).
+  `/api/v1/config` reports the three settings and five counters (`sessionMessagesAppended`,
+  `sessionPromotions`, `sessionRecordsPromoted`, `sessionCompactions`, `sessionMessagesFolded`), so
+  a long-session arm reads "compaction fired" from the server. `TurnExtractor` (memory-core) is the
+  model-free extractor behind promotion: each user or assistant turn becomes one episodic memory.
 
 ### Changed
 - `run_longmemeval.py --index-unit turn|session` (#67): one memory per session (the user turns
