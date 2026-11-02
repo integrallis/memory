@@ -1,0 +1,48 @@
+{
+  "name": "beam-100k-judged",
+  "description": "BEAM 100K under our protocol (#82): conversations ingested one record per user+assistant exchange (the suite's add unit), no fact extraction, hybrid k=50 with cutoffs 10/20/50 read from one retrieval; BEAM's own answer prompt by gpt-4o-mini-2024-07-18, its nugget judge prompt by gpt-4o-2024-08-06 (the vendor used gpt-5 for both: a recorded deviation), scored as the suite scores (pass = nugget mean >= 0.5; event ordering by Kendall tau-b). Data CC BY-SA, downloaded at run time, never committed.",
+  "competency": "BEAM",
+  "competency_flag": false,
+  "harness_script": "run_beam.py",
+  "server": {
+    "env": {
+      "MEMORY_FACTS": "false",
+      "MEMORY_GRAPH_HOPS": "0",
+      "MEMORY_EMBEDDER": "gemma"
+    },
+    "jvm": [
+      "-Xmx12g",
+      "-Dvectors.gguf.threads=3"
+    ],
+    "workers_by_box": {
+      "ccx33": 2,
+      "cpx62": 5,
+      "cpx51": 5
+    },
+    "ready_timeout_seconds": 900
+  },
+  "require": {
+    "facts": "false",
+    "graphHops": "0",
+    "embedder": "gemma"
+  },
+  "preflight": false,
+  "harness": [
+    "--split",
+    "100K",
+    "--cache-dir",
+    "/root/datasets/beam",
+    "--unit",
+    "pair",
+    "--retrieve-num",
+    "50",
+    "--cutoffs",
+    "10,20,50",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--judge-model",
+    "gpt-4o-2024-08-06",
+    "--store-workers",
+    "4"
+  ]
+}
