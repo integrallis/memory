@@ -67,6 +67,30 @@ class MemoryApiControllerTest {
    * one-hot of its hash, so two different texts in the same bucket are a cosine-1.0 near duplicate;
    * the store writes the second under its own id and must say so, not hand back the neighbour's.
    */
+  /** #77: a hit carries the event time it was stored with, distinct from when it was recorded. */
+  @Test
+  void aStoredOccurredAtComesBackOnTheHitSoAReaderCanOrderByEventTime() throws Exception {
+    var id =
+        store(
+            Map.of(
+                "userId", "jordan",
+                "memoryType", "semantic",
+                "text", "The Rodez office opened in March.",
+                "occurredAt", "2001-02-03T04:05:06Z"));
+    mvc.perform(get("/api/v1/memories/semantic/" + id).param("userId", "jordan"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.occurredAt").value("2001-02-03T04:05:06Z"))
+        .andExpect(jsonPath("$.data.createdAt").exists());
+    mvc.perform(
+            post("/api/v1/memories/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of("userId", "jordan", "query", "Rodez office", "limit", 3))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].occurredAt").value("2001-02-03T04:05:06Z"));
+  }
+
   @Test
   void aNearDuplicateReturnsTheIdThatWasWrittenAndNamesItsNeighbour() throws Exception {
     var first = "Jordan keeps the budget spreadsheet in the shared drive.";

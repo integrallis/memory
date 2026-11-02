@@ -1,0 +1,29 @@
+=== 2026-11-02T05:06:30Z START: /root/venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt bench --model gpt-4o-mini-2024-07-18 --retrieve-num 40 --chunk-size 1000 --chunk-overlap 100 --max-answer-tokens 10 --max-questions 100 --store-workers 4 --graph-walk --hit-order rank --require facts=true --require factsModel=gpt-4o-mini-2024-07-18 --require graphHops=3 --require supersede=true --run-tag cr-bench-prompt-rank-r1 --output-dir /root/results/cr-bench-prompt-rank-r1 ===
+answer cap: 10 tokens  (overridden)
+[config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated  graphHops=3  narrateExpansion=true  embedder=gemma  embedderWorkers=5  rerank=false  facts=true  factsModel=gpt-4o-mini-2024-07-18  factsModelResolved=gpt-4o-mini-2024-07-18  factsResponseMismatches=0  factsCallFailures=0  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=off  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  lastWriteWins=false  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)  type.semantic=inherits  type.episodic=inherits  type.procedural=inherits  type.entity=inherits  type.persona=inherits  type.toolbox=inherits  type.workflow=inherits  type.summary.section=inherits  type.summary.arc=inherits  type.summary.global=inherits  type.trunk=inherits
+[config] verified: facts=true, factsModel=gpt-4o-mini-2024-07-18, graphHops=3, supersede=true
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[dataset] ai-hyz/MemoryAgentBench @ 7ea066982b140a19337e17e60d45d4076e042faf split=Conflict_Resolution samples=8
+samples: 8 — factconsolidation_mh_6k, factconsolidation_mh_32k, factconsolidation_mh_64k, factconsolidation_mh_262k, factconsolidation_sh_6k, factconsolidation_sh_32k, factconsolidation_sh_64k, factconsolidation_sh_262k
+sample 0: stored 7/7 chunks in 49s (4 workers)
+sample 1: stored 36/36 chunks in 211s (4 workers)
+sample 2: stored 73/73 chunks in 411s (4 workers)
+sample 3: stored 298/298 chunks in 1706s (4 workers)
+sample 4: stored 7/7 chunks in 48s (4 workers)
+sample 5: stored 36/36 chunks in 214s (4 workers)
+sample 6: stored 73/73 chunks in 503s (4 workers)
+sample 7: stored 298/298 chunks in 1801s (4 workers)
+  factconsolidation_mh_262k: SubEM 37.00% F1 38.45% (n=100)
+  factconsolidation_mh_32k: SubEM 48.00% F1 49.47% (n=100)
+  factconsolidation_mh_64k: SubEM 48.00% F1 48.67% (n=100)
+  factconsolidation_mh_6k: SubEM 52.00% F1 52.30% (n=100)
+  factconsolidation_sh_262k: SubEM 75.00% F1 78.12% (n=100)
+  factconsolidation_sh_32k: SubEM 80.00% F1 80.40% (n=100)
+  factconsolidation_sh_64k: SubEM 87.00% F1 86.73% (n=100)
+  factconsolidation_sh_6k: SubEM 88.00% F1 88.07% (n=100)
+
+*** 1 EXTRACTION CALL(S) FAILED on the server — those documents were stored whole. This is not a clean facts arm. ***
+
+Conflict_Resolution: SubEM 64.38%  F1 65.28%  (n=800)
+saved: /root/results/cr-bench-prompt-rank-r1/results_Conflict_Resolution_20261102_064109.json
+=== 2026-11-02T06:41:10Z OK: /root/venv/bin/python -u run_memory_bench.py --competency Conflict_Resolution --prompt bench --model gpt-4o-mini-2024-07-18 --retrieve-num 40 --chunk-size 1000 --chunk-overlap 100 --max-answer-tokens 10 --max-questions 100 --store-workers 4 --graph-walk --hit-order rank --require facts=true --require factsModel=gpt-4o-mini-2024-07-18 --require graphHops=3 --require supersede=true --run-tag cr-bench-prompt-rank-r1 --output-dir /root/results/cr-bench-prompt-rank-r1 ===
