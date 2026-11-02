@@ -15,6 +15,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   every path: clients treat the store as idempotent). One LongMemEval-S question
   stored 273 turns and got 253 distinct ids before this; the harness's `mapped_by_text` counter
   stays as the check that it is 273 now.
+- A text longer than the embedder's token window is stored, not refused (#65). The in-process
+  models refuse a sequence over their window (2,048 tokens for embeddinggemma) and the server
+  relayed that as HTTP 400, so 188 of 122,407 LongMemEval user turns in one W1.2 replicate were
+  never stored. `WindowedEmbedder` (memory-core) now wraps every embedder the facade is given:
+  a refused text is split at whitespace until every piece embeds and the record's vector is the
+  pieces' length-weighted mean at their norm; the full text is stored and indexed lexically. A
+  refusal that is not about length still propagates. `/api/v1/config` reports `longTextPolicy`
+  (`split-and-pool`), `longTextsSplit` and `longTextMaxPieces`, so an arm records how often the
+  window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
 - Dependencies: `modeljars` 0.1.34 → 0.1.73, which carries `models` 0.5.9 and `vectors` 0.1.32;
@@ -73,6 +82,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- `memory-bench/harness/run_longmemeval.py --retrieval-from <jsonl> --retrieval-unit session|turn`:
+  reads another system's retrieval log in LongMemEval's own format and runs it under this arm's
+  reader, reading prompt, judge and floor (the benchmark's flat-session / flat-turn branches), so a
+  leader is compared under one protocol. `mempalace_raw_retrieval.py` is our implementation of
+  MemPalace's raw session retrieval (read at source) with a question-by-question comparator against
+  its committed result file; arms `lme-mempalace-k5.json` and `lme-mempalace-k10.json`.
+  Measured 2026-11-02 (E114, `benchmark-results/2026-11-02-w1.4-leader-calibration/`): the
+  retrieval reproduces MemPalace's published 96.6 % R@5 exactly (500 of 500 questions identical);
+  under E112's reader, prompt, judge and floor it scores 71.60 ± 0.80 at five sessions (≈ 13.6k
+  tokens) and 70.53 ± 1.15 at ten (≈ 26.0k tokens, the budget E112 read), against our 68.07 ± 0.42
+  — a published null for our turn-level retrieval unit on this benchmark.
 - `memory-bench/harness/run_locomo.py`: LoCoMo-10 under the benchmark's own reading prompt, scored
   two ways — LoCoMo's Porter-stemmed token F1 with its per-category rules (`locomo_scoring.py`,
   re-implemented and cross-checked against the clone) and the Mem0 paper's LLM judge

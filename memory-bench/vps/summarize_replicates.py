@@ -36,6 +36,20 @@ import os
 import statistics
 import sys
 
+
+# The repository root: this file lives at memory-bench/vps/.
+REPO_ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+
+
+def repo_relative(path):
+    """A path inside the repository is recorded relative to its root, never as the absolute path of
+    whichever checkout ran the summary: a summary regenerated on another machine is then byte-equal
+    and carries no local directory. A path outside the repository is recorded as given."""
+    real = os.path.realpath(path)
+    if real == REPO_ROOT or real.startswith(REPO_ROOT + os.sep):
+        return os.path.relpath(real, REPO_ROOT)
+    return path
+
 # Two-sided 95% Student t critical values by degrees of freedom; 1.960 beyond the table.
 T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306,
        9: 2.262, 10: 2.228, 11: 2.201, 12: 2.179, 13: 2.160, 14: 2.145, 15: 2.131, 16: 2.120,
@@ -320,7 +334,7 @@ def main():
     out_dir = args.out or base_dir
     os.makedirs(out_dir, exist_ok=True)
     summary = {"manifest": [os.path.relpath(m, out_dir) for m in args.manifest], "arm": manifest.get("arm"),
-               "arm_file": args.arm, "competency": manifest.get("competency"),
+               "arm_file": repo_relative(args.arm) if args.arm else None, "competency": manifest.get("competency"),
                "aggregate": agg, "replicates": replicates, "arm_mismatches": mismatches}
     with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)

@@ -120,6 +120,31 @@ class MemoryApiControllerTest {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.data.id").value(id))
         .andExpect(jsonPath("$.message", containsString("already stored as " + id)));
+  /** #65: a text longer than the embedder's window is stored and found, never refused with 400. */
+  @Test
+  void aTextLongerThanTheEmbeddersWindowIsStoredNotRefused() throws Exception {
+    var sentence = "the quarterly budget review moved to thursday afternoon because of travel ";
+    var text = sentence.repeat(45) + "and the tail mentions the zanzibar logistics contract";
+    assertThat(text.length()).isGreaterThan(2048);
+    var id = store(Map.of("userId", "jordan", "memoryType", "semantic", "text", text));
+    mvc.perform(
+            post("/api/v1/memories/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "userId",
+                            "jordan",
+                            "query",
+                            "zanzibar logistics contract",
+                            "limit",
+                            5))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[*].id", hasItem(id)));
+    mvc.perform(get("/api/v1/config"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.longTextPolicy").value("split-and-pool"))
+        .andExpect(jsonPath("$.data.longTextsSplit").value(not("0")));
   }
 
   @TestConfiguration
@@ -136,6 +161,14 @@ class MemoryApiControllerTest {
       return new Embedder() {
         @Override
         public float[] embed(String text) {
+          // Refuses over 2,048 characters the way the in-process models refuse over their token
+          // window (#65): the server must store such a text, not relay the refusal as a 400.
+          if (text.length() > 2048) {
+            throw new IllegalArgumentException(
+                "sequence of "
+                    + text.length()
+                    + " tokens exceeds the model's context length of 2048");
+          }
           var vector = new float[8];
           vector[Math.floorMod(text.hashCode(), 8)] = 1;
           return vector;

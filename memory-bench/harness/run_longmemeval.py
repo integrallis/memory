@@ -257,6 +257,66 @@ def history_string(entry, hits, id_map, text_map, k, history_format):
     return text, len(rounds), unmapped, unmapped_hits, by_text
 
 
+def load_external_retrieval(path):
+    """A LongMemEval-format retrieval log: question_id -> ranked corpus ids. The file's own sha256 is
+    recorded in the results so the retrieval it stands for can be named exactly."""
+    ranked = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            ranked[row["question_id"]] = [it["corpus_id"] for it in row["retrieval_results"]["ranked_items"]]
+    return ranked, sha256_of(path)
+
+
+def history_from_external(entry, corpus_ids, unit, k, history_format):
+    """run_generation.py's flat-session / flat-turn branches over an external ranking: sessions by id
+    (the 'noans_'/'answer_' spelling normalised as upstream does), or turns expanded to rounds."""
+    index = {sid: i for i, sid in enumerate(entry["haystack_session_ids"])}
+    rounds = []
+    unmapped = 0
+    for cid in corpus_ids[:k]:
+        sid = cid.replace("noans_", "answer_")
+        if unit == "turn" and "_turn_" in sid:
+            sid, t = sid.rsplit("_turn_", 1)
+            s = index.get(sid)
+            if s is None:
+                unmapped += 1
+                continue
+            session = entry["haystack_sessions"][s]
+            # MemPalace numbers user turns from 0 within the session; map to the turn position
+            user_positions = [p for p, turn in enumerate(session) if turn.get("role") == "user"]
+            try:
+                pos = user_positions[int(t)]
+            except (ValueError, IndexError):
+                unmapped += 1
+                continue
+            chunk = [dict(session[pos])]
+            if pos + 1 < len(session):
+                chunk.append(dict(session[pos + 1]))
+        else:
+            s = index.get(sid)
+            if s is None:
+                unmapped += 1
+                continue
+            chunk = [dict(turn) for turn in entry["haystack_sessions"][s]]
+        for turn in chunk:
+            turn.pop("has_answer", None)
+        rounds.append((entry["haystack_dates"][s], chunk))
+    rounds.sort(key=lambda x: x[0])
+    block = PROTOCOL["reading"]["session_block"]
+    text = ""
+    for i, (date, chunk) in enumerate(rounds):
+        if history_format == "json":
+            sess = PROTOCOL["reading"]["json_session_prefix"] + json.dumps(chunk)
+        else:
+            sess = "".join(PROTOCOL["reading"]["nl_turn_format"].format(turn["role"], turn["content"].strip())
+                           for turn in chunk)
+        text += block.format(i + 1, date, sess)
+    return text, len(rounds), unmapped
+
+
 def truncate(text, encoding, limit):
     tokens = encoding.encode(text, allowed_special={"<|endoftext|>"})
     if len(tokens) <= limit:
@@ -304,6 +364,13 @@ def main():
                     help="the benchmark's 'con' step-by-step prompt (recommended upstream) or the direct one")
     ap.add_argument("--history-format", choices=["json", "nl"], default="json")
     ap.add_argument("--floor", action="store_true", help="no memory: the reader alone under the no-retrieval prompt")
+    ap.add_argument("--retrieval-from", default=None, metavar="JSONL",
+                    help="read retrieval results from a LongMemEval-format retrieval log (one line per question with "
+                         "retrieval_results.ranked_items[].corpus_id) instead of this server: an external system's "
+                         "retrieval under this arm's reader, judge and floor (W1.4)")
+    ap.add_argument("--retrieval-unit", choices=["session", "turn"], default="session",
+                    help="what a corpus_id in --retrieval-from names; with 'session' the whole session is read "
+                         "(run_generation.py flat-session), with 'turn' the turn is expanded to its round (flat-turn)")
     ap.add_argument("--max-questions", type=int, default=None)
     ap.add_argument("--types", default="", help="comma-separated question types to keep (default all)")
     ap.add_argument("--shard", default=None, metavar="i/n", help="question list strided into n shards; run shard i (1-based)")
@@ -317,7 +384,8 @@ def main():
     if not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("FATAL: OPENAI_API_KEY is not set")
     run_tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-    arm = "floor" if args.floor else "judged"
+    arm = "floor" if args.floor else ("external-retrieval" if args.retrieval_from else "judged")
+    external, external_sha = (load_external_retrieval(args.retrieval_from) if args.retrieval_from else (None, None))
     gen_length = PROTOCOL["reading"]["gen_length"][args.reading]
     model_max = PROTOCOL["reading"]["model_max_length"].get(args.model, 128000)
     context_limit = model_max - gen_length - 1000
@@ -345,7 +413,7 @@ def main():
     probe(judge.client, args.judge_model, "judge")
 
     server_config = {}
-    if not args.floor:
+    if not args.floor and not args.retrieval_from:
         if not client.healthy():
             raise SystemExit(f"server at {args.base_url} failed the health check")
         server_config = client.config()
@@ -367,6 +435,8 @@ def main():
                      "topk": args.retrieve_num, "index_roles": args.index_roles, "gen_length": gen_length,
                      "context_limit_tokens": context_limit, "judge_completion": PROTOCOL["judge"]["completion"]},
         "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"]},
+        "external_retrieval": ({"path": args.retrieval_from, "sha256": external_sha, "unit": args.retrieval_unit,
+                                "questions": len(external)} if external is not None else None),
         "reader_model": args.model, "reader_models_resolved": {},
         "judge_model": args.judge_model, "judge_models_resolved": {},
         "openai_retries": 0, "judge_retries": 0, "question_failures": 0,
@@ -400,6 +470,16 @@ def main():
                     template += PROTOCOL["reading"]["templates"]["no_retrieval_cot_suffix"]
                 prompt = template.format(entry["question"])
                 row.update(turns_stored=0, store_failures=0, retrieved=0, rounds=0, unmapped=0, ingest_seconds=0.0)
+            elif external is not None:
+                ids = external.get(qid)
+                if ids is None:
+                    raise KeyError(f"no retrieval results for {qid} in {args.retrieval_from}")
+                history, rounds, unmapped = history_from_external(entry, ids, args.retrieval_unit, args.retrieve_num, args.history_format)
+                history, history_tokens, truncated = truncate(history, encoding, context_limit)
+                prompt = PROTOCOL["reading"]["templates"][args.reading].format(history, entry["question_date"], entry["question"])
+                row.update(turns_stored=0, store_failures=0, retrieved=len(ids), rounds=rounds, unmapped=unmapped,
+                           mapped_by_text=0, history_tokens=history_tokens, truncated=truncated, ingest_seconds=0.0,
+                           retrieval_ids=ids[: args.retrieve_num])
             else:
                 user_id = f"{run_tag}-{qid}"
                 id_map, text_map, stored, failures, undated, seconds = ingest(client, entry, user_id, args.index_roles, args.store_workers)
@@ -438,7 +518,7 @@ def main():
     judged_f.close()
     results["ingest"] = {"turns_stored": int(total_turns), "seconds": round(total_seconds, 1),
                          "turns_per_second": round(total_turns / total_seconds, 2) if total_seconds else None}
-    if not args.floor:
+    if not args.floor and not args.retrieval_from:
         try:
             results["server_config_after"] = client.config()
         except Exception as exc:  # noqa: BLE001

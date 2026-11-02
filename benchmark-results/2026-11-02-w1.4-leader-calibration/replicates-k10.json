@@ -1,0 +1,11 @@
+{
+  "arm": "lme-mempalace-k10",
+  "competency": "LongMemEval-S",
+  "requested": 3,
+  "note": "MemPalace raw session retrieval (raw/mempalace_raw_session_ours.compact.jsonl, calibrated question for question against the upstream file) read at k=10 sessions under E112's reader, reading prompt and judge; three replicates of the reader+judge stage on one cpx22 (box id 174052580), 2026-11-02; no memory server.",
+  "replicates": [
+    {"label": "lme-mempalace-k10-r1", "dir": "raw/k10-r1-cpx22", "box_type": "cpx22"},
+    {"label": "lme-mempalace-k10-r2", "dir": "raw/k10-r2-cpx22", "box_type": "cpx22"},
+    {"label": "lme-mempalace-k10-r3", "dir": "raw/k10-r3-cpx22", "box_type": "cpx22"}
+  ]
+}

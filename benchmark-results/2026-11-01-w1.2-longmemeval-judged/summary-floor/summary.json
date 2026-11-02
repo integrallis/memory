@@ -3,7 +3,7 @@
     "../replicates-floor.json"
   ],
   "arm": "lme-s-floor",
-  "arm_file": "/Users/briansam-bodden/Code/java-ai/projects/memory-w1.2/memory-bench/vps/arms/lme-s-floor.json",
+  "arm_file": "memory-bench/vps/arms/lme-s-floor.json",
   "competency": "LongMemEval-S",
   "aggregate": {
     "requested": 1,
