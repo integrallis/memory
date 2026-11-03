@@ -1,0 +1,2 @@
+Model name:                              AMD EPYC-Milan Processor
+BIOS Model name:                         NotSpecified  CPU @ 2.0GHz
