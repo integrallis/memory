@@ -309,7 +309,9 @@ public final class MemoryTools {
                 default -> MemoryMessage.Role.USER;
               };
           memory.append(
-              session(args), MemoryMessage.of(role, text(args, "content", null), clock.instant()));
+              principal(text(args, "userId", null)),
+              session(args),
+              MemoryMessage.of(role, text(args, "content", null), clock.instant()));
           return "Added to working memory.";
         });
   }
@@ -337,7 +339,7 @@ public final class MemoryTools {
           if (existing.isEmpty()) {
             return "Working memory was already empty.";
           }
-          memory.clearSession(scope);
+          memory.clearSession(principal(text(args, "userId", null)), scope);
           return "Cleared working memory.";
         });
   }

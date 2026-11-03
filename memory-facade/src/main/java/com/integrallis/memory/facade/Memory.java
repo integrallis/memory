@@ -357,6 +357,15 @@ public final class Memory implements AutoCloseable {
     sessions.append(session, message, clock.instant());
   }
 
+  /**
+   * Appends a turn as the caller, refused when the caller may not write the session (#157): the
+   * path for a caller that does not own the session, such as a tool call.
+   */
+  public void append(Principal who, MemoryScope session, MemoryMessage message) {
+    requireWritable(who, session, "append to session");
+    append(session, message);
+  }
+
   public Optional<WorkingMemory> session(MemoryScope session) {
     return sessions.get(session, clock.instant());
   }
@@ -384,6 +393,15 @@ public final class Memory implements AutoCloseable {
   public void clearSession(MemoryScope session) {
     dreaming.endSession(
         session, () -> sessions.exists(session, clock.instant()), () -> sessions.delete(session));
+  }
+
+  /**
+   * Discards a session's working memory as the caller, refused as {@link #append(Principal,
+   * MemoryScope, MemoryMessage)} is.
+   */
+  public void clearSession(Principal who, MemoryScope session) {
+    requireWritable(who, session, "clear session");
+    clearSession(session);
   }
 
   // ------------------------------------------------------------------
@@ -667,17 +685,24 @@ public final class Memory implements AutoCloseable {
    * The caller must act for the session's subject — promotion writes on their behalf.
    */
   public PromotionResult promote(Principal who, MemoryScope session) {
+    requireWritable(who, session, "promote session");
+    return sessions.promote(session, embedder, admission, governor, clock.instant(), true);
+  }
+
+  /**
+   * Refuses a write to a session the caller may not change: another tenant, a subject the caller
+   * cannot act for, or a read-only attachment (#23). Working memory and promotion write through the
+   * engine rather than the secured store, so the check is made here on each such path (#157).
+   */
+  private void requireWritable(Principal who, MemoryScope session, String action) {
     if (!who.tenantId().equals(session.tenantId()) || !who.canActFor(session.scopeId())) {
       throw new SecuredMemoryStore.AccessDeniedException(
-          who, "promote session " + session.sessionId().orElse("?"));
+          who, action + " " + session.sessionId().orElse("?"));
     }
-    // Promotion writes through the engine, not the secured store, so the read-only attachment
-    // (#23) is checked here too: it must hold on every path that writes, not only on admission.
     if (secured.attachments().modeFor(who, session).orElse(null)
         == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {
       throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, session);
     }
-    return sessions.promote(session, embedder, admission, governor, clock.instant(), true);
   }
 
   /**

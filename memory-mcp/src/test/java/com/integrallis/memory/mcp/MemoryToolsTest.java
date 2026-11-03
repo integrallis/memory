@@ -18,6 +18,9 @@ package com.integrallis.memory.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.AccessMode;
+import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -179,6 +182,24 @@ class MemoryToolsTest {
         .contains("ASSISTANT: hi there");
     assertThat(call("working_memory_clear", session)).isEqualTo("Cleared working memory.");
     assertThat(call("working_memory_get", session)).isEqualTo("Working memory is empty.");
+  }
+
+  @Test
+  void aReadOnlyAttachmentRefusesWorkingMemoryWritesButStillReads() {
+    var session = Map.<String, Object>of("sessionId", "s-1", "userId", "jordan");
+    call("working_memory_add", Map.of("sessionId", "s-1", "userId", "jordan", "content", "hello"));
+    memory.attach(
+        Principal.user("jordan", "acme"), MemoryScope.of("acme", "jordan"), AccessMode.READ_ONLY);
+
+    assertThat(
+            call(
+                "working_memory_add",
+                Map.of("sessionId", "s-1", "userId", "jordan", "content", "injected")))
+        .startsWith("Not permitted:");
+    assertThat(call("working_memory_clear", session)).startsWith("Not permitted:");
+    assertThat(call("working_memory_get", session))
+        .contains("USER: hello")
+        .doesNotContain("injected");
   }
 
   @Test
