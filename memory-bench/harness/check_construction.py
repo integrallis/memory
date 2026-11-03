@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Self-check for the construction block result files carry (#55): `construction_record`,
+`record_scope_construction` and `close_construction_record` in run_memory_bench.py, the scoped
+/config request, and that every runner writing a memory-server result puts the block in it. No
+server, no model, no files.
+
+    python3 check_construction.py
+"""
+
+import inspect
+import sys
+
+import run_memory_bench as rmb
+import run_locomo
+import run_longmemeval
+
+FINGERPRINT = "a" * 64
+OTHER = "b" * 64
+
+# The shape /api/v1/config serves (ConstructionConfigTest pins the server side of these keys).
+SERVER_CONFIG = {
+    "build": "0.0.1-SNAPSHOT",
+    "buildCommit": "0" * 40,
+    "facts": "true",
+    "construction": FINGERPRINT,
+    "construction.extractor.model": "gpt-4o-mini-2024-07-18",
+    "construction.prompt.extractor": "c" * 64,
+    "construction.vocabulary": "none",
+    "construction.predicateKeying": "predicates=canon+vocabulary",
+    "construction.chunking.documents": "client",
+    "construction.chunking.longTextPolicy": "split-and-pool",
+    "construction.embedder.model": "org.example:model-a",
+    "construction.index": "VectorCollectionIndex",
+    "construction.build.commit": "0" * 40,
+    "construction.build.version": "0.0.1-SNAPSHOT",
+    "constructionScopes": FINGERPRINT + "=3",
+}
+CHUNKING = {"chunker": "window", "chunk_size": 1000, "chunk_overlap": 100}
+
+
+def refused(server_config):
+    try:
+        rmb.construction_record(server_config, CHUNKING)
+    except SystemExit as exc:
+        return "no construction record" in str(exc)
+    return False
+
+
+def main():
+    record = rmb.construction_record(SERVER_CONFIG, CHUNKING)
+    assert record["status"] == "recorded" and record["fingerprint"] == FINGERPRINT, record
+    assert record["fields"]["extractor.model"] == "gpt-4o-mini-2024-07-18"
+    assert record["fields"]["prompt.extractor"] == "c" * 64
+    assert record["fields"]["build.commit"] == "0" * 40
+    assert "constructionScopes" not in record["fields"] and "facts" not in record["fields"], (
+        "only construction.* keys are the record; the rest of /config is server_config's")
+    assert record["client_chunking"] == CHUNKING and record["client_chunking"] is not CHUNKING
+    assert record["scopes"] == {}
+
+    # A build too old to report a construction is refused, never recorded as empty.
+    assert refused({"build": "0.0.1-SNAPSHOT", "facts": "false"}), "a missing key must refuse"
+    assert refused({**SERVER_CONFIG, "construction": "none"}), "a reported none must refuse"
+    # No server at all (a floor or an external arm) is a recorded fact, not a refusal.
+    assert rmb.construction_record({}, CHUNKING) == {"status": "no-server", "client_chunking": CHUNKING}
+
+    # Each scope's own report is kept, and a scope built otherwise marks the run inconsistent.
+    assert rmb.record_scope_construction(record, "bench_0", {"scopeConstruction": FINGERPRINT})
+    assert "consistent" not in record
+    assert not rmb.record_scope_construction(record, "bench_1", {"scopeConstruction": OTHER})
+    assert record["scopes"] == {"bench_0": FINGERPRINT, "bench_1": OTHER} and record["consistent"] is False
+    assert not rmb.record_scope_construction(record, "bench_2", {}), "a scope with no record is not the run's"
+    assert record["scopes"]["bench_2"] == "none"
+    assert rmb.record_scope_construction({"status": "no-server"}, "x", {}), "nothing to compare without a server"
+
+    # After the run: the same construction keeps the record consistent; another one does not.
+    clean = rmb.construction_record(SERVER_CONFIG, CHUNKING)
+    rmb.record_scope_construction(clean, "bench_0", {"scopeConstruction": FINGERPRINT})
+    assert rmb.close_construction_record(clean, SERVER_CONFIG)["consistent"] is True
+    assert clean["fingerprint_after"] == FINGERPRINT
+    restarted = rmb.construction_record(SERVER_CONFIG, CHUNKING)
+    assert rmb.close_construction_record(restarted, {**SERVER_CONFIG, "construction": OTHER})["consistent"] is False
+    errored = rmb.construction_record(SERVER_CONFIG, CHUNKING)
+    assert rmb.close_construction_record(errored, {"error": "timeout"})["consistent"] is False
+
+    # The scoped request carries the scope as query parameters; the unscoped one carries none.
+    seen = []
+
+    class Response:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": SERVER_CONFIG}
+
+    original = rmb.requests.get
+    rmb.requests.get = lambda url, params=None, timeout=None: seen.append((url, params)) or Response()
+    try:
+        client = rmb.MemoryServerClient.__new__(rmb.MemoryServerClient)
+        client.base_url = "http://server"
+        client.config()
+        client.config("Conflict_Resolution", "bench_0")
+    finally:
+        rmb.requests.get = original
+    assert seen == [("http://server/api/v1/config", None),
+                    ("http://server/api/v1/config", {"namespace": "Conflict_Resolution", "userId": "bench_0"})], seen
+
+    # Every runner that writes a memory-server result writes the block into it: a helper nobody
+    # calls is the declaration-without-effect failure this record exists to prevent.
+    run_source = inspect.getsource(rmb.run)
+    for needle in ('"construction": construction', "record_scope_construction(", "close_construction_record("):
+        assert needle in run_source, f"run_memory_bench.run() lost {needle}"
+    for module in (run_locomo, run_longmemeval):
+        source = inspect.getsource(module)
+        assert '"construction": bench.construction_record(server_config' in source, module.__name__
+        assert "bench.close_construction_record(" in source, module.__name__
+
+    print("check_construction: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -19,11 +19,14 @@ import com.integrallis.memory.api.erasure.ErasureAuthority;
 import com.integrallis.memory.api.inference.FactExtractor;
 import com.integrallis.memory.api.inference.Reranker;
 import com.integrallis.memory.api.inference.Summarizer;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Construction;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.server.api.dto.ApiResponse;
 import com.integrallis.memory.server.consolidation.OpenAiSummarizer;
 import com.integrallis.memory.server.extraction.LlmFactExtractor;
+import com.integrallis.memory.server.provenance.ServerConstruction;
 import com.integrallis.memory.server.rerank.OpenAiReranker;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -31,6 +34,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -54,6 +58,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1")
 public class ConfigController {
+
+  /** The namespace a request without one is stored under, as on the memories API. */
+  private static final String DEFAULT_NAMESPACE = "default";
 
   private final RetrievalSettings retrieval;
   private final TypeRegistry types;
@@ -153,24 +160,20 @@ public class ConfigController {
    *
    * <p>Flat and string-keyed on purpose: a harness asserts {@code rerank=true} without needing to
    * know this class, and a new switch becomes assertable by appearing here.
+   *
+   * @param namespace the scope's namespace, as on the memories API; {@code default} when absent
+   * @param userId when given, the scope whose stored construction is added under {@code
+   *     scopeConstruction.*} (#55)
+   * @return every reported setting
    */
-  /** The index class the engine actually holds, extracted from its own seam report. */
-  private static String indexNameOf(com.integrallis.memory.facade.Memory memory) {
-    var seams = memory.engine().describeSeams();
-    var marker = "index=";
-    var from = seams.indexOf(marker);
-    if (from < 0) {
-      return "unknown";
-    }
-    var rest = seams.substring(from + marker.length());
-    var end = rest.indexOf(' ');
-    return end < 0 ? rest : rest.substring(0, end);
-  }
-
   @GetMapping("/config")
-  public ApiResponse<Map<String, String>> config() {
+  public ApiResponse<Map<String, String>> config(
+      @RequestParam(name = "namespace", required = false) String namespace,
+      @RequestParam(name = "userId", required = false) String userId) {
     var config = new LinkedHashMap<String, String>();
-    config.put("build", buildVersion());
+    config.put("build", ServerConstruction.buildVersion());
+    // The source commit (#55): the version above is a SNAPSHOT string shared by every build.
+    config.put("buildCommit", ServerConstruction.buildCommit());
     config.put("retrieval", retrieval.describe());
     config.put("graphHops", String.valueOf(retrieval.graphHops()));
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
@@ -252,7 +255,7 @@ public class ConfigController {
     // still defaulted to `brute`, so /config would have reported an index the server was not
     // running. That is the declaration-without-effect failure this endpoint exists to prevent,
     // committed by the endpoint itself. It now reports what is installed.
-    config.put("index", indexNameOf(this.memory));
+    config.put("index", ServerConstruction.indexNameOf(this.memory));
     // The embedding recipe of the serving collection (#34), read off the index the engine holds
     // rather than off the embedder or the tier property: the collection is what holds the vectors,
     // and it is the collection that would be mixed if the two ever disagreed. "none" is a reported
@@ -262,6 +265,46 @@ public class ConfigController {
         "embeddingRecipe",
         space.isEmpty() ? "none" : space.get("model") + " " + space.get("version"));
     space.forEach((key, value) -> config.put("embeddingRecipe." + key, value));
+    // The construction in force (#55), read off the engine that records it, never rebuilt here:
+    // what scopes admitted to from now on are built under. Its fingerprint is one string to compare
+    // across arms; the flat keys say which part differs. The census counts scopes by the
+    // construction each was last built under, so a store built across two configurations shows
+    // two fingerprints. With ?namespace=&userId= the scope's own stored construction is added.
+    var engine = memory.engine();
+    var construction = engine.construction();
+    config.put("construction", construction.map(Construction::fingerprint).orElse("none"));
+    construction.ifPresent(
+        c -> c.toMap().forEach((key, value) -> config.put("construction." + key, value)));
+    var census = new StringBuilder();
+    engine
+        .constructionCensus()
+        .forEach(
+            (fingerprint, scopes) ->
+                census
+                    .append(census.isEmpty() ? "" : ",")
+                    .append(fingerprint)
+                    .append('=')
+                    .append(scopes));
+    config.put("constructionScopes", census.isEmpty() ? "none" : census.toString());
+    if (userId != null && !userId.isBlank()) {
+      var scope =
+          MemoryScope.of(
+              namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace, userId);
+      var history = engine.constructionHistory(scope);
+      config.put(
+          "scopeConstruction",
+          history.isEmpty() ? "none" : history.getLast().construction().fingerprint());
+      config.put("scopeConstructionRevisions", String.valueOf(history.size()));
+      if (!history.isEmpty()) {
+        var latest = history.getLast();
+        config.put("scopeConstruction.revision", String.valueOf(latest.number()));
+        config.put("scopeConstruction.since", latest.since().toString());
+        latest
+            .construction()
+            .toMap()
+            .forEach((key, value) -> config.put("scopeConstruction." + key, value));
+      }
+    }
     // B3, the two remaining invisible settings. Trust decides which claims may supersede which,
     // and the trunk strategy decides how much of the graph reaches the reader -- both change what
     // a result means, and neither was reportable. Asked of the beans, not of the properties: on
@@ -334,17 +377,5 @@ public class ConfigController {
       config.put("type." + spec.typeId() + ".forgetting", spec.forgetting().describe());
     }
     return ApiResponse.success(config);
-  }
-
-  /**
-   * The build this server is running, so a result can name the artifact that produced it.
-   *
-   * <p>Reported as unknown rather than guessed when the jar carries no manifest — an invented
-   * version would be worse than none, since it is the one field whose whole job is to be checkable.
-   */
-  private String buildVersion() {
-    var pkg = ConfigController.class.getPackage();
-    var version = pkg == null ? null : pkg.getImplementationVersion();
-    return version == null || version.isBlank() ? "unknown" : version;
   }
 }

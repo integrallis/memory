@@ -82,6 +82,25 @@ public final class LlmFactExtractor implements FactExtractor {
       - If the text asserts nothing factual, output nothing at all.
       """;
 
+  /** Appended when the scope already uses relations: the list goes between head and tail. */
+  private static final String KNOWN_HEAD =
+      "\n      - predicate, continued: this memory already uses these relation names: ";
+
+  private static final String KNOWN_TAIL =
+      ". Reuse one exactly when it names the same relation as the claim you are"
+          + " writing, so a later claim can correct an earlier one. Introduce a new name"
+          + " only for a relation genuinely absent from that list.";
+
+  /**
+   * SHA-256 of the instruction template (#55): the fixed instruction, then the known-relations
+   * clause with its list replaced by a placeholder. The list itself is the scope's own data and
+   * differs per call; the wording around it is configuration, and an edit to either half changes
+   * what extraction produces, so both are in the hash.
+   */
+  static final String INSTRUCTION_SHA256 =
+      com.integrallis.memory.api.provenance.Construction.sha256(
+          INSTRUCTION + "\u0000" + KNOWN_HEAD + "{knownPredicates}" + KNOWN_TAIL);
+
   private final HttpClient client =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
   private final ObjectMapper mapper = new ObjectMapper();
@@ -151,6 +170,18 @@ public final class LlmFactExtractor implements FactExtractor {
     this.failOnError = Boolean.parseBoolean(configuredFailure);
   }
 
+  /** The dated snapshot id, which is what a construction record names this extractor by (#55). */
+  @Override
+  public String modelId() {
+    return model;
+  }
+
+  /** The instruction template's digest, under the stage name {@code extractor} (#55). */
+  @Override
+  public Map<String, String> promptHashes() {
+    return Map.of("extractor", INSTRUCTION_SHA256);
+  }
+
   /** The snapshot id this extractor was configured with; always dated, by construction. */
   public String model() {
     return model;
@@ -216,12 +247,7 @@ public final class LlmFactExtractor implements FactExtractor {
         "content",
         knownPredicates.isEmpty()
             ? INSTRUCTION
-            : INSTRUCTION
-                + "\n      - predicate, continued: this memory already uses these relation names: "
-                + String.join(", ", knownPredicates)
-                + ". Reuse one exactly when it names the same relation as the claim you are"
-                + " writing, so a later claim can correct an earlier one. Introduce a new name"
-                + " only for a relation genuinely absent from that list.");
+            : INSTRUCTION + KNOWN_HEAD + String.join(", ", knownPredicates) + KNOWN_TAIL);
     var user = messages.addObject();
     user.put("role", "user");
     user.put("content", text);

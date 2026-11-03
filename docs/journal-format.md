@@ -12,8 +12,8 @@ auditor asks about are journalled too (`GRANT_USED`, `ACCESS_DENIED`, #83).
 | `seq` | yes | per-scope sequence, contiguous, monotonic across restarts over a file journal |
 | `at` | yes | when the decision was taken (ISO-8601) |
 | `scope` | yes | the segment key (tenant and scope joined by U+001F) |
-| `recordId` | yes | the record decided about; `(read)` or `(event)` for read and event lines |
-| `outcome` | yes | ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH |
+| `recordId` | yes | the record decided about; `(read)`, `(event)` or `(construction)` for read, event and construction lines |
+| `outcome` | yes | ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED |
 | `authority` | yes | the write authority the decision carried (#22), `UNSPECIFIED` for internal writes |
 | `subject`, `predicate` | when a claim | the claim's subject and relation |
 | `otherId` | when there is one | the record duplicated, superseded, or replacing this one |
@@ -27,3 +27,7 @@ A record's history (`AdmissionJournal.history`, facade `journalHistory`, REST
 `GET /api/v1/audit/journal`) is every line naming it, following `otherId` forward from each
 retirement or supersession, in sequence order: the record's validity timeline from the journal
 alone.
+
+A `CONSTRUCTED` line (#55) records a scope's construction: its first admission, or its first
+admission after the construction in force changed. Its detail names the revision, the first twelve
+characters of the construction's fingerprint, and the fields that changed (`docs/construction.md`).

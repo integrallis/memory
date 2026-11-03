@@ -527,6 +527,7 @@ def main():
     results = {
         "competency": COMPETENCY, "arm": arm, "timestamp": datetime.now(timezone.utc).isoformat(),
         "config": vars(args), "run_tag": run_tag, "server_config": server_config,
+        "construction": bench.construction_record(server_config, {"index_unit": args.index_unit, "index_roles": args.index_roles}),
         "protocol": {"source": PROTOCOL["source"], "reading": args.reading, "history_format": args.history_format,
                      "topk": args.retrieve_num, "index_roles": args.index_roles, "index_unit": args.index_unit, "gen_length": gen_length,
                      "cutoffs": cutoffs, "judge_mode": args.judge_mode,
@@ -699,6 +700,7 @@ def main():
             results["server_config_after"] = client.config()
         except Exception as exc:  # noqa: BLE001
             results["server_config_after"] = {"error": str(exc)}
+        bench.close_construction_record(results["construction"], results.get("server_config_after"))
     out = os.path.join(args.output_dir, f"results_{COMPETENCY}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, default=str)

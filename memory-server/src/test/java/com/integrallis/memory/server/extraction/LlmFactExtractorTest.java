@@ -71,6 +71,22 @@ class LlmFactExtractorTest {
   }
 
   @Test
+  void namesItsModelAndHashesItsInstructionTemplateForTheConstructionRecord() {
+    // #55: no call is made; the construction record needs only the pinned id and the template.
+    var extractor =
+        new LlmFactExtractor(
+            PINNED,
+            PredicateResolver.morphologyOnly(),
+            new Properties(),
+            Map.of("OPENAI_API_KEY", KEY, "OPENAI_BASE_URL", "https://unused.invalid/v1"));
+    assertThat(extractor.modelId()).isEqualTo(PINNED);
+    assertThat(extractor.promptHashes()).containsOnlyKeys("extractor");
+    assertThat(extractor.promptHashes().get("extractor"))
+        .matches("[0-9a-f]{64}")
+        .isEqualTo(LlmFactExtractor.INSTRUCTION_SHA256);
+  }
+
+  @Test
   void environmentBaseRetainsUncappedLegacyRequestAndBlankInputMakesNoCall() throws Exception {
     try (var stub = new Stub()) {
       var extractor = extractor(stub, new Properties());
