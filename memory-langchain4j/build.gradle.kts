@@ -5,7 +5,7 @@
 // owns the version, baseline overridable with -Plangchain4jVersion for the compat matrix.
 // LangChain4j 0.x is out of scope (different store interfaces), as in vectors and models.
 
-val langchain4jVersion = providers.gradleProperty("langchain4jVersion").getOrElse("1.17.2")
+val langchain4jVersion = providers.gradleProperty("langchain4jVersion").getOrElse("1.23.0")
 
 dependencies {
     api(project(":memory-api"))

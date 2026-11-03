@@ -5,6 +5,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Fixed
+- `memory-langchain4j` works from LangChain4j's asynchronous and reactive AI Services (#42).
+  LangChain4j 1.20.0 added `getMessagesAsync`/`updateMessagesAsync`/`deleteMessagesAsync` on
+  `ChatMemoryStore` and `retrieveAsync` on `ContentRetriever`, with defaults that fail; an async AI
+  Service using `MemoryChatMemoryStore` or `MemoryContentRetriever` failed with
+  `UnsupportedFeatureException`. Both now implement them by running the blocking call on an
+  explicit executor (a virtual thread per call by default; a constructor argument and
+  `MemoryContentRetriever.Builder.executor` take another). The methods carry no `@Override`, so the
+  adapter still compiles on 1.17.2. Source paths and lines in `PORTING.md`.
 - `replicates.sh` records a replicate whose arm exited 0 but whose results carry failed questions
   as `damaged (N questions failed)`, not `ok` (the summary already kept it out of the mean; the
   manifest and the runner log said `ok`). Seen when the OpenAI account ran out of credits mid-arm.
@@ -29,6 +37,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
+- LangChain4j baseline 1.17.2 → 1.23.0 (`gradle.properties`, `memory-langchain4j`), the newest
+  `langchain4j-core` on Maven Central on 2026-11-03 (#42). The adapter builds and passes on both;
+  `PORTING.md` records the API differences read between the two and the decision for #45.
 - History rewritten on 2026-11-02: commit text and files made vendor-neutral, and main made
   linear (each merge replaced by its branch commits; seven merge resolutions kept as their own
   commits). `docs/history/2026-11-02-rewrite-map.tsv` maps every earlier commit cited by a record

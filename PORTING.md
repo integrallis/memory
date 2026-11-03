@@ -204,6 +204,87 @@ hook (≤150 chars)`) and the `name`/`description`/`type` front matter are prose
 descriptions only. Nothing ported; used as a test dependency in `memory-spring-ai`
 (`AutoMemoryToolsProjectionTest`), which reads that prose from the jar.
 
+## LangChain4j 1.17.2 → 1.23.0 — read 2026-11-03 (#42)
+
+**Version read.** `langchain4j-core` `maven-metadata.xml` on Maven Central lists `1.23.0` as the
+newest release (versions after the baseline: 1.18.0–1.18.1, 1.19.0–1.19.5, 1.20.0–1.20.2, 1.21.0,
+1.22.0, 1.23.0). Read from the Maven Central sources jars: `langchain4j-core-1.17.2-sources.jar`,
+`langchain4j-core-1.23.0-sources.jar`, `langchain4j-1.17.2-sources.jar` and
+`langchain4j-1.23.0-sources.jar` (the `AiServices` module), and
+`io.quarkiverse.langchain4j:quarkus-langchain4j-core:2.0.0.Beta2` (its parent POM pins
+`langchain4j.version` 1.23.0). The two core trees were compared file by file; paths below are inside
+the jars, line numbers are 1.23.0 unless stated.
+
+**What touches `memory-langchain4j`.**
+
+- *Compile surface — no change.* Every type the adapter uses is unchanged in signature:
+  `ChatMemoryStore`'s three abstract methods, `ContentRetriever.retrieve(Query)`, `Query`,
+  `Content`, `TextSegment`, `Metadata.from(Map)` (`data/document/Metadata.java:443`; only its
+  key-conflict message changed, `:475`), `UserMessage.singleText()` (`data/message/UserMessage.java:148`),
+  `AiMessage.text()`, `SystemMessage.text()`, `ToolExecutionResultMessage`, `ChatMessageType`. The
+  unmodified adapter built and passed its tests on 1.23.0 before any change here.
+- *Behaviour gap — fixed.* 1.20.0 added asynchronous defaults that fail rather than offload:
+  `store/memory/chat/ChatMemoryStore.java:68` `getMessagesAsync`, `:87` `updateMessagesAsync`,
+  `:104` `deleteMessagesAsync`, and `rag/content/retriever/ContentRetriever.java:67`
+  `retrieveAsync`, each returning `AsyncNotSupported.failedFuture` (`internal/AsyncNotSupported.java`).
+  `ChatMemory` gained `addAsync`/`setAsync`/`messagesAsync` (`memory/ChatMemory.java:133,152,168`),
+  and `MessageWindowChatMemory.addAsync` composes the store's async methods
+  (`langchain4j: memory/chat/MessageWindowChatMemory.java:77-85`). The asynchronous AI Service turns
+  a store without them into `UnsupportedFeatureException`
+  (`langchain4j: service/DefaultAiServices.java:1186-1191`). For retrieval,
+  `AiServices.contentRetriever(...)` builds a `DefaultRetrievalAugmentor` without
+  `offloadBlocking` (`langchain4j: service/AiServices.java:922-931`; the flag defaults to false,
+  `rag/DefaultRetrievalAugmentor.java:137`), and that augmentor calls `retrieveAsync` and fails
+  loudly when it is unimplemented (`:271`, `:285-306`). So on 1.20+ our store and retriever were
+  unusable from an asynchronous or reactive AI Service. Both now implement the async methods by
+  running the blocking call on an explicit executor (a virtual thread per call by default,
+  configurable) — the option `ChatMemoryStore`'s javadoc names for a blocking store. They carry no
+  `@Override`, so the classes still compile on 1.17.2. `LangChain4jAdaptersTest` calls them through
+  the framework interfaces by reflection: it failed with `AsyncNotSupportedException:
+  updateMessagesAsync() is not implemented by ...MemoryChatMemoryStore` on 1.23.0 before the change,
+  and on 1.17.2 it asserts the seam is absent.
+- *Deprecations.* None in the types above (no `@Deprecated` added to `ChatMemoryStore`,
+  `ChatMemory`, `ContentRetriever` or the message types between the two trees).
+- *Lossy round trip — recorded, not changed.* `SystemMessage` gained attributes in 1.21.0
+  (`data/message/SystemMessage.java:63`) and `AiMessage` gained generated audio as an attribute in
+  1.23.0 (`data/message/AiMessage.java:147`). The store keeps text only, as it already did for
+  `UserMessage`/`AiMessage` attributes on 1.17.2, so these do not survive a round trip.
+- *New observation seams.* `observability/api/listener/` gained `AiServiceInvocationSummaryListener`,
+  `RetrievalAugmentedListener`, `AiServiceCancelledListener` and `ToolCompensatedEventListener`;
+  `InvocationContext.originalUserMessage()` (since 1.21.0, `invocation/InvocationContext.java:69`,
+  default `null`) carries the user message without retrieved content. `ChatModelListener` now
+  documents that callbacks must not block (`model/chat/listener/ChatModelListener.java:10`).
+- *Quarkus.* `@SharedMemory` (`io/quarkiverse/langchain4j/SharedMemory.java:15-18`) generates memory
+  ids `<default-id>#<value>` (default `<default-id>#<AI service FQN>.<method>`); `@MemoryId`
+  (`langchain4j: service/MemoryId.java`) is byte-identical between 1.17.2 and 1.23.0. Such ids
+  contain no `/`, so `MemoryChatMemoryStore.defaultScopes` maps them to a session under the
+  configured tenant and subject; an application that wants tenant/subject from the id supplies its
+  own `ConversationScope`.
+
+**Baseline.** Bumped to 1.23.0 in `gradle.properties` and `memory-langchain4j/build.gradle.kts`;
+the 1.x line is still compatible. `./gradlew :memory-langchain4j:build` passes on 1.23.0 and with
+`-Plangchain4jVersion=1.17.2` (the resolved `langchain4j-core` checked with `dependencies` for each).
+
+**Decision for #45 (observe turns rather than own history).** The current release offers the hook,
+and it makes observing the better shape for the write path. `AiServices.registerListener`
+(`langchain4j: service/AiServices.java:954`; already at `:880` in 1.17.2) receives
+`AiServiceStartedEvent.userMessage()` (`observability/api/event/AiServiceStartedEvent.java:26`),
+`AiServiceResponseReceivedEvent.response()` (`.../AiServiceResponseReceivedEvent.java:27`) and
+`InvocationContext.chatMemoryId()` (`invocation/InvocationContext.java:76`) on every line from
+1.17.2; 1.23.0 adds `AiServiceInvocationSummaryListener`
+(`observability/api/listener/AiServiceInvocationSummaryListener.java:10`), one callback per
+invocation whose `events()` (`.../AiServiceInvocationSummaryEvent.java:62`) holds every event in
+order, including tool executions and the injected retrieval contents. Dispatch is synchronous and a
+listener exception is caught and logged (`observability/api/DefaultAiServiceListenerRegistrar.java:220-230`),
+so an observer cannot fail the turn but must hand blocking work to its own executor. Limits: the
+listener exists only for `AiServices` (a bare `ChatModel` with a `ChatModelListener` sees no memory
+id), and `AiServiceCompletedEvent.result()` is the method's return value as `Object`, so the
+assistant text should come from the `ChatResponse`. Recommendation: #45 makes an invocation
+observer the primary path into working memory and admission (summary listener on 1.23+, the
+started/response/completed events below it) and keeps `MemoryChatMemoryStore` as an optional store
+for applications that want the window to live here — the same layering the Spring AI adapter took.
+The redesign itself is #45 and is not done here.
+
 ## Memory portability under model upgrade — read 2026-09-07
 
 Goyal & Ray, *Does Your Agent's Memory Survive a Model Upgrade? A Controlled Study of Memory

@@ -29,6 +29,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Function;
 
 /**
@@ -46,6 +48,13 @@ import java.util.function.Function;
  * <p>Like the Spring AI advisor, this reads and never writes. Deciding what a conversation was
  * worth remembering belongs to admission — extraction, deduplication, contradiction detection — not
  * to a retriever's side effect.
+ *
+ * <p>LangChain4j 1.20.0 added {@code retrieveAsync}, whose default fails; its {@code
+ * DefaultRetrievalAugmentor} then either offloads {@code retrieve} (only when built with {@code
+ * offloadBlocking(true)}) or fails the asynchronous AI Service call. This retriever answers it by
+ * running {@link #retrieve(Query)} on an explicit executor — one virtual thread per call unless the
+ * builder is given another — so the asynchronous path works without that flag. The method carries
+ * no {@code @Override} so the class still compiles against the 1.17.2 baseline line.
  */
 public final class MemoryContentRetriever implements ContentRetriever {
 
@@ -55,6 +64,7 @@ public final class MemoryContentRetriever implements ContentRetriever {
   private final Function<String, float[]> embed;
   private final int limit;
   private final Clock clock;
+  private final Executor executor;
 
   private MemoryContentRetriever(Builder builder) {
     this.store = Objects.requireNonNull(builder.store, "store");
@@ -63,6 +73,7 @@ public final class MemoryContentRetriever implements ContentRetriever {
     this.embed = Objects.requireNonNull(builder.embed, "embed");
     this.limit = builder.limit;
     this.clock = builder.clock;
+    this.executor = builder.executor;
   }
 
   public static Builder builder() {
@@ -107,6 +118,11 @@ public final class MemoryContentRetriever implements ContentRetriever {
     return List.copyOf(contents);
   }
 
+  /** {@link #retrieve(Query)} on this retriever's executor (LangChain4j 1.20.0 async seam). */
+  public CompletableFuture<List<Content>> retrieveAsync(Query query) {
+    return CompletableFuture.supplyAsync(() -> retrieve(query), executor);
+  }
+
   /** Assembly; store, principal mapping, scope mapping and an embedder are required. */
   public static final class Builder {
     private SecuredMemoryStore store;
@@ -115,6 +131,7 @@ public final class MemoryContentRetriever implements ContentRetriever {
     private Function<String, float[]> embed;
     private int limit = 5;
     private Clock clock = Clock.systemUTC();
+    private Executor executor = VirtualThreads.EXECUTOR;
 
     public Builder store(SecuredMemoryStore store) {
       this.store = store;
@@ -153,6 +170,14 @@ public final class MemoryContentRetriever implements ContentRetriever {
 
     public Builder clock(Clock clock) {
       this.clock = Objects.requireNonNull(clock, "clock");
+      return this;
+    }
+
+    /**
+     * Where {@code retrieveAsync} runs the blocking recall; one virtual thread per call if unset.
+     */
+    public Builder executor(Executor executor) {
+      this.executor = Objects.requireNonNull(executor, "executor");
       return this;
     }
 
