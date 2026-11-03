@@ -1,7 +1,6 @@
 # W1.11 (#82) — BEAM under our protocol: the long-horizon arm we did not have
 
-Status: protocol frozen; harness committed; runs pending (this record is updated when they land).
-Every number here is re-derived by `regenerate.sh` from `raw/`.
+Status: protocol frozen; harness committed; **not run** (the account ran out of credits, then spend stopped).
 
 **Why.** BEAM (100K-, 500K-, 1M- and 10M-token conversations, ten question types, rubric nuggets)
 is the one leader benchmark with no arm here. mem0 reports 70.1 / 50.5 pass rates (nugget means
@@ -52,3 +51,7 @@ extracts facts); budget k=50 (the suite read 200); the event-ordering score maps
 
 - 2026-11-02 `beam_protocol.py build/check` (matches the clone @ 4b61c5d), `beam_scoring.py` +
   `check_beam_scoring.py` (parity on both committed tables), `run_beam.py`, three arms.
+- 2026-11-03T00:58Z the queue box started the 100K floor arm (r1); its hosted calls returned
+  "You have no credits remaining" (HTTP 429), and the arm was stopped at 01:06Z when the owner
+  stopped all spend. No result; the judged arms never started. The logs stay outside the
+  repository (`memory-research/research/g11-mab-2026-11-02-vps-logs/beam-100k-floor*`).
