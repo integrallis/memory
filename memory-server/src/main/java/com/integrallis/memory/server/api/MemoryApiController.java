@@ -162,7 +162,7 @@ public class MemoryApiController {
     // or one naming no authority, costs nothing and is a 400.
     var authority = authorityOf(request);
     var tenant = namespaceOf(request.namespace());
-    var scope = MemoryScope.of(tenant, request.userId());
+    var scope = scopeFor(tenant, request.userId(), request.agentId());
     subjects.note(tenant, request.userId());
 
     var metadata = new HashMap<String, String>();
@@ -220,7 +220,8 @@ public class MemoryApiController {
     var record =
         MemoryRecord.create(
             newId(), scope, request.memoryType(), request.text(), metadata, occurredAt(request));
-    var decision = memory.remember(principalOf(request.userId(), tenant), record);
+    var decision =
+        memory.remember(principalFor(request.userId(), tenant, request.agentId()), record);
 
     // Nothing was written: the scope's write policy does not let this authority admit (#22). A
     // refusal, so 403 with the reason, never the 201 every written path answers with.
@@ -240,7 +241,10 @@ public class MemoryApiController {
           // The bytes already exist; answer with the record that holds them, as the rig does.
           case AdmissionDecision.ExactDuplicate duplicate ->
               memory
-                  .get(principalOf(request.userId(), tenant), scope, duplicate.existingId())
+                  .get(
+                      principalFor(request.userId(), tenant, request.agentId()),
+                      scope,
+                      duplicate.existingId())
                   .orElse(record);
           // Written under its own id (the store keeps both; AdmissionTest documents why), so the
           // caller gets the id that was written. Handing back the neighbour's id left a REST
@@ -347,7 +351,7 @@ public class MemoryApiController {
       String tenant,
       Map<String, String> baseMetadata,
       List<com.integrallis.memory.api.inference.FactExtractor.Fact> facts) {
-    var who = principalOf(request.userId(), tenant);
+    var who = principalFor(request.userId(), tenant, request.agentId());
     var unseated = new ArrayList<String>();
     MemoryRecord last = null;
     for (var fact : facts) {
@@ -492,7 +496,7 @@ public class MemoryApiController {
     var tenant = namespaceOf(request.namespace());
     var scope = MemoryScope.of(tenant, request.userId());
     subjects.note(tenant, request.userId());
-    var who = principalOf(request.userId(), tenant);
+    var who = principalFor(request.userId(), tenant, request.agentId());
 
     // A type may widen or narrow its own retrieval. Measured worth: k=40 over atomic claims is
     // +0.110 on multi-hop against the shipped k=10 (E75), and the right k differs by what a record
@@ -901,6 +905,19 @@ public class MemoryApiController {
 
   private static Principal principalOf(String userId, String tenant) {
     return Principal.user(userId, tenant);
+  }
+
+  /** The user, or the agent acting for them when the request names one (#83). */
+  private static Principal principalFor(String userId, String tenant, String agentId) {
+    return agentId == null || agentId.isBlank()
+        ? Principal.user(userId, tenant)
+        : Principal.agent(agentId, tenant, userId);
+  }
+
+  /** The user's segment, narrowed to the writing agent when the request names one (#83). */
+  private static MemoryScope scopeFor(String tenant, String userId, String agentId) {
+    var scope = MemoryScope.of(tenant, userId);
+    return agentId == null || agentId.isBlank() ? scope : scope.withAgent(agentId);
   }
 
   private static String namespaceOf(String namespace) {

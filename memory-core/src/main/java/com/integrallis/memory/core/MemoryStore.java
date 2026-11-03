@@ -931,6 +931,34 @@ public final class MemoryStore implements AutoCloseable {
     throw stale;
   }
 
+  /**
+   * Records a read-side decision in the journal (#83): a grant used, or an agent's memories
+   * withheld. A no-op when no journal is installed; never throws, like every journal write.
+   */
+  public void journalRead(
+      MemoryScope scope,
+      AdmissionJournal.Outcome outcome,
+      String detail,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now) {
+    var current = journal;
+    if (current == null) {
+      return;
+    }
+    current.record(
+        new AdmissionJournal.Entry(
+            nextSequence(scope),
+            now,
+            scope.segmentKey(),
+            "(read)",
+            outcome,
+            java.util.Optional.empty(),
+            java.util.Optional.empty(),
+            java.util.Optional.empty(),
+            detail,
+            java.util.Optional.ofNullable(authority)));
+  }
+
   /** Every record in the candidate's segment, decoded. Admission is a segment-local question. */
   private List<MemoryRecord> segmentRecords(MemoryScope scope) {
     var records = new ArrayList<MemoryRecord>();

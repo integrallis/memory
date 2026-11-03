@@ -106,7 +106,18 @@ public interface AdmissionJournal {
      * Not written: a conditional write named a content hash that was no longer current (#24). The
      * entry names the record and, as {@code otherId}, the current head the writer did not see.
      */
-    CONFLICT
+    CONFLICT,
+    /**
+     * An agent read memories another agent wrote, through a grant (#83); the entry names reader,
+     * owner, how many were read and the grant's cap. A read, journalled because borrowing another
+     * agent's context is exactly what an auditor of a multi-agent system asks about.
+     */
+    GRANT_USED,
+    /**
+     * An agent's read left out memories another agent wrote, because isolation is on and no grant
+     * covered them (#83). The entry names reader, owner and how many were withheld.
+     */
+    ACCESS_DENIED
   }
 
   /**

@@ -50,7 +50,9 @@ public record SearchRequest(
     Double raptorWeight,
     Boolean globalContextMode,
     Integer globalContextMaxLeaves,
-    Boolean enableReranking) {
+    Boolean enableReranking,
+    // The agent reading, when an agent is the principal (#83); agent isolation applies to it.
+    String agentId) {
 
   public int effectiveLimit() {
     return limit == null || limit <= 0 ? 10 : limit;

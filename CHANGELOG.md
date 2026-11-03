@@ -151,6 +151,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Agents as principals (W3.6, #83): `IsolationPolicy` (`requireAgent`, `requireSession`,
+  `agentPrivate`, `AgentGrant`s `reader>owner:cap`) enforced in `SecuredMemoryStore`. A write whose
+  scope lacks a required component is refused at the store (`MissingScopeComponentException`, 400).
+  Under `agentPrivate`, an agent principal's reads (both recalls, `get`, `history`, `since`) keep
+  another agent's memories only through a grant and at most its cap per read; each use is a
+  `GRANT_USED` journal line and each withheld read an `ACCESS_DENIED` line, both carrying the
+  reader's authority (`MemoryStore.journalRead`). Memories no agent owns, and the user the agents act
+  for, are unaffected. REST store and search requests take an optional `agentId` (the agent becomes
+  the principal; a write is scoped to it). Configured by `memory.server.isolation.*`, all off by
+  default; `/api/v1/config` reports `isolationPolicy`. Conformance table in
+  `docs/agent-isolation.md`.
 - Per-principal scope attachments (W3.2, #23): `AccessMode` (READ_ONLY, READ_WRITE) and an
   `Attachments` registry in `SecuredMemoryStore`. A principal attached read-only to a scope has
   every write refused at the store (`ReadOnlyAttachmentException` on admit, supersede and both
