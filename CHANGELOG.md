@@ -169,6 +169,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Predicate consolidation over history as a dry run (#54). `MemoryStore.proposePredicateConsolidation`
+  asks a `PredicateEquivalence` about every predicate a scope holds (not only the top 80 fed back
+  to the extractor) and returns a `PredicateConsolidationPlan` without writing: the proposed merges
+  with evidence counts (claims and subjects per spelling, the signal's direct pairs, subjects whose
+  keys collide, keys before and after), every claim that would move key, and the supersessions that
+  would newly fire or stop firing, from a valid-time replay of each touched key merged against the
+  same replay of the separate keys. `render()` gives a text report. With the default equivalence
+  (`none()`) the plan is empty. Name-embedding similarity is not a signal (rejected,
+  `docs/proposals/predicate-vocabulary.md` §3a); a declared vocabulary is the only signal today and
+  #53's object-domain gate plugs in behind the same interface. Applying is a separate call,
+  `applyPredicateConsolidation`, a compare-and-set on the plan's fingerprint of the scope: each
+  touched claim gets a new version under the target predicate, the original is retired (never
+  deleted) at its own valid-from and pointed at its replacement, newly firing supersessions land as
+  claims carrying the plan id, and every write is a journal line. `revertPredicateConsolidation`
+  restores the originals as new versions, also journalled. A stale plan writes no record and
+  journals CONFLICT; an authority the scope does not let admit and supersede is refused and
+  journalled. Not yet routed through a review item: #29's accept path does not exist.
 - A complete, readable journal (W8.1, #50) and verification listing (W8.2, #51). The three
   record-changing operations that wrote no line now do: a direct `remember` (ADMITTED, "direct
   write"), an outright `forget` (EXCISED), and the closed version in `supersede` (RETIRED, `otherId`

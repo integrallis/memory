@@ -84,6 +84,16 @@ only new writes. Same shape as the existing consolidation tier, so it has a natu
 because B fixes the same symptom non-destructively and a rewrite pass that is wrong is expensive to
 undo.
 
+*Built as a dry run, 2026-11-03 (#54); unmeasured on a benchmark scope.* B was rejected (3a), so D
+is now the only path that reaches history. It is split so that being wrong is cheap:
+`MemoryStore.proposePredicateConsolidation` writes nothing and returns a plan — merges with
+evidence counts, the claims that would move key, and the supersessions that would newly fire or
+stop firing (a valid-time replay of each touched key, merged against separate). Applying is a
+separate compare-and-set call on the plan's fingerprint; it writes new versions and retires the
+originals without deleting them, journals every write, and `revertPredicateConsolidation` undoes
+it. The signal is a `PredicateEquivalence`: a declared vocabulary (C) today, the object-domain
+agreement of 3a once it passes its own gate (#53). Nothing infers merges from name similarity.
+
 ---
 
 ## 3. How B gets measured before it ships

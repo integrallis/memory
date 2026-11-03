@@ -797,6 +797,439 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Proposes predicate merges for a scope under the installed equivalence, writing nothing (#54).
+   *
+   * <p>The dry run is the only way to obtain a plan, and the default: applying is a separate call
+   * that takes the plan back. With the default equivalence ({@link PredicateEquivalence#none()})
+   * the plan is empty, which is the shipped behaviour.
+   *
+   * @see #proposePredicateConsolidation(MemoryScope, PredicateEquivalence, String)
+   */
+  public com.integrallis.memory.core.consolidation.PredicateConsolidationPlan
+      proposePredicateConsolidation(MemoryScope scope) {
+    var installed = equivalence;
+    return proposePredicateConsolidation(
+        scope,
+        installed,
+        installed == PredicateEquivalence.none() ? "installed equivalence (none)" : "installed");
+  }
+
+  /**
+   * Proposes predicate merges for a scope under a given signal, writing nothing (#54): the merges
+   * with their evidence counts, every claim that would move key, and the supersessions that would
+   * newly fire or stop firing. Reads the segment and nothing else — no access times are touched, no
+   * journal line is written, no index changes.
+   *
+   * @param signal which predicates may stand for one another; a declared vocabulary today (via
+   *     {@link PredicateEquivalence#fromVocabulary}), #53's object-domain signal once it passes its
+   *     gate. Name-embedding similarity was measured and rejected and is not offered.
+   * @param signalLabel how the signal is recorded in the plan, beside the result
+   */
+  public com.integrallis.memory.core.consolidation.PredicateConsolidationPlan
+      proposePredicateConsolidation(
+          MemoryScope scope, PredicateEquivalence signal, String signalLabel) {
+    Objects.requireNonNull(scope, "scope");
+    return com.integrallis.memory.core.consolidation.PredicateConsolidation.plan(
+        scope, segmentRecords(scope), signal, signalLabel, this::isMultiValuedRelation);
+  }
+
+  /**
+   * Applies a dry-run plan (#54): an explicit, separate call, never a side effect of proposing.
+   *
+   * <p>A compare-and-set on the scope: the plan's fingerprint must still match every claim in it,
+   * or nothing is written, a CONFLICT line is journalled and {@link StaleWriteException} names the
+   * current fingerprint. Then, under the write lock, each claim the plan moves — and each claim a
+   * newly firing supersession touches — gets a new version: same content, same valid time, the
+   * target predicate, and markers naming the record it replaced and the plan. The replaced record
+   * is never deleted: it gains a {@code rekeyedTo} pointer, a SUPERSEDED claim at its own
+   * valid-from recorded at {@code now}, and a transaction time closed at {@code now}, so it answers
+   * no current or time-travel query while an as-of-earlier-knowledge query still finds it. Newly
+   * firing supersessions then land as CONTRADICTED claims at the later claim's valid-from. Every
+   * claim this writes carries the plan id as its provenance, which is what {@link
+   * #revertPredicateConsolidation} undoes by.
+   *
+   * <p>Not routed through a review item: #29's review-and-accept path does not exist yet. A caller
+   * that wants a person in the loop shows them {@link
+   * com.integrallis.memory.core.consolidation.PredicateConsolidationPlan#render()} first.
+   *
+   * @param authority who is applying; the scope's policy must let it admit and supersede
+   * @return the versions written, old id to new id
+   * @throws StaleWriteException if the scope changed since the plan was computed
+   * @throws IllegalStateException if the authority may not supersede here (journalled REFUSED), or
+   *     a moved record has no stored embedding to carry over
+   */
+  public com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome
+      applyPredicateConsolidation(
+          com.integrallis.memory.core.consolidation.PredicateConsolidationPlan plan,
+          String writerId,
+          com.integrallis.memory.api.provenance.WriteAuthority authority,
+          Instant now) {
+    Objects.requireNonNull(plan, "plan");
+    Objects.requireNonNull(writerId, "writerId");
+    Objects.requireNonNull(now, "now");
+    var scope = plan.scope();
+    synchronized (writeLock) {
+      var records = segmentRecords(scope);
+      var fingerprint =
+          com.integrallis.memory.core.consolidation.PredicateConsolidation.fingerprint(records);
+      if (!fingerprint.equals(plan.fingerprint())) {
+        journalConsolidation(
+            scope,
+            plan.id(),
+            null,
+            null,
+            AdmissionJournal.Outcome.CONFLICT,
+            null,
+            "predicate consolidation plan is stale: expected "
+                + plan.fingerprint()
+                + ", current "
+                + fingerprint,
+            authority,
+            now);
+        throw new StaleWriteException(plan.id(), plan.fingerprint(), fingerprint, null);
+      }
+      requireMayRekey(scope, plan.id(), authority, now);
+      var byId = new java.util.HashMap<String, MemoryRecord>();
+      records.forEach(r -> byId.put(r.id(), r));
+      var targets = new java.util.HashMap<String, String>();
+      plan.moves().forEach(m -> targets.put(m.recordId(), m.to()));
+      var touched = new java.util.TreeSet<String>(targets.keySet());
+      for (var s : plan.newlyFiring()) {
+        touched.add(s.earlierId());
+        touched.add(s.laterId());
+      }
+      var vectors = new java.util.HashMap<String, float[]>();
+      for (var id : touched) {
+        vectors.put(
+            id,
+            index
+                .vectorOf(id)
+                .orElseThrow(
+                    () ->
+                        new IllegalStateException("no stored embedding to carry over for " + id)));
+      }
+      var next = new java.util.LinkedHashMap<String, MemoryRecord>();
+      for (var id : touched) {
+        var old = byId.get(id);
+        var metadata = new java.util.HashMap<>(old.metadata());
+        var target = targets.get(id);
+        if (target != null) {
+          metadata.put(
+              com.integrallis.memory.core.consolidation.PredicateConsolidation.PREDICATE_WAS_KEY,
+              old.metadata().get("predicate"));
+          metadata.put("predicate", target);
+        }
+        metadata.put(
+            com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_FROM_KEY, id);
+        metadata.put(
+            com.integrallis.memory.core.consolidation.PredicateConsolidation.CONSOLIDATION_KEY,
+            plan.id());
+        next.put(id, version(old, id + "~" + plan.id(), metadata, old.validity(), now));
+      }
+      // Pointers first, so each closing claim names the later claim's final content hash.
+      for (var s : plan.newlyFiring()) {
+        var earlierVersionId = s.earlierId() + "~" + plan.id();
+        next.put(s.laterId(), next.get(s.laterId()).withMetadata(SUPERSEDES_KEY, earlierVersionId));
+      }
+      var fired = new ArrayList<MemoryRecord[]>();
+      for (var s : plan.newlyFiring()) {
+        var earlier = next.get(s.earlierId());
+        var later = next.get(s.laterId());
+        var at = later.validity().validFrom();
+        // A claim already closed earlier than this keeps its earlier end: claims only narrow.
+        if (at.isBefore(earlier.validity().validTo())) {
+          var claim =
+              InvalidationClaim.causedBy(
+                      at, InvalidationReason.CONTRADICTED, later.contentHash(), writerId, now)
+                  .withProvenance(plan.id());
+          next.put(
+              s.earlierId(),
+              earlier
+                  .withValidity(earlier.validity().invalidate(claim))
+                  .withMetadata(SUPERSEDED_BY_KEY, later.id()));
+          fired.add(new MemoryRecord[] {later, earlier});
+        }
+      }
+      var versions = new java.util.LinkedHashMap<String, String>();
+      for (var entry : next.entrySet()) {
+        var old = byId.get(entry.getKey());
+        var replacement = entry.getValue();
+        write(replacement, vectors.get(entry.getKey()));
+        writeWithExistingEmbedding(retireForRekey(old, replacement, plan.id(), writerId, now));
+        versions.put(old.id(), replacement.id());
+      }
+      commitIndexes();
+      for (var entry : next.entrySet()) {
+        var old = byId.get(entry.getKey());
+        var replacement = entry.getValue();
+        var detail =
+            "predicate consolidation "
+                + plan.id()
+                + ": "
+                + old.metadata().get("predicate")
+                + " -> "
+                + replacement.metadata().get("predicate");
+        journalConsolidation(
+            old,
+            AdmissionJournal.Outcome.RETIRED,
+            replacement.id(),
+            "re-keyed by " + detail,
+            authority,
+            now);
+        journalConsolidation(
+            replacement,
+            AdmissionJournal.Outcome.ADMITTED,
+            old.id(),
+            "re-keyed by " + detail,
+            authority,
+            now);
+      }
+      for (var pair : fired) {
+        journalConsolidation(
+            pair[0],
+            AdmissionJournal.Outcome.SUPERSEDED,
+            pair[1].id(),
+            "predicate consolidation "
+                + plan.id()
+                + ": later claim bounded the earlier one under the merged key",
+            authority,
+            now);
+      }
+      return new com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome(
+          plan.id(), versions, fired.size());
+    }
+  }
+
+  /**
+   * Undoes an applied predicate consolidation (#54), by writing more history rather than erasing
+   * any: every version the plan wrote that still stands is retired the same way the plan retired
+   * its originals, and each original is restored as a new version — its own predicate and metadata,
+   * its own validity minus the claims the plan added, plus any claim landed on the plan's version
+   * since. Journalled line for line like the application. Reverting twice reverts nothing the
+   * second time.
+   *
+   * @return the versions written, plan version id to restored id; empty when nothing was left
+   */
+  public com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome
+      revertPredicateConsolidation(
+          MemoryScope scope,
+          String planId,
+          String writerId,
+          com.integrallis.memory.api.provenance.WriteAuthority authority,
+          Instant now) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(planId, "planId");
+    Objects.requireNonNull(writerId, "writerId");
+    Objects.requireNonNull(now, "now");
+    synchronized (writeLock) {
+      var records = segmentRecords(scope);
+      var applied =
+          records.stream()
+              .filter(com.integrallis.memory.core.consolidation.PredicateConsolidation::isLiveClaim)
+              .filter(
+                  r ->
+                      planId.equals(
+                          r.metadata()
+                              .get(
+                                  com.integrallis.memory.core.consolidation.PredicateConsolidation
+                                      .CONSOLIDATION_KEY)))
+              .sorted(Comparator.comparing(MemoryRecord::id))
+              .toList();
+      if (applied.isEmpty()) {
+        return new com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome(
+            planId, java.util.Map.of(), 0);
+      }
+      requireMayRekey(scope, planId, authority, now);
+      var revertId = planId + "-revert";
+      var versions = new java.util.LinkedHashMap<String, String>();
+      for (var version : applied) {
+        var sourceId =
+            version
+                .metadata()
+                .get(
+                    com.integrallis.memory.core.consolidation.PredicateConsolidation
+                        .REKEYED_FROM_KEY);
+        var source =
+            get(scope, sourceId)
+                .orElseThrow(
+                    () ->
+                        new java.util.NoSuchElementException("re-keyed source gone: " + sourceId));
+        var metadata = new java.util.HashMap<>(source.metadata());
+        metadata.remove(
+            com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_TO_KEY);
+        var claims = new java.util.LinkedHashSet<InvalidationClaim>();
+        source.validity().invalidations().stream()
+            .filter(c -> !c.provenanceRef().equals(Optional.of(planId)))
+            .forEach(claims::add);
+        version.validity().invalidations().stream()
+            .filter(c -> !c.provenanceRef().equals(Optional.of(planId)))
+            .forEach(claims::add);
+        var validity =
+            new com.integrallis.memory.api.temporal.TemporalValidity(
+                source.validity().validFrom(), claims, now, Instant.MAX);
+        var restored = version(source, sourceId + "~" + revertId, metadata, validity, now);
+        var vector =
+            index
+                .vectorOf(version.id())
+                .orElseThrow(
+                    () ->
+                        new IllegalStateException(
+                            "no stored embedding to carry over for " + version.id()));
+        write(restored, vector);
+        writeWithExistingEmbedding(retireForRekey(version, restored, revertId, writerId, now));
+        versions.put(version.id(), restored.id());
+        var detail = "predicate consolidation " + planId + " reverted";
+        journalConsolidation(
+            version, AdmissionJournal.Outcome.RETIRED, restored.id(), detail, authority, now);
+        journalConsolidation(
+            restored, AdmissionJournal.Outcome.ADMITTED, version.id(), detail, authority, now);
+      }
+      commitIndexes();
+      return new com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome(
+          planId, versions, 0);
+    }
+  }
+
+  /** A copy of {@code source} under a new id, metadata and validity, recorded at {@code now}. */
+  private static MemoryRecord version(
+      MemoryRecord source,
+      String id,
+      java.util.Map<String, String> metadata,
+      com.integrallis.memory.api.temporal.TemporalValidity validity,
+      Instant now) {
+    return new MemoryRecord(
+        id,
+        source.scope(),
+        source.typeId(),
+        source.content(),
+        metadata,
+        new com.integrallis.memory.api.temporal.TemporalValidity(
+            validity.validFrom(), validity.invalidations(), now, Instant.MAX),
+        source.lastAccessedAt(),
+        source.accessCount(),
+        source.importance(),
+        source.access());
+  }
+
+  /**
+   * The replaced record of a re-key, never deleted: a pointer to its replacement, a SUPERSEDED
+   * claim at its <em>own</em> valid-from carrying {@code provenance}, and its transaction time
+   * closed at {@code now}.
+   *
+   * <p>Closing at its own valid-from rather than at {@code now} is the point. The replacement
+   * carries the same fact over the same valid time, so the original holds at no valid time any more
+   * — closing it at {@code now} would leave both versions answering every time-travel query before
+   * {@code now}. The claim is recorded at {@code now}, so a query asked as of earlier knowledge
+   * ({@link com.integrallis.memory.api.temporal.TemporalValidity#isValidAt(Instant, Instant)})
+   * still sees the original and not the replacement, which is what was known then.
+   */
+  private static MemoryRecord retireForRekey(
+      MemoryRecord old, MemoryRecord replacement, String provenance, String writerId, Instant now) {
+    var validity =
+        old.validity()
+            .invalidate(
+                InvalidationClaim.causedBy(
+                        old.validity().validFrom(),
+                        InvalidationReason.SUPERSEDED,
+                        replacement.contentHash(),
+                        writerId,
+                        now)
+                    .withProvenance(provenance));
+    if (validity.isCurrentRecord() && !now.isBefore(validity.recordedAt())) {
+      validity = validity.supersede(now);
+    }
+    return old.withValidity(validity)
+        .withMetadata(
+            com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_TO_KEY,
+            replacement.id());
+  }
+
+  /**
+   * Refuses a re-key the scope's policy does not allow: it writes new versions and retires old
+   * ones, so it needs both admit and supersede. Journals a REFUSED line before throwing.
+   */
+  private void requireMayRekey(
+      MemoryScope scope,
+      String planId,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now) {
+    var policy = writePolicies.forScope(scope);
+    String refusal = null;
+    if (authority == null) {
+      if (!policy.isPermissive()) {
+        refusal = "no write authority, and this scope's policy restricts writers";
+      }
+    } else if (!policy.mayAdmit(authority) || !policy.maySupersede(authority)) {
+      refusal =
+          "authority "
+              + authority
+              + " may not re-key claims in this scope ("
+              + policy.describe()
+              + ")";
+    }
+    if (refusal != null) {
+      journalConsolidation(
+          scope,
+          planId,
+          null,
+          null,
+          AdmissionJournal.Outcome.REFUSED,
+          null,
+          refusal,
+          authority,
+          now);
+      throw new IllegalStateException(refusal);
+    }
+  }
+
+  private void journalConsolidation(
+      MemoryRecord record,
+      AdmissionJournal.Outcome outcome,
+      String otherId,
+      String detail,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now) {
+    journalConsolidation(
+        record.scope(),
+        record.id(),
+        record.metadata().get("subject"),
+        record.metadata().get("predicate"),
+        outcome,
+        otherId,
+        detail,
+        authority,
+        now);
+  }
+
+  private void journalConsolidation(
+      MemoryScope scope,
+      String id,
+      String subject,
+      String predicate,
+      AdmissionJournal.Outcome outcome,
+      String otherId,
+      String detail,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now) {
+    var current = journal;
+    if (current == null) {
+      return;
+    }
+    current.record(
+        new AdmissionJournal.Entry(
+            nextSequence(scope),
+            now,
+            scope.segmentKey(),
+            id,
+            outcome,
+            Optional.ofNullable(subject),
+            Optional.ofNullable(predicate),
+            Optional.ofNullable(otherId),
+            detail,
+            Optional.ofNullable(authority)));
+  }
+
+  /**
    * Everything whose <em>transaction</em> time moved at or after an instant — "what changed since".
    *
    * <p>Datomic's {@code since}, and the mode that would have made our own cross-build confusion
@@ -1712,14 +2145,17 @@ public final class MemoryStore implements AutoCloseable {
       // against the thing it differs from is an assertion.
       return false;
     }
-    var predicate = record.metadata().get("predicate");
-    if (predicate != null && !predicate.isBlank()) {
-      var declared = predicates.singleValued(predicate);
-      if (declared.isPresent()) {
-        return !declared.get();
-      }
+    return isMultiValuedRelation(record.metadata().get("predicate"));
+  }
+
+  /**
+   * {@link #isMultiValued} for a relation by name, so a consolidation replay asks the same rule.
+   */
+  private boolean isMultiValuedRelation(String predicate) {
+    if (lastWriteWins || predicate == null || predicate.isBlank()) {
+      return false;
     }
-    return false;
+    return predicates.singleValued(predicate).map(single -> !single).orElse(false);
   }
 
   /**
