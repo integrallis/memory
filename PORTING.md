@@ -293,6 +293,88 @@ started/response/completed events below it) and keeps `MemoryChatMemoryStore` as
 for applications that want the window to live here — the same layering the Spring AI adapter took.
 The redesign itself is #45 and is not done here.
 
+## LangChain4j invocation capture — read 2026-11-03 (#45)
+
+**Decision.** Observe, do not own. `ConversationCaptureListener` (memory-langchain4j) is the write
+path from a LangChain4j AI Service into working memory, in the same layer as the Spring AI
+adapter's `ConversationCaptureAdvisor`; `MemoryChatMemoryStore` stays as an optional history store
+and its javadoc says not to combine the two on one session (it replaces the session with the
+framework's window on every update). Implemented against `langchain4j-core` and `langchain4j`
+1.23.0 (baseline) and 1.17.2 (oldest supported line), the same Maven Central sources jars as #42.
+A `ChatModelListener` was the alternative the issue named; it was not taken, because a bare
+`ChatModel` call carries no memory id and the AI Service listeners do (see #42's section).
+
+**What was read, and what the code relies on.** Line numbers are 1.23.0 unless marked 1.17.2.
+
+- *Registration.* `AiServices.registerListeners(Collection<? extends AiServiceListener<?>>)`
+  (`langchain4j: service/AiServices.java:978`; 1.17.2 `:904`). The listener exposes
+  `listeners()` for exactly that call.
+- *The user's turn.* The started event carries the message the method and its template produced,
+  before retrieval augmentation: `originalUserMessage` is prepared at
+  `service/DefaultAiServices.java:343-347` and fired at `:408-412`, and augmentation runs later
+  (`:736-751`). 1.17.2 is the same shape: fired at `:209-213`, augmented at `:215-227`. So recalled
+  memories injected by `MemoryContentRetriever` are never captured as the user's words; a test
+  asserts it on both lines.
+- *The answer.* One `AiServiceResponseReceivedEvent` per model call, including each call of the
+  tool loop (`DefaultAiServices.java:824`, `service/tool/ToolService.java:1806`; 1.17.2
+  `DefaultAiServices.java:335`, `tool/ToolService.java:831`). The answer is the last response whose
+  `AiMessage` requests no tools (`data/message/AiMessage.java:165`; 1.17.2 `:149`) and has text.
+- *The conversation.* `InvocationContext.chatMemoryId()` (`invocation/InvocationContext.java:76`;
+  1.17.2 `:60`); without `@MemoryId` it is `ChatMemoryService.DEFAULT` = `"default"`
+  (`service/memory/ChatMemoryService.java:15`, assigned at 1.17.2 `DefaultAiServices.java:154`),
+  the same default the Spring AI adapter uses. Mapping reuses `MemoryChatMemoryStore`'s
+  `ConversationScope` and `defaultScopes`. `@MemoryId` needs a `ChatMemoryProvider` on the service
+  (`service/AiServiceValidation.java:106`), so an application with many conversations has a
+  history layer of its own by construction.
+- *Two modes.* On 1.23.0, one `AiServiceInvocationSummaryListener`: the summary event fires once
+  after the completed, error or cancelled event and lists every event of the invocation in order
+  (`observability/api/event/AiServiceInvocationSummaryEvent.java:11-24,55-62`), and the registrar
+  collects events only while such a listener is registered
+  (`observability/api/DefaultAiServiceListenerRegistrar.java:134-139`). The interface does not exist
+  in 1.17.2 and the class must compile there, so the listener is built with `java.lang.reflect.Proxy`
+  over the interface found by name. On 1.17.2 (and on request on 1.23.0, `Mode.PER_EVENT`), four
+  listeners: started records the user's turn, response-received holds the final answer by
+  `invocationId()` (`InvocationContext.java:31`; 1.17.2 `:27`), completed records it, error drops it
+  (1.17.2 fires error at `DefaultAiServices.java:164` and completed at `:453`). `mode()` reports
+  which ran; asking for the summary mode where it is absent throws.
+- *Not blocking, not throwing.* Listeners run synchronously on the invocation's thread and an
+  exception is logged and swallowed unless `shouldThrowExceptionOnEventError` is set, in which case
+  it is rethrown into the call (`DefaultAiServiceListenerRegistrar.java:214-235`). The listener
+  therefore resolves the scope and stamps the time on that thread, hands the write to an executor
+  (a virtual thread per write by default, `VirtualThreads`), chains writes per session so turns
+  land in order, and counts every failure in `failures()` instead of throwing.
+- *Recall placement.* Owned by LangChain4j, not this library: the default content injector appends
+  retrieved content to the user message after the user's text
+  (`rag/content/injector/DefaultContentInjector.java:47-52`; 1.17.2 `:51`) and leaves the system
+  message alone. The test asserts the system prompt stays first and unchanged and the user's words
+  lead the augmented message.
+
+**Parity with the Spring AI adapter, and the differences.** Same: user turn and assistant turn
+as text, tool-loop intermediates not kept, the user's turn kept when the model fails and no
+assistant turn then, `tenant/subject/session` ids or a configured tenant and subject, `"default"`
+without an id, nothing changed in the request, promotion left an explicit act
+(`extractAndStage`/`promote`), and writes through `WorkingMemorySessions.append` so a
+`WorkingMemoryListener` sees each turn. The Spring advisor wrote with `get`/`save`, which skipped
+that listener; it now uses `append` too, and both adapter tests assert the same boundary lines for
+the same exchange. Different, by framework: (1) the LangChain4j write is asynchronous and the
+advisor's is synchronous; `idle()` is the way to wait. (2) In summary mode both turns are written
+once the invocation ends, stamped with that instant; the advisor writes the user's turn before the
+model call. A process that dies mid-call keeps the user's turn on Spring AI, and in per-event mode
+once its hand-off has run, but not in summary mode. (3) The listener never throws; the advisor propagates a failed write into the
+call. (4) No `order`: LangChain4j listeners have none (the registrar keeps a set in registration
+order). (5) Recall framing: the Spring recall advisor writes its own system block labelled as
+recalled context; under LangChain4j the injector's template frames it, and an application that
+wants the same framing configures the injector's prompt template. (6) Only `AiServices`: a bare
+`ChatModel` call fires none of these events. (7) No auto-configuration: there is no LangChain4j
+counterpart to `MemoryAutoConfiguration` here (a Quarkus or Spring Boot starter would be its own
+module).
+
+**Per-event mode's held answers.** An answer is held from its response event until the invocation
+completes or fails. 1.17.2 fires one of those on each path read above; an integration that fires
+neither, or a cancelled invocation when per-event mode is forced on 1.23.0 (it fires
+`AiServiceCancelledEvent`, which the per-event listeners do not observe so that they compile on
+1.17.2), leaves one small entry behind per invocation. Summary mode holds nothing.
+
 ## Memory portability under model upgrade — read 2026-09-07
 
 Goyal & Ray, *Does Your Agent's Memory Survive a Model Upgrade? A Controlled Study of Memory

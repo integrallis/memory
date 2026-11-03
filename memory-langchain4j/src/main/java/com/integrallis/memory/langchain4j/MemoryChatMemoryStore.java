@@ -36,6 +36,13 @@ import java.util.concurrent.Executor;
 /**
  * LangChain4j's {@link ChatMemoryStore} over this library's working memory.
  *
+ * <p><b>Optional.</b> The write path into working memory is {@link ConversationCaptureListener},
+ * which observes each AI Service invocation and leaves history with whatever store the application
+ * already uses, the same layering the Spring AI adapter has. This store is for an application that
+ * also wants the history window itself to live here. Do not combine the two on one session: this
+ * store replaces the session with LangChain4j's window on every update, so it would overwrite what
+ * the listener appended, and turns the window already holds would otherwise be written twice.
+ *
  * <p>Drop-in for any {@code MessageWindowChatMemory} or {@code TokenWindowChatMemory}: the
  * application keeps its own windowing policy and this becomes where the window lives — and, unlike
  * an in-memory or SQL store, what lands here is the working-memory tier, so it can be extracted and

@@ -17,7 +17,6 @@ package com.integrallis.memory.spring.ai;
 
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
-import com.integrallis.memory.api.model.WorkingMemory;
 import com.integrallis.memory.core.WorkingMemorySessions;
 import java.time.Clock;
 import java.time.Instant;
@@ -140,11 +139,14 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
   // ------------------------------------------------------------------
 
+  /**
+   * Through {@link WorkingMemorySessions#append}, the one write path for conversational turns, so a
+   * curation pipeline listening at the working-memory boundary sees every captured turn.
+   */
   private void record(Map<String, Object> context, MemoryMessage.Role role, String text) {
     var scope = scopes.apply(context);
     Instant now = clock.instant();
-    var session = sessions.get(scope, now).orElseGet(() -> WorkingMemory.create(scope, now));
-    sessions.save(session.append(MemoryMessage.of(role, text, now)).touched(now));
+    sessions.append(scope, MemoryMessage.of(role, text, now), now);
   }
 
   private static String latestUserText(ChatClientRequest request) {
