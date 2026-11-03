@@ -373,7 +373,15 @@ class ProjectionFormatTest {
   void theSpecDocumentsExactlyTheKeysTheFixtureUses() throws IOException {
     var documented = new TreeSet<String>();
     var row = Pattern.compile("^\\| `([^`]+)` \\|");
+    var inKeyTable = false;
     for (var line : Files.readAllLines(SPEC)) {
+      if (line.startsWith("## ")) {
+        inKeyTable = line.equals("## Front-matter keys");
+        continue;
+      }
+      if (!inKeyTable) {
+        continue;
+      }
       var m = row.matcher(line);
       if (m.find()) {
         documented.add(m.group(1));
