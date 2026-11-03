@@ -69,6 +69,8 @@ public class MemoryRig implements AutoCloseable {
 
   private final Object lifecycle = new Object();
   private final LinkedHashSet<String> subjects = new LinkedHashSet<>(List.of("demo-user"));
+  private final List<com.integrallis.memory.api.admission.AdmissionJournal.Entry> journal =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
   private ModelJarsEmbedder embedder;
   private TextGenerationModel chat;
   private MemoryStore engine;
@@ -102,6 +104,10 @@ public class MemoryRig implements AutoCloseable {
               new BruteForceVectorIndex(embedder.dimension()),
               new Bm25TextIndex(),
               RetrievalSettings.defaults());
+      // The admission journal, kept in memory so a scenario can show what the engine recorded:
+      // an invalidation event's closures and no-match lines (#26) are only as visible as this.
+      engine.admissionJournal(
+          com.integrallis.memory.api.admission.AdmissionJournal.inMemory(journal));
       memories = SecuredMemoryStore.withDefaults(engine);
       sessions =
           new WorkingMemorySessions(
@@ -164,9 +170,37 @@ public class MemoryRig implements AutoCloseable {
       String text,
       List<String> topics,
       List<String> entities) {
+    return store(id, userId, memoryType, text, topics, entities, null, null);
+  }
+
+  /**
+   * Stores a memory; with a claim subject and predicate it is a claim an invalidation event can
+   * close (#26). Either both are given or the memory is not a claim.
+   */
+  public MemoryRecord store(
+      String id,
+      String userId,
+      String memoryType,
+      String text,
+      List<String> topics,
+      List<String> entities,
+      String claimSubject,
+      String claimPredicate) {
     ensureLoaded();
     noteSubject(normalize(userId));
     var metadata = new HashMap<String, String>();
+    // The secured store refuses a write with no authority (#22); every workbench write is typed
+    // or scripted by the person driving it.
+    metadata.put(
+        com.integrallis.memory.api.provenance.WriteAuthority.KEY,
+        com.integrallis.memory.api.provenance.WriteAuthority.HUMAN.name());
+    if (claimSubject != null
+        && !claimSubject.isBlank()
+        && claimPredicate != null
+        && !claimPredicate.isBlank()) {
+      metadata.put("subject", claimSubject);
+      metadata.put("predicate", claimPredicate);
+    }
     if (topics != null && !topics.isEmpty()) {
       metadata.put("topics", String.join(",", topics));
     }
@@ -193,6 +227,44 @@ public class MemoryRig implements AutoCloseable {
       return engine.get(record.scope(), duplicate.existingId()).orElse(record);
     }
     return record;
+  }
+
+  /** What an invalidation event did: the claims it closed and the journal lines it wrote. */
+  public record EventOutcome(List<String> closedIds, List<String> journalLines) {}
+
+  /**
+   * Applies an invalidation event (#26) to the actor's segment, as the actor, through the secured
+   * store: the claims of {@code subject} whose predicate matches {@code predicatePattern} are
+   * closed with {@code reason}, never deleted, and journalled with the event as cause.
+   */
+  public EventOutcome applyEvent(
+      String userId,
+      String source,
+      String subject,
+      String predicatePattern,
+      String reason,
+      String reference) {
+    ensureLoaded();
+    noteSubject(normalize(userId));
+    var now = Instant.now();
+    var event =
+        new com.integrallis.memory.api.temporal.InvalidationEvent(
+            source,
+            subject,
+            predicatePattern,
+            com.integrallis.memory.api.temporal.InvalidationReason.valueOf(
+                reason.toUpperCase(java.util.Locale.ROOT)),
+            now,
+            now,
+            com.integrallis.memory.api.provenance.WriteAuthority.PIPELINE,
+            reference);
+    var before = journal.size();
+    var closed = memories.applyEvent(principalOf(userId), scopeOf(userId), event);
+    var lines = new ArrayList<String>();
+    for (var entry : journal.subList(before, journal.size())) {
+      lines.add(entry.outcome() + " " + entry.recordId() + ": " + entry.detail());
+    }
+    return new EventOutcome(List.copyOf(closed), List.copyOf(lines));
   }
 
   /** Hybrid recall across every subject in the namespace, as the caller. */
