@@ -1,0 +1,131 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server.api;
+
+import com.integrallis.memory.api.erasure.ForgetCertificate;
+import com.integrallis.memory.api.erasure.ForgetPreview;
+import com.integrallis.memory.api.erasure.ForgetSelector;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.security.SecuredMemoryStore;
+import com.integrallis.memory.server.api.dto.ApiResponse;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Scoped, previewable forget over REST (#85). {@code POST /api/v1/memories/forget/preview} with
+ * {@code userId}, {@code namespace} and any of {@code type}, {@code predicate}, {@code from},
+ * {@code to} lists what would be forgotten (at most 100 ids) and deletes nothing; {@code POST
+ * /api/v1/memories/forget/apply} with {@code previewId}, {@code ids} and {@code authority} deletes
+ * exactly those ids and answers with a certificate. An apply without a dry run is 409; ids outside
+ * the dry run are 400 and nothing is deleted.
+ */
+@RestController
+@RequestMapping("/api/v1/memories/forget")
+public class ForgetController {
+
+  private static final String DEFAULT_NAMESPACE = "default";
+
+  private final Memory memory;
+
+  public ForgetController(Memory memory) {
+    this.memory = memory;
+  }
+
+  @PostMapping("/preview")
+  public ResponseEntity<ApiResponse<ForgetPreview>> preview(
+      @RequestBody Map<String, Object> request) {
+    var userId =
+        text(request, "userId")
+            .orElseThrow(() -> new IllegalArgumentException("userId is required"));
+    var tenant = text(request, "namespace").orElse(DEFAULT_NAMESPACE);
+    var selector =
+        new ForgetSelector(
+            text(request, "type"),
+            text(request, "predicate"),
+            text(request, "from").map(Instant::parse),
+            text(request, "to").map(Instant::parse));
+    var preview =
+        memory.forgetPreview(
+            Principal.user(userId, tenant), MemoryScope.of(tenant, userId), selector);
+    return ResponseEntity.ok(
+        ApiResponse.success(preview, preview.total() + " matched; nothing deleted"));
+  }
+
+  @PostMapping("/apply")
+  public ResponseEntity<ApiResponse<ForgetCertificate>> apply(
+      @RequestBody Map<String, Object> request) {
+    var userId =
+        text(request, "userId")
+            .orElseThrow(() -> new IllegalArgumentException("userId is required"));
+    var tenant = text(request, "namespace").orElse(DEFAULT_NAMESPACE);
+    var previewId =
+        text(request, "previewId")
+            .orElseThrow(
+                () -> new IllegalStateException("previewId is required: preview the forget first"));
+    var authority =
+        WriteAuthority.parse(
+            text(request, "authority")
+                .orElseThrow(
+                    () -> new SecuredMemoryStore.MissingWriteAuthorityException("(forget)")));
+    var ids =
+        request.get("ids") instanceof List<?> list
+            ? list.stream().map(String::valueOf).toList()
+            : List.<String>of();
+    var certificate =
+        memory.forgetApply(
+            Principal.user(userId, tenant),
+            MemoryScope.of(tenant, userId),
+            previewId,
+            ids,
+            authority);
+    return ResponseEntity.ok(
+        ApiResponse.success(certificate, "forgot " + certificate.forgotten().size() + " memories"));
+  }
+
+  private static Optional<String> text(Map<String, Object> request, String key) {
+    var value = request.get(key);
+    return value == null || String.valueOf(value).isBlank()
+        ? Optional.empty()
+        : Optional.of(String.valueOf(value));
+  }
+
+  @ExceptionHandler(IllegalStateException.class)
+  public ResponseEntity<ApiResponse<Void>> noDryRun(IllegalStateException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(e.getMessage()));
+  }
+
+  @ExceptionHandler({IllegalArgumentException.class, java.time.format.DateTimeParseException.class})
+  public ResponseEntity<ApiResponse<Void>> badRequest(RuntimeException e) {
+    return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+  }
+
+  @ExceptionHandler(SecuredMemoryStore.AccessDeniedException.class)
+  public ResponseEntity<ApiResponse<Void>> denied(RuntimeException e) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
+  }
+}

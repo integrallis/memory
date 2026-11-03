@@ -373,6 +373,97 @@ public final class Memory implements AutoCloseable {
     return sessions;
   }
 
+  /** Dry runs awaiting an apply, by preview id (#85). Held in memory; a restart voids them. */
+  private final java.util.Map<String, PendingForget> pendingForgets =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  private record PendingForget(
+      String principalId, String segmentKey, String selector, java.util.Set<String> ids) {}
+
+  /**
+   * A forget's dry run (#85): the memories the selector matches in the scope's segment, at most
+   * {@link com.integrallis.memory.api.erasure.ForgetSelector#CAP} of them listed, nothing deleted.
+   * The preview id is what {@link #forgetApply} must cite.
+   */
+  public com.integrallis.memory.api.erasure.ForgetPreview forgetPreview(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.api.erasure.ForgetSelector selector) {
+    requireActsFor(who, scope, "preview a forget in");
+    var matched =
+        engine.records(scope).stream()
+            .filter(selector::matches)
+            .map(MemoryRecord::id)
+            .sorted()
+            .toList();
+    var listed =
+        matched.subList(
+            0, Math.min(matched.size(), com.integrallis.memory.api.erasure.ForgetSelector.CAP));
+    var previewId = "forget-" + java.util.UUID.randomUUID();
+    pendingForgets.put(
+        previewId,
+        new PendingForget(
+            who.id(), scope.segmentKey(), selector.describe(), java.util.Set.copyOf(listed)));
+    return new com.integrallis.memory.api.erasure.ForgetPreview(
+        previewId, scope.segment(), selector.describe(), listed, matched.size(), clock.instant());
+  }
+
+  /**
+   * Applies a dry run (#85): deletes exactly the given ids, which must all be ids that dry run
+   * listed, and certifies it. Refused whole — nothing deleted — without a prior dry run by the same
+   * caller on the same segment, or when any id falls outside it. A preview is used once.
+   */
+  public com.integrallis.memory.api.erasure.ForgetCertificate forgetApply(
+      Principal who,
+      MemoryScope scope,
+      String previewId,
+      List<String> ids,
+      com.integrallis.memory.api.provenance.WriteAuthority authority) {
+    requireActsFor(who, scope, "forget in");
+    if (secured.attachments().modeFor(who, scope).orElse(null)
+        == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {
+      throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, scope);
+    }
+    var pending = pendingForgets.get(previewId);
+    if (pending == null
+        || !pending.principalId().equals(who.id())
+        || !pending.segmentKey().equals(scope.segmentKey())) {
+      throw new IllegalStateException(
+          "no dry run "
+              + previewId
+              + " by "
+              + who.id()
+              + " for this segment: preview the forget first");
+    }
+    var outside = ids.stream().filter(id -> !pending.ids().contains(id)).toList();
+    if (!outside.isEmpty()) {
+      throw new IllegalArgumentException(
+          "ids not in dry run " + previewId + ": " + outside + "; nothing was forgotten");
+    }
+    pendingForgets.remove(previewId);
+    var now = clock.instant();
+    var detail = "forgotten by " + previewId + " (" + pending.selector() + ") by " + who.id();
+    var forgotten = new java.util.ArrayList<String>();
+    for (var id : ids) {
+      var record = engine.get(scope, id);
+      if (record.isPresent()
+          && engine.forgetSelected(record.get().scope(), id, detail, authority, now)) {
+        forgotten.add(id);
+      }
+    }
+    return new com.integrallis.memory.api.erasure.ForgetCertificate(
+        previewId, scope.segment(), pending.selector(), authority, who.id(), forgotten, now);
+  }
+
+  private static void requireActsFor(Principal who, MemoryScope scope, String what) {
+    var self =
+        who.type() == com.integrallis.memory.api.security.PrincipalType.USER
+            && who.id().equals(scope.scopeId());
+    if (!who.tenantId().equals(scope.tenantId()) || !(self || who.canActFor(scope.scopeId()))) {
+      throw new SecuredMemoryStore.AccessDeniedException(who, what + " " + scope.segmentKey());
+    }
+  }
+
   /**
    * Applies an invalidation event (#26): the claims of its subject whose predicate matches its
    * pattern are closed with its reason, never deleted, and journalled with the event as cause.
