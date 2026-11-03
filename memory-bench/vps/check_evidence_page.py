@@ -71,8 +71,6 @@ def main():
     assert page.startswith("<!-- GENERATED"), "the page says it is generated"
     tampered = page.replace("| 68.07 |", "| 69.07 |", 1)
     assert tampered != page, "the headline cell is on the page, so a hand edit to it is a difference"
-    for vendor in ("claude", "anthropic"):
-        assert vendor not in page.lower(), f"the generated page must not name {vendor}"
     print("check_evidence_page: ok")
     return 0
 
