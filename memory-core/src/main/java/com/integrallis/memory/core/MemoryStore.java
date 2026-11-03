@@ -468,8 +468,8 @@ public final class MemoryStore implements AutoCloseable {
       // Refused before anything is written or indexed: the store keeps nothing it was not
       // authorised to keep, and the refusal is a decision the governor and the journal both see.
       decision = new AdmissionDecision.Refused(candidate, refusal);
-      governor.onAdmission(decision);
       journalOf(decision, now);
+      governor.onAdmission(decision);
       return decision;
     }
     synchronized (writeLock) {
@@ -484,8 +484,10 @@ public final class MemoryStore implements AutoCloseable {
         commitIndexes();
       }
     }
-    governor.onAdmission(decision);
+    // Journalled before the governor hears, so an observer that reads the segment (a dreaming
+    // trigger, #30) sees the generation this decision completed, its journal line included.
     journalOf(decision, now);
+    governor.onAdmission(decision);
     return decision;
   }
 
@@ -1429,8 +1431,8 @@ public final class MemoryStore implements AutoCloseable {
   /** Reports a decision that stored nothing new to the governor and the journal. */
   private AdmissionDecision decided(
       AdmissionDecision decision, MemoryGovernor governor, Instant now) {
-    governor.onAdmission(decision);
     journalOf(decision, now);
+    governor.onAdmission(decision);
     return decision;
   }
 

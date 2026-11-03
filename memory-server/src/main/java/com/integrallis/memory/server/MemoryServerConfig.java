@@ -362,6 +362,25 @@ public class MemoryServerConfig {
         reviewQueue);
   }
 
+  /**
+   * When dreaming runs without being asked (#30): every N turns, every M admitted memories, on
+   * session end, on a schedule. Every one is off by default, on purpose: no cadence has been
+   * measured here (#31 sweeps them), so a default would be a guess every later result depended on.
+   * An out-of-range value or a schedule that is not an ISO-8601 duration stops the server.
+   */
+  @Bean
+  public com.integrallis.memory.core.dreaming.DreamTriggers dreamTriggers(
+      @Value("${memory.server.dreaming.trigger.every-turns:0}") int everyTurns,
+      @Value("${memory.server.dreaming.trigger.every-admissions:0}") int everyAdmissions,
+      @Value("${memory.server.dreaming.trigger.on-session-end:false}") boolean onSessionEnd,
+      @Value("${memory.server.dreaming.trigger.schedule:}") String schedule) {
+    var triggers =
+        com.integrallis.memory.core.dreaming.DreamTriggers.parse(
+            everyTurns, everyAdmissions, onSessionEnd, schedule);
+    System.out.println("[memory-server] dreaming triggers: " + triggers.describe());
+    return triggers;
+  }
+
   @Bean(destroyMethod = "close")
   public Memory memory(
       Embedder embedder,
@@ -380,8 +399,14 @@ public class MemoryServerConfig {
       @Value("${memory.server.audit.journal:}") String journalFile,
       com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
-      com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
-    var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
+      com.integrallis.memory.api.inference.PredicateVocabulary vocabulary,
+      com.integrallis.memory.core.dreaming.DreamTriggers dreamTriggers) {
+    var builder =
+        Memory.builder()
+            .embedder(embedder)
+            .types(types)
+            .retrieval(retrieval)
+            .dreaming(dreamTriggers);
     // Supersession, switchable. It was not, until 2026-09-10: AdmissionSettings carried
     // withoutContradictionDetection() and nothing outside a unit test could reach it, so the
     // server always adjudicated and the one arm that separates ATOMISING from ADJUDICATING could

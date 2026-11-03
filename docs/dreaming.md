@@ -3,8 +3,8 @@
 A dreaming job reads one segment's memory and the conversations behind it, and proposes the next
 generation of that memory. It never changes what it read. This page covers the contract (#27):
 what goes in, what comes out, and how a proposal is serialised. The stages that do the
-consolidation work are #28, review and acceptance are #29, and triggers are #30; none of them
-exists yet.
+consolidation work are #28 and review and acceptance are #29; neither exists yet. When a job runs
+on its own is covered under [Triggers](#triggers-30) below.
 
 ## Inputs
 
@@ -108,3 +108,66 @@ fails there first. The fixture holds one proposal with every operation and both 
 and one identity proposal over a generation with no journal.
 
 `GET /api/v1/config` reports `dreamContract`, the format version this build reads and writes.
+
+## Triggers (#30)
+
+`DreamTriggers` sets when the job runs without being asked. `DreamCadence` runs it. Every trigger
+is off by default. No cadence has been measured here, and the sweep is #31.
+
+| trigger | server setting | fires |
+|---|---|---|
+| every N turns | `memory.server.dreaming.trigger.every-turns` (0 = off) | each time a segment's appended-turn count reaches a multiple of N |
+| every M admissions | `memory.server.dreaming.trigger.every-admissions` (0 = off) | each time a segment's admitted-memory count reaches a multiple of M |
+| on session end | `memory.server.dreaming.trigger.on-session-end` | when `clearSession` ends a live session, before it is discarded |
+| on a schedule | `memory.server.dreaming.trigger.schedule` (ISO-8601, e.g. `PT24H`; empty = off) | once per elapsed period, for every segment the store holds |
+
+What a triggered run does:
+
+- It reads `Generation.of(store, segment)` and the transcripts of the segment's live sessions,
+  ordered by session id.
+- It calls `Dream.propose`. Unless a dream is configured (`Memory.Builder.dream`), the job is
+  `DreamStage.identity()` alone.
+- It keeps the proposal in memory under its id, the newest 1,024 of them. It applies nothing.
+
+Where each event is observed in the facade:
+
+- **Turns.** The sessions tier's `append`, which `Memory.append` and the adapters call. A session
+  saved directly with `WorkingMemorySessions.save` is not observed, as with the session listener.
+- **Admissions.** The facade's governor, which `remember`, `supersede`, `promote` and the
+  consolidation tier all report to. A decision counts when it stored its candidate: admitted, near
+  duplicate, or a contradiction, whether adjudicated or left standing. These do not count:
+  - an exact duplicate or a refusal, because neither stored anything
+  - a write under `CONSOLIDATION` authority, so that a dream's accepted output does not schedule
+    the next dream
+- **Session end.** `Memory.clearSession`. A session already gone, or one that expired by TTL, is
+  not observed ending.
+- **Schedule.** A `DreamCadence.Ticker` calls `tick()` at most once a second (or once per period,
+  if the period is shorter). `tick()` compares the facade's clock with the next due instant.
+
+How a trigger fires once per condition:
+
+- Turn and admission counts are one atomic counter per segment. A run fires when the incremented
+  count is a multiple of the setting, so each multiple is seen by exactly one thread.
+- Concurrent ends of one session are serialised by a claim on the session, and liveness is checked
+  under that claim.
+- A period is claimed by advancing the next due instant under a lock. A clock that jumped several
+  periods fires once, not once per missed period.
+
+A run executes on the thread that met the condition. A job that throws is counted and recorded and
+does not propagate into the append, admission or session end that triggered it. `Memory.dream`
+(`POST /api/v1/dreaming/run`) runs the job now, whatever the triggers say, and returns its failure
+to the caller. That is the manual trigger for tests and benchmarks.
+`GET /api/v1/dreaming/proposals/{id}` returns a kept proposal and its JSON line, for its own
+segment only.
+
+`GET /api/v1/config` reports:
+
+- `dreaming.triggers` (active triggers, or `none`) and one `dreaming.trigger.*` line per setting
+- `dreaming.dream`
+- `dreaming.fired.{turns,admissions,session-end,schedule,manual}`: conditions met
+- `dreaming.runs` and `dreaming.failures`: fired minus runs is the failures
+- `dreaming.lastProposal`, `dreaming.lastCause` and `dreaming.lastRunAt`
+- `dreaming.proposalsHeld` and `dreaming.proposalsDropped`
+
+Tests drive the schedule with a clock they move and a ticker they call (`DreamCadenceTest`,
+`MemoryDreamingTest`), so nothing sleeps.

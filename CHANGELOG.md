@@ -169,6 +169,27 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Dreaming triggers (W4.4, #30). `DreamTriggers` (`memory-core` `dreaming`) holds four settings:
+  every N turns, every M admitted memories, on session end, and a schedule. All four are off by
+  default, because no cadence has been measured yet (#31). `DreamCadence` runs the job when a
+  trigger's condition is met. A run reads the segment's `Generation` and the transcripts of its
+  live sessions, calls `Dream.propose`, and keeps the proposal in memory by id (the newest 1,024).
+  It applies nothing. The job is the identity stage unless one is configured
+  (`Memory.Builder.dream`). The facade counts turns on the sessions tier's append path and
+  admissions at its governor. A write counts when it stored its candidate; an exact duplicate, a
+  refusal and a `CONSOLIDATION` write do not. A session end is `clearSession` on a live session,
+  dreamed over before it is discarded. The schedule is a `DreamCadence.Ticker`
+  (`Memory.Builder.dreamTicker`, a daemon thread by default) calling `tick()`, which reads the
+  facade's clock. Counts are atomic per segment, so concurrent admissions fire each multiple once.
+  A failing job is counted and never propagates into the write that triggered it. The manual
+  trigger is `Memory.dream(principal, scope)`, or `POST /api/v1/dreaming/run`;
+  `GET /api/v1/dreaming/proposals/{id}` returns a kept proposal for its own segment. The server
+  settings are `memory.server.dreaming.trigger.*`. `/api/v1/config` reports each trigger, the
+  active ones, how often each fired, runs, failures, and the last run's proposal id and cause.
+  Session expiry by TTL is not observed as a session end. `MemoryStore` now writes an admission's
+  journal line before it notifies the governor; it used to notify first. Before the change, a run
+  triggered by an admission snapshotted a generation without that admission's journal line, so
+  the proposal's basis was stale from the moment it was made.
 - The dreaming job contract (W4.1, #27), in `memory-core` `dreaming`.
   `Dream.propose(scope, generation, transcripts)` returns a `ProposedGeneration`, which is a value
   and is never applied. A `Generation` holds a segment's records and journal entries, read together
