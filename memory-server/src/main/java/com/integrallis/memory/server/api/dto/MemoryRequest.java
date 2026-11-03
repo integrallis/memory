@@ -44,7 +44,12 @@ public record MemoryRequest(
     String occurredAt,
     List<String> topics,
     List<String> entities,
-    Boolean pinned) {
+    Boolean pinned,
+    // Whose authority the write carries (#22): HUMAN, HOOK, VERIFIER, AGENT, AGENT_TOOL, FILE_EDIT,
+    // PIPELINE, IMPORT or CONSOLIDATION. Required: a write without one is refused with 400, never
+    // given a default. Declared by the caller, so it is exactly as trustworthy as the caller's
+    // authentication; the scope's write policy decides what each authority may do.
+    String authority) {
 
   /** Jackson 3 refuses to map a missing field into a primitive; absent means unpinned. */
   public boolean isPinned() {

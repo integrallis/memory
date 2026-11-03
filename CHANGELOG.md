@@ -151,6 +151,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Write authority and per-scope write policy (W3.1, #22). Every write carries a `WriteAuthority`
+  (HUMAN, HOOK, VERIFIER, AGENT, AGENT_TOOL, FILE_EDIT, PIPELINE, IMPORT, CONSOLIDATION) on its
+  metadata; `AdmissionDecision.authority()` and every journal line report it (`"authority"`,
+  `UNSPECIFIED` only for internal writes below the secured surface). `SecuredMemoryStore` refuses a
+  write without one (`MissingWriteAuthorityException`), so each surface stamps its own: REST takes
+  the new required `MemoryRequest.authority` (missing or unknown: 400, refused before fact
+  extraction runs), MCP stamps AGENT_TOOL, trunks and facade consolidation stamp CONSOLIDATION,
+  session promotion stamps AGENT unless the extractor declared another. A `WritePolicy` per scope
+  (`memory.server.admission.policy.may-admit`, `.may-supersede`, `.scopes` as
+  `tenant/scope=ADMIT/SUPERSEDE;...`; ALL/ALL by default, which every measurement used) decides who
+  may admit and who may supersede: a refused write is the new `AdmissionDecision.Refused`, a 403 and
+  a `REFUSED` journal line, and nothing is stored; a write that may admit but not supersede is the
+  new `SupersessionDenied`, stored beside the incumbent, which keeps its validity. `/api/v1/config`
+  reports `admissionPolicy`. The content hash ignores the authority key: the same text from two
+  writers is one memory. A REST authority is declared by the caller, so it is as trustworthy as the
+  caller's authentication. Harness clients send `IMPORT` (trunks `CONSOLIDATION`).
 - mem0 OSS calibration harness (W1.10, #81): `memory-bench/external/mem0/` builds mem0's own OSS
   benchmark stack at the commits behind its published OSS LongMemEval rows (mem0 `a6130c5`,
   memory-benchmarks `edcd6f1`, Python dependencies resolved as of the run date, Qwen3-Embedding-0.6B

@@ -44,6 +44,12 @@ was accurate, and the port still drifted.
 
 Recorded so an auditor can tell drift from decision:
 
+- **A store request must name its write authority (#22).** `MemoryRequest.authority` (HUMAN, HOOK,
+  VERIFIER, AGENT, AGENT_TOOL, FILE_EDIT, PIPELINE, IMPORT, CONSOLIDATION) is required; a request
+  without one is a 400, never given a default. The base's request shape and the benchmark adapter's
+  store payload have no such field, so an adapter written against the base must add one (our
+  harness clients send `IMPORT`; trunks send `CONSOLIDATION`).
+
 - **Promotion routes through admission** (dedup + contradiction), where the base blind-stores
   (the base promotion service's `promoteMemory` writes directly). The base's own dedup exists but is
   not in its promotion path.

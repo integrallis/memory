@@ -86,7 +86,8 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of("userId", "jordan", "query", "Rodez office", "limit", 3))))
+                        Authored.body(
+                            Map.of("userId", "jordan", "query", "Rodez office", "limit", 3)))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data[0].occurredAt").value("2001-02-03T04:05:06Z"));
   }
@@ -109,7 +110,14 @@ class MemoryApiControllerTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         json.writeValueAsString(
-                            Map.of("userId", "jordan", "memoryType", "semantic", "text", second))))
+                            Authored.body(
+                                Map.of(
+                                    "userId",
+                                    "jordan",
+                                    "memoryType",
+                                    "semantic",
+                                    "text",
+                                    second)))))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.data.id", not(firstId)))
             .andExpect(jsonPath("$.data.text").value(second))
@@ -137,7 +145,8 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of("userId", "jordan", "memoryType", "semantic", "text", text))))
+                        Authored.body(
+                            Map.of("userId", "jordan", "memoryType", "semantic", "text", text)))))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.data.id").value(id))
         .andExpect(jsonPath("$.message", containsString("already stored as " + id)));
@@ -155,13 +164,14 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "userId",
-                            "jordan",
-                            "query",
-                            "zanzibar logistics contract",
-                            "limit",
-                            5))))
+                        Authored.body(
+                            Map.of(
+                                "userId",
+                                "jordan",
+                                "query",
+                                "zanzibar logistics contract",
+                                "limit",
+                                5)))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data[*].id", hasItem(id)));
     mvc.perform(get("/api/v1/config"))
@@ -213,7 +223,7 @@ class MemoryApiControllerTest {
         mvc.perform(
                 post("/api/v1/memories")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(json.writeValueAsString(body)))
+                    .content(json.writeValueAsString(Authored.body(body))))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.success").value(true))
             .andExpect(jsonPath("$.data.id", startsWith("mem-")))
@@ -246,22 +256,23 @@ class MemoryApiControllerTest {
     // including enableMacroAttention, which even the reference's DTO did not declare.
     var payload =
         json.writeValueAsString(
-            Map.ofEntries(
-                Map.entry("query", "capital of Rodez"),
-                Map.entry("userId", "user-search"),
-                Map.entry("namespace", "bench"),
-                Map.entry("limit", 10),
-                Map.entry("mode", "HYBRID"),
-                Map.entry("textWeight", 0.7),
-                Map.entry("vectorWeight", 0.3),
-                Map.entry("includeHierarchicalContext", false),
-                Map.entry("includeRaptorLeaves", true),
-                Map.entry("includeRaptorSummaries", true),
-                Map.entry("raptorWeight", 0.4),
-                Map.entry("globalContextMode", false),
-                Map.entry("globalContextMaxLeaves", 30),
-                Map.entry("enableReranking", false),
-                Map.entry("enableMacroAttention", false)));
+            Authored.body(
+                Map.ofEntries(
+                    Map.entry("query", "capital of Rodez"),
+                    Map.entry("userId", "user-search"),
+                    Map.entry("namespace", "bench"),
+                    Map.entry("limit", 10),
+                    Map.entry("mode", "HYBRID"),
+                    Map.entry("textWeight", 0.7),
+                    Map.entry("vectorWeight", 0.3),
+                    Map.entry("includeHierarchicalContext", false),
+                    Map.entry("includeRaptorLeaves", true),
+                    Map.entry("includeRaptorSummaries", true),
+                    Map.entry("raptorWeight", 0.4),
+                    Map.entry("globalContextMode", false),
+                    Map.entry("globalContextMaxLeaves", 30),
+                    Map.entry("enableReranking", false),
+                    Map.entry("enableMacroAttention", false))));
 
     mvc.perform(
             post("/api/v1/memories/search")
@@ -286,7 +297,7 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of("query", "volcanoes", "userId", "someone-else"))))
+                        Authored.body(Map.of("query", "volcanoes", "userId", "someone-else")))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data", hasSize(0)));
   }
@@ -315,10 +326,11 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "text", "Roy Rogers is married to Dale Evans.",
-                            "memoryType", "semantic",
-                            "userId", "cr"))))
+                        Authored.body(
+                            Map.of(
+                                "text", "Roy Rogers is married to Dale Evans.",
+                                "memoryType", "semantic",
+                                "userId", "cr")))))
         .andExpect(status().isCreated());
 
     FACTS.set(
@@ -330,10 +342,11 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "text", "Roy Rogers is married to John McVie.",
-                            "memoryType", "semantic",
-                            "userId", "cr"))))
+                        Authored.body(
+                            Map.of(
+                                "text", "Roy Rogers is married to John McVie.",
+                                "memoryType", "semantic",
+                                "userId", "cr")))))
         .andExpect(status().isCreated());
 
     FACTS.set(List.of());
@@ -341,7 +354,8 @@ class MemoryApiControllerTest {
             post("/api/v1/memories/search")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    json.writeValueAsString(Map.of("query", "Roy Rogers married", "userId", "cr"))))
+                    json.writeValueAsString(
+                        Authored.body(Map.of("query", "Roy Rogers married", "userId", "cr")))))
         .andExpect(status().isOk())
         // Only the current claim surfaces; the superseded one is retired, not deleted.
         .andExpect(jsonPath("$.data", hasSize(1)))
@@ -360,10 +374,11 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "text", "Igor of Kiev is married to Olga.",
-                            "memoryType", "semantic",
-                            "userId", "walk"))))
+                        Authored.body(
+                            Map.of(
+                                "text", "Igor of Kiev is married to Olga.",
+                                "memoryType", "semantic",
+                                "userId", "walk")))))
         .andExpect(status().isCreated());
     FACTS.set(
         List.of(
@@ -374,10 +389,11 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "text", "Olga of Kiev died in Rodez.",
-                            "memoryType", "semantic",
-                            "userId", "walk"))))
+                        Authored.body(
+                            Map.of(
+                                "text", "Olga of Kiev died in Rodez.",
+                                "memoryType", "semantic",
+                                "userId", "walk")))))
         .andExpect(status().isCreated());
     FACTS.set(List.of());
 
@@ -386,10 +402,12 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "userId", "walk",
-                            "query", "In which location did the spouse of Igor of Kiev pass away?",
-                            "maxHops", 2))))
+                        Authored.body(
+                            Map.of(
+                                "userId", "walk",
+                                "query",
+                                    "In which location did the spouse of Igor of Kiev pass away?",
+                                "maxHops", 2)))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.seeds", hasSize(greaterThanOrEqualTo(1))))
         // The chain reaches the answer, and carries the claims that justify it.
@@ -410,7 +428,7 @@ class MemoryApiControllerTest {
     mvc.perform(
             post("/api/v1/memories/maintenance")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("userId", "maint"))))
+                .content(json.writeValueAsString(Authored.body(Map.of("userId", "maint")))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.data.lifecycle").exists())
@@ -428,7 +446,7 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of("userId", "maint2", "consolidateType", "episodic"))))
+                        Authored.body(Map.of("userId", "maint2", "consolidateType", "episodic")))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.consolidation.skipped").value("no summarizer configured"));
   }
@@ -440,7 +458,8 @@ class MemoryApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of("text", "x", "memoryType", "nonsense", "userId", "u"))))
+                        Authored.body(
+                            Map.of("text", "x", "memoryType", "nonsense", "userId", "u")))))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.success").value(false))
         .andExpect(jsonPath("$.error", containsString("Unknown memory type")));
@@ -462,7 +481,9 @@ class MemoryApiControllerTest {
     mvc.perform(
             post("/api/v1/memories/search")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("query", "quasars", "userId", "carol"))))
+                .content(
+                    json.writeValueAsString(
+                        Authored.body(Map.of("query", "quasars", "userId", "carol")))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data", hasSize(0)));
 
@@ -486,10 +507,11 @@ class MemoryApiControllerTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         json.writeValueAsString(
-                            Map.of(
-                                "text", "Dana works at Initrode now.",
-                                "memoryType", "semantic",
-                                "userId", "dana"))))
+                            Authored.body(
+                                Map.of(
+                                    "text", "Dana works at Initrode now.",
+                                    "memoryType", "semantic",
+                                    "userId", "dana")))))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.message", containsString("superseded " + id)))
             .andReturn()
@@ -501,7 +523,9 @@ class MemoryApiControllerTest {
     mvc.perform(
             post("/api/v1/memories/search")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("query", "Dana works", "userId", "dana"))))
+                .content(
+                    json.writeValueAsString(
+                        Authored.body(Map.of("query", "Dana works", "userId", "dana")))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data", hasSize(1)))
         .andExpect(jsonPath("$.data[0].id").value(newId))

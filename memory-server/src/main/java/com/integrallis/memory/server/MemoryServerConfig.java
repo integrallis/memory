@@ -331,6 +331,9 @@ public class MemoryServerConfig {
       @Value("${memory.server.admission.supersede:true}") boolean supersede,
       @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
       @Value("${memory.server.audit.journal:}") String journalFile,
+      @Value("${memory.server.admission.policy.may-admit:ALL}") String mayAdmit,
+      @Value("${memory.server.admission.policy.may-supersede:ALL}") String maySupersede,
+      @Value("${memory.server.admission.policy.scopes:}") String scopePolicies,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
     var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
@@ -428,6 +431,14 @@ public class MemoryServerConfig {
             + indexKind);
     var memory = builder.build();
     journal.ifPresent(memory.engine()::admissionJournal);
+    // Who may admit and who may supersede, per scope (#22). Parsed strictly: an unknown authority
+    // or
+    // a malformed scope entry stops the server rather than leaving a policy that governs nothing.
+    var writePolicies =
+        com.integrallis.memory.api.admission.WritePolicies.parse(
+            mayAdmit, maySupersede, scopePolicies);
+    memory.engine().writePolicies(writePolicies);
+    System.out.println("[memory-server] write policy: " + writePolicies.describe());
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
     // guess is the fallback. Without this the store read only what a model wrote on each claim, so
     // a deployment could declare `language` multi-valued and be overruled every time -- see

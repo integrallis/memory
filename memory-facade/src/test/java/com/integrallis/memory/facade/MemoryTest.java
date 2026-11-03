@@ -143,7 +143,7 @@ class MemoryTest {
                 JORDAN,
                 "semantic",
                 head + " " + tail + " " + head + " " + tail,
-                Map.of(),
+                Map.of("authority", "AGENT"),
                 T0));
     assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
     assertThat(mem.recall(SELF, JORDAN, "whiskey xray yankee zulu", 5))
@@ -159,7 +159,13 @@ class MemoryTest {
     var decision =
         memory.remember(
             SELF,
-            MemoryRecord.create("m1", JORDAN, "semantic", "Jordan prefers email.", Map.of(), T0));
+            MemoryRecord.create(
+                "m1",
+                JORDAN,
+                "semantic",
+                "Jordan prefers email.",
+                Map.of("authority", "AGENT"),
+                T0));
     assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
 
     var recalled = memory.recall(SELF, JORDAN, "email preference", 3);
@@ -174,7 +180,9 @@ class MemoryTest {
   @Test
   void securityIsOnByDefaultNotOptIn() {
     memory.remember(
-        SELF, MemoryRecord.create("m1", JORDAN, "semantic", "Jordan's note.", Map.of(), T0));
+        SELF,
+        MemoryRecord.create(
+            "m1", JORDAN, "semantic", "Jordan's note.", Map.of("authority", "AGENT"), T0));
 
     var stranger = Principal.user("mallory", "globex");
     assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
@@ -184,11 +192,19 @@ class MemoryTest {
   @Test
   void admissionDisciplineAppliesThroughTheFacade() {
     memory.remember(
-        SELF, MemoryRecord.create("m1", JORDAN, "semantic", "Jordan prefers email.", Map.of(), T0));
+        SELF,
+        MemoryRecord.create(
+            "m1", JORDAN, "semantic", "Jordan prefers email.", Map.of("authority", "AGENT"), T0));
     var duplicate =
         memory.remember(
             SELF,
-            MemoryRecord.create("m2", JORDAN, "semantic", "Jordan prefers email.", Map.of(), T0));
+            MemoryRecord.create(
+                "m2",
+                JORDAN,
+                "semantic",
+                "Jordan prefers email.",
+                Map.of("authority", "AGENT"),
+                T0));
 
     assertThat(duplicate).isInstanceOf(AdmissionDecision.ExactDuplicate.class);
   }
@@ -221,7 +237,12 @@ class MemoryTest {
     memory.remember(
         SELF,
         MemoryRecord.create(
-            "e1", JORDAN, "episodic", "Attended the launch.", Map.of(), clock.instant()));
+            "e1",
+            JORDAN,
+            "episodic",
+            "Attended the launch.",
+            Map.of("authority", "AGENT"),
+            clock.instant()));
 
     clock.advance(Duration.ofDays(8));
     var stats = memory.maintain(JORDAN);
@@ -235,7 +256,9 @@ class MemoryTest {
   @Test
   void invalidationRetiresFromRecallButNeverDeletes() {
     memory.remember(
-        SELF, MemoryRecord.create("m1", JORDAN, "semantic", "Jordan prefers email.", Map.of(), T0));
+        SELF,
+        MemoryRecord.create(
+            "m1", JORDAN, "semantic", "Jordan prefers email.", Map.of("authority", "AGENT"), T0));
 
     var stranger = Principal.user("mallory", "acme");
     assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
@@ -306,7 +329,8 @@ class MemoryTest {
         Memory.builder().embedder(EMBEDDER).clock(clock).persistentIn(directory).build()) {
       durable.remember(
           SELF,
-          MemoryRecord.create("m1", JORDAN, "semantic", "Jordan prefers email.", Map.of(), T0));
+          MemoryRecord.create(
+              "m1", JORDAN, "semantic", "Jordan prefers email.", Map.of("authority", "AGENT"), T0));
       durable.append(JORDAN.withSession("s-1"), MemoryMessage.user("hello", T0));
     }
 
@@ -332,7 +356,9 @@ class MemoryTest {
   @Test
   void erasureIsTheOnlyWayContentActuallyLeaves() {
     memory.remember(
-        SELF, MemoryRecord.create("m1", JORDAN, "semantic", "To be erased.", Map.of(), T0));
+        SELF,
+        MemoryRecord.create(
+            "m1", JORDAN, "semantic", "To be erased.", Map.of("authority", "AGENT"), T0));
 
     var certificate = memory.erase(SELF, JORDAN, "gdpr-req-1");
 

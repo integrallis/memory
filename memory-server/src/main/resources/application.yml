@@ -16,6 +16,17 @@ memory:
       # measurement in EVIDENCE.md was taken under. Flushed per entry: an audit trail that loses
       # its tail on a crash is missing exactly the records around the incident being investigated.
       journal: ${MEMORY_AUDIT_JOURNAL:}
+    admission:
+      policy:
+        # Who may write (#22). Every write carries a WriteAuthority -- HUMAN, HOOK, VERIFIER, AGENT,
+        # AGENT_TOOL, FILE_EDIT, PIPELINE, IMPORT, CONSOLIDATION -- and these lists say which may
+        # admit and which may supersede an existing claim. ALL, NONE or a comma list; overrides per
+        # scope as "tenant/scope=ADMIT/SUPERSEDE" entries joined by ';'. ALL/ALL is what every
+        # measurement used. A refused write is a 403 and a REFUSED journal line; a write that may
+        # admit but not supersede is stored beside the incumbent, which keeps its validity.
+        may-admit: ${MEMORY_ADMISSION_MAY_ADMIT:ALL}
+        may-supersede: ${MEMORY_ADMISSION_MAY_SUPERSEDE:ALL}
+        scopes: ${MEMORY_ADMISSION_SCOPE_POLICIES:}
     types:
       # Vertical memory types declared in a TSV file, so a deployment defines one without writing
       # Java. Columns: typeId, displayName, ttl (none | ISO-8601), forgetting (never), and

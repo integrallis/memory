@@ -150,7 +150,14 @@ public class TrunkService {
       // other — reporting that is noise. It also costs one brute-force vector search per trunk
       // over the whole segment, which is what made rebuilding 277 trunks take 448 seconds and
       // projected the largest sample past six hours.
-      var decision = memory.remember(who, record, derivedRecordSettings());
+      // A trunk is this system's own derivation (#22), so it carries consolidation's authority.
+      var decision =
+          memory.remember(
+              who,
+              record.withMetadata(
+                  com.integrallis.memory.api.provenance.WriteAuthority.KEY,
+                  com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION.name()),
+              derivedRecordSettings());
       written.add(
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
               ? duplicate.existingId()

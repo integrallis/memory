@@ -95,7 +95,7 @@ class GraphNarrationHttpTest {
         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/memories" + suffix))
             .timeout(Duration.ofSeconds(15))
             .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
+            .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Authored.body(body))))
             .build();
     try (var client = HttpClient.newHttpClient()) {
       var response = client.send(request, HttpResponse.BodyHandlers.ofString());

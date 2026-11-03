@@ -98,11 +98,12 @@ class TrunkFlowTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "text", text,
-                            "memoryType", "semantic",
-                            "userId", "reader",
-                            "namespace", "trunks"))))
+                        Authored.body(
+                            Map.of(
+                                "text", text,
+                                "memoryType", "semantic",
+                                "userId", "reader",
+                                "namespace", "trunks")))))
         .andExpect(status().isCreated());
   }
 
@@ -115,7 +116,8 @@ class TrunkFlowTest {
             post("/api/v1/memories/trunks")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    json.writeValueAsString(Map.of("userId", "reader", "namespace", "trunks"))))
+                    json.writeValueAsString(
+                        Authored.body(Map.of("userId", "reader", "namespace", "trunks")))))
         .andExpect(status().isOk())
         // Two trunks, not one: trunks overlap, so each entity anchors its own. Partitioning gave
         // one trunk and split every multi-hop chain, which is the defect E40 records.
@@ -128,12 +130,13 @@ class TrunkFlowTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "query", "where did the spouse of Igor of Kiev die",
-                            "userId", "reader",
-                            "namespace", "trunks",
-                            "memoryType", "trunk",
-                            "limit", 5))))
+                        Authored.body(
+                            Map.of(
+                                "query", "where did the spouse of Igor of Kiev die",
+                                "userId", "reader",
+                                "namespace", "trunks",
+                                "memoryType", "trunk",
+                                "limit", 5)))))
         .andExpect(status().isOk())
         // The property that matters is unchanged and is the whole point: the trunk anchored on the
         // entity the question names carries the far end of the chain too.

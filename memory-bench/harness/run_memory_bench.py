@@ -348,7 +348,7 @@ class MemoryServerClient:
         """
         payload = {
             "text": text,
-            "memoryType": "semantic",
+            "memoryType": "semantic", "authority": "IMPORT",
             "userId": user_id,
             "topics": ["benchmark"],
             "namespace": namespace,
@@ -407,7 +407,7 @@ class MemoryServerClient:
                 "query": query,
                 "userId": user_id,
                 "namespace": namespace,
-                "memoryType": memory_type,
+                "memoryType": memory_type, "authority": "IMPORT",
                 "limit": limit,
                 "mode": "HYBRID",
             }
@@ -453,7 +453,7 @@ class MemoryServerClient:
                 "query": query,
                 "userId": user_id,
                 "namespace": namespace,
-                "memoryType": "trunk",
+                "memoryType": "trunk", "authority": "CONSOLIDATION",
                 "limit": limit,
                 "mode": "HYBRID",
             },

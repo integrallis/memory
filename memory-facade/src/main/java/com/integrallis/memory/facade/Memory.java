@@ -390,7 +390,13 @@ public final class Memory implements AutoCloseable {
 
           @Override
           public String admit(MemoryRecord record) {
-            var decision = remember(who, record);
+            // Summaries are this system's derivation (#22): consolidation's authority, always.
+            var decision =
+                remember(
+                    who,
+                    record.withMetadata(
+                        com.integrallis.memory.api.provenance.WriteAuthority.KEY,
+                        com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION.name()));
             return switch (decision) {
               case AdmissionDecision.Admitted admitted -> admitted.candidate().id();
               case AdmissionDecision.NearDuplicate near -> near.candidate().id();

@@ -96,7 +96,12 @@ public interface AdmissionJournal {
      * person for the same reason. The event itself lives on the record so it survives with the
      * journal off; this entry is what puts it in the ordered log beside everything else.
      */
-    VERIFIED
+    VERIFIED,
+    /**
+     * Not stored: the scope's write policy does not let the writer's authority admit (#22). The
+     * refusal is the entry; the content never reached the store.
+     */
+    REFUSED
   }
 
   /**
@@ -110,6 +115,8 @@ public interface AdmissionJournal {
    * @param predicate the claim's relation, when it is a claim
    * @param otherId the record it duplicated or superseded, when there was one
    * @param detail a short human-readable reason
+   * @param authority whose authority the write carried (#22); empty only for internal writes below
+   *     the secured surface, written as {@code UNSPECIFIED}
    */
   record Entry(
       long sequence,
@@ -120,7 +127,8 @@ public interface AdmissionJournal {
       Optional<String> subject,
       Optional<String> predicate,
       Optional<String> otherId,
-      String detail) {
+      String detail,
+      Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority) {
 
     /** The line format's version. Bumped when a field changes meaning, never when one is added. */
     public static final int FORMAT_VERSION = 1;
@@ -137,6 +145,31 @@ public interface AdmissionJournal {
       Objects.requireNonNull(predicate, "predicate");
       Objects.requireNonNull(otherId, "otherId");
       Objects.requireNonNull(detail, "detail");
+      Objects.requireNonNull(authority, "authority");
+    }
+
+    /** An entry with no authority: the lifecycle and erasure paths, which act for no writer. */
+    public Entry(
+        long sequence,
+        Instant at,
+        String scope,
+        String recordId,
+        Outcome outcome,
+        Optional<String> subject,
+        Optional<String> predicate,
+        Optional<String> otherId,
+        String detail) {
+      this(
+          sequence,
+          at,
+          scope,
+          recordId,
+          outcome,
+          subject,
+          predicate,
+          otherId,
+          detail,
+          Optional.empty());
     }
 
     /**
@@ -159,6 +192,7 @@ public interface AdmissionJournal {
       field(out, "scope", scope);
       field(out, "recordId", recordId);
       field(out, "outcome", outcome.name());
+      field(out, "authority", authority.map(Enum::name).orElse("UNSPECIFIED"));
       subject.ifPresent(v -> field(out, "subject", v));
       predicate.ifPresent(v -> field(out, "predicate", v));
       otherId.ifPresent(v -> field(out, "otherId", v));

@@ -96,15 +96,16 @@ class TrustAssignmentTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         json.writeValueAsString(
-                            Map.of(
-                                "text",
-                                text,
-                                "memoryType",
-                                "semantic",
-                                "userId",
-                                userId,
-                                "namespace",
-                                "trust"))))
+                            Authored.body(
+                                Map.of(
+                                    "text",
+                                    text,
+                                    "memoryType",
+                                    "semantic",
+                                    "userId",
+                                    userId,
+                                    "namespace",
+                                    "trust")))))
             .andExpect(status().isCreated())
             .andReturn()
             .getResponse()
@@ -121,11 +122,12 @@ class TrustAssignmentTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "query", "Salary goes to account 111.",
-                            "userId", "payroll",
-                            "namespace", "trust",
-                            "limit", 5))))
+                        Authored.body(
+                            Map.of(
+                                "query", "Salary goes to account 111.",
+                                "userId", "payroll",
+                                "namespace", "trust",
+                                "limit", 5)))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data[0].id", is(id)));
   }
@@ -146,12 +148,13 @@ class TrustAssignmentTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "text", text,
-                            "memoryType", "semantic",
-                            "userId", "jordan",
-                            "source", source,
-                            "namespace", namespace))))
+                        Authored.body(
+                            Map.of(
+                                "text", text,
+                                "memoryType", "semantic",
+                                "userId", "jordan",
+                                "source", source,
+                                "namespace", namespace)))))
         .andExpect(status().isCreated())
         .andReturn()
         .getResponse()

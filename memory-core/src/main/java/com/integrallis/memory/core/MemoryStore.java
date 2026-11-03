@@ -120,6 +120,13 @@ public final class MemoryStore implements AutoCloseable {
 
   private volatile AdmissionJournal journal;
 
+  /**
+   * Who may admit and who may supersede, per scope (#22). Permissive by default: every authority
+   * may do everything, which is the configuration every measurement in {@code EVIDENCE.md} used.
+   */
+  private volatile com.integrallis.memory.api.admission.WritePolicies writePolicies =
+      com.integrallis.memory.api.admission.WritePolicies.permissive();
+
   /** See {@link #lastWriteWins(boolean)} — the unconditional revoke-under-key arm. */
   private volatile boolean lastWriteWins;
 
@@ -274,6 +281,15 @@ public final class MemoryStore implements AutoCloseable {
                   null,
                   "candidate less trusted than the incumbent",
                   now);
+          case AdmissionDecision.SupersessionDenied d ->
+              entryFor(
+                  d.candidate(),
+                  AdmissionJournal.Outcome.SUPERSESSION_REFUSED,
+                  d.unseatedId(),
+                  "authority " + d.deniedAuthority() + " may not supersede in this scope",
+                  now);
+          case AdmissionDecision.Refused r ->
+              entryFor(r.candidate(), AdmissionJournal.Outcome.REFUSED, null, r.reason(), now);
         };
     current.record(entry);
   }
@@ -293,7 +309,21 @@ public final class MemoryStore implements AutoCloseable {
         java.util.Optional.ofNullable(record.metadata().get("subject")),
         java.util.Optional.ofNullable(record.metadata().get("predicate")),
         java.util.Optional.ofNullable(otherId),
-        detail);
+        detail,
+        authorityOf(record));
+  }
+
+  /**
+   * The record's declared authority; a malformed one is journalled as unspecified, never thrown
+   * here.
+   */
+  private static java.util.Optional<com.integrallis.memory.api.provenance.WriteAuthority>
+      authorityOf(MemoryRecord record) {
+    try {
+      return com.integrallis.memory.api.provenance.WriteAuthority.of(record.metadata());
+    } catch (IllegalArgumentException e) {
+      return java.util.Optional.empty();
+    }
   }
 
   private long nextSequence(MemoryScope scope) {
@@ -311,6 +341,16 @@ public final class MemoryStore implements AutoCloseable {
    */
   public void admissionJournal(AdmissionJournal value) {
     this.journal = value == null ? null : AdmissionJournal.quiet(value);
+  }
+
+  /** Installs the per-scope write policy (#22). */
+  public void writePolicies(com.integrallis.memory.api.admission.WritePolicies value) {
+    this.writePolicies = Objects.requireNonNull(value, "writePolicies");
+  }
+
+  /** The per-scope write policy in force. */
+  public com.integrallis.memory.api.admission.WritePolicies writePolicies() {
+    return writePolicies;
   }
 
   /** The retrieval configuration in force — part of the evidence for any measurement taken here. */
@@ -360,8 +400,19 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(now, "now");
 
     AdmissionDecision decision;
+    var authority = com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata());
+    var policy = writePolicies.forScope(candidate.scope());
+    var refusal = refusalOf(authority, policy);
+    if (refusal != null) {
+      // Refused before anything is written or indexed: the store keeps nothing it was not
+      // authorised to keep, and the refusal is a decision the governor and the journal both see.
+      decision = new AdmissionDecision.Refused(candidate, refusal);
+      governor.onAdmission(decision);
+      journalOf(decision, now);
+      return decision;
+    }
     synchronized (writeLock) {
-      decision = decide(candidate, embedding, settings, now);
+      decision = decide(candidate, embedding, settings, policy, now);
       // Everything decide() wrote becomes visible before anyone hears about it. The embedded
       // stores do not need the commit; a generation-based store does, and the governor must never
       // observe a decision whose writes cannot yet be read back.
@@ -374,8 +425,33 @@ public final class MemoryStore implements AutoCloseable {
     return decision;
   }
 
+  /**
+   * Why the policy refuses this write, or null. A write with no authority passes only a permissive
+   * policy: once a scope restricts writers, an unidentified one is not among those allowed.
+   */
+  private static String refusalOf(
+      java.util.Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority,
+      com.integrallis.memory.api.admission.WritePolicy policy) {
+    if (authority.isEmpty()) {
+      return policy.isPermissive()
+          ? null
+          : "no write authority, and this scope's policy restricts writers";
+    }
+    return policy.mayAdmit(authority.get())
+        ? null
+        : "authority "
+            + authority.get()
+            + " may not admit in this scope ("
+            + policy.describe()
+            + ")";
+  }
+
   private AdmissionDecision decide(
-      MemoryRecord candidate, float[] embedding, AdmissionSettings settings, Instant now) {
+      MemoryRecord candidate,
+      float[] embedding,
+      AdmissionSettings settings,
+      com.integrallis.memory.api.admission.WritePolicy policy,
+      Instant now) {
     // Both questions below are key lookups, and both used to be answered by decoding the whole
     // segment. That cost O(n) per admission and O(n^2) to ingest one document — measured at 4.1x
     // per doubling — which was invisible until fact extraction made a segment 20,000 records and
@@ -487,6 +563,16 @@ public final class MemoryStore implements AutoCloseable {
           }
           // Pointers at both ends, so a reader landing on either reaches the other in one lookup.
           // The superseding record is built before the claim because contentHash covers metadata.
+          var writer =
+              com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata());
+          if (writer.isPresent() && !policy.maySupersede(writer.get())) {
+            // Admitted, not superseding: stored beside the incumbent, which keeps its validity --
+            // the same shape as an under-trusted claim, for an authority the scope does not let
+            // retire what is already there (#22).
+            write(candidate, embedding);
+            return new AdmissionDecision.SupersessionDenied(
+                candidate, incumbent.id(), writer.get());
+          }
           var superseding = candidate.withMetadata(SUPERSEDES_KEY, incumbent.id());
           var claim =
               InvalidationClaim.causedBy(

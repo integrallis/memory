@@ -29,6 +29,14 @@ public sealed interface AdmissionDecision {
   /** The candidate the decision is about. */
   MemoryRecord candidate();
 
+  /**
+   * Whose authority the write carried (#22), read from the candidate; empty when the write reached
+   * admission without one (only internal paths below the secured surface can do that).
+   */
+  default java.util.Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority() {
+    return com.integrallis.memory.api.provenance.WriteAuthority.of(candidate().metadata());
+  }
+
   /** Nothing in the store objected; the candidate was written. */
   record Admitted(MemoryRecord candidate) implements AdmissionDecision {}
 
@@ -79,5 +87,24 @@ public sealed interface AdmissionDecision {
    * phrasing at admission would silently discard raw memory.
    */
   record NearDuplicate(MemoryRecord candidate, String existingId, double similarity)
+      implements AdmissionDecision {}
+
+  /**
+   * The scope's write policy does not let this authority admit (#22); nothing was stored.
+   *
+   * <p>The one decision that stores nothing new. It is not a loss of raw memory in the sense the
+   * other decisions avoid: the write was never the store's to keep, because no one with the
+   * authority to write here made it. The refusal itself is journalled.
+   */
+  record Refused(MemoryRecord candidate, String reason) implements AdmissionDecision {}
+
+  /**
+   * The candidate contradicts a memory, and its authority may admit here but may not supersede
+   * (#22). As with {@link ContradictsUntrusted}, both survive and the incumbent keeps its validity.
+   */
+  record SupersessionDenied(
+      MemoryRecord candidate,
+      String unseatedId,
+      com.integrallis.memory.api.provenance.WriteAuthority deniedAuthority)
       implements AdmissionDecision {}
 }

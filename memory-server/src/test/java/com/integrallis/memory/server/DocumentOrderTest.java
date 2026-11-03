@@ -98,7 +98,7 @@ class DocumentOrderTest {
         mvc.perform(
                 post("/api/v1/memories")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(json.writeValueAsString(body)))
+                    .content(json.writeValueAsString(Authored.body(body))))
             .andExpect(status().isCreated())
             .andReturn()
             .getResponse()
@@ -122,11 +122,12 @@ class DocumentOrderTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "query", "author",
-                            "userId", "reader",
-                            "namespace", "doc-order",
-                            "limit", 10))))
+                        Authored.body(
+                            Map.of(
+                                "query", "author",
+                                "userId", "reader",
+                                "namespace", "doc-order",
+                                "limit", 10)))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data[*].text", hasItem(containsString("Darwin"))))
         .andExpect(jsonPath("$.data[*].text", not(hasItem(containsString("Dickens")))));
@@ -156,7 +157,7 @@ class DocumentOrderTest {
     mvc.perform(
             post("/api/v1/memories")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(body)))
+                .content(json.writeValueAsString(Authored.body(body))))
         .andExpect(status().is4xxClientError());
   }
 
@@ -170,11 +171,12 @@ class DocumentOrderTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "query", "author",
-                            "userId", "reader",
-                            "namespace", "doc-order-none",
-                            "limit", 5))))
+                        Authored.body(
+                            Map.of(
+                                "query", "author",
+                                "userId", "reader",
+                                "namespace", "doc-order-none",
+                                "limit", 5)))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data[*].text", not(containsString("nothing stored"))));
   }

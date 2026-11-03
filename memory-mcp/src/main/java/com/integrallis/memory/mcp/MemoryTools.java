@@ -171,7 +171,14 @@ public final class MemoryTools {
                   text(args, "text", null),
                   metadata,
                   clock.instant());
-          var decision = memory.remember(principal(userId), record);
+          // The MCP surface stamps its own authority (#22): a write here is the agent calling a
+          // tool.
+          var decision =
+              memory.remember(
+                  principal(userId),
+                  record.withMetadata(
+                      com.integrallis.memory.api.provenance.WriteAuthority.KEY,
+                      com.integrallis.memory.api.provenance.WriteAuthority.AGENT_TOOL.name()));
           return switch (decision) {
             case AdmissionDecision.Admitted admitted ->
                 "Stored memory " + admitted.candidate().id();
@@ -202,6 +209,17 @@ public final class MemoryTools {
                     + " — it contradicts memory "
                     + contradicts.invalidatedId()
                     + ", which has been retired as no longer true";
+            // Like the untrusted case, said plainly: the agent's write did not move the belief
+            // (#22).
+            case AdmissionDecision.SupersessionDenied denied ->
+                "Stored memory "
+                    + denied.candidate().id()
+                    + " — it contradicts memory "
+                    + denied.unseatedId()
+                    + ", which still stands: this scope does not let "
+                    + denied.deniedAuthority()
+                    + " writes replace an existing memory. Both are readable.";
+            case AdmissionDecision.Refused refused -> "Not stored: " + refused.reason();
           };
         });
   }

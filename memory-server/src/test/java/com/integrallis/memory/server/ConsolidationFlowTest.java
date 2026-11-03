@@ -94,11 +94,12 @@ class ConsolidationFlowTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "text", "Chapter " + i + " of the novel, where events unfold.",
-                            "memoryType", "semantic",
-                            "userId", "reader",
-                            "namespace", "lru"))))
+                        Authored.body(
+                            Map.of(
+                                "text", "Chapter " + i + " of the novel, where events unfold.",
+                                "memoryType", "semantic",
+                                "userId", "reader",
+                                "namespace", "lru")))))
         .andExpect(status().isCreated());
   }
 
@@ -112,7 +113,9 @@ class ConsolidationFlowTest {
     mvc.perform(
             post("/api/v1/memories/consolidate")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("userId", "reader", "namespace", "lru"))))
+                .content(
+                    json.writeValueAsString(
+                        Authored.body(Map.of("userId", "reader", "namespace", "lru")))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data", hasSize(greaterThanOrEqualTo(1))));
 
@@ -122,12 +125,13 @@ class ConsolidationFlowTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "query", "TIERSUMMARY covering",
-                            "userId", "reader",
-                            "namespace", "lru",
-                            "memoryType", "summary.global",
-                            "limit", 5))))
+                        Authored.body(
+                            Map.of(
+                                "query", "TIERSUMMARY covering",
+                                "userId", "reader",
+                                "namespace", "lru",
+                                "memoryType", "summary.global",
+                                "limit", 5)))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data", hasSize(1)))
         .andExpect(jsonPath("$.data[0].text", containsString("TIERSUMMARY")));
@@ -147,7 +151,9 @@ class ConsolidationFlowTest {
     mvc.perform(
             post("/api/v1/memories/consolidate")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("userId", "reader", "namespace", "lru"))))
+                .content(
+                    json.writeValueAsString(
+                        Authored.body(Map.of("userId", "reader", "namespace", "lru")))))
         .andExpect(status().isOk());
 
     // The query deliberately matches the chapters' own wording, which the section summaries only
@@ -161,12 +167,13 @@ class ConsolidationFlowTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "query", "Chapter of the novel where events unfold",
-                            "userId", "reader",
-                            "namespace", "lru",
-                            "memoryType", "summary.section",
-                            "limit", 3))))
+                        Authored.body(
+                            Map.of(
+                                "query", "Chapter of the novel where events unfold",
+                                "userId", "reader",
+                                "namespace", "lru",
+                                "memoryType", "summary.section",
+                                "limit", 3)))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data", hasSize(3)))
         .andExpect(jsonPath("$.data[*].memoryType", everyItem(is("summary.section"))));
