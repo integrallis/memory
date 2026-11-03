@@ -79,6 +79,8 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.facts", is("false")))
         .andExpect(jsonPath("$.data.graphHops", is("3")))
         .andExpect(jsonPath("$.data.consolidation", is("false")))
+        // the dreaming job contract (#27): which proposal format this build reads and writes
+        .andExpect(jsonPath("$.data.dreamContract", is("1")))
         .andExpect(jsonPath("$.data.canonicalPredicates", is("false")))
         .andExpect(jsonPath("$.data.retrieval").exists())
         // working-memory sessions (W1.5): the budget, the window, the switch and the counters

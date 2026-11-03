@@ -1194,6 +1194,39 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * The segment's records and journal entries, read together under the write lock (#27): no
+   * admission, supersession, invalidation, forget or erasure can land between the two reads, so the
+   * pair describes one state of the segment. What a dreaming generation is built from.
+   *
+   * <p>Two writes are not excluded, because they do not take the write lock anywhere: recall's
+   * access-time write-back and read-side journal lines ({@link #journalRead}). Either can land
+   * during a snapshot; a hash precondition taken from the snapshot then fails, which is the safe
+   * direction.
+   */
+  public SegmentSnapshot snapshot(MemoryScope scope) {
+    Objects.requireNonNull(scope, "scope");
+    synchronized (writeLock) {
+      return new SegmentSnapshot(records(scope), journalEntries(scope));
+    }
+  }
+
+  /**
+   * A segment's records and journal entries read under one lock (#27).
+   *
+   * @param records every record in the segment, current and closed
+   * @param journal the segment's journal entries in sequence order; empty when no journal is
+   *     installed or it cannot be read back
+   */
+  public record SegmentSnapshot(
+      List<MemoryRecord> records, Optional<List<AdmissionJournal.Entry>> journal) {
+
+    public SegmentSnapshot {
+      records = List.copyOf(records);
+      journal = Objects.requireNonNull(journal, "journal").map(List::copyOf);
+    }
+  }
+
+  /**
    * Records a read-side decision in the journal (#83): a grant used, or an agent's memories
    * withheld. A no-op when no journal is installed; never throws, like every journal write.
    */

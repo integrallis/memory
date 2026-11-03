@@ -158,6 +158,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- The dreaming job contract (W4.1, #27), in `memory-core` `dreaming`.
+  `Dream.propose(scope, generation, transcripts)` returns a `ProposedGeneration`, which is a value
+  and is never applied. A `Generation` holds a segment's records and journal entries, read together
+  under the store's write lock (`MemoryStore.snapshot`) and identified by a SHA-256 over their
+  persisted bytes. Each `Change` (ADD, SUPERSEDE, INVALIDATE or VERIFY; there is no delete) carries
+  a `Deliberation`: stage, cited inputs (records at a content hash, or transcript spans), rationale,
+  and the authority, which is always `CONSOLIDATION`. `StagedDream` refuses a stage whose changes
+  are misattributed or cite inputs it was not given. A proposal lists the stages that ran, so the
+  identity proposal (`DreamStage.identity()`) is distinguishable from a stage that never ran. The
+  proposal's JSON line format v1 is documented in `docs/dreaming.md` and pinned by
+  `proposal-v1-fixture.ndjson`. `/api/v1/config` reports `dreamContract`. This change adds no
+  consolidation stages (#28), no review or acceptance (#29) and no triggers (#30).
 - A complete, readable journal (W8.1, #50) and verification listing (W8.2, #51). The three
   record-changing operations that wrote no line now do: a direct `remember` (ADMITTED, "direct
   write"), an outright `forget` (EXCISED), and the closed version in `supersede` (RETIRED, `otherId`
