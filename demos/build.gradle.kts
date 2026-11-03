@@ -17,15 +17,6 @@ dependencies {
     implementation("org.modeljars:modeljars:${providers.gradleProperty("modeljarsVersion").get()}")
     implementation("com.integrallis:models-runtime:${providers.gradleProperty("modelsVersion").get()}")
 
-    // Local-dev shim, and a finding this demo surfaced: every generation qualification in the
-    // local catalog is rust-ffm, and the published backend-native jar ships no platform natives
-    // (they are bundled only in aggregate-release builds). Until backend-native publishes
-    // per-platform artifacts, the demo takes the models repo's generated resources directly.
-    runtimeOnly(
-        files(
-            "${rootProject.projectDir}/../models/backend-native/build/generated/native-platform-resources"
-        )
-    )
 
     // Real in-process models: embeddings and, for extraction and answer synthesis, a small chat
     // model. Marker jars only; weights resolve on first use.
