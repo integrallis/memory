@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Fixed
+- `OkfValidator.validate(Path, LocalDate)` judges `stale_after` against a given date, and
+  `OkfExportTest` pins it. The edge fixture's concept carries `stale_after: 2026-12-31`, and the
+  validator read the wall clock, so the export-conformance test would have started failing on
+  that date with no code change. `validate(Path)` still uses today's date (UTC).
 - `memory-langchain4j` works from LangChain4j's asynchronous and reactive AI Services (#42).
   LangChain4j 1.20.0 added `getMessagesAsync`/`updateMessagesAsync`/`deleteMessagesAsync` on
   `ChatMemoryStore` and `retrieveAsync` on `ContentRetriever`, with defaults that fail; an async AI
