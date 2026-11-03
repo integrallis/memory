@@ -69,6 +69,11 @@ jobs:
       - name: Every harness script compiles
         working-directory: memory-bench/harness
         run: python -m py_compile *.py ../vps/*.py
+      - name: The public evidence page matches its regeneration from benchmark-results
+        # docs/evidence.md is generated from committed raw results (#63): a hand-typed or stale number
+        # on it is a difference, and so is a doc under docs/ gaining a hand-typed measurement beyond
+        # the baseline in benchmark-results/2026-09-sota-campaign/docs-hand-typed-baseline.json.
+        run: python benchmark-results/2026-09-sota-campaign/regenerate_table.py --check
       - name: The LongMemEval protocol record matches its upstream copy
         working-directory: memory-bench/harness
         run: python lme_protocol.py check

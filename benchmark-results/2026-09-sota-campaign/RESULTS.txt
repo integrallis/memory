@@ -17,8 +17,8 @@ Long context gpt-5-mini, benchmark*              61.88     --   1   (8 samples x
 
 ACCURATE_RETRIEVAL (A2 generality)
 ==============================================================================
-  supersede=true  mean= 66.83 sd=0.68 n=3 runs=[66.6, 66.3, 67.6]
-  supersede=false mean= 69.43 sd=0.90 n=3 runs=[68.5, 70.3, 69.5]
+  supersede=true  mean= 66.83 sd=0.68 n=3 runs=[67.6, 66.6, 66.3]
+  supersede=false mean= 69.43 sd=0.90 n=3 runs=[69.5, 70.3, 68.5]
   difference -2.60  95% CI [-4.41, -0.79]
 
 * gpt-5-mini arms received 2048 answer tokens, not 10. Not budget-matched.
