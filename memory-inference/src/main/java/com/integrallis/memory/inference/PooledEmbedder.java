@@ -16,8 +16,10 @@
 package com.integrallis.memory.inference;
 
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.inference.EmbedderIdentity;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 
@@ -76,6 +78,12 @@ public final class PooledEmbedder implements Embedder, AutoCloseable {
   @Override
   public int dimension() {
     return dimension;
+  }
+
+  /** Every worker opened the same coordinate, so the first one speaks for the pool. */
+  @Override
+  public Optional<EmbedderIdentity> identity() {
+    return workers.getFirst().identity();
   }
 
   @Override

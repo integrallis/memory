@@ -253,6 +253,15 @@ public class ConfigController {
     // running. That is the declaration-without-effect failure this endpoint exists to prevent,
     // committed by the endpoint itself. It now reports what is installed.
     config.put("index", indexNameOf(this.memory));
+    // The embedding recipe of the serving collection (#34), read off the index the engine holds
+    // rather than off the embedder or the tier property: the collection is what holds the vectors,
+    // and it is the collection that would be mixed if the two ever disagreed. "none" is a reported
+    // fact -- an index that records no recipe cannot refuse another model's vectors.
+    var space = memory.engine().embeddingSpace();
+    config.put(
+        "embeddingRecipe",
+        space.isEmpty() ? "none" : space.get("model") + " " + space.get("version"));
+    space.forEach((key, value) -> config.put("embeddingRecipe." + key, value));
     // B3, the two remaining invisible settings. Trust decides which claims may supersede which,
     // and the trunk strategy decides how much of the graph reaches the reader -- both change what
     // a result means, and neither was reportable. Asked of the beans, not of the properties: on

@@ -107,4 +107,12 @@ class ConfigVisibilityTest {
     mvc.perform(get("/api/v1/config"))
         .andExpect(jsonPath("$.data.index", is("VectorCollectionIndex")));
   }
+
+  @Test
+  @DisplayName("an index bound to no recipe says so rather than omitting the key")
+  void absentRecipeIsReportedAsNone() throws Exception {
+    // This toy embedder declares no identity, so the collection records no recipe -- and an index
+    // that records none cannot refuse another model's vectors, which is worth seeing.
+    mvc.perform(get("/api/v1/config")).andExpect(jsonPath("$.data.embeddingRecipe", is("none")));
+  }
 }

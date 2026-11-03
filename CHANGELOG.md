@@ -181,6 +181,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
   proposal's JSON line format v1 is documented in `docs/dreaming.md` and pinned by
   `proposal-v1-fixture.ndjson`. `/api/v1/config` reports `dreamContract`. This change adds no
   consolidation stages (#28), no review or acceptance (#29) and no triggers (#30).
+- Embedding-space isolation (W5.3, #34). `Embedder.identity()` names the model as an
+  `EmbedderIdentity`: model, version and prefixes. `ModelJarsEmbedder` and `PooledEmbedder` derive
+  it from the marker coordinate. `VectorCollectionIndex.persistentIn(root, recipe)` binds the
+  collection to the vectors `EmbeddingRecipe` built by `EmbeddingRecipes.of`, and the server does
+  this whenever the embedder declares an identity. A collection built under one recipe refuses
+  another at open with `EmbeddingSpaceMismatchException`, which names both recipes. It also refuses
+  an opener without an identity, and it refuses to adopt a recipe over vectors that record none.
+  Collections written before this change record no recipe, so a server with a data directory
+  refuses them until they are rebuilt once. Changing models is a full rebuild:
+  `VectorCollectionIndex.rebuildIn`, or `memory.server.vectors.rebuild=true` on the server, deletes
+  the whole vector collection, and the boot-time `reindexAll` then re-embeds every record. The
+  document store is not touched. `/api/v1/config` reports the serving collection's recipe
+  (`embeddingRecipe`, `embeddingRecipe.hash` and related keys), read off the index. vectors 0.1.32
+  leaves a recipe collection that is closed before its first commit unable to reopen
+  (`recipe.json` missing). The index works around this by writing the sidecar before building.
+  `RecipeAnchorTrapTest` pins the upstream behaviour. See `docs/embedding-recipe.md`. The rebuild
+  has not been timed on a benchmark scope.
 - A complete, readable journal (W8.1, #50) and verification listing (W8.2, #51). The three
   record-changing operations that wrote no line now do: a direct `remember` (ADMITTED, "direct
   write"), an outright `forget` (EXCISED), and the closed version in `supersede` (RETIRED, `otherId`
