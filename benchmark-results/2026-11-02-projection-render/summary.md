@@ -4,7 +4,27 @@ Times in ms: median (min–max) of 5 trials after 2 warm-ups. *cold* = render in
 directory; *warm* = re-render of an unchanged store (writes nothing); *in-memory* =
 `Projection.renderTree` alone, no file system. See README.md for protocol and machine.
 
-## run1: first run, before the in-memory column existed
+## vps-cpx62-r1: REPORTED — bench box (cpx62), replicate 1
+
+| records | files | tree bytes | MEMORY.md bytes | MEMORY.md lines | cold | warm | in-memory |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 105 | 187,227 | 17,381 | 106 | 11 (11–14) | 11 (10–12) | 7 (6–7) |
+| 1,000 | 1,005 | 1,916,967 | 183,501 | 1,006 | 100 (86–106) | 39 (38–46) | 20 (19–23) |
+| 10,000 | 10,005 | 19,433,057 | 1,828,913 | 10,006 | 859 (842–938) | 372 (364–398) | 190 (183–192) |
+
+Digests (sha256 prefixes): 100: input `e69486df2b19b952`, tree `eb1923c2fcab17ba`; 1,000: input `ceee797c21c61c79`, tree `bb090d9d0ba7ea3c`; 10,000: input `c5aad5ddcaf534b9`, tree `6f8a31d99ae9cbc5`.
+
+## vps-cpx62-r2: REPORTED — bench box (cpx62), replicate 2
+
+| records | files | tree bytes | MEMORY.md bytes | MEMORY.md lines | cold | warm | in-memory |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 105 | 187,227 | 17,381 | 106 | 11 (11–16) | 11 (10–12) | 7 (7–7) |
+| 1,000 | 1,005 | 1,916,967 | 183,501 | 1,006 | 96 (92–106) | 40 (39–47) | 20 (20–23) |
+| 10,000 | 10,005 | 19,433,057 | 1,828,913 | 10,006 | 889 (856–897) | 383 (366–386) | 194 (185–262) |
+
+Digests (sha256 prefixes): 100: input `e69486df2b19b952`, tree `eb1923c2fcab17ba`; 1,000: input `ceee797c21c61c79`, tree `bb090d9d0ba7ea3c`; 10,000: input `c5aad5ddcaf534b9`, tree `6f8a31d99ae9cbc5`.
+
+## run1: laptop development run; before the in-memory column existed
 
 | records | files | tree bytes | MEMORY.md bytes | MEMORY.md lines | cold | warm | in-memory |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -44,7 +64,7 @@ No input digest recorded: the turns differed from run to run (see README).
 
 No input digest recorded: the turns differed from run to run (see README).
 
-## final-r1: deterministic input (EvalSet order fix), replicate 1
+## final-r1: laptop development run; deterministic input, replicate 1
 
 | records | files | tree bytes | MEMORY.md bytes | MEMORY.md lines | cold | warm | in-memory |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -54,7 +74,7 @@ No input digest recorded: the turns differed from run to run (see README).
 
 Digests (sha256 prefixes): 100: input `e69486df2b19b952`, tree `eb1923c2fcab17ba`; 1,000: input `ceee797c21c61c79`, tree `bb090d9d0ba7ea3c`; 10,000: input `c5aad5ddcaf534b9`, tree `6f8a31d99ae9cbc5`.
 
-## final-r2: deterministic input, replicate 2
+## final-r2: laptop development run; deterministic input, replicate 2
 
 | records | files | tree bytes | MEMORY.md bytes | MEMORY.md lines | cold | warm | in-memory |
 |---:|---:|---:|---:|---:|---:|---:|---:|

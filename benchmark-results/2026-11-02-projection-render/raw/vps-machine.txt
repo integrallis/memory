@@ -1,0 +1,4 @@
+Model name:                              AMD EPYC-Genoa Processor
+BIOS Model name:                         NotSpecified  CPU @ 2.0GHz
+6.8.0-138-generic
+/dev/sda1      ext4 629687528 3306408 600764748   1% /
