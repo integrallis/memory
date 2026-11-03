@@ -37,6 +37,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.AfterEach;
@@ -47,6 +48,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** #20: a scope out as an OKF bundle, conformant, and back in without loss. */
 class OkfExportTest {
+
+  /** A fixed validation date: the edge fixture's {@code stale_after} must not age the suite. */
+  private static final LocalDate VALIDATED_ON = LocalDate.parse("2026-11-03");
 
   private static final MemoryScope SCOPE = MemoryScope.of("acme", "kb");
   private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
@@ -138,7 +142,7 @@ class OkfExportTest {
     var out = dir.resolve("export");
 
     OkfExport.exportScope(first, SCOPE, out);
-    var result = OkfValidator.validate(out);
+    var result = OkfValidator.validate(out, VALIDATED_ON);
 
     assertThat(result.declaredVersion()).isEqualTo("0.2");
     assertThat(result.errors()).isEmpty();
@@ -146,6 +150,17 @@ class OkfExportTest {
     assertThat(result.brokenLinks()).isEmpty();
     assertThat(result.orphans()).isEmpty();
     assertThat(result.warnings()).isEmpty();
+  }
+
+  @Test
+  void staleAfterIsJudgedAgainstTheValidationDateNotTheWallClock() throws IOException {
+    importInto(first, OkfImportTest.resource("okf/edge"));
+    var out = dir.resolve("export");
+    OkfExport.exportScope(first, SCOPE, out);
+
+    assertThat(OkfValidator.validate(out, LocalDate.parse("2026-12-30")).warnings()).isEmpty();
+    assertThat(OkfValidator.validate(out, LocalDate.parse("2026-12-31")).warnings())
+        .anySatisfy(w -> assertThat(w).contains("concept is stale (stale_after 2026-12-31"));
   }
 
   @Test

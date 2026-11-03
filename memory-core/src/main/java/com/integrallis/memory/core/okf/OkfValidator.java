@@ -88,7 +88,16 @@ public final class OkfValidator {
 
   private OkfValidator() {}
 
+  /** Validates against today's date (UTC); see {@link #validate(Path, LocalDate)}. */
   public static Result validate(Path root) {
+    return validate(root, LocalDate.now(ZoneOffset.UTC));
+  }
+
+  /**
+   * Validates the bundle at {@code root}, judging {@code stale_after} against {@code today}, so a
+   * caller that must be reproducible (a test, a recorded check) can pin the date.
+   */
+  public static Result validate(Path root, LocalDate today) {
     var bundle = OkfBundle.load(root);
     var concepts = bundle.concepts();
     var indexes = bundle.indexes();
@@ -101,7 +110,6 @@ public final class OkfValidator {
     var broken = new ArrayList<String>();
     var orphans = new ArrayList<String>();
     buildGraph(concepts, indexes, broken, orphans);
-    var today = LocalDate.now(ZoneOffset.UTC).toString();
     var isV2 = declared.equals("0.2");
 
     for (var entry : indexes.entrySet()) {
@@ -244,7 +252,7 @@ public final class OkfValidator {
       if (!c.staleAfter().isEmpty()) {
         if (!ISO_DATE.matcher(c.staleAfter()).matches()) {
           warnings.add(at + ": stale_after '" + c.staleAfter() + "' is not YYYY-MM-DD");
-        } else if (today.compareTo(c.staleAfter()) >= 0) {
+        } else if (today.toString().compareTo(c.staleAfter()) >= 0) {
           warnings.add(
               at + ": concept is stale (stale_after " + c.staleAfter() + " <= " + today + ")");
         }
