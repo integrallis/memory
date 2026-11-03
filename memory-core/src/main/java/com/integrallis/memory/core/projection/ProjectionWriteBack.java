@@ -176,6 +176,11 @@ public final class ProjectionWriteBack {
     Objects.requireNonNull(settings, "settings");
     Objects.requireNonNull(now, "now");
 
+    if (!Projection.isProjection(dir)) {
+      // Nothing was rendered here, or the whole projection was removed: there are no edits to
+      // read, and treating every memory's file as deleted would retract the entire scope. Render.
+      return new Report(List.of(), Projection.render(store, scope, dir));
+    }
     var records = store.records(scope);
     var expected = Projection.renderTree(records, store.journalEntries(scope));
     var byPath = new TreeMap<String, MemoryRecord>();
