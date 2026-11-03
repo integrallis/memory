@@ -46,10 +46,31 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
   private final ModelJarRuntime runtime;
   private final AtomicInteger calls = new AtomicInteger();
   private final AtomicInteger strippedThinking = new AtomicInteger();
+  private volatile Usage lastUsage;
 
-  private LocalChatModel(String coordinate, ModelJarRuntime runtime) {
+  /**
+   * Where one completion's time went.
+   *
+   * @param promptTokens tokens prefilled
+   * @param completionTokens tokens generated
+   * @param prefillMs prefill wall time
+   * @param decodeMs decode wall time
+   */
+  public record Usage(int promptTokens, int completionTokens, long prefillMs, long decodeMs) {
+
+    /** Generated tokens per second of decode. */
+    public double decodeTokensPerSecond() {
+      return decodeMs == 0 ? 0 : completionTokens * 1000.0 / decodeMs;
+    }
+  }
+
+  private final int batch;
+  private final Object serial = new Object();
+
+  private LocalChatModel(String coordinate, ModelJarRuntime runtime, int batch) {
     this.coordinate = coordinate;
     this.runtime = runtime;
+    this.batch = batch;
   }
 
   /**
@@ -57,13 +78,36 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
    * coordinate.
    */
   public static LocalChatModel open(String configured) {
+    return open(configured, 1);
+  }
+
+  /**
+   * Opens the model with up to {@code batch} concurrent completions sharing one continuous-batching
+   * scheduler. {@code 1} serializes completions on one context, which is what an unmeasured model
+   * gets: ModelJars documents batching gains for some models and regressions for others, so a batch
+   * size is a measured choice per model and machine, never a default.
+   */
+  public static LocalChatModel open(String configured, int batch) {
     Objects.requireNonNull(configured, "configured");
+    if (batch < 1) {
+      throw new IllegalArgumentException("batch must be at least 1: " + batch);
+    }
     var coordinate =
         configured.startsWith(PREFIX) ? configured.substring(PREFIX.length()) : configured;
     if (coordinate.isBlank()) {
       throw new IllegalArgumentException("a local model needs a ModelJars marker coordinate");
     }
-    return new LocalChatModel(coordinate, ModelJars.openRuntime(coordinate));
+    var runtime =
+        batch == 1
+            ? ModelJars.openRuntime(coordinate)
+            : ModelJars.openRuntime(
+                org.modeljars.ModelJar.of(coordinate),
+                com.integrallis.models.runtime.ContinuousBatchingOptions.builder()
+                    .maximumBatchSize(batch)
+                    .maximumQueuedRequests(Math.max(64, batch * 4))
+                    .maximumPrefillChunkTokens(128)
+                    .build());
+    return new LocalChatModel(coordinate, runtime, batch);
   }
 
   /** Whether a configured model id selects a local ModelJars model. */
@@ -77,7 +121,16 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
   }
 
   @Override
-  public synchronized String complete(String system, String user, int maxTokens) {
+  public String complete(String system, String user, int maxTokens) {
+    if (batch == 1) {
+      synchronized (serial) {
+        return generate(system, user, maxTokens);
+      }
+    }
+    return generate(system, user, maxTokens);
+  }
+
+  private String generate(String system, String user, int maxTokens) {
     calls.incrementAndGet();
     var prompt =
         runtime.chatTemplate().render(List.of(ChatMessage.system(system), ChatMessage.user(user)));
@@ -89,6 +142,13 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
     String text;
     try (var session = runtime.openGenerationSession()) {
       text = session.generate(prompt, options);
+      var m = session.lastGenerationMetrics();
+      lastUsage =
+          new Usage(
+              m.usage().promptTokens(),
+              m.usage().completionTokens(),
+              m.prefill().toMillis(),
+              m.decode().toMillis());
     }
     var thinking = THINKING.matcher(text);
     if (thinking.find()) {
@@ -96,6 +156,19 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
       text = text.substring(thinking.end());
     }
     return text;
+  }
+
+  /**
+   * The last completion's generation metrics (prefill and decode time, token counts), for a probe
+   * that must say where its time went; empty before the first call.
+   */
+  public java.util.Optional<Usage> lastUsage() {
+    return java.util.Optional.ofNullable(lastUsage);
+  }
+
+  /** The configured batch size: 1 when completions are serialized. */
+  public int batch() {
+    return batch;
   }
 
   /** Completions served so far. */
