@@ -100,6 +100,7 @@ public final class FactExtractionProbe {
       var extracted = 0;
       var supported = 0;
       var totalMs = 0L;
+      var chunkErrors = 0;
       // Extraction runs on `workers` threads, as ingestion does; scoring is sequential and cheap.
       var results = new java.util.concurrent.ConcurrentHashMap<Integer, Object[]>();
       var wallStart = System.nanoTime();
@@ -109,9 +110,17 @@ public final class FactExtractionProbe {
           pool.submit(
               () -> {
                 var start = System.nanoTime();
-                var facts = extractor.extract(chunks.get(index));
-                var ms = (System.nanoTime() - start) / 1_000_000;
-                results.put(index, new Object[] {facts, ms, model.lastUsage().orElse(null)});
+                try {
+                  var facts = extractor.extract(chunks.get(index));
+                  var ms = (System.nanoTime() - start) / 1_000_000;
+                  results.put(
+                      index, new Object[] {facts, ms, model.lastUsage().orElse(null), null});
+                } catch (RuntimeException | Error e) {
+                  // A submitted task's exception is held in a Future nobody reads: record it per
+                  // chunk, or the run fails later on a missing result and the cause is lost.
+                  var ms = (System.nanoTime() - start) / 1_000_000;
+                  results.put(index, new Object[] {List.<FactExtractor.Fact>of(), ms, null, e});
+                }
               });
         }
       }
@@ -123,6 +132,10 @@ public final class FactExtractionProbe {
         var facts = (List<FactExtractor.Fact>) result[0];
         var ms = (long) result[1];
         var usage = (LocalChatModel.Usage) result[2];
+        var failure = (Throwable) result[3];
+        if (failure != null) {
+          chunkErrors++;
+        }
         totalMs += ms;
         var chunkCovered = 0;
         for (var sentence : sentences) {
@@ -148,6 +161,9 @@ public final class FactExtractionProbe {
         line.put("covered", chunkCovered);
         line.put("facts", facts.size());
         line.put("supported", chunkSupported);
+        if (failure != null) {
+          line.put("error", failure.toString());
+        }
         if (usage != null && workers == 1) {
           // With several workers the last usage may belong to another chunk, so it is recorded
           // only when calls are sequential.
@@ -192,6 +208,7 @@ public final class FactExtractionProbe {
       summary.put("supported", supported);
       summary.put("precision", extracted == 0 ? 0.0 : (double) supported / extracted);
       summary.put("callFailures", extractor.callFailures());
+      summary.put("chunkErrors", chunkErrors);
       summary.put("strippedThinking", model.strippedThinking());
       summary.put("loadMs", loadMs);
       summary.put("extractMsTotal", totalMs);
