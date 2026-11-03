@@ -244,6 +244,7 @@ public class ConfigController {
     config.put(
         "dreamContract",
         String.valueOf(com.integrallis.memory.core.dreaming.ProposedGeneration.FORMAT_VERSION));
+    putDreaming(config, memory.dreaming());
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
     // Which index served a result decides whether that result is exact. A benchmark arm that
     // cannot tell brute force from ANN is comparing two things it cannot name.
@@ -334,6 +335,44 @@ public class ConfigController {
       config.put("type." + spec.typeId() + ".forgetting", spec.forgetting().describe());
     }
     return ApiResponse.success(config);
+  }
+
+  /**
+   * Dreaming's triggers (#30), read off the cadence the facade runs rather than off the properties:
+   * each trigger's setting, the active ones on one line, how often each fired, how many runs
+   * produced a proposal and how many failed, and the last run's proposal id. "Fired" counts
+   * conditions met, so fired minus runs is the failures and a broken job cannot read as a quiet
+   * one. Empty strings, never absent keys, before the first run.
+   */
+  static void putDreaming(
+      Map<String, String> config, com.integrallis.memory.core.dreaming.DreamCadence cadence) {
+    var triggers = cadence.triggers();
+    config.put("dreaming.triggers", triggers.describe());
+    config.put(
+        "dreaming.trigger.every-turns",
+        triggers.everyTurns() == 0 ? "off" : String.valueOf(triggers.everyTurns()));
+    config.put(
+        "dreaming.trigger.every-admissions",
+        triggers.everyAdmissions() == 0 ? "off" : String.valueOf(triggers.everyAdmissions()));
+    config.put("dreaming.trigger.on-session-end", String.valueOf(triggers.onSessionEnd()));
+    config.put(
+        "dreaming.trigger.schedule",
+        triggers.schedule().map(java.time.Duration::toString).orElse("off"));
+    config.put("dreaming.dream", cadence.dreamDescription());
+    for (var cause : com.integrallis.memory.core.dreaming.DreamCadence.Cause.values()) {
+      config.put("dreaming.fired." + cause.label(), String.valueOf(cadence.fired(cause)));
+    }
+    config.put("dreaming.runs", String.valueOf(cadence.runs()));
+    config.put("dreaming.failures", String.valueOf(cadence.failures()));
+    config.put("dreaming.lastFailure", cadence.lastFailure().orElse(""));
+    var last = cadence.lastRun();
+    config.put(
+        "dreaming.lastProposal",
+        last.map(com.integrallis.memory.core.dreaming.DreamCadence.Run::proposalId).orElse(""));
+    config.put("dreaming.lastCause", last.map(run -> run.cause().label()).orElse(""));
+    config.put("dreaming.lastRunAt", last.map(run -> run.at().toString()).orElse(""));
+    config.put("dreaming.proposalsHeld", String.valueOf(cadence.proposalsHeld()));
+    config.put("dreaming.proposalsDropped", String.valueOf(cadence.proposalsDropped()));
   }
 
   /**

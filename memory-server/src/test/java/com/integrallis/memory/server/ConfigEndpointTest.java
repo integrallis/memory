@@ -81,6 +81,20 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.consolidation", is("false")))
         // the dreaming job contract (#27): which proposal format this build reads and writes
         .andExpect(jsonPath("$.data.dreamContract", is("1")))
+        // dreaming triggers (#30): every one off by default, nothing fired, no run yet
+        .andExpect(jsonPath("$.data['dreaming.triggers']", is("none")))
+        .andExpect(jsonPath("$.data['dreaming.trigger.every-turns']", is("off")))
+        .andExpect(jsonPath("$.data['dreaming.trigger.every-admissions']", is("off")))
+        .andExpect(jsonPath("$.data['dreaming.trigger.on-session-end']", is("false")))
+        .andExpect(jsonPath("$.data['dreaming.trigger.schedule']", is("off")))
+        .andExpect(jsonPath("$.data['dreaming.dream']", is("identity (default)")))
+        .andExpect(jsonPath("$.data['dreaming.fired.turns']", is("0")))
+        .andExpect(jsonPath("$.data['dreaming.fired.admissions']", is("0")))
+        .andExpect(jsonPath("$.data['dreaming.fired.session-end']", is("0")))
+        .andExpect(jsonPath("$.data['dreaming.fired.schedule']", is("0")))
+        .andExpect(jsonPath("$.data['dreaming.fired.manual']", is("0")))
+        .andExpect(jsonPath("$.data['dreaming.runs']", is("0")))
+        .andExpect(jsonPath("$.data['dreaming.lastProposal']", is("")))
         .andExpect(jsonPath("$.data.canonicalPredicates", is("false")))
         .andExpect(jsonPath("$.data.retrieval").exists())
         // working-memory sessions (W1.5): the budget, the window, the switch and the counters

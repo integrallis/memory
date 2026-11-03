@@ -76,6 +76,7 @@ public final class Memory implements AutoCloseable {
   private final AdmissionSettings admission;
   private final MemoryGovernor governor;
   private final Clock clock;
+  private final com.integrallis.memory.core.dreaming.DreamCadence dreaming;
 
   private Memory(Builder builder) {
     // Embeds what fits: a text the model refuses for its length is split and pooled, never
@@ -91,14 +92,47 @@ public final class Memory implements AutoCloseable {
             builder.rerankOverFetch);
     this.secured =
         new SecuredMemoryStore(engine, builder.evaluator, builder.pii, builder.piiHandling);
+    this.clock = builder.clock;
+    // Dreaming's triggers (#30) are observed where the events happen: turns on the sessions
+    // tier's one append path, admissions at the governor every admitting path reports to, session
+    // ends in clearSession, and the schedule on the ticker. All off unless configured.
+    this.dreaming =
+        new com.integrallis.memory.core.dreaming.DreamCadence(
+            builder.dreamTriggers,
+            builder.dream,
+            engine,
+            this::transcriptsOf,
+            builder.clock,
+            builder.dreamTicker);
+    var cadence = this.dreaming;
+    var listener = builder.sessionListener;
     this.sessions =
-        new WorkingMemorySessions(builder.sessionStore, engine, builder.sessionListener);
+        new WorkingMemorySessions(
+            builder.sessionStore,
+            engine,
+            new com.integrallis.memory.api.extraction.WorkingMemoryListener() {
+              @Override
+              public void messageAppended(MemoryScope session, MemoryMessage message) {
+                listener.messageAppended(session, message);
+                cadence.turnAppended(session);
+              }
+
+              @Override
+              public void sessionPromoted(
+                  MemoryScope session, com.integrallis.memory.api.model.PromotionResult result) {
+                listener.sessionPromoted(session, result);
+              }
+            });
     this.lifecycle = new LifecycleMaintenance(builder.types, builder.maintenanceWriterId);
     this.curation = new Compaction(builder.maintenanceWriterId);
     this.types = builder.types;
     this.admission = builder.admission;
-    this.governor = builder.governor;
-    this.clock = builder.clock;
+    var observer = builder.governor;
+    this.governor =
+        decision -> {
+          observer.onAdmission(decision);
+          cadence.admitted(decision);
+        };
   }
 
   // ------------------------------------------------------------------
@@ -341,9 +375,67 @@ public final class Memory implements AutoCloseable {
     return sessions.compact(session, summarizer, keepRecent, clock.instant());
   }
 
-  /** Discards a session's working memory. Long-term memories are untouched. */
+  /**
+   * Discards a session's working memory. Long-term memories are untouched.
+   *
+   * <p>With the session-end dreaming trigger on (#30), a live session is dreamed over first, so the
+   * run still reads its transcript; the proposal is kept, never applied.
+   */
   public void clearSession(MemoryScope session) {
-    sessions.delete(session);
+    dreaming.endSession(
+        session, () -> sessions.exists(session, clock.instant()), () -> sessions.delete(session));
+  }
+
+  // ------------------------------------------------------------------
+  // Dreaming (#30)
+  // ------------------------------------------------------------------
+
+  /**
+   * The dreaming cadence: its triggers, what each has fired, the last run and the proposals it
+   * kept. An operator's view for {@code /config}; callers acting for a segment use {@link #dream}
+   * and {@link #proposal}.
+   */
+  public com.integrallis.memory.core.dreaming.DreamCadence dreaming() {
+    return dreaming;
+  }
+
+  /**
+   * Runs the dreaming job over the caller's segment now, whatever the triggers say: the manual
+   * trigger for tests and benchmarks. The proposal is kept and returned, never applied.
+   *
+   * @throws SecuredMemoryStore.AccessDeniedException when the caller does not act for the segment
+   */
+  public com.integrallis.memory.core.dreaming.ProposedGeneration dream(
+      Principal who, MemoryScope scope) {
+    requireActsFor(who, scope, "dream over");
+    return dreaming.runNow(scope);
+  }
+
+  /**
+   * A proposal a run kept, by id, when it is for this segment; empty otherwise, so an id from
+   * another segment reads as absent rather than as someone else's proposal.
+   *
+   * @throws SecuredMemoryStore.AccessDeniedException when the caller does not act for the segment
+   */
+  public Optional<com.integrallis.memory.core.dreaming.ProposedGeneration> proposal(
+      Principal who, MemoryScope scope, String id) {
+    requireActsFor(who, scope, "read proposals of");
+    return dreaming.proposal(id).filter(proposal -> proposal.scope().sameSegment(scope));
+  }
+
+  /** The live sessions of a segment, as a dreaming run reads them, ordered by session id. */
+  private List<com.integrallis.memory.core.dreaming.Transcript> transcriptsOf(MemoryScope segment) {
+    var now = clock.instant();
+    var out = new java.util.ArrayList<com.integrallis.memory.core.dreaming.Transcript>();
+    for (var id : sessions.listSessions(segment).stream().sorted().toList()) {
+      sessions
+          .get(segment.withSession(id), now)
+          .ifPresent(
+              session ->
+                  out.add(
+                      new com.integrallis.memory.core.dreaming.Transcript(id, session.messages())));
+    }
+    return out;
   }
 
   /**
@@ -639,6 +731,7 @@ public final class Memory implements AutoCloseable {
 
   @Override
   public void close() {
+    dreaming.close();
     engine.close();
     sessions.close();
   }
@@ -669,6 +762,11 @@ public final class Memory implements AutoCloseable {
     private com.integrallis.memory.api.extraction.WorkingMemoryListener sessionListener =
         com.integrallis.memory.api.extraction.WorkingMemoryListener.NONE;
     private Clock clock = Clock.systemUTC();
+    private com.integrallis.memory.core.dreaming.DreamTriggers dreamTriggers =
+        com.integrallis.memory.core.dreaming.DreamTriggers.off();
+    private com.integrallis.memory.core.dreaming.Dream dream;
+    private com.integrallis.memory.core.dreaming.DreamCadence.Ticker dreamTicker =
+        com.integrallis.memory.core.dreaming.DreamCadence.Ticker.daemon();
 
     public Builder embedder(Embedder embedder) {
       this.embedder = embedder;
@@ -767,6 +865,30 @@ public final class Memory implements AutoCloseable {
 
     public Builder clock(Clock clock) {
       this.clock = clock;
+      return this;
+    }
+
+    /** When dreaming runs without being asked (#30). All off unless given. */
+    public Builder dreaming(com.integrallis.memory.core.dreaming.DreamTriggers triggers) {
+      this.dreamTriggers = Objects.requireNonNull(triggers, "triggers");
+      return this;
+    }
+
+    /**
+     * The job a dreaming run calls. Unless given, the identity stage alone, so a run produces a
+     * proposal that changes nothing and says that it ran.
+     */
+    public Builder dream(com.integrallis.memory.core.dreaming.Dream dream) {
+      this.dream = Objects.requireNonNull(dream, "dream");
+      return this;
+    }
+
+    /**
+     * What drives the dreaming schedule; a daemon thread unless given. Tests give one they call
+     * themselves, with a {@link #clock} they move, so a schedule is tested without sleeping.
+     */
+    public Builder dreamTicker(com.integrallis.memory.core.dreaming.DreamCadence.Ticker ticker) {
+      this.dreamTicker = Objects.requireNonNull(ticker, "ticker");
       return this;
     }
 

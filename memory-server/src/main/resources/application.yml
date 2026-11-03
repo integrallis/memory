@@ -33,6 +33,17 @@ memory:
         may-admit: ${MEMORY_ADMISSION_MAY_ADMIT:ALL}
         may-supersede: ${MEMORY_ADMISSION_MAY_SUPERSEDE:ALL}
         scopes: ${MEMORY_ADMISSION_SCOPE_POLICIES:}
+    dreaming:
+      # When the dreaming job (#27) runs without being asked (#30). A run reads the segment and its
+      # live sessions and keeps the proposal it makes, by id; it applies nothing (acceptance is a
+      # separate act). All off by default: no cadence has been measured here, and #31 sweeps them.
+      # /api/v1/config reports the active triggers, how often each fired, and the last proposal
+      # id; POST /api/v1/dreaming/run is the manual trigger.
+      trigger:
+        every-turns: ${MEMORY_DREAM_EVERY_TURNS:0} # 0 = off; else a run every N turns per segment
+        every-admissions: ${MEMORY_DREAM_EVERY_ADMISSIONS:0} # 0 = off; else every M memories written
+        on-session-end: ${MEMORY_DREAM_ON_SESSION_END:false} # a run before a live session is cleared
+        schedule: ${MEMORY_DREAM_SCHEDULE:} # empty = off; else an ISO-8601 period, e.g. PT24H
     review:
       # The review queue (#84): a conflict admission leaves standing (a claim not trusted, or not
       # authorised, to supersede the one it contradicts) becomes an open item and its candidate is
