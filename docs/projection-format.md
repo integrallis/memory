@@ -236,6 +236,33 @@ A new reading does not inherit `trust`, `supersededBy`, `supersedes` or `verifie
 vouched for the old content, which the edit replaced. Reading back is strict (`FrontMatter`): the
 reader accepts exactly the subset the renderer writes, so a typo is a refusal, not a stored memory.
 
+## Agent types in `memory.metadata` (#40)
+
+Four types, `task`, `skill`, `decision` and `identity`, are declared in
+`memory-server/src/main/resources/examples/agent-types.tsv` (no Java needed to register them) and
+read by typed views in memory-core (`com.integrallis.memory.core.types`). A record of one of them
+renders like any other record: `type` is the type id, and every field of its own is an ordinary
+metadata entry under `memory.metadata`. **No front-matter key is added for any of them**, so the
+key table above, the fixture, and the content-hash rule are unchanged, and an edit to one of these
+fields in a projected file is an admission like any other `memory.metadata` edit.
+
+| type | content | metadata | view |
+|---|---|---|---|
+| `task` | the description | `taskId` (the key edges name), `status` (`open`, `in-progress`, `done`; absent is `open`), `blockedBy`, `blocks` (comma-separated task keys) | `TaskGraph`: `ready()` is the frontier, open tasks whose every blocker is `done` |
+| `skill` | the procedure | `skill` (the name), `trigger` (when to use it) | `SkillIndex`: `lines()` is one `- <name>: <trigger>` line per skill; `skill(name)` loads the procedure |
+| `decision` | the decision | `rationale`, `derivedFrom` (the store's derivation key: evidence ids, same segment) | `DecisionLog`: chronological; `evidenceOf` splits evidence into believed, no longer believed, missing |
+| `identity` | the statement | `aspect` (what it is about) | `IdentityProfile`: only `validated()` statements are for use |
+
+**Keys survive edits.** The write path gives an edited record a new id, `<base id>--<12 hex
+digits>`. Each view knows an entity by its key field when present and otherwise by the base id,
+so a task created as a file and marked done in the file is still the task its dependents name.
+Every view reports what it cannot read (an unknown status, a dangling or cyclic edge, two current
+records for one key, a skill with no trigger, a decision with no rationale or evidence) instead
+of dropping it.
+
+**An edited identity statement is unverified.** The write path does not carry `verified` or
+`trust` over to a new reading, so `IdentityProfile` withholds it until it is checked again.
+
 ## Spring AI `AutoMemoryTools` against a projection (#16)
 
 `AutoMemoryToolsCompatibilityTest` (memory-spring-ai) points `spring-ai-agent-utils` **0.13.0**,
