@@ -86,8 +86,26 @@ class SpringAiAdaptersTest {
           new Bm25TextIndex(),
           RetrievalSettings.defaults());
   private final SecuredMemoryStore secured = SecuredMemoryStore.withDefaults(engine);
+  private final List<String> boundary = new java.util.concurrent.CopyOnWriteArrayList<>();
   private final WorkingMemorySessions sessions =
-      new WorkingMemorySessions(new InMemoryDocumentStore(), engine);
+      new WorkingMemorySessions(
+          new InMemoryDocumentStore(),
+          engine,
+          new com.integrallis.memory.api.extraction.WorkingMemoryListener() {
+            @Override
+            public void messageAppended(MemoryScope session, MemoryMessage message) {
+              boundary.add(
+                  session.tenantId()
+                      + "/"
+                      + session.scopeId()
+                      + "/"
+                      + session.sessionId().orElse("")
+                      + " "
+                      + message.role()
+                      + " "
+                      + message.content());
+            }
+          });
 
   @AfterEach
   void tearDown() {
@@ -141,6 +159,23 @@ class SpringAiAdaptersTest {
     assertThat(messages.get(0).content()).isEqualTo("I moved to Lisbon.");
     assertThat(messages.get(1).role()).isEqualTo(MemoryMessage.Role.ASSISTANT);
     assertThat(messages.get(1).content()).isEqualTo("Noted.");
+  }
+
+  /**
+   * Captured turns go through the sessions' one write path for conversational turns, so a curation
+   * pipeline listening at the working-memory boundary sees them. {@code
+   * LangChain4jAdaptersTest.captureNotifiesTheWorkingMemoryBoundary} asserts these same lines for
+   * the same exchange, so a turn captured through either framework reaches curation identically.
+   */
+  @Test
+  void captureNotifiesTheWorkingMemoryBoundary() {
+    var capture = captureInto(SESSION);
+    var advised = capture.before(requestSaying("I moved to Lisbon."), null);
+    capture.after(answering(advised, "Noted."), null);
+
+    assertThat(boundary)
+        .containsExactly(
+            "acme/jordan/s1 USER I moved to Lisbon.", "acme/jordan/s1 ASSISTANT Noted.");
   }
 
   @Test

@@ -14,6 +14,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `OkfExportTest` pins it. The edge fixture's concept carries `stale_after: 2026-12-31`, and the
   validator read the wall clock, so the export-conformance test would have started failing on
   that date with no code change. `validate(Path)` still uses today's date (UTC).
+- The Spring AI `ConversationCaptureAdvisor` writes turns through `WorkingMemorySessions.append`
+  (#45). It assembled and saved the session itself, which skipped the `WorkingMemoryListener` a
+  `Memory.Builder.sessionListener` installs, so a curation pipeline listening at the
+  working-memory boundary never saw a captured turn. Both adapters' tests now assert the same
+  boundary lines for the same exchange.
 - `memory-langchain4j` works from LangChain4j's asynchronous and reactive AI Services (#42).
   LangChain4j 1.20.0 added `getMessagesAsync`/`updateMessagesAsync`/`deleteMessagesAsync` on
   `ChatMemoryStore` and `retrieveAsync` on `ContentRetriever`, with defaults that fail; an async AI
@@ -227,6 +232,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (`HttpServletStreamableServerTransportProvider`, servlet API in provided scope), and this module
   adds no servlet container. Not in `publishedModuleNames`. `McpMemoryServerTest` drives it with a
   stock `McpSyncClient` in a child JVM.
+- `ConversationCaptureListener` (memory-langchain4j, #45): the write path from a LangChain4j AI
+  Service into working memory, observing invocations instead of owning history, like the Spring AI
+  adapter's `ConversationCaptureAdvisor`. Register `listeners()` with
+  `AiServices.registerListeners`. It records the user's message as the method produced it (before
+  retrieval augmentation) and the last answer that requested no tools, only when the invocation
+  completes; the session comes from the memory id (`tenant/subject/session`, or a configured tenant
+  and subject, `"default"` without one). On LangChain4j 1.23.0+ it is one
+  `AiServiceInvocationSummaryListener`; below that, four per-event listeners; `mode()` reports
+  which. Writes run off the model's thread (a virtual thread per write by default), chained per
+  session so turns keep their order; a failure is counted in `failures()` and never reaches the
+  call; `idle()` waits for pending writes. `MemoryChatMemoryStore` stays as an optional history
+  store. Read at source on 1.17.2 and 1.23.0 and the differences from the Spring AI adapter are
+  in `PORTING.md`; tested on both lines through a real `AiServices` proxy over a scripted model.
 - The dreaming job contract (W4.1, #27), in `memory-core` `dreaming`.
   `Dream.propose(scope, generation, transcripts)` returns a `ProposedGeneration`, which is a value
   and is never applied. A `Generation` holds a segment's records and journal entries, read together
