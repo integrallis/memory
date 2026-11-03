@@ -6,6 +6,13 @@ Raw artifacts for every arm behind `adjudication-gap/paper` and EVIDENCE.md E90�
     python3 regenerate_table.py     # the canonical results table -> RESULTS.txt
     python3 merge_a2.py             # the A2 generality merge, shard-completeness gated
 
+`regenerate_table.py --evidence` also renders the public evidence page, `docs/evidence.md`, from
+these files and from every replicate manifest under `benchmark-results/` (#63); `--check`, run in
+CI, fails when the committed page differs from that rendering or when a doc under `docs/` gains a
+hand-typed measurement beyond `docs-hand-typed-baseline.json`. Since #63 the script reads result
+files in sorted order, so the A2 `runs=[...]` list in `RESULTS.txt` is in replicate order; the
+values are unchanged.
+
 ## Layout
 
 `raw/<box-ip>/results/` — result JSON per run. `raw/<box-ip>/*.log` — the run logs, which carry

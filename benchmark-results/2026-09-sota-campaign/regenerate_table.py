@@ -1,8 +1,40 @@
-"""Definitive campaign results, re-derived from every archived result file. No recalled numbers."""
-import json, glob, os, re, collections, statistics as st, math
+"""Definitive campaign results, re-derived from every archived result file. No recalled numbers.
 
-ROOTS = ["/Users/briansam-bodden/Code/java-ai/projects/memory/benchmark-results/2026-09-sota-campaign/raw",
-         "/Users/briansam-bodden/Code/java-ai/projects/memory/memory-bench/harness/results"]
+    python3 regenerate_table.py                 # the campaign's results table -> RESULTS.txt (unchanged)
+    python3 regenerate_table.py --evidence      # write docs/evidence.md from benchmark-results/
+    python3 regenerate_table.py --check         # exit 1 if docs/evidence.md differs from a fresh
+                                                # rendering, or if a doc gained a hand-typed measurement
+
+The evidence page (#63) is rendered from committed raw files only: the campaign's result JSON under
+this directory's raw/ and memory-bench/harness/results/, and every replicate manifest under
+benchmark-results/ re-summarised from its raw results through memory-bench/vps/summarize_replicates.py.
+The committed summary.json files are not read; every number on the page is recomputed from the
+results files they summarise. A provenance field the raw files do not carry is printed as
+"not recorded"; nothing is filled in from a README.
+"""
+import argparse, collections, difflib, glob, json, math, os, re, statistics as st, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.realpath(os.path.join(HERE, "..", ".."))
+RESULTS_DIR = os.path.join(REPO_ROOT, "benchmark-results")
+EVIDENCE_PAGE = os.path.join(REPO_ROOT, "docs", "evidence.md")
+ROOTS = [os.path.join(HERE, "raw"), os.path.join(REPO_ROOT, "memory-bench", "harness", "results")]
+
+sys.path.insert(0, os.path.join(REPO_ROOT, "memory-bench", "vps"))
+sys.path.insert(0, os.path.join(REPO_ROOT, "memory-bench", "harness"))
+import summarize_replicates as sr  # noqa: E402  (memory-bench/vps)
+from model_ids import is_dated  # noqa: E402  (memory-bench/harness)
+
+NOT_RECORDED = "not recorded"
+
+
+def rel(path):
+    return os.path.relpath(path, REPO_ROOT).replace(os.sep, "/")
+
+
+# --------------------------------------------------------------------------------------------------
+# The 2026-09 campaign (the original table)
+# --------------------------------------------------------------------------------------------------
 
 def score(d):
     if "individual_results" in d:
@@ -12,27 +44,30 @@ def score(d):
         return d["overall"].get("subem"), d["overall"].get("n")
     return None, 0
 
-runs = {}                       # run_tag -> (score, n, prompt, cfg)
-for root in ROOTS:
-    for f in glob.glob(os.path.join(root, "**", "*.json"), recursive=True):
-        b = os.path.basename(f)
-        if b.startswith("partial_"): continue
-        try: d = json.load(open(f))
-        except Exception: continue
-        cfg = d.get("config") or {}
-        tag = d.get("run_tag") or cfg.get("run_tag") or b
-        s, n = score(d)
-        if s is None or not n or n < 100: continue
-        sc = d.get("server_config") or {}
-        runs.setdefault(tag, (s, n, cfg.get("prompt"), sc.get("supersede"), sc.get("lastWriteWins"),
-                              cfg.get("model") or cfg.get("hippo_llm")))
 
-def agg(pred, label):
-    v = [(t, *runs[t]) for t in runs if pred(t)]
-    if not v: return None
-    sc = [x[1] for x in v]
-    m = st.mean(sc); sd = st.stdev(sc) if len(sc) > 1 else None
-    return (label, m, sd, len(sc), sorted(round(x,2) for x in sc))
+def load_campaign_runs():
+    """run_tag -> the first completed result file seen for it, roots in ROOTS order. Within a root
+    the files are read in sorted order, so the choice does not depend on the filesystem."""
+    runs = {}
+    for root in ROOTS:
+        for f in sorted(glob.glob(os.path.join(root, "**", "*.json"), recursive=True)):
+            b = os.path.basename(f)
+            if b.startswith("partial_"): continue
+            try: d = json.load(open(f))
+            except Exception: continue
+            if not isinstance(d, dict): continue
+            cfg = d.get("config") or {}
+            tag = d.get("run_tag") or cfg.get("run_tag") or b
+            s, n = score(d)
+            if s is None or not n or n < 100: continue
+            if tag in runs: continue
+            runs[tag] = {"score": s, "n": n, "prompt": cfg.get("prompt"),
+                         "reader": cfg.get("model") or cfg.get("hippo_llm"),
+                         "reader_resolved": d.get("reader_models_resolved"),
+                         "timestamp": d.get("timestamp"), "file": rel(f),
+                         "competency": d.get("competency")}
+    return runs
+
 
 ARMS = [
  (lambda t: t.startswith("ours-bench"),                    "CANTOR, benchmark prompt"),
@@ -50,36 +85,407 @@ ARMS = [
 
  (lambda t: t.startswith("a10-nocanon"),                   "CANTOR, canonicalisation off (2 samples)"),
 ]
-print("CONFLICT_RESOLUTION\n" + "="*78)
-print(f"{'arm':46s} {'mean':>7s} {'sd':>6s} {'n':>3s}")
-for p, l in ARMS:
-    r = agg(p, l)
-    if r: print(f"{r[0]:46s} {r[1]:7.2f} {(f'{r[2]:.2f}' if r[2] else '  --'):>6s} {r[3]:3d}")
 
-# gpt-5-mini benchmark prompt was run one process PER SAMPLE, so its 8 files are 8 samples of a
-# single run, not 8 replicates. The arm score is the mean over samples (800 questions); a standard
-# deviation across samples is a spread of task difficulty, not an error bar, and is not printed.
-g5=[runs[t][0] for t in runs if t.startswith("g5bench-") or t=="g5-bench-sh6k"]
-if g5:
-    print(f"{'Long context gpt-5-mini, benchmark*':46s} {st.mean(g5):7.2f} {'  --':>6s} {1:3d}"
-          f"   (8 samples x 100 q, single run)")
 
-print("\nACCURATE_RETRIEVAL (A2 generality)\n" + "="*78)
-a2 = collections.defaultdict(list)
-for t,(s,n,*_) in runs.items():
-    m = re.match(r"gen-(true|false)(?:-r(\d+))?-s(\d+)o(\d+)$", t)
-    if m: a2[(m.group(1), int(m.group(2) or 1))].append((int(m.group(3)), s, n))
-merged = collections.defaultdict(list)
-for (arm, run), parts in a2.items():
-    tot = sum(s*n for _, s, n in parts); N = sum(n for _, _, n in parts)
-    merged[arm].append(tot/N)
-for arm in ("true","false"):
-    v = merged[arm]
-    print(f"  supersede={arm:5s} mean={st.mean(v):6.2f} sd={st.stdev(v):.2f} n={len(v)} runs={[round(x,2) for x in v]}")
-t_, f_ = merged["true"], merged["false"]
-d = st.mean(t_)-st.mean(f_)
-SS = sum((x-st.mean(t_))**2 for x in t_)+sum((x-st.mean(f_))**2 for x in f_)
-sd = math.sqrt(SS/(len(t_)+len(f_)-2)); se = sd*math.sqrt(1/len(t_)+1/len(f_))
-print(f"  difference {d:+.2f}  95% CI [{d-2.776*se:+.2f}, {d+2.776*se:+.2f}]")
-print(f"\n* gpt-5-mini arms received 2048 answer tokens, not 10. Not budget-matched.")
-print(f"\ntotal completed runs archived: {len(runs)}")
+def agg(runs, pred, label):
+    tags = sorted(t for t in runs if pred(t))
+    if not tags: return None
+    sc = [runs[t]["score"] for t in tags]
+    m = st.mean(sc); sd = st.stdev(sc) if len(sc) > 1 else None
+    return {"label": label, "mean": m, "sd": sd, "n": len(sc), "tags": tags}
+
+
+def g5_bench(runs):
+    # gpt-5-mini benchmark prompt was run one process PER SAMPLE, so its 8 files are 8 samples of a
+    # single run, not 8 replicates. The arm score is the mean over samples (800 questions); a
+    # standard deviation across samples is a spread of task difficulty, not an error bar.
+    tags = sorted(t for t in runs if t.startswith("g5bench-") or t == "g5-bench-sh6k")
+    if not tags: return None
+    return {"label": "Long context gpt-5-mini, benchmark*", "mean": st.mean(runs[t]["score"] for t in tags),
+            "sd": None, "n": 1, "tags": tags}
+
+
+def a2_generality(runs):
+    a2 = collections.defaultdict(list)
+    for t, r in runs.items():
+        m = re.match(r"gen-(true|false)(?:-r(\d+))?-s(\d+)o(\d+)$", t)
+        if m: a2[(m.group(1), int(m.group(2) or 1))].append((int(m.group(3)), r["score"], r["n"], t))
+    merged = collections.defaultdict(list)
+    tags = collections.defaultdict(list)
+    for (arm, run), parts in sorted(a2.items()):
+        tot = sum(s*n for _, s, n, _ in parts); N = sum(n for _, _, n, _ in parts)
+        merged[arm].append(tot/N)
+        tags[arm] += [t for *_, t in parts]
+    return merged, tags
+
+
+def campaign_table(runs):
+    out = ["CONFLICT_RESOLUTION\n" + "="*78, f"{'arm':46s} {'mean':>7s} {'sd':>6s} {'n':>3s}"]
+    for p, l in ARMS:
+        r = agg(runs, p, l)
+        if r:
+            sd = f"{r['sd']:.2f}" if r["sd"] else "  --"
+            out.append(f"{r['label']:46s} {r['mean']:7.2f} {sd:>6s} {r['n']:3d}")
+    g5 = g5_bench(runs)
+    if g5:
+        out.append(f"{g5['label']:46s} {g5['mean']:7.2f} {'  --':>6s} {1:3d}"
+                   f"   (8 samples x 100 q, single run)")
+    out.append("\nACCURATE_RETRIEVAL (A2 generality)\n" + "="*78)
+    merged, _ = a2_generality(runs)
+    for arm in ("true", "false"):
+        v = merged[arm]
+        out.append(f"  supersede={arm:5s} mean={st.mean(v):6.2f} sd={st.stdev(v):.2f} n={len(v)} runs={[round(x,2) for x in v]}")
+    t_, f_ = merged["true"], merged["false"]
+    d = st.mean(t_)-st.mean(f_)
+    SS = sum((x-st.mean(t_))**2 for x in t_)+sum((x-st.mean(f_))**2 for x in f_)
+    sd = math.sqrt(SS/(len(t_)+len(f_)-2)); se = sd*math.sqrt(1/len(t_)+1/len(f_))
+    out.append(f"  difference {d:+.2f}  95% CI [{d-2.776*se:+.2f}, {d+2.776*se:+.2f}]")
+    out.append(f"\n* gpt-5-mini arms received 2048 answer tokens, not 10. Not budget-matched.")
+    out.append(f"\ntotal completed runs archived: {len(runs)}")
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------------------------------
+# The evidence page
+# --------------------------------------------------------------------------------------------------
+
+E110_CUTOFF = "2026-10-31"
+
+
+def fmt(x, digits=2):
+    return "—" if x is None else f"{x:.{digits}f}"
+
+
+def readers_cell(requested, resolved):
+    """The reader snapshot the vendor reported, or "not recorded" with the id that was asked for.
+    An alias asked for is flagged: the cell falls under the E110 caveat."""
+    served = sorted({m for r in resolved for m in (r or {})})
+    asked = sorted({m for m in requested if m})
+    if served and all(resolved):
+        return ", ".join(f"`{m}`" for m in served)
+    note = NOT_RECORDED
+    if asked:
+        note += " (requested " + ", ".join(f"`{m}`" + ("" if is_dated(m) else ", an alias") for m in asked) + ")"
+    return note
+
+
+def set_cell(values, code=True):
+    vals = sorted({v for v in values if v})
+    if not vals or any(not v for v in values):
+        if vals:
+            return ", ".join(f"`{v}`" if code else v for v in vals) + f"; {NOT_RECORDED} for some"
+        return NOT_RECORDED
+    return ", ".join(f"`{v}`" if code else v for v in vals)
+
+
+def dates_cell(timestamps):
+    days = sorted({t[:10] for t in timestamps if t})
+    if not days:
+        return NOT_RECORDED
+    s = days[0] if len(days) == 1 else f"{days[0]} – {days[-1]}"
+    if any(not t for t in timestamps):
+        s += f"; {NOT_RECORDED} for some"
+    return s
+
+
+def e110_flag(requested, resolved, timestamps):
+    """True when any replicate of the cell addressed the reader by an alias with no response-named
+    snapshot recorded, or ran before the 2026-10-31 cutoff."""
+    alias = any(not res and not is_dated(req) for req, res in zip(requested, resolved))
+    early = any(t and t[:10] < E110_CUTOFF for t in timestamps)
+    return alias or early
+
+
+def manifest_cells():
+    """Every replicate manifest under benchmark-results/, re-summarised from its raw results."""
+    cells = []
+    for path in sorted(glob.glob(os.path.join(RESULTS_DIR, "**", "replicates*.json"), recursive=True)):
+        manifest = json.load(open(path, encoding="utf-8"))
+        base = os.path.dirname(path)
+        requested = manifest.get("requested") or len(manifest["replicates"])
+        reps = sorted((sr.summarise_replicate(e, base) for e in manifest["replicates"]), key=lambda r: r["label"])
+        for i in range(len(reps), requested):
+            reps.append({"label": f"(replicate {i + 1})", "dir": "", "box_type": "", "jar_sha256": "",
+                         "commit": "", "status": "missing", "reason": "never started"})
+        cells.append(cell_from_replicates(rel(path), manifest.get("arm"), manifest.get("competency"), requested, reps))
+    return cells
+
+
+def cell_from_replicates(source, arm, competency, requested, reps):
+    a = sr.aggregate(reps, requested)
+    ok = [r for r in reps if r["status"] == "ok"]
+    present = [r for r in reps if r["status"] != "missing"]
+    requested_readers = [r.get("reader_model") for r in present]
+    resolved = [r.get("reader_models_resolved") for r in present]
+    timestamps = [r.get("timestamp") for r in present]
+    splits = {r.get("split") for r in ok}
+    return {
+        "source": source, "arm": arm, "competency": competency,
+        "split": splits.pop() if len(splits) == 1 else None,
+        "metric": a.get("metric"), "mean": a.get("score_mean"), "sd": a.get("score_sd"),
+        "ci": a.get("score_ci95"), "completed": a["completed"], "requested": requested,
+        "missing": a["missing"], "damaged": a["damaged"],
+        "prompt": set_cell([r.get("prompt") or r.get("arm") for r in present]) if present else NOT_RECORDED,
+        "reader": readers_cell(requested_readers, resolved) if present else NOT_RECORDED,
+        "jar": set_cell([(r.get("jar_sha256") or "")[:12] for r in present]) if present else NOT_RECORDED,
+        "box": set_cell([r.get("box_type") if r.get("box_type") not in (None, "", "unknown", "—") else None
+                         for r in present], code=False) if present else NOT_RECORDED,
+        "dates": dates_cell(timestamps) if present else NOT_RECORDED,
+        "e110": e110_flag(requested_readers, resolved, timestamps) if present else False,
+        "floor_arm": "floor" in (arm or "").lower(),
+    }
+
+
+def unmanifested_result_cells():
+    """Result files in benchmark-results/ that no manifest names, in records whose own regenerate.sh
+    reads them as a single run. Each is summarised as an n=1 replicate."""
+    named = set()
+    for path in glob.glob(os.path.join(RESULTS_DIR, "**", "replicates*.json"), recursive=True):
+        base = os.path.dirname(path)
+        for e in json.load(open(path, encoding="utf-8"))["replicates"]:
+            named.add(os.path.realpath(os.path.join(base, e["dir"])))
+    cells = []
+    # The oracle-split control (G12, #78): one run, no manifest; its regenerate.sh reads it directly.
+    for record in ("2026-11-02-g12-oracle-split-control",):
+        for d in sorted(glob.glob(os.path.join(RESULTS_DIR, record, "raw", "*"))):
+            if not os.path.isdir(d) or os.path.realpath(d) in named or not glob.glob(os.path.join(d, "results_*.json")):
+                continue
+            rep = sr.summarise_replicate({"label": os.path.basename(d), "dir": os.path.basename(d)}, os.path.dirname(d))
+            cell = cell_from_replicates(rel(d), "oracle-split control (single run)", "LongMemEval-S", 1, [rep])
+            cell["box"] = NOT_RECORDED  # the directory name is not a recorded box type
+            cells.append(cell)
+    return cells
+
+
+def attach_floors(cells):
+    """A floor is a no-memory arm (its manifest's arm name says floor) on the same benchmark, split
+    and metric; it is shown beside every arm it matches, with its source."""
+    floors = {}
+    for c in cells:
+        if c["floor_arm"] and c["mean"] is not None:
+            floors.setdefault((c["competency"], c["split"], c["metric"]), c)
+    for c in cells:
+        f = None if c["floor_arm"] else floors.get((c["competency"], c["split"], c["metric"]))
+        c["floor"] = f"{fmt(f['mean'])} (`{f['source']}`)" if f else NOT_RECORDED
+
+
+def campaign_cells(runs):
+    cells = []
+    groups = []
+    for p, l in ARMS:
+        r = agg(runs, p, l)
+        if r: groups.append(r)
+    g5 = g5_bench(runs)
+    if g5: groups.append(g5)
+    merged, tags = a2_generality(runs)
+    for arm in ("true", "false"):
+        v = merged[arm]
+        if v:
+            groups.append({"label": f"CANTOR, A2 generality, supersede={arm}", "mean": st.mean(v),
+                           "sd": st.stdev(v) if len(v) > 1 else None, "n": len(v), "tags": tags[arm]})
+    for g in groups:
+        rs = [runs[t] for t in g["tags"]]
+        comp = sorted({r["competency"] or "Conflict_Resolution" for r in rs})
+        requested = [r["reader"] for r in rs]
+        resolved = [r["reader_resolved"] for r in rs]
+        timestamps = [r["timestamp"] for r in rs]
+        cells.append({
+            "source": "benchmark-results/2026-09-sota-campaign/regenerate_table.py", "arm": g["label"],
+            "competency": ", ".join(comp), "split": None, "metric": "SubEM",
+            "mean": round(g["mean"], 2), "sd": None if g["sd"] is None else round(g["sd"], 2), "ci": None,
+            "completed": g["n"], "requested": None, "missing": [], "damaged": [],
+            "prompt": set_cell([r["prompt"] for r in rs]), "reader": readers_cell(requested, resolved),
+            "jar": NOT_RECORDED, "box": NOT_RECORDED, "dates": dates_cell(timestamps),
+            "e110": e110_flag(requested, resolved, timestamps), "floor": NOT_RECORDED,
+            "files": len(rs),
+        })
+    return cells
+
+
+# Records with no cell on the page, and why. Text only: no number belongs here.
+UNCOVERED_REASON = {
+    "2026-09-01-retrieval-ablation-vps": "retrieval recall/MRR sweeps in text logs; not a reader-scored arm",
+    "2026-09-01-retrieval-floor-sweep.md": "superseded smoke-test sweep on the hand-written corpus",
+    "2026-09-02-embedder-ladder": "retrieval recall/MRR in text logs; not a reader-scored arm",
+    "2026-09-02-longmemeval-full": "retrieval recall/MRR in text logs; not a reader-scored arm",
+    "2026-09-03-memoryagentbench-first": "single runs with no replicate manifest or derivation script",
+    "2026-09-06-runtime-composition": "pass/fail composition check, not a scored arm",
+    "2026-09-07-selective-forgetting-sota": "single runs with no replicate manifest or derivation script",
+    "2026-10-31-w0.1-embedder-requal": "retrieval recall/MRR re-qualification; not a reader-scored arm",
+    "2026-11-02-g9-judge-leniency": "judge-leniency deltas over E112's labels, not an arm",
+    "2026-11-02-projection-render": "render timings, not an accuracy arm",
+    "2026-11-02-w1.10-mem0-oss": "stopped incomplete; the record reports no accuracy",
+    "2026-11-02-w1.11-beam": "not run; no raw results committed",
+    "2026-11-02-w1.5-long-session": "not run; no raw results committed",
+    "2026-11-03-okf-export": "export round-trip check, not an accuracy arm",
+}
+
+
+def evidence_page():
+    runs = load_campaign_runs()
+    cells = manifest_cells() + unmanifested_result_cells()
+    attach_floors(cells)
+    camp = campaign_cells(runs)
+    covered = {c["source"].split("/")[1] for c in cells + camp}
+    records = sorted(n for n in os.listdir(RESULTS_DIR)
+                     if re.match(r"\d{4}-\d{2}", n) and n not in covered)
+
+    L = ["<!-- GENERATED by benchmark-results/2026-09-sota-campaign/regenerate_table.py --evidence. "
+         "Do not edit by hand: CI regenerates this page and fails on any difference. -->", "",
+         "# Evidence", "",
+         "Every number on this page is computed by `benchmark-results/2026-09-sota-campaign/regenerate_table.py` "
+         "from result files committed under `benchmark-results/` and `memory-bench/harness/results/`. "
+         "Replicate arms are re-summarised from their raw results through `memory-bench/vps/summarize_replicates.py`; "
+         "the committed `summary.json` files are not read. A provenance field the raw files do not carry is "
+         f"shown as \"{NOT_RECORDED}\". Every cell here was measured here; no self-reported number from any "
+         "other system appears on this page.", "",
+         "## Model pins (E110)", "",
+         "Cells measured before 2026-10-31 addressed the hosted reader (and, where extraction ran, the "
+         "server's fact extractor) by an unpinned alias such as `gpt-4o-mini`. An alias is a pointer the "
+         "vendor moves without notice, and those runs did not record what it pointed to, so they cannot be "
+         "retro-pinned: a difference between one of them and a later cell is not attributable to the build "
+         "alone (E110 in `benchmark-results/EVIDENCE.md` is the measured case). From 2026-10-31 the harness "
+         "and the server refuse an alias and the result files record the snapshot the vendor named on every "
+         "response. Rows marked **E110** ran before 2026-10-31 or asked for an alias with no response-named "
+         "snapshot recorded; compare them with later rows only with that caveat.", "",
+         "## Columns", "",
+         "- **mean, sd**: the primary metric over completed replicates (sd is the sample standard deviation; "
+         "none at n=1). **95% t** is the Student t-interval over replicates where n ≥ 2 and the record "
+         "computes one.",
+         "- **n**: completed of requested replicates; missing and damaged replicates are named and kept out "
+         "of the mean. The 2026-09 campaign recorded no requested count, so its n is the completed runs "
+         "archived.",
+         "- **prompt**: the harness's prompt setting; a judged arm, which reads with the benchmark's own "
+         "prompt, shows the harness mode it recorded instead.",
+         "- **floor**: the no-memory reader-alone arm on the same benchmark, split and metric, with its source; "
+         f"\"{NOT_RECORDED}\" where no floor arm has been run.",
+         "- **reader**: the snapshot the vendor reported on the responses; where the run did not record it, "
+         "the id that was requested.",
+         "- **jar**: the first 12 hex digits of the deployed jar's sha256, from the replicate's `deployed.txt` "
+         "or manifest. **box**: the box type the replicate manifest records.", ""]
+
+    head = "| arm | benchmark | metric | mean | sd | 95% t | n | floor | prompt | reader | jar | box | dates | E110 | source |"
+    sep = "|" + "---|" * 15
+
+    def row(c):
+        n = str(c['completed']) if c['requested'] is None else f"{c['completed']} of {c['requested']}"
+        if c["missing"]: n += f"; missing: {', '.join(c['missing'])}"
+        if c["damaged"]: n += f"; damaged: {', '.join(c['damaged'])}"
+        ci = "—" if not c["ci"] else f"[{fmt(c['ci'][0])}, {fmt(c['ci'][1])}]"
+        bench = c["competency"] + (f" ({c['split']} split)" if c["split"] else "")
+        return (f"| {c['arm']} | {bench} | {c['metric'] or '—'} | {fmt(c['mean'])} | {fmt(c['sd'])} | {ci} | {n} | "
+                f"{c['floor']} | {c['prompt']} | {c['reader']} | {c['jar']} | {c['box']} | {c['dates']} | "
+                f"{'**E110**' if c['e110'] else ''} | `{c['source']}` |")
+
+    L += ["## Replicate arms", "",
+          "One row per replicate manifest (`replicates*.json`) under `benchmark-results/`, plus single runs a "
+          "record's own `regenerate.sh` reads without a manifest.", "", head, sep]
+    L += [row(c) for c in cells]
+    L += ["", "## The 2026-09 campaign (Conflict Resolution and Accurate Retrieval, MemoryAgentBench)", "",
+          "The campaign table `RESULTS.txt`, with the provenance its result files carry. These runs recorded "
+          "neither the jar's sha256 nor the box type, and none recorded a response-named reader snapshot. "
+          "Arms marked * received 2048 answer tokens, not 10, and are not budget-matched; the gpt-5-mini "
+          "benchmark arm is one run of 8 samples (one file per sample), so n is 1.", "", head, sep]
+    L += [row(c) for c in camp]
+    L += ["", "## Result sets without a cell on this page", "",
+          "Records in `benchmark-results/` that this page does not summarise, and why. A record listed here "
+          "carries no number on this page.", ""]
+    for name in records:
+        L.append(f"- `benchmark-results/{name}`: {UNCOVERED_REASON.get(name, 'no summariser for this record yet')}")
+    return "\n".join(L) + "\n"
+
+
+# --------------------------------------------------------------------------------------------------
+# The docs/ guard: measurement numbers belong in generated blocks
+# --------------------------------------------------------------------------------------------------
+
+# A measurement-shaped token: a ± interval, a percentage, a millisecond latency, a speed-up factor, or
+# a decimal score (0.335, 60.8, 1.25). Version strings (0.13.0, Qwen2.5) and section numbers (2.1,
+# §4.3) are excluded by the lookarounds and the digit counts; code blocks and `code spans` are
+# skipped, and so is a line that carries the marker <!-- not a measurement --> for review to see.
+MEASUREMENT = re.compile(r"±|(?<![\w.])\d+(?:\.\d+)?\s?(?:%|ms\b|×)"
+                         r"|(?<![\w.§-])(?:0\.\d{1,4}|\d{2,3}\.\d{1,3}|\d\.\d{2,3})(?![\w.])")
+NOT_A_MEASUREMENT = "<!-- not a measurement -->"
+# Hand-typed measurement lines already in docs/ when the guard was added (#63), per file. These are
+# follow-ups to move into generated blocks; the guard fails when a file gains more than its count.
+DOCS_BASELINE_FILE = os.path.join(HERE, "docs-hand-typed-baseline.json")
+
+
+def measurement_lines(path):
+    lines, fenced = [], False
+    for i, line in enumerate(open(path, encoding="utf-8"), 1):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced or NOT_A_MEASUREMENT in line:
+            continue
+        text = re.sub(r"`[^`]*`", "", line)
+        if MEASUREMENT.search(text):
+            lines.append((i, line.rstrip()))
+    return lines
+
+
+def docs_scan():
+    found = {}
+    for path in sorted(glob.glob(os.path.join(REPO_ROOT, "docs", "**", "*.md"), recursive=True)):
+        if os.path.realpath(path) == os.path.realpath(EVIDENCE_PAGE):
+            continue
+        hits = measurement_lines(path)
+        if hits:
+            found[rel(path)] = hits
+    return found
+
+
+def check():
+    status = 0
+    want = evidence_page()
+    have = open(EVIDENCE_PAGE, encoding="utf-8").read() if os.path.exists(EVIDENCE_PAGE) else ""
+    if have != want:
+        status = 1
+        print(f"FAIL: {rel(EVIDENCE_PAGE)} differs from its regeneration from benchmark-results/. "
+              "Run: python3 benchmark-results/2026-09-sota-campaign/regenerate_table.py --evidence")
+        sys.stdout.writelines(difflib.unified_diff(have.splitlines(True), want.splitlines(True),
+                                                   "committed", "regenerated"))
+    else:
+        print(f"ok: {rel(EVIDENCE_PAGE)} matches its regeneration")
+    baseline = json.load(open(DOCS_BASELINE_FILE, encoding="utf-8"))["files"]
+    for path, hits in docs_scan().items():
+        allowed = baseline.get(path, 0)
+        if len(hits) > allowed:
+            status = 1
+            print(f"FAIL: {path} has {len(hits)} line(s) with measurement-shaped numbers outside a generated "
+                  f"page (baseline {allowed}). Generate them from benchmark-results/ instead of typing them:")
+            for i, line in hits:
+                print(f"  {path}:{i}: {line[:160]}")
+        elif len(hits) < allowed:
+            print(f"note: {path} is down to {len(hits)} hand-typed measurement line(s) from {allowed}; "
+                  f"lower its count in {rel(DOCS_BASELINE_FILE)}")
+    return status
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--evidence", action="store_true", help="write docs/evidence.md")
+    g.add_argument("--check", action="store_true", help="fail if docs/evidence.md or docs/ drift from the rules")
+    g.add_argument("--docs-scan", action="store_true", help="list the measurement-shaped lines in docs/")
+    args = ap.parse_args()
+    if args.evidence:
+        with open(EVIDENCE_PAGE, "w", encoding="utf-8") as f:
+            f.write(evidence_page())
+        print(f"wrote {rel(EVIDENCE_PAGE)}")
+        return 0
+    if args.check:
+        return check()
+    if args.docs_scan:
+        for path, hits in docs_scan().items():
+            print(f"{path}: {len(hits)}")
+            for i, line in hits:
+                print(f"  {i}: {line[:160]}")
+        return 0
+    print(campaign_table(load_campaign_runs()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
