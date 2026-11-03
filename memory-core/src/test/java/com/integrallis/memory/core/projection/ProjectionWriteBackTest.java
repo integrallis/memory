@@ -85,6 +85,32 @@ class ProjectionWriteBackTest {
   }
 
   @Test
+  void aDirectoryThatIsNotAProjectionIsRenderedNotReadAsMassDeletion(@TempDir Path fresh)
+      throws IOException {
+    var before = journalSize();
+
+    var report =
+        ProjectionWriteBack.apply(
+            store,
+            ProjectionScenario.SCOPE,
+            fresh,
+            text -> new float[] {0, 0, 1},
+            AdmissionSettings.defaults(),
+            NOW);
+
+    assertThat(report.changes()).isEmpty();
+    assertThat(journalSize()).isEqualTo(before);
+    assertThat(fresh.resolve("MEMORY.md")).exists();
+    assertThat(
+            store
+                .get(ProjectionScenario.SCOPE, "build-before-pr")
+                .orElseThrow()
+                .validity()
+                .isOpenValidity())
+        .isTrue();
+  }
+
+  @Test
   void theStrictReaderParsesEveryFileTheRendererWrites() throws Exception {
     for (var file : ProjectionFormatTest.recordFiles()) {
       var parsed = FrontMatter.parse(Files.readString(file));

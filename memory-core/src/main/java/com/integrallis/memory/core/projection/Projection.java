@@ -500,6 +500,12 @@ public final class Projection {
 
   // ---- the target directory ----
 
+  /** Whether {@code dir} holds a rendered projection: a root {@code index.md} this format wrote. */
+  public static boolean isProjection(Path dir) throws IOException {
+    var index = dir.resolve(INDEX);
+    return Files.isRegularFile(index) && Files.readString(index).contains(PROJECTION_MARKER);
+  }
+
   /**
    * The {@code .md} files of a previous render in {@code dir}, relative to it; empty when {@code
    * dir} is absent or empty.
