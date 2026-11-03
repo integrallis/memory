@@ -96,6 +96,10 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.validator", is("none")))
         // the deployment profile (#36): adhoc when no profile file is given
         .andExpect(jsonPath("$.data.profile", is("adhoc")))
+        // per-type TTL and forgetting (#37): printed for every registered type
+        .andExpect(jsonPath("$.data['type.semantic.ttl']").exists())
+        .andExpect(jsonPath("$.data['type.episodic.ttl']").exists())
+        .andExpect(jsonPath("$.data['type.episodic.forgetting']").exists())
         .andExpect(jsonPath("$.data.build").exists());
   }
 
