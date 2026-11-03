@@ -1,0 +1,32 @@
+{
+  "arm": "cr-chunked-4096",
+  "competency": "Conflict_Resolution",
+  "requested": 3,
+  "note": "W1.9 (#80): the benchmark's 4,096-token sentence chunks as the stored unit under E110's deployable protocol; three replicates on one cpx62 (box 174093777), 2026-11-02, branch commit a6139a2 (mapped in docs/history/2026-11-02-rewrite-map.tsv).",
+  "replicates": [
+    {
+      "label": "cr-chunked-4096-r1",
+      "dir": "raw/r1-cpx62",
+      "box_type": "cpx62",
+      "status": "ok",
+      "started": "2026-11-02T15:51:49Z",
+      "finished": "2026-11-02T17:43:10Z"
+    },
+    {
+      "label": "cr-chunked-4096-r2",
+      "dir": "raw/r2-cpx62",
+      "box_type": "cpx62",
+      "status": "ok",
+      "started": "2026-11-02T17:43:47Z",
+      "finished": "2026-11-02T19:11:06Z"
+    },
+    {
+      "label": "cr-chunked-4096-r3",
+      "dir": "raw/r3-cpx62",
+      "box_type": "cpx62",
+      "status": "ok",
+      "started": "2026-11-02T19:11:43Z",
+      "finished": "2026-11-02T20:32:44Z"
+    }
+  ]
+}

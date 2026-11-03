@@ -1,0 +1,5 @@
+sha256=206abb16c81a250a58511a73ae752a2f4908426cb24e360434ff71898fec4048
+commit=a6139a2
+branch=harness/80-mab-chunked-axis
+jar=memory-server-0.0.1-SNAPSHOT.jar
+deployed=2026-11-02T15:51:40Z

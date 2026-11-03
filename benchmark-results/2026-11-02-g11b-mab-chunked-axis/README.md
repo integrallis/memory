@@ -1,6 +1,6 @@
 # W1.9 (#80) — Conflict resolution on the paper's own ingestion axis: 4,096-token sentence chunks
 
-Status: protocol frozen; harness change committed; run pending (this record is updated when it lands).
+Status: complete, n=3. **On the paper's ingestion axis our deployable configuration scores 48.33, 14.5 points below E110; nothing is adopted.**
 Every number here is re-derived by `regenerate.sh` from `raw/`.
 
 **Why.** MemoryAgentBench's agents receive each document as sentence-packed chunks of 4,096 tokens
@@ -46,3 +46,27 @@ larger, noisier neighbourhood; single-hop should move less than multi-hop.
 - 2026-11-02 harness: `--chunker window|benchmark` in `run_memory_bench.py`; the benchmark's chunker
   ported verbatim with its licence notice; `check_chunker.py` (source parity with the clone, fixture:
   whole sentences, one space, no overlap; the window chunker overlaps as configured).
+
+## Log
+
+- 2026-11-02 run on one cpx62 (box 174093777), jar `206abb16c81a`, branch commit `a6139a2` (mapped
+  in `docs/history/2026-11-02-rewrite-map.tsv`): three replicates, 15:53–20:32Z, 0 question failures,
+  dataset revision `7ea066982b14` read back from every result. Raw evidence in `raw/r{1,2,3}-cpx62/`;
+  manifest `replicates.json`.
+
+## Result (re-derived by `regenerate.sh`)
+
+| arm | stored unit | n | FC average (SubEM, mean ± sd, 95% t) |
+|---|---|---|---|
+| this record | the benchmark's 4,096-token sentence chunks | 3 | 48.33 ± 1.13 [45.52, 51.14] |
+| E110 (headline) | 1,000/100-token windows | 3 | 62.79 ± 2.25 [57.20, 68.38] |
+
+**Decision (as frozen): nothing is adopted.** The deployable configuration keeps its 1,000/100
+window; the chunked cell is lower, not higher, so no A/B issue follows. The hypothesis had the
+direction right and the size wrong ("a few points"; measured 14.5, outside both intervals). Per
+sample on this arm: single-hop 75.0 / 66.3 / 62.7 / 58.3 and multi-hop 45.3 / 31.3 / 24.3 / 23.3 at
+6k / 32k / 64k / 262k. E110's summary names its samples by position only, so a per-sample
+comparison is not drawn here. What this cannot test: whether the drop comes from the chunk size
+reaching the fact extractor or from the coarser unit reaching the reader; both change together in
+this arm.
+
