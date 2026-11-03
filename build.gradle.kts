@@ -61,7 +61,8 @@ val libraryProjects = subprojects.filterNot { it.name in benchmarkProjectNames }
 val benchmarkProjects = subprojects.filter { it.name in benchmarkProjectNames }
 
 // Modules intended for Maven Central once implemented. The framework adapters and stores publish;
-// the server and bench applications do not. Enforcement (publish plumbing) is wired when the first
+// the server and bench applications do not. memory-mcp-server is a library project (it carries
+// the gates) left out of this set: it is a runnable SDK binding, published when a release wants it. Enforcement (publish plumbing) is wired when the first
 // module is release-ready; the set is declared here so the coverage gate can target it.
 val publishedModuleNames =
     setOf(
