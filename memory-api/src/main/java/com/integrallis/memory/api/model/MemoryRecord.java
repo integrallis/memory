@@ -291,6 +291,26 @@ public record MemoryRecord(
         access);
   }
 
+  /** Returns a copy without one metadata key; unchanged if the key is absent. */
+  public MemoryRecord withoutMetadata(String key) {
+    if (!metadata.containsKey(Objects.requireNonNull(key, "key"))) {
+      return this;
+    }
+    var next = new java.util.LinkedHashMap<>(metadata);
+    next.remove(key);
+    return new MemoryRecord(
+        id,
+        scope,
+        typeId,
+        content,
+        next,
+        validity,
+        lastAccessedAt,
+        accessCount,
+        importance,
+        access);
+  }
+
   /** Returns a copy with a different importance score. */
   public MemoryRecord withImportance(double newImportance) {
     return new MemoryRecord(

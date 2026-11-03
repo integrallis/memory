@@ -280,6 +280,9 @@ public class ConfigController {
     config.put("isolationPolicy", memory.secured().isolation().describe());
     // Whether the invalidation-event webhook (#26) can retire claims on this server.
     config.put("eventsEnabled", String.valueOf(eventsEnabled));
+    // The review queue (#84): off, or on with how many items are open server-wide is not tracked;
+    // per-segment counts come from GET /api/v1/review.
+    config.put("reviewQueue", memory.engine().reviewQueueEnabled() ? "on" : "off");
     // Validation on read (#25): the validator recall consults, or none.
     config.put(
         "validator",

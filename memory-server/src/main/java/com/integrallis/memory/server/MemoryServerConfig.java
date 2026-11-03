@@ -339,6 +339,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.isolation.agent-private:false}") boolean agentPrivate,
       @Value("${memory.server.isolation.grants:}") String agentGrants,
       @Value("${memory.server.validation.validator:none}") String validatorKind,
+      @Value("${memory.server.review.enabled:false}") boolean reviewQueue,
       @Value("${memory.server.validation.file-root:}") String validationRoot,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
@@ -451,6 +452,10 @@ public class MemoryServerConfig {
             requireAgent, requireSession, agentPrivate, agentGrants);
     memory.secured().isolation(isolation);
     System.out.println("[memory-server] isolation: " + isolation.describe());
+    // The review queue (#84): conflicts admission leaves standing wait for a person, their
+    // candidates out of recall until settled. Off by default, which is how every row was measured.
+    memory.engine().reviewQueue(reviewQueue);
+    System.out.println("[memory-server] review queue: " + (reviewQueue ? "on" : "off"));
     // Validation on read (#25): off unless a validator is named. A check on read is a write on read
     // (each outcome is a verification event), so a measurement taken with it on is a different one.
     switch (validatorKind) {
