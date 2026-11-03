@@ -905,13 +905,49 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(replacement, "replacement");
     synchronized (writeLock) {
       var current = requireCurrent(scope, id, expectedHash, replacement, now);
+      // Every reason the replacement might not be stored is settled BEFORE the old version is
+      // closed (#15). Closing first and admitting second left a refused replacement with the
+      // memory retired and nothing in its place, and a duplicate one pointing at an id never
+      // written.
+      var authority =
+          com.integrallis.memory.api.provenance.WriteAuthority.of(replacement.metadata());
+      var policy = writePolicies.forScope(replacement.scope());
+      var refusal = refusalOf(authority, policy);
+      if (refusal == null && authority.isPresent() && !policy.maySupersede(authority.get())) {
+        refusal =
+            "authority "
+                + authority.get()
+                + " may not supersede in this scope ("
+                + policy.describe()
+                + ")";
+      }
+      if (refusal != null) {
+        return decided(new AdmissionDecision.Refused(replacement, refusal), governor, now);
+      }
+      if (replacement.contentHash().equals(current.contentHash())) {
+        // Nothing the hash covers changed: an edit that changes nothing is not a new version.
+        return decided(
+            new AdmissionDecision.ExactDuplicate(replacement, current.id()), governor, now);
+      }
+      MemoryRecord openDuplicate = null;
+      if (settings.exactDedup()) {
+        for (var record : lookup(idsByContentHash, scope, replacement.contentHash())) {
+          if (record.contentHash().equals(replacement.contentHash())
+              && record.validity().isOpenValidity()
+              && record.validity().isCurrentRecord()) {
+            openDuplicate = record;
+            break;
+          }
+        }
+      }
+      var successorId = openDuplicate != null ? openDuplicate.id() : replacement.id();
       var claim =
           InvalidationClaim.causedBy(
               now, InvalidationReason.SUPERSEDED, replacement.contentHash(), writerId, now);
       var closed =
           current
               .withValidity(current.validity().invalidate(claim))
-              .withMetadata(SUPERSEDED_BY_KEY, replacement.id());
+              .withMetadata(SUPERSEDED_BY_KEY, successorId);
       writeWithExistingEmbedding(closed);
       commitIndexes();
       // The closed version's line (#50), before the replacement's, so a history read in sequence
@@ -922,12 +958,29 @@ public final class MemoryStore implements AutoCloseable {
             entryFor(
                 closed,
                 AdmissionJournal.Outcome.RETIRED,
-                replacement.id(),
-                "superseded by " + replacement.id() + " (writer " + writerId + ")",
+                successorId,
+                "superseded by " + successorId + " (writer " + writerId + ")",
                 now));
       }
-      return admit(replacement, embedding, settings, governor, now);
+      if (openDuplicate != null) {
+        // The new reading already exists as a current memory: the old version now points at it,
+        // and no second copy is written.
+        return decided(
+            new AdmissionDecision.ExactDuplicate(replacement, openDuplicate.id()), governor, now);
+      }
+      // Exact dedup already ran above against current memories. Left on, it would also match a
+      // CLOSED reading with the same content and drop the replacement, retiring the memory with
+      // nothing in its place: a fact reasserted after a retraction must be stored again.
+      return admit(replacement, embedding, settings.withoutExactDedup(), governor, now);
     }
+  }
+
+  /** Reports a decision that stored nothing new to the governor and the journal. */
+  private AdmissionDecision decided(
+      AdmissionDecision decision, MemoryGovernor governor, Instant now) {
+    governor.onAdmission(decision);
+    journalOf(decision, now);
+    return decision;
   }
 
   /**
