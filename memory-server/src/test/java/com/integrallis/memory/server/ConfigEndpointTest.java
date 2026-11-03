@@ -92,6 +92,8 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.summarizerCalls", is("")))
         .andExpect(jsonPath("$.data.longTextPolicy", is("split-and-pool")))
         .andExpect(jsonPath("$.data.longTextsSplit", is("0")))
+        // validation on read (#25): none unless configured
+        .andExpect(jsonPath("$.data.validator", is("none")))
         .andExpect(jsonPath("$.data.build").exists());
   }
 

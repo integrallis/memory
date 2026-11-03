@@ -154,6 +154,54 @@ public final class SecuredMemoryStore {
     }
   }
 
+  private volatile com.integrallis.memory.api.provenance.Validator validator;
+
+  /**
+   * Installs a validator (#25) that recall consults before handing memories out; null removes it.
+   */
+  public void validator(com.integrallis.memory.api.provenance.Validator value) {
+    this.validator = value;
+  }
+
+  /** The validator in force, if any. */
+  public Optional<com.integrallis.memory.api.provenance.Validator> validator() {
+    return Optional.ofNullable(validator);
+  }
+
+  /**
+   * Checks each memory about to be handed out (#25): every outcome is recorded on the memory as a
+   * verification under the validator's identity (journalled as VERIFIED with the outcome); a
+   * refuted memory is withheld; the rest are handed out carrying their outcome under {@link
+   * com.integrallis.memory.api.provenance.Validation#STATUS_KEY}.
+   */
+  private List<MemoryRecord> validate(List<MemoryRecord> found, Instant now) {
+    var checker = validator;
+    if (checker == null) {
+      return found;
+    }
+    var kept = new java.util.ArrayList<MemoryRecord>(found.size());
+    for (var record : found) {
+      var result = checker.validate(record, now);
+      var trust = com.integrallis.memory.api.provenance.Trust.of(record.metadata());
+      var at = now.isBefore(record.validity().recordedAt()) ? record.validity().recordedAt() : now;
+      store.verify(
+          record.scope(),
+          record.id(),
+          new com.integrallis.memory.api.provenance.Verification(
+              checker.id(),
+              at,
+              result.conferred(trust),
+              Optional.of(result.outcome() + ": " + result.evidence())));
+      if (result.outcome() != com.integrallis.memory.api.provenance.Validation.Outcome.REFUTED) {
+        kept.add(
+            record.withMetadata(
+                com.integrallis.memory.api.provenance.Validation.STATUS_KEY,
+                result.outcome().name()));
+      }
+    }
+    return kept;
+  }
+
   private volatile com.integrallis.memory.api.security.IsolationPolicy isolation =
       com.integrallis.memory.api.security.IsolationPolicy.open();
 
@@ -285,12 +333,14 @@ public final class SecuredMemoryStore {
       MemoryFilter filter,
       Instant now) {
     requireTenant(principal, scope);
-    return isolate(
-        principal,
-        scope,
-        store.recall(scope, query, k, filter, now).stream()
-            .filter(record -> evaluator.permits(principal, record, Permission.READ))
-            .collect(Collectors.toList()),
+    return validate(
+        isolate(
+            principal,
+            scope,
+            store.recall(scope, query, k, filter, now).stream()
+                .filter(record -> evaluator.permits(principal, record, Permission.READ))
+                .collect(Collectors.toList()),
+            now),
         now);
   }
 
@@ -304,12 +354,14 @@ public final class SecuredMemoryStore {
       MemoryFilter filter,
       Instant now) {
     requireTenant(principal, scope);
-    return isolate(
-        principal,
-        scope,
-        store.recall(scope, queryText, query, k, filter, now).stream()
-            .filter(record -> evaluator.permits(principal, record, Permission.READ))
-            .collect(Collectors.toList()),
+    return validate(
+        isolate(
+            principal,
+            scope,
+            store.recall(scope, queryText, query, k, filter, now).stream()
+                .filter(record -> evaluator.permits(principal, record, Permission.READ))
+                .collect(Collectors.toList()),
+            now),
         now);
   }
 

@@ -27,6 +27,13 @@ memory:
         may-admit: ${MEMORY_ADMISSION_MAY_ADMIT:ALL}
         may-supersede: ${MEMORY_ADMISSION_MAY_SUPERSEDE:ALL}
         scopes: ${MEMORY_ADMISSION_SCOPE_POLICIES:}
+    validation:
+      # Validation on read (#25): recall checks each memory against its source of truth before it is
+      # handed out -- refuted is withheld and journalled, unresolvable is handed out marked as such,
+      # every outcome a verification event. none | file-citation (memories citing citation.path,
+      # citation.lines, citation.text under file-root). Off by default: a check on read writes on read.
+      validator: ${MEMORY_VALIDATOR:none}
+      file-root: ${MEMORY_VALIDATION_FILE_ROOT:}
     events:
       # The invalidation-event webhook (#26), POST /api/v1/events: a merge or deploy closes the
       # claims it names (subject + predicate pattern) with a reason, journalled with the event as
