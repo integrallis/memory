@@ -239,6 +239,11 @@ public class ConfigController {
         "summarizerResponseMismatches",
         hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.responseModelMismatches()));
     config.put("consolidation", String.valueOf(consolidation));
+    // The dreaming job contract this build implements (#27), read off the core type, not a
+    // property: a proposal written under another version is refused by this build.
+    config.put(
+        "dreamContract",
+        String.valueOf(com.integrallis.memory.core.dreaming.ProposedGeneration.FORMAT_VERSION));
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
     // Which index served a result decides whether that result is exact. A benchmark arm that
     // cannot tell brute force from ANN is comparing two things it cannot name.
