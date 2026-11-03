@@ -67,3 +67,20 @@ writes `<model>.jsonl` (per-chunk extracted facts and scores) and `<model>.summa
   (3 chunks each for the smallest and the largest candidate) measures the real rate, and the S1
   and S2 budgets are re-projected from it. If the projection exceeds the approved cap, the owner
   is asked before S1 runs.
+- **A3, 2026-11-03.** Timing pilot on a ccx33 (`raw/pilot-ccx33/`, 3 chunks per model):
+  - Qwen3 1.7B: recall 0.656, precision 0.987, mean 227 s per chunk.
+  - Qwen3 8B, on its qualified `chatml` template (thinking on): no facts in either of two chunks,
+    about 669 s each. Its reasoning exhausts the 2,048-token cap.
+
+  Qwen3 8B is dropped from S1 on that evidence. On its qualified route it cannot extract, and
+  twenty more chunks would cost about 4 box-hours to show the same thing.
+- **A4, 2026-11-03.** At the pilot's rate the full S1 projects to about €22 and S2 to about €120,
+  over the approved cap. With the owner's choice, a throughput pilot measures ModelJars continuous
+  batching first:
+  - Qwen3 1.7B and Granite 4.1 3B
+  - first 8 chunks
+  - batch 1 with 1 worker against batch 4 with 4 workers
+  - chunks per hour from wall time
+
+  S1 is then re-projected. The full S1 runs reduced (20 chunks per model) unless batching changes
+  the projection.
