@@ -1,0 +1,9 @@
+2026-11-02T22:54:20Z threads=3338 -> restart
+{"status":"ok","llm":"openai","embedder":"tei"} pid 64269
+2026-11-02T23:04:24Z threads=4978 -> restart
+{"status":"ok","llm":"openai","embedder":"tei"} pid 70852
+2026-11-02T23:14:28Z threads=5608 -> restart
+{"status":"ok","llm":"openai","embedder":"tei"} pid 78153
+2026-11-02T23:24:11Z manual restart (thread census)
+2026-11-02T23:28:48Z manual restart (telemetry off: per-event client threads leak)
+2026-11-03T00:59:33Z stage 1 finished; watchdog exits
