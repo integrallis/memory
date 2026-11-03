@@ -73,6 +73,13 @@ import java.util.Optional;
 public final class MemoryStore implements AutoCloseable {
 
   private static final String RECORD_KEY_PREFIX = "memory:";
+
+  /** Review items (#84) live beside the records under their own prefix, never under "memory:". */
+  private static final String REVIEW_KEY_PREFIX = "review:";
+
+  /** Metadata a candidate carries while its review item is open: recall skips it (#84). */
+  public static final String REVIEW_KEY = "review";
+
   private static final char KEY_SEPARATOR = (char) 0x1F;
 
   /**
@@ -344,6 +351,22 @@ public final class MemoryStore implements AutoCloseable {
     this.journal = value == null ? null : AdmissionJournal.quiet(value);
   }
 
+  /**
+   * Turns the review queue on or off (#84). On, a conflict admission leaves standing — a claim not
+   * trusted enough, or not authorised, to supersede the one it contradicts — becomes an open review
+   * item and its candidate is not recalled until the item is resolved. Off (the default, and every
+   * measurement's configuration), behaviour is exactly as before.
+   */
+  public void reviewQueue(boolean enabled) {
+    this.reviewQueue = enabled;
+  }
+
+  public boolean reviewQueueEnabled() {
+    return reviewQueue;
+  }
+
+  private volatile boolean reviewQueue;
+
   /** Installs the per-scope write policy (#22). */
   public void writePolicies(com.integrallis.memory.api.admission.WritePolicies value) {
     this.writePolicies = Objects.requireNonNull(value, "writePolicies");
@@ -414,6 +437,9 @@ public final class MemoryStore implements AutoCloseable {
     }
     synchronized (writeLock) {
       decision = decide(candidate, embedding, settings, policy, now);
+      if (reviewQueue) {
+        enqueueIfConflict(decision, now);
+      }
       // Everything decide() wrote becomes visible before anyone hears about it. The embedded
       // stores do not need the commit; a generation-based store does, and the governor must never
       // observe a decision whose writes cannot yet be read back.
@@ -1069,6 +1095,162 @@ public final class MemoryStore implements AutoCloseable {
             java.util.Optional.ofNullable(authority)));
   }
 
+  /** Queues a conflict admission left standing (#84). Called under the write lock. */
+  private void enqueueIfConflict(AdmissionDecision decision, Instant now) {
+    String incumbent;
+    String evidence;
+    switch (decision) {
+      case AdmissionDecision.ContradictsUntrusted c -> {
+        incumbent = c.unseatedId();
+        evidence = "candidate is " + c.candidateTrust() + ", incumbent is " + c.incumbentTrust();
+      }
+      case AdmissionDecision.SupersessionDenied d -> {
+        incumbent = d.unseatedId();
+        evidence = "authority " + d.deniedAuthority() + " may not supersede in this scope";
+      }
+      default -> {
+        return;
+      }
+    }
+    var candidate = decision.candidate();
+    writeWithExistingEmbedding(candidate.withMetadata(REVIEW_KEY, "pending"));
+    var item =
+        new com.integrallis.memory.api.review.ReviewItem(
+            "review-" + java.util.UUID.randomUUID(),
+            candidate.scope().segment(),
+            com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT,
+            candidate.id(),
+            java.util.Optional.of(incumbent),
+            evidence,
+            com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+            now,
+            java.util.Optional.empty());
+    documents.put(reviewKeyOf(candidate.scope(), item.id()), ReviewItemCodec.encode(item));
+  }
+
+  /** The review items in a segment with this status, oldest first (#84). */
+  public List<com.integrallis.memory.api.review.ReviewItem> reviewItems(
+      MemoryScope scope, com.integrallis.memory.api.review.ReviewItem.Status status) {
+    var items = new ArrayList<com.integrallis.memory.api.review.ReviewItem>();
+    for (var key :
+        documents.keysWithPrefix(REVIEW_KEY_PREFIX + scope.segmentKey() + KEY_SEPARATOR)) {
+      documents
+          .get(key)
+          .map(ReviewItemCodec::decode)
+          .filter(i -> i.status() == status)
+          .ifPresent(items::add);
+    }
+    items.sort(
+        Comparator.comparing(com.integrallis.memory.api.review.ReviewItem::createdAt)
+            .thenComparing(com.integrallis.memory.api.review.ReviewItem::id));
+    return items;
+  }
+
+  /**
+   * Settles an open review item (#84). Every resolution is an admission with the resolver's
+   * authority and a journal line: accepting supersedes the incumbent (SUPERSEDED); keeping the
+   * incumbent or dismissing retires the candidate, never deleting it (RETIRED); keeping both
+   * releases the candidate to recall (ADMITTED).
+   *
+   * @return the resolved item
+   * @throws java.util.NoSuchElementException if there is no open item with that id
+   */
+  public com.integrallis.memory.api.review.ReviewItem resolve(
+      MemoryScope scope,
+      String itemId,
+      com.integrallis.memory.api.review.ReviewResolution.Action action,
+      String by,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      String reason,
+      Instant now) {
+    var key = reviewKeyOf(scope, itemId);
+    synchronized (writeLock) {
+      var item =
+          documents
+              .get(key)
+              .map(ReviewItemCodec::decode)
+              .filter(i -> i.status() == com.integrallis.memory.api.review.ReviewItem.Status.OPEN)
+              .orElseThrow(
+                  () -> new java.util.NoSuchElementException("no open review item " + itemId));
+      var candidate =
+          get(scope, item.candidateId())
+              .orElseThrow(
+                  () ->
+                      new java.util.NoSuchElementException(
+                          "candidate gone: " + item.candidateId()));
+      var released = candidate.withoutMetadata(REVIEW_KEY);
+      var cause =
+          "review "
+              + itemId
+              + " "
+              + action
+              + " by "
+              + by
+              + (reason == null || reason.isBlank() ? "" : ": " + reason);
+      AdmissionJournal.Outcome outcome;
+      String otherId = null;
+      MemoryRecord journalled;
+      switch (action) {
+        case ACCEPT_CANDIDATE -> {
+          var incumbentId = item.incumbentId().orElseThrow();
+          var incumbent =
+              get(scope, incumbentId)
+                  .orElseThrow(
+                      () -> new java.util.NoSuchElementException("incumbent gone: " + incumbentId));
+          var claim =
+              InvalidationClaim.causedBy(
+                  now, InvalidationReason.CONTRADICTED, released.contentHash(), by, now);
+          writeWithExistingEmbedding(
+              incumbent
+                  .withValidity(incumbent.validity().invalidate(claim))
+                  .withMetadata(SUPERSEDED_BY_KEY, released.id()));
+          journalled = released.withMetadata(SUPERSEDES_KEY, incumbentId);
+          writeWithExistingEmbedding(journalled);
+          outcome = AdmissionJournal.Outcome.SUPERSEDED;
+          otherId = incumbentId;
+        }
+        case KEEP_INCUMBENT, DISMISS -> {
+          var claim = InvalidationClaim.of(now, InvalidationReason.RETRACTED, by, now);
+          journalled = released.withValidity(released.validity().invalidate(claim));
+          writeWithExistingEmbedding(journalled);
+          outcome = AdmissionJournal.Outcome.RETIRED;
+        }
+        case KEEP_BOTH -> {
+          journalled = released;
+          writeWithExistingEmbedding(journalled);
+          outcome = AdmissionJournal.Outcome.ADMITTED;
+        }
+        default -> throw new IllegalStateException("unhandled " + action);
+      }
+      commitIndexes();
+      var resolved =
+          item.resolvedBy(
+              new com.integrallis.memory.api.review.ReviewResolution(
+                  action, by, authority, now, reason));
+      documents.put(key, ReviewItemCodec.encode(resolved));
+      var current = journal;
+      if (current != null) {
+        current.record(
+            new AdmissionJournal.Entry(
+                nextSequence(scope),
+                now,
+                scope.segmentKey(),
+                journalled.id(),
+                outcome,
+                java.util.Optional.ofNullable(journalled.metadata().get("subject")),
+                java.util.Optional.ofNullable(journalled.metadata().get("predicate")),
+                java.util.Optional.ofNullable(otherId),
+                cause,
+                java.util.Optional.of(authority)));
+      }
+      return resolved;
+    }
+  }
+
+  private static String reviewKeyOf(MemoryScope scope, String itemId) {
+    return REVIEW_KEY_PREFIX + scope.segmentKey() + KEY_SEPARATOR + itemId;
+  }
+
   /** Every record in the candidate's segment, decoded. Admission is a segment-local question. */
   private List<MemoryRecord> segmentRecords(MemoryScope scope) {
     var records = new ArrayList<MemoryRecord>();
@@ -1148,6 +1330,8 @@ public final class MemoryStore implements AutoCloseable {
       get(scope, hit.id())
           .filter(memory -> memory.validity().isValidAt(believedAt))
           .filter(memory -> knownAt.map(memory.validity()::wasKnownAt).orElse(true))
+          // A candidate awaiting review is not handed out until someone settles it (#84).
+          .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
           .ifPresent(memory -> ranked.add(new Ranked(memory, scoreOf(hit.score(), memory, now))));
     }
     ranked.sort(
@@ -1636,6 +1820,10 @@ public final class MemoryStore implements AutoCloseable {
     var segmentKey = segment.segmentKey();
     var erased = 0L;
     synchronized (writeLock) {
+      // Review items name the erased records and their evidence: they go with the segment (#84).
+      for (var key : documents.keysWithPrefix(REVIEW_KEY_PREFIX + segmentKey + KEY_SEPARATOR)) {
+        documents.delete(key);
+      }
       for (var key : documents.keysWithPrefix(prefix)) {
         var id = key.substring(prefix.length());
         documents.delete(key);

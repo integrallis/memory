@@ -158,6 +158,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Review queue (W3.7, #84): a conflict admission leaves standing (`ContradictsUntrusted`,
+  `SupersessionDenied`) becomes an open `ReviewItem` (candidate, incumbent, evidence) persisted in
+  the document store beside the records (`review:` keys; segment erasure removes them), and its
+  candidate is not recalled while the item is open. `resolve` settles it as a journalled admission
+  with the resolver's authority: ACCEPT_CANDIDATE supersedes the incumbent (SUPERSEDED),
+  KEEP_INCUMBENT and DISMISS retire the candidate without deleting it (RETIRED, reason kept),
+  KEEP_BOTH releases it (ADMITTED). Facade `reviewItems` / `resolve`; REST `GET /api/v1/review`,
+  `POST /api/v1/review/{id}/resolve` (404 when not open). Off by default
+  (`memory.server.review.enabled`), behaviour then unchanged; `/api/v1/config` reports
+  `reviewQueue`. `MemoryRecord.withoutMetadata` added.
 - Scoped, previewable forget (W3.8, #85, first half): `ForgetSelector` (type, predicate, recorded
   window; at least one condition, because a whole segment is erasure), `Memory.forgetPreview` (the
   matches, at most 100 ids listed, nothing deleted) and `Memory.forgetApply` (deletes exactly the

@@ -455,6 +455,34 @@ public final class Memory implements AutoCloseable {
         previewId, scope.segment(), pending.selector(), authority, who.id(), forgotten, now);
   }
 
+  /** The review items in the caller's segment with this status, oldest first (#84). */
+  public List<com.integrallis.memory.api.review.ReviewItem> reviewItems(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.api.review.ReviewItem.Status status) {
+    requireActsFor(who, scope, "list review items in");
+    return engine.reviewItems(scope, status);
+  }
+
+  /**
+   * Settles a review item (#84) as the caller, under an authority: a journalled admission. A
+   * read-only attachment to the segment refuses it.
+   */
+  public com.integrallis.memory.api.review.ReviewItem resolve(
+      Principal who,
+      MemoryScope scope,
+      String itemId,
+      com.integrallis.memory.api.review.ReviewResolution.Action action,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      String reason) {
+    requireActsFor(who, scope, "resolve review items in");
+    if (secured.attachments().modeFor(who, scope).orElse(null)
+        == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {
+      throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, scope);
+    }
+    return engine.resolve(scope, itemId, action, who.id(), authority, reason, clock.instant());
+  }
+
   private static void requireActsFor(Principal who, MemoryScope scope, String what) {
     var self =
         who.type() == com.integrallis.memory.api.security.PrincipalType.USER

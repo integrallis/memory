@@ -27,6 +27,11 @@ memory:
         may-admit: ${MEMORY_ADMISSION_MAY_ADMIT:ALL}
         may-supersede: ${MEMORY_ADMISSION_MAY_SUPERSEDE:ALL}
         scopes: ${MEMORY_ADMISSION_SCOPE_POLICIES:}
+    review:
+      # The review queue (#84): a conflict admission leaves standing (a claim not trusted, or not
+      # authorised, to supersede the one it contradicts) becomes an open item and its candidate is
+      # not recalled until resolved via /api/v1/review. Off by default: behaviour then unchanged.
+      enabled: ${MEMORY_REVIEW_QUEUE:false}
     validation:
       # Validation on read (#25): recall checks each memory against its source of truth before it is
       # handed out -- refuted is withheld and journalled, unresolvable is handed out marked as such,
