@@ -78,6 +78,10 @@ public class ConfigController {
   private final ObjectProvider<Reranker> rerankers;
   private final String dataDir;
   private final String journalFile;
+
+  @org.springframework.beans.factory.annotation.Value("${memory.server.events.enabled:false}")
+  private boolean eventsEnabled;
+
   private final boolean erasureEnabled;
   private final ErasureAuthority erasureAuthority;
   private final com.integrallis.memory.facade.Memory memory;
@@ -274,6 +278,8 @@ public class ConfigController {
     config.put("attachments", memory.secured().attachments().describe());
     // Agents as principals (#83): what is required, whether agents are private, which grants exist.
     config.put("isolationPolicy", memory.secured().isolation().describe());
+    // Whether the invalidation-event webhook (#26) can retire claims on this server.
+    config.put("eventsEnabled", String.valueOf(eventsEnabled));
     // Erasure is reported as two facts, not one, because either alone is misleading: a route can
     // be exposed with nothing able to authorise it, and an authority can be installed on a server
     // whose route is off. An operator asking "can anything destroy a segment here" needs both.

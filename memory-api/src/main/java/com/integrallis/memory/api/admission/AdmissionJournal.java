@@ -117,7 +117,13 @@ public interface AdmissionJournal {
      * An agent's read left out memories another agent wrote, because isolation is on and no grant
      * covered them (#83). The entry names reader, owner and how many were withheld.
      */
-    ACCESS_DENIED
+    ACCESS_DENIED,
+    /**
+     * An invalidation event (#26) matched no open claim; nothing was closed. Journalled so that
+     * "the deploy fired but the memory still says it is broken" can be told apart from "it never
+     * fired".
+     */
+    EVENT_NO_MATCH
   }
 
   /**

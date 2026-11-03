@@ -120,6 +120,26 @@ public record TemporalValidity(
     return !eventTime.isBefore(validFrom) && eventTime.isBefore(validTo());
   }
 
+  /**
+   * Whether the fact held at {@code eventTime} as this system knew it at {@code knownAt}: only the
+   * invalidations recorded by then count (#26). An event that closed a claim is not known before it
+   * was recorded, so a question asked as of earlier must not see the closure — the bitemporal
+   * reading {@link #isValidAt(Instant)} alone cannot give, because it counts every claim.
+   */
+  public boolean isValidAt(Instant eventTime, Instant knownAt) {
+    Objects.requireNonNull(knownAt, "knownAt");
+    if (eventTime.isBefore(validFrom)) {
+      return false;
+    }
+    var end =
+        invalidations.stream()
+            .filter(claim -> !claim.recordedAt().isAfter(knownAt))
+            .map(InvalidationClaim::at)
+            .min(Instant::compareTo)
+            .orElse(Instant.MAX);
+    return eventTime.isBefore(end);
+  }
+
   /** Whether the fact was the system's current knowledge at {@code transactionTime}. */
   public boolean wasKnownAt(Instant transactionTime) {
     return !transactionTime.isBefore(recordedAt) && transactionTime.isBefore(expiredAt);

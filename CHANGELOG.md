@@ -158,6 +158,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Invalidation events (W3.5, #26): `InvalidationEvent` (source, subject, predicate pattern with `*`
+  wildcards, reason, occurredAt, recordedAt, authority, reference) and `MemoryStore.applyEvent`,
+  which closes every open claim of the subject whose predicate matches, with the event's reason at
+  `occurredAt` known from `recordedAt`, written by `event:<source>`; nothing else is touched and
+  nothing deleted, and a later claim reopens the fact. Each closure is a RETIRED journal line
+  carrying the event's authority and reference; an event that closes nothing is a new
+  `EVENT_NO_MATCH` line. `TemporalValidity.isValidAt(eventTime, knownAt)` counts only the
+  invalidations recorded by `knownAt`, so a closure is not visible as of before it was recorded.
+  Facade `Memory.applyEvent`, secured (segment, attachment). REST webhook `POST /api/v1/events`,
+  off unless `memory.server.events.enabled` (409 and no change when off); `/api/v1/config` reports
+  `eventsEnabled`.
 - Agents as principals (W3.6, #83): `IsolationPolicy` (`requireAgent`, `requireSession`,
   `agentPrivate`, `AgentGrant`s `reader>owner:cap`) enforced in `SecuredMemoryStore`. A write whose
   scope lacks a required component is refused at the store (`MissingScopeComponentException`, 400).

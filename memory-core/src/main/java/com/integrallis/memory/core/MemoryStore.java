@@ -932,6 +932,84 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Applies an invalidation event to a segment (#26): every open claim whose subject is the event's
+   * and whose predicate matches its pattern is closed with the event's reason at {@code
+   * occurredAt}, known from {@code recordedAt}, written by {@code event:<source>}. Nothing else is
+   * touched and nothing is deleted. Each closure is a RETIRED journal line carrying the event's
+   * authority and reference; an event that closes nothing is an EVENT_NO_MATCH line.
+   *
+   * @return the ids of the claims closed, in segment order
+   */
+  public List<String> applyEvent(
+      MemoryScope scope, com.integrallis.memory.api.temporal.InvalidationEvent event) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(event, "event");
+    var closed = new ArrayList<String>();
+    synchronized (writeLock) {
+      for (var record : segmentRecords(scope)) {
+        if (!record.validity().isOpenValidity()
+            || !event.subject().equals(record.metadata().get("subject"))
+            || !event.matches(record.metadata().get("predicate"))) {
+          continue;
+        }
+        var claim =
+            InvalidationClaim.of(
+                event.occurredAt(), event.reason(), "event:" + event.source(), event.recordedAt());
+        writeWithExistingEmbedding(record.withValidity(record.validity().invalidate(claim)));
+        closed.add(record.id());
+      }
+      if (!closed.isEmpty()) {
+        commitIndexes();
+      }
+    }
+    var current = journal;
+    if (current != null) {
+      var cause =
+          "event "
+              + event.source()
+              + " ("
+              + event.reason()
+              + ")"
+              + (event.reference().isBlank() ? "" : ": " + event.reference());
+      for (var id : closed) {
+        var record = get(scope, id).orElseThrow();
+        current.record(
+            new AdmissionJournal.Entry(
+                nextSequence(scope),
+                event.recordedAt(),
+                scope.segmentKey(),
+                id,
+                AdmissionJournal.Outcome.RETIRED,
+                java.util.Optional.ofNullable(record.metadata().get("subject")),
+                java.util.Optional.ofNullable(record.metadata().get("predicate")),
+                java.util.Optional.empty(),
+                "closed by " + cause,
+                java.util.Optional.of(event.authority())));
+      }
+      if (closed.isEmpty()) {
+        current.record(
+            new AdmissionJournal.Entry(
+                nextSequence(scope),
+                event.recordedAt(),
+                scope.segmentKey(),
+                "(event)",
+                AdmissionJournal.Outcome.EVENT_NO_MATCH,
+                java.util.Optional.of(event.subject()),
+                java.util.Optional.empty(),
+                java.util.Optional.empty(),
+                "no open claim of "
+                    + event.subject()
+                    + " matches "
+                    + event.predicatePattern()
+                    + "; "
+                    + cause,
+                java.util.Optional.of(event.authority())));
+      }
+    }
+    return closed;
+  }
+
+  /**
    * Records a read-side decision in the journal (#83): a grant used, or an agent's memories
    * withheld. A no-op when no journal is installed; never throws, like every journal write.
    */

@@ -495,6 +495,26 @@ public final class SecuredMemoryStore {
   }
 
   /**
+   * Applies an invalidation event (#26) with the caller checked: the caller must act for the
+   * segment, must not be attached to it read-only, and the event carries its own write authority.
+   *
+   * @return the ids of the claims the event closed
+   */
+  public List<String> applyEvent(
+      Principal principal,
+      MemoryScope scope,
+      com.integrallis.memory.api.temporal.InvalidationEvent event) {
+    requireTenant(principal, scope);
+    requireWritable(principal, scope);
+    if (!principal.canActFor(scope.scopeId())
+        && !(principal.type() == com.integrallis.memory.api.security.PrincipalType.USER
+            && principal.id().equals(scope.scopeId()))) {
+      throw new AccessDeniedException(principal, "apply an event to " + scope.segmentKey());
+    }
+    return store.applyEvent(scope, event);
+  }
+
+  /**
    * Segment erasure with the caller checked: only a principal acting for the segment's subject (or
    * the subject themselves) may demand it. Erasure is the one operation that removes bytes, and it
    * answers with a certificate.
