@@ -59,7 +59,12 @@ public record MemoryRequest(
     String status,
     // The author's review date (#58), YYYY-MM-DD: maintenance retires the memory as STALE from the
     // start of that date, UTC. Anything else is a 400. On an update, absent keeps the old value.
-    String staleAfter) {
+    String staleAfter,
+    // An attested computation (#59): the value came from this computation, not an opinion. The
+    // text is stored whole (never split into facts), because the attestation is about this text.
+    // One naming nothing is a 400. On an update, absent drops the old attestation when the text
+    // changes: a new value does not inherit the attestation of the one it replaces.
+    AttestationBody attestation) {
 
   /** Jackson 3 refuses to map a missing field into a primitive; absent means unpinned. */
   public boolean isPinned() {

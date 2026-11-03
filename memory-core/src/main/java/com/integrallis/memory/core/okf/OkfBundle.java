@@ -412,7 +412,7 @@ public final class OkfBundle {
     return out;
   }
 
-  private static Map<String, String> flowMapping(String s) {
+  static Map<String, String> flowMapping(String s) {
     s = s.trim();
     if (s.startsWith("{") && s.endsWith("}")) {
       s = s.substring(1, s.length() - 1);
@@ -467,7 +467,7 @@ public final class OkfBundle {
     return out;
   }
 
-  private static List<String> splitFlowItems(String s) {
+  static List<String> splitFlowItems(String s) {
     var out = new ArrayList<String>();
     var depth = 0;
     char quote = 0;
@@ -506,7 +506,7 @@ public final class OkfBundle {
     return out;
   }
 
-  private static String[] cutYamlPair(String s) {
+  static String[] cutYamlPair(String s) {
     char quote = 0;
     var escaped = false;
     for (var i = 0; i < s.length(); i++) {

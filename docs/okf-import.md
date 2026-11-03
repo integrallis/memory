@@ -18,6 +18,7 @@ policy apply as they do to any write. An import never overwrites.
 | `verified[]` | verification events at `CORROBORATED` | OKF records that someone checked, not how strongly; an entry older than `generated.at` (OKF's superseded verification) or missing `by`/`at` is not carried and is reported |
 | `status` | metadata `status` (`AuthoredStatus`) | the authored lifecycle (#58), first-class under OKF's key; `draft`, `stable` or `deprecated` (any case, stored lower-case). Any other value stays `okf.status` and is reported as not carried |
 | `stale_after` | metadata `stale_after` (`StaleAfter`) | first-class (#58); a `YYYY-MM-DD` date. Maintenance closes the record with a `STALE` claim from the start of that date, UTC. Any other value stays `okf.stale_after` and is reported as not carried |
+| `attestation` | metadata `attestation.*` (`Attestation`) | first-class (#59): OKF's `runtime`, `computation`, `executor`, `attester`, `parameters[]` (`name`, `type`, `required`), plus this library's `inputs` (a mapping) and `output`. The memory is then attested rather than asserted (`ProvenanceKind`). A block with any other key, or one that cannot be read, stays `okf.attestation` verbatim and is reported as not carried |
 | everything else | `okf.<key>` metadata, verbatim | `title`, `description`, `resource`, `tags`, `governance`, `code_refs`, `sources` (as JSON), `generated.by`, body links (`okf.links`, resolved concept ids) and unknown keys; `okf.path` records the file |
 
 The record id is `<concept id>--<12 hex digits of the record's content hash>`, so an unchanged
@@ -34,8 +35,13 @@ preserved, but nothing in the store acts on it. In particular:
   value is kept as `okf.*` and reported as `status (not carried as lifecycle: ...)`, because acting
   on a misspelt status or a guessed date would act on something the author did not write.
 - Links are kept as concept ids in `okf.links`, not as claim edges.
-- `sources` and `attestation` are kept verbatim; there is no provenance or attested-computation
-  model for them yet (#59).
+- `sources` is kept verbatim; there is no source-provenance model for it.
+- `attestation` has a home since #59 and is not listed, unless the block has a key the reader does
+  not know or cannot be read; it is then kept verbatim as `okf.attestation` and reported as
+  `attestation (not carried as attestation: ...)`, because a guessed attestation would claim a
+  computation the author did not describe. OKF's own reader keeps the block verbatim as an unknown
+  block (`pkg/okf/parser.go` `setExtra`): its model declares `AttestedComputation`
+  (`pkg/okf/types.go`), but its parser has no case for the key.
 
 ## Fixtures
 
@@ -61,6 +67,11 @@ directory; it never overwrites. OKF keys come first and are what an OKF reader s
   (or from `okf.*` for a value the import could not read). A closed reading is `deprecated` whatever
   its author said; the authored value stays in `memory.metadata`. A reading retired as stale keeps
   its `stale_after`, and its `memory.invalidations` name the `STALE` claim.
+- An attested computation (#59) is written from the record's `attestation.*` keys as an OKF
+  `attestation` block: the scalars, `parameters` as a block list of `name`, `type`, `required`,
+  `inputs` as a mapping, and `output`, every string a JSON string literal so a value such as
+  `40.00` stays text. A block the import could not read goes back verbatim. The round trip keeps the
+  attestation field for field (`OkfExportTest.theOkfRoundTripPreservesTheAttestation`).
 - A root `MEMORY.md` concept of type `memory-index` links every concept, so there are no orphans
   under `--strict`. Every directory has an `index.md` listing its concepts, so `--drift` holds.
   `OkfImport` skips `memory-index` and `memory-history` concepts, so they never come back in as

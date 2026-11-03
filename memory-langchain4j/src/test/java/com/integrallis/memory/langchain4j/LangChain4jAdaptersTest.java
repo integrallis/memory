@@ -156,6 +156,35 @@ class LangChain4jAdaptersTest {
     assertThat(segment.metadata().getString("memoryId")).isEqualTo("m1");
     assertThat(segment.metadata().getString("memoryType")).isEqualTo("semantic");
     assertThat(segment.metadata().getString("recordedAt")).isEqualTo(T0.toString());
+    // #59: an asserted memory says so; it carries no computation.
+    assertThat(segment.metadata().getString("provenance")).isEqualTo("asserted");
+    assertThat(segment.metadata().getString("computation")).isNull();
+  }
+
+  @Test
+  void anAttestedMemoryNamesItsProvenanceAndComputation() {
+    var metadata = new java.util.HashMap<String, String>();
+    new com.integrallis.memory.api.provenance.Attestation(
+            "memory-builtin/1", "sum", "", "", List.of(), Map.of("a", "2", "b", "3"), "5")
+        .putInto(metadata);
+    engine.admit(
+        MemoryRecord.create(
+            "m1", JORDAN, MemoryType.SEMANTIC, "Jordan has 5 window seats booked.", metadata, T0),
+        EMBEDDER.embed("Jordan has 5 window seats booked."),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0);
+    var retriever =
+        MemoryContentRetriever.builder()
+            .store(secured)
+            .actingAs(SELF, JORDAN)
+            .embedder(EMBEDDER)
+            .build();
+
+    var segment = retriever.retrieve(Query.from("window seats")).getFirst().textSegment();
+
+    assertThat(segment.metadata().getString("provenance")).isEqualTo("attested");
+    assertThat(segment.metadata().getString("computation")).isEqualTo("sum");
   }
 
   @Test

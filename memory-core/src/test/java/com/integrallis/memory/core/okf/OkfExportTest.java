@@ -23,6 +23,8 @@ import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.provenance.Attestation;
+import com.integrallis.memory.api.provenance.ProvenanceKind;
 import com.integrallis.memory.api.provenance.Trust;
 import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.query.RetrievalSettings;
@@ -255,6 +257,103 @@ class OkfExportTest {
         .containsEntry("status", "draft")
         .containsEntry("stale_after", "2099-01-01")
         .doesNotContainKeys("okf.status", "okf.stale_after");
+  }
+
+  /**
+   * #59 acceptance: the OKF round trip preserves the attestation. An attested value goes out as an
+   * OKF {@code attestation} block, the bundle stays conformant, and it comes back attested, equal
+   * field for field, and still re-runs to the same output; the asserted value beside it comes back
+   * asserted.
+   */
+  @Test
+  void theOkfRoundTripPreservesTheAttestation() throws IOException {
+    var t0 = Instant.parse("2026-03-01T09:00:00Z");
+    var inputs = new java.util.LinkedHashMap<String, String>();
+    inputs.put("net", "40.00");
+    inputs.put("tax", "2.50");
+    var computed =
+        com.integrallis.memory.core.validation.AttestedComputationValidator.attest(
+            "sum", inputs, "billing-batch", "pipeline:invoices");
+    var attestation =
+        new Attestation(
+            computed.runtime(),
+            computed.computation(),
+            computed.executor(),
+            computed.attester(),
+            java.util.List.of(
+                new Attestation.Parameter("net", "decimal", true),
+                new Attestation.Parameter("tax", "decimal \"quoted\"", false)),
+            computed.inputs(),
+            computed.output());
+    var metadata = new java.util.HashMap<String, String>(Map.of("authority", "PIPELINE"));
+    attestation.putInto(metadata);
+    first.admit(
+        MemoryRecord.create(
+            "invoice-total",
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "The March invoice total is 42.50.",
+            metadata,
+            t0),
+        new float[] {1, 0, 0, 0, 0, 0, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        t0);
+    first.admit(
+        MemoryRecord.create(
+            "invoice-guess",
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "The April invoice total will be about 45.",
+            Map.of("authority", "AGENT"),
+            t0),
+        new float[] {0, 1, 0, 0, 0, 0, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        t0);
+    var out = dir.resolve("export");
+
+    var tree = OkfExport.exportScope(first, SCOPE, out);
+
+    assertThat(tree.get("invoice-total.md"))
+        .contains("attestation:\n  runtime: \"memory-builtin/1\"\n  computation: \"sum\"\n")
+        .contains("  parameters:\n    - name: \"net\"\n      type: \"decimal\"\n")
+        .contains("  inputs:\n    \"net\": \"40.00\"\n    \"tax\": \"2.50\"\n")
+        .contains("  output: \"42.50\"\n");
+    assertThat(tree.get("invoice-guess.md")).doesNotContain("attestation");
+    var result = OkfValidator.validate(out);
+    assertThat(result.errors()).isEmpty();
+    assertThat(result.warnings()).isEmpty();
+
+    importInto(second, out);
+    var back = byContent(second, "The March");
+    var guess = byContent(second, "The April");
+    assertThat(Attestation.of(back.metadata())).contains(attestation);
+    assertThat(ProvenanceKind.of(back.metadata())).isEqualTo(ProvenanceKind.ATTESTED);
+    assertThat(ProvenanceKind.of(guess.metadata())).isEqualTo(ProvenanceKind.ASSERTED);
+    assertThat(
+            new com.integrallis.memory.core.validation.AttestedComputationValidator()
+                .validate(back, NOW)
+                .outcome())
+        .isEqualTo(com.integrallis.memory.api.provenance.Validation.Outcome.CONFIRMED);
+
+    // And again: an imported attested concept exports to the same attestation.
+    var twice = dir.resolve("twice");
+    OkfExport.exportScope(second, SCOPE, twice);
+    var third = store();
+    try {
+      importInto(third, twice);
+      assertThat(Attestation.of(byContent(third, "The March").metadata())).contains(attestation);
+    } finally {
+      third.close();
+    }
+  }
+
+  private static MemoryRecord byContent(MemoryStore store, String prefix) {
+    return store.records(SCOPE).stream()
+        .filter(r -> r.content().startsWith(prefix))
+        .findFirst()
+        .orElseThrow();
   }
 
   @Test

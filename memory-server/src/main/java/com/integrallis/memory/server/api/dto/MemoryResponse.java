@@ -46,4 +46,9 @@ public record MemoryResponse(
     Map<String, String> metadata,
     // The authored lifecycle (#58), read through its typed accessors; null when not authored.
     String status,
-    String staleAfter) {}
+    String staleAfter,
+    // How the value came about (#59): "attested" (it carries an attestation) or "asserted". The
+    // declaration only; whether a re-run confirmed it is metadata.validation, when a validator ran.
+    String provenance,
+    // The attestation itself when attested; null when asserted.
+    AttestationBody attestation) {}

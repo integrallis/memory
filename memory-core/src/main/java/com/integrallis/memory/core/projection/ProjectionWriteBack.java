@@ -478,6 +478,15 @@ public final class ProjectionWriteBack {
       return new Change(path, record.id(), Kind.REFUSED, trailer);
     }
     var content = content(edited.body());
+    // An edited value does not inherit the attestation of the value it replaces (#59): the
+    // computation produced the old text, not the editor's. An attestation the editor changed in
+    // memory.metadata is theirs to declare and stays, for a validator to check.
+    var inherited =
+        com.integrallis.memory.api.provenance.Attestation.of(metadata)
+            .equals(com.integrallis.memory.api.provenance.Attestation.of(record.metadata()));
+    if (!content.equals(record.content()) && inherited) {
+      com.integrallis.memory.api.provenance.Attestation.strip(metadata);
+    }
     var candidate =
         MemoryRecord.create(
             readingId(record.id(), content, metadata),

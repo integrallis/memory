@@ -131,7 +131,7 @@ public final class ProfileLoader {
           bool(values, lines, "isolation.require-session", source),
           bool(values, lines, "isolation.agent-private", source),
           values.get("isolation.grants"),
-          checked(values, lines, "validation.validator", source, Set.of("none", "file-citation")),
+          checked(values, lines, "validation.validator", source, MemoryProfile.VALIDATORS),
           values.get("validation.file-root"),
           bool(values, lines, "events.enabled", source),
           bool(values, lines, "review.enabled", source));

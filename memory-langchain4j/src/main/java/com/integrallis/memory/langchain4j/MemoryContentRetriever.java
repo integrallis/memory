@@ -27,7 +27,6 @@ import dev.langchain4j.rag.query.Query;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -105,14 +104,20 @@ public final class MemoryContentRetriever implements ContentRetriever {
     for (var memory : recalled) {
       // The metadata is the point: a memory that can say when it was recorded and what type it is
       // lets an application attribute its answer instead of quoting an anonymous passage.
+      // How the value came about (#59): attested (a computation produced it) or asserted, with the
+      // computation named when there is one, so an application can tell a figure from an opinion.
+      var metadata = new java.util.HashMap<String, Object>();
+      metadata.put("memoryId", memory.id());
+      metadata.put("memoryType", memory.typeId());
+      metadata.put("recordedAt", memory.validity().recordedAt().toString());
+      metadata.put(
+          "provenance",
+          com.integrallis.memory.api.provenance.ProvenanceKind.of(memory.metadata()).declared());
+      com.integrallis.memory.api.provenance.Attestation.of(memory.metadata())
+          .filter(a -> !a.computation().isEmpty())
+          .ifPresent(a -> metadata.put("computation", a.computation()));
       var segment =
-          TextSegment.from(
-              memory.content(),
-              dev.langchain4j.data.document.Metadata.from(
-                  Map.of(
-                      "memoryId", memory.id(),
-                      "memoryType", memory.typeId(),
-                      "recordedAt", memory.validity().recordedAt().toString())));
+          TextSegment.from(memory.content(), dev.langchain4j.data.document.Metadata.from(metadata));
       contents.add(Content.from(segment));
     }
     return List.copyOf(contents);
