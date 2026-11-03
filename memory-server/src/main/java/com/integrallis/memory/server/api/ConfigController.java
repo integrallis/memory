@@ -423,5 +423,4 @@ public class ConfigController {
     config.put("dreaming.proposalsHeld", String.valueOf(cadence.proposalsHeld()));
     config.put("dreaming.proposalsDropped", String.valueOf(cadence.proposalsDropped()));
   }
-
 }
