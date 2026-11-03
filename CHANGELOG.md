@@ -5,6 +5,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Fixed
+- Resolving a review item (#84) is judged by the segment's write policy (#22) like any other
+  admission. `MemoryStore.resolve` took the resolver's authority and journalled it but never
+  checked it, so an authority the scope does not let supersede could accept the very challenge the
+  policy had queued. An authority that may not admit is now refused for every action, and one that
+  may not supersede is refused ACCEPT_CANDIDATE on a conflict; the refusal is a REFUSED journal
+  line, `ResolutionRefusedException` (an `IllegalStateException`) is thrown, the item stays open,
+  and REST answers 403. `Memory.resolve` now uses `requireWritable`, the check the working-memory
+  write paths make (#157), whose denial message names the segment when there is no session.
 - The `working_memory_add` and `working_memory_clear` tools now honour a read-only attachment and
   the caller's tenant and subject (#157). They called `Memory.append` and `Memory.clearSession`,
   which take no principal, so a read-only caller could append turns or discard a session. New
@@ -183,6 +191,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Review queue follow-ups (#84). Inferred records: `MemoryStore.queueInferred(record, embedding,
+  now)` stores a record carrying `derivedFrom` as held for review (not recalled) with an INFERRED
+  `ReviewItem`, whatever the conflict-queue switch says, and journals it ADMITTED with the item
+  named; the scope's policy refuses it as admission would. `ReviewItem` gains `derivedFrom`. An
+  inferred item accepted or kept is released (ADMITTED), dismissed is retired, and KEEP_INCUMBENT
+  is refused. Nothing calls `queueInferred` yet; #29 is meant to. Listing by age:
+  `MemoryStore.reviewItems(scope, status, createdAtOrBefore)`, `Memory.reviewItems(who, scope,
+  status, minAge)` and `GET /api/v1/review?olderThan=PT1H` (ISO-8601; malformed is 400). The
+  review endpoints take an optional `agentId`, an agent acting for the user, as the memory
+  endpoints do. `/api/v1/config` reports `reviewQueueOpen`, the open items across every segment
+  (`MemoryStore.openReviewCount`). Tests: `ReviewQueueFacadeTest` (read-only attachment lists but
+  cannot resolve, outsiders neither, the journal names the resolver, an open item survives a
+  restart under `persistentIn`), new `ReviewQueueTest` and `ReviewQueueHttpTest` cases, and an
+  `AblationTest` case showing the queue switch changes what is recalled.
 - The LangChain4j compatibility floor is now 1.6.0, raised from 1.0.x (#45): the invocation
   listener uses the AI Service event API, which first ships in `langchain4j-core` 1.6.0. The CI
   matrix cell moved from 1.0.1 to 1.6.0, and `docs/framework-compatibility.md` records how the

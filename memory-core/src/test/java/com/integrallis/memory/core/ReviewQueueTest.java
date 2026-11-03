@@ -16,10 +16,13 @@
 package com.integrallis.memory.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.WritePolicies;
+import com.integrallis.memory.api.admission.WritePolicy;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
@@ -236,5 +239,191 @@ class ReviewQueueTest {
         .as("erasure takes the review items too")
         .isEmpty();
     assertThat(documents.keysWithPrefix("review:")).isEmpty();
+  }
+
+  @Test
+  void aResolutionTheScopesPolicyForbidsIsRefusedJournalledAndLeavesTheItemOpen() {
+    // AGENT may write but not supersede: its challenge is stored beside the incumbent and queued.
+    store.writePolicies(WritePolicies.of(WritePolicy.of("AGENT,HUMAN", "HUMAN"), Map.of()));
+    store.reviewQueue(true);
+    admit("old", "Jordan works at Acme.", "authoritative", T0, 1, 0, 0);
+    admit("new", "Jordan works at Globex.", "authoritative", T1, 0, 1, 0);
+    var item = store.reviewItems(SCOPE, ReviewItem.Status.OPEN).getFirst();
+    lines.clear();
+
+    assertThatExceptionOfType(com.integrallis.memory.api.review.ResolutionRefusedException.class)
+        .as("an authority that may not supersede cannot accept a challenge either")
+        .isThrownBy(
+            () ->
+                store.resolve(
+                    SCOPE,
+                    item.id(),
+                    ReviewResolution.Action.ACCEPT_CANDIDATE,
+                    "bot",
+                    WriteAuthority.AGENT,
+                    "",
+                    T2))
+        .withMessageContaining("AGENT");
+    assertThatExceptionOfType(com.integrallis.memory.api.review.ResolutionRefusedException.class)
+        .as("an authority that may not write cannot settle anything")
+        .isThrownBy(
+            () ->
+                store.resolve(
+                    SCOPE,
+                    item.id(),
+                    ReviewResolution.Action.DISMISS,
+                    "etl",
+                    WriteAuthority.PIPELINE,
+                    "",
+                    T2));
+
+    assertThat(store.reviewItems(SCOPE, ReviewItem.Status.OPEN)).hasSize(1);
+    assertThat(store.get(SCOPE, "old").orElseThrow().validity().isValidAt(T2)).isTrue();
+    assertThat(lines)
+        .hasSize(2)
+        .allSatisfy(
+            line -> {
+              assertThat(line.outcome()).isEqualTo(AdmissionJournal.Outcome.REFUSED);
+              assertThat(line.recordId()).isEqualTo("new");
+              assertThat(line.detail()).contains(item.id());
+            });
+
+    store.resolve(
+        SCOPE,
+        item.id(),
+        ReviewResolution.Action.ACCEPT_CANDIDATE,
+        "riley",
+        WriteAuthority.HUMAN,
+        "",
+        T2);
+    assertThat(store.get(SCOPE, "old").orElseThrow().validity().isValidAt(T2)).isFalse();
+  }
+
+  @Test
+  void itemsAreListedByAge() {
+    store.reviewQueue(true);
+    conflict();
+
+    assertThat(store.reviewItems(SCOPE, ReviewItem.Status.OPEN, T0))
+        .as("nothing was queued at or before T0")
+        .isEmpty();
+    assertThat(store.reviewItems(SCOPE, ReviewItem.Status.OPEN, T1)).hasSize(1);
+  }
+
+  @Test
+  void theOpenCountSpansEverySegment() {
+    store.reviewQueue(true);
+    var item = conflict();
+    var other = MemoryScope.of("acme", "kim");
+    var meta = new java.util.HashMap<>(Map.of("subject", "kim", "predicate", "employer"));
+    meta.put("authority", "AGENT");
+    meta.put("trust", "authoritative");
+    store.admit(
+        MemoryRecord.create("k-old", other, MemoryType.SEMANTIC, "Kim works at Acme.", meta, T0),
+        new float[] {0, 0, 1},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T0);
+    meta.put("trust", "untrusted");
+    store.admit(
+        MemoryRecord.create("k-new", other, MemoryType.SEMANTIC, "Kim works at Initech.", meta, T1),
+        new float[] {1, 1, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T1);
+
+    assertThat(store.openReviewCount()).isEqualTo(2);
+    store.resolve(
+        SCOPE, item.id(), ReviewResolution.Action.DISMISS, "riley", WriteAuthority.HUMAN, "", T2);
+    assertThat(store.openReviewCount()).isEqualTo(1);
+  }
+
+  private MemoryRecord inferred(String id, String derivedFrom) {
+    var meta = new java.util.HashMap<String, String>();
+    meta.put("authority", "CONSOLIDATION");
+    if (derivedFrom != null) {
+      meta.put(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, derivedFrom);
+    }
+    return MemoryRecord.create(
+        id, SCOPE, MemoryType.SEMANTIC, "Jordan changes jobs often.", meta, T1);
+  }
+
+  @Test
+  void anInferredRecordIsQueuedWithItsSourcesAndIsNotRecalledUntilAccepted() {
+    admit("old", "Jordan works at Acme.", "authoritative", T0, 1, 0, 0);
+    lines.clear();
+
+    var item = store.queueInferred(inferred("inf", "old"), new float[] {0, 1, 0}, T1);
+
+    assertThat(item.kind()).isEqualTo(ReviewItem.Kind.INFERRED);
+    assertThat(item.candidateId()).isEqualTo("inf");
+    assertThat(item.incumbentId()).isEmpty();
+    assertThat(item.derivedFrom()).containsExactly("old");
+    assertThat(store.reviewItems(SCOPE, ReviewItem.Status.OPEN)).containsExactly(item);
+    assertThat(recalled()).doesNotContain("inf");
+    assertThat(lines)
+        .singleElement()
+        .satisfies(
+            line -> {
+              assertThat(line.recordId()).isEqualTo("inf");
+              assertThat(line.detail()).contains("held for review").contains(item.id());
+            });
+
+    assertThatExceptionOfType(IllegalArgumentException.class)
+        .as("an inferred record has no incumbent to keep")
+        .isThrownBy(
+            () ->
+                store.resolve(
+                    SCOPE,
+                    item.id(),
+                    ReviewResolution.Action.KEEP_INCUMBENT,
+                    "riley",
+                    WriteAuthority.HUMAN,
+                    "",
+                    T2));
+
+    store.resolve(
+        SCOPE,
+        item.id(),
+        ReviewResolution.Action.ACCEPT_CANDIDATE,
+        "riley",
+        WriteAuthority.HUMAN,
+        "looks right",
+        T2);
+    assertThat(recalled()).contains("inf", "old");
+    assertThat(lines.getLast().outcome()).isEqualTo(AdmissionJournal.Outcome.ADMITTED);
+    assertThat(lines.getLast().authority()).contains(WriteAuthority.HUMAN);
+    assertThat(lines.getLast().detail()).contains("riley").contains("looks right");
+  }
+
+  @Test
+  void aDismissedInferenceIsRetiredNotDeleted() {
+    admit("old", "Jordan works at Acme.", "authoritative", T0, 1, 0, 0);
+    var item = store.queueInferred(inferred("inf", "old"), new float[] {0, 1, 0}, T1);
+
+    store.resolve(
+        SCOPE, item.id(), ReviewResolution.Action.DISMISS, "riley", WriteAuthority.HUMAN, "no", T2);
+
+    assertThat(store.get(SCOPE, "inf").orElseThrow().validity().isValidAt(T2)).isFalse();
+    assertThat(recalled()).doesNotContain("inf");
+  }
+
+  @Test
+  void anInferenceWithoutSourcesOrAuthorityIsRefused() {
+    assertThatExceptionOfType(IllegalArgumentException.class)
+        .isThrownBy(() -> store.queueInferred(inferred("inf", null), new float[] {0, 1, 0}, T1))
+        .withMessageContaining("derivedFrom");
+
+    admit("old", "Jordan works at Acme.", "authoritative", T0, 1, 0, 0);
+    store.writePolicies(WritePolicies.of(WritePolicy.of("HUMAN", "HUMAN"), Map.of()));
+    lines.clear();
+    assertThatExceptionOfType(com.integrallis.memory.api.review.ResolutionRefusedException.class)
+        .isThrownBy(() -> store.queueInferred(inferred("inf", "old"), new float[] {0, 1, 0}, T1))
+        .withMessageContaining("CONSOLIDATION");
+    assertThat(store.get(SCOPE, "inf")).isEmpty();
+    assertThat(store.reviewItems(SCOPE, ReviewItem.Status.OPEN)).isEmpty();
+    assertThat(lines)
+        .singleElement()
+        .satisfies(l -> assertThat(l.outcome()).isEqualTo(AdmissionJournal.Outcome.REFUSED));
   }
 }

@@ -565,7 +565,10 @@ public final class Memory implements AutoCloseable {
         previewId, scope.segment(), pending.selector(), authority, who.id(), forgotten, now);
   }
 
-  /** The review items in the caller's segment with this status, oldest first (#84). */
+  /**
+   * The review items in the caller's segment with this status, oldest first (#84). A read: a
+   * read-only attachment lists.
+   */
   public List<com.integrallis.memory.api.review.ReviewItem> reviewItems(
       Principal who,
       MemoryScope scope,
@@ -575,8 +578,28 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * Settles a review item (#84) as the caller, under an authority: a journalled admission. A
-   * read-only attachment to the segment refuses it.
+   * The review items with this status that have waited at least {@code minAge} by this memory's
+   * clock, oldest first (#84).
+   */
+  public List<com.integrallis.memory.api.review.ReviewItem> reviewItems(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.api.review.ReviewItem.Status status,
+      java.time.Duration minAge) {
+    Objects.requireNonNull(minAge, "minAge");
+    if (minAge.isNegative()) {
+      throw new IllegalArgumentException("minAge must not be negative: " + minAge);
+    }
+    requireActsFor(who, scope, "list review items in");
+    return engine.reviewItems(scope, status, clock.instant().minus(minAge));
+  }
+
+  /**
+   * Settles a review item (#84) as the caller, under an authority: a journalled admission naming
+   * the caller, the action and the reason. Only a caller that may write the segment resolves: one
+   * that does not act for it is denied and a read-only attachment is refused, as on every other
+   * write path; the segment's write policy then judges the authority (see {@link
+   * MemoryStore#resolve}).
    */
   public com.integrallis.memory.api.review.ReviewItem resolve(
       Principal who,
@@ -585,11 +608,7 @@ public final class Memory implements AutoCloseable {
       com.integrallis.memory.api.review.ReviewResolution.Action action,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
       String reason) {
-    requireActsFor(who, scope, "resolve review items in");
-    if (secured.attachments().modeFor(who, scope).orElse(null)
-        == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {
-      throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, scope);
-    }
+    requireWritable(who, scope, "resolve review items in");
     return engine.resolve(scope, itemId, action, who.id(), authority, reason, clock.instant());
   }
 
@@ -690,14 +709,15 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * Refuses a write to a session the caller may not change: another tenant, a subject the caller
-   * cannot act for, or a read-only attachment (#23). Working memory and promotion write through the
-   * engine rather than the secured store, so the check is made here on each such path (#157).
+   * Refuses a write to a session or segment the caller may not change: another tenant, a subject
+   * the caller cannot act for, or a read-only attachment (#23). Working memory, promotion and
+   * review resolution (#84) write through the engine rather than the secured store, so the check is
+   * made here on each such path (#157).
    */
   private void requireWritable(Principal who, MemoryScope session, String action) {
     if (!who.tenantId().equals(session.tenantId()) || !who.canActFor(session.scopeId())) {
       throw new SecuredMemoryStore.AccessDeniedException(
-          who, action + " " + session.sessionId().orElse("?"));
+          who, action + " " + session.sessionId().orElse(session.segmentKey()));
     }
     if (secured.attachments().modeFor(who, session).orElse(null)
         == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {

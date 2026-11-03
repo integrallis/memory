@@ -351,9 +351,12 @@ public class ConfigController {
     config.put("eventsEnabled", String.valueOf(profile.eventsEnabled()));
     // The deployment profile (#36, #37): its name, its hash, and every field as applied.
     config.putAll(profile.describe());
-    // The review queue (#84): off, or on with how many items are open server-wide is not tracked;
-    // per-segment counts come from GET /api/v1/review.
+    // The review queue (#84): whether conflicts are queued, and how many items are open across
+    // every
+    // segment (inferred items can be open with the conflict queue off). Per-segment lists come from
+    // GET /api/v1/review.
     config.put("reviewQueue", memory.engine().reviewQueueEnabled() ? "on" : "off");
+    config.put("reviewQueueOpen", String.valueOf(memory.engine().openReviewCount()));
     // Validation on read (#25): the validator recall consults, or none.
     config.put(
         "validator",
