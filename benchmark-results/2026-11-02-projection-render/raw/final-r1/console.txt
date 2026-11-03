@@ -1,0 +1,4 @@
+loaded 10000 distinct turns from /Users/briansam-bodden/Code/java-ai/projects/memory-datasets/cache/longmemeval-s.json
+size=100 files=105 cold(ms)=[77.4, 64.6, 59.5, 56.5, 62.3] warm(ms)=[27.3, 31.3, 32.3, 27.1, 24.1] tree(ms)=[13.3, 10.4, 11.7, 15.3, 10.6]
+size=1000 files=1005 cold(ms)=[484.5, 434.7, 459.1, 616.6, 958.1] warm(ms)=[351.7, 243.6, 293.2, 282.9, 170.7] tree(ms)=[76.1, 98.0, 96.5, 91.1, 93.2]
+size=10000 files=10005 cold(ms)=[9400.8, 7131.1, 4716.7, 3921.5, 3953.7] warm(ms)=[1066.7, 999.5, 961.4, 1006.7, 911.2] tree(ms)=[333.5, 297.7, 312.2, 299.6, 335.1]

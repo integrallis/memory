@@ -1119,6 +1119,28 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Every journal entry for the scope's segment, in sequence order (#14) — what a projection
+   * renders as its log. Empty when no journal is installed or it cannot be read back, which a
+   * caller must report rather than render as "nothing happened".
+   */
+  public Optional<List<AdmissionJournal.Entry>> journalEntries(MemoryScope scope) {
+    Objects.requireNonNull(scope, "scope");
+    var current = journal;
+    if (current == null) {
+      return Optional.empty();
+    }
+    var segment = scope.segmentKey();
+    return current
+        .read()
+        .map(
+            entries ->
+                entries.stream()
+                    .filter(e -> e.scope().equals(segment))
+                    .sorted(java.util.Comparator.comparingLong(AdmissionJournal.Entry::sequence))
+                    .toList());
+  }
+
+  /**
    * Records a read-side decision in the journal (#83): a grant used, or an agent's memories
    * withheld. A no-op when no journal is installed; never throws, like every journal write.
    */
