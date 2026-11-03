@@ -1,0 +1,31 @@
+{
+  "arm": "lme-s-session-k5",
+  "competency": "LongMemEval-S",
+  "requested": 3,
+  "replicates": [
+    {
+      "label": "lme-s-session-k5-r1",
+      "dir": "r1-cpx62",
+      "box_type": "cpx62",
+      "status": "ok",
+      "started": "2026-11-02T20:34:02Z",
+      "finished": "2026-11-03T00:46:20Z"
+    },
+    {
+      "label": "lme-s-session-k5-r2",
+      "dir": "r2-cpx62",
+      "box_type": "cpx62",
+      "status": "arm-failed (arm:1)",
+      "started": "2026-11-03T00:47:00Z",
+      "finished": "2026-11-03T00:48:38Z"
+    },
+    {
+      "label": "lme-s-session-k5-r3",
+      "dir": "r3-cpx62",
+      "box_type": "cpx62",
+      "status": "arm-failed (arm:1)",
+      "started": "2026-11-03T00:49:12Z",
+      "finished": "2026-11-03T00:50:50Z"
+    }
+  ]
+}

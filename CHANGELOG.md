@@ -5,6 +5,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Fixed
+- `replicates.sh` records a replicate whose arm exited 0 but whose results carry failed questions
+  as `damaged (N questions failed)`, not `ok` (the summary already kept it out of the mean; the
+  manifest and the runner log said `ok`). Seen when the OpenAI account ran out of credits mid-arm.
 - A store response carries the id that was written (#64). A near duplicate is written under its
   own id (the store keeps both; `AdmissionTest` documents why), but `POST /api/v1/memories`
   answered with the neighbour's record and "Memory created successfully", so a caller could not

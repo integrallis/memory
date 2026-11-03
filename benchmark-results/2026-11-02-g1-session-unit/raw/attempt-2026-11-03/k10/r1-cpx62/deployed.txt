@@ -1,0 +1,5 @@
+sha256=6880de8603a787fa243bc16084632f2bd7a208be53b99f6398998bb0e37b8050
+commit=2a37d06
+branch=run/67-with-65
+jar=memory-server-0.0.1-SNAPSHOT.jar
+deployed=2026-11-02T20:33:53Z
