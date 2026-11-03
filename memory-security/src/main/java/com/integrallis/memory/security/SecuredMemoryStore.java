@@ -246,6 +246,75 @@ public final class SecuredMemoryStore {
   }
 
   /**
+   * Replaces a memory with a new version, conditionally on the content hash the caller expects to
+   * replace (#24), with the caller checked: write permission on the memory being replaced, a write
+   * authority on the replacement (#22), and the PII policy applied to the replacement exactly as to
+   * any admission.
+   *
+   * @throws com.integrallis.memory.api.admission.StaleWriteException when the hash is stale
+   */
+  public com.integrallis.memory.api.admission.AdmissionDecision supersede(
+      Principal principal,
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      MemoryRecord replacement,
+      java.util.function.Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now) {
+    requireTenant(principal, scope);
+    requireTenant(principal, replacement.scope());
+    var existing =
+        store
+            .get(scope, id)
+            .orElseThrow(() -> new java.util.NoSuchElementException("no memory " + id));
+    if (!evaluator.permits(principal, existing, Permission.WRITE)) {
+      throw new AccessDeniedException(principal, "replace memory " + id);
+    }
+    if (com.integrallis.memory.api.provenance.WriteAuthority.of(replacement.metadata()).isEmpty()) {
+      throw new MissingWriteAuthorityException(replacement.id());
+    }
+    if (!evaluator.permits(principal, replacement, Permission.WRITE)) {
+      throw new AccessDeniedException(principal, "write into " + replacement.scope().segmentKey());
+    }
+    var prepared = applyPiiPolicy(principal, replacement);
+    return store.supersede(
+        scope,
+        id,
+        expectedHash,
+        prepared,
+        embed.apply(prepared.content()),
+        settings,
+        governor,
+        now,
+        principal.id());
+  }
+
+  /**
+   * Retires a memory conditionally on its current content hash (#24), with the caller checked.
+   *
+   * @throws com.integrallis.memory.api.admission.StaleWriteException when the hash is stale
+   */
+  public boolean invalidate(
+      Principal principal,
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      com.integrallis.memory.api.temporal.InvalidationReason reason,
+      Instant now) {
+    requireTenant(principal, scope);
+    var record = store.get(scope, id);
+    if (record.isEmpty()) {
+      return false;
+    }
+    if (!evaluator.permits(principal, record.get(), Permission.WRITE)) {
+      throw new AccessDeniedException(principal, "invalidate memory " + id);
+    }
+    return store.invalidate(scope, id, expectedHash, reason, principal.id(), now);
+  }
+
+  /**
    * Segment erasure with the caller checked: only a principal acting for the segment's subject (or
    * the subject themselves) may demand it. Erasure is the one operation that removes bytes, and it
    * answers with a certificate.

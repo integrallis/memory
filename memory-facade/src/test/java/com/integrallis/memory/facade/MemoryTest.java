@@ -365,4 +365,46 @@ class MemoryTest {
     assertThat(certificate.recordsErased()).isEqualTo(1);
     assertThat(memory.get(SELF, JORDAN, "m1")).isEmpty();
   }
+
+  // --- content-hash preconditions (#24) ---------------------------------------
+
+  @Test
+  void aFacadeSupersedeWithAStaleHashThrowsTheTypedConflictNamingTheCurrentHash() {
+    var original =
+        MemoryRecord.create(
+            "m1", JORDAN, "semantic", "Jordan prefers email.", Map.of("authority", "AGENT"), T0);
+    memory.remember(SELF, original);
+
+    assertThatExceptionOfType(com.integrallis.memory.api.admission.StaleWriteException.class)
+        .isThrownBy(
+            () ->
+                memory.supersede(
+                    SELF,
+                    JORDAN,
+                    "m1",
+                    "stale",
+                    MemoryRecord.create(
+                        "m2",
+                        JORDAN,
+                        "semantic",
+                        "Jordan prefers phone.",
+                        Map.of("authority", "HUMAN"),
+                        T0)))
+        .satisfies(e -> assertThat(e.currentHash()).contains(original.contentHash()));
+
+    var decision =
+        memory.supersede(
+            SELF,
+            JORDAN,
+            "m1",
+            original.contentHash(),
+            MemoryRecord.create(
+                "m2",
+                JORDAN,
+                "semantic",
+                "Jordan prefers phone.",
+                Map.of("authority", "HUMAN"),
+                T0));
+    assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
+  }
 }

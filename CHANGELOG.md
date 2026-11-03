@@ -151,6 +151,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Content-hash write preconditions (W3.3, #24): optimistic concurrency for many writers on one
+  store. `MemoryStore.supersede(scope, id, expectedHash, replacement, ...)` closes the old version
+  and admits the replacement in one step under the write lock, only if the old one is still at the
+  expected hash; the old version names its replacement under `supersededBy`. A stale hash throws
+  `StaleWriteException` with the current head's hash and id (followed along `supersededBy`, so a
+  losing writer learns the winner's hash), writes nothing, and journals a new `CONFLICT` line.
+  A conditional `invalidate` does the same for retirement. Facade: `Memory.supersede(...)` and
+  `invalidate(..., expectedHash)`; `SecuredMemoryStore` checks write permission on the replaced
+  memory and the replacement's write authority. REST: a memory's content hash is its `ETag`; `PUT`
+  and `DELETE` honour `If-Match`, a stale one is 412 carrying the current hash as the `ETag`. The
+  REST update was an invalidate followed by a separate write, so two concurrent updates could both
+  succeed; it is now the atomic supersede, with or without `If-Match`.
 - Write authority and per-scope write policy (W3.1, #22). Every write carries a `WriteAuthority`
   (HUMAN, HOOK, VERIFIER, AGENT, AGENT_TOOL, FILE_EDIT, PIPELINE, IMPORT, CONSOLIDATION) on its
   metadata; `AdmissionDecision.authority()` and every journal line report it (`"authority"`,
