@@ -16,6 +16,9 @@
 package com.integrallis.memory.bench.dataset;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -73,9 +76,12 @@ public interface EvalSet {
     }
 
     public Query {
-      documents = Map.copyOf(documents);
-      relevant = Set.copyOf(relevant);
-      documentTimes = Map.copyOf(documentTimes);
+      // Order-preserving copies, never Map.copyOf/Set.copyOf: those iterate in an order salted per
+      // JVM, so every sweep that wrote a query's documents in iteration order wrote them in a
+      // different order on every run, and an HNSW index built from them was a different graph.
+      documents = Collections.unmodifiableMap(new LinkedHashMap<>(documents));
+      relevant = Collections.unmodifiableSet(new LinkedHashSet<>(relevant));
+      documentTimes = Collections.unmodifiableMap(new LinkedHashMap<>(documentTimes));
       if (!documents.keySet().containsAll(relevant)) {
         throw new IllegalArgumentException(
             "query " + id + " is labelled with documents that are not in its candidate set");
