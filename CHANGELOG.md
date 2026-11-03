@@ -151,6 +151,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Scoped, previewable forget (W3.8, #85, first half): `ForgetSelector` (type, predicate, recorded
+  window; at least one condition, because a whole segment is erasure), `Memory.forgetPreview` (the
+  matches, at most 100 ids listed, nothing deleted) and `Memory.forgetApply` (deletes exactly the
+  given ids, which must all be in that caller's dry run for that segment; refused whole otherwise;
+  a preview is used once; read-only attachments refuse it) yielding a `ForgetCertificate` that names
+  the preview, selector, authority, issuer and the ids forgotten. Each deletion is an EXCISED journal
+  line with the forget's detail and authority (`MemoryStore.forgetSelected`). REST
+  `POST /api/v1/memories/forget/preview` and `/apply` (409 without a dry run, 400 for ids outside
+  it). Per-type decay and the gold-survival measurement are not in this change.
 - Validation on read (W3.4, #25): a `Validator` SPI beside `Reranker` (`validate(record, now)` ->
   `Validation` CONFIRMED / REFUTED / UNRESOLVABLE with evidence) and two reference validators,
   `FileCitationValidator` (a memory's `citation.path`/`citation.lines`/`citation.text` still present

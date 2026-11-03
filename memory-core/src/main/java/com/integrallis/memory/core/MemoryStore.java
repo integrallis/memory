@@ -1010,6 +1010,38 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Deletes one memory selected by a scoped forget (#85) and journals it as EXCISED with the
+   * forget's detail and authority. Physical deletion, like {@link #forget(MemoryScope, String)},
+   * which it uses.
+   *
+   * @return whether a memory was deleted
+   */
+  public boolean forgetSelected(
+      MemoryScope scope,
+      String id,
+      String detail,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now) {
+    var removed = forget(scope, id);
+    var current = journal;
+    if (removed && current != null) {
+      current.record(
+          new AdmissionJournal.Entry(
+              nextSequence(scope),
+              now,
+              scope.segmentKey(),
+              id,
+              AdmissionJournal.Outcome.EXCISED,
+              java.util.Optional.empty(),
+              java.util.Optional.empty(),
+              java.util.Optional.empty(),
+              detail,
+              java.util.Optional.ofNullable(authority)));
+    }
+    return removed;
+  }
+
+  /**
    * Records a read-side decision in the journal (#83): a grant used, or an agent's memories
    * withheld. A no-op when no journal is installed; never throws, like every journal write.
    */
