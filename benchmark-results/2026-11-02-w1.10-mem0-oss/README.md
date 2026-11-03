@@ -1,6 +1,7 @@
 # W1.10 (#81) — mem0 OSS: reproduced on its own harness, then read under our protocol
 
-Status: stage 0 (pilot) complete; stage 1 waits for the owner's choice of extraction model and spend. Every number below is re-derived by
+Status: **stopped incomplete; no calibration and no comparison.** Stage 1 ingested 281 of 500
+questions before the owner stopped all spend (2026-11-03T01:05Z). No accuracy from any stage is reported.
 `regenerate.sh` from `raw/` once it exists; nothing is quoted before its stage has run.
 
 **Which system, and why.** mem0's open-source pipeline (Apache-2.0), the configuration behind the
@@ -127,3 +128,33 @@ price is about 7x gpt-oss-120b's for input on OpenRouter, over the budget.
   | their answerer + judge (gpt-5) | 12 | $0.18 | $0.03 | $15 |
 
   Mean extraction latency 26.6 s; completion tokens (mostly reasoning) are 88 % of the cost.
+
+## Amendment A2 (2026-11-03): open models only, then no spend; the work stops here
+
+At 00:57Z the owner ruled out hosted GPT calls ("no gpt calls only oss models"). mem0's runner was
+answering and judging with gpt-5 as its artefacts did; it was stopped after 149 stage-1 calls and
+resumed in mem0's own `--predict-only` mode (ingestion and search, no answerer, no judge), with the
+OpenAI key replaced by an invalid placeholder. This removes the calibration itself: every committed
+mem0 OSS artefact was answered and judged by gpt-5, so no open-model run can reproduce one. At
+01:05Z the owner stopped all spend; the runner, server, embedder pod and both boxes were stopped and
+deleted after their outputs were copied.
+
+**State at stop.** 78,893 gpt-oss-120b extraction calls (pilot included), 281 of 500 questions with
+mem0's top-200 search results written, 117 questions known to have lost pairs to server restarts
+before D5, no question re-ingested. These search results are not used: the ingestion is incomplete
+and partly damaged, and the stage-2 rule needs all 500.
+
+**Spend, by `spend.py` from the committed usage logs:** OpenAI gpt-5 1,626 calls, $40.11 (of which
+$38.09 is the stage-0 extraction pilot); OpenRouter gpt-oss-120b 78,893 calls billed $25.88. GPU
+rental for the embedder (RunPod A100 for ~1.5 h at $1.39/h, A4500 for ~4.2 h at $0.19/h; times from
+the pods' create and delete calls, not from a committed artefact) and two Hetzner boxes are not in
+the logs.
+
+**What this record does establish.** mem0's OSS pipeline at the published pins runs on this stack;
+gpt-5 extraction costs $6.35 per LongMemEval-S question and gpt-oss-120b on fp4 hosts $0.06 per question in its pilot
+($0.355 over 6 questions) and $0.000328 per call over all 78,893 calls (about $0.08 per question
+at LongMemEval-S's 249 pairs per question); at the pin, mem0's
+telemetry leaks one thread per event and its `add()` turns an extraction error into a silent empty
+result (D5; the retry hook). The open question is unchanged: a mem0 LongMemEval number under one
+protocol with ours.
+

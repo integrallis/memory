@@ -1,0 +1,52 @@
+{"t": 1793661855, "total": 3, "by_name": [["MainThread", 1], ["Thread", 1], ["census", 1]]}
+{"t": 1793661975, "total": 1215, "by_name": [["Thread", 1178], ["AnyIO worker thread", 35], ["MainThread", 1], ["census", 1]]}
+{"t": 1793662095, "total": 2283, "by_name": [["Thread", 2248], ["AnyIO worker thread", 33], ["MainThread", 1], ["census", 1]]}
+{"t": 1793662132, "total": 2, "by_name": [["MainThread", 1], ["census", 1]]}
+{"t": 1793662252, "total": 40, "by_name": [["AnyIO worker thread", 38], ["MainThread", 1], ["census", 1]]}
+{"t": 1793662372, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793662492, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793662612, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793662732, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793662852, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793662972, "total": 38, "by_name": [["AnyIO worker thread", 36], ["MainThread", 1], ["census", 1]]}
+{"t": 1793663092, "total": 31, "by_name": [["AnyIO worker thread", 29], ["MainThread", 1], ["census", 1]]}
+{"t": 1793663212, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793663332, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793663452, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793663572, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793663692, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793663812, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793663932, "total": 37, "by_name": [["AnyIO worker thread", 35], ["MainThread", 1], ["census", 1]]}
+{"t": 1793664052, "total": 26, "by_name": [["AnyIO worker thread", 24], ["MainThread", 1], ["census", 1]]}
+{"t": 1793664172, "total": 40, "by_name": [["AnyIO worker thread", 38], ["MainThread", 1], ["census", 1]]}
+{"t": 1793664292, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793664412, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793664532, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793664652, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793664772, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793664892, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793665012, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793665132, "total": 39, "by_name": [["AnyIO worker thread", 37], ["MainThread", 1], ["census", 1]]}
+{"t": 1793665252, "total": 38, "by_name": [["AnyIO worker thread", 36], ["MainThread", 1], ["census", 1]]}
+{"t": 1793665372, "total": 40, "by_name": [["AnyIO worker thread", 38], ["MainThread", 1], ["census", 1]]}
+{"t": 1793665492, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793665612, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793665732, "total": 39, "by_name": [["AnyIO worker thread", 37], ["MainThread", 1], ["census", 1]]}
+{"t": 1793665852, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793665972, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793666092, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793666212, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793666332, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793666452, "total": 40, "by_name": [["AnyIO worker thread", 38], ["MainThread", 1], ["census", 1]]}
+{"t": 1793666572, "total": 37, "by_name": [["AnyIO worker thread", 35], ["MainThread", 1], ["census", 1]]}
+{"t": 1793666692, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793666812, "total": 40, "by_name": [["AnyIO worker thread", 38], ["MainThread", 1], ["census", 1]]}
+{"t": 1793666932, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793667052, "total": 39, "by_name": [["AnyIO worker thread", 37], ["MainThread", 1], ["census", 1]]}
+{"t": 1793667172, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793667292, "total": 41, "by_name": [["AnyIO worker thread", 39], ["MainThread", 1], ["census", 1]]}
+{"t": 1793667412, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793667532, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793667652, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793667772, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
+{"t": 1793667892, "total": 42, "by_name": [["AnyIO worker thread", 40], ["MainThread", 1], ["census", 1]]}
