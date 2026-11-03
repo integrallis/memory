@@ -27,8 +27,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   policy had queued. An authority that may not admit is now refused for every action, and one that
   may not supersede is refused ACCEPT_CANDIDATE on a conflict; the refusal is a REFUSED journal
   line, `ResolutionRefusedException` (an `IllegalStateException`) is thrown, the item stays open,
-  and REST answers 403. `Memory.resolve` now uses `requireWritable`, the check the working-memory
-  write paths make (#157), whose denial message names the segment when there is no session.
+  and REST answers 403. `Memory.resolve` refuses a caller that does not act for the segment
+  and a read-only attachment, as the working-memory write paths do (#157); the denial names the
+  segment.
 - Agent isolation (#83) holds on every path that takes a principal, not only the recalls, `get`,
   `history` and `since`. Under `agentPrivate` an agent principal could still verify, retire or
   supersede another agent's memory, write a memory naming another agent, close another agent's

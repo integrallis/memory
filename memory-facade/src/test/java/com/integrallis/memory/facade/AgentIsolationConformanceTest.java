@@ -385,6 +385,13 @@ class AgentIsolationConformanceTest {
             (x, who) -> !x.memory.reviewItems(who, JORDAN, ReviewItem.Status.OPEN).isEmpty()));
     f.add(
         cell(
+            "Memory.reviewItems(Principal,MemoryScope,Status,Duration)",
+            (x, who) ->
+                !x.memory
+                    .reviewItems(who, JORDAN, ReviewItem.Status.OPEN, java.time.Duration.ZERO)
+                    .isEmpty()));
+    f.add(
+        cell(
             "Memory.resolve(Principal,MemoryScope,String,Action,WriteAuthority,String)",
             (x, who) ->
                 unlessDenied(
