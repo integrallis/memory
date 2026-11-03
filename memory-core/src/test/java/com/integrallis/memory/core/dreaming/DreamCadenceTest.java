@@ -318,6 +318,53 @@ class DreamCadenceTest {
   }
 
   @Test
+  void aConcurrentEndWaitsForTheClaimantsRunBeforeDiscardingTheSession() throws Exception {
+    // The losing call must not discard the session while the claimant is still deciding whether
+    // it is live: that ended the session unrun, and the session-end trigger silently did nothing.
+    var live = new java.util.concurrent.atomic.AtomicBoolean(true);
+    var claimed = new CountDownLatch(1);
+    var secondCalled = new CountDownLatch(1);
+    try (var cadence = cadence(DreamTriggers.off().withOnSessionEnd(true));
+        var pool = Executors.newFixedThreadPool(2)) {
+      var claimant =
+          pool.submit(
+              () -> {
+                cadence.endSession(
+                    SESSION,
+                    () -> {
+                      claimed.countDown();
+                      try {
+                        secondCalled.await(10, TimeUnit.SECONDS);
+                        // Give a non-waiting second call ample time to discard the session.
+                        var deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500);
+                        while (live.get() && System.nanoTime() < deadline) {
+                          Thread.onSpinWait();
+                        }
+                      } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                      }
+                      return live.get();
+                    },
+                    () -> live.set(false));
+                return null;
+              });
+      var second =
+          pool.submit(
+              () -> {
+                claimed.await(10, TimeUnit.SECONDS);
+                secondCalled.countDown();
+                cadence.endSession(SESSION, live::get, () -> live.set(false));
+                return null;
+              });
+      claimant.get(60, TimeUnit.SECONDS);
+      second.get(60, TimeUnit.SECONDS);
+
+      assertThat(cadence.fired(Cause.SESSION_END)).isEqualTo(1);
+      assertThat(live.get()).isFalse();
+    }
+  }
+
+  @Test
   void sessionEndOffStillEndsTheSession() {
     var live = new java.util.concurrent.atomic.AtomicBoolean(true);
     try (var cadence = cadence(DreamTriggers.off())) {

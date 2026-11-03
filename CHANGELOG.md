@@ -5,6 +5,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Fixed
+- Concurrent ends of one session could end it without its session-end dreaming run.
+  `DreamCadence.endSession` let a call that lost the claim discard the session at once, before
+  the claimant had read whether the session was live, so the claimant saw it gone and did not fire.
+  Such calls now wait for the claimant. A deterministic test reproduces the old failure, which
+  `concurrentEndsOfOneSessionFireOnce` had shown only intermittently.
 - The `working_memory_add` and `working_memory_clear` tools now honour a read-only attachment and
   the caller's tenant and subject (#157). They called `Memory.append` and `Memory.clearSession`,
   which take no principal, so a read-only caller could append turns or discard a session. New
