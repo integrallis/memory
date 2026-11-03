@@ -19,6 +19,7 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -94,6 +95,18 @@ public interface VectorIndex extends AutoCloseable {
   /** The {@code k} best matches for {@code query} across every indexed memory. */
   default List<ScoredId> search(float[] query, int k) {
     return search(query, k, MemoryFilter.any());
+  }
+
+  /**
+   * The embedding space this index is bound to, as the index itself records it.
+   *
+   * <p>Flat and string-keyed so a server can report it without knowing the storage library: an
+   * index that records which model filled it returns at least {@code model}, {@code version} and
+   * {@code hash}; one that records nothing returns an empty map, which a report must show as "none"
+   * rather than omit, because an index that cannot say which model filled it cannot refuse another.
+   */
+  default Map<String, String> embeddingSpace() {
+    return Map.of();
   }
 
   /**

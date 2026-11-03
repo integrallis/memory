@@ -114,6 +114,30 @@ class ModelJarsEmbedderTest {
   }
 
   @Test
+  void identity_isTheCoordinateSplitIntoModelAndVersion() {
+    var embedder =
+        new ModelJarsEmbedder(
+            new RecordingBackend(),
+            "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m"
+                + ":2.0.0-q4_k_m.2");
+
+    var identity = embedder.identity().orElseThrow();
+
+    assertThat(identity.model())
+        .isEqualTo("org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m");
+    assertThat(identity.version()).isEqualTo("2.0.0-q4_k_m.2");
+    assertThat(identity.documentPrefix()).isEmpty();
+    assertThat(identity.queryPrefix()).isEmpty();
+  }
+
+  @Test
+  void identity_isEmptyForALabelThatIsNotACoordinate() {
+    // A free-form label is not a versioned model; passing it off as one would bind an index to a
+    // name that a different model could carry tomorrow.
+    assertThat(new ModelJarsEmbedder(new RecordingBackend(), "all-minilm").identity()).isEmpty();
+  }
+
+  @Test
   void close_releasesTheModel() {
     var backend = new RecordingBackend();
 
