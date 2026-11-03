@@ -85,10 +85,13 @@ public final class FactExtractionProbe {
       ObjectMapper mapper,
       Path dump)
       throws IOException {
-    var name = modelId.replaceAll("[^A-Za-z0-9._-]+", "_");
+    var name =
+        modelId.replaceAll("[^A-Za-z0-9._-]+", "_") + System.getenv().getOrDefault("PROBE_TAG", "");
     var raw = out.resolve(name + ".jsonl");
     var loadStart = System.nanoTime();
-    try (var model = LocalChatModel.open(modelId);
+    var batch = Integer.parseInt(System.getenv().getOrDefault("PROBE_BATCH", "1"));
+    var workers = Integer.parseInt(System.getenv().getOrDefault("PROBE_WORKERS", "1"));
+    try (var model = LocalChatModel.open(modelId, batch);
         var extractor = new LocalFactExtractor(model, resolver, maxTokens);
         var writer = Files.newBufferedWriter(raw, StandardCharsets.UTF_8)) {
       var loadMs = (System.nanoTime() - loadStart) / 1_000_000;
@@ -97,11 +100,29 @@ public final class FactExtractionProbe {
       var extracted = 0;
       var supported = 0;
       var totalMs = 0L;
+      // Extraction runs on `workers` threads, as ingestion does; scoring is sequential and cheap.
+      var results = new java.util.concurrent.ConcurrentHashMap<Integer, Object[]>();
+      var wallStart = System.nanoTime();
+      try (var pool = java.util.concurrent.Executors.newFixedThreadPool(workers)) {
+        for (var c = 0; c < chunks.size(); c++) {
+          var index = c;
+          pool.submit(
+              () -> {
+                var start = System.nanoTime();
+                var facts = extractor.extract(chunks.get(index));
+                var ms = (System.nanoTime() - start) / 1_000_000;
+                results.put(index, new Object[] {facts, ms, model.lastUsage().orElse(null)});
+              });
+        }
+      }
+      var wallMs = (System.nanoTime() - wallStart) / 1_000_000;
       for (var c = 0; c < chunks.size(); c++) {
         var sentences = sentences(chunks.get(c));
-        var start = System.nanoTime();
-        var facts = extractor.extract(chunks.get(c));
-        var ms = (System.nanoTime() - start) / 1_000_000;
+        var result = results.get(c);
+        @SuppressWarnings("unchecked")
+        var facts = (List<FactExtractor.Fact>) result[0];
+        var ms = (long) result[1];
+        var usage = (LocalChatModel.Usage) result[2];
         totalMs += ms;
         var chunkCovered = 0;
         for (var sentence : sentences) {
@@ -127,6 +148,15 @@ public final class FactExtractionProbe {
         line.put("covered", chunkCovered);
         line.put("facts", facts.size());
         line.put("supported", chunkSupported);
+        if (usage != null && workers == 1) {
+          // With several workers the last usage may belong to another chunk, so it is recorded
+          // only when calls are sequential.
+          line.put("promptTokens", usage.promptTokens());
+          line.put("completionTokens", usage.completionTokens());
+          line.put("prefillMs", usage.prefillMs());
+          line.put("decodeMs", usage.decodeMs());
+          line.put("decodeTokensPerSecond", usage.decodeTokensPerSecond());
+        }
         var listed = new ArrayList<Map<String, Object>>();
         for (var f : facts) {
           listed.add(
@@ -165,6 +195,10 @@ public final class FactExtractionProbe {
       summary.put("strippedThinking", model.strippedThinking());
       summary.put("loadMs", loadMs);
       summary.put("extractMsTotal", totalMs);
+      summary.put("wallMs", wallMs);
+      summary.put("workers", workers);
+      summary.put("batch", batch);
+      summary.put("chunksPerHour", wallMs == 0 ? 0.0 : chunks.size() * 3_600_000.0 / wallMs);
       summary.put("dump", dump.getFileName().toString());
       summary.put("javaVersion", System.getProperty("java.version"));
       summary.put("cpus", Runtime.getRuntime().availableProcessors());
