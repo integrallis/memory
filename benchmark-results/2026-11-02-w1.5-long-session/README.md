@@ -1,7 +1,6 @@
 # W1.5 (#10) — Long-session regression: what the system still knows at turn N
 
-Status: protocol frozen; server surface and harness committed; runs pending (this record is updated
-when they land). Every number here is re-derived by `regenerate.sh` from `raw/`.
+Status: protocol frozen; server surface and harness committed; **not run** (spend stopped before its queue stage).
 
 **Why.** Late-session forgetting is the failure practitioners report (group-C.md C6) and no
 benchmark here exercises it: users do not restart chats, and a transcript that outgrows the model's
@@ -61,3 +60,6 @@ raw transcript is complete and a summary only loses detail.
   questions replayed concurrently (`--workers`), per-session counts taken from each append's reply.
 - 2026-11-02 server: sessions over REST with counters (`SessionController`, `SessionCounters`,
   `TurnExtractor`); harness: `run_longsession.py` with `check_longsession.py` as the self-check.
+- 2026-11-03 not run: the queue stage for this arm (raw and compact, n=3) was to follow BEAM; the
+  OpenAI account ran out of credits at about 00:46Z and the owner stopped all spend at 01:05Z, so
+  the stage never started. The protocol and decision rule above stand for a later run.
