@@ -194,6 +194,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
   journal line before it notifies the governor; it used to notify first. Before the change, a run
   triggered by an admission snapshotted a generation without that admission's journal line, so
   the proposal's basis was stale from the moment it was made.
+- Provenance of construction per scope (W8.6 B2, #55). `Construction` (memory-api) records how a
+  scope was built: extractor model id, prompt hashes, vocabulary hash, predicate keying, chunking
+  (the server cuts nothing; the embedder's long-text policy), embedding recipe and embedder
+  identity, index class, build version and git commit, and the persisted format versions. The
+  server assembles it from the installed beans (`ServerConstruction`) and installs it on the store
+  at boot. At a scope's first admission after that, the store writes a numbered `Revision` beside
+  the records when the stored one differs. A restart under different settings shows up per scope
+  this way. With a journal installed, each revision is also a `CONSTRUCTED` line. `FactExtractor`
+  gains `modelId()` and `promptHashes()`. `LlmFactExtractor` reports its dated snapshot and the
+  SHA-256 of its instruction template. `/api/v1/config` reports `construction`, `construction.*`,
+  `constructionScopes` and `buildCommit`. With `?namespace=&userId=` it adds that scope's
+  `scopeConstruction.*`. `run_memory_bench.py`, `run_longmemeval.py` and `run_locomo.py` write a
+  `construction` block into every result file and refuse a server that reports none
+  (`check_construction.py`). See `docs/construction.md`.
 - The dreaming job contract (W4.1, #27), in `memory-core` `dreaming`.
   `Dream.propose(scope, generation, transcripts)` returns a `ProposedGeneration`, which is a value
   and is never applied. A `Generation` holds a segment's records and journal entries, read together

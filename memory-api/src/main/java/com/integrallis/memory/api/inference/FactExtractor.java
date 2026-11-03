@@ -16,6 +16,7 @@
 package com.integrallis.memory.api.inference;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -97,8 +98,43 @@ public interface FactExtractor {
     return extract(text);
   }
 
+  /**
+   * Which model this extractor runs, for a scope's construction record (#55): a dated snapshot id
+   * for a hosted model, {@code modeljars:<coordinate>} for an in-process one.
+   *
+   * <p>The default is {@code unidentified} rather than the class name: a lambda's class name
+   * changes from one process to the next, and a construction that changed on every restart would
+   * report a configuration change that never happened. Two unidentified extractors therefore look
+   * alike, which is what {@code unidentified} says.
+   */
+  default String modelId() {
+    return "unidentified";
+  }
+
+  /**
+   * SHA-256 of each instruction this extractor sends, keyed by a stage name; empty when it sends
+   * none or cannot say (#55). A prompt edit changes what a scope holds as surely as a model change.
+   */
+  default Map<String, String> promptHashes() {
+    return Map.of();
+  }
+
   /** Extracts nothing — the default wherever fact extraction is off. */
   static FactExtractor none() {
-    return text -> List.of();
+    return NONE;
   }
+
+  /** The one extractor that extracts nothing, named {@code none} in a construction record. */
+  FactExtractor NONE =
+      new FactExtractor() {
+        @Override
+        public List<Fact> extract(String text) {
+          return List.of();
+        }
+
+        @Override
+        public String modelId() {
+          return "none";
+        }
+      };
 }

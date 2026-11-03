@@ -42,6 +42,36 @@ java {
     }
 }
 
+// The source commit this artifact was built from, as a resource the server reads back into its
+// construction record and /config (#55). The jar's own version is a SNAPSHOT string that names no
+// commit, so two arms built from different commits reported the same build. "unknown" when git is
+// unavailable, never a guess. HEAD only: uncommitted changes are not reflected.
+val buildCommit: Provider<String> =
+    providers
+        .exec {
+            commandLine("git", "rev-parse", "HEAD")
+            isIgnoreExitValue = true
+        }
+        .standardOutput
+        .asText
+        .map { it.trim().ifEmpty { "unknown" } }
+
+val generateBuildInfo by tasks.registering {
+    val commit = buildCommit
+    val output = layout.buildDirectory.dir("generated/build-info")
+    inputs.property("commit", commit)
+    outputs.dir(output)
+    doLast {
+        val file = output.get().file("META-INF/memory-server-build.properties").asFile
+        file.parentFile.mkdirs()
+        file.writeText("commit=" + commit.get() + "\n")
+    }
+}
+
+sourceSets.main {
+    resources.srcDir(generateBuildInfo)
+}
+
 tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun> {
     jvmArgs("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-Xmx4g")
     // Boot's "optimized launch" pins the JVM at C1 (-XX:TieredStopAtLevel=1). C1 never

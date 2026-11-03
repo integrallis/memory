@@ -534,6 +534,39 @@ public class MemoryServerConfig {
   }
 
   /**
+   * The construction every scope is built under (#55), installed on the engine before any request
+   * can reach it. Read off the beans the write path actually calls — the extractor injected into
+   * the controller, the index the engine holds — so a stub, a disabled stage or a stale jar reports
+   * what it is rather than what a property asked for.
+   *
+   * <p>Installing it does not write anything. Each scope's stored construction is compared with
+   * this one at the scope's first admission after boot, and a new revision is recorded only when
+   * they differ, which is how a restart under different settings becomes visible per scope.
+   */
+  @Bean
+  public com.integrallis.memory.api.provenance.Construction construction(
+      Memory memory,
+      com.integrallis.memory.api.inference.FactExtractor factExtractor,
+      com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
+      @Value("${memory.server.facts.vocabulary:}") String vocabularyFile,
+      Embedder embedder) {
+    var construction =
+        com.integrallis.memory.server.provenance.ServerConstruction.of(
+            memory, factExtractor, predicateResolver, vocabularyFile, embedder);
+    memory.engine().construction(construction);
+    System.out.println(
+        "[memory-server] construction "
+            + construction.fingerprint().substring(0, 12)
+            + " extractor="
+            + construction.extractorModel()
+            + " index="
+            + construction.index()
+            + " commit="
+            + construction.build().get("commit"));
+    return construction;
+  }
+
+  /**
    * The vectors index, bound to the embedder's recipe whenever the embedder can name its model.
    *
    * <p>A persistent collection built under one recipe refuses an embedder with another (#34), and
