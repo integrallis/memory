@@ -17,6 +17,7 @@ package com.integrallis.memory.api.review;
 
 import com.integrallis.memory.api.model.MemoryScope;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -25,6 +26,8 @@ import java.util.Optional;
  * — a claim not trusted enough, or not authorised, to supersede the one it contradicts — or an
  * inferred record awaiting approval. While an item is open its candidate is not recalled.
  *
+ * @param incumbentId the claim a conflict's candidate contradicts; empty for an inferred record
+ * @param derivedFrom the records an inferred candidate was derived from; empty for a conflict
  * @param evidence why it was queued, in the detector's words
  */
 public record ReviewItem(
@@ -33,6 +36,7 @@ public record ReviewItem(
     Kind kind,
     String candidateId,
     Optional<String> incumbentId,
+    List<String> derivedFrom,
     String evidence,
     Status status,
     Instant createdAt,
@@ -44,7 +48,10 @@ public record ReviewItem(
      * Two claims about the same subject and predicate disagree, and admission left both standing.
      */
     CONFLICT,
-    /** A record this system inferred, awaiting approval. */
+    /**
+     * A record this system inferred from others (its {@code derivedFrom}), awaiting approval. It
+     * has no incumbent, so it is accepted, kept or dismissed; KEEP_INCUMBENT does not apply.
+     */
     INFERRED
   }
 
@@ -60,6 +67,7 @@ public record ReviewItem(
     Objects.requireNonNull(kind, "kind");
     Objects.requireNonNull(candidateId, "candidateId");
     Objects.requireNonNull(incumbentId, "incumbentId");
+    derivedFrom = derivedFrom == null ? List.of() : List.copyOf(derivedFrom);
     evidence = evidence == null ? "" : evidence;
     Objects.requireNonNull(status, "status");
     Objects.requireNonNull(createdAt, "createdAt");
@@ -74,6 +82,7 @@ public record ReviewItem(
         kind,
         candidateId,
         incumbentId,
+        derivedFrom,
         evidence,
         Status.RESOLVED,
         createdAt,

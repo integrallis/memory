@@ -40,6 +40,9 @@ final class ReviewItemCodec {
     p.setProperty("kind", item.kind().name());
     p.setProperty("candidate", item.candidateId());
     item.incumbentId().ifPresent(v -> p.setProperty("incumbent", v));
+    if (!item.derivedFrom().isEmpty()) {
+      p.setProperty("derivedFrom", String.join(",", item.derivedFrom()));
+    }
     p.setProperty("evidence", item.evidence());
     p.setProperty("status", item.status().name());
     p.setProperty("createdAt", item.createdAt().toString());
@@ -84,6 +87,7 @@ final class ReviewItemCodec {
         ReviewItem.Kind.valueOf(p.getProperty("kind")),
         p.getProperty("candidate"),
         Optional.ofNullable(p.getProperty("incumbent")),
+        com.integrallis.memory.api.model.Derivation.sourceIdsOf(p.getProperty("derivedFrom")),
         p.getProperty("evidence", ""),
         ReviewItem.Status.valueOf(p.getProperty("status")),
         Instant.parse(p.getProperty("createdAt")),

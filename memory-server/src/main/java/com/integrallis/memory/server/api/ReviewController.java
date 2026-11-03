@@ -17,6 +17,7 @@ package com.integrallis.memory.server.api;
 
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.api.review.ResolutionRefusedException;
 import com.integrallis.memory.api.review.ReviewItem;
 import com.integrallis.memory.api.review.ReviewResolution;
 import com.integrallis.memory.api.security.Principal;
@@ -39,10 +40,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The review queue over REST (#84). {@code GET /api/v1/review?userId=&status=OPEN} lists a
- * segment's items; {@code POST /api/v1/review/{id}/resolve} with {@code userId}, {@code action}
- * (KEEP_INCUMBENT, ACCEPT_CANDIDATE, KEEP_BOTH, DISMISS), {@code authority} and {@code reason}
- * settles one as a journalled admission. An unknown or already-settled item is 404.
+ * The review queue over REST (#84). {@code GET /api/v1/review?userId=&status=OPEN&olderThan=PT1H}
+ * lists a segment's items, optionally only those that have waited at least an ISO-8601 duration;
+ * {@code POST /api/v1/review/{id}/resolve} with {@code userId}, an optional {@code agentId} (an
+ * agent acting for that user, as on the memory endpoints), {@code action} (KEEP_INCUMBENT,
+ * ACCEPT_CANDIDATE, KEEP_BOTH, DISMISS), {@code authority} and {@code reason} settles one as a
+ * journalled admission naming the resolver. Listing is a read; resolving is a write, so a caller
+ * that does not act for the segment, a read-only attachment, or an authority the segment's write
+ * policy refuses is 403. An unknown or already-settled item is 404; a malformed parameter is 400.
  */
 @RestController
 @RequestMapping("/api/v1/review")
@@ -60,13 +65,17 @@ public class ReviewController {
   public ResponseEntity<ApiResponse<List<ReviewItem>>> list(
       @RequestParam String userId,
       @RequestParam(required = false) String namespace,
-      @RequestParam(defaultValue = "OPEN") String status) {
+      @RequestParam(required = false) String agentId,
+      @RequestParam(defaultValue = "OPEN") String status,
+      @RequestParam(required = false) String olderThan) {
     var tenant = namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+    var who = principalFor(userId, tenant, agentId);
+    var scope = MemoryScope.of(tenant, userId);
+    var state = ReviewItem.Status.valueOf(status.toUpperCase(Locale.ROOT));
     var items =
-        memory.reviewItems(
-            Principal.user(userId, tenant),
-            MemoryScope.of(tenant, userId),
-            ReviewItem.Status.valueOf(status.toUpperCase(Locale.ROOT)));
+        olderThan == null || olderThan.isBlank()
+            ? memory.reviewItems(who, scope, state)
+            : memory.reviewItems(who, scope, state, durationOf(olderThan));
     return ResponseEntity.ok(
         ApiResponse.success(items, items.size() + " " + status.toLowerCase(Locale.ROOT)));
   }
@@ -81,13 +90,29 @@ public class ReviewController {
     }
     var resolved =
         memory.resolve(
-            Principal.user(userId, tenant),
+            principalFor(userId, tenant, request.get("agentId")),
             MemoryScope.of(tenant, userId),
             id,
             ReviewResolution.Action.valueOf(require(request, "action").toUpperCase(Locale.ROOT)),
             WriteAuthority.parse(require(request, "authority")),
             request.getOrDefault("reason", ""));
     return ResponseEntity.ok(ApiResponse.success(resolved, "resolved"));
+  }
+
+  /** The user, or an agent acting for them: the same rule the memory endpoints apply. */
+  private static Principal principalFor(String userId, String tenant, String agentId) {
+    return agentId == null || agentId.isBlank()
+        ? Principal.user(userId, tenant)
+        : Principal.agent(agentId, tenant, userId);
+  }
+
+  private static java.time.Duration durationOf(String text) {
+    try {
+      return java.time.Duration.parse(text);
+    } catch (java.time.format.DateTimeParseException e) {
+      throw new IllegalArgumentException(
+          "olderThan must be an ISO-8601 duration such as PT1H: " + text, e);
+    }
   }
 
   private static String require(Map<String, String> request, String key) {
@@ -110,7 +135,8 @@ public class ReviewController {
 
   @ExceptionHandler({
     SecuredMemoryStore.AccessDeniedException.class,
-    SecuredMemoryStore.ReadOnlyAttachmentException.class
+    SecuredMemoryStore.ReadOnlyAttachmentException.class,
+    ResolutionRefusedException.class
   })
   public ResponseEntity<ApiResponse<Void>> denied(RuntimeException e) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
