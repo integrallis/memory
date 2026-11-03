@@ -244,7 +244,11 @@ EOS
     stop_server
   fi
   case "$done_rc" in
-    arm:0) status=ok ;;
+    arm:0) status=ok
+      # an arm that exits 0 can still have failed questions (a hosted call refused mid-run, e.g. an
+      # exhausted account); the summary keeps such a run out of the mean, and the manifest says so too
+      qf=$(python3 -c 'import glob,json,sys; f=sorted(glob.glob(sys.argv[1]+"/results_*.json")); print(json.load(open(f[-1])).get("question_failures",0) if f else 0)' "$rdir" 2>/dev/null || echo 0)
+      [[ "${qf:-0}" != "0" ]] && status="damaged ($qf questions failed)" ;;
     preflight:*) status="preflight-failed" ;;
     *) status="arm-failed ($done_rc)" ;;
   esac

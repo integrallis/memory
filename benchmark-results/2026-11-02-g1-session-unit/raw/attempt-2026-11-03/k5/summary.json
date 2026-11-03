@@ -1,0 +1,117 @@
+{
+  "manifest": [
+    "replicates.json"
+  ],
+  "arm": "lme-s-session-k5",
+  "arm_file": "memory-bench/vps/arms/lme-s-session-k5.json",
+  "competency": "LongMemEval-S",
+  "aggregate": {
+    "requested": 3,
+    "completed": 0,
+    "metric": null,
+    "secondary_metric": null,
+    "cost": {
+      "reader_tokens_in_mean": "n/a",
+      "search_ms_p50": "n/a",
+      "search_ms_p95": "n/a",
+      "hosted_calls_total": "n/a",
+      "ingest_wall_s": "n/a",
+      "store_rejections": "n/a"
+    },
+    "missing": [
+      "lme-s-session-k5-r2",
+      "lme-s-session-k5-r3"
+    ],
+    "damaged": [
+      "lme-s-session-k5-r1"
+    ],
+    "score_sd": null,
+    "secondary_sd": null,
+    "t95_df": null,
+    "t95_half_width": null,
+    "score_ci95": null,
+    "per_sample_mean": {}
+  },
+  "replicates": [
+    {
+      "label": "lme-s-session-k5-r1",
+      "dir": "r1-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "6880de8603a787fa243bc16084632f2bd7a208be53b99f6398998bb0e37b8050",
+      "commit": "2a37d06",
+      "status": "damaged",
+      "results_file": "r1-cpx62/results_LongMemEval-S_20261103_004531.json",
+      "run_tag": "lme-s-session-k5-r1",
+      "timestamp": "2026-11-02T20:34:41.447347+00:00",
+      "metric": "judged acc",
+      "secondary_metric": "task-avg",
+      "score": 65.38,
+      "secondary": 65.24,
+      "questions": 260,
+      "question_failures": 240,
+      "arm": "judged-session",
+      "judge_model": "gpt-4o-2024-08-06",
+      "judge_models_resolved": {
+        "gpt-4o-2024-08-06": 527
+      },
+      "ingest_turns_per_second": 2.26,
+      "openai_retries": 693,
+      "prompt": null,
+      "split": "s",
+      "reader_model": "gpt-4o-mini-2024-07-18",
+      "reader_models_resolved": {
+        "gpt-4o-mini-2024-07-18": 533
+      },
+      "cost": {
+        "reader_tokens_in_mean": 14071.3,
+        "search_ms_p50": 173.1,
+        "search_ms_p95": 347.0,
+        "hosted_calls_total": 1545,
+        "ingest_wall_s": "n/a",
+        "store_rejections": 0
+      },
+      "server": {
+        "build": "0.0.1-SNAPSHOT",
+        "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off",
+        "index": "VectorCollectionIndex",
+        "embedder": "gemma",
+        "facts": "false",
+        "factsModel": "",
+        "supersede": "true"
+      },
+      "server_after": {
+        "factsModelResolved": "",
+        "factsResponseMismatches": "",
+        "factsCallFailures": ""
+      },
+      "per_sample": {
+        "multi-session": 53.38,
+        "single-session-preference": 60.0,
+        "single-session-user": 95.71,
+        "temporal-reasoning": 51.85,
+        "abstention": 72.22
+      },
+      "reason": "240 failed question(s); kept out of the mean"
+    },
+    {
+      "label": "lme-s-session-k5-r2",
+      "dir": "r2-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "6880de8603a787fa243bc16084632f2bd7a208be53b99f6398998bb0e37b8050",
+      "commit": "2a37d06",
+      "status": "missing",
+      "reason": "arm failed (rc=1), see arm-driver.log"
+    },
+    {
+      "label": "lme-s-session-k5-r3",
+      "dir": "r3-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "6880de8603a787fa243bc16084632f2bd7a208be53b99f6398998bb0e37b8050",
+      "commit": "2a37d06",
+      "status": "missing",
+      "reason": "arm failed (rc=1), see arm-driver.log"
+    }
+  ],
+  "arm_mismatches": [],
+  "budget_check": null
+}

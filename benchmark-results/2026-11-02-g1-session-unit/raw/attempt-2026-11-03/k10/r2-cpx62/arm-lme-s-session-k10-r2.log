@@ -1,0 +1,25 @@
+=== 2026-11-03T00:54:05Z START: /root/venv/bin/python -u run_longmemeval.py --dataset /root/datasets/longmemeval_s_cleaned.json --download --model gpt-4o-mini-2024-07-18 --judge-model gpt-4o-2024-08-06 --retrieve-num 10 --store-workers 4 --index-roles user --reading cot --history-format json --index-unit session --cutoffs 5,10 --judge-mode both --require facts=false --require graphHops=0 --require embedder=gemma --run-tag lme-s-session-k10-r2 --output-dir /root/results/lme-s-session-k10-r2 ===
+LongMemEval-S judged-session arm — reader gpt-4o-mini-2024-07-18, judge gpt-4o-2024-08-06, k=10, reading=cot, history=json, index-roles=user, tag lme-s-session-k10-r2
+questions: 500 of 500
+Traceback (most recent call last):
+  File "/root/harness/run_longmemeval.py", line 691, in <module>
+    main()
+  File "/root/harness/run_longmemeval.py", line 498, in main
+    probe(client.openai, args.model, "reader")
+  File "/root/harness/run_longmemeval.py", line 189, in probe
+    response = client_openai.chat.completions.create(**kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/venv/lib/python3.12/site-packages/openai/_utils/_utils.py", line 298, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/root/venv/lib/python3.12/site-packages/openai/resources/chat/completions/completions.py", line 1611, in create
+    return self._post(
+           ^^^^^^^^^^^
+  File "/root/venv/lib/python3.12/site-packages/openai/_base_client.py", line 1474, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/venv/lib/python3.12/site-packages/openai/_base_client.py", line 1248, in request
+    raise self._make_status_error_from_response(err.response) from None
+openai.RateLimitError: Error code: 429 - You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.
+=== 2026-11-03T00:54:10Z FAILED rc=1: /root/venv/bin/python -u run_longmemeval.py --dataset /root/datasets/longmemeval_s_cleaned.json --download --model gpt-4o-mini-2024-07-18 --judge-model gpt-4o-2024-08-06 --retrieve-num 10 --store-workers 4 --index-roles user --reading cot --history-format json --index-unit session --cutoffs 5,10 --judge-mode both --require facts=false --require graphHops=0 --require embedder=gemma --run-tag lme-s-session-k10-r2 --output-dir /root/results/lme-s-session-k10-r2 ===
+!!! ARM FAILED — any partial result in this log is NOT a result !!!

@@ -1,0 +1,65 @@
+{
+  "manifest": [
+    "replicates.json"
+  ],
+  "arm": "lme-s-session-k10",
+  "arm_file": "memory-bench/vps/arms/lme-s-session-k10.json",
+  "competency": "LongMemEval-S",
+  "aggregate": {
+    "requested": 3,
+    "completed": 0,
+    "metric": null,
+    "secondary_metric": null,
+    "cost": {
+      "reader_tokens_in_mean": "n/a",
+      "search_ms_p50": "n/a",
+      "search_ms_p95": "n/a",
+      "hosted_calls_total": "n/a",
+      "ingest_wall_s": "n/a",
+      "store_rejections": "n/a"
+    },
+    "missing": [
+      "lme-s-session-k10-r1",
+      "lme-s-session-k10-r2",
+      "lme-s-session-k10-r3"
+    ],
+    "damaged": [],
+    "score_sd": null,
+    "secondary_sd": null,
+    "t95_df": null,
+    "t95_half_width": null,
+    "score_ci95": null,
+    "per_sample_mean": {}
+  },
+  "replicates": [
+    {
+      "label": "lme-s-session-k10-r1",
+      "dir": "r1-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "6880de8603a787fa243bc16084632f2bd7a208be53b99f6398998bb0e37b8050",
+      "commit": "2a37d06",
+      "status": "missing",
+      "reason": "arm failed (rc=1), see arm-driver.log"
+    },
+    {
+      "label": "lme-s-session-k10-r2",
+      "dir": "r2-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "6880de8603a787fa243bc16084632f2bd7a208be53b99f6398998bb0e37b8050",
+      "commit": "2a37d06",
+      "status": "missing",
+      "reason": "arm failed (rc=1), see arm-driver.log"
+    },
+    {
+      "label": "lme-s-session-k10-r3",
+      "dir": "r3-cpx62",
+      "box_type": "cpx62",
+      "jar_sha256": "6880de8603a787fa243bc16084632f2bd7a208be53b99f6398998bb0e37b8050",
+      "commit": "2a37d06",
+      "status": "missing",
+      "reason": "arm failed (rc=1), see arm-driver.log"
+    }
+  ],
+  "arm_mismatches": [],
+  "budget_check": null
+}

@@ -51,3 +51,15 @@ close the gap, the embedder's handling of long session documents is the next sus
 
 - 2026-11-02 harness: `--index-unit turn|session` (`session_text`, a session key read whole in
   `history_string`, `hit_keys` carries it), arms `lme-s-session-k{5,10}`, `check_cutoffs.py` extended.
+
+- 2026-11-03T00:22–00:58Z **attempt failed, not measured.** Both arms ran on the queue box on the
+  integration jar (`run/67-with-65`, commit `2a37d06`, mapped in
+  `docs/history/2026-11-02-rewrite-map.tsv`). The OpenAI account ran out of credits at about
+  00:46Z ("You have no credits remaining", HTTP 429): k=5 r1 reached question 260 and recorded 240
+  failed questions (kept out of the mean by `summarize_replicates.py` as damaged); k=5 r2–r3 and
+  k=10 r1–r3 failed at their first hosted call. The summaries average over **0** valid replicates
+  and no number from this attempt is quoted. Raw logs and summaries are kept in
+  `raw/attempt-2026-11-03/` as the record of the failure. The owner then stopped all spend; the
+  arm is not re-run. `replicates.sh` now writes `damaged (N questions failed)` into the manifest
+  for such a run instead of `ok`.
+
