@@ -315,6 +315,53 @@ public class MemoryServerConfig {
     return settings;
   }
 
+  /**
+   * The deployment's policy as one object (#36): a profile file when {@code memory.server.profile}
+   * names one (which then supplies every policy setting below), otherwise the individual
+   * properties, as the profile {@code adhoc}. Everything that applies policy reads this bean, so a
+   * setting means the same thing on every path.
+   */
+  @Bean
+  public com.integrallis.memory.server.profile.MemoryProfile memoryProfile(
+      @Value("${memory.server.profile:}") String profileFile,
+      @Value("${memory.server.admission.supersede:true}") boolean supersede,
+      @Value("${memory.server.admission.policy.may-admit:ALL}") String mayAdmit,
+      @Value("${memory.server.admission.policy.may-supersede:ALL}") String maySupersede,
+      @Value("${memory.server.admission.policy.scopes:}") String scopePolicies,
+      @Value("${memory.server.isolation.require-agent:false}") boolean requireAgent,
+      @Value("${memory.server.isolation.require-session:false}") boolean requireSession,
+      @Value("${memory.server.isolation.agent-private:false}") boolean agentPrivate,
+      @Value("${memory.server.isolation.grants:}") String agentGrants,
+      @Value("${memory.server.validation.validator:none}") String validatorKind,
+      @Value("${memory.server.validation.file-root:}") String validationRoot,
+      @Value("${memory.server.events.enabled:false}") boolean eventsEnabled,
+      @Value("${memory.server.review.enabled:false}") boolean reviewQueue)
+      throws java.io.IOException {
+    if (profileFile != null && !profileFile.isBlank()) {
+      var path = java.nio.file.Path.of(profileFile);
+      var profile =
+          com.integrallis.memory.server.profile.ProfileLoader.load(
+              java.nio.file.Files.readString(path), path.toString());
+      System.out.println(
+          "[memory-server] profile: " + profile.name() + " (" + profile.hash() + ") from " + path);
+      return profile;
+    }
+    return new com.integrallis.memory.server.profile.MemoryProfile(
+        "adhoc",
+        supersede,
+        mayAdmit,
+        maySupersede,
+        scopePolicies,
+        requireAgent,
+        requireSession,
+        agentPrivate,
+        agentGrants,
+        validatorKind,
+        validationRoot,
+        eventsEnabled,
+        reviewQueue);
+  }
+
   @Bean(destroyMethod = "close")
   public Memory memory(
       Embedder embedder,
@@ -328,19 +375,9 @@ public class MemoryServerConfig {
           rerankers,
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.index:vectors}") String indexKind,
-      @Value("${memory.server.admission.supersede:true}") boolean supersede,
       @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
       @Value("${memory.server.audit.journal:}") String journalFile,
-      @Value("${memory.server.admission.policy.may-admit:ALL}") String mayAdmit,
-      @Value("${memory.server.admission.policy.may-supersede:ALL}") String maySupersede,
-      @Value("${memory.server.admission.policy.scopes:}") String scopePolicies,
-      @Value("${memory.server.isolation.require-agent:false}") boolean requireAgent,
-      @Value("${memory.server.isolation.require-session:false}") boolean requireSession,
-      @Value("${memory.server.isolation.agent-private:false}") boolean agentPrivate,
-      @Value("${memory.server.isolation.grants:}") String agentGrants,
-      @Value("${memory.server.validation.validator:none}") String validatorKind,
-      @Value("${memory.server.review.enabled:false}") boolean reviewQueue,
-      @Value("${memory.server.validation.file-root:}") String validationRoot,
+      com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
     var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
@@ -351,7 +388,7 @@ public class MemoryServerConfig {
     // memory already extracts claims, so if extraction alone carries the effect the contribution
     // belongs to that line and not to this one. A toggle nobody can set is an experiment nobody
     // can run.
-    if (!supersede) {
+    if (!profile.supersede()) {
       builder.admission(
           com.integrallis.memory.api.admission.AdmissionSettings.defaults()
               .withoutContradictionDetection());
@@ -441,40 +478,32 @@ public class MemoryServerConfig {
     // Who may admit and who may supersede, per scope (#22). Parsed strictly: an unknown authority
     // or
     // a malformed scope entry stops the server rather than leaving a policy that governs nothing.
-    var writePolicies =
-        com.integrallis.memory.api.admission.WritePolicies.parse(
-            mayAdmit, maySupersede, scopePolicies);
+    var writePolicies = profile.writePolicies();
     memory.engine().writePolicies(writePolicies);
     System.out.println("[memory-server] write policy: " + writePolicies.describe());
     // Agents as principals (#83): required scope components, agent privacy, cross-agent grants.
-    var isolation =
-        com.integrallis.memory.api.security.IsolationPolicy.parse(
-            requireAgent, requireSession, agentPrivate, agentGrants);
+    var isolation = profile.isolation();
     memory.secured().isolation(isolation);
     System.out.println("[memory-server] isolation: " + isolation.describe());
     // The review queue (#84): conflicts admission leaves standing wait for a person, their
     // candidates out of recall until settled. Off by default, which is how every row was measured.
-    memory.engine().reviewQueue(reviewQueue);
-    System.out.println("[memory-server] review queue: " + (reviewQueue ? "on" : "off"));
+    memory.engine().reviewQueue(profile.reviewQueue());
+    System.out.println("[memory-server] review queue: " + (profile.reviewQueue() ? "on" : "off"));
     // Validation on read (#25): off unless a validator is named. A check on read is a write on read
     // (each outcome is a verification event), so a measurement taken with it on is a different one.
-    switch (validatorKind) {
+    switch (profile.validator()) {
       case "none" -> System.out.println("[memory-server] validator: none");
       case "file-citation" -> {
-        if (validationRoot == null || validationRoot.isBlank()) {
-          throw new IllegalArgumentException(
-              "memory.server.validation.validator=file-citation needs memory.server.validation.file-root");
-        }
         memory
             .secured()
             .validator(
                 new com.integrallis.memory.core.validation.FileCitationValidator(
-                    java.nio.file.Path.of(validationRoot)));
-        System.out.println("[memory-server] validator: file-citation over " + validationRoot);
+                    java.nio.file.Path.of(profile.fileRoot())));
+        System.out.println("[memory-server] validator: file-citation over " + profile.fileRoot());
       }
       default ->
           throw new IllegalArgumentException(
-              "unknown validator '" + validatorKind + "' -- expected none or file-citation");
+              "unknown validator '" + profile.validator() + "' -- expected none or file-citation");
     }
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
     // guess is the fallback. Without this the store read only what a model wrote on each claim, so

@@ -26,7 +26,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -53,9 +52,9 @@ public class EventController {
   private final boolean enabled;
 
   public EventController(
-      Memory memory, @Value("${memory.server.events.enabled:false}") boolean enabled) {
+      Memory memory, com.integrallis.memory.server.profile.MemoryProfile profile) {
     this.memory = memory;
-    this.enabled = enabled;
+    this.enabled = profile.eventsEnabled();
   }
 
   @PostMapping
