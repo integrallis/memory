@@ -72,6 +72,7 @@ public final class OkfExport {
           "generated.by",
           "generated.at",
           "links",
+          "attestation",
           "path");
   private static final Set<String> NOT_RENDERED =
       Set.of(WriteAuthority.KEY, Verification.VERIFIED_KEY);
@@ -276,17 +277,20 @@ public final class OkfExport {
         }
       }
     }
+    // An attested computation (#59) from its first-class keys, in OKF's block shape; okf.* only
+    // for a block the import could not read, written back verbatim as it came in.
+    var attestation = com.integrallis.memory.api.provenance.Attestation.of(meta);
+    if (attestation.isPresent()) {
+      OkfAttestation.write(out, attestation.get());
+    } else if (meta.containsKey(META + "attestation")) {
+      verbatim(out, "attestation", meta.get(META + "attestation"));
+    }
     for (var entry : new TreeMap<>(meta).entrySet()) {
       var key = entry.getKey();
       if (!key.startsWith(META) || OKF_OWN.contains(key.substring(META.length()))) {
         continue;
       }
-      var name = key.substring(META.length());
-      if (entry.getValue().contains("\n")) {
-        out.append(name).append(":\n").append(entry.getValue()).append('\n');
-      } else {
-        out.append(name).append(": ").append(entry.getValue()).append('\n');
-      }
+      verbatim(out, key.substring(META.length()), entry.getValue());
     }
 
     var validity = record.validity();
@@ -336,6 +340,15 @@ public final class OkfExport {
     }
     out.append("---\n").append(record.content()).append('\n');
     return out.toString();
+  }
+
+  /** A key kept verbatim as the import read it: its block lines, or its inline value. */
+  private static void verbatim(StringBuilder out, String name, String value) {
+    if (value.contains("\n")) {
+      out.append(name).append(":\n").append(value).append('\n');
+    } else {
+      out.append(name).append(": ").append(value).append('\n');
+    }
   }
 
   private static void scalar(StringBuilder out, String key, String value) {

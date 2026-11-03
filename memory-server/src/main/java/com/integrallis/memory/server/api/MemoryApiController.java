@@ -19,6 +19,8 @@ import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.model.AuthoredStatus;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Attestation;
+import com.integrallis.memory.api.provenance.ProvenanceKind;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.Principal;
@@ -31,6 +33,7 @@ import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.server.api.dto.ApiResponse;
+import com.integrallis.memory.server.api.dto.AttestationBody;
 import com.integrallis.memory.server.api.dto.MemoryRequest;
 import com.integrallis.memory.server.api.dto.MemoryResponse;
 import com.integrallis.memory.server.api.dto.SearchRequest;
@@ -191,6 +194,7 @@ public class MemoryApiController {
       metadata.put(LifecycleMaintenance.PINNED_KEY, "true");
     }
     putLifecycle(metadata, request);
+    var attested = putAttestation(metadata, request);
 
     // Fact-level storage, when configured: a page stored whole cannot notice that one sentence
     // in it has since been contradicted, because retrieval returns the page and the model cannot
@@ -206,8 +210,10 @@ public class MemoryApiController {
     // Unset inherits the server's setting, which is what every built-in does and what every
     // measurement in EVIDENCE.md was taken under.
     var typePolicy = policyFor(request.memoryType());
+    // An attested value (#59) is stored whole: its attestation is about this text, and a claim a
+    // model extracted from it would be an opinion carrying a computation's provenance.
     var facts =
-        typePolicy.extractClaims().orElse(true)
+        !attested && typePolicy.extractClaims().orElse(true)
             ? factExtractor.extract(request.text(), known)
             : java.util.List.<com.integrallis.memory.api.inference.FactExtractor.Fact>of();
     if (!facts.isEmpty()) {
@@ -447,6 +453,11 @@ public class MemoryApiController {
       metadata.remove(LifecycleMaintenance.PINNED_KEY);
     }
     putLifecycle(metadata, request);
+    // A new value does not inherit the attestation of the one it replaces (#59); the same text
+    // re-stored keeps it, and a request that declares one replaces it.
+    if (!putAttestation(metadata, request) && !request.text().equals(old.content())) {
+      Attestation.strip(metadata);
+    }
 
     var replacement =
         MemoryRecord.create(newId(), old.scope(), type, request.text(), metadata, Instant.now());
@@ -908,7 +919,22 @@ public class MemoryApiController {
         csvList(record.metadata().get("entities")),
         record.metadata(),
         AuthoredStatus.of(record.metadata()).map(AuthoredStatus::declared).orElse(null),
-        StaleAfter.of(record.metadata()).map(StaleAfter::declared).orElse(null));
+        StaleAfter.of(record.metadata()).map(StaleAfter::declared).orElse(null),
+        ProvenanceKind.of(record.metadata()).declared(),
+        Attestation.of(record.metadata()).map(AttestationBody::of).orElse(null));
+  }
+
+  /**
+   * The attestation a request declares (#59), validated before anything runs, written into the
+   * metadata; whether there was one. One that names nothing is refused rather than stored, since it
+   * would make the memory "attested" while saying nothing about any computation.
+   */
+  private static boolean putAttestation(Map<String, String> metadata, MemoryRequest request) {
+    if (request.attestation() == null) {
+      return false;
+    }
+    request.attestation().toAttestation().putInto(metadata);
+    return true;
   }
 
   /**

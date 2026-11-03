@@ -68,9 +68,19 @@ public final class ProfileApplier {
                     java.nio.file.Path.of(profile.fileRoot())));
         System.out.println("[memory-server] validator: file-citation over " + profile.fileRoot());
       }
+      case "attested-computation" -> {
+        // #59: re-runs only the built-in, pure computations; anything else is unresolvable.
+        memory
+            .secured()
+            .validator(new com.integrallis.memory.core.validation.AttestedComputationValidator());
+        System.out.println("[memory-server] validator: attested-computation");
+      }
       default ->
           throw new IllegalArgumentException(
-              "unknown validator '" + profile.validator() + "' -- expected none or file-citation");
+              "unknown validator '"
+                  + profile.validator()
+                  + "' -- expected "
+                  + String.join(", ", MemoryProfile.VALIDATORS));
     }
     return memory;
   }

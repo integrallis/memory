@@ -82,7 +82,7 @@ class ProjectionFormatTest {
     var result = OkfValidator.validate(FIXTURE);
 
     assertThat(result.declaredVersion()).isEqualTo("0.2");
-    assertThat(result.conceptCount()).isEqualTo(7);
+    assertThat(result.conceptCount()).isEqualTo(8);
     assertThat(result.errors()).isEmpty();
     assertThat(result.warnings()).isEmpty();
     assertThat(result.gateFindings()).isEmpty();
@@ -220,6 +220,21 @@ class ProjectionFormatTest {
         expected.put(
             "verified", verifications.stream().map(ProjectionFormatTest::verified).toList());
       }
+      // #59: an attested value carries OKF's attestation key; an asserted one does not.
+      com.integrallis.memory.api.provenance.Attestation.of(record.metadata())
+          .ifPresent(
+              a -> {
+                var flat = new LinkedHashMap<String, String>();
+                a.metadata()
+                    .forEach(
+                        (k, v) ->
+                            flat.put(
+                                k.substring(
+                                    com.integrallis.memory.api.provenance.Attestation.PREFIX
+                                        .length()),
+                                v));
+                expected.put("attestation", flat);
+              });
       expected.put("memory.id", record.id());
       expected.put("memory.tenant", record.scope().tenantId());
       expected.put("memory.scope", record.scope().scopeId());
@@ -248,6 +263,22 @@ class ProjectionFormatTest {
       assertThat(fm).as(file.toString()).containsExactlyEntriesOf(expected);
       assertThat(content(file)).isEqualTo(record.content());
     }
+  }
+
+  /** #59: the fixture holds both kinds, and the projection tells them apart by the OKF key. */
+  @Test
+  void anAttestedRecordIsDistinguishableFromAnAssertedOneInItsFile() throws IOException {
+    var kinds = new java.util.TreeMap<String, String>();
+    for (var file : recordFiles()) {
+      var fm = frontMatter(file);
+      var record = scenario.records.get((String) fm.get("memory.id"));
+      var kind = com.integrallis.memory.api.provenance.ProvenanceKind.of(record.metadata());
+      assertThat(fm.containsKey("attestation"))
+          .as(file.toString())
+          .isEqualTo(kind == com.integrallis.memory.api.provenance.ProvenanceKind.ATTESTED);
+      kinds.put(record.id(), kind.declared());
+    }
+    assertThat(kinds).containsEntry("invoice-total", "attested").containsValue("asserted");
   }
 
   /** The hash a file states is recomputable from the file alone — the write path's (#15) check. */

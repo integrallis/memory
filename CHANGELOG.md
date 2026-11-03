@@ -210,6 +210,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
   projection renders an authored status in `status` for an open record. REST takes `status` and
   `staleAfter` on store and update (anything else is a 400) and returns them on every record;
   `/api/v1/config` reports `authoredLifecycle`.
+- Attested computation (W8.10, #59). `Attestation` is OKF's `AttestedComputation` (runtime,
+  computation, executor, attester, parameters) plus this library's `inputs` and `output`, stored as
+  `attestation.*` record metadata and part of the content hash; `ProvenanceKind.of` says whether a
+  memory is attested or asserted. `AttestedComputationValidator` (`validation.validator:
+  attested-computation`, off by default) re-runs only `sum`, `product` and `sha256` on the runtime
+  `memory-builtin/1`: confirmed when the re-run gives the attested output and the content states
+  it, refuted when it does not (a tampered output or input is withheld on recall), unresolvable for
+  anything else, which is never executed. OKF import reads the `attestation` block (an unreadable
+  one stays `okf.attestation` and is reported) and export writes it back, so the round trip keeps
+  it. The projection renders an OKF `attestation` key for an attested record (the `projection/v1`
+  fixture and spec gained one attested record, `invoice-total`); REST takes `attestation` on store
+  and update and returns `provenance` and `attestation` on every record; `/api/v1/config` reports
+  `attestedComputation`; MCP search and get, the Spring AI recall advisor and the LangChain4j
+  retriever mark attested values. A changed value drops the attestation it no longer matches (REST
+  update, projection write-back), and an attested REST write is never split into facts. See
+  `docs/attested-computation.md`.
 - A complete, readable journal (W8.1, #50) and verification listing (W8.2, #51). The three
   record-changing operations that wrote no line now do: a direct `remember` (ADMITTED, "direct
   write"), an outright `forget` (EXCISED), and the closed version in `supersede` (RETIRED, `otherId`

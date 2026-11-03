@@ -121,6 +121,39 @@ class ProjectionWriteBackTest {
     }
   }
 
+  /** #59: an edited value does not keep the attestation of the value the computation produced. */
+  @Test
+  void anEditedAttestedBodyDropsTheAttestationItNoLongerMatches() throws IOException {
+    edit(
+        "invoice-total.md",
+        "The March invoice total is 42.50.\n",
+        "The March invoice total is 45.00.\n");
+
+    var report = apply();
+
+    assertThat(report.changes())
+        .singleElement()
+        .extracting(c -> c.kind())
+        .isEqualTo(Kind.SUPERSEDED);
+    var edited =
+        store.get(ProjectionScenario.SCOPE, report.changes().getFirst().detail()).orElseThrow();
+    assertThat(com.integrallis.memory.api.provenance.ProvenanceKind.of(edited.metadata()))
+        .isEqualTo(com.integrallis.memory.api.provenance.ProvenanceKind.ASSERTED);
+    assertThat(edited.metadata()).doesNotContainKey("attestation.output");
+    var old = store.get(ProjectionScenario.SCOPE, "invoice-total").orElseThrow();
+    assertThat(com.integrallis.memory.api.provenance.Attestation.of(old.metadata())).isPresent();
+  }
+
+  @Test
+  void anEditToTheRenderedAttestationIsRefused() throws IOException {
+    edit("invoice-total.md", "  output: \"42.50\"\n", "  output: \"45.00\"\n");
+
+    var report = apply();
+
+    assertThat(report.changes()).singleElement().extracting(c -> c.kind()).isEqualTo(Kind.REFUSED);
+    assertThat(report.changes().getFirst().detail()).contains("'attestation' is the store's");
+  }
+
   @Test
   void anEditedBodySupersedesAndTheOldReadingMovesToHistory() throws IOException {
     edit(

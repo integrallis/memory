@@ -66,9 +66,9 @@ class ProjectionRenderTest {
     var report = Projection.render(store, ProjectionScenario.SCOPE, dir);
 
     assertThat(tree(dir)).containsExactlyEntriesOf(tree(ProjectionFormatTest.FIXTURE));
-    assertThat(report.current()).isEqualTo(2);
+    assertThat(report.current()).isEqualTo(3);
     assertThat(report.closed()).isEqualTo(3);
-    assertThat(report.journalLines()).isEqualTo(8);
+    assertThat(report.journalLines()).isEqualTo(9);
     assertThat(report.journalReadable()).isTrue();
     assertThat(report.removed()).isEmpty();
   }
@@ -182,10 +182,10 @@ class ProjectionRenderTest {
     assertThat(names).doesNotContain("jordan").doesNotContain("contact-preference");
     assertThat(report.current()).isZero();
     assertThat(report.closed()).isZero();
-    assertThat(report.removed()).hasSize(5);
+    assertThat(report.removed()).hasSize(6);
     assertThat(tree(dir).get("log.md"))
         .contains("EXCISED request-77")
-        .contains("erased 5 memories");
+        .contains("erased 6 memories");
     assertThat(OkfValidator.validate(dir).cleanUnderStrictAndDrift()).isTrue();
   }
 

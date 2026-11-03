@@ -19,6 +19,7 @@ import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.model.AuthoredStatus;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Attestation;
 import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.temporal.InvalidationClaim;
@@ -352,6 +353,20 @@ public final class Projection {
         scalar(out, "    trust", v.conferred().name());
         v.note().ifPresent(note -> scalar(out, "    note", note));
       }
+    }
+    // An attested computation (#59) under OKF's key, so an attested value is told from an
+    // asserted one by any OKF reader. Flat: the stored entries without their prefix, because the
+    // write path reads one level of nesting. The entries also stay in memory.metadata, which is
+    // what the content hash is recomputed from and what a write-back edits.
+    var attestation = Attestation.of(record.metadata());
+    if (attestation.isPresent()) {
+      out.append("attestation:\n");
+      attestation
+          .get()
+          .metadata()
+          .forEach(
+              (key, value) ->
+                  scalar(out, "  " + key.substring(Attestation.PREFIX.length()), value));
     }
     scalar(out, "memory.id", record.id());
     scalar(out, "memory.tenant", record.scope().tenantId());

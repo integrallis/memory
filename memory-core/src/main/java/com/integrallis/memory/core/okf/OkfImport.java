@@ -58,6 +58,10 @@ import java.util.TreeMap;
  *   <li>{@code status} and {@code stale_after} become the record's authored lifecycle (#58), under
  *       the same keys ({@link com.integrallis.memory.api.model.AuthoredStatus}, {@link
  *       StaleAfter}); a value OKF does not define is kept as {@code okf.*} and reported instead;
+ *   <li>{@code attestation} becomes the record's {@link
+ *       com.integrallis.memory.api.provenance.Attestation} (#59), under its {@code attestation.*}
+ *       keys, which makes the memory attested rather than asserted; a block that cannot be read is
+ *       kept as {@code okf.attestation} and reported instead;
  *   <li>everything else ({@code title}, {@code description}, {@code resource}, {@code tags}, {@code
  *       governance}, {@code code_refs}, {@code sources}, {@code generated.by}, links and unknown
  *       keys) is kept verbatim as {@code okf.*} metadata and listed in the report as homeless:
@@ -272,6 +276,18 @@ public final class OkfImport {
       metadata.put(Verification.VERIFIED_KEY, Verification.encode(verifications));
     }
     for (var extra : concept.extra().entrySet()) {
+      if (extra.getKey().equals("attestation")) {
+        // An attested computation (#59) is first-class under Attestation's keys. A block this
+        // reader cannot read stays homeless, verbatim, with the reason: a guessed attestation
+        // would claim a computation the author did not describe.
+        var read = OkfAttestation.read(extra.getValue());
+        if (read.attestation() != null) {
+          read.attestation().putInto(metadata);
+        } else if (keep(metadata, homeless, "attestation", extra.getValue())) {
+          homeless.add("attestation (not carried as attestation: " + read.problem() + ")");
+        }
+        continue;
+      }
       if (extra.getKey().startsWith(MEMORY_NAMESPACE)) {
         // This library's own keys in an export or projection (validity, hash, id): read by our
         // own reader, not by the generic import, and said so rather than absorbed as metadata.

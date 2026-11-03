@@ -297,6 +297,12 @@ public class ConfigController {
     config.put(
         "authoredLifecycle",
         com.integrallis.memory.core.LifecycleMaintenance.describeAuthoredLifecycle());
+    // Attested computation (#59): every record says attested or asserted; what a re-run can check
+    // is fixed in code, and whether one runs on recall is the validator below.
+    config.put(
+        "attestedComputation",
+        "provenance=attested|asserted identity=in-content-hash rerun-by="
+            + com.integrallis.memory.core.validation.AttestedComputationValidator.describePolicy());
     // Whether the invalidation-event webhook (#26) can retire claims on this server.
     config.put("eventsEnabled", String.valueOf(profile.eventsEnabled()));
     // The deployment profile (#36, #37): its name, its hash, and every field as applied.

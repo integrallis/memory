@@ -88,6 +88,48 @@ class MemoryToolsTest {
     assertThat(found).contains("window seats").contains("[semantic]");
   }
 
+  /** #59: an agent reading search or get can tell a computed value from an opinion. */
+  @Test
+  void anAttestedValueIsMarkedAndAnAssertedOneIsNot() {
+    var inputs = new java.util.LinkedHashMap<String, String>();
+    inputs.put("net", "40.00");
+    inputs.put("tax", "2.50");
+    var metadata = new java.util.HashMap<String, String>(Map.of("authority", "PIPELINE"));
+    com.integrallis.memory.core.validation.AttestedComputationValidator.attest(
+            "sum", inputs, "billing-batch", "")
+        .putInto(metadata);
+    memory.remember(
+        com.integrallis.memory.api.security.Principal.user("jordan", "acme"),
+        com.integrallis.memory.api.model.MemoryRecord.create(
+            "invoice-total",
+            com.integrallis.memory.api.model.MemoryScope.of("acme", "jordan"),
+            com.integrallis.memory.api.model.MemoryType.SEMANTIC,
+            "The March invoice total is 42.50.",
+            metadata,
+            java.time.Instant.now()));
+    call(
+        "memory_store", Map.of("text", "The April invoice total is about 45.", "userId", "jordan"));
+
+    var found = call("memory_search", Map.of("query", "invoice total", "userId", "jordan"));
+
+    assertThat(found.lines().filter(l -> l.contains("42.50")))
+        .singleElement()
+        .asString()
+        .endsWith("[attested: sum on memory-builtin/1, not re-run]");
+    assertThat(found.lines().filter(l -> l.contains("about 45")))
+        .singleElement()
+        .asString()
+        .doesNotContain("attested");
+    assertThat(call("memory_get", Map.of("memoryId", "invoice-total", "userId", "jordan")))
+        .contains("[attested: sum on memory-builtin/1, not re-run]");
+
+    memory
+        .secured()
+        .validator(new com.integrallis.memory.core.validation.AttestedComputationValidator());
+    assertThat(call("memory_search", Map.of("query", "invoice total", "userId", "jordan")))
+        .contains("[attested: sum on memory-builtin/1, re-run confirmed]");
+  }
+
   @Test
   void admissionOutcomesAreReportedInLanguageAnAgentCanActOn() {
     call("memory_store", Map.of("text", "Jordan prefers window seats.", "userId", "jordan"));

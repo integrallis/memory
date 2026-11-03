@@ -49,6 +49,15 @@ public record MemoryProfile(
     boolean eventsEnabled,
     boolean reviewQueue) {
 
+  /**
+   * The validators a profile may name (#25, #59), in a stable order for messages: none, the file
+   * citation check, or the re-run of built-in attested computations.
+   */
+  public static final java.util.SortedSet<String> VALIDATORS =
+      java.util.Collections.unmodifiableSortedSet(
+          new java.util.TreeSet<>(
+              java.util.List.of("none", "file-citation", "attested-computation")));
+
   public MemoryProfile {
     Objects.requireNonNull(name, "name");
     mayAdmit = blankToDefault(mayAdmit, "ALL");
@@ -60,9 +69,9 @@ public record MemoryProfile(
     // Parsed here so an invalid value fails at construction, wherever the profile came from.
     WritePolicies.parse(mayAdmit, maySupersede, scopes);
     IsolationPolicy.parse(requireAgent, requireSession, agentPrivate, grants);
-    if (!validator.equals("none") && !validator.equals("file-citation")) {
+    if (!VALIDATORS.contains(validator)) {
       throw new IllegalArgumentException(
-          "unknown validator '" + validator + "' -- expected none or file-citation");
+          "unknown validator '" + validator + "' -- expected " + String.join(", ", VALIDATORS));
     }
     if (validator.equals("file-citation") && fileRoot.isEmpty()) {
       throw new IllegalArgumentException("validator file-citation needs validation.file-root");
