@@ -6,12 +6,14 @@ import statistics
 
 HERE = pathlib.Path(__file__).parent
 RUNS = [
-    ("run1", "raw/run1", "first run, before the in-memory column existed"),
+    ("vps-cpx62-r1", "raw/vps-cpx62-r1", "REPORTED — bench box (cpx62), replicate 1"),
+    ("vps-cpx62-r2", "raw/vps-cpx62-r2", "REPORTED — bench box (cpx62), replicate 2"),
+    ("run1", "raw/run1", "laptop development run; before the in-memory column existed"),
     ("run2", "raw/run2", "replicate of run1, same code"),
     ("run3", "raw/run3-quadratic-links", "with the in-memory column; renderer still quadratic in links()"),
     ("run4", "raw/run4-random-input", "predecessor map in place; input still selected in per-JVM random order"),
-    ("final-r1", "raw/final-r1", "deterministic input (EvalSet order fix), replicate 1"),
-    ("final-r2", "raw/final-r2", "deterministic input, replicate 2"),
+    ("final-r1", "raw/final-r1", "laptop development run; deterministic input, replicate 1"),
+    ("final-r2", "raw/final-r2", "laptop development run; deterministic input, replicate 2"),
 ]
 
 
