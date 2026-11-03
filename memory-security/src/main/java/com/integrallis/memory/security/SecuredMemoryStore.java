@@ -110,6 +110,56 @@ public final class SecuredMemoryStore {
     }
   }
 
+  /** Thrown when a principal writes into a scope it is attached to read-only (#23). */
+  public static final class ReadOnlyAttachmentException extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    public ReadOnlyAttachmentException(Principal principal, MemoryScope scope) {
+      super(
+          "principal "
+              + principal.id()
+              + " is attached read-only to "
+              + scope.segmentKey().replace((char) 0x1F, '/')
+              + "; writes are refused");
+    }
+  }
+
+  /** Thrown when a later call asks to widen a read-only attachment to read-write (#23). */
+  public static final class AttachmentWideningException extends IllegalStateException {
+    private static final long serialVersionUID = 1L;
+
+    public AttachmentWideningException(Principal principal, MemoryScope scope) {
+      super(
+          "principal "
+              + principal.id()
+              + " is attached read-only to "
+              + scope.segmentKey().replace((char) 0x1F, '/')
+              + "; an attachment can be narrowed, never widened");
+    }
+  }
+
+  private final Attachments attachments = new Attachments();
+
+  /** Attaches a principal to a scope in a mode (#23); a read-only attachment cannot be widened. */
+  public void attach(
+      Principal principal, MemoryScope scope, com.integrallis.memory.api.security.AccessMode mode) {
+    requireTenant(principal, scope);
+    attachments.attach(principal, scope, mode);
+  }
+
+  /** The attachments in force. */
+  public Attachments attachments() {
+    return attachments;
+  }
+
+  /** Refuses a write by a principal attached read-only to the scope (#23). */
+  private void requireWritable(Principal principal, MemoryScope scope) {
+    if (attachments.modeFor(principal, scope).orElse(null)
+        == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {
+      throw new ReadOnlyAttachmentException(principal, scope);
+    }
+  }
+
   public Optional<MemoryRecord> get(Principal principal, MemoryScope scope, String id) {
     requireTenant(principal, scope);
     var record = store.get(scope, id);
@@ -208,6 +258,7 @@ public final class SecuredMemoryStore {
       MemoryGovernor governor,
       Instant now) {
     requireTenant(principal, candidate.scope());
+    requireWritable(principal, candidate.scope());
     // Read strictly: a misspelled authority is refused with the parser's message, an absent one
     // here.
     if (com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata()).isEmpty()) {
@@ -235,6 +286,7 @@ public final class SecuredMemoryStore {
       String id,
       com.integrallis.memory.api.temporal.InvalidationClaim claim) {
     requireTenant(principal, scope);
+    requireWritable(principal, scope);
     var record = store.get(scope, id);
     if (record.isEmpty()) {
       return false;
@@ -265,6 +317,8 @@ public final class SecuredMemoryStore {
       Instant now) {
     requireTenant(principal, scope);
     requireTenant(principal, replacement.scope());
+    requireWritable(principal, scope);
+    requireWritable(principal, replacement.scope());
     var existing =
         store
             .get(scope, id)
@@ -304,6 +358,7 @@ public final class SecuredMemoryStore {
       com.integrallis.memory.api.temporal.InvalidationReason reason,
       Instant now) {
     requireTenant(principal, scope);
+    requireWritable(principal, scope);
     var record = store.get(scope, id);
     if (record.isEmpty()) {
       return false;

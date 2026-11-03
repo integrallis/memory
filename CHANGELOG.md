@@ -158,6 +158,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Per-principal scope attachments (W3.2, #23): `AccessMode` (READ_ONLY, READ_WRITE) and an
+  `Attachments` registry in `SecuredMemoryStore`. A principal attached read-only to a scope has
+  every write refused at the store (`ReadOnlyAttachmentException` on admit, supersede and both
+  invalidates; facade promotion checks it too, because promotion writes through the engine). An
+  attachment can be narrowed but never widened (`AttachmentWideningException`). Facade
+  `Memory.attach(...)`; REST `POST/GET /api/v1/attachments` (403 on a read-only write, 409 on
+  widening); MCP reports the refusal as text; `/api/v1/config` reports `attachments`. A principal
+  with no attachment is governed by the access policy exactly as before. Conformance runs on the
+  embedded and the vectors index (`AttachmentConformanceTest`).
 - Content-hash write preconditions (W3.3, #24): optimistic concurrency for many writers on one
   store. `MemoryStore.supersede(scope, id, expectedHash, replacement, ...)` closes the old version
   and admits the replacement in one step under the write lock, only if the old one is still at the

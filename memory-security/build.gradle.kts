@@ -7,4 +7,6 @@ dependencies {
     api(project(":memory-core"))
 
     testImplementation(project(":memory-store-embedded"))
+    // Attachment conformance (#23) runs on both index implementations.
+    testImplementation(project(":memory-store-vectors"))
 }

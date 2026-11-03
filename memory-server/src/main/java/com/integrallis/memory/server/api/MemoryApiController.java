@@ -779,6 +779,13 @@ public class MemoryApiController {
     return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
   }
 
+  /** A write into a scope the caller is attached to read-only (#23). */
+  @ExceptionHandler(SecuredMemoryStore.ReadOnlyAttachmentException.class)
+  public ResponseEntity<ApiResponse<Void>> readOnly(
+      SecuredMemoryStore.ReadOnlyAttachmentException e) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
+  }
+
   @ExceptionHandler(SecuredMemoryStore.AccessDeniedException.class)
   public ResponseEntity<ApiResponse<Void>> denied(SecuredMemoryStore.AccessDeniedException e) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));

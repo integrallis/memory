@@ -366,6 +366,10 @@ public final class MemoryTools {
       return body.get();
     } catch (SecuredMemoryStore.AccessDeniedException denied) {
       return "Not permitted: " + denied.getMessage();
+    } catch (SecuredMemoryStore.ReadOnlyAttachmentException readOnly) {
+      // The session's attachment to this scope is read-only (#23): said as a refusal the agent can
+      // act on, not an exception that ends its turn.
+      return "Not permitted: " + readOnly.getMessage();
     } catch (IllegalArgumentException | IllegalStateException invalid) {
       return "Cannot do that: " + invalid.getMessage();
     }
