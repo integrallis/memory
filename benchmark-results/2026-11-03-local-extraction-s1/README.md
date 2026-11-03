@@ -84,3 +84,19 @@ writes `<model>.jsonl` (per-chunk extracted facts and scores) and `<model>.summa
 
   S1 is then re-projected. The full S1 runs reduced (20 chunks per model) unless batching changes
   the projection.
+- **A5, 2026-11-03.** Throughput pilot result (`raw/throughput-ccx33/`, first 8 chunks, ccx33):
+
+  | model | batch | chunks/h | recall | precision | facts |
+  |---|---:|---:|---:|---:|---:|
+  | Qwen3 1.7B Q8_0 | 1 | 13.6 | 0.771 | 0.944 | 482 |
+  | Qwen3 1.7B Q8_0 | 4 | 17.0 | 0.771 | 0.944 | 482 |
+  | Granite 4.1 3B Q4_K_M | 1 | 40.8 | 0.204 | 0.896 | 135 |
+  | Granite 4.1 3B Q4_K_M | 4 | 35.5 | 0.208 | 0.890 | 146 |
+
+  - Batching is model-specific: +25% for Qwen3 with identical output, −13% for Granite with
+    different output (not deterministic under batching).
+  - Time per chunk tracks how much a model writes, so a model that extracts more is slower.
+
+  S1 therefore runs at batch 1 for every candidate, on the first 20 chunks (reduced from 109 with
+  the owner's approval), on the same box. The six candidates are A3's list without Qwen3 8B. S2 is
+  re-scoped and re-budgeted after S1.
