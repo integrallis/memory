@@ -100,7 +100,7 @@ class ProjectionFormatTest {
         List.of(
             new Breakage(
                 "build-before-pr.md",
-                s -> s.replace("type: procedural\n", ""),
+                s -> s.replace("type: \"procedural\"\n", ""),
                 "'type' field is missing or empty"),
             new Breakage(
                 "build-before-pr.md",
@@ -124,7 +124,7 @@ class ProjectionFormatTest {
                 "predates generated.at"),
             new Breakage(
                 "history/contact-preference-1.md",
-                s -> s.replace("status: deprecated", "status: retired"),
+                s -> s.replace("status: \"deprecated\"", "status: \"retired\""),
                 "is not draft|stable|deprecated"),
             new Breakage(
                 "log.md",
@@ -315,6 +315,17 @@ class ProjectionFormatTest {
     var closed = MEMORY_LINE.matcher(lines.getLast());
     assertThat(closed.matches()).isTrue();
     assertThat(closed.group(2)).isEqualTo("history/CLOSED.md");
+  }
+
+  /** The scope id is the data subject; only record files, which erasure deletes, may name it. */
+  @Test
+  void navigationFilesNameNoTenantOrScope() throws IOException {
+    for (var nav : List.of("index.md", "MEMORY.md", "history/index.md", "history/CLOSED.md")) {
+      assertThat(Files.readString(FIXTURE.resolve(nav)))
+          .as(nav)
+          .doesNotContain(ProjectionScenario.SCOPE.tenantId())
+          .doesNotContain(ProjectionScenario.SCOPE.scopeId());
+    }
   }
 
   // ---- the log ----

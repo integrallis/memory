@@ -1,6 +1,6 @@
 ---
-type: procedural
-name: build-before-pr
+type: "procedural"
+name: "build-before-pr"
 description: "Run ./gradlew build before opening a pull request."
 generated:
   by: "authority:AGENT_TOOL"

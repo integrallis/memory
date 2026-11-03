@@ -1,6 +1,6 @@
 ---
-type: semantic
-name: contact-preference-2
+type: "semantic"
+name: "contact-preference-2"
 description: "Jordan prefers phone calls for project updates."
 generated:
   by: "authority:HUMAN"

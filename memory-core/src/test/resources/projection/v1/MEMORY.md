@@ -1,7 +1,7 @@
 ---
-type: memory-index
-name: MEMORY
-description: "Index of the current memories in acme/jordan."
+type: "memory-index"
+name: "MEMORY"
+description: "Index of the current memories in this projection."
 ---
 - [build-before-pr](build-before-pr.md) — Run ./gradlew build before opening a pull request.
 - [contact-preference-2](contact-preference-2.md) — Jordan prefers phone calls for project updates.
