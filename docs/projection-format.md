@@ -282,6 +282,42 @@ server built from the resource specs in a child JVM, and a stock `McpSyncClient`
 resources and fetches `MEMORY.md` and a topic file. The module itself stays SDK-free; binding the
 specs and the tool catalog to a production MCP server is #46.
 
+## Repository mode (#18)
+
+A projection can live inside a code repository, where a coding agent `grep`s, reads and edits it like
+any other file. `RepositoryMode.init(repo, dir)` (the CLI's `memory init`, #128) prepares it:
+
+- the projection directory, `.memory/` by default, left empty: the first sync renders into it, and
+  a sync of a directory that is not yet a projection renders rather than reading every memory's
+  file as deleted;
+- one `.gitignore` line, `.memory/**/.*.md.tmp`, so a render's temporary files are never committed;
+  everything else, index, topics, `history/` and `log.md`, is meant to be committed, so memory
+  changes review as diffs;
+- a block in `AGENTS.md` between `<!-- memory:begin … -->` and `<!-- memory:end -->`, replaced on
+  every init and never touching text outside the markers.
+
+The block is generated from the projection's own constants and rules, so it cannot describe a
+different format from the one the write path enforces. For `.memory/` it reads, verbatim (a test
+holds this quotation equal to the generator's output):
+
+```markdown
+## Memory
+
+Long-term memory for this repository lives in `.memory/`, a projection of a memory store. Every
+change you make there is admitted by the store, or refused with a reason; nothing you
+write bypasses it.
+
+- Read `.memory/MEMORY.md` first: one line per current memory. `grep` the directory freely.
+- To remember something, create `.memory/<name>.md` whose body is the memory. The name must match
+  `^[a-z0-9][a-z0-9_.-]*$`. An optional header may give `type:`.
+- To change a memory, edit its body (or `memory.metadata`). The old reading is kept under
+  `.memory/history/`, never overwritten.
+- To retire a memory, delete its file. It is retracted, not destroyed.
+- Everything else is the store's: other front-matter keys, `MEMORY.md`, `index.md`,
+  `log.md` and everything under `history/` are regenerated, and edits to them are refused.
+- Changes reach the store when the projection is synced; until then they are only files.
+```
+
 ## Validation
 
 - **OKF.** `OkfConformance` (test code) ports `okf validate --strict --drift` from
