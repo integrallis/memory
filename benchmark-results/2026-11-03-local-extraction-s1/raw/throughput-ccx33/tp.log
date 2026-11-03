@@ -1,0 +1,337 @@
+Downloading https://services.gradle.org/distributions/gradle-9.4.1-all.zip
+......................10%.......................20%.......................30%......................40%.......................50%.......................60%......................70%.......................80%.......................90%.......................100%
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+
+Welcome to Gradle 9.4.1!
+
+Here are the highlights of this release:
+ - Java 26 support
+ - Non-class-based JVM tests
+ - Enhanced console progress bar
+
+For more details see https://docs.gradle.org/9.4.1/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :memory-api:compileJava
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes
+> Task :memory-api:jar
+> Task :memory-core:compileJava
+> Task :memory-inference:compileJava
+> Task :memory-security:compileJava
+> Task :memory-store-embedded:compileJava
+> Task :memory-facade:compileJava
+> Task :memory-mcp:compileJava
+> Task :memory-store-vectors:compileJava
+> Task :memory-server:compileJava
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-server:jar
+> Task :memory-bench:compileJava
+> Task :memory-bench:processResources
+> Task :memory-bench:classes
+> Task :memory-core:processResources
+> Task :memory-core:classes
+> Task :memory-core:jar
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes
+> Task :memory-facade:jar
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes
+> Task :memory-inference:jar
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes
+> Task :memory-mcp:jar
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes
+> Task :memory-security:jar
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes
+> Task :memory-store-embedded:jar
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes
+> Task :memory-store-vectors:jar
+
+> Task :memory-bench:factExtractionProbe
+WARNING: Using incubator modules: jdk.incubator.vector
+Nov 03, 2026 6:47:09 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model qwen3_1_7b_q8_0 (1.71 GiB) to /root/.modeljars/cache/sha256/06/061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a/model.gguf
+Nov 03, 2026 6:47:11 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading qwen3_1_7b_q8_0: 10% (174.9 MiB of 1.71 GiB)
+Nov 03, 2026 6:47:13 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading qwen3_1_7b_q8_0: 20% (349.9 MiB of 1.71 GiB)
+Nov 03, 2026 6:47:15 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading qwen3_1_7b_q8_0: 30% (524.8 MiB of 1.71 GiB)
+Nov 03, 2026 6:47:17 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading qwen3_1_7b_q8_0: 40% (699.8 MiB of 1.71 GiB)
+Nov 03, 2026 6:47:20 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading qwen3_1_7b_q8_0: 50% (874.7 MiB of 1.71 GiB)
+Nov 03, 2026 6:47:21 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading qwen3_1_7b_q8_0: 60% (1.03 GiB of 1.71 GiB)
+Nov 03, 2026 6:47:25 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading qwen3_1_7b_q8_0: 70% (1.20 GiB of 1.71 GiB)
+Nov 03, 2026 6:47:27 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading qwen3_1_7b_q8_0: 80% (1.37 GiB of 1.71 GiB)
+Nov 03, 2026 6:47:29 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading qwen3_1_7b_q8_0: 90% (1.54 GiB of 1.71 GiB)
+Nov 03, 2026 6:47:30 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading qwen3_1_7b_q8_0: 100% (1.71 GiB of 1.71 GiB)
+Nov 03, 2026 6:47:32 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for qwen3_1_7b_q8_0
+Nov 03, 2026 6:47:33 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: qwen3_1_7b_q8_0
+Nov 03, 2026 6:47:33 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 03, 2026 6:47:33 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=8 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b1w1 chunk 1/8: 73/73 covered, 73/74 supported, 306210 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b1w1 chunk 2/8: 53/75 covered, 54/55 supported, 218339 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b1w1 chunk 3/8: 21/76 covered, 21/21 supported, 111273 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b1w1 chunk 4/8: 46/75 covered, 40/57 supported, 221893 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b1w1 chunk 5/8: 63/75 covered, 63/65 supported, 317448 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b1w1 chunk 6/8: 74/75 covered, 74/76 supported, 300189 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b1w1 chunk 7/8: 64/75 covered, 64/65 supported, 318532 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b1w1 chunk 8/8: 66/73 covered, 66/69 supported, 317875 ms
+SUMMARY {"model":"modeljars:org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2","chunks":8,"maxOutputTokens":2048,"scoreableSentences":597,"covered":460,"recall":0.7705192629815746,"extracted":482,"supported":455,"precision":0.9439834024896265,"callFailures":0,"strippedThinking":0,"loadMs":24831,"extractMsTotal":2111759,"wallMs":2111765,"workers":1,"batch":1,"chunksPerHour":13.637881108930207,"dump":"cr-chunks-32k-64k.json","javaVersion":"25.0.4.1","cpus":8,"finishedAt":"2026-11-03T19:22:46.233720852Z"}
+
+BUILD SUCCESSFUL in 36m 50s
+23 actionable tasks: 23 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:processResources UP-TO-DATE
+> Task :memory-server:classes UP-TO-DATE
+> Task :memory-server:jar UP-TO-DATE
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:factExtractionProbe
+WARNING: Using incubator modules: jdk.incubator.vector
+Nov 03, 2026 7:22:53 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model qwen3_1_7b_q8_0 (1.71 GiB) at /root/.modeljars/cache/sha256/06/061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a/model.gguf
+Nov 03, 2026 7:22:54 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: qwen3_1_7b_q8_0
+Nov 03, 2026 7:22:54 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 03, 2026 7:22:54 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=8 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b4w4 chunk 1/8: 73/73 covered, 73/74 supported, 1058700 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b4w4 chunk 2/8: 53/75 covered, 54/55 supported, 734937 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b4w4 chunk 3/8: 21/76 covered, 21/21 supported, 389508 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b4w4 chunk 4/8: 46/75 covered, 40/57 supported, 765187 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b4w4 chunk 5/8: 63/75 covered, 63/65 supported, 935888 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b4w4 chunk 6/8: 74/75 covered, 74/76 supported, 836380 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b4w4 chunk 7/8: 64/75 covered, 64/65 supported, 840849 ms
+modeljars_org.modeljars.huggingface_qwen.qwen3-1.7b-gguf.q8_0_3.0.0-q8_0.2-b4w4 chunk 8/8: 66/73 covered, 66/69 supported, 639965 ms
+SUMMARY {"model":"modeljars:org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2","chunks":8,"maxOutputTokens":2048,"scoreableSentences":597,"covered":460,"recall":0.7705192629815746,"extracted":482,"supported":455,"precision":0.9439834024896265,"callFailures":0,"strippedThinking":0,"loadMs":1988,"extractMsTotal":6201414,"wallMs":1698669,"workers":4,"batch":4,"chunksPerHour":16.95445080825046,"dump":"cr-chunks-32k-64k.json","javaVersion":"25.0.4.1","cpus":8,"finishedAt":"2026-11-03T19:51:13.889986404Z"}
+
+BUILD SUCCESSFUL in 28m 27s
+23 actionable tasks: 1 executed, 22 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:processResources UP-TO-DATE
+> Task :memory-server:classes UP-TO-DATE
+> Task :memory-server:jar UP-TO-DATE
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:factExtractionProbe
+WARNING: Using incubator modules: jdk.incubator.vector
+Nov 03, 2026 7:51:20 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model ibm_granite_granite_4_1_3b_gguf_q4_k_m (1.96 GiB) to /root/.modeljars/cache/sha256/66/662b0626cd58f443baea23559b469df6576a81d349649c59413b36a9fb32eb29/model.gguf
+Nov 03, 2026 7:51:23 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ibm_granite_granite_4_1_3b_gguf_q4_k_m: 10% (200.2 MiB of 1.96 GiB)
+Nov 03, 2026 7:51:23 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ibm_granite_granite_4_1_3b_gguf_q4_k_m: 20% (400.5 MiB of 1.96 GiB)
+Nov 03, 2026 7:51:24 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ibm_granite_granite_4_1_3b_gguf_q4_k_m: 30% (600.7 MiB of 1.96 GiB)
+Nov 03, 2026 7:51:25 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ibm_granite_granite_4_1_3b_gguf_q4_k_m: 40% (800.9 MiB of 1.96 GiB)
+Nov 03, 2026 7:51:25 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ibm_granite_granite_4_1_3b_gguf_q4_k_m: 50% (1001.1 MiB of 1.96 GiB)
+Nov 03, 2026 7:51:26 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ibm_granite_granite_4_1_3b_gguf_q4_k_m: 60% (1.17 GiB of 1.96 GiB)
+Nov 03, 2026 7:51:28 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ibm_granite_granite_4_1_3b_gguf_q4_k_m: 70% (1.37 GiB of 1.96 GiB)
+Nov 03, 2026 7:51:29 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ibm_granite_granite_4_1_3b_gguf_q4_k_m: 80% (1.56 GiB of 1.96 GiB)
+Nov 03, 2026 7:51:29 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ibm_granite_granite_4_1_3b_gguf_q4_k_m: 90% (1.76 GiB of 1.96 GiB)
+Nov 03, 2026 7:51:30 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ibm_granite_granite_4_1_3b_gguf_q4_k_m: 100% (1.96 GiB of 1.96 GiB)
+Nov 03, 2026 7:51:32 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for ibm_granite_granite_4_1_3b_gguf_q4_k_m
+Nov 03, 2026 7:51:33 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: ibm_granite_granite_4_1_3b_gguf_q4_k_m
+Nov 03, 2026 7:51:33 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 03, 2026 7:51:33 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=8 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b1w1 chunk 1/8: 25/73 covered, 25/27 supported, 105970 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b1w1 chunk 2/8: 0/75 covered, 0/0 supported, 54644 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b1w1 chunk 3/8: 0/76 covered, 0/0 supported, 48035 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b1w1 chunk 4/8: 27/75 covered, 26/35 supported, 117334 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b1w1 chunk 5/8: 70/75 covered, 70/73 supported, 238279 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b1w1 chunk 6/8: 0/75 covered, 0/0 supported, 45282 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b1w1 chunk 7/8: 0/75 covered, 0/0 supported, 48889 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b1w1 chunk 8/8: 0/73 covered, 0/0 supported, 47285 ms
+SUMMARY {"model":"modeljars:org.modeljars.huggingface:ibm-granite.granite-4.1-3b-gguf.q4_k_m:4.1.0-q4_k_m.2","chunks":8,"maxOutputTokens":2048,"scoreableSentences":597,"covered":122,"recall":0.20435510887772193,"extracted":135,"supported":121,"precision":0.8962962962962963,"callFailures":0,"strippedThinking":0,"loadMs":13189,"extractMsTotal":705718,"wallMs":705725,"workers":1,"batch":1,"chunksPerHour":40.80909702787913,"dump":"cr-chunks-32k-64k.json","javaVersion":"25.0.4.1","cpus":8,"finishedAt":"2026-11-03T20:03:19.829377144Z"}
+
+BUILD SUCCESSFUL in 12m 5s
+23 actionable tasks: 1 executed, 22 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/root/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:processResources UP-TO-DATE
+> Task :memory-server:classes UP-TO-DATE
+> Task :memory-server:jar UP-TO-DATE
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:factExtractionProbe
+WARNING: Using incubator modules: jdk.incubator.vector
+Nov 03, 2026 8:03:26 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ibm_granite_granite_4_1_3b_gguf_q4_k_m (1.96 GiB) at /root/.modeljars/cache/sha256/66/662b0626cd58f443baea23559b469df6576a81d349649c59413b36a9fb32eb29/model.gguf
+Nov 03, 2026 8:03:28 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ibm_granite_granite_4_1_3b_gguf_q4_k_m
+Nov 03, 2026 8:03:28 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 03, 2026 8:03:28 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=8 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b4w4 chunk 1/8: 33/73 covered, 33/34 supported, 661825 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b4w4 chunk 2/8: 0/75 covered, 0/0 supported, 282203 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b4w4 chunk 3/8: 0/76 covered, 0/0 supported, 208394 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b4w4 chunk 4/8: 30/75 covered, 36/50 supported, 771141 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b4w4 chunk 5/8: 61/75 covered, 61/62 supported, 602566 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b4w4 chunk 6/8: 0/75 covered, 0/0 supported, 56004 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b4w4 chunk 7/8: 0/75 covered, 0/0 supported, 71396 ms
+modeljars_org.modeljars.huggingface_ibm-granite.granite-4.1-3b-gguf.q4_k_m_4.1.0-q4_k_m.2-b4w4 chunk 8/8: 0/73 covered, 0/0 supported, 61847 ms
+SUMMARY {"model":"modeljars:org.modeljars.huggingface:ibm-granite.granite-4.1-3b-gguf.q4_k_m:4.1.0-q4_k_m.2","chunks":8,"maxOutputTokens":2048,"scoreableSentences":597,"covered":124,"recall":0.20770519262981574,"extracted":146,"supported":130,"precision":0.8904109589041096,"callFailures":0,"strippedThinking":0,"loadMs":2067,"extractMsTotal":2715376,"wallMs":810964,"workers":4,"batch":4,"chunksPerHour":35.513290355675466,"dump":"cr-chunks-32k-64k.json","javaVersion":"25.0.4.1","cpus":8,"finishedAt":"2026-11-03T20:16:59.672234828Z"}
+
+BUILD SUCCESSFUL in 13m 39s
+23 actionable tasks: 1 executed, 22 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+TP-DONE
