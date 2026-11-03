@@ -182,7 +182,7 @@ class McpMemoryServerTest {
         .containsEntry("required", List.of("query", "userId"));
     @SuppressWarnings("unchecked")
     var properties = (Map<String, Object>) tool.inputSchema().get("properties");
-    assertThat(properties).containsOnlyKeys("query", "userId", "memoryType", "limit");
+    assertThat(properties).containsOnlyKeys("query", "userId", "memoryType", "limit", "agentId");
     assertThat(properties.get("limit"))
         .isEqualTo(
             Map.of("type", "integer", "description", "How many memories to return (default 5)"));

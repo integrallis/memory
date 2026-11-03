@@ -80,7 +80,11 @@ public final class MemoryTools {
                     "semantic (facts), episodic (events), procedural, entity, persona, toolbox,"
                         + " workflow. Defaults to semantic."),
                 Parameter.optional("topics", "array", "Topic labels for later filtering"),
-                Parameter.optional("sessionId", "string", "Conversation this came from")),
+                Parameter.optional("sessionId", "string", "Conversation this came from"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
             this::store),
         new MemoryToolSpec(
             "memory_search",
@@ -91,7 +95,11 @@ public final class MemoryTools {
                 Parameter.required("query", "string", "What to look for, in natural language"),
                 Parameter.required("userId", "string", "Whose memories to search"),
                 Parameter.optional("memoryType", "string", "Restrict to one memory type"),
-                Parameter.optional("limit", "integer", "How many memories to return (default 5)")),
+                Parameter.optional("limit", "integer", "How many memories to return (default 5)"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
             this::search),
         new MemoryToolSpec(
             "memory_get",
@@ -99,7 +107,11 @@ public final class MemoryTools {
                 + " use this to inspect a specific memory a search surfaced earlier.",
             List.of(
                 Parameter.required("memoryId", "string", "The memory's identifier"),
-                Parameter.required("userId", "string", "Whose memory it is")),
+                Parameter.required("userId", "string", "Whose memory it is"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
             this::get),
         new MemoryToolSpec(
             "memory_delete",
@@ -108,7 +120,11 @@ public final class MemoryTools {
                 + " asked for it.",
             List.of(
                 Parameter.required("memoryId", "string", "The memory to retire"),
-                Parameter.required("userId", "string", "Whose memory it is")),
+                Parameter.required("userId", "string", "Whose memory it is"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
             this::delete),
         new MemoryToolSpec(
             "working_memory_add",
@@ -118,14 +134,22 @@ public final class MemoryTools {
                 Parameter.required("sessionId", "string", "The conversation identifier"),
                 Parameter.required("userId", "string", "Who is talking"),
                 Parameter.required("content", "string", "What was said"),
-                Parameter.optional("role", "string", "user, assistant, system or tool")),
+                Parameter.optional("role", "string", "user, assistant, system or tool"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
             this::workingAdd),
         new MemoryToolSpec(
             "working_memory_get",
             "Read back the current conversation's working memory.",
             List.of(
                 Parameter.required("sessionId", "string", "The conversation identifier"),
-                Parameter.required("userId", "string", "Whose session it is")),
+                Parameter.required("userId", "string", "Whose session it is"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
             this::workingGet),
         new MemoryToolSpec(
             "working_memory_clear",
@@ -133,7 +157,11 @@ public final class MemoryTools {
                 + " unaffected.",
             List.of(
                 Parameter.required("sessionId", "string", "The conversation identifier"),
-                Parameter.required("userId", "string", "Whose session it is")),
+                Parameter.required("userId", "string", "Whose session it is"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
             this::workingClear),
         new MemoryToolSpec(
             "memory_types_list",
@@ -153,7 +181,7 @@ public final class MemoryTools {
     return guarded(
         () -> {
           var userId = text(args, "userId", null);
-          var scope = MemoryScope.of(tenant, userId);
+          var scope = scopeOf(args);
           var metadata = new LinkedHashMap<String, String>();
           var topics = list(args, "topics");
           if (!topics.isEmpty()) {
@@ -175,7 +203,7 @@ public final class MemoryTools {
           // tool.
           var decision =
               memory.remember(
-                  principal(userId),
+                  principal(args),
                   record.withMetadata(
                       com.integrallis.memory.api.provenance.WriteAuthority.KEY,
                       com.integrallis.memory.api.provenance.WriteAuthority.AGENT_TOOL.name()));
@@ -231,7 +259,7 @@ public final class MemoryTools {
           var limit = integer(args, "limit", 5);
           var results =
               memory.recall(
-                  principal(userId),
+                  principal(args),
                   MemoryScope.of(tenant, userId),
                   text(args, "query", null),
                   Math.max(1, limit));
@@ -264,7 +292,7 @@ public final class MemoryTools {
           var userId = text(args, "userId", null);
           var found =
               memory.get(
-                  principal(userId), MemoryScope.of(tenant, userId), text(args, "memoryId", null));
+                  principal(args), MemoryScope.of(tenant, userId), text(args, "memoryId", null));
           if (found.isEmpty()) {
             return "No such memory.";
           }
@@ -288,7 +316,7 @@ public final class MemoryTools {
           var id = text(args, "memoryId", null);
           var retired =
               memory.invalidate(
-                  principal(userId),
+                  principal(args),
                   MemoryScope.of(tenant, userId),
                   id,
                   InvalidationReason.RETRACTED);
@@ -309,7 +337,7 @@ public final class MemoryTools {
                 default -> MemoryMessage.Role.USER;
               };
           memory.append(
-              principal(text(args, "userId", null)),
+              principal(args),
               session(args),
               MemoryMessage.of(role, text(args, "content", null), clock.instant()));
           return "Added to working memory.";
@@ -319,7 +347,7 @@ public final class MemoryTools {
   private String workingGet(Map<String, Object> args) {
     return guarded(
         () -> {
-          var found = memory.session(session(args));
+          var found = memory.session(principal(args), session(args));
           if (found.isEmpty() || found.get().messages().isEmpty()) {
             return "Working memory is empty.";
           }
@@ -335,11 +363,12 @@ public final class MemoryTools {
     return guarded(
         () -> {
           var scope = session(args);
-          var existing = memory.session(scope);
+          var who = principal(args);
+          var existing = memory.session(who, scope);
           if (existing.isEmpty()) {
             return "Working memory was already empty.";
           }
-          memory.clearSession(principal(text(args, "userId", null)), scope);
+          memory.clearSession(who, scope);
           return "Cleared working memory.";
         });
   }
@@ -402,13 +431,24 @@ public final class MemoryTools {
         + "]";
   }
 
-  private Principal principal(String userId) {
-    return Principal.user(userId, tenant);
+  /** The user, or the agent acting for them when the call names one (#83). */
+  private Principal principal(Map<String, Object> args) {
+    var userId = text(args, "userId", null);
+    var agentId = text(args, "agentId", "");
+    return agentId.isEmpty()
+        ? Principal.user(userId, tenant)
+        : Principal.agent(agentId, tenant, userId);
+  }
+
+  /** The user's segment, narrowed to the calling agent when the call names one (#83). */
+  private MemoryScope scopeOf(Map<String, Object> args) {
+    var scope = MemoryScope.of(tenant, text(args, "userId", null));
+    var agentId = text(args, "agentId", "");
+    return agentId.isEmpty() ? scope : scope.withAgent(agentId);
   }
 
   private MemoryScope session(Map<String, Object> args) {
-    return MemoryScope.of(tenant, text(args, "userId", null))
-        .withSession(text(args, "sessionId", null));
+    return scopeOf(args).withSession(text(args, "sessionId", null));
   }
 
   private static String text(Map<String, Object> args, String key, String fallback) {

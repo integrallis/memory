@@ -29,6 +29,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
   line, `ResolutionRefusedException` (an `IllegalStateException`) is thrown, the item stays open,
   and REST answers 403. `Memory.resolve` now uses `requireWritable`, the check the working-memory
   write paths make (#157), whose denial message names the segment when there is no session.
+- Agent isolation (#83) holds on every path that takes a principal, not only the recalls, `get`,
+  `history` and `since`. Under `agentPrivate` an agent principal could still verify, retire or
+  supersede another agent's memory, write a memory naming another agent, close another agent's
+  claims with an event, erase the segment, run dreaming over it, read or change another agent's
+  working memory (including through the MCP `working_memory_*` tools, which read the session with
+  no principal), promote another agent's staged memories, list and forget them through a scoped
+  forget, list and resolve review items over them, and read their journal history. Each is now
+  refused (or, for listings, filtered) with an `ACCESS_DENIED` journal line; grants stay read-only
+  and never open working memory. `requireAgent`/`requireSession` now also hold on working-memory
+  appends and on each memory a promotion admits. New: `Memory.session(Principal, MemoryScope)`; an
+  optional `agentId` on every MCP memory tool and on `MemoryResources.list`/`read`; `agentId` on
+  the REST `PUT` body and as a query parameter on `GET`/`DELETE /api/v1/memories/{type}/{id}`.
+  `AgentIsolationConformanceTest` (memory-facade) enumerates the public principal-taking methods of
+  `Memory` and `SecuredMemoryStore` by reflection and fails on one without a cell;
+  `AgentIsolationToolConformanceTest` (memory-mcp) does the same for the tools. Paths listed in
+  `docs/agent-isolation.md`.
 - The `working_memory_add` and `working_memory_clear` tools now honour a read-only attachment and
   the caller's tenant and subject (#157). They called `Memory.append` and `Memory.clearSession`,
   which take no principal, so a read-only caller could append turns or discard a session. New

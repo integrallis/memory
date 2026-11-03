@@ -8,8 +8,10 @@ read. Every grant use (`GRANT_USED`) and every withheld read (`ACCESS_DENIED`) i
 carrying the reader's authority. Everything is off by default, which is the configuration every
 measurement in `benchmark-results/EVIDENCE.md` used.
 
-Enforcement is in `SecuredMemoryStore`, on every read path (both recalls, `get`, `history`, `since`)
-and on every write path (admission, supersession), so no surface can route around it.
+Enforcement is in `SecuredMemoryStore` for the paths that go through it, and in `Memory` (with the
+store's checks, `requireOwnsOrShared`, `requireNotIsolatedAgent`, `requireComponents`) for the
+paths that write through the engine: working memory, promotion, scoped forgets, review items and
+dreaming. The [path table](#every-path) lists them all.
 
 ## Conformance table
 
@@ -35,6 +37,49 @@ Beyond the table:
 | a denied read is an `ACCESS_DENIED` journal line naming reader and owner | `AgentIsolationTest.withoutAGrantAnotherAgentsMemoriesAreNotReturnedAndTheDenialIsJournalled` |
 | a grant's cap bounds what is read, and the use is a `GRANT_USED` line | `AgentIsolationTest.aGrantLetsAnotherAgentReadUpToItsCapAndTheUseIsJournalled` |
 | the same three over HTTP (`agentId` on store and search requests), and `/config` | `AgentIsolationHttpTest` (memory-server) |
+
+## Every path
+
+`AgentIsolationConformanceTest` (memory-facade) lists every public method of `Memory` and
+`SecuredMemoryStore` that takes a `Principal`, by reflection, and fails when one has no cell. Each
+cell runs the operation twice under `agentPrivate`: as a principal that is allowed (the control, so
+a cell cannot pass because the operation does nothing) and as agent `coder` against agent
+`planner`'s memories, where it must reach nothing and leave an `ACCESS_DENIED` journal line naming
+`coder`. Each cell also runs with isolation off, where `coder` reaches everything as before.
+`AgentIsolationToolConformanceTest` (memory-mcp) does the same against `MemoryTools.specs()`.
+
+| path | rule under `agentPrivate`, for an agent principal |
+|---|---|
+| `recall` (both, facade and store), `history`, `since`, `projection` | another agent's memories are filtered out; a grant lets up to `cap` through per read (`GRANT_USED`) |
+| `get`, `verifications`, `journalHistory` | another agent's memory is refused (`AccessDeniedException`) unless a grant covers it |
+| `remember`, `admit` | a memory naming another agent is refused: an agent writes as itself |
+| `supersede`, `verify`, both `invalidate`s | refused on another agent's memory; grants are read grants and never open a write |
+| `applyEvent` | refused whole when any claim it would close is another agent's |
+| `erase`, `dream`, `proposal` | refused: segment-wide, so the user's (or a non-agent principal's) to run |
+| `append`, `session`, `clearSession` (with a principal) | refused on a session another agent opened. The owner is the agent the session was opened under, since the session key does not include the agent. No grant opens another agent's working memory |
+| `promote` | refused when a staged memory is another agent's; each staged memory must carry the components the policy requires |
+| `forgetPreview`, `forgetApply` | the dry run does not list another agent's memories; applying one is refused |
+| `reviewItems`, `resolve` | an item weighing another agent's memory is not listed, and resolving it is refused |
+| `consolidation` | reads through `get`, so a source memory of another agent's is refused |
+| MCP tools (`memory_store`, `memory_search`, `memory_get`, `memory_delete`, `working_memory_*`) | each takes an optional `agentId`; with one, the call is that agent acting for `userId` and the rows above apply. `memory_types_list` reads no memory |
+| MCP resources | `MemoryResources.list(userId, agentId)` and `read(uri, agentId)` render the projection as the agent |
+| REST | `agentId` on store and search bodies (already), on the `PUT` body, and as a query parameter on `GET` and `DELETE /api/v1/memories/{type}/{id}`; refusals are 403 (`AgentIsolationHttpTest`) |
+
+`requireAgent` / `requireSession` hold on every write: admission, supersession, working-memory
+appends and each memory a promotion admits.
+
+Paths with no principal are not callers' paths, and the test lists them so a new one is a decision:
+`Memory.append(MemoryScope, …)`, `session(MemoryScope)`, `clearSession(MemoryScope)`,
+`compactSession`, `extract`, `deduplicate`, `consolidate`, `maintain`, and `engine()` /
+`sessions()`. The MCP tools no longer use the unsecured `session(MemoryScope)`.
+
+Not covered: `GuardedMemorySession` / `StructuredMemorySession` and their MCP tools keep their own
+journal bound to one segment and take no agent component, so agent isolation does not apply to
+them.
+
+Per profile: a deployment profile's `isolation.*` fields (`MemoryProfile`, applied by
+`ProfileApplier`) set the policy. No shipped profile exists yet; #41 ships them, and each will
+declare its isolation there.
 
 ## Not yet measured
 

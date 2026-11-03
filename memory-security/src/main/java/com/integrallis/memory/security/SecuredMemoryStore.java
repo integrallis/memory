@@ -217,13 +217,7 @@ public final class SecuredMemoryStore {
 
   /** Refuses a write whose scope lacks a component the policy requires (#83). */
   private void requireComponents(MemoryRecord candidate) {
-    var policy = isolation;
-    if (policy.requireAgent() && candidate.scope().agentId().isEmpty()) {
-      throw new MissingScopeComponentException(candidate.id(), "agent");
-    }
-    if (policy.requireSession() && candidate.scope().sessionId().isEmpty()) {
-      throw new MissingScopeComponentException(candidate.id(), "session");
-    }
+    requireComponents(candidate.scope(), candidate.id());
   }
 
   /**
@@ -287,6 +281,82 @@ public final class SecuredMemoryStore {
                 com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
                 now));
     return kept;
+  }
+
+  /**
+   * Whether the isolation policy lets {@code principal} reach what {@code owned} belongs to (#83):
+   * always, unless agent privacy is on and an agent principal reaches a memory or session another
+   * agent owns. Grants are read grants for long-term memories; none lets one agent write, retire or
+   * verify another's memory, or read or change another's working memory.
+   */
+  public boolean ownsOrShared(Principal principal, MemoryScope owned) {
+    if (!isolation.agentPrivate()
+        || principal.type() != com.integrallis.memory.api.security.PrincipalType.AGENT) {
+      return true;
+    }
+    var owner = owned.agentId();
+    return owner.isEmpty() || owner.get().equals(principal.id());
+  }
+
+  /**
+   * Refuses, with an {@code ACCESS_DENIED} journal line, an agent principal reaching what another
+   * agent owns (#83). Public because working memory, promotion, scoped forgets and review items
+   * write through the engine rather than this class, and the facade applies the same rule on each.
+   */
+  public void requireOwnsOrShared(Principal principal, MemoryScope owned, String what) {
+    if (!ownsOrShared(principal, owned)) {
+      throw denied(
+          principal, owned, what + " (owned by agent " + owned.agentId().orElseThrow() + ")");
+    }
+  }
+
+  /**
+   * Refuses a segment-wide operation (erasure, a dreaming run, its proposals) to an agent principal
+   * while agent privacy is on (#83): such an operation reads or removes every agent's memories at
+   * once, so it is the user's, or a non-agent principal's, to run.
+   */
+  public void requireNotIsolatedAgent(Principal principal, MemoryScope scope, String what) {
+    if (isolation.agentPrivate()
+        && principal.type() == com.integrallis.memory.api.security.PrincipalType.AGENT) {
+      throw denied(principal, scope, what + " (segment-wide, and agent memories are private)");
+    }
+  }
+
+  /**
+   * Journals that an agent principal was not shown {@code count} memories another agent owns (#83),
+   * for paths that filter rather than refuse: a forget's dry run, the review queue.
+   */
+  public void journalWithheld(Principal principal, MemoryScope scope, String what, int count) {
+    if (count > 0) {
+      store.journalRead(
+          scope,
+          com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
+          "agent " + principal.id() + " withheld " + count + " from " + what,
+          com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+          Instant.now());
+    }
+  }
+
+  /** Refuses a write into a scope lacking a component the policy requires (#83). */
+  public void requireComponents(MemoryScope scope, String what) {
+    var policy = isolation;
+    if (policy.requireAgent() && scope.agentId().isEmpty()) {
+      throw new MissingScopeComponentException(what, "agent");
+    }
+    if (policy.requireSession() && scope.sessionId().isEmpty()) {
+      throw new MissingScopeComponentException(what, "session");
+    }
+  }
+
+  /** Journals the refusal as {@code ACCESS_DENIED} and answers the exception to throw. */
+  private AccessDeniedException denied(Principal principal, MemoryScope scope, String what) {
+    store.journalRead(
+        scope,
+        com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
+        "agent " + principal.id() + " refused: " + what,
+        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+        Instant.now());
+    return new AccessDeniedException(principal, what);
   }
 
   /** Attaches a principal to a scope in a mode (#23); a read-only attachment cannot be widened. */
@@ -415,6 +485,7 @@ public final class SecuredMemoryStore {
     if (!evaluator.permits(principal, existing.get(), Permission.WRITE)) {
       throw new AccessDeniedException(principal, "verify memory " + id);
     }
+    requireOwnsOrShared(principal, existing.get().scope(), "verify memory " + id);
     return store.verify(scope, id, verification);
   }
 
@@ -443,6 +514,8 @@ public final class SecuredMemoryStore {
     if (!evaluator.permits(principal, candidate, Permission.WRITE)) {
       throw new AccessDeniedException(principal, "write into " + candidate.scope().segmentKey());
     }
+    // An agent writes as itself (#83): a memory naming another agent would be readable as theirs.
+    requireOwnsOrShared(principal, candidate.scope(), "write memory " + candidate.id());
 
     var prepared = applyPiiPolicy(principal, candidate);
     return store.admit(prepared, embed.apply(prepared.content()), settings, governor, now);
@@ -470,6 +543,7 @@ public final class SecuredMemoryStore {
     if (!evaluator.permits(principal, record.get(), Permission.WRITE)) {
       throw new AccessDeniedException(principal, "invalidate memory " + id);
     }
+    requireOwnsOrShared(principal, record.get().scope(), "invalidate memory " + id);
     return store.invalidate(scope, id, claim);
   }
 
@@ -503,6 +577,8 @@ public final class SecuredMemoryStore {
     if (!evaluator.permits(principal, existing, Permission.WRITE)) {
       throw new AccessDeniedException(principal, "replace memory " + id);
     }
+    requireOwnsOrShared(principal, existing.scope(), "replace memory " + id);
+    requireOwnsOrShared(principal, replacement.scope(), "write memory " + replacement.id());
     if (com.integrallis.memory.api.provenance.WriteAuthority.of(replacement.metadata()).isEmpty()) {
       throw new MissingWriteAuthorityException(replacement.id());
     }
@@ -543,6 +619,7 @@ public final class SecuredMemoryStore {
     if (!evaluator.permits(principal, record.get(), Permission.WRITE)) {
       throw new AccessDeniedException(principal, "invalidate memory " + id);
     }
+    requireOwnsOrShared(principal, record.get().scope(), "invalidate memory " + id);
     return store.invalidate(scope, id, expectedHash, reason, principal.id(), now);
   }
 
@@ -564,6 +641,18 @@ public final class SecuredMemoryStore {
     requireWritable(principal, scope);
     if (!principal.canActFor(scope.scopeId())) {
       throw new AccessDeniedException(principal, "apply an event to " + scope.segmentKey());
+    }
+    // The event closes every matching claim in the segment (#83): refused whole when one of them
+    // is another agent's, rather than closing only some and reporting a partial success.
+    var isolatedAgent =
+        isolation.agentPrivate()
+            && principal.type() == com.integrallis.memory.api.security.PrincipalType.AGENT;
+    for (var record : isolatedAgent ? store.records(scope) : List.<MemoryRecord>of()) {
+      if (record.validity().isOpenValidity()
+          && event.subject().equals(record.metadata().get("subject"))
+          && event.matches(record.metadata().get("predicate"))) {
+        requireOwnsOrShared(principal, record.scope(), "close claim " + record.id() + " by event");
+      }
     }
     return store.applyEvent(
         scope,
@@ -597,6 +686,7 @@ public final class SecuredMemoryStore {
     if (!principal.canActFor(scope.scopeId())) {
       throw new AccessDeniedException(principal, "erase segment " + scope.segmentKey());
     }
+    requireNotIsolatedAgent(principal, scope, "erase segment " + scope.segmentKey());
     return store.erase(scope, requestId, at, principal.id());
   }
 

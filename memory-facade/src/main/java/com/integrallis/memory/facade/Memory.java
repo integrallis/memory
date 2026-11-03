@@ -363,7 +363,23 @@ public final class Memory implements AutoCloseable {
    */
   public void append(Principal who, MemoryScope session, MemoryMessage message) {
     requireWritable(who, session, "append to session");
+    secured.requireComponents(
+        ownerOf(session, sessions.get(session, clock.instant())),
+        "session " + session.sessionId().orElse("?"));
     append(session, message);
+  }
+
+  /**
+   * The session as the caller may read it (#83): the caller must act for the session's subject, and
+   * under agent privacy an agent reads only a session no agent owns, or its own. No grant opens
+   * another agent's working memory: grants cap reads of long-term memories, not of transcripts.
+   */
+  public Optional<WorkingMemory> session(Principal who, MemoryScope session) {
+    requireActsForSession(who, session, "read session");
+    var found = sessions.get(session, clock.instant());
+    secured.requireOwnsOrShared(
+        who, ownerOf(session, found), "read session " + session.sessionId().orElse("?"));
+    return found;
   }
 
   public Optional<WorkingMemory> session(MemoryScope session) {
@@ -426,6 +442,7 @@ public final class Memory implements AutoCloseable {
   public com.integrallis.memory.core.dreaming.ProposedGeneration dream(
       Principal who, MemoryScope scope) {
     requireActsFor(who, scope, "dream over");
+    secured.requireNotIsolatedAgent(who, scope, "dream over " + scope.segmentKey());
     return dreaming.runNow(scope);
   }
 
@@ -438,6 +455,7 @@ public final class Memory implements AutoCloseable {
   public Optional<com.integrallis.memory.core.dreaming.ProposedGeneration> proposal(
       Principal who, MemoryScope scope, String id) {
     requireActsFor(who, scope, "read proposals of");
+    secured.requireNotIsolatedAgent(who, scope, "read proposals of " + scope.segmentKey());
     return dreaming.proposal(id).filter(proposal -> proposal.scope().sameSegment(scope));
   }
 
@@ -500,12 +518,15 @@ public final class Memory implements AutoCloseable {
       MemoryScope scope,
       com.integrallis.memory.api.erasure.ForgetSelector selector) {
     requireActsFor(who, scope, "preview a forget in");
+    var selected = engine.records(scope).stream().filter(selector::matches).toList();
+    // An agent forgets only what it may write (#83); another agent's memories are not listed.
     var matched =
-        engine.records(scope).stream()
-            .filter(selector::matches)
+        selected.stream()
+            .filter(record -> secured.ownsOrShared(who, record.scope()))
             .map(MemoryRecord::id)
             .sorted()
             .toList();
+    secured.journalWithheld(who, scope, "forget preview", selected.size() - matched.size());
     var listed =
         matched.subList(
             0, Math.min(matched.size(), com.integrallis.memory.api.erasure.ForgetSelector.CAP));
@@ -545,6 +566,12 @@ public final class Memory implements AutoCloseable {
               + who.id()
               + " for this segment: preview the forget first");
     }
+    for (var id : ids) {
+      var record = engine.get(scope, id);
+      if (record.isPresent()) {
+        secured.requireOwnsOrShared(who, record.get().scope(), "forget memory " + id);
+      }
+    }
     var outside = ids.stream().filter(id -> !pending.ids().contains(id)).toList();
     if (!outside.isEmpty()) {
       throw new IllegalArgumentException(
@@ -574,7 +601,11 @@ public final class Memory implements AutoCloseable {
       MemoryScope scope,
       com.integrallis.memory.api.review.ReviewItem.Status status) {
     requireActsFor(who, scope, "list review items in");
-    return engine.reviewItems(scope, status);
+    var all = engine.reviewItems(scope, status);
+    // An item is as private as the memories it weighs (#83).
+    var visible = all.stream().filter(item -> reviewable(who, scope, item)).toList();
+    secured.journalWithheld(who, scope, "review items", all.size() - visible.size());
+    return visible;
   }
 
   /**
@@ -608,8 +639,42 @@ public final class Memory implements AutoCloseable {
       com.integrallis.memory.api.review.ReviewResolution.Action action,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
       String reason) {
-    requireWritable(who, scope, "resolve review items in");
+    requireActsFor(who, scope, "resolve review items in");
+    if (secured.attachments().modeFor(who, scope).orElse(null)
+        == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {
+      throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, scope);
+    }
+    for (var item :
+        engine.reviewItems(scope, com.integrallis.memory.api.review.ReviewItem.Status.OPEN)) {
+      if (item.id().equals(itemId)) {
+        for (var id : reviewedIds(item)) {
+          var record = engine.get(scope, id);
+          if (record.isPresent()) {
+            secured.requireOwnsOrShared(who, record.get().scope(), "resolve review item " + itemId);
+          }
+        }
+      }
+    }
     return engine.resolve(scope, itemId, action, who.id(), authority, reason, clock.instant());
+  }
+
+  /** Whether every memory a review item weighs is one the caller may reach (#83). */
+  private boolean reviewable(
+      Principal who, MemoryScope scope, com.integrallis.memory.api.review.ReviewItem item) {
+    for (var id : reviewedIds(item)) {
+      var record = engine.get(scope, id);
+      if (record.isPresent() && !secured.ownsOrShared(who, record.get().scope())) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static List<String> reviewedIds(com.integrallis.memory.api.review.ReviewItem item) {
+    var ids = new java.util.ArrayList<String>();
+    ids.add(item.candidateId());
+    item.incumbentId().ifPresent(ids::add);
+    return ids;
   }
 
   /**
@@ -619,6 +684,8 @@ public final class Memory implements AutoCloseable {
   public Optional<List<com.integrallis.memory.api.admission.AdmissionJournal.Entry>> journalHistory(
       Principal who, MemoryScope scope, String id) {
     requireActsFor(who, scope, "read the journal of");
+    // A record's decisions are as private as the record (#83): read it as the caller first.
+    secured.get(who, scope, id);
     return engine.journalHistory(scope, id);
   }
 
@@ -705,6 +772,13 @@ public final class Memory implements AutoCloseable {
    */
   public PromotionResult promote(Principal who, MemoryScope session) {
     requireWritable(who, session, "promote session");
+    // Promotion admits through the engine, so the isolation policy is applied here to each staged
+    // memory (#83): its components, and whose it is.
+    for (var staged :
+        sessions.get(session, clock.instant()).map(WorkingMemory::staged).orElse(List.of())) {
+      secured.requireComponents(staged.scope(), staged.id());
+      secured.requireOwnsOrShared(who, staged.scope(), "promote memory " + staged.id());
+    }
     return sessions.promote(session, embedder, admission, governor, clock.instant(), true);
   }
 
@@ -723,6 +797,27 @@ public final class Memory implements AutoCloseable {
         == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {
       throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, session);
     }
+    // Agent isolation (#83): the session is the agent's that opened it, whatever scope names it
+    // now.
+    secured.requireOwnsOrShared(
+        who,
+        ownerOf(session, sessions.get(session, clock.instant())),
+        action + " " + session.sessionId().orElse("?"));
+  }
+
+  private static void requireActsForSession(Principal who, MemoryScope session, String action) {
+    if (!who.tenantId().equals(session.tenantId()) || !who.canActFor(session.scopeId())) {
+      throw new SecuredMemoryStore.AccessDeniedException(
+          who, action + " " + session.sessionId().orElse("?"));
+    }
+  }
+
+  /**
+   * The scope a session belongs to: the one it was opened under when it exists, since the session
+   * key does not include the agent and a caller could otherwise name a session without its owner.
+   */
+  private static MemoryScope ownerOf(MemoryScope session, Optional<WorkingMemory> stored) {
+    return stored.map(WorkingMemory::scope).orElse(session);
   }
 
   /**

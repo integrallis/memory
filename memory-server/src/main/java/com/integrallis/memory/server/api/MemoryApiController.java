@@ -402,9 +402,19 @@ public class MemoryApiController {
 
   @GetMapping("/{type}/{id}")
   public ResponseEntity<ApiResponse<MemoryResponse>> getMemory(
-      @PathVariable String type, @PathVariable String id) {
+      @PathVariable String type,
+      @PathVariable String id,
+      @org.springframework.web.bind.annotation.RequestParam(value = "agentId", required = false)
+          String agentId) {
     requireKnownType(type);
     var found = findAcrossScopes(id, type);
+    // Read again as the agent when one is named (#83): another agent's memory is a 403 without a
+    // grant, as it is on every other path.
+    if (found.isPresent() && agentId != null && !agentId.isBlank()) {
+      var scope = found.get().scope();
+      found =
+          memory.get(principalFor(scope.scopeId(), scope.tenantId(), agentId), scope.segment(), id);
+    }
     // The content hash is the ETag (#24): a writer names it in If-Match to replace or retire
     // exactly the version it read.
     return found
@@ -440,7 +450,7 @@ public class MemoryApiController {
     }
 
     var old = existing.get();
-    var who = principalOf(old.scope().scopeId(), old.scope().tenantId());
+    var who = principalFor(old.scope().scopeId(), old.scope().tenantId(), request.agentId());
 
     var metadata = new HashMap<>(old.metadata());
     // An update is a new write by whoever made it: the requester's authority replaces the old one.
@@ -485,7 +495,9 @@ public class MemoryApiController {
       @PathVariable String type,
       @PathVariable String id,
       @org.springframework.web.bind.annotation.RequestHeader(value = "If-Match", required = false)
-          String ifMatch) {
+          String ifMatch,
+      @org.springframework.web.bind.annotation.RequestParam(value = "agentId", required = false)
+          String agentId) {
     requireKnownType(type);
     var existing = findAcrossScopes(id, type);
     if (existing.isEmpty()) {
@@ -493,7 +505,7 @@ public class MemoryApiController {
           .body(ApiResponse.error("Memory not found"));
     }
     var record = existing.get();
-    var who = principalOf(record.scope().scopeId(), record.scope().tenantId());
+    var who = principalFor(record.scope().scopeId(), record.scope().tenantId(), agentId);
     memory.invalidate(
         who, record.scope(), record.id(), InvalidationReason.RETRACTED, null, hashOf(ifMatch));
     return ResponseEntity.ok(ApiResponse.success(null, "Memory invalidated (history retained)"));
