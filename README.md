@@ -1,5 +1,7 @@
 # memory
 
+[![MFCQI](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/integrallis/memory/main/.github/badges/mfcqi.json)](https://github.com/integrallis/mfcqi-java)
+
 A JVM library for agentic memory. Framework-neutral core with adapters for Spring AI and
 LangChain4j. Group `com.integrallis`, Java 25.
 
