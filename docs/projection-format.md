@@ -264,6 +264,24 @@ is what `AutoMemoryToolsAdvisor`'s consolidation reminder asks for, leaves one c
 - The tools write files and nothing else; the store learns of a change only when the write path
   runs. An application wires `apply` after its tool calls, for example from a `ToolCallListener`.
 
+## As MCP resources (#17)
+
+`MemoryResources` (memory-mcp) lists a user's projection as MCP resources, one per file, with the
+uri `memory://<tenant>/<user>/<path>` and the MIME type `text/markdown`. Both listing and reading go
+through `Memory.projection(who, scope)`: the records come through access control, and `log.md` keeps
+only the journal lines about records the caller can read, so agent isolation (#83) holds for
+resources as it does for tools. Reading renders the file afresh; nothing is cached.
+
+MCP resources are read-only in the protocol. Each listing says whether the caller may write the
+scope (#23): a read-only attachment makes every resource `writable = false` and says so in its
+description. Writes go through the tools, which answer a read-only scope with a "Not permitted"
+message rather than an exception crossing the boundary.
+
+`MemoryResourcesTest` runs the official MCP Java SDK 2.1.0 (test scope only) on both ends: a stdio
+server built from the resource specs in a child JVM, and a stock `McpSyncClient` that lists the
+resources and fetches `MEMORY.md` and a topic file. The module itself stays SDK-free; binding the
+specs and the tool catalog to a production MCP server is #46.
+
 ## Validation
 
 - **OKF.** `OkfConformance` (test code) ports `okf validate --strict --drift` from

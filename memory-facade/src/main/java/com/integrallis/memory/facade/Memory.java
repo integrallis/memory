@@ -493,6 +493,27 @@ public final class Memory implements AutoCloseable {
     return engine.journalHistory(scope, id);
   }
 
+  /**
+   * The scope rendered as a projection (#14), as {@code who} may read it (#17): the records come
+   * through access control, and the log keeps only journal lines about those records, so a
+   * principal isolated from another agent's memories does not learn of them from the log either.
+   *
+   * @return relative path to file content, in path order
+   */
+  public java.util.SortedMap<String, String> projection(Principal who, MemoryScope scope) {
+    requireActsFor(who, scope, "render the projection of");
+    var records = secured.since(who, scope, java.time.Instant.MIN);
+    var readable = new java.util.HashSet<String>();
+    records.forEach(record -> readable.add(record.id()));
+    var journal =
+        engine
+            .journalEntries(scope)
+            .map(
+                entries ->
+                    entries.stream().filter(entry -> readable.contains(entry.recordId())).toList());
+    return com.integrallis.memory.core.projection.Projection.renderTree(records, journal);
+  }
+
   /** A record's verification events, oldest first (#51), read as the caller. */
   public List<com.integrallis.memory.api.provenance.Verification> verifications(
       Principal who, MemoryScope scope, String id) {

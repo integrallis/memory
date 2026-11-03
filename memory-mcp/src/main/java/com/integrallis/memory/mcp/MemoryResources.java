@@ -1,0 +1,131 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.mcp;
+
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.AccessMode;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.facade.Memory;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * A user's memory as MCP resources (#17): one resource per file of the scope's projection
+ * (#13/#14), listed and read as that user, so access control and agent isolation apply exactly as
+ * they do to the tools. Reading renders the projection afresh; nothing is cached, so a resource is
+ * never older than the store.
+ *
+ * <p>MCP resources are read-only in the protocol. Each listing says whether the caller may write
+ * the scope (#23); writes go through {@link MemoryTools}, which answers a read-only scope with a
+ * message rather than an exception.
+ */
+public final class MemoryResources {
+
+  /** The scheme every resource uri carries. */
+  public static final String SCHEME = "memory://";
+
+  private static final String MIME = "text/markdown";
+
+  private final Memory memory;
+  private final String tenant;
+
+  public MemoryResources(Memory memory, String tenant) {
+    this.memory = Objects.requireNonNull(memory, "memory");
+    this.tenant = Objects.requireNonNull(tenant, "tenant");
+  }
+
+  /** The user's projection as resources, in path order, as the user may read it. */
+  public List<MemoryResourceSpec> list(String userId) {
+    var who = Principal.user(userId, tenant);
+    var scope = MemoryScope.of(tenant, userId);
+    var writable =
+        memory.secured().attachments().modeFor(who, scope).orElse(AccessMode.READ_WRITE)
+            == AccessMode.READ_WRITE;
+    var out = new ArrayList<MemoryResourceSpec>();
+    memory
+        .projection(who, scope)
+        .forEach(
+            (path, text) ->
+                out.add(
+                    new MemoryResourceSpec(
+                        uriOf(tenant, userId, path),
+                        path,
+                        describe(path, text) + (writable ? "" : " (read-only for this caller)"),
+                        MIME,
+                        writable)));
+    return List.copyOf(out);
+  }
+
+  /** The resource's current text, or empty when the uri names no file of the user's projection. */
+  public Optional<String> read(String uri) {
+    Objects.requireNonNull(uri, "uri");
+    if (!uri.startsWith(SCHEME)) {
+      return Optional.empty();
+    }
+    var parts = uri.substring(SCHEME.length()).split("/", 3);
+    if (parts.length < 3) {
+      return Optional.empty();
+    }
+    var uriTenant = decode(parts[0]);
+    var userId = decode(parts[1]);
+    if (!uriTenant.equals(tenant)) {
+      return Optional.empty();
+    }
+    return Optional.ofNullable(
+        memory
+            .projection(Principal.user(userId, tenant), MemoryScope.of(tenant, userId))
+            .get(parts[2]));
+  }
+
+  /** The uri of a projection file. */
+  public static String uriOf(String tenant, String userId, String path) {
+    return SCHEME + encode(tenant) + "/" + encode(userId) + "/" + path;
+  }
+
+  private static String describe(String path, String text) {
+    return switch (path) {
+      case "index.md" -> "OKF bundle index of this memory";
+      case "MEMORY.md" -> "Index of the current memories: read this first";
+      case "log.md" -> "The admission journal, newest first";
+      case "history/index.md" -> "Index of the closed readings";
+      case "history/CLOSED.md" -> "Superseded and retracted readings, kept for audit";
+      default -> {
+        var marker = "\ndescription: ";
+        var at = text.indexOf(marker);
+        if (at < 0) {
+          yield path;
+        }
+        var end = text.indexOf('\n', at + marker.length());
+        var quoted = text.substring(at + marker.length(), end < 0 ? text.length() : end);
+        var description = quoted.length() >= 2 ? quoted.substring(1, quoted.length() - 1) : quoted;
+        yield (path.startsWith("history/") ? "Closed reading: " : "") + description;
+      }
+    };
+  }
+
+  private static String encode(String value) {
+    return URLEncoder.encode(value, StandardCharsets.UTF_8);
+  }
+
+  private static String decode(String value) {
+    return URLDecoder.decode(value, StandardCharsets.UTF_8);
+  }
+}
