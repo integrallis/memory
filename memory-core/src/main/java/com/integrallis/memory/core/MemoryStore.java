@@ -19,6 +19,7 @@ import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.admission.StaleWriteException;
 import com.integrallis.memory.api.erasure.ErasureCertificate;
 import com.integrallis.memory.api.erasure.ErasureMethod;
 import com.integrallis.memory.api.inference.PredicateEquivalence;
@@ -820,6 +821,114 @@ public final class MemoryStore implements AutoCloseable {
       }
       return true;
     }
+  }
+
+  /**
+   * Replaces a memory with a new version, conditionally on the content hash the writer expects to
+   * replace (#24): optimistic concurrency for many writers on one store.
+   *
+   * <p>Atomic under the write lock: the check, the closing of the old version and the admission of
+   * the replacement happen together, so of two writers holding the same hash exactly one wins and
+   * the other receives the winner's hash. The old version is closed by claim, never deleted, and
+   * names its replacement under {@link #SUPERSEDED_BY_KEY}, which is the link a stale writer is
+   * told about. A null {@code expectedHash} is the unconditional update the REST surface has always
+   * offered, now atomic too.
+   *
+   * @return the replacement's admission decision
+   * @throws StaleWriteException if {@code expectedHash} is given and is not the memory's current
+   *     hash, or the memory is no longer current; nothing is written, and a CONFLICT line is
+   *     journalled
+   * @throws java.util.NoSuchElementException if no memory has that id in the scope
+   */
+  public AdmissionDecision supersede(
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      MemoryRecord replacement,
+      float[] embedding,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      String writerId) {
+    Objects.requireNonNull(replacement, "replacement");
+    synchronized (writeLock) {
+      var current = requireCurrent(scope, id, expectedHash, replacement, now);
+      var claim =
+          InvalidationClaim.causedBy(
+              now, InvalidationReason.SUPERSEDED, replacement.contentHash(), writerId, now);
+      writeWithExistingEmbedding(
+          current
+              .withValidity(current.validity().invalidate(claim))
+              .withMetadata(SUPERSEDED_BY_KEY, replacement.id()));
+      commitIndexes();
+      return admit(replacement, embedding, settings, governor, now);
+    }
+  }
+
+  /**
+   * Retires a memory conditionally on its current content hash (#24).
+   *
+   * @return {@code true} once retired
+   * @throws StaleWriteException if the hash is stale or the memory is no longer current
+   */
+  public boolean invalidate(
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      InvalidationReason reason,
+      String writerId,
+      Instant now) {
+    Objects.requireNonNull(expectedHash, "expectedHash");
+    synchronized (writeLock) {
+      requireCurrent(scope, id, expectedHash, null, now);
+      return invalidate(scope, id, InvalidationClaim.of(now, reason, writerId, now));
+    }
+  }
+
+  /**
+   * The memory, if it is still the version the writer expected; otherwise a conflict naming the
+   * current head (followed along {@link #SUPERSEDED_BY_KEY}) and a CONFLICT journal line.
+   */
+  private MemoryRecord requireCurrent(
+      MemoryScope scope, String id, String expectedHash, MemoryRecord attempted, Instant now) {
+    var current =
+        get(scope, id).orElseThrow(() -> new java.util.NoSuchElementException("no memory " + id));
+    var open = current.validity().isOpenValidity();
+    if (expectedHash == null || (open && current.contentHash().equals(expectedHash))) {
+      return current;
+    }
+    var head = current;
+    for (var hop = 0; hop < 64 && !head.validity().isOpenValidity(); hop++) {
+      var next = head.metadata().get(SUPERSEDED_BY_KEY);
+      var nextRecord = next == null ? Optional.<MemoryRecord>empty() : get(scope, next);
+      if (nextRecord.isEmpty()) {
+        break;
+      }
+      head = nextRecord.get();
+    }
+    var live = head.validity().isOpenValidity();
+    var stale =
+        new StaleWriteException(
+            id, expectedHash, live ? head.contentHash() : null, live ? head.id() : null);
+    var journalling = journal;
+    if (journalling != null) {
+      var subjectOf = attempted != null ? attempted : current;
+      journalling.record(
+          new AdmissionJournal.Entry(
+              nextSequence(scope),
+              now,
+              scope.segmentKey(),
+              id,
+              AdmissionJournal.Outcome.CONFLICT,
+              java.util.Optional.ofNullable(current.metadata().get("subject")),
+              java.util.Optional.ofNullable(current.metadata().get("predicate")),
+              java.util.Optional.ofNullable(live ? head.id() : null),
+              "expected "
+                  + expectedHash
+                  + (live ? ", current " + head.contentHash() : ", memory retired"),
+              authorityOf(subjectOf)));
+    }
+    throw stale;
   }
 
   /** Every record in the candidate's segment, decoded. Admission is a segment-local question. */

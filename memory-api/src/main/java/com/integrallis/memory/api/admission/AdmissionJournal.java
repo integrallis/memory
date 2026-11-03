@@ -101,7 +101,12 @@ public interface AdmissionJournal {
      * Not stored: the scope's write policy does not let the writer's authority admit (#22). The
      * refusal is the entry; the content never reached the store.
      */
-    REFUSED
+    REFUSED,
+    /**
+     * Not written: a conditional write named a content hash that was no longer current (#24). The
+     * entry names the record and, as {@code otherId}, the current head the writer did not see.
+     */
+    CONFLICT
   }
 
   /**

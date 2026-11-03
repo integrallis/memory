@@ -210,6 +210,41 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * Replaces a memory with a new version only if it is still at {@code expectedHash} (#24):
+   * optimistic concurrency for many agents on one store. Of two callers holding the same hash,
+   * exactly one succeeds; the other gets {@link
+   * com.integrallis.memory.api.admission.StaleWriteException} naming the winner's hash. A null hash
+   * replaces unconditionally (still atomically).
+   */
+  public AdmissionDecision supersede(
+      Principal who, MemoryScope scope, String id, String expectedHash, MemoryRecord replacement) {
+    return secured.supersede(
+        who,
+        scope,
+        id,
+        expectedHash,
+        replacement,
+        embedder::embed,
+        admission,
+        governor,
+        clock.instant());
+  }
+
+  /** Retires a memory only if it is still at {@code expectedHash} (#24). */
+  public boolean invalidate(
+      Principal who,
+      MemoryScope scope,
+      String id,
+      com.integrallis.memory.api.temporal.InvalidationReason reason,
+      String provenanceRef,
+      String expectedHash) {
+    if (expectedHash == null) {
+      return invalidate(who, scope, id, reason, provenanceRef);
+    }
+    return secured.invalidate(who, scope, id, expectedHash, reason, clock.instant());
+  }
+
+  /**
    * Retirement whose claim carries a provenance reference — the opaque id of whatever record
    * explains how the decision was reached. This is the paved road for curation pipelines: the claim
    * names the caller as writer and the deliberation as evidence.

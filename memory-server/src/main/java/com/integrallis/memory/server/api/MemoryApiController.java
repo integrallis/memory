@@ -392,8 +392,14 @@ public class MemoryApiController {
       @PathVariable String type, @PathVariable String id) {
     requireKnownType(type);
     var found = findAcrossScopes(id, type);
+    // The content hash is the ETag (#24): a writer names it in If-Match to replace or retire
+    // exactly the version it read.
     return found
-        .map(record -> ResponseEntity.ok(ApiResponse.success(toResponse(record))))
+        .map(
+            record ->
+                ResponseEntity.ok()
+                    .eTag(etagOf(record.contentHash()))
+                    .body(ApiResponse.success(toResponse(record))))
         .orElseGet(
             () ->
                 ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -410,6 +416,8 @@ public class MemoryApiController {
   public ResponseEntity<ApiResponse<MemoryResponse>> updateMemory(
       @PathVariable String type,
       @PathVariable String id,
+      @org.springframework.web.bind.annotation.RequestHeader(value = "If-Match", required = false)
+          String ifMatch,
       @Valid @RequestBody MemoryRequest request) {
     requireKnownType(type);
     var existing = findAcrossScopes(id, type);
@@ -420,7 +428,6 @@ public class MemoryApiController {
 
     var old = existing.get();
     var who = principalOf(old.scope().scopeId(), old.scope().tenantId());
-    memory.invalidate(who, old.scope(), old.id(), InvalidationReason.SUPERSEDED);
 
     var metadata = new HashMap<>(old.metadata());
     // An update is a new write by whoever made it: the requester's authority replaces the old one.
@@ -435,14 +442,18 @@ public class MemoryApiController {
 
     var replacement =
         MemoryRecord.create(newId(), old.scope(), type, request.text(), metadata, Instant.now());
-    var decision = memory.remember(who, replacement);
+    // One atomic step (#24): the old version closes and the replacement is admitted together, and
+    // only if the old one is still at the If-Match hash when given. Before this the update was an
+    // invalidate followed by a separate write, so two concurrent updates could both succeed.
+    var decision = memory.supersede(who, old.scope(), old.id(), hashOf(ifMatch), replacement);
     var stored =
         decision instanceof AdmissionDecision.Admitted admitted
             ? admitted.candidate()
             : replacement;
 
-    return ResponseEntity.ok(
-        ApiResponse.success(toResponse(stored), "Memory updated (superseded " + id + ")"));
+    return ResponseEntity.ok()
+        .eTag(etagOf(stored.contentHash()))
+        .body(ApiResponse.success(toResponse(stored), "Memory updated (superseded " + id + ")"));
   }
 
   // ------------------------------------------------------------------
@@ -452,7 +463,10 @@ public class MemoryApiController {
 
   @DeleteMapping("/{type}/{id}")
   public ResponseEntity<ApiResponse<Void>> deleteMemory(
-      @PathVariable String type, @PathVariable String id) {
+      @PathVariable String type,
+      @PathVariable String id,
+      @org.springframework.web.bind.annotation.RequestHeader(value = "If-Match", required = false)
+          String ifMatch) {
     requireKnownType(type);
     var existing = findAcrossScopes(id, type);
     if (existing.isEmpty()) {
@@ -461,7 +475,8 @@ public class MemoryApiController {
     }
     var record = existing.get();
     var who = principalOf(record.scope().scopeId(), record.scope().tenantId());
-    memory.invalidate(who, record.scope(), record.id(), InvalidationReason.RETRACTED);
+    memory.invalidate(
+        who, record.scope(), record.id(), InvalidationReason.RETRACTED, null, hashOf(ifMatch));
     return ResponseEntity.ok(ApiResponse.success(null, "Memory invalidated (history retained)"));
   }
 
@@ -726,6 +741,37 @@ public class MemoryApiController {
       throw new SecuredMemoryStore.MissingWriteAuthorityException("(request)");
     }
     return WriteAuthority.parse(request.authority());
+  }
+
+  /** A strong ETag over a content hash. */
+  private static String etagOf(String contentHash) {
+    return "\"" + contentHash + "\"";
+  }
+
+  /**
+   * The hash an If-Match header names, or null when absent; weak and strong forms both accepted.
+   */
+  private static String hashOf(String ifMatch) {
+    if (ifMatch == null || ifMatch.isBlank() || ifMatch.trim().equals("*")) {
+      return null;
+    }
+    var value = ifMatch.trim();
+    if (value.startsWith("W/")) {
+      value = value.substring(2);
+    }
+    return value.replace("\"", "");
+  }
+
+  /**
+   * A conditional write whose hash was stale (#24): 412 with the current version's hash as the
+   * ETag, so the caller can re-read exactly what replaced the version it held.
+   */
+  @ExceptionHandler(com.integrallis.memory.api.admission.StaleWriteException.class)
+  public ResponseEntity<ApiResponse<Void>> stale(
+      com.integrallis.memory.api.admission.StaleWriteException e) {
+    var response = ResponseEntity.status(HttpStatus.PRECONDITION_FAILED);
+    e.currentHash().ifPresent(hash -> response.eTag(etagOf(hash)));
+    return response.body(ApiResponse.error(e.getMessage()));
   }
 
   @ExceptionHandler(IllegalArgumentException.class)
