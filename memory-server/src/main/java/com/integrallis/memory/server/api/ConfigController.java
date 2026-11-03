@@ -272,6 +272,8 @@ public class ConfigController {
     config.put("admissionPolicy", memory.engine().writePolicies().describe());
     // Which principals are attached to which scopes, and how (#23).
     config.put("attachments", memory.secured().attachments().describe());
+    // Agents as principals (#83): what is required, whether agents are private, which grants exist.
+    config.put("isolationPolicy", memory.secured().isolation().describe());
     // Erasure is reported as two facts, not one, because either alone is misleading: a route can
     // be exposed with nothing able to authorise it, and an authority can be installed on a server
     // whose route is off. An operator asking "can anything destroy a segment here" needs both.

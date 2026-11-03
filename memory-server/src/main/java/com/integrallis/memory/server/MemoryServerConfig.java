@@ -334,6 +334,10 @@ public class MemoryServerConfig {
       @Value("${memory.server.admission.policy.may-admit:ALL}") String mayAdmit,
       @Value("${memory.server.admission.policy.may-supersede:ALL}") String maySupersede,
       @Value("${memory.server.admission.policy.scopes:}") String scopePolicies,
+      @Value("${memory.server.isolation.require-agent:false}") boolean requireAgent,
+      @Value("${memory.server.isolation.require-session:false}") boolean requireSession,
+      @Value("${memory.server.isolation.agent-private:false}") boolean agentPrivate,
+      @Value("${memory.server.isolation.grants:}") String agentGrants,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
     var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
@@ -439,6 +443,12 @@ public class MemoryServerConfig {
             mayAdmit, maySupersede, scopePolicies);
     memory.engine().writePolicies(writePolicies);
     System.out.println("[memory-server] write policy: " + writePolicies.describe());
+    // Agents as principals (#83): required scope components, agent privacy, cross-agent grants.
+    var isolation =
+        com.integrallis.memory.api.security.IsolationPolicy.parse(
+            requireAgent, requireSession, agentPrivate, agentGrants);
+    memory.secured().isolation(isolation);
+    System.out.println("[memory-server] isolation: " + isolation.describe());
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
     // guess is the fallback. Without this the store read only what a model wrote on each claim, so
     // a deployment could declare `language` multi-valued and be overruled every time -- see

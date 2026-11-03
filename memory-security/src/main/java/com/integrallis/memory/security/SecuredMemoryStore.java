@@ -140,6 +140,107 @@ public final class SecuredMemoryStore {
 
   private final Attachments attachments = new Attachments();
 
+  /** Thrown when a write's scope lacks a component the isolation policy requires (#83). */
+  public static final class MissingScopeComponentException extends IllegalArgumentException {
+    private static final long serialVersionUID = 1L;
+
+    public MissingScopeComponentException(String recordId, String component) {
+      super(
+          "memory "
+              + recordId
+              + " has no "
+              + component
+              + " in its scope, and the isolation policy requires one");
+    }
+  }
+
+  private volatile com.integrallis.memory.api.security.IsolationPolicy isolation =
+      com.integrallis.memory.api.security.IsolationPolicy.open();
+
+  /** Installs the isolation policy (#83): required scope components, agent privacy, grants. */
+  public void isolation(com.integrallis.memory.api.security.IsolationPolicy policy) {
+    this.isolation = Objects.requireNonNull(policy, "policy");
+  }
+
+  /** The isolation policy in force. */
+  public com.integrallis.memory.api.security.IsolationPolicy isolation() {
+    return isolation;
+  }
+
+  /** Refuses a write whose scope lacks a component the policy requires (#83). */
+  private void requireComponents(MemoryRecord candidate) {
+    var policy = isolation;
+    if (policy.requireAgent() && candidate.scope().agentId().isEmpty()) {
+      throw new MissingScopeComponentException(candidate.id(), "agent");
+    }
+    if (policy.requireSession() && candidate.scope().sessionId().isEmpty()) {
+      throw new MissingScopeComponentException(candidate.id(), "session");
+    }
+  }
+
+  /**
+   * Applies agent isolation to a read (#83): for an agent principal, memories another agent wrote
+   * are kept only through a grant and at most its cap; every owner whose memories were read through
+   * a grant, and every owner whose memories were withheld, is one journal line per read.
+   */
+  private List<MemoryRecord> isolate(
+      Principal principal, MemoryScope scope, List<MemoryRecord> found, Instant now) {
+    var policy = isolation;
+    if (!policy.agentPrivate()
+        || principal.type() != com.integrallis.memory.api.security.PrincipalType.AGENT) {
+      return found;
+    }
+    var kept = new java.util.ArrayList<MemoryRecord>(found.size());
+    var granted = new java.util.LinkedHashMap<String, Integer>();
+    var withheld = new java.util.LinkedHashMap<String, Integer>();
+    for (var record : found) {
+      var owner = record.scope().agentId().orElse(null);
+      if (owner == null || owner.equals(principal.id())) {
+        kept.add(record);
+        continue;
+      }
+      var grant = policy.grantFor(principal.id(), owner);
+      if (grant.isPresent() && granted.getOrDefault(owner, 0) < grant.get().cap()) {
+        kept.add(record);
+        granted.merge(owner, 1, Integer::sum);
+      } else {
+        withheld.merge(owner, 1, Integer::sum);
+      }
+    }
+    granted.forEach(
+        (owner, n) ->
+            store.journalRead(
+                scope,
+                com.integrallis.memory.api.admission.AdmissionJournal.Outcome.GRANT_USED,
+                "agent "
+                    + principal.id()
+                    + " read "
+                    + owner
+                    + ": "
+                    + n
+                    + " of cap "
+                    + policy.grantFor(principal.id(), owner).orElseThrow().cap(),
+                com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+                now));
+    withheld.forEach(
+        (owner, n) ->
+            store.journalRead(
+                scope,
+                com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
+                "agent "
+                    + principal.id()
+                    + " withheld "
+                    + n
+                    + " of "
+                    + owner
+                    + (policy.grantFor(principal.id(), owner).isPresent()
+                        ? " (over the grant's cap)"
+                        : " (no grant)"),
+                com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+                now));
+    return kept;
+  }
+
   /** Attaches a principal to a scope in a mode (#23); a read-only attachment cannot be widened. */
   public void attach(
       Principal principal, MemoryScope scope, com.integrallis.memory.api.security.AccessMode mode) {
@@ -166,6 +267,12 @@ public final class SecuredMemoryStore {
     if (record.isPresent() && !evaluator.permits(principal, record.get(), Permission.READ)) {
       throw new AccessDeniedException(principal, "read memory " + id);
     }
+    // Agent isolation (#83) on the direct read too, or an id would be the way around it.
+    if (record.isPresent()
+        && isolate(principal, scope, List.of(record.get()), java.time.Instant.now()).isEmpty()) {
+      throw new AccessDeniedException(
+          principal, "read another agent's memory " + id + " without a grant");
+    }
     return record;
   }
 
@@ -178,9 +285,13 @@ public final class SecuredMemoryStore {
       MemoryFilter filter,
       Instant now) {
     requireTenant(principal, scope);
-    return store.recall(scope, query, k, filter, now).stream()
-        .filter(record -> evaluator.permits(principal, record, Permission.READ))
-        .collect(Collectors.toList());
+    return isolate(
+        principal,
+        scope,
+        store.recall(scope, query, k, filter, now).stream()
+            .filter(record -> evaluator.permits(principal, record, Permission.READ))
+            .collect(Collectors.toList()),
+        now);
   }
 
   /** Hybrid recall, filtered to what the principal may read. */
@@ -193,9 +304,13 @@ public final class SecuredMemoryStore {
       MemoryFilter filter,
       Instant now) {
     requireTenant(principal, scope);
-    return store.recall(scope, queryText, query, k, filter, now).stream()
-        .filter(record -> evaluator.permits(principal, record, Permission.READ))
-        .collect(Collectors.toList());
+    return isolate(
+        principal,
+        scope,
+        store.recall(scope, queryText, query, k, filter, now).stream()
+            .filter(record -> evaluator.permits(principal, record, Permission.READ))
+            .collect(Collectors.toList()),
+        now);
   }
 
   /**
@@ -210,17 +325,25 @@ public final class SecuredMemoryStore {
   public List<MemoryRecord> history(
       Principal principal, MemoryScope scope, String subject, String predicate) {
     requireTenant(principal, scope);
-    return store.history(scope, subject, predicate).stream()
-        .filter(record -> evaluator.permits(principal, record, Permission.READ))
-        .collect(Collectors.toList());
+    return isolate(
+        principal,
+        scope,
+        store.history(scope, subject, predicate).stream()
+            .filter(record -> evaluator.permits(principal, record, Permission.READ))
+            .collect(Collectors.toList()),
+        java.time.Instant.now());
   }
 
   /** What changed at or after an instant, filtered to what the principal may read. */
   public List<MemoryRecord> since(Principal principal, MemoryScope scope, Instant transactionTime) {
     requireTenant(principal, scope);
-    return store.since(scope, transactionTime).stream()
-        .filter(record -> evaluator.permits(principal, record, Permission.READ))
-        .collect(Collectors.toList());
+    return isolate(
+        principal,
+        scope,
+        store.since(scope, transactionTime).stream()
+            .filter(record -> evaluator.permits(principal, record, Permission.READ))
+            .collect(Collectors.toList()),
+        java.time.Instant.now());
   }
 
   /**
@@ -259,6 +382,7 @@ public final class SecuredMemoryStore {
       Instant now) {
     requireTenant(principal, candidate.scope());
     requireWritable(principal, candidate.scope());
+    requireComponents(candidate);
     // Read strictly: a misspelled authority is refused with the parser's message, an absent one
     // here.
     if (com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata()).isEmpty()) {
@@ -319,6 +443,7 @@ public final class SecuredMemoryStore {
     requireTenant(principal, replacement.scope());
     requireWritable(principal, scope);
     requireWritable(principal, replacement.scope());
+    requireComponents(replacement);
     var existing =
         store
             .get(scope, id)

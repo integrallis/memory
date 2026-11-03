@@ -49,7 +49,11 @@ public record MemoryRequest(
     // PIPELINE, IMPORT or CONSOLIDATION. Required: a write without one is refused with 400, never
     // given a default. Declared by the caller, so it is exactly as trustworthy as the caller's
     // authentication; the scope's write policy decides what each authority may do.
-    String authority) {
+    String authority,
+    // The agent writing, when an agent is the principal (#83): the memory is scoped to it, and
+    // under
+    // agent isolation other agents read it only through a grant. Absent means the user writes.
+    String agentId) {
 
   /** Jackson 3 refuses to map a missing field into a primitive; absent means unpinned. */
   public boolean isPinned() {

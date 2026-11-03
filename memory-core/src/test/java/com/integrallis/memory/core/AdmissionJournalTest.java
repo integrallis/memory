@@ -129,6 +129,7 @@ class AdmissionJournalTest {
       journal.record(entry(outcome, "d"));
     }
 
+    // The eleventh and twelfth are reads (#83): a grant used, and an agent's memories withheld.
     // The tenth is a conflict (#24): a conditional write whose expected content hash was stale.
     // The ninth is a policy refusal (#22): a write whose authority the scope does not admit.
     // Six outcomes cover AdmissionDecision's seven branches (SupersessionDenied journals as
@@ -140,8 +141,8 @@ class AdmissionJournalTest {
     // admission at all: the memory was already stored, and someone checked it. An outcome added
     // without a writer, or a decision added without an outcome, would leave an invisible hole in
     // the trail -- exactly the failure an audit log must not have.
-    assertThat(AdmissionJournal.Outcome.values()).hasSize(10);
-    assertThat(sink).hasSize(10);
+    assertThat(AdmissionJournal.Outcome.values()).hasSize(12);
+    assertThat(sink).hasSize(12);
   }
 
   private static AdmissionJournal.Entry forScope(long sequence, String scope, String subject) {
