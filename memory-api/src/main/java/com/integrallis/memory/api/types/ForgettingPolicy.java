@@ -70,4 +70,22 @@ public record ForgettingPolicy(
   public ForgettingPolicy withMinImportance(double newMin) {
     return new ForgettingPolicy(enabled, eviction, decay, newMin, maxMemories);
   }
+
+  /**
+   * {@code off}, or {@code eviction=DECAY_SCORE decay=PT24H minImportance=0.1 max=1000}: one line a
+   * harness can assert on (#37).
+   */
+  public String describe() {
+    if (!enabled) {
+      return "off";
+    }
+    return "eviction="
+        + eviction
+        + " decay="
+        + decay.map(d -> d.halfLife().toString()).orElse("none")
+        + " minImportance="
+        + minImportance
+        + " max="
+        + maxMemories;
+  }
 }

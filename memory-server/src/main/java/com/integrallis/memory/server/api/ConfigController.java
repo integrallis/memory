@@ -309,6 +309,10 @@ public class ConfigController {
     // harness can make rather than an absence it has to infer.
     for (var spec : types.all()) {
       config.put("type." + spec.typeId(), spec.policy().describe());
+      // TTL and forgetting per type (#37): what expires and what is evicted is part of what a
+      // measurement means, and until now neither was printed.
+      config.put("type." + spec.typeId() + ".ttl", spec.ttl().describe());
+      config.put("type." + spec.typeId() + ".forgetting", spec.forgetting().describe());
     }
     return ApiResponse.success(config);
   }

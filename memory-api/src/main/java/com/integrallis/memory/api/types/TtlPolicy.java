@@ -58,4 +58,22 @@ public record TtlPolicy(
     return new TtlPolicy(
         Optional.of(defaultTtl), Optional.of(maxTtl), true, extensionAmount, pinnedBypasses);
   }
+
+  /**
+   * {@code default=P7D max=P30D extend=PT6H pinnedBypass=true}, or {@code none} when nothing
+   * expires: one line a harness can assert on (#37).
+   */
+  public String describe() {
+    if (defaultTtl.isEmpty() && maxTtl.isEmpty()) {
+      return "none";
+    }
+    return "default="
+        + defaultTtl.map(Object::toString).orElse("none")
+        + " max="
+        + maxTtl.map(Object::toString).orElse("none")
+        + " extend="
+        + (extendOnAccess ? extensionAmount.toString() : "no")
+        + " pinnedBypass="
+        + pinnedBypassesTtl;
+  }
 }

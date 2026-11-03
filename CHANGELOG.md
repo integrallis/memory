@@ -151,6 +151,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Per-type TTL and forgetting in `/api/v1/config` (W6.2, #37): `type.<id>.ttl` and
+  `type.<id>.forgetting` beside the existing `type.<id>` policy line, for every registered type
+  (`TtlPolicy.describe`, `ForgettingPolicy.describe`).
 - No silent switches (W6.3, #38): `ProfileApplier` is the one path a profile is applied through
   (the server boots through it), and `ProfileAblationTest` flips every `MemoryProfile` field alone
   from the permissive baseline and asserts a named observable changes — a decision, a validity, a
