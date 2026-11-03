@@ -54,7 +54,16 @@ public final class MemoryResources {
 
   /** The user's projection as resources, in path order, as the user may read it. */
   public List<MemoryResourceSpec> list(String userId) {
-    var who = Principal.user(userId, tenant);
+    return list(userId, null);
+  }
+
+  /**
+   * The user's projection as resources, as {@code agentId} acting for the user may read it (#83):
+   * under agent isolation another agent's memories are absent from every file. A null or blank
+   * agent is the user.
+   */
+  public List<MemoryResourceSpec> list(String userId, String agentId) {
+    var who = principalOf(userId, agentId);
     var scope = MemoryScope.of(tenant, userId);
     var writable =
         memory.secured().attachments().modeFor(who, scope).orElse(AccessMode.READ_WRITE)
@@ -76,6 +85,11 @@ public final class MemoryResources {
 
   /** The resource's current text, or empty when the uri names no file of the user's projection. */
   public Optional<String> read(String uri) {
+    return read(uri, null);
+  }
+
+  /** The resource's current text as {@code agentId} acting for the uri's user may read it (#83). */
+  public Optional<String> read(String uri, String agentId) {
     Objects.requireNonNull(uri, "uri");
     if (!uri.startsWith(SCHEME)) {
       return Optional.empty();
@@ -91,8 +105,14 @@ public final class MemoryResources {
     }
     return Optional.ofNullable(
         memory
-            .projection(Principal.user(userId, tenant), MemoryScope.of(tenant, userId))
+            .projection(principalOf(userId, agentId), MemoryScope.of(tenant, userId))
             .get(parts[2]));
+  }
+
+  private Principal principalOf(String userId, String agentId) {
+    return agentId == null || agentId.isBlank()
+        ? Principal.user(userId, tenant)
+        : Principal.agent(agentId, tenant, userId);
   }
 
   /** The uri of a projection file. */
