@@ -49,6 +49,11 @@ public final class MemoryRecordCodec {
 
   private static final String VERSION = "v3";
 
+  /** The format version this build writes, for a scope's construction record (#55). */
+  public static String formatVersion() {
+    return VERSION;
+  }
+
   /** Still readable: predates claim provenance, so its claims read back carrying none. */
   private static final String VERSION_2 = "v2";
 

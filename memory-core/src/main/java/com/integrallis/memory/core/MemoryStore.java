@@ -27,6 +27,7 @@ import com.integrallis.memory.api.inference.PredicateResolver;
 import com.integrallis.memory.api.inference.PredicateVocabulary;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Construction;
 import com.integrallis.memory.api.provenance.Trust;
 import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.query.MemoryFilter;
@@ -82,6 +83,9 @@ public final class MemoryStore implements AutoCloseable {
 
   private static final char KEY_SEPARATOR = (char) 0x1F;
 
+  /** Construction revisions (#55), one key per revision under their own prefix, never "memory:". */
+  private static final String CONSTRUCTION_KEY_PREFIX = "construction:";
+
   /**
    * Serializes mutation. Readers run lock-free on the concurrent stores; writers — admission,
    * invalidation, forgetting, erasure — are check-then-act sequences whose interleaving would
@@ -127,6 +131,13 @@ public final class MemoryStore implements AutoCloseable {
   private volatile PredicateEquivalence equivalence = PredicateEquivalence.none();
 
   private volatile AdmissionJournal journal;
+
+  /** The construction in force (#55), or null for none; see {@link #construction(Construction)}. */
+  private volatile Construction construction;
+
+  /** Segments whose stored construction was compared with the one in force since it was set. */
+  private final java.util.Set<String> constructionChecked =
+      java.util.concurrent.ConcurrentHashMap.newKeySet();
 
   /**
    * Who may admit and who may supersede, per scope (#22). Permissive by default: every authority
@@ -254,6 +265,172 @@ public final class MemoryStore implements AutoCloseable {
    */
   public java.util.Map<String, String> embeddingSpace() {
     return index.embeddingSpace();
+  }
+
+  /**
+   * Installs the construction in force (#55): what every scope admitted to from now on is built
+   * under. Null, the default, records nothing, so a store nobody configured behaves exactly as it
+   * did before construction records existed.
+   *
+   * <p>Installing one is itself a configuration change, so every scope is checked again at its next
+   * admission. Within one installation each scope is checked once: the comparison against the
+   * stored construction is a key scan, and it belongs at a scope's first write after a change, not
+   * on the hot path of every write.
+   */
+  public void construction(Construction value) {
+    this.construction = value;
+    constructionChecked.clear();
+  }
+
+  /** The construction in force, or empty when none was installed. */
+  public Optional<Construction> construction() {
+    return Optional.ofNullable(construction);
+  }
+
+  /**
+   * The construction the scope's segment was last built under, or empty when it has none — a scope
+   * never written to, or written only while no construction was installed.
+   */
+  public Optional<Construction.Revision> constructionOf(MemoryScope scope) {
+    var history = constructionHistory(scope);
+    return history.isEmpty() ? Optional.empty() : Optional.of(history.getLast());
+  }
+
+  /**
+   * Every construction the scope's segment was built under, oldest first (#55). Answerable with the
+   * journal off: the revisions live in the document store beside the records, one key each, and are
+   * never rewritten. A revision this build cannot read is left out rather than guessed at.
+   */
+  public List<Construction.Revision> constructionHistory(MemoryScope scope) {
+    Objects.requireNonNull(scope, "scope");
+    var out = new java.util.ArrayList<Construction.Revision>();
+    for (var key : documents.keysWithPrefix(constructionPrefixOf(scope.segmentKey()))) {
+      documents.get(key).flatMap(MemoryStore::readRevision).ifPresent(out::add);
+    }
+    out.sort(java.util.Comparator.comparingInt(Construction.Revision::number));
+    return List.copyOf(out);
+  }
+
+  /**
+   * How many segments were last built under each construction, by fingerprint (#55) — so "were all
+   * of these scopes built the same way" is one look. A segment whose latest revision this build
+   * cannot read is counted under {@code unreadable}.
+   */
+  public java.util.Map<String, Integer> constructionCensus() {
+    var latest = new java.util.HashMap<String, String>();
+    var numbers = new java.util.HashMap<String, Integer>();
+    for (var key : documents.keysWithPrefix(CONSTRUCTION_KEY_PREFIX)) {
+      var rest = key.substring(CONSTRUCTION_KEY_PREFIX.length());
+      var cut = rest.lastIndexOf(KEY_SEPARATOR);
+      if (cut < 0) {
+        continue;
+      }
+      var segment = rest.substring(0, cut);
+      var number = revisionNumberOf(rest.substring(cut + 1));
+      if (number > numbers.getOrDefault(segment, 0)) {
+        numbers.put(segment, number);
+        latest.put(segment, key);
+      }
+    }
+    var census = new java.util.TreeMap<String, Integer>();
+    for (var key : latest.values()) {
+      var fingerprint =
+          documents
+              .get(key)
+              .flatMap(MemoryStore::readRevision)
+              .map(r -> r.construction().fingerprint())
+              .orElse("unreadable");
+      census.merge(fingerprint, 1, Integer::sum);
+    }
+    return java.util.Collections.unmodifiableMap(census);
+  }
+
+  /**
+   * Records the construction in force for the scope's segment, when it differs from the one stored
+   * — at a scope's first admission, and at its first admission after any change, a restart with
+   * different settings being the realistic one. The journal line goes out under the write lock,
+   * ahead of the admission that caused it, so the trail reads "built under X, then admitted".
+   */
+  private void recordConstruction(MemoryScope scope, Instant now) {
+    var segment = scope.segmentKey();
+    if (construction == null || constructionChecked.contains(segment)) {
+      return;
+    }
+    synchronized (writeLock) {
+      var current = construction;
+      if (current == null || !constructionChecked.add(segment)) {
+        return;
+      }
+      var prefix = constructionPrefixOf(segment);
+      var highest = 0;
+      String highestKey = null;
+      for (var key : documents.keysWithPrefix(prefix)) {
+        var number = revisionNumberOf(key.substring(prefix.length()));
+        if (number > highest) {
+          highest = number;
+          highestKey = key;
+        }
+      }
+      var previous =
+          highestKey == null
+              ? Optional.<Construction.Revision>empty()
+              : documents.get(highestKey).flatMap(MemoryStore::readRevision);
+      if (previous.isPresent() && previous.get().construction().equals(current)) {
+        return;
+      }
+      var revision = new Construction.Revision(highest + 1, now, current);
+      documents.put(
+          prefix + String.format(java.util.Locale.ROOT, "%010d", revision.number()),
+          revision.encode());
+      var journalling = journal;
+      if (journalling != null) {
+        String changed;
+        if (highestKey == null) {
+          changed = "first admission";
+        } else if (previous.isEmpty()) {
+          changed = "previous revision unreadable";
+        } else {
+          changed =
+              "changed: " + String.join(", ", previous.get().construction().differences(current));
+        }
+        journalling.record(
+            new AdmissionJournal.Entry(
+                nextSequence(scope),
+                now,
+                segment,
+                "(construction)",
+                AdmissionJournal.Outcome.CONSTRUCTED,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                "revision "
+                    + revision.number()
+                    + " construction "
+                    + current.fingerprint().substring(0, 12)
+                    + "; "
+                    + changed));
+      }
+    }
+  }
+
+  private static String constructionPrefixOf(String segmentKey) {
+    return CONSTRUCTION_KEY_PREFIX + segmentKey + KEY_SEPARATOR;
+  }
+
+  private static int revisionNumberOf(String suffix) {
+    try {
+      return Integer.parseInt(suffix);
+    } catch (NumberFormatException e) {
+      return 0;
+    }
+  }
+
+  private static Optional<Construction.Revision> readRevision(String encoded) {
+    try {
+      return Optional.of(Construction.Revision.decode(encoded));
+    } catch (IllegalArgumentException e) {
+      return Optional.empty();
+    }
   }
 
   /**
@@ -416,6 +593,7 @@ public final class MemoryStore implements AutoCloseable {
   public void remember(MemoryRecord record, float[] embedding) {
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(embedding, "embedding");
+    recordConstruction(record.scope(), record.validity().recordedAt());
     write(record, embedding);
     commitIndexes();
     // Every write is a journal line (#50), this one included: it bypasses admission, and the line
@@ -473,6 +651,7 @@ public final class MemoryStore implements AutoCloseable {
       return decision;
     }
     synchronized (writeLock) {
+      recordConstruction(candidate.scope(), now);
       decision = decide(candidate, embedding, settings, policy, now);
       if (reviewQueue) {
         enqueueIfConflict(decision, now);

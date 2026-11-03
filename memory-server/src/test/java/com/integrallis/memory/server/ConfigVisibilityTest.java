@@ -115,4 +115,16 @@ class ConfigVisibilityTest {
     // that records none cannot refuse another model's vectors, which is worth seeing.
     mvc.perform(get("/api/v1/config")).andExpect(jsonPath("$.data.embeddingRecipe", is("none")));
   }
+
+  @Test
+  @DisplayName("the construction names the extractor the write path calls: none, with facts off")
+  void constructionReportsTheInstalledExtractor() throws Exception {
+    // #55. Facts are off here, so the installed extractor is none() and its record says so; the
+    // toy embedder names no model, and the record says so instead of repeating the tier property.
+    mvc.perform(get("/api/v1/config"))
+        .andExpect(jsonPath("$.data['construction.extractor.model']", is("none")))
+        .andExpect(jsonPath("$.data['construction.vocabulary']", is("none")))
+        .andExpect(jsonPath("$.data['construction.embedder.identity']", is("none")))
+        .andExpect(jsonPath("$.data['construction.embedder.dimension']", is("8")));
+  }
 }

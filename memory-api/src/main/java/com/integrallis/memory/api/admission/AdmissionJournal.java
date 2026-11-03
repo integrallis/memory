@@ -123,7 +123,15 @@ public interface AdmissionJournal {
      * "the deploy fired but the memory still says it is broken" can be told apart from "it never
      * fired".
      */
-    EVENT_NO_MATCH
+    EVENT_NO_MATCH,
+    /**
+     * The scope's construction was recorded (#55): its first admission, or the first admission
+     * after the construction in force changed — another extractor, prompt, vocabulary, embedding
+     * recipe, index or build. The entry's {@code recordId} is {@code (construction)} and its detail
+     * names the revision, the fingerprint and the fields that changed, so "which scopes were built
+     * under which model, and since when" is answerable from the trail.
+     */
+    CONSTRUCTED
   }
 
   /**

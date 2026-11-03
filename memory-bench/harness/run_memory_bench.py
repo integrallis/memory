@@ -352,6 +352,61 @@ def _extract_entities(context, max_entities=30):
     return sorted(entities, key=lambda e: context.count(e), reverse=True)[:max_entities]
 
 
+def construction_record(server_config, client_chunking):
+    """The construction block a result file carries (#55): what the server says it builds scopes
+    with -- extractor model, prompt hashes, vocabulary hash, embedding recipe, index, build commit
+    -- copied from /config's `construction.*` keys, beside the chunking only this client knows
+    (the server stores documents as it receives them, so their size and overlap are recorded here).
+
+    `server_config` empty means no memory server was used (a floor or an external arm), and that is
+    recorded as such. A server that answers /config but reports no construction is refused: it is a
+    build too old to say how it builds scopes, and a result it produced could not be attributed
+    when the model or the build changed under it."""
+    if not server_config:
+        return {"status": "no-server", "client_chunking": dict(client_chunking)}
+    fingerprint = server_config.get("construction")
+    if fingerprint in (None, "", "none"):
+        raise SystemExit(
+            "FATAL: the server reports no construction record (#55) -- this build cannot say which "
+            "extractor, prompt, vocabulary, embedding recipe, index or commit builds its scopes, so a "
+            "result from it cannot be attributed. Deploy a current jar.")
+    prefix = "construction."
+    return {
+        "status": "recorded",
+        "fingerprint": fingerprint,
+        "fields": {k[len(prefix):]: v for k, v in server_config.items() if k.startswith(prefix)},
+        "client_chunking": dict(client_chunking),
+        # Filled per scope as the run stores into it: the fingerprint each scope reports having been
+        # built under, read back from the server rather than assumed equal to the one above.
+        "scopes": {},
+    }
+
+
+def record_scope_construction(record, scope_key, scope_config):
+    """Notes the construction one scope reports (`/config?namespace=&userId=`), and returns False
+    when it differs from the run's: a server restarted mid-run under other settings builds the
+    rest of the run differently, and the result must say so rather than average across it."""
+    if record.get("status") != "recorded":
+        return True
+    reported = (scope_config or {}).get("scopeConstruction", "none")
+    record["scopes"][scope_key] = reported
+    consistent = reported == record["fingerprint"]
+    if not consistent:
+        record["consistent"] = False
+    return consistent
+
+
+def close_construction_record(record, server_after):
+    """Compares the server's construction after the run with the one before it; any difference,
+    or any scope that reported another construction, marks the record inconsistent."""
+    if record.get("status") != "recorded":
+        return record
+    after = (server_after or {}).get("construction") if isinstance(server_after, dict) else None
+    record["fingerprint_after"] = after
+    record["consistent"] = record.get("consistent", True) and after == record["fingerprint"]
+    return record
+
+
 class MemoryServerClient:
     """The adapter's store/search/answer surface (base adapter lines 109-290)."""
 
@@ -487,10 +542,12 @@ class MemoryServerClient:
             tier.extend(response.json().get("data", []))
         return tier
 
-    def config(self):
+    def config(self, namespace=None, user_id=None):
         """What the server says it has switched on. Missing endpoint is a hard failure, not a
-        shrug: a jar old enough to lack it is a jar old enough to lack the stage under test."""
-        response = requests.get(f"{self.base_url}/api/v1/config", timeout=30)
+        shrug: a jar old enough to lack it is a jar old enough to lack the stage under test.
+        With a scope, the server adds that scope's stored construction (#55)."""
+        params = {"namespace": namespace, "userId": user_id} if user_id else None
+        response = requests.get(f"{self.base_url}/api/v1/config", params=params, timeout=30)
         if response.status_code == 404:
             raise SystemExit(
                 "FATAL: the server has no /api/v1/config endpoint, so this build predates "
@@ -683,6 +740,12 @@ def run(args):
             )
     if args.require:
         print(f"[config] verified: {', '.join(args.require)}")
+    construction = construction_record(
+        server_config,
+        {"chunker": args.chunker, "chunk_size": args.chunk_size, "chunk_overlap": args.chunk_overlap})
+    print(f"[construction] {construction['fingerprint'][:12]} "
+          f"extractor={construction['fields'].get('extractor.model')} "
+          f"commit={construction['fields'].get('build.commit')}")
 
     samples = list(load_dataset(DATASET, split=args.competency, revision=args.dataset_revision))
     print(f"[dataset] {DATASET} @ {args.dataset_revision} split={args.competency} samples={len(samples)}")
@@ -742,6 +805,8 @@ def run(args):
         "config": vars(args),
         "run_tag": run_tag,
         "server_config": server_config,
+        # How the server builds scopes (#55), and the chunking this client applied before sending.
+        "construction": construction,
         # The reader as asked for, and as the vendor reported it on each response. Refreshed at
         # every checkpoint. A pinned snapshot yields one key equal to reader_model; an alias would
         # yield whatever the pointer meant that day, which is why aliases are refused upstream.
@@ -782,6 +847,15 @@ def run(args):
                 break
         failures = len(remaining)
         store_time = time.time() - store_start
+        try:
+            if not record_scope_construction(
+                    construction, user_id, client.config(args.competency, user_id)):
+                print(f"*** sample {idx}: scope {user_id} reports construction "
+                      f"{construction['scopes'][user_id][:12]}, not the run's "
+                      f"{construction['fingerprint'][:12]}. ***")
+        except Exception as exc:  # noqa: BLE001 - a failed read is recorded, not fatal
+            construction["scopes"][user_id] = f"error: {exc}"
+            construction["consistent"] = False
         if failures:
             # A dropped chunk caps recall for reasons unrelated to what is measured — report it.
             print(f"sample {idx}: {failures}/{len(chunks)} chunk stores FAILED")
@@ -975,6 +1049,10 @@ def run(args):
     except Exception as exc:  # noqa: BLE001 - the run is done; report, do not discard it
         results["server_config_after"] = {"error": str(exc)}
     after = results["server_config_after"]
+    close_construction_record(construction, after)
+    if not construction.get("consistent", True):
+        print("\n*** CONSTRUCTION CHANGED during the run (#55): the server or a scope reported a "
+              "construction other than the one recorded at the start. See results['construction']. ***")
     from instruments import cost_block
     rows_ = results["individual_results"]
     per_sample_rows = {r["sample_idx"]: r for r in rows_}.values()
