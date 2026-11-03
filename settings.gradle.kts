@@ -29,6 +29,7 @@ include("memory-facade")
 
 // --- Framework adapters ---
 include("memory-mcp")
+include("memory-mcp-server")
 include("memory-spring-ai")
 include("memory-langchain4j")
 

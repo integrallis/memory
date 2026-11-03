@@ -208,6 +208,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `scopeConstruction.*`. `run_memory_bench.py`, `run_longmemeval.py` and `run_locomo.py` write a
   `construction` block into every result file and refuse a server that reports none
   (`check_construction.py`). See `docs/construction.md`.
+- `memory-mcp-server` (#46): the eight `MemoryTools` and the projection resources (#17) bound to
+  the official MCP Java SDK 2.1.0 (MIT) and served over stdio, with a runnable main
+  (`McpMemoryServerMain`, `--tenant --user [--data-dir] [--embedder] [--read-only]`, and the
+  `application` plugin's `installDist`). Tool schemas are derived from `MemoryToolSpec.Parameter`;
+  host-bound specs such as `GuardedMemoryTools.specs()` register through the same binding. One
+  server acts for one `Principal.user(user, tenant)`: a call naming another `userId` is refused.
+  Refusals, malformed calls and exceptions thrown by a spec answer as `CallToolResult` with
+  `isError` and the reason as text, never as a JSON-RPC error. The resource list is reconciled with
+  the projection after every tool call, and the SDK notifies the client that it changed.
+  `--read-only` attaches the user read-only (#23): writes answer "Not permitted" and every resource
+  says it is read-only. Stdio only: the SDK's streamable-HTTP server transport is an `HttpServlet`
+  (`HttpServletStreamableServerTransportProvider`, servlet API in provided scope), and this module
+  adds no servlet container. Not in `publishedModuleNames`. `McpMemoryServerTest` drives it with a
+  stock `McpSyncClient` in a child JVM.
 - The dreaming job contract (W4.1, #27), in `memory-core` `dreaming`.
   `Dream.propose(scope, generation, transcripts)` returns a `ProposedGeneration`, which is a value
   and is never applied. A `Generation` holds a segment's records and journal entries, read together

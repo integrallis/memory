@@ -323,8 +323,10 @@ message rather than an exception crossing the boundary.
 
 `MemoryResourcesTest` runs the official MCP Java SDK 2.1.0 (test scope only) on both ends: a stdio
 server built from the resource specs in a child JVM, and a stock `McpSyncClient` that lists the
-resources and fetches `MEMORY.md` and a topic file. The module itself stays SDK-free; binding the
-specs and the tool catalog to a production MCP server is #46.
+resources and fetches `MEMORY.md` and a topic file. The module itself stays SDK-free. The
+production binding of the specs and the tool catalog is `memory-mcp-server` (#46), which serves them
+over stdio and re-registers the resource list after every tool call, so a file a write creates is
+listed without a restart.
 
 ## Repository mode (#18)
 

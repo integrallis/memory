@@ -39,6 +39,7 @@ responsibility is finished.
 | `memory-inference` | `Embedder`, `Reranker`, `ChatCompleter`, `Extractor` over `models` and `modeljars`. |
 | `memory-security` | Access-control and PII-protection SPI. |
 | `memory-mcp` | Framework-neutral Model Context Protocol server surface. |
+| `memory-mcp-server` | That surface served over stdio by the official MCP Java SDK, with a runnable main. Not published. |
 | `memory-spring-ai` | Spring AI adapters. |
 | `memory-langchain4j` | LangChain4j adapters. |
 | `memory-server` | Bootable server assembling default components. |
