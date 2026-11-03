@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -163,7 +162,11 @@ public final class DreamCadence implements AutoCloseable {
 
   private final Map<String, AtomicLong> turns = new ConcurrentHashMap<>();
   private final Map<String, AtomicLong> admissions = new ConcurrentHashMap<>();
-  private final Set<String> ending = ConcurrentHashMap.newKeySet();
+
+  /** Sessions being ended, each with the claimant's completion, which concurrent ends wait on. */
+  private final ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Void>> ending =
+      new ConcurrentHashMap<>();
+
   private final Map<Cause, AtomicLong> fired = new EnumMap<>(Cause.class);
   private final AtomicLong runs = new AtomicLong();
   private final AtomicLong failures = new AtomicLong();
@@ -280,8 +283,8 @@ public final class DreamCadence implements AutoCloseable {
    * Ends a session: runs the job first when the session-end trigger is on and the session is live,
    * so the run still reads the ending session's transcript, then calls {@code end}.
    *
-   * <p>Of concurrent calls for one session, one holds the claim and checks liveness; the others end
-   * it without a run. A session already gone is not a session end.
+   * <p>Of concurrent calls for one session, one holds the claim and checks liveness; the others
+   * wait for it, then end the session without a run. A session already gone is not a session end.
    *
    * @param session the session being ended
    * @param live whether the session exists now
@@ -295,7 +298,12 @@ public final class DreamCadence implements AutoCloseable {
       return;
     }
     var key = session.segmentKey() + SEP + session.sessionId().orElseThrow();
-    if (!ending.add(key)) {
+    var mine = new java.util.concurrent.CompletableFuture<Void>();
+    var claimant = ending.putIfAbsent(key, mine);
+    if (claimant != null) {
+      // Wait for the claimant: ending the session now could discard it before the claimant has
+      // read whether it is live, and the session would end without its run.
+      claimant.join();
       end.run();
       return;
     }
@@ -305,7 +313,8 @@ public final class DreamCadence implements AutoCloseable {
       }
       end.run();
     } finally {
-      ending.remove(key);
+      ending.remove(key, mine);
+      mine.complete(null);
     }
   }
 
