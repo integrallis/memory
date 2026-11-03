@@ -65,6 +65,24 @@ public class ScenarioStep {
   /** Optional expected outcome for validation. */
   String expectedOutcome;
 
+  /**
+   * The claim's subject: on a STORE, what the stored memory is a claim about; on an EVENT, the
+   * subject whose claims the event closes (#26).
+   */
+  String subject;
+
+  /** On a STORE, the claim's predicate; on an EVENT, the predicate pattern ({@code *} wildcard). */
+  String predicate;
+
+  /** On an EVENT, what reported it ("deploy", "ci"). */
+  String eventSource;
+
+  /** On an EVENT, the closure's reason, an {@code InvalidationReason} name. */
+  String reason;
+
+  /** On an EVENT, the pointer an auditor follows: the PR, the deploy id. */
+  String reference;
+
   /** Delay in milliseconds before executing this step (for visualization). */
   @Builder.Default long delayMs = 500;
 
@@ -84,6 +102,12 @@ public class ScenarioStep {
      * Ask a question - searches memories and uses LLM to synthesize an answer. The LLM is
      * instructed to surface any conflicting information found in the memories.
      */
-    ASK
+    ASK,
+    /**
+     * An external event (#26), a merge or a deploy, closes the validity of the claims of {@code
+     * subject} whose predicate matches {@code predicate}, through the secured store and journalled
+     * with the event as cause.
+     */
+    EVENT
   }
 }

@@ -614,7 +614,10 @@ public class WorkbenchApiController {
   private String renderConversationStep(ScenarioExecutionResult result) {
     ScenarioStep step = result.getStep();
     String action = step.getAction().name();
-    String content = step.getContent() != null ? step.getContent() : "";
+    String content =
+        step.getAction() == ScenarioStep.ActionType.EVENT
+            ? eventLabel(step)
+            : step.getContent() != null ? step.getContent() : "";
     String memoryType = step.getMemoryType() != null ? step.getMemoryType() : "";
     long duration = result.getDurationMs();
 
@@ -794,6 +797,63 @@ public class WorkbenchApiController {
                 dataAttrs, escapeHtml(step.getActor()), escapeHtml(content), askHtml.toString()));
       }
 
+      case EVENT -> {
+        // An invalidation event (#26): what it named, what it closed, and what the journal says.
+        var closed = result.getClosedIds() == null ? List.<String>of() : result.getClosedIds();
+        var eventHtml = new StringBuilder();
+        if (!result.isSuccess()) {
+          eventHtml.append(
+              String.format(
+                  "<div class=\"step-error\">Refused: %s</div>",
+                  escapeHtml(result.getErrorMessage())));
+        } else if (closed.isEmpty()) {
+          eventHtml.append("<div class=\"search-results empty\">No open claim matched</div>");
+        } else {
+          eventHtml.append(
+              String.format(
+                  "<div class=\"step-result\"><span class=\"result-icon\">&#10003;</span>"
+                      + " Closed %d claims: <code>%s</code></div>",
+                  closed.size(), escapeHtml(String.join(", ", closed))));
+        }
+        if (result.getJournalLines() != null && !result.getJournalLines().isEmpty()) {
+          eventHtml.append(
+              "<div class=\"search-results\"><div class=\"results-header\">Journal:</div>");
+          for (var line : result.getJournalLines()) {
+            eventHtml.append(
+                String.format(
+                    "<div class=\"search-result-item\"><span class=\"result-text\">%s</span></div>",
+                    escapeHtml(line)));
+          }
+          eventHtml.append("</div>");
+        }
+        var eventLabel = eventLabel(step);
+        html.append(
+            String.format(
+                """
+                <div class="scenario-step store-step" %s data-result="%s">
+                    <div class="step-actor">
+                        <span class="actor-badge">%s</span>
+                    </div>
+                    <div class="step-content">
+                        <div class="step-action">
+                            <span class="action-icon">&#9889;</span>
+                            <span class="action-label">Invalidation event</span>
+                        </div>
+                        <div class="step-description">%s</div>
+                        <div class="step-message">%s &mdash; %s</div>
+                        %s
+                    </div>
+                </div>
+                """,
+                dataAttrs,
+                closed.isEmpty() ? "No open claim matched" : "Closed " + closed.size() + " claims",
+                escapeHtml(step.getActor()),
+                escapeHtml(step.getDescription()),
+                escapeHtml(eventLabel),
+                escapeHtml(step.getReference()),
+                eventHtml.toString()));
+      }
+
       default -> {
         // Other action types
         html.append(
@@ -813,6 +873,13 @@ public class WorkbenchApiController {
     }
 
     return html.toString();
+  }
+
+  /** An EVENT step in one line: source, subject, predicate pattern, reason (#26). */
+  private static String eventLabel(ScenarioStep step) {
+    return String.format(
+        "%s event: %s %s (%s)",
+        step.getEventSource(), step.getSubject(), step.getPredicate(), step.getReason());
   }
 
   private String truncate(String text, int maxLength) {

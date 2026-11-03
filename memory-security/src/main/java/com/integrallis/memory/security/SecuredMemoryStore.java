@@ -547,10 +547,14 @@ public final class SecuredMemoryStore {
   }
 
   /**
-   * Applies an invalidation event (#26) with the caller checked: the caller must act for the
-   * segment, must not be attached to it read-only, and the event carries its own write authority.
+   * Applies an invalidation event (#26) with the caller checked as {@code invalidate} checks it,
+   * claim by claim: the caller must act for the segment, must not be attached to it read-only, and
+   * must hold {@link Permission#WRITE} on every claim the event matches, so another owner's private
+   * claim, or one above the caller's clearance, refuses the event. A refused event closes nothing.
+   * The event carries its own write authority, and the journal names the caller who applied it.
    *
    * @return the ids of the claims the event closed
+   * @throws AccessDeniedException when the caller may not close one of the matching claims
    */
   public List<String> applyEvent(
       Principal principal,
@@ -558,12 +562,28 @@ public final class SecuredMemoryStore {
       com.integrallis.memory.api.temporal.InvalidationEvent event) {
     requireTenant(principal, scope);
     requireWritable(principal, scope);
-    if (!principal.canActFor(scope.scopeId())
-        && !(principal.type() == com.integrallis.memory.api.security.PrincipalType.USER
-            && principal.id().equals(scope.scopeId()))) {
+    if (!principal.canActFor(scope.scopeId())) {
       throw new AccessDeniedException(principal, "apply an event to " + scope.segmentKey());
     }
-    return store.applyEvent(scope, event);
+    return store.applyEvent(
+        scope,
+        event,
+        principal.id(),
+        record -> {
+          if (!evaluator.permits(principal, record, Permission.WRITE)) {
+            throw new AccessDeniedException(
+                principal,
+                "close "
+                    + record.access().visibility().name().toLowerCase(java.util.Locale.ROOT)
+                    + " "
+                    + record.access().sensitivity().name().toLowerCase(java.util.Locale.ROOT)
+                    + " claim "
+                    + record.id()
+                    + " by event "
+                    + event.source()
+                    + "; nothing was closed");
+          }
+        });
   }
 
   /**

@@ -1688,23 +1688,52 @@ public final class MemoryStore implements AutoCloseable {
    * touched and nothing is deleted. Each closure is a RETIRED journal line carrying the event's
    * authority and reference; an event that closes nothing is an EVENT_NO_MATCH line.
    *
+   * <p>This is the engine's unchecked face. A caller acting for a principal goes through {@code
+   * SecuredMemoryStore.applyEvent}, which guards every matching claim through {@link
+   * #applyEvent(MemoryScope, com.integrallis.memory.api.temporal.InvalidationEvent, String,
+   * java.util.function.Consumer)}.
+   *
    * @return the ids of the claims closed, in segment order
    */
   public List<String> applyEvent(
       MemoryScope scope, com.integrallis.memory.api.temporal.InvalidationEvent event) {
+    return applyEvent(scope, event, null, record -> {});
+  }
+
+  /**
+   * Applies an invalidation event on someone's behalf (#26), showing every matching open claim to
+   * {@code guard} before any is closed. The guard refuses a claim by throwing, and a refusal closes
+   * nothing: an event retires every claim it bears on or none of them, so a caller allowed to close
+   * part of a match cannot close that part while the rest stays silently open. Matching, guarding
+   * and closing happen under one write lock, so the guarded set is the closed set.
+   *
+   * @param appliedBy who applied the event, named in each journal line; {@code null} omits it
+   * @param guard sees each matching open claim; throws to refuse the whole event
+   * @return the ids of the claims closed, in segment order
+   */
+  public List<String> applyEvent(
+      MemoryScope scope,
+      com.integrallis.memory.api.temporal.InvalidationEvent event,
+      String appliedBy,
+      java.util.function.Consumer<MemoryRecord> guard) {
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(event, "event");
+    Objects.requireNonNull(guard, "guard");
     var closed = new ArrayList<String>();
     synchronized (writeLock) {
+      var matching = new ArrayList<MemoryRecord>();
       for (var record : segmentRecords(scope)) {
-        if (!record.validity().isOpenValidity()
-            || !event.subject().equals(record.metadata().get("subject"))
-            || !event.matches(record.metadata().get("predicate"))) {
-          continue;
+        if (record.validity().isOpenValidity()
+            && event.subject().equals(record.metadata().get("subject"))
+            && event.matches(record.metadata().get("predicate"))) {
+          matching.add(record);
         }
-        var claim =
-            InvalidationClaim.of(
-                event.occurredAt(), event.reason(), "event:" + event.source(), event.recordedAt());
+      }
+      matching.forEach(guard);
+      var claim =
+          InvalidationClaim.of(
+              event.occurredAt(), event.reason(), "event:" + event.source(), event.recordedAt());
+      for (var record : matching) {
         writeWithExistingEmbedding(record.withValidity(record.validity().invalidate(claim)));
         closed.add(record.id());
       }
@@ -1720,7 +1749,8 @@ public final class MemoryStore implements AutoCloseable {
               + " ("
               + event.reason()
               + ")"
-              + (event.reference().isBlank() ? "" : ": " + event.reference());
+              + (event.reference().isBlank() ? "" : ": " + event.reference())
+              + (appliedBy == null || appliedBy.isBlank() ? "" : "; applied by " + appliedBy);
       for (var id : closed) {
         var record = get(scope, id).orElseThrow();
         current.record(

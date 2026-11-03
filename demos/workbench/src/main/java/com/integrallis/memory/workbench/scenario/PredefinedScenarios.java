@@ -36,6 +36,140 @@ public class PredefinedScenarios {
     registerScenario(createTddPolicyCascadeScenario());
     registerScenario(createEntityExtractionScenario());
     registerScenario(createCorporateHierarchyScenario());
+    registerScenario(createFixLandsScenario());
+  }
+
+  private static final String DEV = "Jordan Kim";
+  private static final String DEV_ROLE = "Senior Developer";
+  private static final String DEV_ID = "jordan@techcorp.com";
+  private static final String PIPELINE = "Deploy pipeline";
+  private static final String PIPELINE_ROLE = "Deploy hook on Jordan's segment";
+  private static final String CHECKOUT_QUERY =
+      "checkout-service connection pool timeout restart workaround owner";
+
+  private static ScenarioStep.ScenarioStepBuilder dev() {
+    return ScenarioStep.builder().actor(DEV).actorRole(DEV_ROLE).actorId(DEV_ID).authorityLevel(4);
+  }
+
+  private static ScenarioStep.ScenarioStepBuilder pipeline() {
+    // The hook acts for the segment it was registered on, so it carries Jordan's id: the event
+    // goes through the same secured path as Jordan's own invalidations, never around it.
+    return ScenarioStep.builder()
+        .actor(PIPELINE)
+        .actorRole(PIPELINE_ROLE)
+        .actorId(DEV_ID)
+        .authorityLevel(4);
+  }
+
+  private static ScenarioStep claim(String subject, String predicate, String text, String what) {
+    return dev()
+        .action(ScenarioStep.ActionType.STORE)
+        .memoryType("semantic")
+        .subject(subject)
+        .predicate(predicate)
+        .content(text)
+        .topics(List.of(subject))
+        .description(what)
+        .build();
+  }
+
+  private static ScenarioStep deploy(String what, String expected) {
+    return pipeline()
+        .action(ScenarioStep.ActionType.EVENT)
+        .eventSource("deploy")
+        .subject("checkout-service")
+        .predicate("issue.*")
+        .reason("CORRECTED")
+        .reference("PR #4821 merged; deploy 2026.11.03-1 to production")
+        .description(what)
+        .expectedOutcome(expected)
+        .build();
+  }
+
+  /**
+   * #26 end to end: a deploy closes the incident's claims and nothing else, the closure is
+   * journalled with the deploy as cause, and a replayed event that matches nothing says so.
+   */
+  private ScenarioDefinition createFixLandsScenario() {
+    return ScenarioDefinition.builder()
+        .id("fix-lands")
+        .name("The Fix Lands: Events Close Claims")
+        .description(
+            "A merge-and-deploy event closes the validity of the incident's claims with a "
+                + "reason, without a clock and without deleting anything. Claims about other "
+                + "predicates and other subjects stay current.")
+        .category("lifecycle")
+        .icon("check")
+        .actors(
+            List.of(
+                ScenarioDefinition.Actor.builder()
+                    .name(DEV)
+                    .role(DEV_ROLE)
+                    .email(DEV_ID)
+                    .authorityLevel(4)
+                    .build()))
+        .concepts(
+            List.of(
+                "Expiry on the fix, not a clock",
+                "Subject and predicate-pattern matching",
+                "Closure journalled with the event as cause",
+                "Never deleted"))
+        .steps(
+            List.of(
+                dev()
+                    .action(ScenarioStep.ActionType.NARRATE)
+                    .description("An incident is open on checkout-service; Jordan records it")
+                    .build(),
+                claim(
+                    "checkout-service",
+                    "issue.pool-exhaustion",
+                    "checkout-service times out under load: the database connection pool is "
+                        + "exhausted (INC-2291).",
+                    "The incident, as a claim about checkout-service"),
+                claim(
+                    "checkout-service",
+                    "issue.workaround",
+                    "Workaround for INC-2291: restart the checkout-service pods every six hours.",
+                    "The workaround, a second claim of the same incident"),
+                claim(
+                    "checkout-service",
+                    "owner",
+                    "The payments team owns checkout-service.",
+                    "A claim about checkout-service that the fix does not end"),
+                claim(
+                    "search-service",
+                    "issue.latency",
+                    "search-service p99 latency is above two seconds (INC-2302).",
+                    "An open incident on a different service"),
+                dev()
+                    .action(ScenarioStep.ActionType.SEARCH)
+                    .content(CHECKOUT_QUERY)
+                    .description("Before the fix: the incident and its workaround surface")
+                    .build(),
+                pipeline()
+                    .action(ScenarioStep.ActionType.NARRATE)
+                    .description(
+                        "PR #4821 (fix the connection leak, raise the pool size) merges and "
+                            + "deploys to production")
+                    .build(),
+                deploy(
+                    "The deploy event closes checkout-service's issue.* claims",
+                    "Closes the pool-exhaustion and workaround claims; the owner claim and "
+                        + "search-service's incident stay current"),
+                dev()
+                    .action(ScenarioStep.ActionType.SEARCH)
+                    .content(CHECKOUT_QUERY)
+                    .description("After the fix: only the owner claim is current")
+                    .build(),
+                deploy(
+                    "The deploy webhook fires again: nothing is left to close",
+                    "Journalled as EVENT_NO_MATCH, so a replay is told apart from a miss"),
+                dev()
+                    .action(ScenarioStep.ActionType.SEARCH)
+                    .content("search-service p99 latency incident")
+                    .description("Another subject's incident is untouched")
+                    .build()))
+        .build();
   }
 
   private void registerScenario(ScenarioDefinition scenario) {

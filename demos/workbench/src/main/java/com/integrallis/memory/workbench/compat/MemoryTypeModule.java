@@ -56,7 +56,16 @@ public class MemoryTypeModule {
                     id,
                     Objects.requireNonNull(record.getText(), "text"),
                     record.getTopics(),
-                    record.getEntities())));
+                    record.getEntities(),
+                    claimField(record, "subject"),
+                    claimField(record, "predicate"))));
+  }
+
+  /** A claim's subject or predicate (#26), carried in the reference's free-form metadata. */
+  private static String claimField(MemoryRecord record, String key) {
+    var metadata = record.getMetadata();
+    var value = metadata == null ? null : metadata.get(key);
+    return value == null ? null : value.toString();
   }
 
   public Mono<Boolean> delete(String memoryId) {

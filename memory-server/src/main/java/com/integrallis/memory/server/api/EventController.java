@@ -38,9 +38,11 @@ import org.springframework.web.bind.annotation.RestController;
  * The invalidation-event webhook (#26): {@code POST /api/v1/events} with {@code userId}, {@code
  * namespace}, {@code source}, {@code subject}, {@code predicate} (a pattern; {@code *} is a
  * wildcard), {@code reason} (an {@code InvalidationReason}), {@code authority}, optional {@code
- * occurredAt} and {@code reference}. Closes the matching open claims and answers with their ids.
- * Off unless {@code memory.server.events.enabled}: a deploy hook must not start retiring claims
- * because a server was upgraded, and with it off the endpoint answers 409 and nothing changes.
+ * occurredAt}, {@code reference} and {@code agentId} (the agent applying it for the user). Closes
+ * the matching open claims and answers with their ids; 403 and nothing closed when the caller may
+ * not close every one of them. Off unless {@code memory.server.events.enabled}: a deploy hook must
+ * not start retiring claims because a server was upgraded, and with it off the endpoint answers 409
+ * and nothing changes.
  */
 @RestController
 @RequestMapping("/api/v1/events")
@@ -85,8 +87,14 @@ public class EventController {
             now,
             WriteAuthority.parse(require(request, "authority")),
             request.getOrDefault("reference", ""));
-    var closed =
-        memory.applyEvent(Principal.user(userId, tenant), MemoryScope.of(tenant, userId), event);
+    // The caller is the user, or the agent acting for them when the request names one (#83), so
+    // an agent's read-only attachment (#23) and clearance hold on this path as on every other.
+    var agentId = request.get("agentId");
+    var caller =
+        agentId == null || agentId.isBlank()
+            ? Principal.user(userId, tenant)
+            : Principal.agent(agentId, tenant, userId);
+    var closed = memory.applyEvent(caller, MemoryScope.of(tenant, userId), event);
     return ResponseEntity.ok(
         ApiResponse.success(
             closed,
@@ -104,5 +112,17 @@ public class EventController {
   @ExceptionHandler({IllegalArgumentException.class, java.time.format.DateTimeParseException.class})
   public ResponseEntity<ApiResponse<Void>> badRequest(RuntimeException e) {
     return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+  }
+
+  /**
+   * An event the caller may not apply (#26): a read-only attachment, a segment the caller does not
+   * act for, or a matching claim the caller may not write. Nothing was closed.
+   */
+  @ExceptionHandler({
+    com.integrallis.memory.security.SecuredMemoryStore.AccessDeniedException.class,
+    com.integrallis.memory.security.SecuredMemoryStore.ReadOnlyAttachmentException.class
+  })
+  public ResponseEntity<ApiResponse<Void>> forbidden(RuntimeException e) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
   }
 }
