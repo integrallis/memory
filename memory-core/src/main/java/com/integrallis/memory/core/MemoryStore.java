@@ -349,6 +349,20 @@ public final class MemoryStore implements AutoCloseable {
    */
   public void admissionJournal(AdmissionJournal value) {
     this.journal = value == null ? null : AdmissionJournal.quiet(value);
+    // Monotonic across a restart (#50): continue each scope's sequence after what the journal
+    // already holds, or "replay from N" would meet the same N twice.
+    if (journal != null) {
+      journal
+          .read()
+          .ifPresent(
+              entries ->
+                  entries.forEach(
+                      e ->
+                          sequences
+                              .computeIfAbsent(
+                                  e.scope(), k -> new java.util.concurrent.atomic.AtomicLong())
+                              .accumulateAndGet(e.sequence() + 1, Math::max)));
+    }
   }
 
   /**
@@ -393,6 +407,18 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(embedding, "embedding");
     write(record, embedding);
     commitIndexes();
+    // Every write is a journal line (#50), this one included: it bypasses admission, and the line
+    // says so, because a record that appeared without a decision is exactly what an auditor asks.
+    var current = journal;
+    if (current != null) {
+      current.record(
+          entryFor(
+              record,
+              AdmissionJournal.Outcome.ADMITTED,
+              null,
+              "direct write (no admission checks)",
+              record.validity().recordedAt()));
+    }
   }
 
   /**
@@ -882,11 +908,24 @@ public final class MemoryStore implements AutoCloseable {
       var claim =
           InvalidationClaim.causedBy(
               now, InvalidationReason.SUPERSEDED, replacement.contentHash(), writerId, now);
-      writeWithExistingEmbedding(
+      var closed =
           current
               .withValidity(current.validity().invalidate(claim))
-              .withMetadata(SUPERSEDED_BY_KEY, replacement.id()));
+              .withMetadata(SUPERSEDED_BY_KEY, replacement.id());
+      writeWithExistingEmbedding(closed);
       commitIndexes();
+      // The closed version's line (#50), before the replacement's, so a history read in sequence
+      // order shows the old version end and then the new one begin.
+      var journalling = journal;
+      if (journalling != null) {
+        journalling.record(
+            entryFor(
+                closed,
+                AdmissionJournal.Outcome.RETIRED,
+                replacement.id(),
+                "superseded by " + replacement.id() + " (writer " + writerId + ")",
+                now));
+      }
       return admit(replacement, embedding, settings, governor, now);
     }
   }
@@ -1048,7 +1087,7 @@ public final class MemoryStore implements AutoCloseable {
       String detail,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
       Instant now) {
-    var removed = forget(scope, id);
+    var removed = remove(scope, id);
     var current = journal;
     if (removed && current != null) {
       current.record(
@@ -1065,6 +1104,18 @@ public final class MemoryStore implements AutoCloseable {
               java.util.Optional.ofNullable(authority)));
     }
     return removed;
+  }
+
+  /**
+   * A record's decision history from the journal alone (#50), following supersession forward; empty
+   * when no journal is installed or it cannot be read back.
+   */
+  public Optional<List<AdmissionJournal.Entry>> journalHistory(MemoryScope scope, String id) {
+    var current = journal;
+    if (current == null) {
+      return Optional.empty();
+    }
+    return current.read().map(entries -> AdmissionJournal.history(entries, scope.segmentKey(), id));
   }
 
   /**
@@ -1753,6 +1804,27 @@ public final class MemoryStore implements AutoCloseable {
    * @return {@code true} if a memory was removed
    */
   public boolean forget(MemoryScope scope, String id) {
+    var removed = remove(scope, id);
+    var current = journal;
+    if (removed && current != null) {
+      current.record(
+          new AdmissionJournal.Entry(
+              nextSequence(scope),
+              java.time.Instant.now(),
+              scope.segmentKey(),
+              id,
+              AdmissionJournal.Outcome.EXCISED,
+              java.util.Optional.empty(),
+              java.util.Optional.empty(),
+              java.util.Optional.empty(),
+              "deleted outright",
+              java.util.Optional.empty()));
+    }
+    return removed;
+  }
+
+  /** Physical removal from the document store and both indexes, unjournalled; callers journal. */
+  private boolean remove(MemoryScope scope, String id) {
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(id, "id");
     synchronized (writeLock) {

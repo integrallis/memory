@@ -158,6 +158,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- A complete, readable journal (W8.1, #50) and verification listing (W8.2, #51). The three
+  record-changing operations that wrote no line now do: a direct `remember` (ADMITTED, "direct
+  write"), an outright `forget` (EXCISED), and the closed version in `supersede` (RETIRED, `otherId`
+  the replacement, before the replacement's line). `AdmissionJournal.read()` returns the entries of
+  the in-memory and file journals; installing a journal seeds each scope's sequence from it, so `seq`
+  is monotonic across restarts. `Entry.parse` reads v1 lines and refuses any other version; the v1
+  format is documented (`docs/journal-format.md`) and pinned by a committed fixture that must
+  round-trip byte for byte. `AdmissionJournal.history` rebuilds a record's decision history from the
+  journal alone, following supersession forward: facade `journalHistory`, REST
+  `GET /api/v1/audit/journal` (409 without a readable journal). Facade `verifications` and REST
+  `GET /api/v1/audit/verifications` list a record's verification events.
 - Per-type TTL and forgetting in `/api/v1/config` (W6.2, #37): `type.<id>.ttl` and
   `type.<id>.forgetting` beside the existing `type.<id>` policy line, for every registered type
   (`TtlPolicy.describe`, `ForgettingPolicy.describe`).

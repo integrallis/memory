@@ -226,6 +226,89 @@ public interface AdmissionJournal {
       out.append(",\"").append(key).append("\":\"").append(escape(value)).append('"');
     }
 
+    /**
+     * Reads one line written by {@link #toJsonLine()} (#50). Strict: a line of any version other
+     * than {@link #FORMAT_VERSION} is refused rather than half-read, because a reader that guesses
+     * at a newer format reports a history that was never written.
+     *
+     * @throws IllegalArgumentException for another version or a malformed line
+     */
+    public static Entry parse(String line) {
+      var fields = new java.util.HashMap<String, String>();
+      var i = line.indexOf('{');
+      if (i < 0) {
+        throw new IllegalArgumentException("not a journal line: " + line);
+      }
+      i++;
+      while (i < line.length()) {
+        while (i < line.length() && (line.charAt(i) == ',' || line.charAt(i) == ' ')) {
+          i++;
+        }
+        if (i >= line.length() || line.charAt(i) == '}') {
+          break;
+        }
+        var keyEnd = line.indexOf('"', i + 1);
+        var key = line.substring(i + 1, keyEnd);
+        i = keyEnd + 2;
+        if (line.charAt(i) == '"') {
+          var value = new StringBuilder();
+          i++;
+          while (line.charAt(i) != '"') {
+            var c = line.charAt(i);
+            if (c == '\\') {
+              var next = line.charAt(++i);
+              switch (next) {
+                case 'n' -> value.append('\n');
+                case 'r' -> value.append('\r');
+                case 't' -> value.append('\t');
+                case 'u' -> {
+                  value.append((char) Integer.parseInt(line.substring(i + 1, i + 5), 16));
+                  i += 4;
+                }
+                default -> value.append(next);
+              }
+            } else {
+              value.append(c);
+            }
+            i++;
+          }
+          fields.put(key, value.toString());
+          i++;
+        } else {
+          var end = i;
+          while (end < line.length() && line.charAt(end) != ',' && line.charAt(end) != '}') {
+            end++;
+          }
+          fields.put(key, line.substring(i, end).trim());
+          i = end;
+        }
+      }
+      var version = fields.get("v");
+      if (version == null || !version.equals(String.valueOf(FORMAT_VERSION))) {
+        throw new IllegalArgumentException(
+            "journal line format version "
+                + version
+                + " is not readable by a version "
+                + FORMAT_VERSION
+                + " reader");
+      }
+      var authority = fields.get("authority");
+      return new Entry(
+          Long.parseLong(fields.get("seq")),
+          Instant.parse(fields.get("at")),
+          fields.get("scope"),
+          fields.get("recordId"),
+          Outcome.valueOf(fields.get("outcome")),
+          Optional.ofNullable(fields.get("subject")),
+          Optional.ofNullable(fields.get("predicate")),
+          Optional.ofNullable(fields.get("otherId")),
+          fields.getOrDefault("detail", ""),
+          authority == null || authority.equals("UNSPECIFIED")
+              ? Optional.empty()
+              : Optional.of(
+                  com.integrallis.memory.api.provenance.WriteAuthority.valueOf(authority)));
+    }
+
     /** Package-private so {@link FileJournal} can build the same encoding when it matches lines. */
     static String escape(String value) {
       var out = new StringBuilder(value.length() + 8);
@@ -252,6 +335,37 @@ public interface AdmissionJournal {
 
   /** Records one decision. Must not throw; see {@link #quiet}. */
   void record(Entry entry);
+
+  /**
+   * Every entry this journal holds, in the order recorded, or empty when it cannot be read back
+   * (#50). The in-memory and file journals can; a journal that only forwards cannot, and says so.
+   */
+  default Optional<List<Entry>> read() {
+    return Optional.empty();
+  }
+
+  /**
+   * A record's decision history from journal entries alone (#50): every entry naming it, and,
+   * following each supersession forward, every entry naming what replaced it — the record's
+   * validity timeline without consulting the store. Ordered by sequence.
+   */
+  static List<Entry> history(List<Entry> entries, String scope, String recordId) {
+    var sorted = new ArrayList<>(entries.stream().filter(e -> e.scope().equals(scope)).toList());
+    sorted.sort(java.util.Comparator.comparingLong(Entry::sequence));
+    var ids = new java.util.HashSet<String>(List.of(recordId));
+    var out = new ArrayList<Entry>();
+    for (var entry : sorted) {
+      if (!ids.contains(entry.recordId())) {
+        continue;
+      }
+      out.add(entry);
+      if ((entry.outcome() == Outcome.RETIRED || entry.outcome() == Outcome.SUPERSEDED)
+          && entry.otherId().isPresent()) {
+        ids.add(entry.otherId().get());
+      }
+    }
+    return out;
+  }
 
   /**
    * Removes every entry naming a segment, because that segment was erased.
@@ -302,6 +416,13 @@ public interface AdmissionJournal {
       @Override
       public void record(Entry entry) {
         sink.add(entry);
+      }
+
+      @Override
+      public Optional<List<Entry>> read() {
+        synchronized (sink) {
+          return Optional.of(List.copyOf(sink));
+        }
       }
 
       @Override
@@ -378,6 +499,25 @@ public interface AdmissionJournal {
         }
       } catch (IOException e) {
         throw new UncheckedIOException("cannot write admission journal: " + file, e);
+      }
+    }
+
+    /** Every line in the file, parsed (#50); empty if the file cannot be read. */
+    @Override
+    public Optional<List<Entry>> read() {
+      synchronized (lock) {
+        try {
+          writer.flush();
+          var out = new ArrayList<Entry>();
+          for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            if (!line.isBlank()) {
+              out.add(Entry.parse(line));
+            }
+          }
+          return Optional.of(out);
+        } catch (IOException e) {
+          return Optional.empty();
+        }
       }
     }
 
@@ -512,6 +652,15 @@ public interface AdmissionJournal {
           delegate.record(entry);
         } catch (RuntimeException ignored) {
           // deliberately swallowed; see the note above
+        }
+      }
+
+      @Override
+      public Optional<List<Entry>> read() {
+        try {
+          return delegate.read();
+        } catch (RuntimeException e) {
+          return Optional.empty();
         }
       }
 

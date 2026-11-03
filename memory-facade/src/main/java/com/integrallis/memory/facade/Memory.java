@@ -483,6 +483,24 @@ public final class Memory implements AutoCloseable {
     return engine.resolve(scope, itemId, action, who.id(), authority, reason, clock.instant());
   }
 
+  /**
+   * A record's decision history from the journal (#50): every journal line naming it, following
+   * supersession forward, in sequence order. Empty when no readable journal is installed.
+   */
+  public Optional<List<com.integrallis.memory.api.admission.AdmissionJournal.Entry>> journalHistory(
+      Principal who, MemoryScope scope, String id) {
+    requireActsFor(who, scope, "read the journal of");
+    return engine.journalHistory(scope, id);
+  }
+
+  /** A record's verification events, oldest first (#51), read as the caller. */
+  public List<com.integrallis.memory.api.provenance.Verification> verifications(
+      Principal who, MemoryScope scope, String id) {
+    return get(who, scope, id)
+        .map(record -> com.integrallis.memory.api.provenance.Verification.allOf(record.metadata()))
+        .orElse(List.of());
+  }
+
   private static void requireActsFor(Principal who, MemoryScope scope, String what) {
     var self =
         who.type() == com.integrallis.memory.api.security.PrincipalType.USER
