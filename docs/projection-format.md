@@ -1,0 +1,192 @@
+# Projection format, v1
+
+A projection renders one scope (`tenant/scope`) of the store as a directory of Markdown files: one
+file per record, an index, a log of the admission journal, and the closed readings under
+`history/`. Two kinds of reader consume the same directory:
+
+- **OKF v0.2 tools** (`okf-agent-memory`): the directory is a conformant bundle under
+  `okf validate --strict --drift`.
+- **Spring AI `AutoMemoryTools`** (`spring-ai-agent-utils`): `MEMORY.md` is the index the agent
+  reads first, in the line shape its tool descriptions prescribe, and each record file carries the
+  `name`, `description` and `type` front matter those descriptions ask for.
+
+This document fixes the format. Rendering it (#14) and writing back through it (#15) are separate
+steps; both are held to the fixture this document describes.
+
+**Fixture.** `memory-core/src/test/resources/projection/v1` is the rendering of
+`ProjectionScenario` (same test package), a store history built through `MemoryStore`'s own
+operations at fixed instants. Every hash, bound and sequence in the fixture is what the store
+produced. `ProjectionFormatTest` parses each file back and compares it with the store's records and
+journal. A renderer that does not reproduce the fixture byte for byte is wrong, or the fixture
+and this document change together.
+
+## Layout
+
+```
+index.md                 OKF bundle root: okf_version, the scope, every root concept listed
+MEMORY.md                AutoMemoryTools index; an OKF concept of type memory-index
+log.md                   the admission journal, newest first, one `## YYYY-MM-DD` per UTC day
+<file>.md                one per current record
+history/index.md         OKF sub-index (no front matter), every history/ concept listed
+history/CLOSED.md        OKF concept of type memory-history listing every closed reading
+history/<file>.md        one per closed record
+```
+
+**Current and closed.** A record is *closed* when its validity window has an invalidation
+(`!validity.isOpenValidity()`) or its transaction window has ended
+(`!validity.isCurrentRecord()`). Closed records render under `history/`; all others render at the
+root. Every record renders exactly once.
+
+**File names.** A record's file is `<id>.md` when the id matches `^[a-z0-9][a-z0-9._-]*$`, does
+not start with `m-`, and is not one of `index`, `log`, `memory`, `closed`, `agents` or `readme`
+(compared ignoring case, because the default macOS and Windows file systems ignore case).
+Otherwise the file is `m-<first 16 hex digits of SHA-256(id)>.md`. Names in the `m-` space can
+only come from hashing, so a verbatim name never collides with one. `memory.id` always holds the
+real id.
+
+**Why `MEMORY.md` is a concept.** OKF counts a concept as an orphan when no *concept* links to it.
+Links from `index.md` do not count (`pkg/okf/bundle.go` `buildGraph`), so a bundle of independent
+memories would fail `--strict`. `MEMORY.md` links every current record and `history/CLOSED.md`, and
+`CLOSED.md` links every closed record. A superseded record and its successor link each other.
+Every concept then has degree at least one. `AutoMemoryTools` does not parse `MEMORY.md` (below),
+so the three front-matter lines cost its reader nothing but three lines of context.
+
+## Record files
+
+```
+---
+<front matter, keys in the table's order, absent keys omitted>
+---
+<content>
+[blank line, `<!-- memory:links -->`, link lines]
+```
+
+The body is the record's `content` followed by one newline. Navigation, when there is any, follows
+after a blank line and the marker line `<!-- memory:links -->`. A reader recovers the content as
+everything before `\n\n<!-- memory:links -->\n`, minus the final newline. Link lines:
+
+- `Supersedes [<id>](history/<file>.md)` on a record that some closed record names in its
+  `supersededBy` metadata.
+- `Superseded by [<id>](../<file>.md)` on a closed record whose `supersededBy` metadata names a
+  current record, or `[<id>](<file>.md)` when the successor is itself closed.
+
+Every string value is written as a JSON string literal in double quotes, which is also a valid
+YAML double-quoted scalar. Timestamps are quoted too, so a YAML reader yields strings, not dates.
+Lists of mappings are block lists indented two spaces. OKF's parser is line-based
+(`pkg/okf/parser.go` `ParseConcept`): it reads `generated` and `verified` as block mappings and
+keeps unknown blocks verbatim.
+
+## Front-matter keys
+
+Every key has a record-model source. A key without one is not in the format. `ProjectionFormatTest`
+reads this table and requires that its keys are exactly the keys the fixture uses.
+
+| key | where | record-model source | rule |
+|---|---|---|---|
+| `okf_version` | `index.md` | the format | `"0.2"`; makes OKF apply its v0.2 checks |
+| `memory.projection` | `index.md` | the format | `1`, this document's version |
+| `type` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.typeId` | the type id verbatim; `memory-index` and `memory-history` on the two navigation concepts |
+| `name` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.id` | the id; `MEMORY` and `CLOSED` on the navigation concepts |
+| `description` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.content` | first line of the content, whitespace collapsed; over 150 characters, the first 149 and `…` |
+| `status` | closed records | `TemporalValidity` | `deprecated` when the record is closed; absent otherwise |
+| `generated` | records | `WriteAuthority` (metadata `authority`), `TemporalValidity.recordedAt` | `by: "authority:<AUTHORITY>"` (`UNKNOWN` when the record has none), `at:` recordedAt |
+| `verified` | records | `Verification.allOf(metadata)` | one entry per event in stored order: `by: "writer:<by>"`, `at`, `trust` (the conferred `Trust`), `note` when present |
+| `memory.id` | records | `MemoryRecord.id` | verbatim, whatever the file name |
+| `memory.tenant` | records, `index.md` | `MemoryScope.tenantId` | |
+| `memory.scope` | records, `index.md` | `MemoryScope.scopeId` | |
+| `memory.agent` | records | `MemoryScope.agentId` | when present |
+| `memory.session` | records | `MemoryScope.sessionId` | when present |
+| `memory.contentHash` | records | `MemoryRecord.contentHash()` | the version a writer names to supersede or invalidate (#24) |
+| `memory.validFrom` | records | `TemporalValidity.validFrom` | |
+| `memory.validTo` | records | `TemporalValidity.validTo()` | when an invalidation exists; the earliest claim's `at` |
+| `memory.recordedAt` | records | `TemporalValidity.recordedAt` | |
+| `memory.expiredAt` | records | `TemporalValidity.expiredAt` | when the transaction window has closed |
+| `memory.invalidations` | records | `TemporalValidity.invalidations` | ordered by `at`, then `recordedAt`: `at`, `reason`, `by: "writer:<writerId>"`, `recordedAt`, `causeContentHash` and `provenanceRef` when present |
+| `memory.metadata` | records | `MemoryRecord.metadata` | every entry except `authority` (in `generated`) and `verified` (in `verified`), sorted by key |
+
+**Actors.** OKF requires `generated.by` and `verified[].by` to match
+`^(?:[a-zA-Z][\w.-]*:\S+|[^\s/]+/[^\s/]+)$` (`pkg/okf/types.go` `IsValidActor`). The record holds
+the *class* of the writer (`WriteAuthority`), not who wrote it, so `generated.by` is
+`authority:<AUTHORITY>` and does not name a person. Verifications and invalidations do record a
+writer id, and render as `writer:<id>`. A writer id containing whitespace produces an OKF warning
+rather than a rewritten id.
+
+**The hash is recomputable from the file.** `contentHash` covers the segment (tenant and scope),
+the type id, the content and the metadata except `authority`. All of these are in the file: the
+metadata is `memory.metadata` plus `verified` re-encoded with `Verification.encode`. The write path
+(#15) relies on this, and the fixture test recomputes it for every file.
+
+**Not rendered, and why.**
+
+- `importance`, `accessCount`, `lastAccessedAt`: retention signals that change on every recall.
+  Rendering them would turn every read into a diff, which defeats a projection meant to be reviewed
+  as a change set.
+- `access` (`AccessPolicy`): a projection renders what one principal may read. Visibility labels
+  written into files would be read as if they were enforced, and on a file system they are not.
+  This is a decision, open to reversal if a consumer needs the labels.
+- OKF `title`, `resource`, `tags`, `stale_after`, `sources`: no record field carries them.
+  `stale_after` could be derived from a type's `TtlPolicy`, which the record does not hold. The
+  issue text listed `title`, `resource`, `tags` and `timestamp` as required OKF keys; the OKF source
+  requires only `type` (`pkg/okf/validator.go` `Validate`) and flags `timestamp` on a v0.2 bundle as
+  legacy.
+
+## `MEMORY.md`
+
+```
+---
+type: memory-index
+name: MEMORY
+description: "Index of the current memories in <tenant>/<scope>."
+---
+- [<id>](<file>.md) — <description>
+...
+- [Closed readings](history/CLOSED.md) — superseded and retracted readings, kept for audit; none of them is current
+```
+
+One line per current record, sorted by id, in the shape `AutoMemoryTools` prescribes:
+`- [Title](filename.md) — one-line hook (≤150 chars)`. The title is the id and the hook is the
+`description`. The closed-readings line comes last. `history/CLOSED.md` uses the same line shape
+for the closed records.
+
+`index.md` and `history/index.md` list the same concepts as `- [<name>](<file>.md) - <description>`,
+with an ASCII hyphen. OKF's drift check compares a listing with its concept's description only
+when the separator is `-`, `–` or `:` (`pkg/okf/validator.go`, `entryRegex`). An em dash there
+would make the check skip every line silently.
+
+## `log.md`
+
+```
+# Journal
+
+## <YYYY-MM-DD>
+
+- <HH:mm:ss>Z #<seq> <OUTCOME> <recordId>[ -> <otherId>] by <AUTHORITY|unknown>[ [<subject> <predicate>]] — <detail>
+```
+
+One line per `AdmissionJournal.Entry` in the scope (`docs/journal-format.md`), newest first, under
+the UTC date of its `at`. Within a date, lines run by descending sequence. Newest-first follows
+OKF's own `knowledge/log.md`. The log is a view of the journal for a reader skimming the directory;
+the journal file stays the record of truth, and the log omits the line-format version and the
+scope (one directory is one scope). A `detail` holding a newline renders the newline as a space.
+
+## Validation
+
+- **OKF.** `OkfConformance` (test code) ports `okf validate --strict --drift` from
+  `okf-agent-memory` at `d0139dc`: `pkg/okf/validator.go`, the concept parser, link resolution, the
+  orphan graph and the actor rule. It omits the scorecard and `--stale-within`. The fixture passes
+  it with no error, warning, gate finding, broken link or orphan. A ported validator that never
+  reports anything would pass any fixture, so a second test breaks each rule the fixture relies on
+  in a copy and requires the port to report it. **The `okf` binary itself has not been run on the
+  fixture.** Running it executes a third-party build, and that waits on the owner's say-so. Until
+  it runs, this is conformance to the port, not to the tool.
+- **AutoMemoryTools.** `spring-ai-agent-utils` 0.13.0 has no parser for memory files. `MemoryView`
+  lists directories two levels deep and returns file text with line numbers, and the
+  front-matter and index shapes exist only as prose in its `@Tool` descriptions
+  (`AutoMemoryTools.java`, `MemoryView` and `MemoryCreate`). So the check in `memory-spring-ai`
+  (`AutoMemoryToolsProjectionTest`) reads those descriptions from the pinned jar at test time,
+  holds `MEMORY.md` to the line shape they state, and runs `MemoryView` over the fixture. If a new
+  version changes the stated shape, the test fails.
+- **A known divergence.** `AutoMemoryTools` asks for `type: <user | feedback | project |
+  reference>`. A record's `type` is its own type id (`semantic`, `episodic`, `procedural`, or a
+  vertical's), because OKF reads the same key and the record has no source for those four values.
+  An agent using `AutoMemoryTools` sees type ids outside its four.
