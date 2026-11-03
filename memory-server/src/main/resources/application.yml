@@ -16,6 +16,12 @@ memory:
       # measurement in EVIDENCE.md was taken under. Flushed per entry: an audit trail that loses
       # its tail on a crash is missing exactly the records around the incident being investigated.
       journal: ${MEMORY_AUDIT_JOURNAL:}
+    # A deployment profile (#36): one YAML file setting every policy below (admission, isolation,
+    # validation, events, review). When given it supplies them all and the individual properties are
+    # not read; /api/v1/config reports its name, hash and every field. Empty = the properties
+    # below, reported as profile "adhoc". Unknown keys, missing sections and out-of-range values
+    # stop the server with the file and line.
+    profile: ${MEMORY_PROFILE:}
     admission:
       policy:
         # Who may write (#22). Every write carries a WriteAuthority -- HUMAN, HOOK, VERIFIER, AGENT,

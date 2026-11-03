@@ -1,0 +1,19 @@
+# A test profile: every section present, every field set away from its default.
+name: harness-test
+admission:
+  supersede: true
+  may-admit: ALL
+  may-supersede: HUMAN,PIPELINE,CONSOLIDATION
+  scopes: ""
+isolation:
+  require-agent: false
+  require-session: false
+  agent-private: true
+  grants: "coder>planner:2"
+validation:
+  validator: none
+  file-root: ""
+events:
+  enabled: true
+review:
+  enabled: true

@@ -94,6 +94,8 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.longTextsSplit", is("0")))
         // validation on read (#25): none unless configured
         .andExpect(jsonPath("$.data.validator", is("none")))
+        // the deployment profile (#36): adhoc when no profile file is given
+        .andExpect(jsonPath("$.data.profile", is("adhoc")))
         .andExpect(jsonPath("$.data.build").exists());
   }
 

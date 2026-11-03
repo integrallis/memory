@@ -79,8 +79,8 @@ public class ConfigController {
   private final String dataDir;
   private final String journalFile;
 
-  @org.springframework.beans.factory.annotation.Value("${memory.server.events.enabled:false}")
-  private boolean eventsEnabled;
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.integrallis.memory.server.profile.MemoryProfile profile;
 
   private final boolean erasureEnabled;
   private final ErasureAuthority erasureAuthority;
@@ -279,7 +279,9 @@ public class ConfigController {
     // Agents as principals (#83): what is required, whether agents are private, which grants exist.
     config.put("isolationPolicy", memory.secured().isolation().describe());
     // Whether the invalidation-event webhook (#26) can retire claims on this server.
-    config.put("eventsEnabled", String.valueOf(eventsEnabled));
+    config.put("eventsEnabled", String.valueOf(profile.eventsEnabled()));
+    // The deployment profile (#36, #37): its name, its hash, and every field as applied.
+    config.putAll(profile.describe());
     // The review queue (#84): off, or on with how many items are open server-wide is not tracked;
     // per-segment counts come from GET /api/v1/review.
     config.put("reviewQueue", memory.engine().reviewQueueEnabled() ? "on" : "off");

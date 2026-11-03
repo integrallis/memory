@@ -151,6 +151,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Deployment profiles (W6.1, #36; W6.2 in part, #37): `MemoryProfile` gathers every policy setting
+  the server has (supersession, write policy #22, isolation #83, validator #25, events #26, review
+  queue #84) into one object, loaded strictly from YAML by `ProfileLoader` (`memory.server.profile`:
+  an unknown key, a missing section or an out-of-range value stops the server with file and line;
+  load-dump-load is the identity) or built from the individual properties as profile `adhoc`. The
+  server applies every policy from this one bean, so a setting means the same on every path.
+  `/api/v1/config` reports `profile`, `profileHash` (first 12 hex of the canonical YAML's SHA-256)
+  and one `profile.<section>.<field>` line per field; changing any field changes its line and the
+  hash, and `preflight.py --require profileHash=...` pins a run to a profile.
 - Review queue (W3.7, #84): a conflict admission leaves standing (`ContradictsUntrusted`,
   `SupersessionDenied`) becomes an open `ReviewItem` (candidate, incumbent, evidence) persisted in
   the document store beside the records (`review:` keys; segment erasure removes them), and its
