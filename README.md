@@ -47,6 +47,12 @@ responsibility is finished.
 `memory-api` and `memory-core` depend on no framework. Spring and LangChain4j enter only at the
 adapter and server modules.
 
+The two adapters are each one artifact across framework lines, with `compileOnly` framework
+dependencies so the application's BOM owns the version. CI tests them on Spring AI 1.1.8 (Boot
+3.5.15), 2.0.2 (Boot 4.1.2) and 2.1.0-RC1 (Boot 4.2.0-RC1), and on LangChain4j 1.0.1, 1.17.2 and
+1.23.0; see [docs/framework-compatibility.md](docs/framework-compatibility.md) for the matrix, its
+results and how a cell proves the version it tested.
+
 ## Requirements
 
 - JDK 25 (toolchain-pinned; the build provisions it).
