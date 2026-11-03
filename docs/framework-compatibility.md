@@ -18,9 +18,9 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 28 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 28 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 28 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.0.x        | 1.0.1          | n/a         | pass, 8 tests                |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 8 tests                |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 8 tests                |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 22 tests (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 22 tests (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 33 tests (both capture modes) |
 
 The build job additionally tests the `gradle.properties` baseline (Spring AI 2.0.0 with Spring Boot
 4.1.0, LangChain4j 1.23.0).
@@ -35,6 +35,12 @@ Notes on the cells:
   test referenced it as a class literal to assert the auto-configuration does not register one,
   and under `-Werror` that reference failed compilation on 2.1. The test now names the class
   instead, and the same assertion runs on every line.
+- **LangChain4j 1.6.0 is the floor.** `ConversationCaptureListener` (#45) is built on the AI
+  Service event API (`dev.langchain4j.observability.api.event`), which first ships in
+  `langchain4j-core` 1.6.0: checked by listing the jar of the newest patch of every 1.x line on
+  Maven Central (absent from 1.0.1 through 1.5.4, present from 1.6.0), so the lines before it cannot compile the adapter (seen on 1.0.1).
+  The LangChain4j counts above were re-measured after #45 landed; they differ by line because the
+  single-summary capture mode exists only from 1.23.0, and its variants are generated only there.
 - **LangChain4j 0.x is not supported.** Its store and retriever interfaces differ; the policy is
   the one the vectors and models repositories follow.
 - **Spring AI 1.0.x is not in the matrix.** The family policy supports 1.1.x and later; 1.0.x was
@@ -44,7 +50,7 @@ Notes on the cells:
 
 ```bash
 ./gradlew :memory-spring-ai:test -PspringAiVersion=1.1.8 -PspringBootVersion=3.5.15
-./gradlew :memory-langchain4j:test -Plangchain4jVersion=1.0.1
+./gradlew :memory-langchain4j:test -Plangchain4jVersion=1.6.0
 ```
 
 Spring Boot must move with Spring AI: pass both properties together, using the pairing in the table.
