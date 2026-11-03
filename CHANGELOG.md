@@ -151,6 +151,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Validation on read (W3.4, #25): a `Validator` SPI beside `Reranker` (`validate(record, now)` ->
+  `Validation` CONFIRMED / REFUTED / UNRESOLVABLE with evidence) and two reference validators,
+  `FileCitationValidator` (a memory's `citation.path`/`citation.lines`/`citation.text` still present
+  under a root; a missing file or a path outside the root is unresolvable, not refuted) and
+  `KeyValueValidator` (a claim's `subject.predicate` against an application lookup). Installed on
+  `SecuredMemoryStore`, recall checks every memory it is about to hand out: each outcome is recorded
+  as a `Verification` under the validator's id (journalled as VERIFIED with the outcome, which the
+  VERIFIED line now carries as its note), a refuted memory is withheld, the rest carry their outcome
+  under `validation`. A confirmation raises trust to CORROBORATED at most. Off by default
+  (`memory.server.validation.validator`: none | file-citation with `file-root`), because a check on
+  read writes on read; `/api/v1/config` reports `validator`.
 - Invalidation events (W3.5, #26): `InvalidationEvent` (source, subject, predicate pattern with `*`
   wildcards, reason, occurredAt, recordedAt, authority, reference) and `MemoryStore.applyEvent`,
   which closes every open claim of the subject whose predicate matches, with the event's reason at

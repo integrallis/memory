@@ -280,6 +280,14 @@ public class ConfigController {
     config.put("isolationPolicy", memory.secured().isolation().describe());
     // Whether the invalidation-event webhook (#26) can retire claims on this server.
     config.put("eventsEnabled", String.valueOf(eventsEnabled));
+    // Validation on read (#25): the validator recall consults, or none.
+    config.put(
+        "validator",
+        memory
+            .secured()
+            .validator()
+            .map(com.integrallis.memory.api.provenance.Validator::id)
+            .orElse("none"));
     // Erasure is reported as two facts, not one, because either alone is misleading: a route can
     // be exposed with nothing able to authorise it, and an authority can be installed on a server
     // whose route is off. An operator asking "can anything destroy a segment here" needs both.

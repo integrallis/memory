@@ -1494,7 +1494,8 @@ public final class MemoryStore implements AutoCloseable {
                     + " at "
                     + verification.at()
                     + " as "
-                    + verification.conferred().declared(),
+                    + verification.conferred().declared()
+                    + verification.note().map(note -> "; " + note).orElse(""),
                 verification.at()));
       }
       return Optional.of(updated);

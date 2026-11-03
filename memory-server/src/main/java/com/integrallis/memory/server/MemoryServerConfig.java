@@ -338,6 +338,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.isolation.require-session:false}") boolean requireSession,
       @Value("${memory.server.isolation.agent-private:false}") boolean agentPrivate,
       @Value("${memory.server.isolation.grants:}") String agentGrants,
+      @Value("${memory.server.validation.validator:none}") String validatorKind,
+      @Value("${memory.server.validation.file-root:}") String validationRoot,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary) {
     var builder = Memory.builder().embedder(embedder).types(types).retrieval(retrieval);
@@ -449,6 +451,26 @@ public class MemoryServerConfig {
             requireAgent, requireSession, agentPrivate, agentGrants);
     memory.secured().isolation(isolation);
     System.out.println("[memory-server] isolation: " + isolation.describe());
+    // Validation on read (#25): off unless a validator is named. A check on read is a write on read
+    // (each outcome is a verification event), so a measurement taken with it on is a different one.
+    switch (validatorKind) {
+      case "none" -> System.out.println("[memory-server] validator: none");
+      case "file-citation" -> {
+        if (validationRoot == null || validationRoot.isBlank()) {
+          throw new IllegalArgumentException(
+              "memory.server.validation.validator=file-citation needs memory.server.validation.file-root");
+        }
+        memory
+            .secured()
+            .validator(
+                new com.integrallis.memory.core.validation.FileCitationValidator(
+                    java.nio.file.Path.of(validationRoot)));
+        System.out.println("[memory-server] validator: file-citation over " + validationRoot);
+      }
+      default ->
+          throw new IllegalArgumentException(
+              "unknown validator '" + validatorKind + "' -- expected none or file-citation");
+    }
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
     // guess is the fallback. Without this the store read only what a model wrote on each claim, so
     // a deployment could declare `language` multi-valued and be overruled every time -- see
