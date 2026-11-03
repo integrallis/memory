@@ -385,4 +385,61 @@ class AblationTest {
     assertThatIllegalArgumentException().isThrownBy(() -> defaults.withFusionSmoothing(0));
     assertThatIllegalArgumentException().isThrownBy(() -> defaults.withSimilarityFloor(Float.NaN));
   }
+
+  /** One unresolved conflict, admitted with the review queue (#84) on or off. */
+  private List<String> recallAfterAConflict(boolean reviewQueue, List<String> queued) {
+    try (var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(3),
+            null,
+            RetrievalSettings.defaults().semanticOnly())) {
+      store.reviewQueue(reviewQueue);
+      for (var claim :
+          List.of(
+              new String[] {"incumbent", "Jordan works at Acme.", "authoritative"},
+              new String[] {"challenger", "Jordan works at Globex.", "untrusted"})) {
+        store.admit(
+            MemoryRecord.create(
+                claim[0],
+                SCOPE,
+                MemoryType.SEMANTIC,
+                claim[1],
+                Map.of(
+                    "subject",
+                    "jordan",
+                    "predicate",
+                    "employer",
+                    "trust",
+                    claim[2],
+                    "authority",
+                    "AGENT"),
+                T0),
+            claim[0].equals("incumbent") ? new float[] {0, 1, 0} : new float[] {1, 0, 0},
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            T0);
+      }
+      store
+          .reviewItems(SCOPE, com.integrallis.memory.api.review.ReviewItem.Status.OPEN)
+          .forEach(item -> queued.add(item.candidateId()));
+      return store.recall(SCOPE, new float[] {1, 0, 0}, 5, MemoryFilter.any(), NOW).stream()
+          .map(MemoryRecord::id)
+          .toList();
+    }
+  }
+
+  @Test
+  void switchingTheReviewQueueOnHoldsAnUnresolvedConflictOutOfRecall() {
+    var queuedOff = new java.util.ArrayList<String>();
+    var queuedOn = new java.util.ArrayList<String>();
+
+    var off = recallAfterAConflict(false, queuedOff);
+    var on = recallAfterAConflict(true, queuedOn);
+
+    assertThat(queuedOff).as("off: nothing is queued").isEmpty();
+    assertThat(off).as("off: the standing challenger is recalled").contains("challenger");
+    assertThat(queuedOn).as("on: the challenger awaits review").containsExactly("challenger");
+    assertThat(on).as("on: and is held out of recall").doesNotContain("challenger");
+  }
 }

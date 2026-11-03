@@ -1942,6 +1942,7 @@ public final class MemoryStore implements AutoCloseable {
             com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT,
             candidate.id(),
             java.util.Optional.of(incumbent),
+            List.of(),
             evidence,
             com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
             now,
@@ -1949,16 +1950,93 @@ public final class MemoryStore implements AutoCloseable {
     documents.put(reviewKeyOf(candidate.scope(), item.id()), ReviewItemCodec.encode(item));
   }
 
+  /**
+   * Holds a record this system inferred for review (#84) rather than admitting it: it is stored, so
+   * nothing is lost, but it is not recalled until a person accepts it. The hook a proposer
+   * (dreaming, #29) calls; it works whether or not the conflict queue is switched on, because the
+   * caller asked for review explicitly. Journalled as ADMITTED with the item named in the detail.
+   *
+   * @param candidate the inferred record; it must carry {@code derivedFrom}, within its segment
+   * @return the open item
+   * @throws IllegalArgumentException if the candidate names no sources
+   * @throws com.integrallis.memory.api.review.ResolutionRefusedException if the scope's policy
+   *     refuses its authority (journalled REFUSED)
+   */
+  public com.integrallis.memory.api.review.ReviewItem queueInferred(
+      MemoryRecord candidate, float[] embedding, Instant now) {
+    Objects.requireNonNull(candidate, "candidate");
+    Objects.requireNonNull(embedding, "embedding");
+    Objects.requireNonNull(now, "now");
+    var sources = com.integrallis.memory.api.model.Derivation.sourceIdsOf(candidate);
+    if (sources.isEmpty()) {
+      throw new IllegalArgumentException(
+          "an inferred record must name its sources in "
+              + com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY
+              + ": "
+              + candidate.id());
+    }
+    var authority = com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata());
+    var refusal = refusalOf(authority, writePolicies.forScope(candidate.scope()));
+    if (refusal != null) {
+      journalOf(new AdmissionDecision.Refused(candidate, refusal), now);
+      throw new com.integrallis.memory.api.review.ResolutionRefusedException(refusal);
+    }
+    var item =
+        new com.integrallis.memory.api.review.ReviewItem(
+            "review-" + java.util.UUID.randomUUID(),
+            candidate.scope().segment(),
+            com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED,
+            candidate.id(),
+            java.util.Optional.empty(),
+            sources,
+            "inferred from " + String.join(",", sources),
+            com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+            now,
+            java.util.Optional.empty());
+    var held = candidate.withMetadata(REVIEW_KEY, "pending");
+    synchronized (writeLock) {
+      recordConstruction(candidate.scope(), now);
+      write(held, embedding);
+      documents.put(reviewKeyOf(candidate.scope(), item.id()), ReviewItemCodec.encode(item));
+      commitIndexes();
+    }
+    var current = journal;
+    if (current != null) {
+      current.record(
+          entryFor(
+              held,
+              AdmissionJournal.Outcome.ADMITTED,
+              null,
+              "held for review " + item.id() + " (" + item.evidence() + ")",
+              now));
+    }
+    return item;
+  }
+
   /** The review items in a segment with this status, oldest first (#84). */
   public List<com.integrallis.memory.api.review.ReviewItem> reviewItems(
       MemoryScope scope, com.integrallis.memory.api.review.ReviewItem.Status status) {
+    return reviewItems(scope, status, Instant.MAX);
+  }
+
+  /**
+   * The review items in a segment with this status queued at or before {@code createdAtOrBefore},
+   * oldest first (#84): "what has waited at least this long" is a cutoff the caller computes.
+   */
+  public List<com.integrallis.memory.api.review.ReviewItem> reviewItems(
+      MemoryScope scope,
+      com.integrallis.memory.api.review.ReviewItem.Status status,
+      Instant createdAtOrBefore) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(status, "status");
+    Objects.requireNonNull(createdAtOrBefore, "createdAtOrBefore");
     var items = new ArrayList<com.integrallis.memory.api.review.ReviewItem>();
     for (var key :
         documents.keysWithPrefix(REVIEW_KEY_PREFIX + scope.segmentKey() + KEY_SEPARATOR)) {
       documents
           .get(key)
           .map(ReviewItemCodec::decode)
-          .filter(i -> i.status() == status)
+          .filter(i -> i.status() == status && !i.createdAt().isAfter(createdAtOrBefore))
           .ifPresent(items::add);
     }
     items.sort(
@@ -1968,13 +2046,35 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * How many review items are open across every segment (#84), for an operator's {@code /config}.
+   * Reads every item, so it costs one decode per item ever queued; it is not on a write path.
+   */
+  public int openReviewCount() {
+    var open = 0;
+    for (var key : documents.keysWithPrefix(REVIEW_KEY_PREFIX)) {
+      var item = documents.get(key).map(ReviewItemCodec::decode);
+      if (item.isPresent()
+          && item.get().status() == com.integrallis.memory.api.review.ReviewItem.Status.OPEN) {
+        open++;
+      }
+    }
+    return open;
+  }
+
+  /**
    * Settles an open review item (#84). Every resolution is an admission with the resolver's
    * authority and a journal line: accepting supersedes the incumbent (SUPERSEDED); keeping the
    * incumbent or dismissing retires the candidate, never deleting it (RETIRED); keeping both
    * releases the candidate to recall (ADMITTED).
    *
    * @return the resolved item
+   *     <p>An inferred item (no incumbent) accepted or kept is released (ADMITTED); dismissed,
+   *     retired.
    * @throws java.util.NoSuchElementException if there is no open item with that id
+   * @throws IllegalArgumentException if the action is KEEP_INCUMBENT on an inferred item
+   * @throws com.integrallis.memory.api.review.ResolutionRefusedException if the scope's write
+   *     policy refuses the resolver's authority for this action (journalled REFUSED; the item stays
+   *     open)
    */
   public com.integrallis.memory.api.review.ReviewItem resolve(
       MemoryScope scope,
@@ -2008,10 +2108,24 @@ public final class MemoryStore implements AutoCloseable {
               + " by "
               + by
               + (reason == null || reason.isBlank() ? "" : ": " + reason);
+      var inferred = item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED;
+      if (inferred
+          && action == com.integrallis.memory.api.review.ReviewResolution.Action.KEEP_INCUMBENT) {
+        throw new IllegalArgumentException(
+            "review " + itemId + " is an inferred record with no incumbent to keep");
+      }
+      requireMayResolve(scope, item, action, authority, cause, now);
       AdmissionJournal.Outcome outcome;
       String otherId = null;
       MemoryRecord journalled;
-      switch (action) {
+      // Accepting an inference releases it: there is no incumbent for it to supersede.
+      var effective =
+          inferred
+                  && action
+                      == com.integrallis.memory.api.review.ReviewResolution.Action.ACCEPT_CANDIDATE
+              ? com.integrallis.memory.api.review.ReviewResolution.Action.KEEP_BOTH
+              : action;
+      switch (effective) {
         case ACCEPT_CANDIDATE -> {
           var incumbentId = item.incumbentId().orElseThrow();
           var incumbent =
@@ -2065,6 +2179,46 @@ public final class MemoryStore implements AutoCloseable {
                 java.util.Optional.of(authority)));
       }
       return resolved;
+    }
+  }
+
+  /**
+   * Refuses a resolution the scope's write policy (#22) would refuse as an admission: every action
+   * writes, so the resolver's authority must be one that may admit here, and accepting a conflict's
+   * candidate retires the incumbent, so it must also be one that may supersede. Otherwise a
+   * resolution would be the way around the policy that queued the conflict. Journalled REFUSED.
+   */
+  private void requireMayResolve(
+      MemoryScope scope,
+      com.integrallis.memory.api.review.ReviewItem item,
+      com.integrallis.memory.api.review.ReviewResolution.Action action,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      String cause,
+      Instant now) {
+    var policy = writePolicies.forScope(scope);
+    var supersedes =
+        action == com.integrallis.memory.api.review.ReviewResolution.Action.ACCEPT_CANDIDATE
+            && item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT;
+    String refusal = null;
+    if (!policy.mayAdmit(authority)) {
+      refusal =
+          "authority " + authority + " may not write in this scope (" + policy.describe() + ")";
+    } else if (supersedes && !policy.maySupersede(authority)) {
+      refusal =
+          "authority " + authority + " may not supersede in this scope (" + policy.describe() + ")";
+    }
+    if (refusal != null) {
+      journalConsolidation(
+          scope,
+          item.candidateId(),
+          null,
+          null,
+          AdmissionJournal.Outcome.REFUSED,
+          item.incumbentId().orElse(null),
+          cause + " refused: " + refusal,
+          authority,
+          now);
+      throw new com.integrallis.memory.api.review.ResolutionRefusedException(refusal);
     }
   }
 
