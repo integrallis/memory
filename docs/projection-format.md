@@ -320,7 +320,7 @@ write bypasses it.
 
 ## Validation
 
-- **OKF.** `OkfConformance` (test code) ports `okf validate --strict --drift` from
+- **OKF.** `OkfValidator` (memory-core, `com.integrallis.memory.core.okf`) ports `okf validate --strict --drift` from
   `okf-agent-memory` at `d0139dc`: `pkg/okf/validator.go`, the concept parser, link resolution, the
   orphan graph and the actor rule. It omits the scorecard and `--stale-within`. The fixture passes
   it with no error, warning, gate finding, broken link or orphan. A ported validator that never

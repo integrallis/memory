@@ -1,0 +1,434 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.okf;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.provenance.Verification;
+import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.api.temporal.InvalidationClaim;
+import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.core.projection.Projection;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+/**
+ * Exports a scope as an OKF v0.2 bundle (#20): the anti-lock-in path out of the store.
+ *
+ * <p>OKF keys come first and are what any OKF reader sees. A concept imported by {@link OkfImport}
+ * goes back to its original path with its original keys rebuilt from the {@code okf.*} metadata, so
+ * importing the export reproduces the same records. This library's own keys follow under the {@code
+ * memory.} namespace (id, content hash, both validity windows, invalidations, remaining metadata).
+ * Generic OKF readers ignore them, so bi-temporal validity survives only for this library's reader;
+ * that lossiness is the format's, and {@code docs/okf-import.md} states it.
+ *
+ * <p>Closed readings go under {@code history/} with {@code status: deprecated}. A root {@code
+ * MEMORY.md} concept of type {@code memory-index} links every concept, so the bundle has no orphans
+ * under {@code okf validate --strict}; every directory gets an {@code index.md} listing its
+ * concepts, so it passes {@code --drift}. Index prose of an imported bundle is not kept: indexes
+ * are regenerated.
+ */
+public final class OkfExport {
+
+  private static final String META = "okf.";
+  private static final Set<String> OKF_OWN =
+      Set.of(
+          "type",
+          "title",
+          "description",
+          "resource",
+          "tags",
+          "status",
+          "governance",
+          "stale_after",
+          "code_refs",
+          "sources",
+          "generated.by",
+          "generated.at",
+          "links",
+          "path");
+  private static final Set<String> NOT_RENDERED =
+      Set.of(WriteAuthority.KEY, Verification.VERIFIED_KEY);
+
+  private OkfExport() {}
+
+  /** Writes the scope's bundle into {@code dir}, which must be empty or absent. */
+  public static SortedMap<String, String> exportScope(
+      MemoryStore store, com.integrallis.memory.api.model.MemoryScope scope, Path dir)
+      throws IOException {
+    Objects.requireNonNull(dir, "dir");
+    if (Files.isDirectory(dir)) {
+      try (var entries = Files.list(dir)) {
+        if (entries.findAny().isPresent()) {
+          throw new IllegalStateException(dir + " is not empty; an export never overwrites");
+        }
+      }
+    }
+    var tree = renderTree(store.records(scope));
+    for (var file : tree.entrySet()) {
+      var target = dir.resolve(file.getKey());
+      var parent = target.getParent();
+      if (parent != null) {
+        Files.createDirectories(parent);
+      }
+      Files.writeString(target, file.getValue(), StandardCharsets.UTF_8);
+    }
+    return tree;
+  }
+
+  /** The bundle's files, relative path to content. Pure: the same records give the same files. */
+  public static SortedMap<String, String> renderTree(List<MemoryRecord> records) {
+    var byId = new TreeMap<String, MemoryRecord>();
+    records.forEach(r -> byId.put(r.id(), r));
+    var paths = new TreeMap<String, MemoryRecord>();
+    for (var record : byId.values()) {
+      var path = pathOf(record);
+      if (paths.containsKey(path)) {
+        path =
+            (Projection.isClosed(record) ? "history/" : "")
+                + Projection.fileStem(record.id())
+                + ".md";
+      }
+      paths.put(path, record);
+    }
+    var tree = new TreeMap<String, String>();
+    paths.forEach((path, record) -> tree.put(path, conceptFile(record)));
+
+    var memoryIndex = new StringBuilder();
+    memoryIndex
+        .append("---\n")
+        .append("type: \"memory-index\"\n")
+        .append("title: \"Memory export\"\n")
+        .append("description: \"Every concept in this export.\"\n")
+        .append("---\n");
+    paths.forEach(
+        (path, record) ->
+            memoryIndex
+                .append("- [")
+                .append(titleOf(record))
+                .append("](")
+                .append(path)
+                .append(") - ")
+                .append(descriptionOf(record))
+                .append('\n'));
+    tree.put("MEMORY.md", memoryIndex.toString());
+
+    var dirs = new TreeMap<String, List<String>>();
+    for (var path : tree.keySet()) {
+      var slash = path.lastIndexOf('/');
+      dirs.computeIfAbsent(slash < 0 ? "" : path.substring(0, slash), d -> new ArrayList<>())
+          .add(path);
+    }
+    // Every ancestor of a concept directory needs an index too, even when it holds no concept.
+    for (var dir : new ArrayList<>(dirs.keySet())) {
+      var parent = dir;
+      while (parent.contains("/")) {
+        parent = parent.substring(0, parent.lastIndexOf('/'));
+        dirs.computeIfAbsent(parent, d -> new ArrayList<>());
+      }
+      dirs.computeIfAbsent("", d -> new ArrayList<>());
+    }
+    for (var entry : dirs.entrySet()) {
+      var dir = entry.getKey();
+      var index = new StringBuilder();
+      if (dir.isEmpty()) {
+        index.append("---\nokf_version: \"0.2\"\nmemory.export: 1\n---\n# Memory export\n\n");
+      } else {
+        index.append("# ").append(dir).append("\n\n");
+      }
+      for (var path : entry.getValue()) {
+        var name = dir.isEmpty() ? path : path.substring(dir.length() + 1);
+        var description =
+            path.equals("MEMORY.md")
+                ? "Every concept in this export."
+                : descriptionOf(paths.get(path));
+        var title = path.equals("MEMORY.md") ? "Memory export" : titleOf(paths.get(path));
+        index
+            .append("- [")
+            .append(title)
+            .append("](")
+            .append(name)
+            .append(") - ")
+            .append(description)
+            .append('\n');
+      }
+      for (var child : new TreeSet<>(dirs.keySet())) {
+        if (!child.isEmpty() && parentOf(child).equals(dir)) {
+          var name = dir.isEmpty() ? child : child.substring(dir.length() + 1);
+          index.append("- ").append(name).append("/: see `").append(name).append("/index.md`\n");
+        }
+      }
+      tree.put(dir.isEmpty() ? "index.md" : dir + "/index.md", index.toString());
+    }
+    return tree;
+  }
+
+  private static String parentOf(String dir) {
+    var slash = dir.lastIndexOf('/');
+    return slash < 0 ? "" : dir.substring(0, slash);
+  }
+
+  static String pathOf(MemoryRecord record) {
+    var prefix = Projection.isClosed(record) ? "history/" : "";
+    var original = record.metadata().get(META + "path");
+    if (original != null
+        && original.endsWith(".md")
+        && !original.contains("..")
+        && !original.startsWith("/")) {
+      return prefix + original;
+    }
+    return prefix + Projection.fileStem(record.id()) + ".md";
+  }
+
+  private static String titleOf(MemoryRecord record) {
+    var title = record.metadata().get(META + "title");
+    return (title == null ? record.id() : title).replace("]", "\\]");
+  }
+
+  private static String descriptionOf(MemoryRecord record) {
+    var description = record.metadata().get(META + "description");
+    return description == null ? Projection.description(record.content()) : description;
+  }
+
+  private static String conceptFile(MemoryRecord record) {
+    var meta = record.metadata();
+    var imported = meta.containsKey(META + "path");
+    var out = new StringBuilder("---\n");
+    scalar(out, "type", meta.getOrDefault(META + "type", record.typeId()));
+    optional(out, "title", meta.get(META + "title"));
+    if (meta.containsKey(META + "description")) {
+      scalar(out, "description", meta.get(META + "description"));
+    } else if (!imported) {
+      scalar(out, "description", Projection.description(record.content()));
+    }
+    optional(out, "resource", meta.get(META + "resource"));
+    list(out, "tags", meta.get(META + "tags"));
+    var status = Projection.isClosed(record) ? "deprecated" : meta.get(META + "status");
+    optional(out, "status", status);
+    optional(out, "governance", meta.get(META + "governance"));
+    optional(out, "stale_after", meta.get(META + "stale_after"));
+    list(out, "code_refs", meta.get(META + "code_refs"));
+    var by = meta.get(META + "generated.by");
+    if (by != null || !imported || meta.containsKey(META + "generated.at")) {
+      out.append("generated:\n");
+      scalar(
+          out,
+          "  by",
+          by != null
+              ? by
+              : "authority:" + WriteAuthority.of(meta).map(Enum::name).orElse("UNKNOWN"));
+      scalar(out, "  at", record.validity().validFrom().toString());
+    }
+    var verifications = Verification.allOf(meta);
+    if (!verifications.isEmpty()) {
+      out.append("verified:\n");
+      for (var v : verifications) {
+        // OKF requires an actor (prefix:id); a plain writer id gets the projection's prefix.
+        scalar(out, "  - by", OkfValidator.isValidActor(v.by()) ? v.by() : "writer:" + v.by());
+        scalar(out, "    at", v.at().toString());
+      }
+    }
+    var sources = meta.get(META + "sources");
+    if (sources != null) {
+      out.append("sources:\n");
+      for (var source : parseSources(sources)) {
+        var first = true;
+        for (var entry : source.entrySet()) {
+          scalar(out, (first ? "  - " : "    ") + entry.getKey(), entry.getValue());
+          first = false;
+        }
+      }
+    }
+    for (var entry : new TreeMap<>(meta).entrySet()) {
+      var key = entry.getKey();
+      if (!key.startsWith(META) || OKF_OWN.contains(key.substring(META.length()))) {
+        continue;
+      }
+      var name = key.substring(META.length());
+      if (entry.getValue().contains("\n")) {
+        out.append(name).append(":\n").append(entry.getValue()).append('\n');
+      } else {
+        out.append(name).append(": ").append(entry.getValue()).append('\n');
+      }
+    }
+
+    var validity = record.validity();
+    scalar(out, "memory.id", record.id());
+    scalar(out, "memory.type", record.typeId());
+    scalar(out, "memory.contentHash", record.contentHash());
+    scalar(out, "memory.validFrom", validity.validFrom().toString());
+    if (!validity.isOpenValidity()) {
+      scalar(out, "memory.validTo", validity.validTo().toString());
+    }
+    scalar(out, "memory.recordedAt", validity.recordedAt().toString());
+    if (!validity.isCurrentRecord()) {
+      scalar(out, "memory.expiredAt", validity.expiredAt().toString());
+    }
+    if (!validity.isOpenValidity()) {
+      out.append("memory.invalidations:\n");
+      for (var claim :
+          validity.invalidations().stream()
+              .sorted(
+                  Comparator.comparing(InvalidationClaim::at)
+                      .thenComparing(InvalidationClaim::recordedAt)
+                      .thenComparing(c -> c.reason().name())
+                      .thenComparing(InvalidationClaim::writerId))
+              .toList()) {
+        scalar(out, "  - at", claim.at().toString());
+        scalar(out, "    reason", claim.reason().name());
+        scalar(out, "    by", "writer:" + claim.writerId());
+        scalar(out, "    recordedAt", claim.recordedAt().toString());
+      }
+    }
+    var rest = new TreeMap<String, String>();
+    meta.forEach(
+        (k, v) -> {
+          if (!k.startsWith(META) && !NOT_RENDERED.contains(k)) {
+            rest.put(k, v);
+          }
+        });
+    if (!rest.isEmpty()) {
+      out.append("memory.metadata:\n");
+      rest.forEach(
+          (k, v) ->
+              out.append("  ")
+                  .append(Projection.quote(k))
+                  .append(": ")
+                  .append(Projection.quote(v))
+                  .append('\n'));
+    }
+    out.append("---\n").append(record.content()).append('\n');
+    return out.toString();
+  }
+
+  private static void scalar(StringBuilder out, String key, String value) {
+    out.append(key).append(": ").append(Projection.quote(value)).append('\n');
+  }
+
+  private static void optional(StringBuilder out, String key, String value) {
+    if (value != null && !value.isBlank()) {
+      scalar(out, key, value);
+    }
+  }
+
+  private static void list(StringBuilder out, String key, String joined) {
+    if (joined == null || joined.isBlank()) {
+      return;
+    }
+    out.append(key).append(": [");
+    var first = true;
+    for (var item : joined.split(",", -1)) {
+      if (!first) {
+        out.append(", ");
+      }
+      first = false;
+      out.append(Projection.quote(item));
+    }
+    out.append("]\n");
+  }
+
+  /**
+   * Reads back the flat JSON {@link OkfImport} writes for {@code sources}: an array of string maps.
+   */
+  static List<Map<String, String>> parseSources(String json) {
+    var out = new ArrayList<Map<String, String>>();
+    var i = skip(json, 0);
+    expect(json, i++, '[');
+    i = skip(json, i);
+    if (json.charAt(i) == ']') {
+      return out;
+    }
+    while (true) {
+      i = skip(json, i);
+      expect(json, i++, '{');
+      var map = new LinkedHashMap<String, String>();
+      i = skip(json, i);
+      if (json.charAt(i) != '}') {
+        while (true) {
+          var key = new StringBuilder();
+          i = string(json, skip(json, i), key);
+          i = skip(json, i);
+          expect(json, i++, ':');
+          var value = new StringBuilder();
+          i = string(json, skip(json, i), value);
+          map.put(key.toString(), value.toString());
+          i = skip(json, i);
+          if (json.charAt(i) == ',') {
+            i++;
+            continue;
+          }
+          break;
+        }
+      }
+      expect(json, i++, '}');
+      out.add(map);
+      i = skip(json, i);
+      if (json.charAt(i) == ',') {
+        i++;
+        continue;
+      }
+      expect(json, i, ']');
+      return out;
+    }
+  }
+
+  private static int skip(String s, int i) {
+    while (i < s.length() && Character.isWhitespace(s.charAt(i))) {
+      i++;
+    }
+    return i;
+  }
+
+  private static void expect(String s, int i, char c) {
+    if (i >= s.length() || s.charAt(i) != c) {
+      throw new IllegalArgumentException("malformed okf.sources at " + i + ": " + s);
+    }
+  }
+
+  private static int string(String s, int i, StringBuilder out) {
+    expect(s, i++, '"');
+    while (s.charAt(i) != '"') {
+      var c = s.charAt(i++);
+      if (c != '\\') {
+        out.append(c);
+        continue;
+      }
+      var e = s.charAt(i++);
+      switch (e) {
+        case 'n' -> out.append('\n');
+        case 'r' -> out.append('\r');
+        case 't' -> out.append('\t');
+        case 'u' -> {
+          out.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
+          i += 4;
+        }
+        default -> out.append(e);
+      }
+    }
+    return i + 1;
+  }
+}

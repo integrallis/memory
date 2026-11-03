@@ -26,6 +26,7 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.core.okf.OkfValidator;
 import com.integrallis.memory.core.projection.ProjectionWriteBack.Kind;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -149,7 +150,7 @@ class ProjectionWriteBackTest {
     assertThat(dir.resolve("contact-preference-2.md")).doesNotExist();
     assertThat(dir.resolve(newId + ".md")).content().contains("weekly summary call");
     assertThat(dir.resolve("MEMORY.md")).content().contains("[" + newId + "](" + newId + ".md)");
-    assertThat(OkfConformance.validate(dir).cleanUnderStrictAndDrift()).isTrue();
+    assertThat(OkfValidator.validate(dir).cleanUnderStrictAndDrift()).isTrue();
   }
 
   @Test

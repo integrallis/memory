@@ -24,6 +24,7 @@ import com.integrallis.memory.api.provenance.Trust;
 import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.temporal.TemporalValidity;
+import com.integrallis.memory.core.okf.OkfValidator;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -51,9 +52,9 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 /**
  * #13: the projection format, pinned before any renderer exists. The fixture in {@code
  * projection/v1} is the rendering of {@link ProjectionScenario}; these tests hold it to three
- * things at once — OKF v0.2 conformance (through {@link OkfConformance}), the record model it
- * claims to render (every value parsed back and compared with what the store produced), and the key
- * table in {@code docs/projection-format.md}.
+ * things at once — OKF v0.2 conformance (through {@link OkfValidator}), the record model it claims
+ * to render (every value parsed back and compared with what the store produced), and the key table
+ * in {@code docs/projection-format.md}.
  */
 class ProjectionFormatTest {
 
@@ -78,7 +79,7 @@ class ProjectionFormatTest {
 
   @Test
   void theFixtureIsAConformantOkfBundleUnderStrictAndDrift() {
-    var result = OkfConformance.validate(FIXTURE);
+    var result = OkfValidator.validate(FIXTURE);
 
     assertThat(result.declaredVersion()).isEqualTo("0.2");
     assertThat(result.conceptCount()).isEqualTo(7);
@@ -163,7 +164,7 @@ class ProjectionFormatTest {
           .as("edit to %s applied", breakage.file())
           .isNotEqualTo(Files.readString(FIXTURE.resolve(breakage.file())));
 
-      var result = OkfConformance.validate(copy);
+      var result = OkfValidator.validate(copy);
       var everything = new ArrayList<String>();
       everything.addAll(result.errors());
       everything.addAll(result.warnings());

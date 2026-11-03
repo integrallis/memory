@@ -203,6 +203,14 @@ tasks.register<JavaExec>("projectionRenderSweep") {
     )
 }
 
+// #20: an OKF export of a real scope (LongMemEval-S turns) held to the OKF validator port.
+tasks.register<JavaExec>("okfExportCheck") {
+    group = "application"
+    description = "Exports 1,000 LongMemEval-S records as an OKF bundle and validates it."
+    mainClass.set("com.integrallis.memory.bench.OkfExportCheck")
+    classpath = sourceSets["main"].runtimeClasspath
+}
+
 // The gate on the predicate-equivalence proposal: does any cosine threshold separate relations
 // that mean the same thing from relations that only look alike? Written to be able to fail.
 tasks.register<JavaExec>("predicateSweep") {

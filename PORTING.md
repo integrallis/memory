@@ -187,7 +187,7 @@ returns a single comment, so OKF has no fact-level supersession. That is the one
 we must not adopt — fact-level supersession is the measured +0.335 on multi-hop (E71).
 
 **Re-read 2026-11-02 at `d0139dc` for the projection format (#13), and ported to test code.**
-`OkfConformance` (memory-core tests, MIT notice in its javadoc) ports `pkg/okf/validator.go`
+`OkfValidator` (memory-core `com.integrallis.memory.core.okf`, MIT notice in its javadoc; first written as test code `OkfConformance`) ports `pkg/okf/validator.go`
 `Validate` with the `--strict --drift` checks, `pkg/okf/parser.go` `ParseConcept` and its helpers,
 `pkg/okf/bundle.go` `Load`/`buildGraph`/`ResolveLink`, `pkg/okf/types.go` `IsValidActor` and
 `pkg/okf/scope.go` `IsExternalLink`. Not ported: the scorecard and `--stale-within`. Findings that

@@ -22,6 +22,7 @@ import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.core.okf.OkfValidator;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -123,7 +124,7 @@ class ProjectionRenderTest {
     assertThat(report.written()).contains("history/build-before-pr.md", "MEMORY.md", "log.md");
     assertThat(dir.resolve("build-before-pr.md")).doesNotExist();
     assertThat(dir.resolve("history/build-before-pr.md")).exists();
-    assertThat(OkfConformance.validate(dir).cleanUnderStrictAndDrift()).isTrue();
+    assertThat(OkfValidator.validate(dir).cleanUnderStrictAndDrift()).isTrue();
   }
 
   @Test
@@ -147,7 +148,7 @@ class ProjectionRenderTest {
     assertThat(tree(dir).get("log.md"))
         .contains("EXCISED request-77")
         .contains("erased 5 memories");
-    assertThat(OkfConformance.validate(dir).cleanUnderStrictAndDrift()).isTrue();
+    assertThat(OkfValidator.validate(dir).cleanUnderStrictAndDrift()).isTrue();
   }
 
   @Test
