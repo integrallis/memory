@@ -202,6 +202,62 @@ class OkfExportTest {
   }
 
   @Test
+  void theAuthoredLifecycleExportsUnderOkfKeysAndComesBackFirstClass() throws IOException {
+    var t0 = Instant.parse("2026-03-01T09:00:00Z");
+    first.admit(
+        MemoryRecord.create(
+            "runbook",
+            SCOPE,
+            MemoryType.PROCEDURAL,
+            "Fail over the primary database by promoting the replica.",
+            Map.of("authority", "HUMAN", "status", "draft", "stale_after", "2099-01-01"),
+            t0),
+        new float[] {1, 0, 0, 0, 0, 0, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        t0);
+    first.admit(
+        MemoryRecord.create(
+            "freeze",
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "Deploys are frozen on Fridays.",
+            Map.of("authority", "HUMAN", "status", "stable", "stale_after", "2026-06-01"),
+            t0),
+        new float[] {0, 1, 0, 0, 0, 0, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        t0);
+    new com.integrallis.memory.core.LifecycleMaintenance(
+            com.integrallis.memory.core.types.TypeRegistry.withBuiltIns(), "maintenance")
+        .maintain(first, SCOPE, Instant.parse("2026-06-02T00:00:00Z"));
+    var out = dir.resolve("export");
+
+    OkfExport.exportScope(first, SCOPE, out);
+
+    var concepts = OkfBundle.load(out).concepts();
+    assertThat(concepts.get("runbook").status()).isEqualTo("draft");
+    assertThat(concepts.get("runbook").staleAfter()).isEqualTo("2099-01-01");
+    // Retired as stale: a closed reading, so deprecated to an OKF reader, with its date and the
+    // STALE claim for this library's reader.
+    var stale = concepts.get("history/freeze");
+    assertThat(stale.status()).isEqualTo("deprecated");
+    assertThat(stale.staleAfter()).isEqualTo("2026-06-01");
+    assertThat(stale.extra().get("memory.invalidations")).contains("STALE");
+
+    importInto(second, out);
+    var back =
+        second.records(SCOPE).stream()
+            .filter(r -> r.content().startsWith("Fail over"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(back.metadata())
+        .containsEntry("status", "draft")
+        .containsEntry("stale_after", "2099-01-01")
+        .doesNotContainKeys("okf.status", "okf.stale_after");
+  }
+
+  @Test
   void anExportNeverOverwrites() throws IOException {
     Files.createDirectories(dir.resolve("export"));
     Files.writeString(dir.resolve("export/keep.md"), "mine");

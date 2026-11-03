@@ -43,4 +43,7 @@ public record MemoryResponse(
     boolean pinned,
     List<String> topics,
     List<String> entities,
-    Map<String, String> metadata) {}
+    Map<String, String> metadata,
+    // The authored lifecycle (#58), read through its typed accessors; null when not authored.
+    String status,
+    String staleAfter) {}

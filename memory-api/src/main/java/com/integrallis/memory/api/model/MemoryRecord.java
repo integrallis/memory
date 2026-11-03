@@ -153,6 +153,15 @@ public record MemoryRecord(
    * are excluded, so a record that has merely been read, re-scored, or had its validity closed
    * keeps the same hash. This is the exact dedup key: two memories with equal hashes carry
    * identical content.
+   *
+   * <p>The authored lifecycle (#58), {@link AuthoredStatus#KEY} and {@code StaleAfter.KEY}, is
+   * covered, deliberately and unlike the write authority. Both are statements the author makes in
+   * the same breath as the content (OKF puts them in the same front matter), so changing either is
+   * an edit and becomes a new version through supersession, with the old reading kept. Two
+   * consequences depend on it: a re-imported OKF concept whose status or date changed supersedes
+   * its earlier reading instead of being dropped as an unchanged duplicate, and a stale memory
+   * re-asserted with a later date (or none) is a new memory rather than a duplicate of the retired
+   * one, so it reappears.
    */
   public String contentHash() {
     var digest = sha256();

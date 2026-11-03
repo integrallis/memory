@@ -16,6 +16,7 @@
 package com.integrallis.memory.core.projection;
 
 import com.integrallis.memory.api.admission.AdmissionJournal;
+import com.integrallis.memory.api.model.AuthoredStatus;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.Verification;
@@ -328,9 +329,14 @@ public final class Projection {
     scalar(out, "type", record.typeId());
     scalar(out, "name", record.id());
     scalar(out, "description", description(record.content()));
-    if (isClosed(record)) {
-      scalar(out, "status", "deprecated");
-    }
+    // A closed reading is deprecated whatever its author said; an open one carries the authored
+    // status (#58) when it has one. The authored value itself stays in memory.metadata, which is
+    // what the content hash is recomputed from and what a write-back edits.
+    var status =
+        isClosed(record)
+            ? Optional.of(AuthoredStatus.DEPRECATED)
+            : AuthoredStatus.of(record.metadata());
+    status.ifPresent(s -> scalar(out, "status", s.declared()));
     out.append("generated:\n");
     scalar(
         out,
