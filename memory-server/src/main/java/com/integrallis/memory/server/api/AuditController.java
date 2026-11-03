@@ -84,6 +84,52 @@ public class AuditController {
   }
 
   /**
+   * A record's decision history from the journal (#50): one v1 line per decision, in sequence
+   * order, following supersession forward — diffable, and enough to rebuild the record's validity
+   * timeline without the store. 409 when this server has no readable journal.
+   */
+  @GetMapping("/journal")
+  public ResponseEntity<ApiResponse<List<String>>> journal(
+      @RequestParam String tenantId, @RequestParam String subjectId, @RequestParam String id) {
+    var history =
+        memory.journalHistory(
+            Principal.user(subjectId, tenantId), MemoryScope.of(tenantId, subjectId), id);
+    if (history.isEmpty()) {
+      return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
+          .body(
+              ApiResponse.error(
+                  "no readable journal on this server (memory.server.audit.journal)"));
+    }
+    return ResponseEntity.ok(
+        ApiResponse.success(
+            history.get().stream()
+                .map(com.integrallis.memory.api.admission.AdmissionJournal.Entry::toJsonLine)
+                .toList()));
+  }
+
+  /** A record's verification events, oldest first (#51): who, when, what it earned, the note. */
+  @GetMapping("/verifications")
+  public ResponseEntity<ApiResponse<List<Map<String, Object>>>> verifications(
+      @RequestParam String tenantId, @RequestParam String subjectId, @RequestParam String id) {
+    var events =
+        memory
+            .verifications(
+                Principal.user(subjectId, tenantId), MemoryScope.of(tenantId, subjectId), id)
+            .stream()
+            .map(
+                v -> {
+                  var row = new java.util.LinkedHashMap<String, Object>();
+                  row.put("by", v.by());
+                  row.put("at", v.at().toString());
+                  row.put("conferred", v.conferred().name());
+                  row.put("note", v.note().orElse(""));
+                  return (Map<String, Object>) row;
+                })
+            .toList();
+    return ResponseEntity.ok(ApiResponse.success(events));
+  }
+
+  /**
    * Everything whose transaction time moved at or after {@code at}.
    *
    * <p>Three things count and a record qualifies on any: it was recorded then, it stopped being

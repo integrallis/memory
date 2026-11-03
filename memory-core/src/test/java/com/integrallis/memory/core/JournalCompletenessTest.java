@@ -1,0 +1,224 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.integrallis.memory.api.admission.AdmissionJournal;
+import com.integrallis.memory.api.admission.AdmissionJournal.Outcome;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.provenance.Trust;
+import com.integrallis.memory.api.provenance.Verification;
+import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
+import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * #50: every operation that changes a record writes a journal line; a record's history is
+ * reconstructible from the journal alone; the sequence is per scope, contiguous under concurrency
+ * and monotonic across a restart; the line format is pinned at v1.
+ */
+class JournalCompletenessTest {
+
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+  private static final Instant T1 = Instant.parse("2026-04-01T00:00:00Z");
+
+  private MemoryStore store;
+  private final List<AdmissionJournal.Entry> lines =
+      Collections.synchronizedList(new ArrayList<>());
+
+  @BeforeEach
+  void setUp() {
+    store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(3),
+            null,
+            com.integrallis.memory.api.query.RetrievalSettings.defaults().semanticOnly());
+    store.admissionJournal(AdmissionJournal.inMemory(lines));
+  }
+
+  @AfterEach
+  void tearDown() {
+    store.close();
+  }
+
+  private static MemoryRecord record(String id, String content) {
+    return MemoryRecord.create(
+        id, SCOPE, MemoryType.SEMANTIC, content, Map.of("authority", "AGENT"), T0);
+  }
+
+  private List<Outcome> outcomesFor(String id) {
+    return lines.stream()
+        .filter(l -> l.recordId().equals(id))
+        .map(AdmissionJournal.Entry::outcome)
+        .toList();
+  }
+
+  @Test
+  void aDirectWriteIsJournalled() {
+    store.remember(record("d", "Written directly."), new float[] {1, 0, 0});
+    assertThat(outcomesFor("d")).containsExactly(Outcome.ADMITTED);
+    assertThat(lines.getFirst().detail()).contains("direct");
+  }
+
+  @Test
+  void anOutrightForgetIsJournalled() {
+    store.remember(record("f", "To be forgotten."), new float[] {1, 0, 0});
+    store.forget(SCOPE, "f");
+    assertThat(outcomesFor("f")).containsExactly(Outcome.ADMITTED, Outcome.EXCISED);
+  }
+
+  @Test
+  void aSupersedeJournalsTheClosedVersionAsWellAsTheReplacement() {
+    var original = record("m1", "Jordan prefers email.");
+    store.admit(original, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T0);
+    store.supersede(
+        SCOPE,
+        "m1",
+        original.contentHash(),
+        record("m2", "Jordan prefers phone."),
+        new float[] {0, 1, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T1,
+        "riley");
+
+    assertThat(outcomesFor("m1")).containsExactly(Outcome.ADMITTED, Outcome.RETIRED);
+    assertThat(
+            lines.stream()
+                .filter(l -> l.recordId().equals("m1") && l.outcome() == Outcome.RETIRED)
+                .findFirst()
+                .orElseThrow()
+                .otherId())
+        .contains("m2");
+    assertThat(outcomesFor("m2")).containsExactly(Outcome.ADMITTED);
+  }
+
+  @Test
+  void aRecordsHistoryIsReconstructibleFromTheJournalAlone() {
+    var original = record("m1", "Jordan prefers email.");
+    store.admit(original, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T0);
+    store.verify(SCOPE, "m1", Verification.by("riley", T0.plusSeconds(60), Trust.CORROBORATED));
+    // A verification is metadata, so the version a writer must name is the verified one.
+    var verified = store.get(SCOPE, "m1").orElseThrow().contentHash();
+    store.supersede(
+        SCOPE,
+        "m1",
+        verified,
+        record("m2", "Jordan prefers phone."),
+        new float[] {0, 1, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T1,
+        "riley");
+    store.invalidate(
+        SCOPE,
+        "m2",
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+            T1.plusSeconds(60), InvalidationReason.RETRACTED, "riley", T1.plusSeconds(60)));
+
+    var history = AdmissionJournal.history(lines, SCOPE.segmentKey(), "m1");
+
+    assertThat(history)
+        .extracting(AdmissionJournal.Entry::outcome)
+        .containsExactly(
+            Outcome.ADMITTED, Outcome.VERIFIED, Outcome.RETIRED, Outcome.ADMITTED, Outcome.RETIRED);
+    assertThat(history).extracting(AdmissionJournal.Entry::sequence).isSorted();
+  }
+
+  @Test
+  void theSequenceIsContiguousUnderConcurrentWriters() throws Exception {
+    try (var pool = Executors.newFixedThreadPool(8)) {
+      for (var t = 0; t < 8; t++) {
+        var thread = t;
+        pool.submit(
+            () -> {
+              for (var i = 0; i < 25; i++) {
+                store.admit(
+                    record("c" + thread + "-" + i, "Note " + thread + "-" + i),
+                    new float[] {1, thread, i},
+                    AdmissionSettings.defaults(),
+                    d -> {},
+                    T0);
+              }
+            });
+      }
+    }
+    var sequences = lines.stream().map(AdmissionJournal.Entry::sequence).sorted().toList();
+    assertThat(sequences).hasSize(200);
+    for (var i = 0; i < sequences.size(); i++) {
+      assertThat(sequences.get(i)).isEqualTo((long) i);
+    }
+  }
+
+  @Test
+  void theSequenceStaysMonotonicAcrossARestartOverAFileJournal(@TempDir Path dir) {
+    var file = dir.resolve("journal.ndjson");
+    try (var first =
+            new MemoryStore(
+                new InMemoryDocumentStore(),
+                new BruteForceVectorIndex(3),
+                null,
+                com.integrallis.memory.api.query.RetrievalSettings.defaults().semanticOnly());
+        var journal = AdmissionJournal.toFile(file)) {
+      first.admissionJournal(journal);
+      first.remember(record("a", "One."), new float[] {1, 0, 0});
+      first.remember(record("b", "Two."), new float[] {0, 1, 0});
+    }
+    try (var second =
+            new MemoryStore(
+                new InMemoryDocumentStore(),
+                new BruteForceVectorIndex(3),
+                null,
+                com.integrallis.memory.api.query.RetrievalSettings.defaults().semanticOnly());
+        var journal = AdmissionJournal.toFile(file)) {
+      second.admissionJournal(journal);
+      second.remember(record("c", "Three."), new float[] {0, 0, 1});
+      var all = journal.read().orElseThrow();
+      assertThat(all).extracting(AdmissionJournal.Entry::sequence).containsExactly(0L, 1L, 2L);
+    }
+  }
+
+  @Test
+  void theLineFormatIsPinnedAtV1AndAV1ReaderRefusesOtherVersions() {
+    store.remember(record("v", "Versioned."), new float[] {1, 0, 0});
+    var entry = lines.getFirst();
+    var line = entry.toJsonLine();
+
+    assertThat(line).startsWith("{\"v\":1,");
+    assertThat(AdmissionJournal.Entry.parse(line)).isEqualTo(entry);
+    assertThatThrownBy(() -> AdmissionJournal.Entry.parse(line.replace("{\"v\":1,", "{\"v\":2,")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("version 2");
+  }
+}

@@ -1,0 +1,4 @@
+{"v":1,"seq":0,"at":"2026-03-01T00:00:00Z","scope":"acme\u001fjordan","recordId":"m1","outcome":"ADMITTED","authority":"AGENT","subject":"jordan","predicate":"employer","detail":"stored"}
+{"v":1,"seq":1,"at":"2026-04-01T00:00:00Z","scope":"acme\u001fjordan","recordId":"m1","outcome":"RETIRED","authority":"HUMAN","subject":"jordan","predicate":"employer","otherId":"m2","detail":"superseded by m2 (writer riley)"}
+{"v":1,"seq":2,"at":"2026-04-01T00:00:00Z","scope":"acme\u001fjordan","recordId":"m2","outcome":"ADMITTED","authority":"HUMAN","subject":"jordan","predicate":"employer","detail":"stored"}
+{"v":1,"seq":3,"at":"2026-04-02T00:00:00Z","scope":"acme\u001fjordan","recordId":"(read)","outcome":"ACCESS_DENIED","authority":"AGENT","detail":"agent coder withheld 1 of planner (no grant)"}
