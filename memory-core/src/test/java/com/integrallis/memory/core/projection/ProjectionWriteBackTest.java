@@ -250,13 +250,82 @@ class ProjectionWriteBackTest {
   }
 
   @Test
-  void aFileTheStoreDoesNotKnowIsRefusedAndNotDeleted() throws IOException {
-    Files.writeString(dir.resolve("new-idea.md"), "---\nname: \"x\"\n---\nhello\n");
+  void aNewRootFileBecomesANewMemoryWithTheEditorsAuthority() throws IOException {
+    Files.writeString(
+        dir.resolve("deploy_window.md"),
+        "---\nname: deploy window\ndescription: when deploys run\ntype: project\n---\n"
+            + "Deploys run Tuesdays at 10:00 UTC.\n");
+
+    var report =
+        ProjectionWriteBack.apply(
+            store,
+            ProjectionScenario.SCOPE,
+            dir,
+            text -> new float[] {0, 0, 1},
+            AdmissionSettings.defaults(),
+            NOW,
+            WriteAuthority.AGENT_TOOL);
+
+    assertThat(report.changes()).singleElement().extracting(c -> c.kind()).isEqualTo(Kind.CREATED);
+    var created = store.get(ProjectionScenario.SCOPE, "deploy_window").orElseThrow();
+    assertThat(created.typeId()).isEqualTo("project");
+    assertThat(created.content()).isEqualTo("Deploys run Tuesdays at 10:00 UTC.");
+    assertThat(created.metadata()).containsEntry(WriteAuthority.KEY, "AGENT_TOOL");
+    assertThat(dir.resolve("deploy_window.md")).content().contains("memory.id: \"deploy_window\"");
+    assertThat(dir.resolve("MEMORY.md")).content().contains("[deploy_window](deploy_window.md)");
+  }
+
+  @Test
+  void aNewFileUnderHistoryOrWithAnUnusableNameOrHeaderIsRefusedAndKept() throws IOException {
+    Files.writeString(dir.resolve("history/sneaky.md"), "A closed reading nobody closed.\n");
+    Files.writeString(dir.resolve("Upper Case.md"), "Hello.\n");
+    Files.writeString(dir.resolve("bad-header.md"), "---\nowner: me\n---\nHello.\n");
+    var before = store.records(ProjectionScenario.SCOPE).size();
+
+    var report = apply();
+
+    assertThat(report.of(Kind.REFUSED))
+        .extracting(c -> c.path() + " " + c.detail())
+        .anyMatch(d -> d.startsWith("history/sneaky.md") && d.contains("root only"))
+        .anyMatch(d -> d.startsWith("Upper Case.md") && d.contains("file name"))
+        .anyMatch(d -> d.startsWith("bad-header.md") && d.contains("'owner'"));
+    assertThat(store.records(ProjectionScenario.SCOPE)).hasSize(before);
+    assertThat(dir.resolve("history/sneaky.md")).exists();
+    assertThat(dir.resolve("Upper Case.md")).exists();
+    assertThat(dir.resolve("bad-header.md")).exists();
+  }
+
+  @Test
+  void aRenamedRecordFileIsNotARetraction() throws IOException {
+    Files.move(dir.resolve("build-before-pr.md"), dir.resolve("gradle-habit.md"));
+
+    var report = apply();
+
+    assertThat(report.changes())
+        .singleElement()
+        .extracting(c -> c.kind())
+        .isEqualTo(Kind.UNCHANGED);
+    assertThat(
+            store
+                .get(ProjectionScenario.SCOPE, "build-before-pr")
+                .orElseThrow()
+                .validity()
+                .isOpenValidity())
+        .isTrue();
+    assertThat(dir.resolve("build-before-pr.md")).exists();
+    assertThat(dir.resolve("gradle-habit.md")).doesNotExist();
+  }
+
+  @Test
+  void textAppendedAfterTheLinksIsRefusedNotSilentlyDropped() throws IOException {
+    var file = dir.resolve("contact-preference-2.md");
+    Files.writeString(file, Files.readString(file) + "Also: never on Fridays.\n");
 
     var change = apply().changes().getFirst();
 
     assertThat(change.kind()).isEqualTo(Kind.REFUSED);
-    assertThat(dir.resolve("new-idea.md")).exists();
+    assertThat(change.detail()).contains("memory:links");
+    assertThat(file).content().contains("never on Fridays");
   }
 
   @Test

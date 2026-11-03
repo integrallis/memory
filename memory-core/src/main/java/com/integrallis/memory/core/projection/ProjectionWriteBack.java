@@ -70,6 +70,8 @@ public final class ProjectionWriteBack {
 
   /** What happened to one file. */
   public enum Kind {
+    /** A new file became a new memory (#16: an agent's MemoryCreate). */
+    CREATED,
     /** The record was superseded by the edited reading. */
     SUPERSEDED,
     /** The file changed, but nothing the content hash covers did. */
@@ -123,6 +125,8 @@ public final class ProjectionWriteBack {
           Trust.TRUST_KEY,
           WriteAuthority.KEY);
 
+  private static final Pattern LINK_LINE =
+      Pattern.compile("^(?:Supersedes|Superseded by) \\[[^\\]]+\\]\\([^)\\s]+\\.md\\)$");
   private static final Pattern READING_SUFFIX = Pattern.compile("--[0-9a-f]{12}$");
   private static final String LINKS_MARKER = "\n\n<!-- memory:links -->\n";
   private static final Set<String> NAVIGATION =
@@ -136,8 +140,9 @@ public final class ProjectionWriteBack {
   private ProjectionWriteBack() {}
 
   /**
-   * Admits every change made to {@code dir} since it was rendered from {@code scope}, then
-   * re-renders it, keeping the files that were refused or conflicted.
+   * Admits every change made to {@code dir} since it was rendered from {@code scope} as {@link
+   * WriteAuthority#FILE_EDIT}, then re-renders it, keeping the files that were refused or
+   * conflicted.
    */
   public static Report apply(
       MemoryStore store,
@@ -147,6 +152,23 @@ public final class ProjectionWriteBack {
       AdmissionSettings settings,
       Instant now)
       throws IOException {
+    return apply(store, scope, dir, embedder, settings, now, WriteAuthority.FILE_EDIT);
+  }
+
+  /**
+   * Admits every change as {@code authority}: the caller knows who edited the tree, for example
+   * {@link WriteAuthority#AGENT_TOOL} after an agent's memory tool ran (#16).
+   */
+  public static Report apply(
+      MemoryStore store,
+      MemoryScope scope,
+      Path dir,
+      Embedder embedder,
+      AdmissionSettings settings,
+      Instant now,
+      WriteAuthority authority)
+      throws IOException {
+    Objects.requireNonNull(authority, "authority");
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(dir, "dir");
@@ -167,22 +189,51 @@ public final class ProjectionWriteBack {
     var paths = new TreeMap<String, Boolean>();
     expected.keySet().forEach(p -> paths.put(p, Boolean.TRUE));
     onDisk.forEach(p -> paths.put(p, Boolean.TRUE));
+    // A current record's file that is missing from its own path but present, intact, under
+    // another name was renamed (an agent's MemoryRename), not deleted: the record is read from
+    // the new name and the canonical name is restored on re-render.
+    var moved = new TreeMap<String, String>();
+    for (var path : onDisk) {
+      if (expected.containsKey(path) || NAVIGATION.contains(path)) {
+        continue;
+      }
+      var id = idOf(dir, path);
+      for (var record : records) {
+        var canonical = Projection.pathOf(record);
+        if (record.id().equals(id)
+            && !Projection.isClosed(record)
+            && !onDisk.contains(canonical)
+            && !moved.containsKey(canonical)) {
+          moved.put(canonical, path);
+        }
+      }
+    }
     for (var path : paths.keySet()) {
-      if (NAVIGATION.contains(path)) {
+      if (NAVIGATION.contains(path) || moved.containsValue(path)) {
         continue;
       }
       var record = byPath.get(path);
-      var present = onDisk.contains(path);
+      var source = moved.getOrDefault(path, path);
+      var present = onDisk.contains(source);
       if (record == null) {
-        changes.add(unknown(dir, path, records));
-        keep.add(path);
+        var change = unknown(store, scope, dir, path, records, embedder, settings, now, authority);
+        changes.add(change);
+        if (change.kind() != Kind.CREATED && change.kind() != Kind.UNCHANGED) {
+          keep.add(path);
+        }
         continue;
       }
       if (!present) {
-        changes.add(retract(store, scope, record, path, now));
+        changes.add(retract(store, scope, record, path, now, authority));
         continue;
       }
-      var text = Files.readString(dir.resolve(path), StandardCharsets.UTF_8);
+      var text = Files.readString(dir.resolve(source), StandardCharsets.UTF_8);
+      if (!source.equals(path) && text.equals(expected.get(path))) {
+        changes.add(
+            new Change(
+                source, record.id(), Kind.UNCHANGED, "renamed from " + path + "; name restored"));
+        continue;
+      }
       if (text.equals(expected.get(path))) {
         continue;
       }
@@ -197,10 +248,20 @@ public final class ProjectionWriteBack {
         continue;
       }
       var change =
-          edit(store, scope, record, path, text, expected.get(path), embedder, settings, now);
+          edit(
+              store,
+              scope,
+              record,
+              source,
+              text,
+              expected.get(path),
+              embedder,
+              settings,
+              now,
+              authority);
       changes.add(change);
       if (change.kind() == Kind.REFUSED || change.kind() == Kind.CONFLICT) {
-        keep.add(path);
+        keep.add(source);
       }
     }
     var render = Projection.render(store, scope, dir, keep);
@@ -211,7 +272,16 @@ public final class ProjectionWriteBack {
    * A file no current render produces: a stale copy of a record that has since moved (a conflict),
    * or a file the store never wrote (refused; creating memories from files is #16's).
    */
-  private static Change unknown(Path dir, String path, List<MemoryRecord> records)
+  private static Change unknown(
+      MemoryStore store,
+      MemoryScope scope,
+      Path dir,
+      String path,
+      List<MemoryRecord> records,
+      Embedder embedder,
+      AdmissionSettings settings,
+      Instant now,
+      WriteAuthority authority)
       throws IOException {
     try {
       var parsed = FrontMatter.parse(Files.readString(dir.resolve(path), StandardCharsets.UTF_8));
@@ -233,15 +303,92 @@ public final class ProjectionWriteBack {
     } catch (FrontMatter.Malformed ignored) {
       // Not a file the renderer wrote, so not a record's stale copy either.
     }
-    return new Change(
-        path,
-        "",
-        Kind.REFUSED,
-        "no memory renders to this path; creating memories from files is not supported");
+    return create(store, scope, dir, path, records, embedder, settings, now, authority);
+  }
+
+  /**
+   * A new root file becomes a new memory (#16): what an agent's {@code MemoryCreate} writes. The
+   * header is read as {@code AutoMemoryTools} writes it ({@link AgentHeader}); the file's stem is
+   * the id, its {@code type} the type id ({@code semantic} when absent), its body the content.
+   */
+  private static Change create(
+      MemoryStore store,
+      MemoryScope scope,
+      Path dir,
+      String path,
+      List<MemoryRecord> records,
+      Embedder embedder,
+      AdmissionSettings settings,
+      Instant now,
+      WriteAuthority authority)
+      throws IOException {
+    if (path.contains("/")) {
+      return new Change(path, "", Kind.REFUSED, "new memories are created at the root only");
+    }
+    var id = path.substring(0, path.length() - ".md".length());
+    if (!Projection.fileStem(id).equals(id)) {
+      return new Change(
+          path,
+          "",
+          Kind.REFUSED,
+          "'"
+              + id
+              + "' cannot be a memory's file name: use lower-case letters, digits, '.', '_' and"
+              + " '-', not starting with 'm-' or a reserved name");
+    }
+    for (var record : records) {
+      if (record.id().equals(id)) {
+        return new Change(path, id, Kind.REFUSED, "the id '" + id + "' is already in use");
+      }
+    }
+    AgentHeader.Parsed header;
+    try {
+      header = AgentHeader.parse(Files.readString(dir.resolve(path), StandardCharsets.UTF_8));
+    } catch (FrontMatter.Malformed e) {
+      return new Change(path, "", Kind.REFUSED, "malformed front matter: " + e.getMessage());
+    }
+    if (header.content().isBlank()) {
+      return new Change(path, "", Kind.REFUSED, "a new memory needs a body");
+    }
+    var record =
+        MemoryRecord.create(
+            id,
+            scope,
+            header.type().orElse(com.integrallis.memory.api.model.MemoryType.SEMANTIC.id()),
+            header.content(),
+            Map.of(WriteAuthority.KEY, authority.name()),
+            now);
+    var decision = store.admit(record, embedder.embed(record.content()), settings, d -> {}, now);
+    return switch (decision) {
+      case AdmissionDecision.Refused refused ->
+          new Change(path, id, Kind.REFUSED, refused.reason());
+      case AdmissionDecision.ExactDuplicate duplicate ->
+          new Change(
+              path,
+              duplicate.existingId(),
+              Kind.UNCHANGED,
+              "duplicate of " + duplicate.existingId() + "; the file is replaced by its render");
+      default -> new Change(path, id, Kind.CREATED, id);
+    };
+  }
+
+  /** The {@code memory.id} a file declares, or null when it declares none or cannot be read. */
+  private static String idOf(Path dir, String path) throws IOException {
+    try {
+      var parsed = FrontMatter.parse(Files.readString(dir.resolve(path), StandardCharsets.UTF_8));
+      return parsed.values().get("memory.id") instanceof String id ? id : null;
+    } catch (FrontMatter.Malformed e) {
+      return null;
+    }
   }
 
   private static Change retract(
-      MemoryStore store, MemoryScope scope, MemoryRecord record, String path, Instant now) {
+      MemoryStore store,
+      MemoryScope scope,
+      MemoryRecord record,
+      String path,
+      Instant now,
+      WriteAuthority authority) {
     if (Projection.isClosed(record)) {
       // A deleted history file is restored by the re-render: closed readings are not the editor's.
       return new Change(path, record.id(), Kind.REFUSED, "history/ is read-only; restored");
@@ -252,7 +399,7 @@ public final class ProjectionWriteBack {
           record.id(),
           record.contentHash(),
           InvalidationReason.RETRACTED,
-          "file:" + path,
+          writerOf(authority, path),
           now);
       return new Change(path, record.id(), Kind.RETRACTED, "retired as RETRACTED");
     } catch (StaleWriteException e) {
@@ -269,7 +416,8 @@ public final class ProjectionWriteBack {
       String rendered,
       Embedder embedder,
       AdmissionSettings settings,
-      Instant now) {
+      Instant now,
+      WriteAuthority authority) {
     FrontMatter.Parsed edited;
     FrontMatter.Parsed original;
     try {
@@ -319,7 +467,11 @@ public final class ProjectionWriteBack {
     } else if (declared != null) {
       return new Change(path, record.id(), Kind.REFUSED, "'memory.metadata' must be a mapping");
     }
-    metadata.put(WriteAuthority.KEY, WriteAuthority.FILE_EDIT.name());
+    metadata.put(WriteAuthority.KEY, authority.name());
+    var trailer = trailerProblem(edited.body());
+    if (trailer != null) {
+      return new Change(path, record.id(), Kind.REFUSED, trailer);
+    }
     var content = content(edited.body());
     var candidate =
         MemoryRecord.create(
@@ -349,7 +501,7 @@ public final class ProjectionWriteBack {
               settings,
               d -> {},
               now,
-              "file:" + path);
+              writerOf(authority, path));
       return switch (decision) {
         case AdmissionDecision.Refused refused ->
             new Change(path, record.id(), Kind.REFUSED, refused.reason());
@@ -363,6 +515,34 @@ public final class ProjectionWriteBack {
     } catch (StaleWriteException e) {
       return new Change(path, record.id(), Kind.CONFLICT, e.getMessage());
     }
+  }
+
+  /**
+   * The writer id a change carries: the file, and the authority when it is not a plain file edit,
+   * so the journal says both where a change came from and who made it.
+   */
+  private static String writerOf(WriteAuthority authority, String path) {
+    return authority == WriteAuthority.FILE_EDIT
+        ? "file:" + path
+        : "file:" + path + " (" + authority + ")";
+  }
+
+  /**
+   * Why the text after the links marker is not navigation, or null. Text added there (an append at
+   * the end of the file) would otherwise be silently dropped, since the content ends at the marker.
+   */
+  static String trailerProblem(String body) {
+    var at = body.indexOf(LINKS_MARKER);
+    if (at < 0) {
+      return null;
+    }
+    for (var line : body.substring(at + LINKS_MARKER.length()).split("\n", -1)) {
+      if (!line.isEmpty() && !LINK_LINE.matcher(line).matches()) {
+        return "text after the '<!-- memory:links -->' line is not part of the memory: move it"
+            + " above that line";
+      }
+    }
+    return null;
   }
 
   /** The body up to the links trailer, without the newline the renderer adds. */

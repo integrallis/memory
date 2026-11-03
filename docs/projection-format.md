@@ -38,7 +38,7 @@ history/<file>.md        one per closed record
 (`!validity.isCurrentRecord()`). Closed records render under `history/`; all others render at the
 root. Every record renders exactly once.
 
-**File names.** A record's file is `<id>.md` when the id matches `^[a-z0-9][a-z0-9._-]*$`, does
+**File names.** A record's file is `<id>.md` when the id matches `^[a-z0-9][a-z0-9_.-]*$`, does
 not start with `m-`, and is not one of `index`, `log`, `memory`, `closed`, `agents` or `readme`
 (compared ignoring case, because the default macOS and Windows file systems ignore case).
 Otherwise the file is `m-<first 16 hex digits of SHA-256(id)>.md`. Names in the `m-` space can
@@ -205,7 +205,9 @@ gave it the wrong path. Leftover `.<name>.md.tmp` files from an interrupted rend
 to a rendered directory, then re-renders it. The projection is not a second store: every change goes
 through `MemoryStore` with the authority `FILE_EDIT`, the scope's write policy, dedup and
 contradiction detection, and the content hash the file was rendered from. Its writer id is
-`file:<path>`, so the admission journal's `RETIRED` line for the old version names the file.
+`file:<path>`, so the admission journal's `RETIRED` line for the old version names the file. A caller
+that knows who edited the tree passes that authority instead (`apply(..., authority)`); the writer id
+is then `file:<path> (<AUTHORITY>)`.
 
 | change on disk | outcome |
 |---|---|
@@ -216,7 +218,10 @@ contradiction detection, and the content hash the file was rendered from. Its wr
 | malformed front matter | refused, naming the line and key; nothing reaches the store |
 | a file under `history/` edited or deleted | refused; an edit is kept, a deleted closed reading is restored |
 | a file rendered from a version that is no longer current | conflict; nothing is written |
-| a `.md` file no render produces | refused and kept; creating memories from files is #16 |
+| a new `.md` file at the root | a new memory (#16): the stem is the id, `type` the type id (`semantic` when absent), the body the content; read by `AgentHeader`, see below |
+| a new file under `history/`, or with a stem that is not a verbatim file name | refused and kept |
+| a record file renamed, its content intact | not a retraction: the record stays current and its canonical name is restored |
+| text added after the `<!-- memory:links -->` line | refused: the content ends at that line, so the text would otherwise be dropped silently |
 | the write policy refuses `FILE_EDIT` (admit or supersede) | refused; the memory stays current |
 
 A refused or conflicting file is left exactly as the editor left it: the re-render keeps it, so the
@@ -224,6 +229,40 @@ edit and the reason it was refused can both be read. Navigation files are regene
 A new reading does not inherit `trust`, `supersededBy`, `supersedes` or `verified`: verification
 vouched for the old content, which the edit replaced. Reading back is strict (`FrontMatter`): the
 reader accepts exactly the subset the renderer writes, so a typo is a refusal, not a stored memory.
+
+## Spring AI `AutoMemoryTools` against a projection (#16)
+
+`AutoMemoryToolsCompatibilityTest` (memory-spring-ai) points `spring-ai-agent-utils` **0.13.0**,
+unmodified, at a rendered projection, calls each of its six tools as an agent would, runs the write
+path with `AGENT_TOOL`, and asserts the store's state:
+
+| tool | effect on the store |
+|---|---|
+| `MemoryView` | none; reads the index and topic files |
+| `MemoryCreate` (plus its `MemoryInsert` pointer in `MEMORY.md`) | a new memory, authority `AGENT_TOOL`, type id from the header's `type` |
+| `MemoryStrReplace` on a topic body | the memory is superseded; the old reading renders under `history/` |
+| `MemoryInsert` into a topic body | superseded likewise |
+| `MemoryDelete` | retired as `RETRACTED`, writer `file:<path> (AGENT_TOOL)`; nothing hard-deleted |
+| `MemoryRename` | none: the memory stays current and its canonical name is restored |
+
+A consolidation pass through the same tools (merge two memories into one, delete the other), which
+is what `AutoMemoryToolsAdvisor`'s consolidation reminder asks for, leaves one current memory.
+
+**Layout deviations an agent meets, all deliberate:**
+
+- A memory's first line is also its `description`, so it occurs twice in the file. `MemoryStrReplace`
+  on exactly that line returns the tool's own error, "old_str appears 2 times … provide more
+  surrounding context". That is the behaviour the tool's description prescribes, and the model
+  retries with context. The test pins the error.
+- `name` and `description` from a `MemoryCreate` header are not kept: the stem is the id, and the
+  description is derived from the content on every render. `type` is kept as the type id, so
+  `user`, `feedback`, `project` and `reference` become type ids of their own.
+- `MEMORY.md` is regenerated after every apply. The agent's own pointer line is replaced by the
+  rendered one, whose title is the file stem and whose hook is the derived description.
+- A file name outside `^[a-z0-9][a-z0-9_.-]*$` (upper case, spaces) cannot become a memory and is
+  refused and kept. A case-insensitive file system could otherwise hold two memories in one file.
+- The tools write files and nothing else; the store learns of a change only when the write path
+  runs. An application wires `apply` after its tool calls, for example from a `ToolCallListener`.
 
 ## Validation
 
