@@ -103,6 +103,7 @@ reads this table and requires that its keys are exactly the keys the fixture use
 | `status` | records | `TemporalValidity`, `AuthoredStatus` (metadata `status`, #58) | `deprecated` when the record is closed, whatever its author said; otherwise the authored `draft`, `stable` or `deprecated` when the record has one; absent otherwise. The authored value also stays in `memory.metadata` |
 | `generated` | records | `WriteAuthority` (metadata `authority`), `TemporalValidity.recordedAt` | `by: "authority:<AUTHORITY>"` (`UNKNOWN` when the record has none), `at:` recordedAt |
 | `verified` | records | `Verification.allOf(metadata)` | one entry per event in stored order: `by: "writer:<by>"`, `at`, `trust` (the conferred `Trust`), `note` when present |
+| `attestation` | attested records | `Attestation.of(metadata)` (metadata `attestation.*`, #59) | present exactly when the record is attested, absent when it is asserted. A flat mapping of the stored entries without their `attestation.` prefix, in `runtime`, `computation`, `executor`, `attester`, `parameters`, `inputs`, `output` order, each when non-empty; `parameters` and `inputs` are the stored encoded lists (entries split by `;`, fields by `\|`). The entries also stay in `memory.metadata` |
 | `memory.id` | records | `MemoryRecord.id` | verbatim, whatever the file name |
 | `memory.tenant` | records | `MemoryScope.tenantId` | |
 | `memory.scope` | records | `MemoryScope.scopeId` | |
@@ -127,6 +128,16 @@ rather than a rewritten id.
 the type id, the content and the metadata except `authority`. All of these are in the file: the
 metadata is `memory.metadata` plus `verified` re-encoded with `Verification.encode`. The write path
 (#15) relies on this, and the fixture test recomputes it for every file.
+
+**Attested and asserted (#59).** A record whose value came from a computation carries an
+`attestation` mapping; every other record is asserted and has none, so the two are told apart
+from the file alone. The mapping is flat because the write path reads one level of nesting; the
+OKF export (`docs/okf-import.md`) writes OKF's nested shape instead, with `parameters` as a list of
+mappings and `inputs` as a mapping. The key is the store's: an edit to it is refused, like any
+other derived key. An edited body does not inherit the attestation of the text it replaces: the
+write-back drops it, unless the editor changed the `attestation.*` entries in `memory.metadata`
+too, in which case the new declaration stays for a validator to check. Declaring an attestation
+proves nothing on its own; see `docs/attested-computation.md`.
 
 **Not rendered, and why.**
 

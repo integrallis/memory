@@ -113,6 +113,15 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     var memories = new StringBuilder(header);
     for (var memory : recalled) {
       memories.append("\n- ").append(memory.content());
+      // A computed value is marked as one (#59), so the model can weigh a figure a computation
+      // produced differently from an opinion; an asserted memory reads exactly as before.
+      com.integrallis.memory.api.provenance.Attestation.of(memory.metadata())
+          .ifPresent(
+              a ->
+                  memories
+                      .append(" [attested")
+                      .append(a.computation().isEmpty() ? "" : ": " + a.computation())
+                      .append(']'));
     }
     var messages = new java.util.ArrayList<>(request.prompt().getInstructions());
     messages.add(afterSystemPrompt(messages), new SystemMessage(memories.toString()));

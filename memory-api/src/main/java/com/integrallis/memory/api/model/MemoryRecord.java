@@ -162,6 +162,12 @@ public record MemoryRecord(
    * its earlier reading instead of being dropped as an unchanged duplicate, and a stale memory
    * re-asserted with a later date (or none) is a new memory rather than a duplicate of the retired
    * one, so it reappears.
+   *
+   * <p>An attestation (#59), every {@code Attestation.PREFIX} key, is covered for the same reason:
+   * it is the writer's statement of where the value came from, made with the value. So the same
+   * text attested and asserted are two memories, neither deduplicated into the other (which would
+   * lose one provenance or invent the other), and a tampered attestation is a different version
+   * rather than a silent duplicate of the honest one.
    */
   public String contentHash() {
     var digest = sha256();

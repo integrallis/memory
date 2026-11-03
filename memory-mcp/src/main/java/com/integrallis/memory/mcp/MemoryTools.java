@@ -250,7 +250,9 @@ public final class MemoryTools {
                 .append(record.content())
                 .append(" (id ")
                 .append(record.id())
-                .append(")\n");
+                .append(")")
+                .append(provenance(record))
+                .append('\n');
           }
           return out.toString().stripTrailing();
         });
@@ -273,6 +275,7 @@ public final class MemoryTools {
               + "] "
               + record.content()
               + (retired ? " (retired — no longer current)" : "")
+              + provenance(record)
               + "\nrecorded "
               + record.validity().recordedAt();
         });
@@ -373,6 +376,28 @@ public final class MemoryTools {
     } catch (IllegalArgumentException | IllegalStateException invalid) {
       return "Cannot do that: " + invalid.getMessage();
     }
+  }
+
+  /**
+   * How an agent tells a computed value from an opinion (#59): an attested memory is marked with
+   * its computation and, when a validator ran on recall, the outcome; an asserted one carries no
+   * mark, so every existing line reads as it did.
+   */
+  private static String provenance(MemoryRecord record) {
+    var attestation = com.integrallis.memory.api.provenance.Attestation.of(record.metadata());
+    if (attestation.isEmpty()) {
+      return "";
+    }
+    var a = attestation.get();
+    var what = a.computation().isEmpty() ? "a computation" : a.computation();
+    var on = a.runtime().isEmpty() ? "" : " on " + a.runtime();
+    var checked =
+        record.metadata().get(com.integrallis.memory.api.provenance.Validation.STATUS_KEY);
+    return " [attested: "
+        + what
+        + on
+        + (checked == null ? ", not re-run" : ", re-run " + checked.toLowerCase(Locale.ROOT))
+        + "]";
   }
 
   private Principal principal(String userId) {

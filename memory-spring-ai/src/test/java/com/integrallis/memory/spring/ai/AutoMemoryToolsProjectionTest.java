@@ -71,7 +71,7 @@ class AutoMemoryToolsProjectionTest {
 
     var entries = view("MEMORY.md").stream().filter(l -> l.startsWith("- ")).toList();
 
-    assertThat(entries).hasSize(3);
+    assertThat(entries).hasSize(4);
     for (var entry : entries) {
       var m = line.matcher(entry);
       assertThat(m.matches()).as(entry).isTrue();
@@ -96,7 +96,7 @@ class AutoMemoryToolsProjectionTest {
       }
     }
 
-    assertThat(files).hasSize(5);
+    assertThat(files).hasSize(6);
     for (var file : files) {
       var text = view(file);
       assertThat(text.getFirst()).isEqualTo("---");
@@ -119,6 +119,7 @@ class AutoMemoryToolsProjectionTest {
         .contains("  log.md (")
         .contains("  build-before-pr.md (")
         .contains("  contact-preference-2.md (")
+        .contains("  invoice-total.md (")
         .contains("  history/\n")
         .contains("    CLOSED.md (")
         .contains("    billing-deploy-freeze.md (")

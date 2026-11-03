@@ -260,6 +260,41 @@ class SpringAiAdaptersTest {
         .build();
   }
 
+  /** #59: a computed value reaches the model marked as one; an asserted memory is unmarked. */
+  @Test
+  void theAdvisorMarksAnAttestedValueAndLeavesAnAssertedOneAsItWas() {
+    var metadata = new java.util.HashMap<String, String>();
+    new com.integrallis.memory.api.provenance.Attestation(
+            "memory-builtin/1",
+            "sum",
+            "",
+            "",
+            List.of(),
+            Map.of("net", "40.00", "tax", "2.50"),
+            "42.50")
+        .putInto(metadata);
+    engine.admit(
+        MemoryRecord.create(
+            "m2", JORDAN, MemoryType.SEMANTIC, "Jordan's window seat fare is 42.50.", metadata, T0),
+        EMBEDDER.embed("Jordan's window seat fare is 42.50."),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0);
+    remember("m1", "Jordan prefers window seats when flying.");
+
+    var system =
+        recallAs(SELF)
+            .before(requestSaying("window seats"), null)
+            .prompt()
+            .getInstructions()
+            .get(0);
+
+    assertThat(system.getText()).contains("- Jordan's window seat fare is 42.50. [attested: sum]");
+    assertThat(system.getText().lines().filter(l -> l.contains("when flying")))
+        .singleElement()
+        .isEqualTo("- Jordan prefers window seats when flying.");
+  }
+
   @Test
   void theAdvisorPutsRecalledMemoriesInFrontOfTheModel() {
     remember("m1", "Jordan prefers window seats when flying.");

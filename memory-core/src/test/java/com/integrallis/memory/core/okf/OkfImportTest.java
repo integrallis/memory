@@ -23,6 +23,8 @@ import com.integrallis.memory.api.admission.WritePolicies;
 import com.integrallis.memory.api.admission.WritePolicy;
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Attestation;
+import com.integrallis.memory.api.provenance.ProvenanceKind;
 import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
@@ -175,16 +177,21 @@ class OkfImportTest {
         .isEqualTo(
             "[{\"id\":\"ops-review\",\"resource\":\"https://example.com/reviews/2026-02\","
                 + "\"title\":\"Ops review\"}]");
-    assertThat(record.metadata().get("okf.attestation")).contains("runtime: python3.12");
+    // #59: the attestation is first-class, so the concept is attested, not asserted.
+    assertThat(record.metadata())
+        .containsEntry(Attestation.RUNTIME_KEY, "python3.12")
+        .containsEntry(Attestation.EXECUTOR_KEY, "ci")
+        .doesNotContainKey("okf.attestation");
+    assertThat(ProvenanceKind.of(record.metadata())).isEqualTo(ProvenanceKind.ATTESTED);
     assertThat(report.homeless().get("facts/deploy-freeze"))
-        .contains("title", "sources", "owner", "attestation", "links")
-        .doesNotContain("status", "stale_after")
+        .contains("title", "sources", "owner", "links")
+        .doesNotContain("status", "stale_after", "attestation")
         .anyMatch(k -> k.startsWith("verified[1]") && k.contains("predates generated.at"));
 
     assertThat(item(report, "facts/title-only").outcome()).isEqualTo(Outcome.ADMITTED);
-    assertThat(
-            store.get(SCOPE, item(report, "facts/title-only").recordId()).orElseThrow().content())
-        .isEqualTo("Title only");
+    var titleOnly = store.get(SCOPE, item(report, "facts/title-only").recordId()).orElseThrow();
+    assertThat(titleOnly.content()).isEqualTo("Title only");
+    assertThat(ProvenanceKind.of(titleOnly.metadata())).isEqualTo(ProvenanceKind.ASSERTED);
     assertThat(item(report, "facts/no-front-matter").outcome()).isEqualTo(Outcome.SKIPPED);
     assertThat(item(report, "facts/minimal").outcome()).isEqualTo(Outcome.ADMITTED);
   }
@@ -227,6 +234,82 @@ class OkfImportTest {
         .contains("status", "stale_after")
         .anyMatch(k -> k.startsWith("status (not carried as lifecycle"))
         .anyMatch(k -> k.startsWith("stale_after (not carried as lifecycle"));
+  }
+
+  @Test
+  void aFullAttestationBlockIsReadIntoTheRecordAndItsComputationReRuns(@TempDir Path dir)
+      throws IOException {
+    copy(resource("okf/edge"), dir);
+    var file = dir.resolve("facts/deploy-freeze.md");
+    Files.writeString(
+        file,
+        Files.readString(file)
+            .replace(
+                "attestation:\n  runtime: python3.12\n  executor: ci\n",
+                """
+                attestation:
+                  runtime: memory-builtin/1
+                  computation: sum
+                  executor: billing-batch
+                  attester: "pipeline:invoices"
+                  parameters:
+                    - name: net
+                      type: decimal
+                      required: true
+                    - {name: tax, type: decimal}
+                  inputs:
+                    net: "40.00"
+                    tax: 2.50
+                  output: "42.50"
+                """)
+            .replace(
+                "The billing service does not deploy on Fridays, per",
+                "The March invoice total is 42.50, per"));
+
+    var report = importOf(dir);
+
+    var record = store.get(SCOPE, item(report, "facts/deploy-freeze").recordId()).orElseThrow();
+    assertThat(Attestation.of(record.metadata()))
+        .contains(
+            new Attestation(
+                "memory-builtin/1",
+                "sum",
+                "billing-batch",
+                "pipeline:invoices",
+                List.of(
+                    new Attestation.Parameter("net", "decimal", true),
+                    new Attestation.Parameter("tax", "decimal", false)),
+                new java.util.LinkedHashMap<>(
+                    java.util.Map.of("net", "40.00", "tax", "2.50")), // order checked below
+                "42.50"));
+    assertThat(Attestation.of(record.metadata()).orElseThrow().inputs().keySet())
+        .containsExactly("net", "tax");
+    assertThat(
+            new com.integrallis.memory.core.validation.AttestedComputationValidator()
+                .validate(record, NOW)
+                .outcome())
+        .isEqualTo(com.integrallis.memory.api.provenance.Validation.Outcome.CONFIRMED);
+  }
+
+  @Test
+  void anUnreadableAttestationStaysHomelessVerbatimAndSaysWhy(@TempDir Path dir)
+      throws IOException {
+    copy(resource("okf/edge"), dir);
+    var file = dir.resolve("facts/deploy-freeze.md");
+    Files.writeString(
+        file,
+        Files.readString(file).replace("  executor: ci\n", "  executor: ci\n  signature: abc\n"));
+
+    var report = importOf(dir);
+
+    var record = store.get(SCOPE, item(report, "facts/deploy-freeze").recordId()).orElseThrow();
+    assertThat(record.metadata().get("okf.attestation")).contains("signature: abc");
+    assertThat(ProvenanceKind.of(record.metadata())).isEqualTo(ProvenanceKind.ASSERTED);
+    assertThat(report.homeless().get("facts/deploy-freeze"))
+        .contains("attestation")
+        .anyMatch(
+            k ->
+                k.startsWith("attestation (not carried as attestation") && k.contains("signature"));
   }
 
   @Test

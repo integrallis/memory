@@ -42,7 +42,8 @@ import java.util.Map;
  * fixture states — content hashes, validity bounds, journal sequences — is what the store actually
  * produces, never a hand-typed number. Covers each shape the format has to carry: a verified record
  * superseded by a successor, a record retracted with no successor, an agent- and session-scoped
- * record still current, and an imported record whose transaction window was already closed.
+ * record still current, an imported record whose transaction window was already closed, and an
+ * attested computation (#59) beside the asserted records.
  */
 final class ProjectionScenario {
 
@@ -53,6 +54,7 @@ final class ProjectionScenario {
   static final Instant T_VERIFY = Instant.parse("2026-03-02T10:30:00Z");
   static final Instant T_FREEZE = Instant.parse("2026-03-05T16:45:00Z");
   static final Instant T_BUILD = Instant.parse("2026-03-09T08:15:00Z");
+  static final Instant T_INVOICE = Instant.parse("2026-03-20T10:00:00Z");
   static final Instant T_PHONE = Instant.parse("2026-04-01T09:00:00Z");
   static final Instant T_LIFTED = Instant.parse("2026-04-15T12:00:00Z");
 
@@ -152,6 +154,28 @@ final class ProjectionScenario {
         AdmissionSettings.defaults(),
         d -> {},
         T_BUILD);
+
+    // An attested computation (#59): the value comes from a built-in computation, run here, and
+    // carries its attestation; every other record in the scenario is asserted.
+    var invoiceInputs = new java.util.LinkedHashMap<String, String>();
+    invoiceInputs.put("net", "40.00");
+    invoiceInputs.put("tax", "2.50");
+    var invoiceMetadata = new java.util.HashMap<String, String>(Map.of("authority", "PIPELINE"));
+    com.integrallis.memory.core.validation.AttestedComputationValidator.attest(
+            "sum", invoiceInputs, "billing-batch", "pipeline:invoices")
+        .putInto(invoiceMetadata);
+    store.admit(
+        MemoryRecord.create(
+            "invoice-total",
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "The March invoice total is 42.50.",
+            invoiceMetadata,
+            T_INVOICE),
+        new float[] {0, 1, 1},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T_INVOICE);
 
     var verified = store.get(SCOPE, email.id()).orElseThrow();
     store.supersede(

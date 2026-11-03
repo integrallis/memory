@@ -181,6 +181,12 @@ Knowledge Format v0.2 (spec under `GoogleCloudPlatform/knowledge-catalog`). Read
   concurrency and history story.
 - `d4c523e` — gates a verification older than the generation it verifies (`verified.at <
   generated.at`) under `--strict`, and adds an opt-in `--stale` lifecycle gate.
+- Read again 2026-11-03 for #59 (local clone at `memory-research/reference_repos/okf-agent-memory`,
+  branch `main`): `pkg/okf/types.go:84-98` (`AttestedComputation{Runtime, Computation, Executor,
+  Attester, Parameters []Parameter{Name, Type, Required}}`, all `omitempty`) and
+  `pkg/okf/parser.go:252-348` (the key switch has no `attestation` case, so `setExtra` keeps the
+  block verbatim as an unknown block). `Attestation` takes the five fields and their names from the
+  former; `OkfAttestation` reads the block the latter leaves verbatim. Nothing else ported.
 
 Nothing ported. The granularity is the file: grepping `pkg/okf` for subject/predicate/triple/claim
 returns a single comment, so OKF has no fact-level supersession. That is the one part of its model

@@ -2,12 +2,16 @@
 
 ## 2026-04-15
 
-- 12:00:00Z #7 RETIRED billing-deploy-freeze by AGENT — retired by RETRACTED (writer riley)
+- 12:00:00Z #8 RETIRED billing-deploy-freeze by AGENT — retired by RETRACTED (writer riley)
 
 ## 2026-04-01
 
-- 09:00:00Z #6 ADMITTED contact-preference-2 by HUMAN [jordan prefers_channel] — stored
-- 09:00:00Z #5 RETIRED contact-preference-1 -> contact-preference-2 by HUMAN [jordan prefers_channel] — superseded by contact-preference-2 (writer riley)
+- 09:00:00Z #7 ADMITTED contact-preference-2 by HUMAN [jordan prefers_channel] — stored
+- 09:00:00Z #6 RETIRED contact-preference-1 -> contact-preference-2 by HUMAN [jordan prefers_channel] — superseded by contact-preference-2 (writer riley)
+
+## 2026-03-20
+
+- 10:00:00Z #5 ADMITTED invoice-total by PIPELINE — stored
 
 ## 2026-03-09
 
