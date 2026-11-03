@@ -227,6 +227,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
   restores the originals as new versions, also journalled. A stale plan writes no record and
   journals CONFLICT; an authority the scope does not let admit and supersede is refused and
   journalled. Not yet routed through a review item: #29's accept path does not exist.
+- Agent memory types (W6.5, #40): `task`, `skill`, `decision` and `identity`, declared in
+  `memory-server/src/main/resources/examples/agent-types.tsv` (no TTL, never forgotten,
+  `extractClaims=false`; a declared policy, not a measured one) and read by typed views in
+  memory-core `com.integrallis.memory.core.types`. `TaskGraph.ready()` returns the dependency
+  frontier: open tasks whose every `blockedBy`/`blocks` blocker is done; an unknown, unreadable or
+  duplicated blocker counts as unfinished, and cycles are reported rather than walked. `SkillIndex`
+  gives one `- <name>: <trigger>` line per skill and loads a procedure by name. `DecisionLog` keeps
+  decisions in order with their rationale and `derivedFrom` evidence, split into still believed,
+  no longer believed and missing. `IdentityProfile` uses a statement only when its latest
+  verification vouches for it at `CORROBORATED` or above and did not refute it. Type fields are
+  ordinary metadata, so they render under `memory.metadata` with no new projection key; each view
+  knows an entity by a key that survives the write path's new reading id. `AgentTypesContractTest`
+  holds each type to the same contract (declared, registers, renders, read back, edit in the
+  projection keeps the entity). The generic recall path does not consult these views.
 - A complete, readable journal (W8.1, #50) and verification listing (W8.2, #51). The three
   record-changing operations that wrote no line now do: a direct `remember` (ADMITTED, "direct
   write"), an outright `forget` (EXCISED), and the closed version in `supersede` (RETIRED, `otherId`

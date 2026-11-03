@@ -1,0 +1,32 @@
+# Agent memory types (#40): the coding segment's tasks and skills, and the personal-context
+# segment's decision log and identity. Point MEMORY_TYPE_VERTICALS at this file (or append these
+# lines to your own verticals file) to register them; no Java is involved.
+#
+# Columns are tab-separated:
+#   typeId   displayName   ttl (none | ISO-8601)   forgetting (never)   policy (key=value ...)
+#
+# This file declares lifecycle and policy only. What each type's metadata means, and the queries
+# over it (the task readiness frontier, the skill index, a decision's evidence, validated
+# identity), live in memory-core's com.integrallis.memory.core.types package; the vocabulary is
+# documented in docs/projection-format.md, "Agent types in memory.metadata".
+#
+# Every type here sets extractClaims=false. None of these bodies is a set of claims: a task's
+# description, a skill's procedure, a decision with its rationale and an identity statement are
+# each one unit that is checked, superseded and cited whole. Atomising them would create child
+# records that carry none of the unit's status, evidence or verification. This is a declared
+# policy, not a measured one: no benchmark has exercised these types.
+#
+# typeId	displayName	ttl	forgetting	policy
+
+# Tasks: durable, never expire; a finished task is marked done, not forgotten, because a
+# dependent's readiness is decided by its blockers' status.
+task	Task	none	never	extractClaims=false
+
+# Skills: procedures retrieved by progressive disclosure (an index line first, the body on demand).
+skill	Skill	none	never	extractClaims=false
+
+# Decisions: a log, kept indefinitely, each entry citing the evidence it was derived from.
+decision	Decision	none	never	extractClaims=false
+
+# Identity: slow-changing; a change is a supersession, never an expiry. Used only once validated.
+identity	Identity	none	never	extractClaims=false
