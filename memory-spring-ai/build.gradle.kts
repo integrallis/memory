@@ -27,4 +27,7 @@ dependencies {
     testImplementation("org.springframework.ai:spring-ai-client-chat:$springAiVersion")
     testImplementation("org.springframework.ai:spring-ai-model:$springAiVersion")
     testImplementation(project(":memory-store-embedded"))
+    // #13: AutoMemoryTools reads the projection fixture in a test. Pinned: the format's contract
+    // with it is the prose in this version's @Tool descriptions, which the test reads from the jar.
+    testImplementation("org.springaicommunity:spring-ai-agent-utils:0.13.0")
 }

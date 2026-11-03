@@ -13,4 +13,7 @@ dependencies {
     testImplementation(project(":memory-store-embedded"))
     // Test-only decoding of the pinned cross-language structured-memory conformance fixtures.
     testImplementation("com.fasterxml.jackson.core:jackson-databind:2.19.4")
+    // Test-only parsing of the projection fixture's YAML front matter (#13); 2.6 is the version
+    // memory-server already resolves through Spring Boot.
+    testImplementation("org.yaml:snakeyaml:2.6")
 }

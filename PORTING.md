@@ -186,6 +186,24 @@ Nothing ported. The granularity is the file: grepping `pkg/okf` for subject/pred
 returns a single comment, so OKF has no fact-level supersession. That is the one part of its model
 we must not adopt — fact-level supersession is the measured +0.335 on multi-hop (E71).
 
+**Re-read 2026-11-02 at `d0139dc` for the projection format (#13), and ported to test code.**
+`OkfConformance` (memory-core tests, MIT notice in its javadoc) ports `pkg/okf/validator.go`
+`Validate` with the `--strict --drift` checks, `pkg/okf/parser.go` `ParseConcept` and its helpers,
+`pkg/okf/bundle.go` `Load`/`buildGraph`/`ResolveLink`, `pkg/okf/types.go` `IsValidActor` and
+`pkg/okf/scope.go` `IsExternalLink`. Not ported: the scorecard and `--stale-within`. Findings that
+shaped `docs/projection-format.md`: only `type` is required; `timestamp` is a v0.2 legacy gate
+finding; links from an `index.md` do not count against orphaning, so a bundle needs concept-to-concept
+links to pass `--strict`; and the drift check reads only `-`, `–` or `:` listing separators.
+
+## Spring AI AutoMemoryTools — read 2026-11-02
+
+`org.springaicommunity:spring-ai-agent-utils:0.13.0`, Apache-2.0, sources jar from Maven Central.
+`AutoMemoryTools.java` has no memory-file parser: `MemoryView` lists a directory two levels deep and
+returns file text with line numbers; the `MEMORY.md` line shape (`- [Title](filename.md) — one-line
+hook (≤150 chars)`) and the `name`/`description`/`type` front matter are prose in its `@Tool`
+descriptions only. Nothing ported; used as a test dependency in `memory-spring-ai`
+(`AutoMemoryToolsProjectionTest`), which reads that prose from the jar.
+
 ## Memory portability under model upgrade — read 2026-09-07
 
 Goyal & Ray, *Does Your Agent's Memory Survive a Model Upgrade? A Controlled Study of Memory
