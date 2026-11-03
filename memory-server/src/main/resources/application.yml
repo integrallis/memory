@@ -27,6 +27,11 @@ memory:
         may-admit: ${MEMORY_ADMISSION_MAY_ADMIT:ALL}
         may-supersede: ${MEMORY_ADMISSION_MAY_SUPERSEDE:ALL}
         scopes: ${MEMORY_ADMISSION_SCOPE_POLICIES:}
+    events:
+      # The invalidation-event webhook (#26), POST /api/v1/events: a merge or deploy closes the
+      # claims it names (subject + predicate pattern) with a reason, journalled with the event as
+      # cause, never deleted. Off by default: with it off the endpoint answers 409 and nothing changes.
+      enabled: ${MEMORY_EVENTS_ENABLED:false}
     isolation:
       # Agents as principals (#83). require-agent / require-session refuse a write (400) whose scope
       # lacks that component; agent-private keeps an agent's memories out of other agents' reads

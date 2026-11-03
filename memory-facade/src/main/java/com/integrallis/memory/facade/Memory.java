@@ -374,6 +374,17 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * Applies an invalidation event (#26): the claims of its subject whose predicate matches its
+   * pattern are closed with its reason, never deleted, and journalled with the event as cause.
+   */
+  public List<String> applyEvent(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.api.temporal.InvalidationEvent event) {
+    return secured.applyEvent(who, scope, event);
+  }
+
+  /**
    * Attaches a principal to a scope in a mode (#23): a read-only attachment refuses that
    * principal's writes to the scope on every path, and can be narrowed but never widened.
    */
