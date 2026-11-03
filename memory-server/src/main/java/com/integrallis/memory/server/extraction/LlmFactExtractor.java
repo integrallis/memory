@@ -46,6 +46,9 @@ import tools.jackson.databind.ObjectMapper;
  */
 public final class LlmFactExtractor implements FactExtractor {
 
+  private static final java.util.regex.Pattern LIST_ORDINAL =
+      java.util.regex.Pattern.compile("^\\s*\\d+\\.\\s+");
+
   private static final String INSTRUCTION =
       """
       Extract every factual claim in the text as one line each, in exactly this format:
@@ -212,16 +215,7 @@ public final class LlmFactExtractor implements FactExtractor {
     // on only 3 of 6 repetitions; predicates that came out stable superseded 6 of 6. A closed set
     // would be worse than the disease -- the first document would fix the schema forever -- so the
     // wording asks for reuse where the relation matches and leaves new names available.
-    system.put(
-        "content",
-        knownPredicates.isEmpty()
-            ? INSTRUCTION
-            : INSTRUCTION
-                + "\n      - predicate, continued: this memory already uses these relation names: "
-                + String.join(", ", knownPredicates)
-                + ". Reuse one exactly when it names the same relation as the claim you are"
-                + " writing, so a later claim can correct an earlier one. Introduce a new name"
-                + " only for a relation genuinely absent from that list.");
+    system.put("content", instruction(knownPredicates));
     var user = messages.addObject();
     user.put("role", "user");
     user.put("content", text);
@@ -271,13 +265,41 @@ public final class LlmFactExtractor implements FactExtractor {
       return List.of();
     }
 
+    return parse(content, predicates);
+  }
+
+  /**
+   * The extraction instruction, with the relations this memory already uses offered for reuse.
+   * Shared with {@link LocalFactExtractor} (#134), so a local model and a hosted one are asked the
+   * same thing and their outputs are parsed the same way.
+   */
+  static String instruction(List<String> knownPredicates) {
+    return knownPredicates.isEmpty()
+        ? INSTRUCTION
+        : INSTRUCTION
+            + "\n      - predicate, continued: this memory already uses these relation names: "
+            + String.join(", ", knownPredicates)
+            + ". Reuse one exactly when it names the same relation as the claim you are"
+            + " writing, so a later claim can correct an earlier one. Introduce a new name"
+            + " only for a relation genuinely absent from that list.";
+  }
+
+  /**
+   * The facts in a model's answer: one {@code subject | predicate | cardinality | object |
+   * sentence} per line.
+   */
+  static List<Fact> parse(String content, PredicateResolver predicates) {
     var facts = new ArrayList<Fact>();
     for (var line : content.split("\n")) {
       var parts = line.split("\\|");
       if (parts.length < 5) {
         continue; // a malformed line costs its own fact, never the document's
       }
-      var subject = normalise(parts[0]);
+      // A model given a numbered list may copy the line's ordinal into the subject ("0. Steve
+      // Jobs"), which would key the claim on "0.-steve-jobs" and stop it ever being corrected.
+      // Measured on Qwen3 1.7B, #134 S1 smoke run. An ordinal needs its period and a space, so a
+      // subject that is a number ("2004 NBA Draft") is untouched.
+      var subject = normalise(LIST_ORDINAL.matcher(parts[0]).replaceFirst(""));
       var predicate = predicates.resolve(parts[1]);
       // The vocabulary's declaration beats the model's per-sentence guess where it has one:
       // cardinality is a property of the relation, and guessing it wrong retires a fact that was

@@ -102,6 +102,10 @@ public class MemoryServerConfig {
   public com.integrallis.memory.api.inference.Summarizer summarizer(
       @Value("${memory.server.summarizer.model:gpt-4o-mini-2024-07-18}") String model) {
     System.out.println("[memory-server] summarizer: " + model);
+    if (com.integrallis.memory.inference.LocalChatModel.isLocal(model)) {
+      return new com.integrallis.memory.server.consolidation.LocalSummarizer(
+          com.integrallis.memory.inference.LocalChatModel.open(model));
+    }
     return new com.integrallis.memory.server.consolidation.OpenAiSummarizer(model);
   }
 
@@ -117,6 +121,9 @@ public class MemoryServerConfig {
       havingValue = "true")
   public com.integrallis.memory.api.inference.Reranker reranker(
       @Value("${memory.server.rerank.model:gpt-4o-mini-2024-07-18}") String model) {
+    if (com.integrallis.memory.inference.LocalChatModel.isLocal(model)) {
+      return com.integrallis.memory.inference.LocalReranker.open(model);
+    }
     return new com.integrallis.memory.server.rerank.OpenAiReranker(model);
   }
 
@@ -173,6 +180,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.facts.enabled:false}") boolean enabled,
       @Value("${memory.server.facts.model:gpt-4o-mini-2024-07-18}") String model,
       @Value("${memory.server.facts.vocabulary:}") String vocabularyFile,
+      @Value("${memory.facts.max-output-tokens:0}") int maxOutputTokens,
       com.integrallis.memory.api.inference.PredicateResolver resolver) {
     if (!enabled) {
       return com.integrallis.memory.api.inference.FactExtractor.none();
@@ -185,6 +193,10 @@ public class MemoryServerConfig {
             + (vocabularyFile == null || vocabularyFile.isBlank()
                 ? " vocabulary=none"
                 : " vocabulary=" + vocabularyFile));
+    if (com.integrallis.memory.inference.LocalChatModel.isLocal(model)) {
+      return new com.integrallis.memory.server.extraction.LocalFactExtractor(
+          com.integrallis.memory.inference.LocalChatModel.open(model), resolver, maxOutputTokens);
+    }
     return new com.integrallis.memory.server.extraction.LlmFactExtractor(model, resolver);
   }
 

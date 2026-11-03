@@ -36,6 +36,12 @@ import tools.jackson.databind.ObjectMapper;
  */
 public final class OpenAiSummarizer implements Summarizer {
 
+  /** The system instruction's fixed opening, shared with {@link LocalSummarizer} (#134). */
+  static final String SYSTEM = "You are a faithful summarizer inside a memory system. ";
+
+  /** How the texts are joined into the user message, shared with {@link LocalSummarizer}. */
+  static final String SEPARATOR = "\n\n---\n\n";
+
   private final HttpClient client =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build();
   private final ObjectMapper mapper = new ObjectMapper();
@@ -97,10 +103,10 @@ public final class OpenAiSummarizer implements Summarizer {
     var messages = body.putArray("messages");
     var system = messages.addObject();
     system.put("role", "system");
-    system.put("content", "You are a faithful summarizer inside a memory system. " + instruction);
+    system.put("content", SYSTEM + instruction);
     var user = messages.addObject();
     user.put("role", "user");
-    user.put("content", String.join("\n\n---\n\n", texts));
+    user.put("content", String.join(SEPARATOR, texts));
 
     try {
       var request =

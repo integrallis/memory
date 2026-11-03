@@ -207,7 +207,14 @@ public class ConfigController {
     // chunks arm; E26 was the same shape of failure with a reranker that was not in the jar.
     var hostedExtractor = facts && factExtractor instanceof LlmFactExtractor e ? e : null;
     config.put(
-        "factsModelResolved", hostedExtractor == null ? "" : hostedExtractor.resolvedModel());
+        "factsModelResolved",
+        hostedExtractor != null
+            ? hostedExtractor.resolvedModel()
+            : facts
+                    && factExtractor
+                        instanceof com.integrallis.memory.server.extraction.LocalFactExtractor local
+                ? local.model()
+                : "");
     config.put(
         "factsResponseMismatches",
         hostedExtractor == null ? "" : String.valueOf(hostedExtractor.responseModelMismatches()));
@@ -218,7 +225,15 @@ public class ConfigController {
         "factsCalls", hostedExtractor == null ? "" : String.valueOf(hostedExtractor.calls()));
     var hostedReranker =
         rerank && rerankers.getIfAvailable() instanceof OpenAiReranker r ? r : null;
-    config.put("rerankModelResolved", hostedReranker == null ? "" : hostedReranker.resolvedModel());
+    config.put(
+        "rerankModelResolved",
+        hostedReranker != null
+            ? hostedReranker.resolvedModel()
+            : rerank
+                    && rerankers.getIfAvailable()
+                        instanceof com.integrallis.memory.inference.LocalReranker local
+                ? local.id()
+                : "");
     config.put(
         "rerankResponseMismatches",
         hostedReranker == null ? "" : String.valueOf(hostedReranker.responseModelMismatches()));
@@ -231,7 +246,13 @@ public class ConfigController {
         summarizer && summarizers.getIfAvailable() instanceof OpenAiSummarizer o ? o : null;
     config.put(
         "summarizerModelResolved",
-        hostedSummarizer == null ? "" : hostedSummarizer.resolvedModel());
+        hostedSummarizer != null
+            ? hostedSummarizer.resolvedModel()
+            : summarizer
+                    && summarizers.getIfAvailable()
+                        instanceof com.integrallis.memory.server.consolidation.LocalSummarizer local
+                ? local.model()
+                : "");
     config.put(
         "summarizerCalls",
         hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.calls()));
