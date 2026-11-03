@@ -1,8 +1,8 @@
 ---
-type: semantic
-name: contact-preference-1
+type: "semantic"
+name: "contact-preference-1"
 description: "Jordan prefers email for project updates."
-status: deprecated
+status: "deprecated"
 generated:
   by: "authority:HUMAN"
   at: "2026-03-01T09:00:00Z"

@@ -1,8 +1,8 @@
 ---
-type: episodic
-name: billing-deploy-freeze
+type: "episodic"
+name: "billing-deploy-freeze"
 description: "Deploys to the billing service are frozen on Fridays."
-status: deprecated
+status: "deprecated"
 generated:
   by: "authority:AGENT"
   at: "2026-03-05T16:45:00Z"

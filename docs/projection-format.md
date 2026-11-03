@@ -23,7 +23,7 @@ and this document change together.
 ## Layout
 
 ```
-index.md                 OKF bundle root: okf_version, the scope, every root concept listed
+index.md                 OKF bundle root: okf_version, the format version, every root concept listed
 MEMORY.md                AutoMemoryTools index; an OKF concept of type memory-index
 log.md                   the admission journal, newest first, one `## YYYY-MM-DD` per UTC day
 <file>.md                one per current record
@@ -43,6 +43,13 @@ not start with `m-`, and is not one of `index`, `log`, `memory`, `closed`, `agen
 Otherwise the file is `m-<first 16 hex digits of SHA-256(id)>.md`. Names in the `m-` space can
 only come from hashing, so a verbatim name never collides with one. `memory.id` always holds the
 real id.
+
+**Navigation names no scope.** `index.md`, `MEMORY.md`, `history/index.md` and `CLOSED.md` do
+not contain the tenant or scope id. The scope id is the data subject: after `MemoryStore.erase`,
+the segment has no records and its journal is redacted down to one `EXCISED` line with no subject,
+so a re-render must not still write the subject's name into the navigation. Each record file
+carries `memory.tenant` and `memory.scope` because its content hash covers them, and an erased
+segment has no record files.
 
 **Why `MEMORY.md` is a concept.** OKF counts a concept as an orphan when no *concept* links to it.
 Links from `index.md` do not count (`pkg/okf/bundle.go` `buildGraph`), so a bundle of independent
@@ -92,8 +99,8 @@ reads this table and requires that its keys are exactly the keys the fixture use
 | `generated` | records | `WriteAuthority` (metadata `authority`), `TemporalValidity.recordedAt` | `by: "authority:<AUTHORITY>"` (`UNKNOWN` when the record has none), `at:` recordedAt |
 | `verified` | records | `Verification.allOf(metadata)` | one entry per event in stored order: `by: "writer:<by>"`, `at`, `trust` (the conferred `Trust`), `note` when present |
 | `memory.id` | records | `MemoryRecord.id` | verbatim, whatever the file name |
-| `memory.tenant` | records, `index.md` | `MemoryScope.tenantId` | |
-| `memory.scope` | records, `index.md` | `MemoryScope.scopeId` | |
+| `memory.tenant` | records | `MemoryScope.tenantId` | |
+| `memory.scope` | records | `MemoryScope.scopeId` | |
 | `memory.agent` | records | `MemoryScope.agentId` | when present |
 | `memory.session` | records | `MemoryScope.sessionId` | when present |
 | `memory.contentHash` | records | `MemoryRecord.contentHash()` | the version a writer names to supersede or invalidate (#24) |
@@ -134,9 +141,9 @@ metadata is `memory.metadata` plus `verified` re-encoded with `Verification.enco
 
 ```
 ---
-type: memory-index
-name: MEMORY
-description: "Index of the current memories in <tenant>/<scope>."
+type: "memory-index"
+name: "MEMORY"
+description: "Index of the current memories in this projection."
 ---
 - [<id>](<file>.md) — <description>
 ...

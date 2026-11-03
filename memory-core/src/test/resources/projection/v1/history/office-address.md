@@ -1,8 +1,8 @@
 ---
-type: semantic
-name: office-address
+type: "semantic"
+name: "office-address"
 description: "The Austin office is at 500 Congress Avenue."
-status: deprecated
+status: "deprecated"
 generated:
   by: "authority:IMPORT"
   at: "2026-01-10T00:00:00Z"
