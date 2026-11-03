@@ -86,9 +86,15 @@ public final class OkfBundle {
       generated =
           generated == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(generated));
       verified =
-          verified.stream().map(m -> Collections.unmodifiableMap(new LinkedHashMap<>(m))).toList();
+          List.copyOf(
+              verified.stream()
+                  .map(m -> Collections.unmodifiableMap(new LinkedHashMap<>(m)))
+                  .toList());
       sources =
-          sources.stream().map(m -> Collections.unmodifiableMap(new LinkedHashMap<>(m))).toList();
+          List.copyOf(
+              sources.stream()
+                  .map(m -> Collections.unmodifiableMap(new LinkedHashMap<>(m)))
+                  .toList());
       extra = Collections.unmodifiableMap(new LinkedHashMap<>(extra));
     }
 
