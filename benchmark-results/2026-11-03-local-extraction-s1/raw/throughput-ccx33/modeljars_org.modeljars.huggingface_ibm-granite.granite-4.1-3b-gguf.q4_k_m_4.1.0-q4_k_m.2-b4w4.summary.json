@@ -1,0 +1,23 @@
+{
+  "model" : "modeljars:org.modeljars.huggingface:ibm-granite.granite-4.1-3b-gguf.q4_k_m:4.1.0-q4_k_m.2",
+  "chunks" : 8,
+  "maxOutputTokens" : 2048,
+  "scoreableSentences" : 597,
+  "covered" : 124,
+  "recall" : 0.20770519262981574,
+  "extracted" : 146,
+  "supported" : 130,
+  "precision" : 0.8904109589041096,
+  "callFailures" : 0,
+  "strippedThinking" : 0,
+  "loadMs" : 2067,
+  "extractMsTotal" : 2715376,
+  "wallMs" : 810964,
+  "workers" : 4,
+  "batch" : 4,
+  "chunksPerHour" : 35.513290355675466,
+  "dump" : "cr-chunks-32k-64k.json",
+  "javaVersion" : "25.0.4.1",
+  "cpus" : 8,
+  "finishedAt" : "2026-11-03T20:16:59.672234828Z"
+}
