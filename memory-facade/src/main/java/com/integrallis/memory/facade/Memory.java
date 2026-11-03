@@ -622,7 +622,11 @@ public final class Memory implements AutoCloseable {
       throw new IllegalArgumentException("minAge must not be negative: " + minAge);
     }
     requireActsFor(who, scope, "list review items in");
-    return engine.reviewItems(scope, status, clock.instant().minus(minAge));
+    var all = engine.reviewItems(scope, status, clock.instant().minus(minAge));
+    // An item is as private as the memories it weighs (#83), on this listing as on the other.
+    var visible = all.stream().filter(item -> reviewable(who, scope, item)).toList();
+    secured.journalWithheld(who, scope, "review items", all.size() - visible.size());
+    return visible;
   }
 
   /**
