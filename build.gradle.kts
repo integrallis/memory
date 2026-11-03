@@ -78,6 +78,28 @@ val publishedModuleNames =
     )
 val publishedProjects = libraryProjects.filter { it.name in publishedModuleNames }
 
+// The aggregate MFCQI score covers the published modules' production sources, staged as one tree.
+// Derived from publishedModuleNames, never listed again in the workflow, so the scored surface
+// cannot drift from the published one (vectors' hand-written list drifted to 15 of 33 modules).
+val mfcqiStageDir =
+    providers
+        .gradleProperty("mfcqi.stageDir")
+        .orElse(provider { "${System.getProperty("java.io.tmpdir")}/memory-mfcqi-src" })
+
+val stageAggregateMfcqiSources by tasks.registering(Sync::class) {
+    description = "Stage the published modules' production sources for the aggregate MFCQI score"
+    group = "verification"
+    // Outside the project tree on purpose: the analyser ignores build output directories, so a
+    // corpus staged under build/ is empty and every metric reads 0.000.
+    into(mfcqiStageDir)
+    publishedProjects.forEach { module ->
+        val main = module.file("src/main/java")
+        if (main.isDirectory) {
+            from(main)
+        }
+    }
+}
+
 val apacheLicenseHeader = """
     /*
      * Copyright 2026 Integrallis Software, LLC
@@ -97,9 +119,10 @@ val apacheLicenseHeader = """
 """.trimIndent()
 
 // MFCQI (Multi-Factor Code Quality Index, https://github.com/integrallis/mfcqi-java) scores each
-// source-bearing module. Decision (memory-server-refactor-plan §7.8): hard floor 0.85, failOnGate
-// true. It runs advisory while modules are empty scaffolds; the hard gate is switched on as real
-// implementations land (Phase 1), so an empty module cannot yield a meaningless score.
+// source-bearing module, and the aggregate over the published modules (stageAggregateMfcqiSources,
+// .github/workflows/mfcqi.yml, the README badge; #129). Decision (memory-server-refactor-plan §7.8):
+// hard floor 0.85, failOnGate true. It still runs advisory: switching the gate on is decided against
+// the first published scores, not before them.
 mfcqi {
     source.set(
         layout.projectDirectory.dir(providers.gradleProperty("mfcqi.sourceDir").getOrElse("."))
