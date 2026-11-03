@@ -117,6 +117,19 @@ public final class Projection {
    * @throws IllegalStateException when {@code dir} holds anything other than a previous projection
    */
   public static Report render(MemoryStore store, MemoryScope scope, Path dir) throws IOException {
+    return render(store, scope, dir, Set.of());
+  }
+
+  /**
+   * Renders like {@link #render(MemoryStore, MemoryScope, Path)}, but leaves the files named in
+   * {@code keep} exactly as they are: neither rewritten nor deleted. The write path (#15) keeps a
+   * file it refused, so the edit and the reason it was refused can both still be read.
+   *
+   * @param keep paths relative to {@code dir}
+   */
+  public static Report render(MemoryStore store, MemoryScope scope, Path dir, Set<String> keep)
+      throws IOException {
+    Objects.requireNonNull(keep, "keep");
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(dir, "dir");
@@ -128,6 +141,9 @@ public final class Projection {
     Files.createDirectories(dir.resolve(HISTORY));
     var written = new ArrayList<String>();
     for (var file : tree.entrySet()) {
+      if (keep.contains(file.getKey())) {
+        continue;
+      }
       var target = dir.resolve(file.getKey());
       var bytes = file.getValue().getBytes(StandardCharsets.UTF_8);
       if (Files.exists(target) && java.util.Arrays.equals(Files.readAllBytes(target), bytes)) {
@@ -140,7 +156,7 @@ public final class Projection {
     }
     var removed = new ArrayList<String>();
     for (var previous : existing) {
-      if (!tree.containsKey(previous)) {
+      if (!tree.containsKey(previous) && !keep.contains(previous)) {
         Files.delete(dir.resolve(previous));
         removed.add(previous);
       }
@@ -228,7 +244,7 @@ public final class Projection {
     return line.length() <= HOOK_LIMIT ? line : line.substring(0, HOOK_LIMIT - 1) + "…";
   }
 
-  private static String pathOf(MemoryRecord record) {
+  static String pathOf(MemoryRecord record) {
     return (isClosed(record) ? HISTORY : "") + fileStem(record.id()) + ".md";
   }
 
