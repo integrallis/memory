@@ -178,6 +178,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- The LangChain4j compatibility floor is now 1.6.0, raised from 1.0.x (#45): the invocation
+  listener uses the AI Service event API, which first ships in `langchain4j-core` 1.6.0. The CI
+  matrix cell moved from 1.0.1 to 1.6.0, and `docs/framework-compatibility.md` records how the
+  floor was found.
 - Dreaming triggers (W4.4, #30). `DreamTriggers` (`memory-core` `dreaming`) holds four settings:
   every N turns, every M admitted memories, on session end, and a schedule. All four are off by
   default, because no cadence has been measured yet (#31). `DreamCadence` runs the job when a
