@@ -21,12 +21,22 @@ import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.memory.api.store.CommitResult;
 import com.integrallis.memory.api.store.VectorIndex;
 import com.integrallis.vectors.core.Document;
+import com.integrallis.vectors.core.EmbeddingRecipe;
 import com.integrallis.vectors.core.SimilarityFunction;
 import com.integrallis.vectors.db.SearchRequest;
 import com.integrallis.vectors.db.VectorCollection;
+import com.integrallis.vectors.db.storage.FileFormat;
+import com.integrallis.vectors.db.storage.RecipeStore;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -106,25 +116,232 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   /**
-   * Persistent, memory-mapped, under {@code storageRoot} — the second rung.
+   * Embedded and VM-bound, bound to {@code recipe}: the collection records which model fills it and
+   * requires every document to carry the hash of the text it was embedded from.
+   */
+  public static VectorCollectionIndex inMemory(EmbeddingRecipe recipe) {
+    Objects.requireNonNull(recipe, "recipe");
+    return new VectorCollectionIndex(
+        VectorCollection.builder()
+            .dimension(recipe.dimension())
+            .metric(METRIC)
+            .embeddingRecipe(recipe)
+            .build(),
+        recipe.dimension());
+  }
+
+  /**
+   * Persistent, memory-mapped, under {@code storageRoot} — the second rung — for an embedder that
+   * declares no identity.
    *
    * <p>This is the storage vectors already implements and memory does not: {@code
    * FileDocumentStore} is a log with no mapping. Nothing here reimplements it.
+   *
+   * <p>Refuses a collection that records a recipe. vectors would open it and keep the recipe, and
+   * this opener — unable to say which model it is — would then write its vectors into that model's
+   * space. Use {@link #persistentIn(Path, EmbeddingRecipe)} with the embedder's recipe instead.
+   *
+   * @throws EmbeddingSpaceMismatchException if the collection records a recipe
    */
   public static VectorCollectionIndex persistentIn(Path storageRoot, int dimension) {
     Objects.requireNonNull(storageRoot, "storageRoot");
+    var collection = openPersistent(storageRoot, dimension, null);
+    var stored = collection.config().recipe();
+    if (stored.isPresent()) {
+      collection.close();
+      throw new EmbeddingSpaceMismatchException(
+          "the vectors collection at "
+              + storageRoot
+              + " was built by "
+              + EmbeddingRecipes.describe(stored.get())
+              + ", and the embedder opening it declares no identity, so nothing shows its vectors"
+              + " share that space. Open it with that embedder's recipe, or rebuild the"
+              + " collection under the new embedder's recipe (VectorCollectionIndex.rebuildIn).",
+          stored.get(),
+          null);
+    }
+    return new VectorCollectionIndex(collection, dimension);
+  }
+
+  /**
+   * Persistent, memory-mapped, under {@code storageRoot}, bound to {@code recipe} — the form a
+   * deployment should use.
+   *
+   * <p>Opening is a check, not an assumption. The collection on disk is read first and its recorded
+   * recipe compared with the requested one by {@link EmbeddingRecipe#recipeHash()}:
+   *
+   * <ul>
+   *   <li>the same recipe — opened, with the recipe still enforced on every write;
+   *   <li>a different recipe — refused, naming both; the collection is left untouched;
+   *   <li>no recorded recipe and committed vectors — refused, because those vectors were made by a
+   *       model nobody wrote down and recording this recipe over them would be untrue;
+   *   <li>no recorded recipe and no vectors (a fresh directory) — the recipe is adopted.
+   * </ul>
+   *
+   * <p>The way to change models is {@link #rebuildIn}, which replaces the whole collection; there
+   * is no partial re-embed into an existing one.
+   *
+   * @throws EmbeddingSpaceMismatchException if the collection records another recipe, or holds
+   *     vectors and records none
+   */
+  public static VectorCollectionIndex persistentIn(Path storageRoot, EmbeddingRecipe recipe) {
+    Objects.requireNonNull(storageRoot, "storageRoot");
+    Objects.requireNonNull(recipe, "recipe");
+    var dimension = recipe.dimension();
+    // Opened WITHOUT the recipe first, so the comparison and the refusal are ours rather than a
+    // message to be pattern-matched: vectors keeps a stored recipe when none is requested, which is
+    // exactly the read this needs.
+    var probe = openPersistent(storageRoot, dimension, null);
+    var stored = probe.config().recipe();
+    if (stored.isPresent()) {
+      if (stored.get().recipeHash().equals(recipe.recipeHash())) {
+        return new VectorCollectionIndex(probe, dimension);
+      }
+      probe.close();
+      throw new EmbeddingSpaceMismatchException(
+          "the vectors collection at "
+              + storageRoot
+              + " was built under a different embedding recipe.\n  stored:    "
+              + EmbeddingRecipes.describe(stored.get())
+              + "\n  requested: "
+              + EmbeddingRecipes.describe(recipe)
+              + "\nVectors from two models share a dimension, not a space; mixing them degrades"
+              + " retrieval without failing. To change models, rebuild the collection under the new"
+              + " recipe (VectorCollectionIndex.rebuildIn) and re-embed every record.",
+          stored.get(),
+          recipe);
+    }
+    var holdsVectors = probe.size() > 0;
+    probe.close();
+    if (holdsVectors) {
+      throw new EmbeddingSpaceMismatchException(
+          "the vectors collection at "
+              + storageRoot
+              + " holds vectors under no recorded recipe, so nothing shows they came from "
+              + EmbeddingRecipes.describe(recipe)
+              + ". Recording that recipe over them would be untrue. Rebuild the collection under"
+              + " it (VectorCollectionIndex.rebuildIn) and re-embed every record.",
+          null,
+          recipe);
+    }
+    return adopt(storageRoot, recipe);
+  }
+
+  /**
+   * Replaces the collection under {@code storageRoot} with an empty one bound to {@code recipe} —
+   * the explicit, full rebuild that is the only way to change models.
+   *
+   * <p><b>Full, never partial.</b> Every vector in the old collection is deleted, whatever recipe
+   * made it, so not one of them can survive into the new space. The caller then re-embeds every
+   * record from its system of record; for memory that is {@code Memory.reindexAll()}, which embeds
+   * each record the index does not hold — after this, all of them. A rebuild interrupted part-way
+   * leaves a collection bound to the new recipe and holding a subset of records, all made by the
+   * new model; the next reindex completes it. The space is never mixed at any point.
+   *
+   * <p>Only the vector index is touched. Memory's records live in its document store, which this
+   * does not know about and does not change.
+   *
+   * @throws IllegalArgumentException if {@code storageRoot} exists, is not empty and does not look
+   *     like a vectors collection — a guard against deleting the wrong directory
+   */
+  public static VectorCollectionIndex rebuildIn(Path storageRoot, EmbeddingRecipe recipe) {
+    Objects.requireNonNull(storageRoot, "storageRoot");
+    Objects.requireNonNull(recipe, "recipe");
+    if (Files.exists(storageRoot)) {
+      if (!looksLikeCollection(storageRoot)) {
+        throw new IllegalArgumentException(
+            storageRoot
+                + " is not empty and does not hold a vectors collection (no "
+                + FileFormat.GENERATION_DIR_PREFIX
+                + "* generation directory); refusing to delete it");
+      }
+      deleteRecursively(storageRoot);
+    }
+    return adopt(storageRoot, recipe);
+  }
+
+  /**
+   * Opens a collection known to record no recipe and to hold no vectors, binding it to {@code
+   * recipe}.
+   *
+   * <p><b>The sidecar is written before the build, deliberately.</b> vectors 0.1.32 anchors the
+   * recipe hash in the manifest when the collection is built but writes {@code recipe.json} only on
+   * the first commit that has work. A collection closed or killed in between never reopens: the
+   * manifest anchors a file that does not exist ({@code RecipeAnchorTrapTest}). Writing the sidecar
+   * first with vectors' own {@link RecipeStore#write} closes that window. Before the build no
+   * manifest anchors it, and vectors ignores an unanchored sidecar, so the early write is harmless
+   * even if the build then fails; after the build it is exactly the file the anchor names.
+   */
+  private static VectorCollectionIndex adopt(Path storageRoot, EmbeddingRecipe recipe) {
+    try {
+      Files.createDirectories(storageRoot);
+      RecipeStore.write(storageRoot, recipe);
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot write the embedding recipe under " + storageRoot, e);
+    }
     return new VectorCollectionIndex(
-        VectorCollection.builder()
-            .dimension(dimension)
-            .metric(METRIC)
-            .storagePath(storageRoot)
-            .build(),
-        dimension);
+        openPersistent(storageRoot, recipe.dimension(), recipe), recipe.dimension());
+  }
+
+  private static VectorCollection openPersistent(
+      Path storageRoot, int dimension, EmbeddingRecipe recipe) {
+    var builder =
+        VectorCollection.builder().dimension(dimension).metric(METRIC).storagePath(storageRoot);
+    if (recipe != null) {
+      builder.embeddingRecipe(recipe);
+    }
+    return builder.build();
+  }
+
+  private static boolean looksLikeCollection(Path storageRoot) {
+    try (var entries = Files.list(storageRoot)) {
+      var names = entries.map(p -> p.getFileName().toString()).toList();
+      return names.isEmpty()
+          || names.stream().anyMatch(n -> n.startsWith(FileFormat.GENERATION_DIR_PREFIX));
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot list " + storageRoot, e);
+    }
+  }
+
+  private static void deleteRecursively(Path storageRoot) {
+    try (var paths = Files.walk(storageRoot)) {
+      for (var path : paths.sorted(Comparator.reverseOrder()).toList()) {
+        Files.delete(path);
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot delete the collection at " + storageRoot, e);
+    }
   }
 
   /** Wraps a collection a caller configured themselves — quantization, index type, object store. */
   public static VectorCollectionIndex over(VectorCollection collection, int dimension) {
     return new VectorCollectionIndex(collection, dimension);
+  }
+
+  /**
+   * The recipe this collection records, read off the collection rather than remembered from the
+   * call that opened it — after a reopen without one, it is the recipe stored on disk.
+   */
+  public Optional<EmbeddingRecipe> recipe() {
+    return collection.config().recipe();
+  }
+
+  /** The recorded recipe as flat strings, or empty when the collection records none. */
+  @Override
+  public Map<String, String> embeddingSpace() {
+    var recipe = recipe().orElse(null);
+    if (recipe == null) {
+      return Map.of();
+    }
+    var space = new LinkedHashMap<String, String>();
+    space.put("model", recipe.modelId());
+    space.put("version", recipe.modelVersion());
+    space.put("hash", recipe.recipeHash());
+    space.put("attestation", recipe.attestation().name());
+    space.put("dimension", String.valueOf(recipe.dimension()));
+    space.put("documentPrefix", recipe.documentPrefix().orElse("none"));
+    space.put("queryPrefix", recipe.queryPrefix().orElse("none"));
+    return Collections.unmodifiableMap(space);
   }
 
   @Override

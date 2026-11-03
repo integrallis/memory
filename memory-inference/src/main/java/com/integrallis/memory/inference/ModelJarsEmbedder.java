@@ -16,9 +16,11 @@
 package com.integrallis.memory.inference;
 
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.inference.EmbedderIdentity;
 import com.integrallis.models.api.EmbeddingBackend;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.modeljars.ModelJars;
 
 /**
@@ -61,6 +63,20 @@ public final class ModelJarsEmbedder implements Embedder, AutoCloseable {
   /** Which model produced these vectors — needed to tell whose embeddings an index holds. */
   public String modelId() {
     return modelId;
+  }
+
+  /**
+   * The model's coordinate as an identity, with no prefixes because this embedder applies none.
+   * Empty when the id this was built with is not a {@code group:artifact:version} coordinate, so a
+   * caller-supplied label is never passed off as a versioned model.
+   */
+  @Override
+  public Optional<EmbedderIdentity> identity() {
+    try {
+      return Optional.of(EmbedderIdentity.ofCoordinate(modelId));
+    } catch (IllegalArgumentException notACoordinate) {
+      return Optional.empty();
+    }
   }
 
   @Override

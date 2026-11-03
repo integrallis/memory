@@ -246,6 +246,17 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * The embedding space the installed vector index is bound to, read off the index itself.
+   *
+   * <p>Asked of the index rather than of the embedder or a property, because the index is what
+   * holds the vectors: an embedder can report one model while the collection on disk was filled by
+   * another, and that disagreement is exactly what this exists to expose.
+   */
+  public java.util.Map<String, String> embeddingSpace() {
+    return index.embeddingSpace();
+  }
+
+  /**
    * Writes one admission decision to the journal, if a deployment installed one.
    *
    * <p>Recorded here rather than at the call sites so that every branch of {@code decide} is

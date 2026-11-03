@@ -18,6 +18,7 @@ package com.integrallis.memory.api.inference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Turns memory text into the vectors a semantic index stores.
@@ -60,5 +61,17 @@ public interface Embedder {
    */
   default int dimension() {
     return embed("").length;
+  }
+
+  /**
+   * Which model produced these vectors, when the embedder can say.
+   *
+   * <p>An index bound to an identity refuses to be opened by an embedder with a different one,
+   * because two models' vectors share a dimension without sharing a space. Empty by default so that
+   * a lambda or a test double still implements the interface; such an embedder can fill an index
+   * that records no identity, and is refused by one that does.
+   */
+  default Optional<EmbedderIdentity> identity() {
+    return Optional.empty();
   }
 }

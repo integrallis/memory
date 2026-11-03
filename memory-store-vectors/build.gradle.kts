@@ -11,7 +11,9 @@ dependencies {
     // The version is not declared here: the root build's guard checks every com.integrallis
     // artifact against gradle.properties, so a drift is a build failure rather than a surprise.
     implementation("com.integrallis:vectors-db:${property("vectorsVersion")}")
-    implementation("com.integrallis:vectors-core:${property("vectorsVersion")}")
+    // api, not implementation: EmbeddingRecipe is part of this module's public surface (the
+    // recipe-bound factories and EmbeddingSpaceMismatchException), so callers compile against it.
+    api("com.integrallis:vectors-core:${property("vectorsVersion")}")
 
     testImplementation(testFixtures(project(":memory-api")))
 }

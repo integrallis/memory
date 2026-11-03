@@ -375,6 +375,7 @@ public class MemoryServerConfig {
           rerankers,
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.index:vectors}") String indexKind,
+      @Value("${memory.server.vectors.rebuild:false}") boolean rebuildVectors,
       @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
       @Value("${memory.server.audit.journal:}") String journalFile,
       com.integrallis.memory.server.profile.MemoryProfile profile,
@@ -430,17 +431,18 @@ public class MemoryServerConfig {
       case "brute" -> System.out.println("[memory-server] index: brute (exact scan, in-memory)");
       case "vectors" -> {
         var dimension = embedder.dimension();
-        var index =
-            dataDir == null || dataDir.isBlank()
-                ? com.integrallis.memory.store.vectors.VectorCollectionIndex.inMemory(dimension)
-                : com.integrallis.memory.store.vectors.VectorCollectionIndex.persistentIn(
-                    java.nio.file.Path.of(dataDir).toAbsolutePath().resolve("vectors"), dimension);
+        var index = vectorsIndex(embedder, dimension, dataDir, rebuildVectors);
         builder.vectorIndex(index);
+        var space = index.embeddingSpace();
         System.out.println(
             "[memory-server] index: vectors dim="
                 + dimension
                 + " storage="
-                + (dataDir == null || dataDir.isBlank() ? "in-memory" : "mmap"));
+                + (dataDir == null || dataDir.isBlank() ? "in-memory" : "mmap")
+                + " recipe="
+                + (space.isEmpty()
+                    ? "none (the embedder declares no identity)"
+                    : space.get("model") + " " + space.get("version") + " " + space.get("hash")));
       }
       default ->
           throw new IllegalArgumentException(
@@ -504,5 +506,70 @@ public class MemoryServerConfig {
       }
     }
     return memory;
+  }
+
+  /**
+   * The vectors index, bound to the embedder's recipe whenever the embedder can name its model.
+   *
+   * <p>A persistent collection built under one recipe refuses an embedder with another (#34), and
+   * the server does not start: a mixed space degrades every recall without a single error, so a
+   * failed boot is the cheaper outcome. The one sanctioned way to change models is {@code
+   * memory.server.vectors.rebuild=true}: the whole collection is deleted and recreated under the
+   * new recipe, and the boot-time {@code reindexAll} then re-embeds every record from the document
+   * store, because none of them is in the new index. Only the derived index is deleted — the
+   * records themselves are untouched.
+   */
+  static com.integrallis.memory.store.vectors.VectorCollectionIndex vectorsIndex(
+      Embedder embedder, int dimension, String dataDir, boolean rebuild) {
+    var recipe =
+        embedder
+            .identity()
+            .map(id -> com.integrallis.memory.store.vectors.EmbeddingRecipes.of(id, dimension));
+    if (dataDir == null || dataDir.isBlank()) {
+      if (rebuild) {
+        System.out.println(
+            "[memory-server] vectors: rebuild requested with no data directory; an in-memory"
+                + " index starts empty on every boot, so there is nothing to rebuild");
+      }
+      return recipe
+          .map(com.integrallis.memory.store.vectors.VectorCollectionIndex::inMemory)
+          .orElseGet(
+              () -> com.integrallis.memory.store.vectors.VectorCollectionIndex.inMemory(dimension));
+    }
+    var root = java.nio.file.Path.of(dataDir).toAbsolutePath().resolve("vectors");
+    if (rebuild) {
+      var target =
+          recipe.orElseThrow(
+              () ->
+                  new IllegalStateException(
+                      "memory.server.vectors.rebuild=true needs an embedder that declares its"
+                          + " model identity; this one declares none, so the rebuilt collection"
+                          + " could not record which model filled it"));
+      System.out.println(
+          "[memory-server] vectors: REBUILD — deleting the collection at "
+              + root
+              + " and re-embedding every record under "
+              + target.modelId()
+              + " "
+              + target.modelVersion()
+              + ". Remove memory.server.vectors.rebuild once this boot completes.");
+      return com.integrallis.memory.store.vectors.VectorCollectionIndex.rebuildIn(root, target);
+    }
+    try {
+      return recipe
+          .map(
+              r -> com.integrallis.memory.store.vectors.VectorCollectionIndex.persistentIn(root, r))
+          .orElseGet(
+              () ->
+                  com.integrallis.memory.store.vectors.VectorCollectionIndex.persistentIn(
+                      root, dimension));
+    } catch (com.integrallis.memory.store.vectors.EmbeddingSpaceMismatchException refused) {
+      throw new IllegalStateException(
+          refused.getMessage()
+              + "\nOn the memory server: restart once with memory.server.vectors.rebuild=true to"
+              + " rebuild the index and re-embed every record from the document store"
+              + " (docs/embedding-recipe.md).",
+          refused);
+    }
   }
 }
