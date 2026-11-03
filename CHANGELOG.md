@@ -158,6 +158,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- No silent switches (W6.3, #38): `ProfileApplier` is the one path a profile is applied through
+  (the server boots through it), and `ProfileAblationTest` flips every `MemoryProfile` field alone
+  from the permissive baseline and asserts a named observable changes — a decision, a validity, a
+  recall result, a review item, an HTTP status. A profile field missing from the table fails the
+  build.
 - Deployment profiles (W6.1, #36; W6.2 in part, #37): `MemoryProfile` gathers every policy setting
   the server has (supersession, write policy #22, isolation #83, validator #25, events #26, review
   queue #84) into one object, loaded strictly from YAML by `ProfileLoader` (`memory.server.profile`:

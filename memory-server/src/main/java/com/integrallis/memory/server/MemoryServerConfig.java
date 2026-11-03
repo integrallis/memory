@@ -388,14 +388,7 @@ public class MemoryServerConfig {
     // memory already extracts claims, so if extraction alone carries the effect the contribution
     // belongs to that line and not to this one. A toggle nobody can set is an experiment nobody
     // can run.
-    if (!profile.supersede()) {
-      builder.admission(
-          com.integrallis.memory.api.admission.AdmissionSettings.defaults()
-              .withoutContradictionDetection());
-      System.out.println(
-          "[memory-server] admission: supersession OFF — claims accumulate; this is the"
-              + " atomise-without-adjudicate arm, not a deployable configuration");
-    }
+    com.integrallis.memory.server.profile.ProfileApplier.beforeBuild(builder, profile);
     // The audit trail. Off unless a path is given, because every row in EVIDENCE.md was measured
     // without one and a stage that starts writing to disk because it was merged is a stage that
     // changed a measurement nobody asked it to change. Opening is fatal on purpose: a journal that
@@ -475,36 +468,8 @@ public class MemoryServerConfig {
             + indexKind);
     var memory = builder.build();
     journal.ifPresent(memory.engine()::admissionJournal);
-    // Who may admit and who may supersede, per scope (#22). Parsed strictly: an unknown authority
-    // or
-    // a malformed scope entry stops the server rather than leaving a policy that governs nothing.
-    var writePolicies = profile.writePolicies();
-    memory.engine().writePolicies(writePolicies);
-    System.out.println("[memory-server] write policy: " + writePolicies.describe());
-    // Agents as principals (#83): required scope components, agent privacy, cross-agent grants.
-    var isolation = profile.isolation();
-    memory.secured().isolation(isolation);
-    System.out.println("[memory-server] isolation: " + isolation.describe());
-    // The review queue (#84): conflicts admission leaves standing wait for a person, their
-    // candidates out of recall until settled. Off by default, which is how every row was measured.
-    memory.engine().reviewQueue(profile.reviewQueue());
-    System.out.println("[memory-server] review queue: " + (profile.reviewQueue() ? "on" : "off"));
-    // Validation on read (#25): off unless a validator is named. A check on read is a write on read
-    // (each outcome is a verification event), so a measurement taken with it on is a different one.
-    switch (profile.validator()) {
-      case "none" -> System.out.println("[memory-server] validator: none");
-      case "file-citation" -> {
-        memory
-            .secured()
-            .validator(
-                new com.integrallis.memory.core.validation.FileCitationValidator(
-                    java.nio.file.Path.of(profile.fileRoot())));
-        System.out.println("[memory-server] validator: file-citation over " + profile.fileRoot());
-      }
-      default ->
-          throw new IllegalArgumentException(
-              "unknown validator '" + profile.validator() + "' -- expected none or file-citation");
-    }
+    // Every policy setting, from the one profile (#36): the path the ablation test exercises.
+    com.integrallis.memory.server.profile.ProfileApplier.afterBuild(memory, profile);
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
     // guess is the fallback. Without this the store read only what a model wrote on each claim, so
     // a deployment could declare `language` multi-valued and be overruled every time -- see
