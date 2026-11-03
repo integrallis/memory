@@ -44,6 +44,12 @@ public class ScenarioExecutionResult {
   /** LLM-synthesized answer (if this was an ASK step). */
   String synthesizedAnswer;
 
+  /** The ids of the claims an EVENT step closed (#26); empty when it matched nothing. */
+  List<String> closedIds;
+
+  /** The journal lines an EVENT step wrote, as the engine recorded them. */
+  List<String> journalLines;
+
   /** Any conflict detected during execution. */
   ConflictInfo conflict;
 

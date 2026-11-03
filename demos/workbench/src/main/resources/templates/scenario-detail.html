@@ -134,6 +134,32 @@
             </div>
         </div>
 
+        <!-- The Fix Lands (#26) -->
+        <div th:case="'fix-lands'">
+            <div class="page-header">
+                <h1 class="page-title">The Fix Lands: Events Close Claims</h1>
+                <p class="page-description">
+                    The right expiry for a claim about a bug is the fix, not a clock. A deploy
+                    event closes the incident's claims with a reason, journalled with the deploy
+                    as cause; the claims stay answerable as of earlier times.
+                </p>
+            </div>
+
+            <div class="hierarchy-bar">
+                <div class="hierarchy-actor" style="--actor-color: var(--actor-2);">
+                    <span class="authority-badge">L4</span>
+                    <span class="actor-name">Jordan Kim</span>
+                    <span class="actor-role">Senior Developer</span>
+                </div>
+                <div class="hierarchy-arrow">&#8594;</div>
+                <div class="hierarchy-actor" style="--actor-color: var(--accent-orange);">
+                    <span class="authority-badge">hook</span>
+                    <span class="actor-name">Deploy pipeline</span>
+                    <span class="actor-role">Acts for Jordan's segment</span>
+                </div>
+            </div>
+        </div>
+
         <!-- Default fallback -->
         <div th:case="*">
             <div class="page-header">
@@ -295,13 +321,16 @@
             const placeholder = logPanel.querySelector('.placeholder-text');
             if (placeholder) placeholder.remove();
 
-            if (operation === 'STORE' || operation === 'SEARCH' || operation === 'ASK') {
+            if (operation === 'STORE' || operation === 'SEARCH' || operation === 'ASK' || operation === 'EVENT') {
                 const logEntry = document.createElement('div');
                 logEntry.className = 'memory-log-entry';
 
                 let opName = 'memory_store';
                 let opIcon = '&#128190;';
-                if (operation === 'SEARCH') {
+                if (operation === 'EVENT') {
+                    opName = 'invalidation_event';
+                    opIcon = '&#9889;';
+                } else if (operation === 'SEARCH') {
                     opName = 'memory_search';
                     opIcon = '&#128269;';
                 } else if (operation === 'ASK') {

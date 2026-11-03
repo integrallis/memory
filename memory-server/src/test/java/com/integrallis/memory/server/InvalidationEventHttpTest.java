@@ -125,6 +125,85 @@ class InvalidationEventHttpTest {
   }
 
   @Test
+  void anAgentAttachedReadOnlyIsRefusedAndTheClaimStaysOpen() throws Exception {
+    // Own subjects in these two tests: the Spring context, and so the store, is shared, and the
+    // merge test's status.* must not see their claims.
+    memory.remember(
+        WHO,
+        MemoryRecord.create(
+            "ev-ro",
+            SCOPE,
+            "semantic",
+            "Issue 21 is open on the read-only path.",
+            Map.of("subject", "issue-ro", "predicate", "status.open", "authority", "AGENT"),
+            Instant.parse("2026-03-01T00:00:00Z")));
+    memory.attach(
+        Principal.agent("ro-bot", "default", "events-on"),
+        SCOPE,
+        com.integrallis.memory.api.security.AccessMode.READ_ONLY);
+    var body =
+        Map.of(
+            "userId", "events-on",
+            "agentId", "ro-bot",
+            "source", "ci",
+            "subject", "issue-ro",
+            "predicate", "status.*",
+            "reason", "corrected",
+            "authority", "PIPELINE");
+
+    mvc.perform(
+            post("/api/v1/events")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(body)))
+        .andExpect(status().isForbidden());
+
+    assertThat(memory.get(WHO, SCOPE, "ev-ro").orElseThrow().validity().isOpenValidity()).isTrue();
+  }
+
+  @Test
+  void anEventThatWouldCloseAnotherOwnersPrivateClaimIsForbiddenAndClosesNothing()
+      throws Exception {
+    // Written through the engine: the private claim belongs to riley, so no caller here could
+    // write it through the secured face either, which is the point.
+    memory
+        .engine()
+        .remember(
+            MemoryRecord.create(
+                    "ev-private",
+                    SCOPE,
+                    "semantic",
+                    "Riley's private note: issue 17 workaround.",
+                    Map.of(
+                        "subject",
+                        "issue-private",
+                        "predicate",
+                        "status.open",
+                        "authority",
+                        "AGENT"),
+                    Instant.parse("2026-03-01T00:00:00Z"))
+                .withAccess(com.integrallis.memory.api.security.AccessPolicy.ownedBy("riley")),
+            new float[] {1, 0, 0, 0, 0, 0, 0, 0});
+    var body =
+        Map.of(
+            "userId", "events-on",
+            "agentId", "ci-bot",
+            "source", "ci",
+            "subject", "issue-private",
+            "predicate", "status.*",
+            "reason", "corrected",
+            "authority", "PIPELINE");
+
+    mvc.perform(
+            post("/api/v1/events")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(body)))
+        .andExpect(status().isForbidden());
+
+    assertThat(memory.engine().get(SCOPE, "ev-private").orElseThrow().validity().isOpenValidity())
+        .isTrue();
+  }
+
+  @Test
   void anEventThatMatchesNothingAnswersWithNoIds() throws Exception {
     fire("never.*")
         .andExpect(status().isOk())

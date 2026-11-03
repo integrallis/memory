@@ -10,6 +10,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the claimant had read whether the session was live, so the claimant saw it gone and did not fire.
   Such calls now wait for the claimant. A deterministic test reproduces the old failure, which
   `concurrentEndsOfOneSessionFireOnce` had shown only intermittently.
+- An invalidation event (#26) can no longer close a claim its caller could not have invalidated by
+  hand. `SecuredMemoryStore.applyEvent` checked the segment and a read-only attachment but not the
+  claims themselves, so an agent acting for a segment could close another owner's private claim, or
+  one above its clearance, by naming its subject in an event, where `invalidate` refuses both. It
+  now checks `Permission.WRITE` on every matching claim, and a refusal closes nothing (403 over
+  `POST /api/v1/events`; it was a 500): an event retires every claim it bears on or none, under one
+  write lock, through the new `MemoryStore.applyEvent(scope, event, appliedBy, guard)`. Each journal
+  line now names who applied the event. The webhook takes an optional `agentId`, so an agent's
+  read-only attachment and clearance hold on this path as on the memory endpoints.
+- Workbench writes carry a write authority (`HUMAN`). The secured store refuses a write without one
+  (#22), and the workbench's `MemoryRig.store` set none.
 - The `working_memory_add` and `working_memory_clear` tools now honour a read-only attachment and
   the caller's tenant and subject (#157). They called `Memory.append` and `Memory.clearSession`,
   which take no principal, so a read-only caller could append turns or discard a session. New
@@ -188,6 +199,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Workbench scenario "The Fix Lands" (`/scenarios/fix-lands`, #26): four claims are stored with a
+  subject and predicate, a deploy event (`deploy`, `checkout-service`, `issue.*`, `CORRECTED`,
+  reference to the PR and deploy) closes the two incident claims through the secured store, a
+  search before and after shows them leave recall while the owner claim and another service's
+  incident stay current, and a replayed event that matches nothing shows its `EVENT_NO_MATCH`
+  journal line. New `EVENT` step type; the rig installs an in-memory admission journal so the
+  step can show the lines the engine wrote.
 - The LangChain4j compatibility floor is now 1.6.0, raised from 1.0.x (#45): the invocation
   listener uses the AI Service event API, which first ships in `langchain4j-core` 1.6.0. The CI
   matrix cell moved from 1.0.1 to 1.6.0, and `docs/framework-compatibility.md` records how the

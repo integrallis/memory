@@ -47,6 +47,7 @@ public class ScenarioPlayerService {
   private final MemoryTypeRegistry memoryRegistry;
   private final MemoryRetrieverService retrieverService;
   private final ChatModel chatModel;
+  private final com.integrallis.memory.workbench.MemoryRig memoryRig;
 
   /** System prompt for synthesizing answers from retrieved memories. */
   private static final String SYNTHESIS_PROMPT =
@@ -129,7 +130,52 @@ public class ScenarioPlayerService {
       case DELETE -> executeDeleteStep(step, startTime);
       case NARRATE -> executeNarrateStep(step, startTime);
       case ASK -> executeAskStep(step, startTime, actorIds);
+      case EVENT -> executeEventStep(step, startTime);
     };
+  }
+
+  /**
+   * An EVENT step (#26): a merge or deploy closes the actor's claims of the step's subject whose
+   * predicate matches its pattern, through the secured store, and the step reports the ids closed
+   * and the journal lines written, so the closure and its cause are on screen, not inferred.
+   */
+  private Mono<ScenarioExecutionResult> executeEventStep(ScenarioStep step, long startTime) {
+    return Mono.delay(java.time.Duration.ofMillis(step.getDelayMs()))
+        .then(
+            Mono.fromCallable(
+                    () ->
+                        memoryRig.applyEvent(
+                            step.getActorId(),
+                            step.getEventSource(),
+                            step.getSubject(),
+                            step.getPredicate(),
+                            step.getReason(),
+                            step.getReference()))
+                .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic()))
+        .map(
+            outcome ->
+                ScenarioExecutionResult.builder()
+                    .step(step)
+                    .success(true)
+                    .status(ScenarioExecutionResult.Status.COMPLETED)
+                    .closedIds(outcome.closedIds())
+                    .journalLines(outcome.journalLines())
+                    .executedAt(Instant.now())
+                    .durationMs(System.currentTimeMillis() - startTime)
+                    .build())
+        .onErrorResume(
+            e -> {
+              log.error("EVENT step failed: {}", e.getMessage(), e);
+              return Mono.just(
+                  ScenarioExecutionResult.builder()
+                      .step(step)
+                      .success(false)
+                      .status(ScenarioExecutionResult.Status.FAILED)
+                      .errorMessage(e.getMessage())
+                      .executedAt(Instant.now())
+                      .durationMs(System.currentTimeMillis() - startTime)
+                      .build());
+            });
   }
 
   private Mono<ScenarioExecutionResult> executeStoreStep(ScenarioStep step, long startTime) {
@@ -140,6 +186,11 @@ public class ScenarioPlayerService {
       metadata.put("actorRole", step.getActorRole());
     }
     metadata.put("authorityLevel", step.getAuthorityLevel());
+    // A step with a subject and predicate stores a claim an EVENT step can close (#26).
+    if (step.getSubject() != null && step.getPredicate() != null) {
+      metadata.put("subject", step.getSubject());
+      metadata.put("predicate", step.getPredicate());
+    }
 
     MemoryRecord memory =
         MemoryRecord.builder()
