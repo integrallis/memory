@@ -1,0 +1,336 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.okf;
+
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Trust;
+import com.integrallis.memory.api.provenance.Verification;
+import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.api.temporal.TemporalValidity;
+import com.integrallis.memory.core.MemoryStore;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.SortedMap;
+import java.util.TreeMap;
+
+/**
+ * Imports an OKF v0.2 bundle into a scope (#19). Every concept becomes a candidate record admitted
+ * through {@link MemoryStore#admit} with the authority {@link WriteAuthority#IMPORT}, so dedup,
+ * contradiction detection and the write policy apply to an import exactly as to any other write.
+ *
+ * <p>The mapping, and what has no home in the record model:
+ *
+ * <ul>
+ *   <li>{@code type} becomes the type id, lower-cased; the body becomes the content (the title, or
+ *       the description, when the body is empty);
+ *   <li>{@code generated.at} becomes {@code validFrom}: when the concept became true. The record's
+ *       {@code recordedAt} is the import, because that is when this store learned it;
+ *   <li>{@code verified[]} becomes verification events at {@link Trust#CORROBORATED} (OKF records
+ *       that someone checked, not how strongly). A verification older than {@code generated.at} is
+ *       OKF's superseded verification and is not carried;
+ *   <li>the concept id becomes the claim key, subject {@code okf:<id>} and predicate {@code
+ *       okf:concept}, so re-importing a changed concept contradicts and supersedes the old reading
+ *       through admission rather than duplicating it;
+ *   <li>everything else ({@code title}, {@code description}, {@code resource}, {@code tags}, {@code
+ *       status}, {@code governance}, {@code stale_after}, {@code code_refs}, {@code sources},
+ *       {@code generated.by}, links and unknown keys) is kept verbatim as {@code okf.*} metadata
+ *       and listed in the report as homeless: preserved, but nothing in the store acts on it.
+ * </ul>
+ *
+ * <p>The record id is {@code <concept id>--<12 hex digits of the record's content hash>}, so the
+ * same concept imported twice names the same record, and a second import of an unchanged bundle is
+ * a no-op.
+ */
+public final class OkfImport {
+
+  /** What happened to one concept. */
+  public enum Outcome {
+    /** Stored as a new memory. */
+    ADMITTED,
+    /** Stored, and the previous reading of the same concept was closed. */
+    SUPERSEDED,
+    /** Already stored with the same content: nothing written. */
+    DUPLICATE,
+    /** Refused by the scope's write policy: nothing written. */
+    REFUSED,
+    /** Not a usable concept (no front matter, no type, nothing to store): nothing written. */
+    SKIPPED
+  }
+
+  /**
+   * One concept's outcome.
+   *
+   * @param conceptId the bundle-relative path without {@code .md}
+   * @param recordId the record it became or duplicates, or empty when skipped or refused
+   * @param detail why, for anything other than a plain admission
+   */
+  public record Item(String conceptId, String recordId, Outcome outcome, String detail) {}
+
+  /**
+   * The outcome of one import.
+   *
+   * @param declaredVersion the bundle's {@code okf_version}
+   * @param items one per concept file, in concept-id order
+   * @param homeless per concept, the keys kept only as {@code okf.*} metadata
+   */
+  public record Report(
+      String declaredVersion, List<Item> items, SortedMap<String, List<String>> homeless) {
+
+    public Report {
+      items = List.copyOf(items);
+      var copy = new TreeMap<String, List<String>>();
+      homeless.forEach((k, v) -> copy.put(k, List.copyOf(v)));
+      homeless = Collections.unmodifiableSortedMap(copy);
+    }
+
+    /** The items with one outcome. */
+    public List<Item> of(Outcome outcome) {
+      return items.stream().filter(i -> i.outcome() == outcome).toList();
+    }
+  }
+
+  /** The claim predicate every imported concept carries. */
+  public static final String PREDICATE = "okf:concept";
+
+  /** The prefix of the claim subject and of every preserved key. */
+  public static final String PREFIX = "okf:";
+
+  private static final String META = "okf.";
+
+  private OkfImport() {}
+
+  /** Imports the bundle at {@code bundle} into {@code scope}. */
+  public static Report importBundle(
+      MemoryStore store,
+      MemoryScope scope,
+      Path bundle,
+      Embedder embedder,
+      AdmissionSettings settings,
+      Instant now) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(embedder, "embedder");
+    Objects.requireNonNull(settings, "settings");
+    var loaded = OkfBundle.load(bundle);
+    var items = new ArrayList<Item>();
+    var homeless = new TreeMap<String, List<String>>();
+    for (var concept : loaded.concepts().values()) {
+      var mapped = map(concept, scope, now);
+      if (mapped.skip() != null) {
+        items.add(new Item(concept.id(), "", Outcome.SKIPPED, mapped.skip()));
+        continue;
+      }
+      if (!mapped.homeless().isEmpty()) {
+        homeless.put(concept.id(), mapped.homeless());
+      }
+      var record = mapped.record();
+      var decision = store.admit(record, embedder.embed(record.content()), settings, d -> {}, now);
+      items.add(
+          switch (decision) {
+            case AdmissionDecision.Refused refused ->
+                new Item(concept.id(), "", Outcome.REFUSED, refused.reason());
+            case AdmissionDecision.ExactDuplicate duplicate ->
+                new Item(concept.id(), duplicate.existingId(), Outcome.DUPLICATE, "unchanged");
+            case AdmissionDecision.Contradicts contradicts ->
+                new Item(
+                    concept.id(),
+                    record.id(),
+                    Outcome.SUPERSEDED,
+                    "closed " + contradicts.invalidatedId());
+            default ->
+                new Item(concept.id(), record.id(), Outcome.ADMITTED, decisionName(decision));
+          });
+    }
+    return new Report(loaded.declaredVersion(), items, homeless);
+  }
+
+  private static String decisionName(AdmissionDecision decision) {
+    return decision instanceof AdmissionDecision.Admitted
+        ? ""
+        : decision.getClass().getSimpleName();
+  }
+
+  /** A concept's candidate record and homeless keys, or why it cannot be one. */
+  record Mapped(MemoryRecord record, List<String> homeless, String skip) {}
+
+  /** The pure mapping from a concept to a candidate record. */
+  static Mapped map(OkfBundle.Concept concept, MemoryScope scope, Instant now) {
+    if (!concept.parsed()) {
+      return new Mapped(null, List.of(), "no front matter");
+    }
+    var type = typeId(concept.type());
+    if (type.isEmpty()) {
+      return new Mapped(null, List.of(), "no type");
+    }
+    var content = concept.body().strip();
+    if (content.isEmpty()) {
+      content =
+          !concept.title().isBlank() ? concept.title().strip() : concept.description().strip();
+    }
+    if (content.isEmpty()) {
+      return new Mapped(null, List.of(), "no body, title or description to store");
+    }
+
+    var metadata = new TreeMap<String, String>();
+    var homeless = new ArrayList<String>();
+    metadata.put(WriteAuthority.KEY, WriteAuthority.IMPORT.name());
+    metadata.put("subject", PREFIX + concept.id());
+    metadata.put("predicate", PREDICATE);
+    keep(metadata, homeless, "title", concept.title());
+    keep(metadata, homeless, "description", concept.description());
+    keep(metadata, homeless, "resource", concept.resource());
+    keep(metadata, homeless, "tags", String.join(",", concept.tags()));
+    keep(metadata, homeless, "status", concept.status());
+    keep(metadata, homeless, "governance", concept.governance());
+    keep(metadata, homeless, "stale_after", concept.staleAfter());
+    keep(metadata, homeless, "code_refs", String.join(",", concept.codeRefs()));
+    keep(metadata, homeless, "links", String.join(",", concept.links()));
+    if (!concept.sources().isEmpty()) {
+      keep(metadata, homeless, "sources", json(concept.sources()));
+    }
+    var generatedAt = Instant.MIN;
+    if (concept.generated() != null) {
+      keep(metadata, homeless, "generated.by", concept.generated().getOrDefault("by", ""));
+      var at = OkfBundle.parseTimestamp(concept.generated().getOrDefault("at", ""));
+      if (at != null) {
+        generatedAt = at.toInstant();
+      } else if (!concept.generated().getOrDefault("at", "").isEmpty()) {
+        keep(metadata, homeless, "generated.at", concept.generated().get("at"));
+      }
+    }
+    var verifications = new ArrayList<Verification>();
+    for (var i = 0; i < concept.verified().size(); i++) {
+      var v = concept.verified().get(i);
+      var at = OkfBundle.parseTimestamp(v.getOrDefault("at", ""));
+      var by = v.getOrDefault("by", "");
+      if (at == null || by.isBlank() || at.toInstant().isBefore(generatedAt)) {
+        homeless.add(
+            "verified["
+                + i
+                + "] (not carried: "
+                + (at == null || by.isBlank() ? "incomplete" : "predates generated.at")
+                + ")");
+        continue;
+      }
+      verifications.add(Verification.by(by, at.toInstant(), Trust.CORROBORATED));
+    }
+    if (!verifications.isEmpty()) {
+      metadata.put(Verification.VERIFIED_KEY, Verification.encode(verifications));
+    }
+    for (var extra : concept.extra().entrySet()) {
+      keep(metadata, homeless, extra.getKey(), extra.getValue());
+    }
+    keep(metadata, homeless, "path", concept.path());
+    homeless.remove("path");
+
+    var validFrom = generatedAt.equals(Instant.MIN) ? now : generatedAt;
+    var draft =
+        new MemoryRecord(
+            "draft",
+            scope,
+            type,
+            content,
+            metadata,
+            TemporalValidity.startingAt(validFrom, now),
+            now,
+            0L,
+            MemoryRecord.DEFAULT_IMPORTANCE,
+            com.integrallis.memory.api.security.AccessPolicy.defaults());
+    var id = concept.id() + "--" + draft.contentHash().substring(0, 12);
+    return new Mapped(
+        new MemoryRecord(
+            id,
+            scope,
+            type,
+            content,
+            metadata,
+            draft.validity(),
+            now,
+            0L,
+            MemoryRecord.DEFAULT_IMPORTANCE,
+            draft.access()),
+        homeless,
+        null);
+  }
+
+  /** OKF's open concept type as a type id: lower-cased, anything else replaced by '-'. */
+  static String typeId(String type) {
+    return type.strip()
+        .toLowerCase(Locale.ROOT)
+        .replaceAll("[^a-z0-9_.-]+", "-")
+        .replaceAll("^-+|-+$", "");
+  }
+
+  private static void keep(
+      Map<String, String> metadata, List<String> homeless, String key, String value) {
+    if (value == null || value.isBlank()) {
+      return;
+    }
+    metadata.put(META + key, value);
+    homeless.add(key);
+  }
+
+  private static String json(List<Map<String, String>> list) {
+    var out = new StringBuilder("[");
+    for (var i = 0; i < list.size(); i++) {
+      if (i > 0) {
+        out.append(',');
+      }
+      out.append('{');
+      var first = true;
+      for (var entry : new TreeMap<>(list.get(i)).entrySet()) {
+        if (!first) {
+          out.append(',');
+        }
+        first = false;
+        out.append(quote(entry.getKey())).append(':').append(quote(entry.getValue()));
+      }
+      out.append('}');
+    }
+    return out.append(']').toString();
+  }
+
+  private static String quote(String value) {
+    var out = new StringBuilder("\"");
+    for (var i = 0; i < value.length(); i++) {
+      var c = value.charAt(i);
+      switch (c) {
+        case '"' -> out.append("\\\"");
+        case '\\' -> out.append("\\\\");
+        case '\n' -> out.append("\\n");
+        case '\r' -> out.append("\\r");
+        case '\t' -> out.append("\\t");
+        default -> {
+          if (c < 0x20) {
+            out.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+          } else {
+            out.append(c);
+          }
+        }
+      }
+    }
+    return out.append('"').toString();
+  }
+}

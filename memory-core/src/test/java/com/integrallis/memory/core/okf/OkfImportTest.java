@@ -1,0 +1,245 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.okf;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.admission.AdmissionJournal;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.WritePolicies;
+import com.integrallis.memory.api.admission.WritePolicy;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Verification;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.core.okf.OkfImport.Outcome;
+import com.integrallis.memory.store.embedded.Bm25TextIndex;
+import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
+import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * #19: an OKF bundle imports as admissions. The published example bundles (okf-agent-memory @
+ * d0139dc) prove the import on real data; the authored edge bundle proves the mapping of the keys
+ * those examples never use.
+ */
+class OkfImportTest {
+
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "kb");
+  private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var v = new float[16];
+          for (var word : text.toLowerCase().split("\\W+")) {
+            if (!word.isEmpty()) {
+              v[Math.floorMod(word.hashCode(), 16)] += 1;
+            }
+          }
+          return v;
+        }
+
+        @Override
+        public int dimension() {
+          return 16;
+        }
+      };
+
+  private final List<AdmissionJournal.Entry> lines = new ArrayList<>();
+  private MemoryStore store;
+
+  @BeforeEach
+  void setUp() {
+    store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(16),
+            new Bm25TextIndex(),
+            RetrievalSettings.defaults());
+    store.admissionJournal(AdmissionJournal.inMemory(lines));
+  }
+
+  @AfterEach
+  void tearDown() {
+    store.close();
+  }
+
+  private OkfImport.Report importOf(Path bundle) {
+    return OkfImport.importBundle(
+        store, SCOPE, bundle, EMBEDDER, AdmissionSettings.defaults(), NOW);
+  }
+
+  static Path resource(String name) {
+    try {
+      return Path.of(OkfImportTest.class.getClassLoader().getResource(name).toURI());
+    } catch (java.net.URISyntaxException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"books", "coaching", "software"})
+  void aPublishedExampleBundleImportsAndEveryConceptIsRetrievable(String name) throws IOException {
+    var bundle = resource("okf/examples/" + name);
+
+    var report = importOf(bundle);
+
+    assertThat(report.declaredVersion()).isEqualTo("0.2");
+    assertThat(report.items()).hasSize(conceptFiles(bundle));
+    assertThat(report.items()).allMatch(i -> i.outcome() == Outcome.ADMITTED);
+    var loaded = OkfBundle.load(bundle);
+    for (var item : report.items()) {
+      var record = store.get(SCOPE, item.recordId()).orElseThrow();
+      assertThat(record.validity().isOpenValidity()).isTrue();
+      assertThat(record.metadata()).containsEntry("authority", "IMPORT");
+      var title = loaded.concepts().get(item.conceptId()).title();
+      var recalled = store.recall(SCOPE, title, EMBEDDER.embed(title), 5, MemoryFilter.any(), NOW);
+      assertThat(recalled)
+          .as("'%s' recalls %s", title, item.conceptId())
+          .extracting(r -> r.id())
+          .contains(item.recordId());
+    }
+  }
+
+  @Test
+  void aSecondImportOfTheSameBundleIsANoOp() {
+    var bundle = resource("okf/examples/software");
+    importOf(bundle);
+    var records = store.records(SCOPE);
+    var admitted = admittedLines();
+
+    var again = importOf(bundle);
+
+    assertThat(again.items()).allMatch(i -> i.outcome() == Outcome.DUPLICATE);
+    assertThat(store.records(SCOPE)).containsExactlyInAnyOrderElementsOf(records);
+    assertThat(admittedLines()).isEqualTo(admitted);
+  }
+
+  @Test
+  void everyKeyIsMappedOrListedAsHomelessAndNothingIsDroppedSilently() {
+    var report = importOf(resource("okf/edge"));
+
+    var freeze = item(report, "facts/deploy-freeze");
+    assertThat(freeze.outcome()).isEqualTo(Outcome.ADMITTED);
+    var record = store.get(SCOPE, freeze.recordId()).orElseThrow();
+    assertThat(record.typeId()).isEqualTo("fact");
+    assertThat(record.content()).startsWith("The billing service does not deploy on Fridays");
+    assertThat(record.validity().validFrom()).isEqualTo(Instant.parse("2026-03-01T09:00:00Z"));
+    assertThat(record.validity().recordedAt()).isEqualTo(NOW);
+    assertThat(Verification.allOf(record.metadata()))
+        .singleElement()
+        .satisfies(v -> assertThat(v.by()).isEqualTo("user:riley"));
+    assertThat(record.metadata())
+        .containsEntry("subject", "okf:facts/deploy-freeze")
+        .containsEntry("predicate", "okf:concept")
+        .containsEntry("okf.title", "Deploy freeze")
+        .containsEntry("okf.resource", "https://example.com/runbooks/billing")
+        .containsEntry("okf.tags", "billing,deploys")
+        .containsEntry("okf.stale_after", "2026-12-31")
+        .containsEntry("okf.generated.by", "user:jordan")
+        .containsEntry("okf.links", "facts/minimal")
+        .containsEntry("okf.owner", "platform-team")
+        .containsEntry("okf.path", "facts/deploy-freeze.md");
+    assertThat(record.metadata().get("okf.sources"))
+        .isEqualTo(
+            "[{\"id\":\"ops-review\",\"resource\":\"https://example.com/reviews/2026-02\","
+                + "\"title\":\"Ops review\"}]");
+    assertThat(record.metadata().get("okf.attestation")).contains("runtime: python3.12");
+    assertThat(report.homeless().get("facts/deploy-freeze"))
+        .contains("title", "stale_after", "sources", "owner", "attestation", "links")
+        .anyMatch(k -> k.startsWith("verified[1]") && k.contains("predates generated.at"));
+
+    assertThat(item(report, "facts/title-only").outcome()).isEqualTo(Outcome.ADMITTED);
+    assertThat(
+            store.get(SCOPE, item(report, "facts/title-only").recordId()).orElseThrow().content())
+        .isEqualTo("Title only");
+    assertThat(item(report, "facts/no-front-matter").outcome()).isEqualTo(Outcome.SKIPPED);
+    assertThat(item(report, "facts/minimal").outcome()).isEqualTo(Outcome.ADMITTED);
+  }
+
+  @Test
+  void aChangedConceptSupersedesItsEarlierReadingThroughAdmission(@TempDir Path dir)
+      throws IOException {
+    copy(resource("okf/edge"), dir);
+    var first = item(importOf(dir), "facts/minimal");
+    var file = dir.resolve("facts/minimal.md");
+    Files.writeString(file, Files.readString(file).replace("only a type", "a type and an edit"));
+
+    var second = item(importOf(dir), "facts/minimal");
+
+    assertThat(second.outcome()).isEqualTo(Outcome.SUPERSEDED);
+    assertThat(second.recordId()).isNotEqualTo(first.recordId());
+    assertThat(store.get(SCOPE, first.recordId()).orElseThrow().validity().isOpenValidity())
+        .isFalse();
+    assertThat(store.get(SCOPE, second.recordId()).orElseThrow().content()).contains("an edit");
+  }
+
+  @Test
+  void aWritePolicyThatRefusesImportsStoresNothing() {
+    store.writePolicies(WritePolicies.of(WritePolicy.of("HUMAN", "HUMAN"), java.util.Map.of()));
+
+    var report = importOf(resource("okf/examples/books"));
+
+    assertThat(report.items()).allMatch(i -> i.outcome() == Outcome.REFUSED);
+    assertThat(store.records(SCOPE)).isEmpty();
+  }
+
+  private long admittedLines() {
+    return lines.stream().filter(l -> l.outcome() == AdmissionJournal.Outcome.ADMITTED).count();
+  }
+
+  private static OkfImport.Item item(OkfImport.Report report, String id) {
+    return report.items().stream().filter(i -> i.conceptId().equals(id)).findFirst().orElseThrow();
+  }
+
+  private static int conceptFiles(Path bundle) throws IOException {
+    try (Stream<Path> walk = Files.walk(bundle)) {
+      return (int)
+          walk.filter(p -> p.toString().endsWith(".md"))
+              .filter(p -> !p.getFileName().toString().equals("index.md"))
+              .filter(p -> !p.getFileName().toString().equals("log.md"))
+              .count();
+    }
+  }
+
+  private static void copy(Path from, Path to) throws IOException {
+    try (Stream<Path> walk = Files.walk(from)) {
+      for (var source : walk.toList()) {
+        var target = to.resolve(from.relativize(source).toString());
+        if (Files.isDirectory(source)) {
+          Files.createDirectories(target);
+        } else {
+          Files.copy(source, target);
+        }
+      }
+    }
+  }
+}
