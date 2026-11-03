@@ -1,0 +1,36 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.inference;
+
+/**
+ * A model that answers a system instruction and a user message with text: the one shape the
+ * memory's extraction and summarization prompts need, so one prompt serves a local model and a
+ * hosted one alike and the two cannot drift apart in what they ask (#134).
+ */
+public interface ChatModel {
+
+  /**
+   * What answered: {@code modeljars:<coordinate>} for a local model, a dated id for a hosted one.
+   */
+  String id();
+
+  /**
+   * The model's answer.
+   *
+   * @param maxTokens the output cap; zero or less means the implementation's default
+   */
+  String complete(String system, String user, int maxTokens);
+}

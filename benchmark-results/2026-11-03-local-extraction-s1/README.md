@@ -1,0 +1,69 @@
+# #134 S1 — local fact-extraction fidelity on FactConsolidation
+
+**Question.** Which locally runnable ModelJars model extracts FactConsolidation's facts most
+faithfully through the production extraction path? Is any good enough to make fact extraction
+local by default?
+
+**Written before the run.**
+- *Metrics.* Every chunk carries its own ground truth: FactConsolidation contexts are numbered fact
+  sentences.
+  - **Recall:** whole sentences covered by some extracted fact whose subject and object both appear
+    in the sentence.
+  - **Precision:** extracted facts supported by one sentence containing both.
+  - Matching is on normalised text: lower case, hyphens and underscores as spaces, punctuation
+    dropped.
+  - A sentence cut by a chunk edge is never scored.
+- *Decision rule (issue #134).* The two best by recall among models with precision ≥ 0.9 go to S2.
+  If no model reaches recall 0.8 at precision ≥ 0.9, S2 is skipped and the result goes to S4
+  (ModelJars intake).
+- *Kill criterion.* A candidate that fails to load, or fails more than 10% of its calls, is
+  reported as failed, not dropped silently.
+- *What this cannot say.* Whether better extraction raises the end-to-end conflict-resolution
+  score: that is S2's question. Also whether the predicates are consistent across chunks, which
+  decides supersession; the raw per-chunk output is kept for that analysis.
+
+**Path measured.** `FactExtractionProbe` (memory-bench) runs the production `LocalFactExtractor`:
+the same instruction and parser as the hosted `LlmFactExtractor`, and the server's predicate
+resolver (canonical, discovered vocabulary). Each model is opened with
+`ModelJars.openRuntime(<marker>)`, so it gets its qualified chat template. Decoding is greedy.
+Output is capped at 2,048 tokens per chunk, and the extractor is offered no known predicates
+(stateless per chunk).
+
+**Data.** The `factconsolidation_*_32k` and `*_64k` contexts (single- and multi-hop share them) of
+`ai-hyz/MemoryAgentBench` @ `7ea066982b140a19337e17e60d45d4076e042faf`, chunked by the harness's
+own chunker (`harness/dump_cr_chunks.py`: 1,000 tokens, 100 overlap) into 36 + 73 = 109 chunks.
+The dump's sha256 is `3acf2400b1545709b8ae8bca9a805d2781110f007605524972cd91277a3e574e`.
+
+**Candidates** (all generation-qualified in the ModelJars catalog, markers on Maven Central):
+
+| model | marker | qualified template |
+|---|---|---|
+| Qwen3 1.7B Q8_0 | `qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2` | chatml-no-think |
+| Qwen3.5 2B Q4_K_M | `unsloth.qwen3.5-2b-gguf.q4_k_m:3.5.0-q4_k_m.2` | chatml |
+| Granite 4.1 3B Q4_K_M | `ibm-granite.granite-4.1-3b-gguf.q4_k_m:4.1.0-q4_k_m.2` | granite-documents |
+| SmolLM3 3B Q4_K_M | `ggml-org.smollm3-3b-gguf.q4_k_m:3.0.0-q4_k_m.2` | chatml-no-think |
+| Qwen3.5 4B Q4_K_M | `unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2` | chatml-no-think |
+| Gemma 3 4B Q4_K_M | `bartowski.google-gemma-3-4b-it-gguf.q4_k_m:3.0.0-q4_k_m.2` | gemma |
+| Qwen3 8B Q4_K_M (upper reference) | `qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3` | chatml |
+
+Phi-4 Mini is pinned in the catalog but not qualified, so `openRuntime` refuses it; it is not a
+candidate.
+
+**Machine.** Hetzner bench boxes, recorded per run with each control record. Wall time per chunk is
+recorded for planning S2, not as a benchmark of the models.
+
+**Run.**
+`./gradlew :memory-bench:factExtractionProbe -PreleasedArtifactsOnly=true --args="<dump> <out> 2048 modeljars:<marker> ..."`
+writes `<model>.jsonl` (per-chunk extracted facts and scores) and `<model>.summary.json`.
+
+## Amendments (before any measured run)
+
+- **A1, 2026-11-03.** A two-chunk smoke run (Qwen3 1.7B, laptop, wiring check only, not data) showed
+  the model copying list ordinals into subjects (`0.-steve-jobs`), which breaks the claim key. The
+  shared parser (`LlmFactExtractor.parse`, hosted and local alike) now drops a leading `N. `
+  ordinal. Production behaviour, applied before S1, so every candidate is scored through it.
+- **A2, 2026-11-03.** The same smoke run took 9 to 14 minutes per chunk on the loaded laptop. S1's
+  cost was projected at about 30 s per chunk. Before the full S1, a timing pilot on a bench box
+  (3 chunks each for the smallest and the largest candidate) measures the real rate, and the S1
+  and S2 budgets are re-projected from it. If the projection exceeds the approved cap, the owner
+  is asked before S1 runs.

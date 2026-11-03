@@ -21,7 +21,22 @@ val runtimeCompositionClasspath by configurations.creating {
     }
 }
 
+// #134 S1 candidates: ModelJars resolves a model only through its marker on the classpath (the
+// WebJars convention), so every model the probe opens is a declared dependency. Markers are small;
+// the weights download on first open into the ModelJars cache.
+val factExtractionCandidates =
+    listOf(
+        "org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
+        "org.modeljars.huggingface:unsloth.qwen3.5-2b-gguf.q4_k_m:3.5.0-q4_k_m.2",
+        "org.modeljars.huggingface:ibm-granite.granite-4.1-3b-gguf.q4_k_m:4.1.0-q4_k_m.2",
+        "org.modeljars.huggingface:ggml-org.smollm3-3b-gguf.q4_k_m:3.0.0-q4_k_m.2",
+        "org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2",
+        "org.modeljars.huggingface:bartowski.google-gemma-3-4b-it-gguf.q4_k_m:3.0.0-q4_k_m.2",
+        "org.modeljars.huggingface:qwen.qwen3-8b-gguf.q4_k_m:3.0.0-q4_k_m.3",
+    )
+
 dependencies {
+    factExtractionCandidates.forEach { runtimeOnly(it) }
     implementation(project(":memory-core"))
     implementation(project(":memory-store-embedded"))
     implementation(project(":memory-store-vectors"))
@@ -211,6 +226,14 @@ tasks.register<JavaExec>("okfExportCheck") {
     classpath = sourceSets["main"].runtimeClasspath
 }
 
+// #134 S1: local fact-extraction fidelity on FactConsolidation chunks, scored without a reader.
+tasks.register<JavaExec>("factExtractionProbe") {
+    group = "application"
+    description = "Scores local models' fact extraction against FactConsolidation's own sentences."
+    mainClass.set("com.integrallis.memory.bench.FactExtractionProbe")
+    classpath = sourceSets["main"].runtimeClasspath
+}
+
 // The gate on the predicate-equivalence proposal: does any cosine threshold separate relations
 // that mean the same thing from relations that only look alike? Written to be able to fail.
 tasks.register<JavaExec>("predicateSweep") {
@@ -218,4 +241,10 @@ tasks.register<JavaExec>("predicateSweep") {
     description = "Sweeps cosine thresholds for predicate equivalence against hand-labelled pairs."
     mainClass.set("com.integrallis.memory.bench.PredicateEquivalenceSweep")
     classpath = sourceSets["main"].runtimeClasspath
+}
+
+// Prints the runtime classpath, so a probe can be launched as a plain JVM on a bench box.
+tasks.register("printProbeClasspath") {
+    val cp = sourceSets["main"].runtimeClasspath
+    doLast { println(cp.asPath) }
 }
