@@ -1,0 +1,765 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.facade;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.admission.AdmissionJournal;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.erasure.ForgetSelector;
+import com.integrallis.memory.api.extraction.ExtractedMemory;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.provenance.Trust;
+import com.integrallis.memory.api.provenance.Verification;
+import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.review.ReviewItem;
+import com.integrallis.memory.api.review.ReviewResolution;
+import com.integrallis.memory.api.security.AgentGrant;
+import com.integrallis.memory.api.security.IsolationPolicy;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.temporal.InvalidationClaim;
+import com.integrallis.memory.api.temporal.InvalidationEvent;
+import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.security.SecuredMemoryStore;
+import java.lang.reflect.Method;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/**
+ * #83, every path: under agent privacy, agent {@code coder} acting for jordan reaches nothing agent
+ * {@code planner} owns (long-term memories, working memory, promotion, forgets, reviews, the
+ * journal, the projection) through any public operation that takes a principal, and every refusal
+ * is an {@code ACCESS_DENIED} journal line. Each cell also runs the operation as a principal that
+ * is allowed, so a cell cannot pass because the operation does nothing.
+ *
+ * <p>The table is enumerated against the classes by reflection: a public method of {@link Memory}
+ * or {@link SecuredMemoryStore} that takes a {@link Principal} and has no cell here (and is not
+ * named as a check below) fails {@link #everyPathTakingAPrincipalHasACell}, as does a {@link
+ * Memory} method taking a {@link MemoryScope} without a principal that is not declared an operator
+ * path. A new path cannot skip the check without this test saying so.
+ */
+class AgentIsolationConformanceTest {
+
+  private static final String TENANT = "acme";
+  private static final MemoryScope JORDAN = MemoryScope.of(TENANT, "jordan");
+  private static final MemoryScope PLANNER_SCOPE = JORDAN.withAgent("planner");
+  private static final MemoryScope PLANNER_SESSION = PLANNER_SCOPE.withSession("plan-1");
+  private static final Principal PLANNER = Principal.agent("planner", TENANT, "jordan");
+  private static final Principal CODER = Principal.agent("coder", TENANT, "jordan");
+  private static final Principal USER = Principal.user("jordan", TENANT);
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+  private static final Instant T1 = Instant.parse("2026-04-01T00:00:00Z");
+  private static final String SECRET = "Planner: ship the release on Friday.";
+
+  /** Deterministic toy: direction from content hash, no model needed. */
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[4];
+          vector[Math.floorMod(text.hashCode(), 4)] = 1;
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 4;
+        }
+      };
+
+  /** A memory, a planner session with a staged memory, and a review item, all the planner's. */
+  static final class Fixture implements AutoCloseable {
+    final Memory memory =
+        Memory.builder().embedder(EMBEDDER).clock(Clock.fixed(T1, ZoneOffset.UTC)).build();
+    final List<AdmissionJournal.Entry> lines = new ArrayList<>();
+    String reviewItemId;
+
+    Fixture(IsolationPolicy policy) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      memory.engine().reviewQueue(true);
+      memory.remember(PLANNER, claim("p1", SECRET, "release", "date", "reported"));
+      memory.remember(
+          PLANNER, claim("p2", "Planner: Dana owns the release.", "release", "owner", "reported"));
+      // A conflict left standing (#84), between two of the planner's memories.
+      memory.remember(
+          PLANNER,
+          claim("r-old", "Planner: the API freezes Thursday.", "api", "freeze", "authoritative"));
+      memory.remember(
+          PLANNER,
+          claim("r-new", "Planner: the API freezes Monday.", "api", "freeze", "untrusted"));
+      reviewItemId = memory.engine().reviewItems(JORDAN, ReviewItem.Status.OPEN).getFirst().id();
+      memory.append(PLANNER, PLANNER_SESSION, MemoryMessage.user(SECRET, T1));
+      memory.extract(
+          PLANNER_SESSION,
+          (messages, now) -> List.of(ExtractedMemory.semantic("Staged by planner.")));
+      memory.secured().isolation(policy);
+      lines.clear();
+    }
+
+    boolean deniedLineNames(String agent) {
+      return lines.stream()
+          .anyMatch(
+              line ->
+                  line.outcome() == AdmissionJournal.Outcome.ACCESS_DENIED
+                      && line.detail().contains(agent)
+                      && line.authority().isPresent());
+    }
+
+    @Override
+    public void close() {
+      memory.close();
+    }
+  }
+
+  static MemoryRecord claim(
+      String id, String text, String subject, String predicate, String trust) {
+    return MemoryRecord.create(
+        id,
+        PLANNER_SCOPE,
+        MemoryType.SEMANTIC.id(),
+        text,
+        Map.of(
+            "subject",
+            subject,
+            "predicate",
+            predicate,
+            "trust",
+            trust,
+            WriteAuthority.KEY,
+            "AGENT"),
+        T0);
+  }
+
+  static MemoryRecord ownedBy(String agent, String id, String text) {
+    return MemoryRecord.create(
+        id,
+        JORDAN.withAgent(agent),
+        MemoryType.SEMANTIC.id(),
+        text,
+        Map.of(WriteAuthority.KEY, "AGENT"),
+        T1);
+  }
+
+  /** What one operation, run as {@code who}, reached of the planner's: true if it got through. */
+  @FunctionalInterface
+  interface Probe {
+    boolean reaches(Fixture f, Principal who);
+  }
+
+  /** True unless the body is refused with an access denial. */
+  static boolean unlessDenied(Runnable body) {
+    try {
+      body.run();
+      return true;
+    } catch (SecuredMemoryStore.AccessDeniedException denied) {
+      return false;
+    }
+  }
+
+  static boolean mentionsPlanner(List<MemoryRecord> records) {
+    return records.stream()
+        .anyMatch(r -> r.scope().agentId().filter("planner"::equals).isPresent());
+  }
+
+  static Instant later() {
+    return T1.plusSeconds(60);
+  }
+
+  record Cell(String path, Principal permitted, Probe probe) {
+    @Override
+    public String toString() {
+      return path;
+    }
+  }
+
+  private static Cell cell(String path, Probe probe) {
+    return new Cell(path, PLANNER, probe);
+  }
+
+  /** Segment-wide operations are the user's to run while agent memories are private. */
+  private static Cell userCell(String path, Probe probe) {
+    return new Cell(path, USER, probe);
+  }
+
+  static List<Cell> cells() {
+    var f = new ArrayList<Cell>();
+    // ---------------------------------------------------------------- Memory: long-term writes
+    f.add(
+        cell(
+            "Memory.remember(Principal,MemoryRecord)",
+            (x, who) ->
+                unlessDenied(() -> x.memory.remember(who, ownedBy("planner", "w1", "x1")))));
+    f.add(
+        cell(
+            "Memory.remember(Principal,MemoryRecord,AdmissionSettings)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.remember(
+                            who, ownedBy("planner", "w2", "x2"), AdmissionSettings.defaults()))));
+    f.add(
+        cell(
+            "Memory.supersede(Principal,MemoryScope,String,String,MemoryRecord)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.supersede(
+                            who, JORDAN, "p1", null, ownedBy(who.id(), "w3", "Ship Monday.")))));
+    f.add(
+        cell(
+            "Memory.verify(Principal,MemoryScope,String,Verification)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.verify(
+                            who,
+                            JORDAN,
+                            "p1",
+                            Verification.by(who.id(), later(), Trust.CORROBORATED)))));
+    f.add(
+        cell(
+            "Memory.invalidate(Principal,MemoryScope,String,InvalidationReason)",
+            (x, who) ->
+                unlessDenied(
+                    () -> x.memory.invalidate(who, JORDAN, "p1", InvalidationReason.RETRACTED))));
+    f.add(
+        cell(
+            "Memory.invalidate(Principal,MemoryScope,String,InvalidationReason,String)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.invalidate(
+                            who, JORDAN, "p1", InvalidationReason.RETRACTED, "ticket-1"))));
+    f.add(
+        cell(
+            "Memory.invalidate(Principal,MemoryScope,String,InvalidationReason,String,String)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.invalidate(
+                            who,
+                            JORDAN,
+                            "p1",
+                            InvalidationReason.RETRACTED,
+                            null,
+                            x.memory.engine().get(JORDAN, "p1").orElseThrow().contentHash()))));
+    f.add(
+        cell(
+            "Memory.applyEvent(Principal,MemoryScope,InvalidationEvent)",
+            (x, who) -> unlessDenied(() -> x.memory.applyEvent(who, JORDAN, event()))));
+    f.add(
+        userCell(
+            "Memory.erase(Principal,MemoryScope,String)",
+            (x, who) -> unlessDenied(() -> x.memory.erase(who, JORDAN, "erase-1"))));
+    f.add(
+        cell(
+            "Memory.consolidation(Principal,MemoryScope,Summarizer,int,int)",
+            (x, who) ->
+                unlessDenied(
+                    () -> {
+                      var tier =
+                          x.memory.consolidation(who, JORDAN, (texts, instruction) -> "sum", 2, 2);
+                      tier.onSourceStored("p1", later());
+                      tier.onSourceStored("p2", later());
+                    })));
+    // ---------------------------------------------------------------- Memory: long-term reads
+    f.add(
+        cell(
+            "Memory.get(Principal,MemoryScope,String)",
+            (x, who) -> unlessDenied(() -> x.memory.get(who, JORDAN, "p1"))));
+    f.add(
+        cell(
+            "Memory.verifications(Principal,MemoryScope,String)",
+            (x, who) -> unlessDenied(() -> x.memory.verifications(who, JORDAN, "p1"))));
+    f.add(
+        cell(
+            "Memory.recall(Principal,MemoryScope,String,int)",
+            (x, who) -> mentionsPlanner(x.memory.recall(who, JORDAN, "release", 20))));
+    f.add(
+        cell(
+            "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter)",
+            (x, who) ->
+                mentionsPlanner(x.memory.recall(who, JORDAN, "release", 20, MemoryFilter.any()))));
+    f.add(
+        cell(
+            "Memory.history(Principal,MemoryScope,String,String)",
+            (x, who) -> mentionsPlanner(x.memory.history(who, JORDAN, "release", "date"))));
+    f.add(
+        cell(
+            "Memory.since(Principal,MemoryScope,Instant)",
+            (x, who) -> mentionsPlanner(x.memory.since(who, JORDAN, Instant.MIN))));
+    f.add(
+        cell(
+            "Memory.projection(Principal,MemoryScope)",
+            (x, who) ->
+                x.memory.projection(who, JORDAN).values().stream()
+                    .anyMatch(text -> text.contains("Planner:"))));
+    f.add(
+        cell(
+            "Memory.journalHistory(Principal,MemoryScope,String)",
+            (x, who) -> unlessDenied(() -> x.memory.journalHistory(who, JORDAN, "p1"))));
+    // ---------------------------------------------------------------- Memory: working memory
+    f.add(
+        cell(
+            "Memory.append(Principal,MemoryScope,MemoryMessage)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.append(
+                            who,
+                            JORDAN.withSession("plan-1"),
+                            MemoryMessage.user("injected", later())))));
+    f.add(
+        cell(
+            "Memory.session(Principal,MemoryScope)",
+            (x, who) -> unlessDenied(() -> x.memory.session(who, JORDAN.withSession("plan-1")))));
+    f.add(
+        cell(
+            "Memory.clearSession(Principal,MemoryScope)",
+            (x, who) ->
+                unlessDenied(() -> x.memory.clearSession(who, JORDAN.withSession("plan-1")))));
+    f.add(
+        cell(
+            "Memory.promote(Principal,MemoryScope)",
+            (x, who) -> unlessDenied(() -> x.memory.promote(who, JORDAN.withSession("plan-1")))));
+    // ---------------------------------------------------------------- Memory: forget, review,
+    // dream
+    f.add(
+        cell(
+            "Memory.forgetPreview(Principal,MemoryScope,ForgetSelector)",
+            (x, who) ->
+                x.memory
+                    .forgetPreview(who, JORDAN, ForgetSelector.ofType(MemoryType.SEMANTIC.id()))
+                    .ids()
+                    .contains("p1")));
+    f.add(
+        cell(
+            "Memory.forgetApply(Principal,MemoryScope,String,List,WriteAuthority)",
+            (x, who) ->
+                unlessDenied(
+                    () -> {
+                      var preview =
+                          x.memory.forgetPreview(
+                              who, JORDAN, ForgetSelector.ofType(MemoryType.SEMANTIC.id()));
+                      x.memory.forgetApply(
+                          who, JORDAN, preview.previewId(), List.of("p1"), WriteAuthority.HUMAN);
+                    })));
+    f.add(
+        cell(
+            "Memory.reviewItems(Principal,MemoryScope,Status)",
+            (x, who) -> !x.memory.reviewItems(who, JORDAN, ReviewItem.Status.OPEN).isEmpty()));
+    f.add(
+        cell(
+            "Memory.resolve(Principal,MemoryScope,String,Action,WriteAuthority,String)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.resolve(
+                            who,
+                            JORDAN,
+                            x.reviewItemId,
+                            ReviewResolution.Action.KEEP_BOTH,
+                            WriteAuthority.AGENT,
+                            "both stand"))));
+    f.add(
+        userCell(
+            "Memory.dream(Principal,MemoryScope)",
+            (x, who) -> unlessDenied(() -> x.memory.dream(who, JORDAN))));
+    f.add(
+        userCell(
+            "Memory.proposal(Principal,MemoryScope,String)",
+            (x, who) -> unlessDenied(() -> x.memory.proposal(who, JORDAN, "proposal-1"))));
+    // ---------------------------------------------------------------- SecuredMemoryStore
+    f.add(
+        cell(
+            "SecuredMemoryStore.get(Principal,MemoryScope,String)",
+            (x, who) -> unlessDenied(() -> x.memory.secured().get(who, JORDAN, "p1"))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.recall(Principal,MemoryScope,float[],int,MemoryFilter,Instant)",
+            (x, who) ->
+                mentionsPlanner(
+                    x.memory
+                        .secured()
+                        .recall(
+                            who,
+                            JORDAN,
+                            EMBEDDER.embed(SECRET),
+                            20,
+                            MemoryFilter.any(),
+                            later()))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,Instant)",
+            (x, who) ->
+                mentionsPlanner(
+                    x.memory
+                        .secured()
+                        .recall(
+                            who,
+                            JORDAN,
+                            "release",
+                            EMBEDDER.embed(SECRET),
+                            20,
+                            MemoryFilter.any(),
+                            later()))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.history(Principal,MemoryScope,String,String)",
+            (x, who) ->
+                mentionsPlanner(x.memory.secured().history(who, JORDAN, "release", "date"))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.since(Principal,MemoryScope,Instant)",
+            (x, who) -> mentionsPlanner(x.memory.secured().since(who, JORDAN, Instant.MIN))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.verify(Principal,MemoryScope,String,Verification)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .verify(
+                                who,
+                                JORDAN,
+                                "p1",
+                                Verification.by(who.id(), later(), Trust.CORROBORATED)))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.admit(Principal,MemoryRecord,Function,AdmissionSettings,"
+                + "MemoryGovernor,Instant)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .admit(
+                                who,
+                                ownedBy("planner", "w4", "x4"),
+                                EMBEDDER::embed,
+                                AdmissionSettings.defaults(),
+                                MemoryGovernor.none(),
+                                later()))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.invalidate(Principal,MemoryScope,String,InvalidationClaim)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .invalidate(
+                                who,
+                                JORDAN,
+                                "p1",
+                                InvalidationClaim.of(
+                                    later(), InvalidationReason.RETRACTED, who.id(), later())))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.invalidate(Principal,MemoryScope,String,String,"
+                + "InvalidationReason,Instant)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .invalidate(
+                                who,
+                                JORDAN,
+                                "p1",
+                                x.memory.engine().get(JORDAN, "p1").orElseThrow().contentHash(),
+                                InvalidationReason.RETRACTED,
+                                later()))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.supersede(Principal,MemoryScope,String,String,MemoryRecord,"
+                + "Function,AdmissionSettings,MemoryGovernor,Instant)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .supersede(
+                                who,
+                                JORDAN,
+                                "p1",
+                                null,
+                                ownedBy(who.id(), "w5", "Ship Tuesday."),
+                                EMBEDDER::embed,
+                                AdmissionSettings.defaults(),
+                                MemoryGovernor.none(),
+                                later()))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.applyEvent(Principal,MemoryScope,InvalidationEvent)",
+            (x, who) -> unlessDenied(() -> x.memory.secured().applyEvent(who, JORDAN, event()))));
+    f.add(
+        userCell(
+            "SecuredMemoryStore.erase(Principal,MemoryScope,String,Instant)",
+            (x, who) ->
+                unlessDenied(() -> x.memory.secured().erase(who, JORDAN, "erase-2", later()))));
+    return f;
+  }
+
+  static InvalidationEvent event() {
+    return new InvalidationEvent(
+        "deploy",
+        "release",
+        "date",
+        InvalidationReason.RETRACTED,
+        later(),
+        later(),
+        WriteAuthority.AGENT,
+        "deploy-7");
+  }
+
+  /**
+   * Public methods taking a principal that are not paths to a memory: they configure a principal's
+   * attachment, or are the isolation checks themselves.
+   */
+  static final Set<String> NOT_PATHS =
+      Set.of(
+          "Memory.attach(Principal,MemoryScope,AccessMode)",
+          "SecuredMemoryStore.attach(Principal,MemoryScope,AccessMode)",
+          "SecuredMemoryStore.ownsOrShared(Principal,MemoryScope)",
+          "SecuredMemoryStore.requireOwnsOrShared(Principal,MemoryScope,String)",
+          "SecuredMemoryStore.requireNotIsolatedAgent(Principal,MemoryScope,String)",
+          "SecuredMemoryStore.journalWithheld(Principal,MemoryScope,String,int)");
+
+  /**
+   * {@link Memory} methods that reach a scope without a principal: the engine-level operator paths
+   * (maintenance, curation, unsecured working-memory access for adapters that own the session).
+   * They are no caller's path; each is listed so a new one is a decision, not an accident.
+   */
+  static final Set<String> OPERATOR_PATHS =
+      Set.of(
+          "Memory.append(MemoryScope,MemoryMessage)",
+          "Memory.session(MemoryScope)",
+          "Memory.clearSession(MemoryScope)",
+          "Memory.compactSession(MemoryScope,Summarizer,int)",
+          "Memory.extract(MemoryScope,MemoryExtractor)",
+          "Memory.deduplicate(MemoryScope,double)",
+          "Memory.consolidate(MemoryScope,String,Duration,int,Summarizer)",
+          "Memory.maintain(MemoryScope)");
+
+  static String key(Method method) {
+    return method.getDeclaringClass().getSimpleName()
+        + "."
+        + method.getName()
+        + Arrays.stream(method.getParameterTypes())
+            .map(Class::getSimpleName)
+            .collect(Collectors.joining(",", "(", ")"));
+  }
+
+  private static Set<String> publicMethods(Class<?> type, boolean withPrincipal) {
+    var out = new TreeSet<String>();
+    for (var method : type.getMethods()) {
+      if (method.getDeclaringClass() != type) {
+        continue;
+      }
+      var params = List.of(method.getParameterTypes());
+      if (withPrincipal && params.contains(Principal.class)) {
+        out.add(key(method));
+      }
+      if (!withPrincipal
+          && !params.contains(Principal.class)
+          && params.contains(MemoryScope.class)) {
+        out.add(key(method));
+      }
+    }
+    return out;
+  }
+
+  @Test
+  void everyPathTakingAPrincipalHasACell() {
+    var paths = new TreeSet<String>();
+    paths.addAll(publicMethods(Memory.class, true));
+    paths.addAll(publicMethods(SecuredMemoryStore.class, true));
+    paths.removeAll(NOT_PATHS);
+    var covered = cells().stream().map(Cell::path).collect(Collectors.toCollection(TreeSet::new));
+
+    assertThat(covered).as("cells naming no real method").isSubsetOf(paths);
+    assertThat(paths).as("paths without a cell").isSubsetOf(covered);
+    assertThat(NOT_PATHS)
+        .as("exemptions naming no real method")
+        .allSatisfy(
+            name ->
+                assertThat(
+                        Stream.concat(
+                                publicMethods(Memory.class, true).stream(),
+                                publicMethods(SecuredMemoryStore.class, true).stream())
+                            .toList())
+                    .contains(name));
+  }
+
+  @Test
+  void everyScopePathWithoutAPrincipalIsDeclaredAnOperatorPath() {
+    assertThat(publicMethods(Memory.class, false)).isEqualTo(new TreeSet<>(OPERATOR_PATHS));
+  }
+
+  static Stream<Arguments> table() {
+    return cells().stream().map(Arguments::of);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("table")
+  void anotherAgentWithoutAGrantReachesNothingAndTheRefusalIsJournalled(Cell cell) {
+    var policy = new IsolationPolicy(false, false, true, List.of());
+    try (var allowed = new Fixture(policy)) {
+      assertThat(cell.probe().reaches(allowed, cell.permitted()))
+          .as("%s as %s (the control)", cell.path(), cell.permitted().id())
+          .isTrue();
+    }
+    try (var isolated = new Fixture(policy)) {
+      assertThat(cell.probe().reaches(isolated, CODER)).as("%s as coder", cell.path()).isFalse();
+      assertThat(isolated.deniedLineNames("coder"))
+          .as("%s journals the refusal: %s", cell.path(), isolated.lines)
+          .isTrue();
+    }
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("table")
+  void withIsolationOffAnotherAgentReachesEverythingAsBefore(Cell cell) {
+    try (var open = new Fixture(IsolationPolicy.open())) {
+      assertThat(cell.probe().reaches(open, CODER)).as("%s as coder", cell.path()).isTrue();
+    }
+  }
+
+  // ---------------------------------------------------------------------- grants and the cap
+
+  static Stream<Arguments> grantedReads() {
+    Map<String, Probe> reads = new LinkedHashMap<>();
+    for (var cell : cells()) {
+      if (Set.of(
+              "Memory.get(Principal,MemoryScope,String)",
+              "Memory.verifications(Principal,MemoryScope,String)",
+              "Memory.recall(Principal,MemoryScope,String,int)",
+              "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter)",
+              "Memory.history(Principal,MemoryScope,String,String)",
+              "Memory.since(Principal,MemoryScope,Instant)",
+              "Memory.projection(Principal,MemoryScope)",
+              "Memory.journalHistory(Principal,MemoryScope,String)",
+              "SecuredMemoryStore.get(Principal,MemoryScope,String)",
+              "SecuredMemoryStore.history(Principal,MemoryScope,String,String)",
+              "SecuredMemoryStore.since(Principal,MemoryScope,Instant)")
+          .contains(cell.path())) {
+        reads.put(cell.path(), cell.probe());
+      }
+    }
+    return reads.entrySet().stream().map(e -> Arguments.of(e.getKey(), e.getValue()));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("grantedReads")
+  void aGrantOpensTheReadPathsAndIsJournalled(String path, Probe probe) {
+    var policy =
+        new IsolationPolicy(false, false, true, List.of(new AgentGrant("coder", "planner", 10)));
+    try (var granted = new Fixture(policy)) {
+      assertThat(probe.reaches(granted, CODER)).as(path).isTrue();
+      assertThat(granted.lines)
+          .anySatisfy(
+              line -> assertThat(line.outcome()).isEqualTo(AdmissionJournal.Outcome.GRANT_USED));
+    }
+  }
+
+  @Test
+  void theCapBoundsSinceAndTheProjectionNotOnlyRecall() {
+    var policy =
+        new IsolationPolicy(false, false, true, List.of(new AgentGrant("coder", "planner", 1)));
+    try (var capped = new Fixture(policy)) {
+      var seen = capped.memory.since(CODER, JORDAN, Instant.MIN);
+      assertThat(seen.stream().filter(r -> r.scope().agentId().isPresent())).hasSize(1);
+      var projected = String.join("\n", capped.memory.projection(CODER, JORDAN).values());
+      var plannerLines =
+          Stream.of(SECRET, "Dana owns", "freezes Thursday", "freezes Monday", "Staged by")
+              .filter(projected::contains)
+              .count();
+      assertThat(plannerLines).isLessThanOrEqualTo(1);
+    }
+  }
+
+  @Test
+  void aGrantNeverOpensAnotherAgentsWorkingMemory() {
+    var policy =
+        new IsolationPolicy(false, false, true, List.of(new AgentGrant("coder", "planner", 10)));
+    try (var granted = new Fixture(policy)) {
+      assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
+          .isThrownBy(() -> granted.memory.session(CODER, JORDAN.withSession("plan-1")));
+    }
+  }
+
+  // ---------------------------------------------------------------------- required components
+
+  @Test
+  void requiredComponentsHoldOnWorkingMemoryAndPromotionToo() {
+    var policy = new IsolationPolicy(true, false, false, List.of());
+    try (var f = new Fixture(policy)) {
+      var noAgent = JORDAN.withSession("user-session");
+      assertThatExceptionOfType(SecuredMemoryStore.MissingScopeComponentException.class)
+          .isThrownBy(() -> f.memory.append(USER, noAgent, MemoryMessage.user("hi", later())));
+
+      // A session staged before the policy changed promotes nothing without its agent component.
+      f.memory.secured().isolation(IsolationPolicy.open());
+      f.memory.append(USER, noAgent, MemoryMessage.user("Jordan likes tea.", later()));
+      f.memory.extract(
+          noAgent, (messages, now) -> List.of(ExtractedMemory.semantic("Jordan likes tea.")));
+      f.memory.secured().isolation(policy);
+      assertThatExceptionOfType(SecuredMemoryStore.MissingScopeComponentException.class)
+          .isThrownBy(() -> f.memory.promote(USER, noAgent));
+
+      f.memory.promote(PLANNER, PLANNER_SESSION);
+      assertThat(f.memory.engine().records(JORDAN))
+          .anySatisfy(record -> assertThat(record.content()).isEqualTo("Staged by planner."));
+    }
+  }
+
+  @Test
+  void anAgentWritesOnlyAsItself() {
+    var policy = new IsolationPolicy(false, false, true, List.of());
+    try (var f = new Fixture(policy)) {
+      assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
+          .isThrownBy(() -> f.memory.remember(CODER, ownedBy("planner", "forged", "Forged.")));
+      var own = f.memory.remember(CODER, ownedBy("coder", "mine", "Mine."));
+      assertThat(own).isNotInstanceOf(AdmissionDecision.Refused.class);
+      assertThat(f.memory.engine().get(JORDAN, "mine")).isPresent();
+      assertThat(f.memory.engine().get(JORDAN, "forged")).isEmpty();
+    }
+  }
+}

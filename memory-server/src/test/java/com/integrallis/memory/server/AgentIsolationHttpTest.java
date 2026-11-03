@@ -18,8 +18,10 @@ package com.integrallis.memory.server;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -143,6 +145,74 @@ class AgentIsolationHttpTest {
     assertThat(plannerHitsFor("planner")).as("the owner sees its own").isEqualTo(2);
     assertThat(plannerHitsFor("coder")).as("granted, capped at 1").isEqualTo(1);
     assertThat(plannerHitsFor("reviewer")).as("no grant").isZero();
+  }
+
+  private String storeAsPlanner(String text) throws Exception {
+    var body =
+        send(
+                "/api/v1/memories",
+                Map.of(
+                    "userId",
+                    "iso-dana",
+                    "agentId",
+                    "planner",
+                    "memoryType",
+                    "semantic",
+                    "text",
+                    text,
+                    "authority",
+                    "AGENT"))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return json.readTree(body).path("data").path("id").asString();
+  }
+
+  @Test
+  void getUpdateDeleteAndTheToolsHoldTheSameLineAsSearch() throws Exception {
+    var id = storeAsPlanner("Planner: the rollback plan is in the runbook.");
+    var path = "/api/v1/memories/semantic/" + id;
+
+    mvc.perform(get(path).param("agentId", "planner")).andExpect(status().isOk());
+    mvc.perform(get(path).param("agentId", "coder")).andExpect(status().isOk());
+    mvc.perform(get(path).param("agentId", "reviewer")).andExpect(status().isForbidden());
+
+    mvc.perform(
+            put(path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "userId",
+                            "iso-dana",
+                            "agentId",
+                            "coder",
+                            "memoryType",
+                            "semantic",
+                            "text",
+                            "Coder: no rollback plan.",
+                            "authority",
+                            "AGENT"))))
+        .andExpect(status().isForbidden());
+    mvc.perform(delete(path).param("agentId", "reviewer")).andExpect(status().isForbidden());
+
+    var tool =
+        mvc.perform(
+                post("/api/v1/memories/tools/memory_get")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        json.writeValueAsString(
+                            Map.of("userId", "iso-dana", "agentId", "reviewer", "memoryId", id))))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(json.readTree(tool).path("data").asString())
+        .startsWith("Not permitted")
+        .doesNotContain("rollback");
+
+    mvc.perform(delete(path).param("agentId", "planner")).andExpect(status().isOk());
   }
 
   @Test
