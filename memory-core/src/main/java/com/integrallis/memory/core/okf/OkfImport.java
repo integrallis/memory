@@ -23,6 +23,7 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.Trust;
 import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.api.temporal.StaleAfter;
 import com.integrallis.memory.api.temporal.TemporalValidity;
 import com.integrallis.memory.core.MemoryStore;
 import java.nio.file.Path;
@@ -54,10 +55,13 @@ import java.util.TreeMap;
  *   <li>the concept id becomes the claim key, subject {@code okf:<id>} and predicate {@code
  *       okf:concept}, so re-importing a changed concept contradicts and supersedes the old reading
  *       through admission rather than duplicating it;
+ *   <li>{@code status} and {@code stale_after} become the record's authored lifecycle (#58), under
+ *       the same keys ({@link com.integrallis.memory.api.model.AuthoredStatus}, {@link
+ *       StaleAfter}); a value OKF does not define is kept as {@code okf.*} and reported instead;
  *   <li>everything else ({@code title}, {@code description}, {@code resource}, {@code tags}, {@code
- *       status}, {@code governance}, {@code stale_after}, {@code code_refs}, {@code sources},
- *       {@code generated.by}, links and unknown keys) is kept verbatim as {@code okf.*} metadata
- *       and listed in the report as homeless: preserved, but nothing in the store acts on it.
+ *       governance}, {@code code_refs}, {@code sources}, {@code generated.by}, links and unknown
+ *       keys) is kept verbatim as {@code okf.*} metadata and listed in the report as homeless:
+ *       preserved, but nothing in the store acts on it.
  * </ul>
  *
  * <p>The record id is {@code <concept id>--<12 hex digits of the record's content hash>}, so the
@@ -217,9 +221,22 @@ public final class OkfImport {
     keep(metadata, homeless, "description", concept.description());
     keep(metadata, homeless, "resource", concept.resource());
     keep(metadata, homeless, "tags", String.join(",", concept.tags()));
-    keep(metadata, homeless, "status", concept.status());
+    // The authored lifecycle (#58) is first-class under OKF's own names. A value that is not one
+    // OKF defines stays homeless, verbatim, with the reason: carrying a misspelt status as if it
+    // were read, or guessing a date, would act on something the author did not write.
+    var status = com.integrallis.memory.api.model.AuthoredStatus.parse(concept.status());
+    if (status.isPresent()) {
+      metadata.put(com.integrallis.memory.api.model.AuthoredStatus.KEY, status.get().declared());
+    } else if (keep(metadata, homeless, "status", concept.status())) {
+      homeless.add("status (not carried as lifecycle: not draft|stable|deprecated)");
+    }
     keep(metadata, homeless, "governance", concept.governance());
-    keep(metadata, homeless, "stale_after", concept.staleAfter());
+    var staleAfter = StaleAfter.parse(concept.staleAfter());
+    if (staleAfter.isPresent()) {
+      metadata.put(StaleAfter.KEY, StaleAfter.declared(staleAfter.get()));
+    } else if (keep(metadata, homeless, "stale_after", concept.staleAfter())) {
+      homeless.add("stale_after (not carried as lifecycle: not a YYYY-MM-DD date)");
+    }
     keep(metadata, homeless, "code_refs", String.join(",", concept.codeRefs()));
     keep(metadata, homeless, "links", String.join(",", concept.links()));
     if (!concept.sources().isEmpty()) {
@@ -304,13 +321,15 @@ public final class OkfImport {
         .replaceAll("^-+|-+$", "");
   }
 
-  private static void keep(
+  /** Keeps a value as {@code okf.<key>} and lists it as homeless; whether there was one. */
+  private static boolean keep(
       Map<String, String> metadata, List<String> homeless, String key, String value) {
     if (value == null || value.isBlank()) {
-      return;
+      return false;
     }
     metadata.put(META + key, value);
     homeless.add(key);
+    return true;
   }
 
   private static String json(List<Map<String, String>> list) {

@@ -158,6 +158,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- The authored lifecycle (W8.9, #58). `status` (draft, stable, deprecated) and `stale_after`
+  (`YYYY-MM-DD`) are first-class record metadata under OKF's own keys, read through
+  `AuthoredStatus.of` and `StaleAfter.of`, and both are part of the content hash. Lifecycle
+  maintenance closes every open memory whose date has come with a new `InvalidationReason.STALE`
+  claim at the start of the date, UTC, recorded when maintenance ran, on every type and pinned or
+  not; nothing is deleted, and `MaintenanceStats.stale()` (and `stale` in the maintenance
+  response) counts them. A stale memory re-asserted with a later date or none is a new content hash
+  and reappears. Status is surfaced, not filtered. OKF import maps both keys to the first-class
+  fields (an unreadable value stays `okf.*` and is reported) and export writes them back; the
+  projection renders an authored status in `status` for an open record. REST takes `status` and
+  `staleAfter` on store and update (anything else is a 400) and returns them on every record;
+  `/api/v1/config` reports `authoredLifecycle`.
 - A complete, readable journal (W8.1, #50) and verification listing (W8.2, #51). The three
   record-changing operations that wrote no line now do: a direct `remember` (ADMITTED, "direct
   write"), an outright `forget` (EXCISED), and the closed version in `supersede` (RETIRED, `otherId`

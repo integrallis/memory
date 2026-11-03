@@ -16,12 +16,14 @@
 package com.integrallis.memory.server.api;
 
 import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.model.AuthoredStatus;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.api.temporal.StaleAfter;
 import com.integrallis.memory.api.types.MemoryTypePolicy;
 import com.integrallis.memory.api.types.MemoryTypeSpec;
 import com.integrallis.memory.core.LifecycleMaintenance;
@@ -188,6 +190,7 @@ public class MemoryApiController {
     if (request.isPinned()) {
       metadata.put(LifecycleMaintenance.PINNED_KEY, "true");
     }
+    putLifecycle(metadata, request);
 
     // Fact-level storage, when configured: a page stored whole cannot notice that one sentence
     // in it has since been contradicted, because retrieval returns the page and the model cannot
@@ -443,6 +446,7 @@ public class MemoryApiController {
     } else {
       metadata.remove(LifecycleMaintenance.PINNED_KEY);
     }
+    putLifecycle(metadata, request);
 
     var replacement =
         MemoryRecord.create(newId(), old.scope(), type, request.text(), metadata, Instant.now());
@@ -603,6 +607,8 @@ public class MemoryApiController {
                         "evicted", stats.evicted(),
                         "belowThreshold", stats.belowThreshold())));
     report.put("lifecycle", byType);
+    // Authored staleness (#58) is the author's, not a type's, so it is one count for the pass.
+    report.put("stale", lifecycle.stale());
 
     if (Boolean.parseBoolean(String.valueOf(request.getOrDefault("deduplicate", "true")))) {
       var similarity =
@@ -900,7 +906,36 @@ public class MemoryApiController {
         "true".equals(record.metadata().get(LifecycleMaintenance.PINNED_KEY)),
         csvList(record.metadata().get("topics")),
         csvList(record.metadata().get("entities")),
-        record.metadata());
+        record.metadata(),
+        AuthoredStatus.of(record.metadata()).map(AuthoredStatus::declared).orElse(null),
+        StaleAfter.of(record.metadata()).map(StaleAfter::declared).orElse(null));
+  }
+
+  /**
+   * The authored lifecycle a request declares (#58), validated before anything runs. A value that
+   * is not one OKF defines is refused rather than stored: a misspelt status would be surfaced as if
+   * the author had said it, and a date that does not parse would silently never retire anything.
+   * Absent leaves the metadata as it is, which on an update keeps the old reading's values.
+   */
+  private static void putLifecycle(Map<String, String> metadata, MemoryRequest request) {
+    if (request.status() != null && !request.status().isBlank()) {
+      var status =
+          AuthoredStatus.parse(request.status())
+              .orElseThrow(
+                  () ->
+                      new IllegalArgumentException(
+                          "status must be draft, stable or deprecated: " + request.status()));
+      metadata.put(AuthoredStatus.KEY, status.declared());
+    }
+    if (request.staleAfter() != null && !request.staleAfter().isBlank()) {
+      var date =
+          StaleAfter.parse(request.staleAfter())
+              .orElseThrow(
+                  () ->
+                      new IllegalArgumentException(
+                          "staleAfter must be a YYYY-MM-DD date: " + request.staleAfter()));
+      metadata.put(StaleAfter.KEY, StaleAfter.declared(date));
+    }
   }
 
   private static Principal principalOf(String userId, String tenant) {

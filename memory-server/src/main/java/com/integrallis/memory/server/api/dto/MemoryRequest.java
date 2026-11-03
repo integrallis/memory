@@ -53,7 +53,13 @@ public record MemoryRequest(
     // The agent writing, when an agent is the principal (#83): the memory is scoped to it, and
     // under
     // agent isolation other agents read it only through a grant. Absent means the user writes.
-    String agentId) {
+    String agentId,
+    // The authored lifecycle (#58), under OKF's names: draft, stable or deprecated. Surfaced on
+    // every hit, never filtered on. A value that is not one of the three is a 400.
+    String status,
+    // The author's review date (#58), YYYY-MM-DD: maintenance retires the memory as STALE from the
+    // start of that date, UTC. Anything else is a 400. On an update, absent keeps the old value.
+    String staleAfter) {
 
   /** Jackson 3 refuses to map a missing field into a primitive; absent means unpinned. */
   public boolean isPinned() {

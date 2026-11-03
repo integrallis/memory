@@ -163,7 +163,10 @@ class OkfImportTest {
         .containsEntry("okf.title", "Deploy freeze")
         .containsEntry("okf.resource", "https://example.com/runbooks/billing")
         .containsEntry("okf.tags", "billing,deploys")
-        .containsEntry("okf.stale_after", "2026-12-31")
+        // #58: the authored lifecycle is first-class, under OKF's own names, not homeless.
+        .containsEntry("status", "stable")
+        .containsEntry("stale_after", "2026-12-31")
+        .doesNotContainKeys("okf.status", "okf.stale_after")
         .containsEntry("okf.generated.by", "user:jordan")
         .containsEntry("okf.links", "facts/minimal")
         .containsEntry("okf.owner", "platform-team")
@@ -174,7 +177,8 @@ class OkfImportTest {
                 + "\"title\":\"Ops review\"}]");
     assertThat(record.metadata().get("okf.attestation")).contains("runtime: python3.12");
     assertThat(report.homeless().get("facts/deploy-freeze"))
-        .contains("title", "stale_after", "sources", "owner", "attestation", "links")
+        .contains("title", "sources", "owner", "attestation", "links")
+        .doesNotContain("status", "stale_after")
         .anyMatch(k -> k.startsWith("verified[1]") && k.contains("predates generated.at"));
 
     assertThat(item(report, "facts/title-only").outcome()).isEqualTo(Outcome.ADMITTED);
@@ -200,6 +204,75 @@ class OkfImportTest {
     assertThat(store.get(SCOPE, first.recordId()).orElseThrow().validity().isOpenValidity())
         .isFalse();
     assertThat(store.get(SCOPE, second.recordId()).orElseThrow().content()).contains("an edit");
+  }
+
+  @Test
+  void anUnreadableStatusOrDateStaysHomelessAndSaysWhy(@TempDir Path dir) throws IOException {
+    copy(resource("okf/edge"), dir);
+    var file = dir.resolve("facts/deploy-freeze.md");
+    Files.writeString(
+        file,
+        Files.readString(file)
+            .replace("status: stable", "status: retired")
+            .replace("stale_after: 2026-12-31", "stale_after: next spring"));
+
+    var report = importOf(dir);
+
+    var record = store.get(SCOPE, item(report, "facts/deploy-freeze").recordId()).orElseThrow();
+    assertThat(record.metadata())
+        .containsEntry("okf.status", "retired")
+        .containsEntry("okf.stale_after", "next spring")
+        .doesNotContainKeys("status", "stale_after");
+    assertThat(report.homeless().get("facts/deploy-freeze"))
+        .contains("status", "stale_after")
+        .anyMatch(k -> k.startsWith("status (not carried as lifecycle"))
+        .anyMatch(k -> k.startsWith("stale_after (not carried as lifecycle"));
+  }
+
+  @Test
+  void anImportedConceptGoesStaleOnItsOwnDateAndAReimportWithALaterDateBringsItBack(
+      @TempDir Path dir) throws IOException {
+    copy(resource("okf/edge"), dir);
+    var first = item(importOf(dir), "facts/deploy-freeze");
+    var due = Instant.parse("2026-12-31T00:00:00Z");
+    var maintenance =
+        new com.integrallis.memory.core.LifecycleMaintenance(
+            com.integrallis.memory.core.types.TypeRegistry.withBuiltIns(), "maintenance");
+
+    assertThat(maintenance.maintain(store, SCOPE, due.minusSeconds(1)).stale()).isZero();
+    assertThat(maintenance.maintain(store, SCOPE, due).stale()).isEqualTo(1);
+    var stale = store.get(SCOPE, first.recordId()).orElseThrow();
+    assertThat(stale.validity().invalidations())
+        .singleElement()
+        .satisfies(
+            c ->
+                assertThat(c.reason())
+                    .isEqualTo(com.integrallis.memory.api.temporal.InvalidationReason.STALE));
+
+    var file = dir.resolve("facts/deploy-freeze.md");
+    Files.writeString(
+        file, Files.readString(file).replace("stale_after: 2026-12-31", "stale_after: 2027-06-30"));
+    var reaffirmedAt = due.plusSeconds(3600);
+    var again =
+        OkfImport.importBundle(
+            store, SCOPE, dir, EMBEDDER, AdmissionSettings.defaults(), reaffirmedAt);
+
+    var back = item(again, "facts/deploy-freeze");
+    assertThat(back.outcome()).isEqualTo(Outcome.ADMITTED);
+    assertThat(back.recordId()).isNotEqualTo(first.recordId());
+    assertThat(
+            store
+                .recall(
+                    SCOPE,
+                    "billing deploy Fridays",
+                    EMBEDDER.embed("billing deploy Fridays"),
+                    10,
+                    MemoryFilter.any(),
+                    reaffirmedAt)
+                .stream()
+                .map(com.integrallis.memory.api.model.MemoryRecord::id))
+        .contains(back.recordId())
+        .doesNotContain(first.recordId());
   }
 
   @Test

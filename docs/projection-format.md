@@ -100,7 +100,7 @@ reads this table and requires that its keys are exactly the keys the fixture use
 | `type` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.typeId` | the type id verbatim; `memory-index` and `memory-history` on the two navigation concepts |
 | `name` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.id` | the id; `MEMORY` and `CLOSED` on the navigation concepts |
 | `description` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.content` | first line of the content, whitespace collapsed; over 150 characters, the first 149 and `…`; `(empty)` for blank content |
-| `status` | closed records | `TemporalValidity` | `deprecated` when the record is closed; absent otherwise |
+| `status` | records | `TemporalValidity`, `AuthoredStatus` (metadata `status`, #58) | `deprecated` when the record is closed, whatever its author said; otherwise the authored `draft`, `stable` or `deprecated` when the record has one; absent otherwise. The authored value also stays in `memory.metadata` |
 | `generated` | records | `WriteAuthority` (metadata `authority`), `TemporalValidity.recordedAt` | `by: "authority:<AUTHORITY>"` (`UNKNOWN` when the record has none), `at:` recordedAt |
 | `verified` | records | `Verification.allOf(metadata)` | one entry per event in stored order: `by: "writer:<by>"`, `at`, `trust` (the conferred `Trust`), `note` when present |
 | `memory.id` | records | `MemoryRecord.id` | verbatim, whatever the file name |
@@ -136,11 +136,17 @@ metadata is `memory.metadata` plus `verified` re-encoded with `Verification.enco
 - `access` (`AccessPolicy`): a projection renders what one principal may read. Visibility labels
   written into files would be read as if they were enforced, and on a file system they are not.
   This is a decision, open to reversal if a consumer needs the labels.
-- OKF `title`, `resource`, `tags`, `stale_after`, `sources`: no record field carries them.
-  `stale_after` could be derived from a type's `TtlPolicy`, which the record does not hold. The
+- OKF `title`, `resource`, `tags`, `sources`: no record field carries them. The
   issue text listed `title`, `resource`, `tags` and `timestamp` as required OKF keys; the OKF source
   requires only `type` (`pkg/okf/validator.go` `Validate`) and flags `timestamp` on a v0.2 bundle as
   legacy.
+- OKF `stale_after` as a top-level key (#58). The record does carry it (metadata `stale_after`,
+  `StaleAfter`), and it renders in `memory.metadata`, but it is not promoted: OKF's validator
+  warns that a concept is stale against the wall clock (`today >= stale_after`), so a projection
+  that validates clean today would start drawing that warning on a later day with no change, while
+  the store has already said what staleness means here: maintenance closes the reading with a
+  `STALE` claim and it renders under `history/` as `deprecated`. The OKF export
+  (`docs/okf-import.md`) does write the key, because its reader is OKF.
 
 ## `MEMORY.md`
 

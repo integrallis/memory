@@ -278,6 +278,11 @@ public class ConfigController {
     config.put("attachments", memory.secured().attachments().describe());
     // Agents as principals (#83): what is required, whether agents are private, which grants exist.
     config.put("isolationPolicy", memory.secured().isolation().describe());
+    // The authored lifecycle (#58): status is surfaced and not filtered, stale_after retires as
+    // STALE when maintenance runs. Not per type: both are the author's, on each record.
+    config.put(
+        "authoredLifecycle",
+        com.integrallis.memory.core.LifecycleMaintenance.describeAuthoredLifecycle());
     // Whether the invalidation-event webhook (#26) can retire claims on this server.
     config.put("eventsEnabled", String.valueOf(profile.eventsEnabled()));
     // The deployment profile (#36, #37): its name, its hash, and every field as applied.
