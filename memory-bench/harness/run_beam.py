@@ -340,7 +340,7 @@ def main():
 def bench_store(client, unit, user_id):
     """Store one unit with its anchor as the event time (the client's store() takes a position; the
     anchor is a date, so the request is made directly)."""
-    payload = {"text": unit["text"], "memoryType": "semantic", "userId": user_id, "topics": ["beam"], "namespace": "beam"}
+    payload = {"text": unit["text"], "memoryType": "semantic", "authority": "IMPORT", "userId": user_id, "topics": ["beam"], "namespace": "beam"}
     if unit.get("when") is not None:
         payload["occurredAt"] = unit["when"].isoformat().replace("+00:00", "Z")
     r = requests.post(f"{client.base_url}/api/v1/memories", json=payload, timeout=1800)

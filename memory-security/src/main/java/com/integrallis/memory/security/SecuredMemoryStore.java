@@ -86,6 +86,30 @@ public final class SecuredMemoryStore {
     }
   }
 
+  /**
+   * Thrown when a write reaches the secured surface without a write authority (#22).
+   *
+   * <p>A refusal, not a default: every surface stamps whose authority its writes carry (REST from
+   * the request, MCP as the agent's tool, consolidation as itself), so a write arriving without one
+   * came from a path nobody accounted for, and guessing an authority for it would make the policy
+   * that reads it meaningless.
+   */
+  public static final class MissingWriteAuthorityException extends IllegalArgumentException {
+    private static final long serialVersionUID = 1L;
+
+    public MissingWriteAuthorityException(String recordId) {
+      super(
+          "memory "
+              + recordId
+              + " carries no write authority (metadata '"
+              + com.integrallis.memory.api.provenance.WriteAuthority.KEY
+              + "'); one of "
+              + java.util.Arrays.toString(
+                  com.integrallis.memory.api.provenance.WriteAuthority.values())
+              + " is required");
+    }
+  }
+
   public Optional<MemoryRecord> get(Principal principal, MemoryScope scope, String id) {
     requireTenant(principal, scope);
     var record = store.get(scope, id);
@@ -184,6 +208,11 @@ public final class SecuredMemoryStore {
       MemoryGovernor governor,
       Instant now) {
     requireTenant(principal, candidate.scope());
+    // Read strictly: a misspelled authority is refused with the parser's message, an absent one
+    // here.
+    if (com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata()).isEmpty()) {
+      throw new MissingWriteAuthorityException(candidate.id());
+    }
     if (!evaluator.permits(principal, candidate, Permission.WRITE)) {
       throw new AccessDeniedException(principal, "write into " + candidate.scope().segmentKey());
     }

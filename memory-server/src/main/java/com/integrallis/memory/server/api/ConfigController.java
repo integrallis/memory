@@ -268,6 +268,8 @@ public class ConfigController {
     config.put("trust", trustPolicy.describe());
     config.put("trunks", trunks.describe());
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
+    // Who may admit and who may supersede, per scope (#22), read from the store that enforces it.
+    config.put("admissionPolicy", memory.engine().writePolicies().describe());
     // Erasure is reported as two facts, not one, because either alone is misleading: a route can
     // be exposed with nothing able to authorise it, and an authority can be installed on a server
     // whose route is off. An operator asking "can anything destroy a segment here" needs both.

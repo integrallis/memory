@@ -18,6 +18,7 @@ package com.integrallis.memory.server.api;
 import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.temporal.InvalidationReason;
@@ -157,11 +158,15 @@ public class MemoryApiController {
       @Valid @RequestBody MemoryRequest request) {
     requireKnownType(request.memoryType());
 
+    // Refused before anything else runs (#22), fact extraction included: a write with no authority,
+    // or one naming no authority, costs nothing and is a 400.
+    var authority = authorityOf(request);
     var tenant = namespaceOf(request.namespace());
     var scope = MemoryScope.of(tenant, request.userId());
     subjects.note(tenant, request.userId());
 
     var metadata = new HashMap<String, String>();
+    metadata.put(WriteAuthority.KEY, authority.name());
     // The receiver decides how much this is believed. Anything the payload claimed is dropped
     // first: honouring a caller-declared level would be an elaborate way of asking a hostile
     // party how much to believe them, and it walks straight past the supersession gate.
@@ -217,9 +222,18 @@ public class MemoryApiController {
             newId(), scope, request.memoryType(), request.text(), metadata, occurredAt(request));
     var decision = memory.remember(principalOf(request.userId(), tenant), record);
 
+    // Nothing was written: the scope's write policy does not let this authority admit (#22). A
+    // refusal, so 403 with the reason, never the 201 every written path answers with.
+    if (decision instanceof AdmissionDecision.Refused refused) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .body(ApiResponse.error("Not stored: " + refused.reason()));
+    }
     var stored =
         switch (decision) {
           case AdmissionDecision.Admitted admitted -> admitted.candidate();
+          case AdmissionDecision.SupersessionDenied denied -> denied.candidate();
+          case AdmissionDecision.Refused refused ->
+              throw new IllegalStateException("handled above");
           // Written, so the caller gets its record back — but nothing was retired, and the
           // response message says so rather than implying the belief moved.
           case AdmissionDecision.ContradictsUntrusted unseated -> unseated.candidate();
@@ -260,6 +274,12 @@ public class MemoryApiController {
                   + unseated.incumbentTrust();
           case AdmissionDecision.ExactDuplicate duplicate ->
               "Nothing written: identical content already stored as " + duplicate.existingId();
+          case AdmissionDecision.SupersessionDenied denied ->
+              "Memory created, but it did not supersede "
+                  + denied.unseatedId()
+                  + ": this scope does not let "
+                  + denied.deniedAuthority()
+                  + " writes replace an existing memory";
           case AdmissionDecision.NearDuplicate near ->
               String.format(
                   "Memory created as a near duplicate of %s (similarity %.2f); both are stored",
@@ -403,6 +423,8 @@ public class MemoryApiController {
     memory.invalidate(who, old.scope(), old.id(), InvalidationReason.SUPERSEDED);
 
     var metadata = new HashMap<>(old.metadata());
+    // An update is a new write by whoever made it: the requester's authority replaces the old one.
+    metadata.put(WriteAuthority.KEY, authorityOf(request).name());
     putCsv(metadata, "topics", request.topics());
     putCsv(metadata, "entities", request.entities());
     if (request.isPinned()) {
@@ -696,6 +718,14 @@ public class MemoryApiController {
               + ")");
     }
     return ResponseEntity.ok(ApiResponse.success(spec.get().call(arguments)));
+  }
+
+  /** The request's write authority (#22); absent or unknown is a refusal (400), never a default. */
+  private static WriteAuthority authorityOf(MemoryRequest request) {
+    if (request.authority() == null || request.authority().isBlank()) {
+      throw new SecuredMemoryStore.MissingWriteAuthorityException("(request)");
+    }
+    return WriteAuthority.parse(request.authority());
   }
 
   @ExceptionHandler(IllegalArgumentException.class)

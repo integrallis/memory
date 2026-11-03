@@ -91,7 +91,15 @@ class LastWriteWinsTest {
         SCOPE,
         MemoryType.SEMANTIC,
         "jordan speaks " + language,
-        Map.of("subject", "jordan", "predicate", "speaks", "cardinality", "many"),
+        Map.of(
+            "subject",
+            "jordan",
+            "predicate",
+            "speaks",
+            "cardinality",
+            "many",
+            "authority",
+            "HUMAN"),
         at);
   }
 

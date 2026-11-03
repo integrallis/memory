@@ -148,10 +148,11 @@ public record MemoryRecord(
   }
 
   /**
-   * A SHA-256 digest over the memory's <em>content fields only</em> — type, content, and metadata.
-   * Timestamps, access state, importance, strength, and validity are excluded, so a record that has
-   * merely been read, re-scored, or had its validity closed keeps the same hash. This is the exact
-   * dedup key: two memories with equal hashes carry identical content.
+   * A SHA-256 digest over the memory's <em>content fields only</em> — type, content, and metadata
+   * other than the write authority. Timestamps, access state, importance, strength, and validity
+   * are excluded, so a record that has merely been read, re-scored, or had its validity closed
+   * keeps the same hash. This is the exact dedup key: two memories with equal hashes carry
+   * identical content.
    */
   public String contentHash() {
     var digest = sha256();
@@ -164,6 +165,13 @@ public record MemoryRecord(
     digest.update(utf8(content));
     // Sorted so the digest is independent of the metadata map's iteration order.
     for (var entry : new TreeMap<>(metadata).entrySet()) {
+      if (entry.getKey().equals(com.integrallis.memory.api.provenance.WriteAuthority.KEY)) {
+        // Who wrote a memory does not change what it says (#22): the same text from a hook and
+        // from a person is one memory, and the duplicate's decision still carries its own writer's
+        // authority into the journal. No record held this key before it existed, so no stored
+        // hash changes.
+        continue;
+      }
       digest.update(separator());
       digest.update(utf8(entry.getKey()));
       digest.update(separator());

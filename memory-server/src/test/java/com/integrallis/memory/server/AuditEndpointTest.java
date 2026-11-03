@@ -88,7 +88,8 @@ class AuditEndpointTest {
         SCOPE,
         MemoryType.SEMANTIC,
         value,
-        Map.of("subject", "jordan", "predicate", "city", "cardinality", "one"),
+        Map.of(
+            "subject", "jordan", "predicate", "city", "cardinality", "one", "authority", "HUMAN"),
         at);
   }
 

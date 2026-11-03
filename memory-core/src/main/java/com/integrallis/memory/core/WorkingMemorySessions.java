@@ -215,6 +215,15 @@ public final class WorkingMemorySessions {
 
     for (var staged : memory.staged()) {
       var promoted = categorize(staged);
+      if (promoted.metadata().get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)
+          == null) {
+        // Promotion is a surface (#22): a session's turns are the agent's conversation, so what is
+        // promoted from them carries the agent's authority unless the extractor declared another.
+        promoted =
+            promoted.withMetadata(
+                com.integrallis.memory.api.provenance.WriteAuthority.KEY,
+                com.integrallis.memory.api.provenance.WriteAuthority.AGENT.name());
+      }
       var decision =
           longTerm.admit(promoted, embedder.embed(promoted.content()), settings, governor, now);
       switch (decision) {
@@ -236,6 +245,12 @@ public final class WorkingMemorySessions {
           nearDuplicates++;
           byType.merge(promoted.typeId(), 1, Integer::sum);
         }
+        // Written beside an incumbent the agent may not retire here (#22): counted like an
+        // under-trusted contradiction, for the same reason.
+        case AdmissionDecision.SupersessionDenied ignored ->
+            byType.merge(promoted.typeId(), 1, Integer::sum);
+        // Not written: the scope's policy does not let the agent admit; counted nowhere.
+        case AdmissionDecision.Refused ignored -> {}
       }
     }
 

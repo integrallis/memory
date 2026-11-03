@@ -164,7 +164,7 @@ def probe(client_openai, model, label):
 
 
 def store_turn(client, text, user_id, session_id, occurred_at):
-    payload = {"text": text, "memoryType": "semantic", "userId": user_id, "namespace": "locomo",
+    payload = {"text": text, "memoryType": "semantic", "authority": "IMPORT", "userId": user_id, "namespace": "locomo",
                "sessionId": session_id, "source": "locomo", "topics": ["locomo"]}
     if occurred_at is not None:
         payload["occurredAt"] = occurred_at.isoformat().replace("+00:00", "Z")

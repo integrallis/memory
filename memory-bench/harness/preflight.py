@@ -156,7 +156,7 @@ def main():
     def store(item):
         position, chunk = item
         r = requests.post(f"{args.base_url}/api/v1/memories", timeout=1800, json={
-            "text": chunk, "memoryType": "semantic", "userId": user, "namespace": "preflight",
+            "text": chunk, "memoryType": "semantic", "authority": "IMPORT", "userId": user, "namespace": "preflight",
             "occurredAt": (DOC_EPOCH + timedelta(seconds=position)).isoformat().replace("+00:00", "Z")})
         r.raise_for_status()
 

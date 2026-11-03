@@ -143,7 +143,7 @@ class MemoryAutoConfigurationTest {
                       com.integrallis.memory.api.model.MemoryScope.of("default", "default"),
                       "semantic",
                       "Persisted through auto-configuration.",
-                      java.util.Map.of(),
+                      java.util.Map.of("authority", "AGENT"),
                       java.time.Instant.now()));
             });
 

@@ -209,7 +209,8 @@ class SecuredMemoryStoreTest {
   private AdmissionDecision admitAs(Principal principal, String content) {
     return store.admit(
         principal,
-        MemoryRecord.create("p1", JORDAN, MemoryType.SEMANTIC, content, Map.of(), T0),
+        MemoryRecord.create(
+            "p1", JORDAN, MemoryType.SEMANTIC, content, Map.of("authority", "HUMAN"), T0),
         text -> new float[] {0, 1, 0},
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
@@ -247,7 +248,12 @@ class SecuredMemoryStoreTest {
     redacting.admit(
         JORDAN_SELF,
         MemoryRecord.create(
-            "p1", JORDAN, MemoryType.SEMANTIC, "Card 4111 1111 1111 1111 on file.", Map.of(), T0),
+            "p1",
+            JORDAN,
+            MemoryType.SEMANTIC,
+            "Card 4111 1111 1111 1111 on file.",
+            Map.of("authority", "HUMAN"),
+            T0),
         text -> {
           embedded.set(text);
           return new float[] {0, 1, 0};
@@ -274,11 +280,44 @@ class SecuredMemoryStoreTest {
                 rejecting.admit(
                     JORDAN_SELF,
                     MemoryRecord.create(
-                        "p1", JORDAN, MemoryType.SEMANTIC, "SSN 123-45-6789.", Map.of(), T0),
+                        "p1",
+                        JORDAN,
+                        MemoryType.SEMANTIC,
+                        "SSN 123-45-6789.",
+                        Map.of("authority", "HUMAN"),
+                        T0),
                     text -> new float[] {0, 1, 0},
                     AdmissionSettings.defaults(),
                     MemoryGovernor.none(),
                     T1));
     assertThat(engine.get(JORDAN, "p1")).isEmpty();
+  }
+
+  // --- write authority (#22) -------------------------------------------------
+
+  @Test
+  void aWriteWithoutAnAuthorityIsRefusedAtTheSurfaceNotGivenADefault() {
+    assertThatExceptionOfType(SecuredMemoryStore.MissingWriteAuthorityException.class)
+        .isThrownBy(
+            () ->
+                store.admit(
+                    JORDAN_SELF,
+                    MemoryRecord.create(
+                        "p1", JORDAN, MemoryType.SEMANTIC, "Jordan prefers email.", Map.of(), T0),
+                    text -> new float[] {0, 1, 0},
+                    AdmissionSettings.defaults(),
+                    MemoryGovernor.none(),
+                    T1))
+        .withMessageContaining("authority");
+    assertThat(engine.get(JORDAN, "p1")).isEmpty();
+  }
+
+  @Test
+  void aWriteCarryingAnAuthorityIsAdmittedAndKeepsIt() {
+    var decision = admitAs(JORDAN_SELF, "Jordan prefers email.");
+
+    assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
+    assertThat(decision.authority())
+        .contains(com.integrallis.memory.api.provenance.WriteAuthority.HUMAN);
   }
 }
