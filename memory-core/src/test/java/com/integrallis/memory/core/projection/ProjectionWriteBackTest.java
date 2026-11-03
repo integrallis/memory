@@ -1,0 +1,315 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.projection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.admission.AdmissionJournal;
+import com.integrallis.memory.api.admission.AdmissionJournal.Outcome;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.WritePolicies;
+import com.integrallis.memory.api.admission.WritePolicy;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.core.projection.ProjectionWriteBack.Kind;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * #15: an edit to a projected file is an admission. It carries {@code FILE_EDIT} and the file's
+ * path, supersedes rather than overwrites, and anything the store would not admit leaves both the
+ * store and the file as they were.
+ */
+class ProjectionWriteBackTest {
+
+  private static final Instant NOW = Instant.parse("2026-05-01T12:00:00Z");
+
+  @TempDir Path dir;
+  private final List<AdmissionJournal.Entry> lines = new ArrayList<>();
+  private MemoryStore store;
+
+  @BeforeEach
+  void setUp() throws IOException {
+    store = ProjectionScenario.seed(lines);
+    Projection.render(store, ProjectionScenario.SCOPE, dir);
+  }
+
+  @AfterEach
+  void tearDown() {
+    store.close();
+  }
+
+  private ProjectionWriteBack.Report apply() throws IOException {
+    return ProjectionWriteBack.apply(
+        store,
+        ProjectionScenario.SCOPE,
+        dir,
+        text -> new float[] {0, 0, 1},
+        AdmissionSettings.defaults(),
+        NOW);
+  }
+
+  private void edit(String path, String from, String to) throws IOException {
+    var file = dir.resolve(path);
+    var text = Files.readString(file);
+    assertThat(text).as("%s contains the text being edited", path).contains(from);
+    Files.writeString(file, text.replace(from, to));
+  }
+
+  private int journalSize() {
+    return lines.size();
+  }
+
+  @Test
+  void theStrictReaderParsesEveryFileTheRendererWrites() throws Exception {
+    for (var file : ProjectionFormatTest.recordFiles()) {
+      var parsed = FrontMatter.parse(Files.readString(file));
+      assertThat(parsed.values()).as(file.toString()).containsKeys("type", "memory.contentHash");
+      assertThat(ProjectionWriteBack.content(parsed.body()))
+          .isEqualTo(ProjectionFormatTest.content(file));
+    }
+  }
+
+  @Test
+  void anEditedBodySupersedesAndTheOldReadingMovesToHistory() throws IOException {
+    edit(
+        "contact-preference-2.md",
+        "Jordan prefers phone calls for project updates.\n",
+        "Jordan prefers a weekly summary call for project updates.\n");
+
+    var report = apply();
+
+    assertThat(report.changes())
+        .singleElement()
+        .extracting(c -> c.kind())
+        .isEqualTo(Kind.SUPERSEDED);
+    var newId = report.changes().getFirst().detail();
+    assertThat(newId)
+        .startsWith("contact-preference-2--")
+        .hasSize("contact-preference-2--".length() + 12);
+    var current = store.get(ProjectionScenario.SCOPE, newId).orElseThrow();
+    assertThat(current.content())
+        .isEqualTo("Jordan prefers a weekly summary call for project updates.");
+    assertThat(current.metadata())
+        .containsEntry(WriteAuthority.KEY, "FILE_EDIT")
+        .containsEntry("subject", "jordan")
+        .containsEntry("predicate", "prefers_channel");
+
+    assertThat(dir.resolve("history/contact-preference-2.md")).exists();
+    assertThat(dir.resolve("contact-preference-2.md")).doesNotExist();
+    assertThat(dir.resolve(newId + ".md")).content().contains("weekly summary call");
+    assertThat(dir.resolve("MEMORY.md")).content().contains("[" + newId + "](" + newId + ".md)");
+    assertThat(OkfConformance.validate(dir).cleanUnderStrictAndDrift()).isTrue();
+  }
+
+  @Test
+  void theJournalRecordsTheFilePathAsProvenance() throws IOException {
+    edit("contact-preference-2.md", "phone calls", "video calls");
+
+    apply();
+
+    var retired =
+        lines.stream()
+            .filter(
+                l -> l.recordId().equals("contact-preference-2") && l.outcome() == Outcome.RETIRED)
+            .findFirst()
+            .orElseThrow();
+    assertThat(retired.detail()).contains("file:contact-preference-2.md");
+    assertThat(lines.getLast().outcome()).isEqualTo(Outcome.ADMITTED);
+    assertThat(lines.getLast().authority()).contains(WriteAuthority.FILE_EDIT);
+  }
+
+  @Test
+  void anEditThatChangesNothingTheHashCoversIsANoOp() throws IOException {
+    edit(
+        "contact-preference-2.md",
+        "description: \"Jordan prefers phone calls for project updates.\"",
+        "description: \"Phone, please.\"");
+    var before = journalSize();
+
+    var report = apply();
+
+    assertThat(report.changes())
+        .singleElement()
+        .extracting(c -> c.kind())
+        .isEqualTo(Kind.UNCHANGED);
+    assertThat(journalSize()).isEqualTo(before);
+    assertThat(dir.resolve("contact-preference-2.md"))
+        .content()
+        .contains("description: \"Jordan prefers phone calls for project updates.\"");
+  }
+
+  @Test
+  void applyingTheSameEditTwiceWritesOnce() throws IOException {
+    edit("contact-preference-2.md", "phone calls", "video calls");
+    apply();
+    var after = journalSize();
+
+    var again = apply();
+
+    assertThat(again.changes()).isEmpty();
+    assertThat(journalSize()).isEqualTo(after);
+  }
+
+  @Test
+  void malformedFrontMatterNeverReachesTheStoreAndTheFileIsKept() throws IOException {
+    edit("contact-preference-2.md", "memory.scope: \"jordan\"", "memory.scope: jordan");
+    var edited = Files.readString(dir.resolve("contact-preference-2.md"));
+    var before = journalSize();
+    var records = store.records(ProjectionScenario.SCOPE);
+
+    var report = apply();
+
+    var change = report.changes().getFirst();
+    assertThat(change.kind()).isEqualTo(Kind.REFUSED);
+    assertThat(change.detail()).contains("malformed").contains("'memory.scope'");
+    assertThat(journalSize()).isEqualTo(before);
+    assertThat(store.records(ProjectionScenario.SCOPE)).isEqualTo(records);
+    assertThat(dir.resolve("contact-preference-2.md")).hasContent(edited);
+  }
+
+  @Test
+  void aChangedStoreOwnedKeyIsRefusedNamingTheKey() throws IOException {
+    edit(
+        "contact-preference-2.md",
+        "memory.validFrom: \"2026-04-01T09:00:00Z\"",
+        "memory.validFrom: \"2020-01-01T00:00:00Z\"");
+
+    var change = apply().changes().getFirst();
+
+    assertThat(change.kind()).isEqualTo(Kind.REFUSED);
+    assertThat(change.detail()).contains("'memory.validFrom'");
+    assertThat(
+            store
+                .get(ProjectionScenario.SCOPE, "contact-preference-2")
+                .orElseThrow()
+                .validity()
+                .isOpenValidity())
+        .isTrue();
+  }
+
+  @Test
+  void aDeletedFileRetiresTheRecordAsRetractedNeverDeletesIt() throws IOException {
+    Files.delete(dir.resolve("build-before-pr.md"));
+
+    var report = apply();
+
+    assertThat(report.changes())
+        .singleElement()
+        .extracting(c -> c.kind())
+        .isEqualTo(Kind.RETRACTED);
+    var record = store.get(ProjectionScenario.SCOPE, "build-before-pr").orElseThrow();
+    assertThat(record.validity().isOpenValidity()).isFalse();
+    assertThat(record.validity().invalidations())
+        .singleElement()
+        .satisfies(
+            c -> {
+              assertThat(c.reason().name()).isEqualTo("RETRACTED");
+              assertThat(c.writerId()).isEqualTo("file:build-before-pr.md");
+            });
+    assertThat(dir.resolve("history/build-before-pr.md"))
+        .content()
+        .contains("reason: \"RETRACTED\"");
+  }
+
+  @Test
+  void anEditUnderHistoryIsRefusedAndKept() throws IOException {
+    edit("history/contact-preference-1.md", "prefers email", "prefers fax");
+
+    var change = apply().changes().getFirst();
+
+    assertThat(change.kind()).isEqualTo(Kind.REFUSED);
+    assertThat(change.detail()).contains("read-only");
+    assertThat(dir.resolve("history/contact-preference-1.md")).content().contains("prefers fax");
+    assertThat(store.get(ProjectionScenario.SCOPE, "contact-preference-1").orElseThrow().content())
+        .contains("email");
+  }
+
+  @Test
+  void aFileTheStoreDoesNotKnowIsRefusedAndNotDeleted() throws IOException {
+    Files.writeString(dir.resolve("new-idea.md"), "---\nname: \"x\"\n---\nhello\n");
+
+    var change = apply().changes().getFirst();
+
+    assertThat(change.kind()).isEqualTo(Kind.REFUSED);
+    assertThat(dir.resolve("new-idea.md")).exists();
+  }
+
+  @Test
+  void anEditOfAStaleRenderIsAConflictAndWritesNothing() throws IOException {
+    var current = store.get(ProjectionScenario.SCOPE, "contact-preference-2").orElseThrow();
+    store.supersede(
+        ProjectionScenario.SCOPE,
+        current.id(),
+        current.contentHash(),
+        MemoryRecord.create(
+            "contact-preference-3",
+            ProjectionScenario.SCOPE,
+            MemoryType.SEMANTIC,
+            "Jordan prefers chat for project updates.",
+            Map.of("authority", "HUMAN"),
+            NOW),
+        new float[] {1, 0, 1},
+        AdmissionSettings.defaults(),
+        d -> {},
+        NOW,
+        "riley");
+    edit("contact-preference-2.md", "phone calls", "video calls");
+
+    var change =
+        apply().changes().stream()
+            .filter(c -> c.path().equals("contact-preference-2.md"))
+            .findFirst()
+            .orElseThrow();
+
+    assertThat(change.kind()).isEqualTo(Kind.CONFLICT);
+    assertThat(change.detail()).contains("no longer current");
+    assertThat(dir.resolve("contact-preference-2.md")).content().contains("video calls");
+    assertThat(store.records(ProjectionScenario.SCOPE))
+        .noneMatch(r -> r.content().contains("video calls"));
+  }
+
+  @Test
+  void aWritePolicyThatDoesNotAdmitFileEditsRefusesAndKeepsTheMemoryCurrent() throws IOException {
+    store.writePolicies(
+        WritePolicies.of(WritePolicy.of("HUMAN,AGENT,AGENT_TOOL,IMPORT", "HUMAN"), Map.of()));
+    edit("contact-preference-2.md", "phone calls", "video calls");
+
+    var change = apply().changes().getFirst();
+
+    assertThat(change.kind()).isEqualTo(Kind.REFUSED);
+    assertThat(change.detail()).contains("FILE_EDIT");
+    assertThat(
+            store
+                .get(ProjectionScenario.SCOPE, "contact-preference-2")
+                .orElseThrow()
+                .validity()
+                .isOpenValidity())
+        .isTrue();
+    assertThat(dir.resolve("contact-preference-2.md")).content().contains("video calls");
+  }
+}

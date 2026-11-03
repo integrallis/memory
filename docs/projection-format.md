@@ -10,8 +10,9 @@ file per record, an index, a log of the admission journal, and the closed readin
   reads first, in the line shape its tool descriptions prescribe, and each record file carries the
   `name`, `description` and `type` front matter those descriptions ask for.
 
-This document fixes the format. `Projection` (memory-core, #14) renders it; writing back through
-it (#15) is a separate step. Both are held to the fixture this document describes.
+This document fixes the format. `Projection` (memory-core, #14) renders it and
+`ProjectionWriteBack` (#15) admits edits made to it. Both are held to the fixture this document
+describes.
 
 **Fixture.** `memory-core/src/test/resources/projection/v1` is the rendering of
 `ProjectionScenario` (same test package), a store history built through `MemoryStore`'s own
@@ -197,6 +198,32 @@ It refuses, without touching anything, a directory that is not empty and has no 
 carrying `memory.projection`, or that holds anything other than `.md` files at the root and in
 `history/`. A render deletes files, and it must not delete files it did not write because a caller
 gave it the wrong path. Leftover `.<name>.md.tmp` files from an interrupted render are removed.
+
+## Writing back
+
+`ProjectionWriteBack.apply(store, scope, dir, embedder, settings, now)` (#15) admits the changes made
+to a rendered directory, then re-renders it. The projection is not a second store: every change goes
+through `MemoryStore` with the authority `FILE_EDIT`, the scope's write policy, dedup and
+contradiction detection, and the content hash the file was rendered from. Its writer id is
+`file:<path>`, so the admission journal's `RETIRED` line for the old version names the file.
+
+| change on disk | outcome |
+|---|---|
+| a record file's body or `memory.metadata` edited | the record is superseded by a new reading, id `<base id>--<12 hex digits of the edit's digest>`; the old reading renders under `history/` |
+| only `description` edited, or nothing the content hash covers | no-op; the re-render restores the derived text |
+| a record file deleted | the record is retired as `RETRACTED` with writer `file:<path>`; nothing is hard-deleted |
+| any other front-matter key changed | refused, naming the key: those keys are the store's |
+| malformed front matter | refused, naming the line and key; nothing reaches the store |
+| a file under `history/` edited or deleted | refused; an edit is kept, a deleted closed reading is restored |
+| a file rendered from a version that is no longer current | conflict; nothing is written |
+| a `.md` file no render produces | refused and kept; creating memories from files is #16 |
+| the write policy refuses `FILE_EDIT` (admit or supersede) | refused; the memory stays current |
+
+A refused or conflicting file is left exactly as the editor left it: the re-render keeps it, so the
+edit and the reason it was refused can both be read. Navigation files are regenerated, never read.
+A new reading does not inherit `trust`, `supersededBy`, `supersedes` or `verified`: verification
+vouched for the old content, which the edit replaced. Reading back is strict (`FrontMatter`): the
+reader accepts exactly the subset the renderer writes, so a typo is a refusal, not a stored memory.
 
 ## Validation
 
