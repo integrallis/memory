@@ -19,17 +19,20 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.temporal.InvalidationClaim;
 import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.api.temporal.StaleAfter;
 import com.integrallis.memory.api.types.ForgettingPolicy;
 import com.integrallis.memory.api.types.MemoryTypeSpec;
 import com.integrallis.memory.core.types.TypeRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Applies each type's lifecycle to a segment: TTL expiry, then relevance-based forgetting.
@@ -44,6 +47,14 @@ import java.util.Optional;
  * that expiry fires. Effective expiry is the later of the default lifetime and the last access plus
  * the extension (when the type extends on access), capped at the maximum lifetime, and a memory
  * whose metadata marks it pinned bypasses expiry when the type allows.
+ *
+ * <p><b>Authored staleness (#58)</b> runs first and on every record, whatever its type: a memory
+ * whose {@link StaleAfter} date has come (from the start of that date, UTC) is closed by an {@link
+ * InvalidationReason#STALE} claim at that instant, recorded at {@code now}. It is enforced here and
+ * not at read time for the same reason TTL is: one path closes validity, so every reader (recall,
+ * the claim graph, history, the projection, an export) sees the same answer. A pin does not exempt
+ * a memory from it: a pin outranks the machine's decay arithmetic, but a stale date is the author's
+ * own instruction, not the machine's.
  */
 public final class LifecycleMaintenance {
 
@@ -61,8 +72,12 @@ public final class LifecycleMaintenance {
   /** Per-type outcome of one maintenance pass. */
   public record TypeStats(int processed, int expiredByTtl, int evicted, int belowThreshold) {}
 
-  /** The whole pass, by type id; types with no records report zeros. */
-  public record MaintenanceStats(Map<String, TypeStats> byType) {
+  /**
+   * The whole pass: by type id, where types with no records report zeros, and the number of
+   * memories retired as stale (#58), which is counted across all types because staleness is the
+   * author's and applies whatever the type.
+   */
+  public record MaintenanceStats(Map<String, TypeStats> byType, int stale) {
     public MaintenanceStats {
       byType = Map.copyOf(byType);
     }
@@ -79,12 +94,14 @@ public final class LifecycleMaintenance {
   public MaintenanceStats maintain(MemoryStore store, MemoryScope scope, Instant now) {
     var byType = new LinkedHashMap<String, TypeStats>();
     var records = store.records(scope);
+    var stale = applyStaleness(store, records, now);
 
     for (var spec : registry.all()) {
       var ofType =
           records.stream()
               .filter(record -> record.typeId().equals(spec.typeId()))
               .filter(record -> record.validity().isValidAt(now))
+              .filter(record -> !stale.contains(record.id()))
               .toList();
       if (ofType.isEmpty()) {
         continue;
@@ -107,7 +124,45 @@ public final class LifecycleMaintenance {
           new TypeStats(
               ofType.size(), expired.size(), forgotten.evicted, forgotten.belowThreshold));
     }
-    return new MaintenanceStats(byType);
+    return new MaintenanceStats(byType, stale.size());
+  }
+
+  /**
+   * The authored-lifecycle policy (#58) as {@code /config} reports it: one string, so a harness can
+   * assert it whole, and it changes when the policy does.
+   */
+  public static String describeAuthoredLifecycle() {
+    return "status=surfaced-not-filtered"
+        + " staleAfter=closes-validity reason=STALE at=start-of-date-UTC when=maintenance"
+        + " pinExempt=false reaffirm=re-assert-with-later-or-no-date identity=in-content-hash";
+  }
+
+  // --- authored staleness (#58) ------------------------------------------
+
+  /**
+   * Closes every still-open memory whose authored date has come. The claim's {@code at} is the
+   * date's start, clamped to the memory's own start: a date before the memory began closes it where
+   * it begins, since a claim may not precede {@code validFrom}.
+   */
+  private Set<String> applyStaleness(MemoryStore store, List<MemoryRecord> records, Instant now) {
+    var stale = new HashSet<String>();
+    for (var record : records) {
+      if (!record.validity().isOpenValidity()) {
+        continue;
+      }
+      var due = StaleAfter.staleAt(record.metadata()).orElse(null);
+      if (due == null || due.isAfter(now)) {
+        continue;
+      }
+      var from = record.validity().validFrom();
+      var at = due.isBefore(from) ? from : due;
+      store.invalidate(
+          record.scope(),
+          record.id(),
+          InvalidationClaim.of(at, InvalidationReason.STALE, writerId, now));
+      stale.add(record.id());
+    }
+    return stale;
   }
 
   private static boolean isPinned(MemoryTypeSpec spec, MemoryRecord record) {

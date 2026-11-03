@@ -15,10 +15,12 @@
  */
 package com.integrallis.memory.core.okf;
 
+import com.integrallis.memory.api.model.AuthoredStatus;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.temporal.InvalidationClaim;
+import com.integrallis.memory.api.temporal.StaleAfter;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.projection.Projection;
 import java.io.IOException;
@@ -227,10 +229,21 @@ public final class OkfExport {
     }
     optional(out, "resource", meta.get(META + "resource"));
     list(out, "tags", meta.get(META + "tags"));
-    var status = Projection.isClosed(record) ? "deprecated" : meta.get(META + "status");
+    // The authored lifecycle (#58) from its first-class keys; okf.* only for a value the import
+    // could not read, or a record stored before #58. A closed reading is deprecated whatever its
+    // author said, as in the projection; the authored value stays in memory.metadata.
+    var status =
+        Projection.isClosed(record)
+            ? AuthoredStatus.DEPRECATED.declared()
+            : AuthoredStatus.of(meta)
+                .map(AuthoredStatus::declared)
+                .orElse(meta.get(META + "status"));
     optional(out, "status", status);
     optional(out, "governance", meta.get(META + "governance"));
-    optional(out, "stale_after", meta.get(META + "stale_after"));
+    optional(
+        out,
+        "stale_after",
+        StaleAfter.of(meta).map(StaleAfter::declared).orElse(meta.get(META + "stale_after")));
     list(out, "code_refs", meta.get(META + "code_refs"));
     var by = meta.get(META + "generated.by");
     if (by != null || !imported || meta.containsKey(META + "generated.at")) {

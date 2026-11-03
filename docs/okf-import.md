@@ -16,7 +16,9 @@ policy apply as they do to any write. An import never overwrites.
 | body | content | the title, else the description, when the body is empty; skipped when all three are |
 | `generated.at` | `validFrom` | when the concept became true; `recordedAt` is the import, when this store learned it |
 | `verified[]` | verification events at `CORROBORATED` | OKF records that someone checked, not how strongly; an entry older than `generated.at` (OKF's superseded verification) or missing `by`/`at` is not carried and is reported |
-| everything else | `okf.<key>` metadata, verbatim | `title`, `description`, `resource`, `tags`, `status`, `governance`, `stale_after`, `code_refs`, `sources` (as JSON), `generated.by`, body links (`okf.links`, resolved concept ids) and unknown keys; `okf.path` records the file |
+| `status` | metadata `status` (`AuthoredStatus`) | the authored lifecycle (#58), first-class under OKF's key; `draft`, `stable` or `deprecated` (any case, stored lower-case). Any other value stays `okf.status` and is reported as not carried |
+| `stale_after` | metadata `stale_after` (`StaleAfter`) | first-class (#58); a `YYYY-MM-DD` date. Maintenance closes the record with a `STALE` claim from the start of that date, UTC. Any other value stays `okf.stale_after` and is reported as not carried |
+| everything else | `okf.<key>` metadata, verbatim | `title`, `description`, `resource`, `tags`, `governance`, `code_refs`, `sources` (as JSON), `generated.by`, body links (`okf.links`, resolved concept ids) and unknown keys; `okf.path` records the file |
 
 The record id is `<concept id>--<12 hex digits of the record's content hash>`, so an unchanged
 concept imported again names the same record and is an `ExactDuplicate`: a second import of an
@@ -27,8 +29,10 @@ unchanged bundle writes nothing.
 Every key kept only as `okf.*` metadata is listed per concept in `Report.homeless()`. It is
 preserved, but nothing in the store acts on it. In particular:
 
-- `status: deprecated` does not close the record, and `stale_after` does not expire it. Both are
-  authored lifecycle (`docs/proposals/okf-interop.md` 2.2) with no record field yet. #58 adds one.
+- `status` and `stale_after` have a home since #58 and are not listed, unless the value is one OKF
+  does not define (a status other than draft, stable, deprecated; a date not `YYYY-MM-DD`). Such a
+  value is kept as `okf.*` and reported as `status (not carried as lifecycle: ...)`, because acting
+  on a misspelt status or a guessed date would act on something the author did not write.
 - Links are kept as concept ids in `okf.links`, not as claim edges.
 - `sources` and `attestation` are kept verbatim; there is no provenance or attested-computation
   model for them yet (#59).
@@ -53,6 +57,10 @@ directory; it never overwrites. OKF keys come first and are what an OKF reader s
 - A native record goes to `<file stem>.md`, with `generated.by: authority:<AUTHORITY>` and a derived
   `description`. A verification whose writer id is not an OKF actor is written as `writer:<id>`.
 - Closed readings go under `history/` with `status: deprecated`.
+- The authored lifecycle (#58) is written from the record's first-class `status` and `stale_after`
+  (or from `okf.*` for a value the import could not read). A closed reading is `deprecated` whatever
+  its author said; the authored value stays in `memory.metadata`. A reading retired as stale keeps
+  its `stale_after`, and its `memory.invalidations` name the `STALE` claim.
 - A root `MEMORY.md` concept of type `memory-index` links every concept, so there are no orphans
   under `--strict`. Every directory has an `index.md` listing its concepts, so `--drift` holds.
   `OkfImport` skips `memory-index` and `memory-history` concepts, so they never come back in as
@@ -77,3 +85,23 @@ This library's own keys follow under `memory.`: id, type id, content hash, `vali
   (`benchmark-results/2026-11-03-okf-export`)
 
 The `okf` binary itself has not been run.
+
+## Authored lifecycle (#58)
+
+`status` and `stale_after` are authored, so they are part of the content hash: a re-imported concept
+whose status or date changed supersedes its earlier reading rather than being dropped as unchanged.
+
+- `status` is surfaced, not acted on: recall returns `draft` and `deprecated` memories like any
+  other, with the label in their metadata. Retiring one is a claim, not a label.
+- `stale_after` is acted on. `LifecycleMaintenance.maintain` (the facade's `Memory.maintain`, the
+  server's `POST /api/v1/memories/maintenance`) closes every open memory whose date has come with an
+  `InvalidationReason.STALE` claim at the start of the date, UTC, recorded when maintenance ran.
+  Maintenance is explicitly triggered, never scheduled, so a passed date that has not been through
+  maintenance is still recalled. Nothing is deleted.
+- A stale memory re-asserted with a later date, or with none, is a different content hash, so it is
+  admitted as a new current memory and reappears; the stale reading stays closed. Re-asserting the
+  same passed date is an `ExactDuplicate` and changes nothing.
+- `/api/v1/config` reports the policy under `authoredLifecycle`.
+
+Tests: `AuthoredLifecycleTest` (memory-core), and the import, export and round trip in
+`OkfImportTest` and `OkfExportTest`.

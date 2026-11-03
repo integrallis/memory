@@ -204,6 +204,9 @@ class ProjectionFormatTest {
       expected.put("description", firstLine(record.content()));
       if (!record.validity().isOpenValidity() || !record.validity().isCurrentRecord()) {
         expected.put("status", "deprecated");
+      } else {
+        com.integrallis.memory.api.model.AuthoredStatus.of(record.metadata())
+            .ifPresent(s -> expected.put("status", s.declared()));
       }
       expected.put(
           "generated",

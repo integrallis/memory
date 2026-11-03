@@ -74,6 +74,44 @@ class ProjectionRenderTest {
   }
 
   @Test
+  void anAuthoredStatusRendersAsOkfStatusUntilTheReadingCloses() {
+    var t0 = Instant.parse("2026-03-01T09:00:00Z");
+    var draft =
+        MemoryRecord.create(
+            "runbook-draft",
+            ProjectionScenario.SCOPE,
+            MemoryType.PROCEDURAL,
+            "Promote the replica.",
+            Map.of("authority", "HUMAN", "status", "draft", "stale_after", "2026-06-01"),
+            t0);
+    var closed =
+        draft.withValidity(
+            draft
+                .validity()
+                .invalidate(
+                    com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                        Instant.parse("2026-06-01T00:00:00Z"),
+                        com.integrallis.memory.api.temporal.InvalidationReason.STALE,
+                        "maintenance",
+                        Instant.parse("2026-06-02T00:00:00Z"))));
+
+    var open = Projection.renderTree(List.of(draft), Optional.empty()).get("runbook-draft.md");
+    var stale =
+        Projection.renderTree(List.of(closed), Optional.empty()).get("history/runbook-draft.md");
+
+    assertThat(open).contains("\nstatus: \"draft\"\n");
+    assertThat(stale).contains("\nstatus: \"deprecated\"\n").contains("reason: \"STALE\"");
+    // The authored values stay in memory.metadata, where the hash is recomputed from; the date is
+    // not promoted to a top-level OKF key in a live projection (docs/projection-format.md).
+    for (var file : List.of(open, stale)) {
+      assertThat(file)
+          .contains("  \"status\": \"draft\"\n")
+          .contains("  \"stale_after\": \"2026-06-01\"\n")
+          .doesNotContain("\nstale_after:");
+    }
+  }
+
+  @Test
   void aSecondRenderOfTheSameStateWritesNothing() throws IOException {
     Projection.render(store, ProjectionScenario.SCOPE, dir);
     var first = tree(dir);

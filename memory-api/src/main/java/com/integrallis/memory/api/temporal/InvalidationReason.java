@@ -41,5 +41,12 @@ public enum InvalidationReason {
   CORRECTED,
 
   /** Closed because the subject's data was erased. */
-  ERASED
+  ERASED,
+
+  /**
+   * The author's own review date came due (#58): the memory's {@code stale_after} passed. Not a
+   * statement that it became false, only that its author asked for it to stop being relied on
+   * unchecked from then on. Re-asserting it brings it back as a new memory.
+   */
+  STALE
 }

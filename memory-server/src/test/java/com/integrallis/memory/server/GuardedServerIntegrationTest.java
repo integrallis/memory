@@ -372,7 +372,13 @@ class GuardedServerIntegrationTest {
   public static class ProcessMain {
     public static void main(String[] args) throws Exception {
       try (var app = boot(Path.of(args[0]))) {
-        Files.writeString(Path.of(args[1]), Integer.toString(port(app)));
+        // Written aside and moved into place: the parent polls for the file's existence, and a
+        // plain write creates it empty before the port lands, which the parent then read as ""
+        // (NumberFormatException under load, 2026-11-03).
+        var ready = Path.of(args[1]);
+        var partial = ready.resolveSibling(ready.getFileName() + ".partial");
+        Files.writeString(partial, Integer.toString(port(app)));
+        Files.move(partial, ready, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         new java.util.concurrent.CountDownLatch(1).await();
       }
     }
