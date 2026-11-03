@@ -374,6 +374,15 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * Attaches a principal to a scope in a mode (#23): a read-only attachment refuses that
+   * principal's writes to the scope on every path, and can be narrowed but never widened.
+   */
+  public void attach(
+      Principal who, MemoryScope scope, com.integrallis.memory.api.security.AccessMode mode) {
+    secured.attach(who, scope, mode);
+  }
+
+  /**
    * The secured store, for adapters that must recall as a principal the facade cannot know — a
    * request-scoped user, say. Everything reachable here still enforces access control; this is a
    * narrower entry point, not a wider one.
@@ -400,6 +409,12 @@ public final class Memory implements AutoCloseable {
     if (!who.tenantId().equals(session.tenantId()) || !who.canActFor(session.scopeId())) {
       throw new SecuredMemoryStore.AccessDeniedException(
           who, "promote session " + session.sessionId().orElse("?"));
+    }
+    // Promotion writes through the engine, not the secured store, so the read-only attachment
+    // (#23) is checked here too: it must hold on every path that writes, not only on admission.
+    if (secured.attachments().modeFor(who, session).orElse(null)
+        == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {
+      throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, session);
     }
     return sessions.promote(session, embedder, admission, governor, clock.instant(), true);
   }
