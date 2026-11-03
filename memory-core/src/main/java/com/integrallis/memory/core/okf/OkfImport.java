@@ -120,6 +120,13 @@ public final class OkfImport {
 
   private static final String META = "okf.";
 
+  /** The namespace this library writes its own keys under, in exports and projections. */
+  static final String MEMORY_NAMESPACE = "memory.";
+
+  /** Concept types that are this library's navigation, never imported as memories. */
+  static final java.util.Set<String> NAVIGATION_TYPES =
+      java.util.Set.of("memory-index", "memory-history");
+
   private OkfImport() {}
 
   /** Imports the bundle at {@code bundle} into {@code scope}. */
@@ -184,6 +191,10 @@ public final class OkfImport {
     if (type.isEmpty()) {
       return new Mapped(null, List.of(), "no type");
     }
+    if (NAVIGATION_TYPES.contains(type)) {
+      // A memory export's or projection's own index concept: navigation, not a memory.
+      return new Mapped(null, List.of(), "navigation concept (" + type + ")");
+    }
     var content = concept.body().strip();
     if (content.isEmpty()) {
       content =
@@ -198,6 +209,10 @@ public final class OkfImport {
     metadata.put(WriteAuthority.KEY, WriteAuthority.IMPORT.name());
     metadata.put("subject", PREFIX + concept.id());
     metadata.put("predicate", PREDICATE);
+    if (!concept.type().strip().equals(type)) {
+      // The type id is lower-cased; the original spelling is kept so an export can restore it.
+      metadata.put(META + "type", concept.type().strip());
+    }
     keep(metadata, homeless, "title", concept.title());
     keep(metadata, homeless, "description", concept.description());
     keep(metadata, homeless, "resource", concept.resource());
@@ -240,6 +255,12 @@ public final class OkfImport {
       metadata.put(Verification.VERIFIED_KEY, Verification.encode(verifications));
     }
     for (var extra : concept.extra().entrySet()) {
+      if (extra.getKey().startsWith(MEMORY_NAMESPACE)) {
+        // This library's own keys in an export or projection (validity, hash, id): read by our
+        // own reader, not by the generic import, and said so rather than absorbed as metadata.
+        homeless.add(extra.getKey() + " (ignored: memory.* is read only by this library's reader)");
+        continue;
+      }
       keep(metadata, homeless, extra.getKey(), extra.getValue());
     }
     keep(metadata, homeless, "path", concept.path());

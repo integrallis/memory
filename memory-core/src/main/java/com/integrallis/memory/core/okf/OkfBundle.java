@@ -44,8 +44,8 @@ import java.util.stream.Stream;
  * <p>Ported from {@code github.com/okf-memory/okf-agent-memory} at commit {@code d0139dc}: {@code
  * pkg/okf/bundle.go} {@code Load}/{@code ResolveLink}, {@code pkg/okf/parser.go} {@code
  * ParseConcept} and its helpers, {@code pkg/okf/scope.go} {@code IsExternalLink}, and the timestamp
- * layouts of {@code pkg/okf/validator.go}. The conformance rules themselves stay in test code
- * ({@code OkfConformance}), which reads bundles through this class.
+ * layouts of {@code pkg/okf/validator.go}. The conformance rules themselves are in {@link
+ * OkfValidator}, which reads bundles through this class.
  *
  * <p>Translated from okf-agent-memory, Copyright (c) 2026 sknr and the OKF Memory Contributors,
  * under the MIT License: permission is granted, free of charge, to deal in the Software without

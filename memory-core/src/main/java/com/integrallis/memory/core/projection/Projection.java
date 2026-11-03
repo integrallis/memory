@@ -478,7 +478,7 @@ public final class Projection {
   }
 
   /** A JSON string literal, which is also a YAML double-quoted scalar. */
-  static String quote(String value) {
+  public static String quote(String value) {
     var out = new StringBuilder(value.length() + 2).append('"');
     for (var i = 0; i < value.length(); i++) {
       var c = value.charAt(i);

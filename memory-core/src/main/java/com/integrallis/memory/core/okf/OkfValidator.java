@@ -13,9 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.integrallis.memory.core.projection;
+package com.integrallis.memory.core.okf;
 
-import com.integrallis.memory.core.okf.OkfBundle;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -28,8 +27,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * A line-for-line Java port of the OKF v0.2 bundle validator, used to hold the projection fixture
- * to OKF conformance in a test (#13).
+ * A line-for-line Java port of the OKF v0.2 bundle validator (#13): holds the projection fixture
+ * and every OKF export (#20) to OKF conformance, and backs the CLI's validation (#128).
  *
  * <p>Ported from {@code github.com/okf-memory/okf-agent-memory} at commit {@code d0139dc} (MIT):
  * {@code pkg/okf/validator.go} {@code Validate}, {@code pkg/okf/parser.go} {@code ParseConcept},
@@ -45,10 +44,10 @@ import java.util.regex.Pattern;
  * restriction, provided the copyright notice and permission notice are included in all copies or
  * substantial portions; the Software is provided "as is", without warranty of any kind.
  */
-final class OkfConformance {
+public final class OkfValidator {
 
   /** What {@code Validate} reports, field for field with {@code ValidationResult}. */
-  record Result(
+  public record Result(
       String declaredVersion,
       int conceptCount,
       List<String> errors,
@@ -57,8 +56,16 @@ final class OkfConformance {
       List<String> brokenLinks,
       List<String> orphans) {
 
+    public Result {
+      errors = List.copyOf(errors);
+      warnings = List.copyOf(warnings);
+      gateFindings = List.copyOf(gateFindings);
+      brokenLinks = List.copyOf(brokenLinks);
+      orphans = List.copyOf(orphans);
+    }
+
     /** {@code GatePassed} under {@code Strict} on a v0.2 bundle, with {@code Drift} warnings. */
-    boolean cleanUnderStrictAndDrift() {
+    public boolean cleanUnderStrictAndDrift() {
       return errors.isEmpty()
           && warnings.isEmpty()
           && gateFindings.isEmpty()
@@ -79,9 +86,9 @@ final class OkfConformance {
   private static final Set<String> STATUSES = Set.of("draft", "stable", "deprecated");
   private static final Set<String> GOVERNANCES = Set.of("constraint", "hold", "context");
 
-  private OkfConformance() {}
+  private OkfValidator() {}
 
-  static Result validate(Path root) {
+  public static Result validate(Path root) {
     var bundle = OkfBundle.load(root);
     var concepts = bundle.concepts();
     var indexes = bundle.indexes();
@@ -119,7 +126,7 @@ final class OkfConformance {
       var at = c.path();
       if (!c.parsed()) {
         errors.add(
-            Path.of(at).getFileName().toString().equals("README.md")
+            at.substring(at.lastIndexOf('/') + 1).equals("README.md")
                 ? at
                     + ": README.md inside a bundle is a concept to a consumer, and has no frontmatter"
                 : at + ": missing YAML frontmatter block");
@@ -380,7 +387,7 @@ final class OkfConformance {
     }
   }
 
-  static boolean isValidActor(String actor) {
+  public static boolean isValidActor(String actor) {
     return !actor.isEmpty() && ACTOR.matcher(actor).matches();
   }
 }
