@@ -190,6 +190,19 @@ tasks.register<JavaExec>("runtimeCompositionSweep") {
     )
 }
 
+// Render time of the projection at 100 / 1,000 / 10,000 LongMemEval-S records (#14, feeds #21).
+// Protocol: benchmark-results/2026-11-02-projection-render/README.md.
+tasks.register<JavaExec>("projectionRenderSweep") {
+    group = "application"
+    description = "Measures Projection.render at 100, 1,000 and 10,000 records."
+    mainClass.set("com.integrallis.memory.bench.ProjectionRenderSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    args(
+        rootProject.layout.projectDirectory
+            .dir("benchmark-results/2026-11-02-projection-render/raw").asFile.absolutePath,
+    )
+}
+
 // The gate on the predicate-equivalence proposal: does any cosine threshold separate relations
 // that mean the same thing from relations that only look alike? Written to be able to fail.
 tasks.register<JavaExec>("predicateSweep") {

@@ -1,0 +1,534 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.projection;
+
+import com.integrallis.memory.api.admission.AdmissionJournal;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Verification;
+import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.api.temporal.InvalidationClaim;
+import com.integrallis.memory.core.MemoryStore;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * Renders one scope of a {@link MemoryStore} as a read-only directory of Markdown files (#14), in
+ * the format {@code docs/projection-format.md} fixes: one file per record, {@code MEMORY.md},
+ * {@code log.md}, and the closed readings under {@code history/}.
+ *
+ * <p>A projection is a view. The store stays the record of truth, and rendering never changes it.
+ * The same store state renders a byte-identical tree, and a re-render rewrites only the files whose
+ * bytes changed and deletes the files of the previous render that no longer exist, so the directory
+ * diffs like the store does.
+ *
+ * <p>{@link #render} refuses a directory it cannot recognise as a projection: it deletes files, and
+ * deleting a stranger's {@code .md} files because a caller pointed at the wrong path is not a
+ * mistake to make quietly.
+ */
+public final class Projection {
+
+  /** The format version, written to {@code index.md} as {@code memory.projection}. */
+  public static final int FORMAT_VERSION = 1;
+
+  static final String INDEX = "index.md";
+  static final String MEMORY_INDEX = "MEMORY.md";
+  static final String LOG = "log.md";
+  static final String HISTORY = "history/";
+  static final String CLOSED = "CLOSED.md";
+
+  private static final String LINKS_MARKER = "<!-- memory:links -->";
+  private static final String MEMORY_DESCRIPTION =
+      "Index of the current memories in this projection.";
+  private static final String CLOSED_DESCRIPTION =
+      "Superseded and retracted readings, kept for audit; none of them is current.";
+  private static final String CLOSED_HOOK =
+      "superseded and retracted readings, kept for audit; none of them is current";
+  private static final int HOOK_LIMIT = 150;
+  private static final Pattern VERBATIM_NAME = Pattern.compile("^[a-z0-9][a-z0-9._-]*$");
+  private static final Set<String> RESERVED_NAMES =
+      Set.of("index", "log", "memory", "closed", "agents", "readme");
+  private static final String PROJECTION_MARKER = "\nmemory.projection: ";
+
+  /**
+   * What a render did.
+   *
+   * @param current records rendered at the root
+   * @param closed records rendered under {@code history/}
+   * @param journalLines journal entries rendered into {@code log.md}
+   * @param journalReadable false when the store had no readable journal, so {@code log.md} says so
+   *     instead of listing entries
+   * @param written files whose bytes changed, relative to the projection root
+   * @param removed files of the previous render that no longer exist, relative to the root
+   */
+  public record Report(
+      int current,
+      int closed,
+      int journalLines,
+      boolean journalReadable,
+      List<String> written,
+      List<String> removed) {
+
+    public Report {
+      written = List.copyOf(written);
+      removed = List.copyOf(removed);
+    }
+  }
+
+  private Projection() {}
+
+  /**
+   * Renders {@code scope}'s segment into {@code dir}, creating it when absent.
+   *
+   * @throws IllegalStateException when {@code dir} holds anything other than a previous projection
+   */
+  public static Report render(MemoryStore store, MemoryScope scope, Path dir) throws IOException {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(dir, "dir");
+    var records = store.records(scope);
+    var journal = store.journalEntries(scope);
+    var tree = renderTree(records, journal);
+
+    var existing = existingProjection(dir);
+    Files.createDirectories(dir.resolve(HISTORY));
+    var written = new ArrayList<String>();
+    for (var file : tree.entrySet()) {
+      var target = dir.resolve(file.getKey());
+      var bytes = file.getValue().getBytes(StandardCharsets.UTF_8);
+      if (Files.exists(target) && java.util.Arrays.equals(Files.readAllBytes(target), bytes)) {
+        continue;
+      }
+      var temp = target.resolveSibling("." + target.getFileName() + ".tmp");
+      Files.write(temp, bytes);
+      Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      written.add(file.getKey());
+    }
+    var removed = new ArrayList<String>();
+    for (var previous : existing) {
+      if (!tree.containsKey(previous)) {
+        Files.delete(dir.resolve(previous));
+        removed.add(previous);
+      }
+    }
+    var closed = (int) records.stream().filter(Projection::isClosed).count();
+    return new Report(
+        records.size() - closed,
+        closed,
+        journal.map(List::size).orElse(0),
+        journal.isPresent(),
+        written,
+        removed);
+  }
+
+  /**
+   * The projection's files, relative path to content, for these records and journal entries. Pure:
+   * the same arguments give the same map, which is what makes {@link #render} idempotent.
+   */
+  public static SortedMap<String, String> renderTree(
+      List<MemoryRecord> records, Optional<List<AdmissionJournal.Entry>> journal) {
+    Objects.requireNonNull(records, "records");
+    Objects.requireNonNull(journal, "journal");
+    var byId = new TreeMap<String, MemoryRecord>();
+    for (var record : records) {
+      byId.put(record.id(), record);
+    }
+    var current = byId.values().stream().filter(r -> !isClosed(r)).toList();
+    var closed = byId.values().stream().filter(Projection::isClosed).toList();
+
+    var tree = new TreeMap<String, String>();
+    tree.put(INDEX, rootIndex(current));
+    tree.put(MEMORY_INDEX, memoryIndex(current));
+    tree.put(LOG, log(journal));
+    tree.put(HISTORY + INDEX, historyIndex(closed));
+    tree.put(HISTORY + CLOSED, closedIndex(closed));
+    // Built once: scanning every record for each record's predecessors is quadratic, and measured
+    // at 2-3 s of a 10,000-record render before this map existed.
+    var predecessors = new TreeMap<String, List<MemoryRecord>>();
+    for (var record : byId.values()) {
+      var successor = record.metadata().get(MemoryStore.SUPERSEDED_BY_KEY);
+      if (successor != null) {
+        predecessors.computeIfAbsent(successor, id -> new ArrayList<>()).add(record);
+      }
+    }
+    for (var record : byId.values()) {
+      tree.put(
+          pathOf(record),
+          recordFile(record, byId, predecessors.getOrDefault(record.id(), List.of())));
+    }
+    return tree;
+  }
+
+  /** Whether a record renders under {@code history/}: its validity or its transaction closed. */
+  public static boolean isClosed(MemoryRecord record) {
+    return !record.validity().isOpenValidity() || !record.validity().isCurrentRecord();
+  }
+
+  /**
+   * The record's file stem: the id itself when it is a safe, unreserved lower-case name, and a hash
+   * of it otherwise. Verbatim names never start with {@code m-}, so the two cannot collide.
+   */
+  public static String fileStem(String id) {
+    if (VERBATIM_NAME.matcher(id).matches()
+        && !id.startsWith("m-")
+        && !RESERVED_NAMES.contains(id.toLowerCase(Locale.ROOT))) {
+      return id;
+    }
+    try {
+      var digest = MessageDigest.getInstance("SHA-256").digest(id.getBytes(StandardCharsets.UTF_8));
+      return "m-" + HexFormat.of().formatHex(digest).substring(0, 16);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 is required of every JVM", e);
+    }
+  }
+
+  /**
+   * The description rule: the content's first line, whitespace collapsed; over {@value #HOOK_LIMIT}
+   * characters, the first 149 and an ellipsis; {@code (empty)} for blank content.
+   */
+  public static String description(String content) {
+    var line = content.strip().split("\n", 2)[0].strip().replaceAll("\\s+", " ");
+    if (line.isEmpty()) {
+      return "(empty)";
+    }
+    return line.length() <= HOOK_LIMIT ? line : line.substring(0, HOOK_LIMIT - 1) + "…";
+  }
+
+  private static String pathOf(MemoryRecord record) {
+    return (isClosed(record) ? HISTORY : "") + fileStem(record.id()) + ".md";
+  }
+
+  // ---- navigation ----
+
+  private static String rootIndex(List<MemoryRecord> current) {
+    var out = new StringBuilder();
+    out.append("---\n")
+        .append("okf_version: \"0.2\"\n")
+        .append("memory.projection: ")
+        .append(FORMAT_VERSION)
+        .append('\n')
+        .append("---\n")
+        .append("# Memory\n\n");
+    out.append("- [MEMORY](MEMORY.md) - ").append(MEMORY_DESCRIPTION).append('\n');
+    for (var record : current) {
+      listing(out, record, " - ");
+    }
+    return out.toString();
+  }
+
+  private static String memoryIndex(List<MemoryRecord> current) {
+    var out = new StringBuilder();
+    navigationFrontMatter(out, "memory-index", "MEMORY", MEMORY_DESCRIPTION);
+    for (var record : current) {
+      listing(out, record, " — ");
+    }
+    out.append("- [Closed readings](history/CLOSED.md) — ").append(CLOSED_HOOK).append('\n');
+    return out.toString();
+  }
+
+  private static String historyIndex(List<MemoryRecord> closed) {
+    var out = new StringBuilder("# Closed readings\n\n");
+    out.append("- [CLOSED](CLOSED.md) - ").append(CLOSED_DESCRIPTION).append('\n');
+    for (var record : closed) {
+      listing(out, record, " - ");
+    }
+    return out.toString();
+  }
+
+  private static String closedIndex(List<MemoryRecord> closed) {
+    var out = new StringBuilder();
+    navigationFrontMatter(out, "memory-history", "CLOSED", CLOSED_DESCRIPTION);
+    for (var record : closed) {
+      listing(out, record, " — ");
+    }
+    return out.toString();
+  }
+
+  private static void navigationFrontMatter(
+      StringBuilder out, String type, String name, String description) {
+    out.append("---\n");
+    scalar(out, "type", type);
+    scalar(out, "name", name);
+    scalar(out, "description", description);
+    out.append("---\n");
+  }
+
+  private static void listing(StringBuilder out, MemoryRecord record, String separator) {
+    var stem = fileStem(record.id());
+    out.append("- [")
+        .append(stem)
+        .append("](")
+        .append(stem)
+        .append(".md)")
+        .append(separator)
+        .append(description(record.content()))
+        .append('\n');
+  }
+
+  // ---- record files ----
+
+  private static String recordFile(
+      MemoryRecord record, Map<String, MemoryRecord> byId, List<MemoryRecord> predecessors) {
+    var out = new StringBuilder("---\n");
+    var validity = record.validity();
+    scalar(out, "type", record.typeId());
+    scalar(out, "name", record.id());
+    scalar(out, "description", description(record.content()));
+    if (isClosed(record)) {
+      scalar(out, "status", "deprecated");
+    }
+    out.append("generated:\n");
+    scalar(
+        out,
+        "  by",
+        "authority:" + WriteAuthority.of(record.metadata()).map(Enum::name).orElse("UNKNOWN"));
+    scalar(out, "  at", validity.recordedAt().toString());
+    var verifications = Verification.allOf(record.metadata());
+    if (!verifications.isEmpty()) {
+      out.append("verified:\n");
+      for (var v : verifications) {
+        scalar(out, "  - by", "writer:" + v.by());
+        scalar(out, "    at", v.at().toString());
+        scalar(out, "    trust", v.conferred().name());
+        v.note().ifPresent(note -> scalar(out, "    note", note));
+      }
+    }
+    scalar(out, "memory.id", record.id());
+    scalar(out, "memory.tenant", record.scope().tenantId());
+    scalar(out, "memory.scope", record.scope().scopeId());
+    record.scope().agentId().ifPresent(agent -> scalar(out, "memory.agent", agent));
+    record.scope().sessionId().ifPresent(session -> scalar(out, "memory.session", session));
+    scalar(out, "memory.contentHash", record.contentHash());
+    scalar(out, "memory.validFrom", validity.validFrom().toString());
+    if (!validity.isOpenValidity()) {
+      scalar(out, "memory.validTo", validity.validTo().toString());
+    }
+    scalar(out, "memory.recordedAt", validity.recordedAt().toString());
+    if (!validity.isCurrentRecord()) {
+      scalar(out, "memory.expiredAt", validity.expiredAt().toString());
+    }
+    if (!validity.isOpenValidity()) {
+      out.append("memory.invalidations:\n");
+      var claims =
+          validity.invalidations().stream()
+              .sorted(
+                  Comparator.comparing(InvalidationClaim::at)
+                      .thenComparing(InvalidationClaim::recordedAt)
+                      .thenComparing(c -> c.reason().name())
+                      .thenComparing(InvalidationClaim::writerId))
+              .toList();
+      for (var claim : claims) {
+        scalar(out, "  - at", claim.at().toString());
+        scalar(out, "    reason", claim.reason().name());
+        scalar(out, "    by", "writer:" + claim.writerId());
+        scalar(out, "    recordedAt", claim.recordedAt().toString());
+        claim.causeContentHash().ifPresent(hash -> scalar(out, "    causeContentHash", hash));
+        claim.provenanceRef().ifPresent(ref -> scalar(out, "    provenanceRef", ref));
+      }
+    }
+    var rest = new TreeMap<>(record.metadata());
+    rest.remove(WriteAuthority.KEY);
+    rest.remove(Verification.VERIFIED_KEY);
+    if (!rest.isEmpty()) {
+      out.append("memory.metadata:\n");
+      for (var entry : rest.entrySet()) {
+        out.append("  ")
+            .append(quote(entry.getKey()))
+            .append(": ")
+            .append(quote(entry.getValue()))
+            .append('\n');
+      }
+    }
+    out.append("---\n").append(record.content()).append('\n');
+
+    var links = links(record, byId, predecessors);
+    if (!links.isEmpty()) {
+      out.append('\n').append(LINKS_MARKER).append('\n');
+      links.forEach(line -> out.append(line).append('\n'));
+    }
+    return out.toString();
+  }
+
+  /** Supersession links: predecessors first, in id order, then the successor. */
+  private static List<String> links(
+      MemoryRecord record, Map<String, MemoryRecord> byId, List<MemoryRecord> predecessors) {
+    var out = new ArrayList<String>();
+    for (var other : predecessors) {
+      out.add("Supersedes [" + fileStem(other.id()) + "](" + relative(record, other) + ")");
+    }
+    var successorId = record.metadata().get(MemoryStore.SUPERSEDED_BY_KEY);
+    if (successorId != null && byId.containsKey(successorId)) {
+      var successor = byId.get(successorId);
+      out.add(
+          "Superseded by [" + fileStem(successor.id()) + "](" + relative(record, successor) + ")");
+    }
+    return out;
+  }
+
+  private static String relative(MemoryRecord from, MemoryRecord to) {
+    var file = fileStem(to.id()) + ".md";
+    if (isClosed(from) == isClosed(to)) {
+      return file;
+    }
+    return isClosed(from) ? "../" + file : HISTORY + file;
+  }
+
+  // ---- log ----
+
+  private static String log(Optional<List<AdmissionJournal.Entry>> journal) {
+    var out = new StringBuilder("# Journal\n");
+    if (journal.isEmpty()) {
+      return out.append("\nNo journal was readable when this projection was rendered.\n")
+          .toString();
+    }
+    var byDate = new TreeMap<LocalDate, List<AdmissionJournal.Entry>>(Comparator.reverseOrder());
+    for (var entry : journal.get()) {
+      byDate
+          .computeIfAbsent(entry.at().atZone(ZoneOffset.UTC).toLocalDate(), d -> new ArrayList<>())
+          .add(entry);
+    }
+    for (var day : byDate.entrySet()) {
+      out.append("\n## ").append(day.getKey()).append("\n\n");
+      day.getValue().stream()
+          .sorted(Comparator.comparingLong(AdmissionJournal.Entry::sequence).reversed())
+          .forEach(entry -> logLine(out, entry));
+    }
+    return out.toString();
+  }
+
+  private static void logLine(StringBuilder out, AdmissionJournal.Entry entry) {
+    out.append("- ")
+        .append(DateTimeFormatter.ISO_LOCAL_TIME.format(entry.at().atZone(ZoneOffset.UTC)))
+        .append("Z #")
+        .append(entry.sequence())
+        .append(' ')
+        .append(entry.outcome().name())
+        .append(' ')
+        .append(entry.recordId());
+    entry.otherId().ifPresent(other -> out.append(" -> ").append(other));
+    out.append(" by ").append(entry.authority().map(Enum::name).orElse("unknown"));
+    if (entry.subject().isPresent() || entry.predicate().isPresent()) {
+      out.append(" [")
+          .append(entry.subject().orElse("-"))
+          .append(' ')
+          .append(entry.predicate().orElse("-"))
+          .append(']');
+    }
+    out.append(" — ").append(entry.detail().replace('\n', ' ').replace('\r', ' ')).append('\n');
+  }
+
+  // ---- YAML scalars ----
+
+  private static void scalar(StringBuilder out, String key, String value) {
+    out.append(key).append(": ").append(quote(value)).append('\n');
+  }
+
+  /** A JSON string literal, which is also a YAML double-quoted scalar. */
+  static String quote(String value) {
+    var out = new StringBuilder(value.length() + 2).append('"');
+    for (var i = 0; i < value.length(); i++) {
+      var c = value.charAt(i);
+      switch (c) {
+        case '"' -> out.append("\\\"");
+        case '\\' -> out.append("\\\\");
+        case '\n' -> out.append("\\n");
+        case '\r' -> out.append("\\r");
+        case '\t' -> out.append("\\t");
+        case '\b' -> out.append("\\b");
+        case '\f' -> out.append("\\f");
+        default -> {
+          if (c < 0x20) {
+            out.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+          } else {
+            out.append(c);
+          }
+        }
+      }
+    }
+    return out.append('"').toString();
+  }
+
+  // ---- the target directory ----
+
+  /**
+   * The {@code .md} files of a previous render in {@code dir}, relative to it; empty when {@code
+   * dir} is absent or empty.
+   *
+   * @throws IllegalStateException when {@code dir} holds anything a render did not write
+   */
+  private static List<String> existingProjection(Path dir) throws IOException {
+    if (!Files.exists(dir)) {
+      return List.of();
+    }
+    List<Path> files;
+    try (Stream<Path> walk = Files.walk(dir)) {
+      files = walk.filter(p -> !p.equals(dir)).sorted().toList();
+    }
+    if (files.isEmpty()) {
+      return List.of();
+    }
+    var index = dir.resolve(INDEX);
+    if (!Files.isRegularFile(index) || !Files.readString(index).contains(PROJECTION_MARKER)) {
+      throw new IllegalStateException(
+          dir + " is not empty and holds no projection index.md; refusing to render over it");
+    }
+    var out = new ArrayList<String>();
+    for (var file : files) {
+      var rel = dir.relativize(file).toString().replace('\\', '/');
+      if (Files.isDirectory(file)) {
+        if (!rel.equals("history")) {
+          throw new IllegalStateException(
+              dir + " holds a directory a projection does not write: " + rel);
+        }
+        continue;
+      }
+      var inRoot = !rel.contains("/");
+      var inHistory = rel.startsWith(HISTORY) && rel.indexOf('/', HISTORY.length()) < 0;
+      var name = rel.substring(rel.lastIndexOf('/') + 1);
+      if ((inRoot || inHistory) && name.startsWith(".") && name.endsWith(".md.tmp")) {
+        // A render that died between writing a temp file and moving it into place.
+        Files.delete(file);
+        continue;
+      }
+      if (!rel.endsWith(".md") || !(inRoot || inHistory)) {
+        throw new IllegalStateException(dir + " holds a file a projection does not write: " + rel);
+      }
+      out.add(rel);
+    }
+    return out;
+  }
+}

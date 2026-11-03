@@ -10,8 +10,8 @@ file per record, an index, a log of the admission journal, and the closed readin
   reads first, in the line shape its tool descriptions prescribe, and each record file carries the
   `name`, `description` and `type` front matter those descriptions ask for.
 
-This document fixes the format. Rendering it (#14) and writing back through it (#15) are separate
-steps; both are held to the fixture this document describes.
+This document fixes the format. `Projection` (memory-core, #14) renders it; writing back through
+it (#15) is a separate step. Both are held to the fixture this document describes.
 
 **Fixture.** `memory-core/src/test/resources/projection/v1` is the rendering of
 `ProjectionScenario` (same test package), a store history built through `MemoryStore`'s own
@@ -72,10 +72,14 @@ The body is the record's `content` followed by one newline. Navigation, when the
 after a blank line and the marker line `<!-- memory:links -->`. A reader recovers the content as
 everything before `\n\n<!-- memory:links -->\n`, minus the final newline. Link lines:
 
-- `Supersedes [<id>](history/<file>.md)` on a record that some closed record names in its
-  `supersededBy` metadata.
-- `Superseded by [<id>](../<file>.md)` on a closed record whose `supersededBy` metadata names a
-  current record, or `[<id>](<file>.md)` when the successor is itself closed.
+- `Supersedes [<stem>](history/<stem>.md)` on a record that some record names in its
+  `supersededBy` metadata, one line per predecessor in id order. The path is `<stem>.md` when
+  both records are in the same directory.
+- `Superseded by [<stem>](../<stem>.md)` on a closed record whose `supersededBy` metadata names a
+  record in the projection, or `[<stem>](<stem>.md)` when the successor is itself closed.
+
+`<stem>` is the file name without `.md` (see **File names**). It labels links instead of the id
+because an id may hold characters, such as `]`, that would break a Markdown link.
 
 Every string value is written as a JSON string literal in double quotes, which is also a valid
 YAML double-quoted scalar. Timestamps are quoted too, so a YAML reader yields strings, not dates.
@@ -94,7 +98,7 @@ reads this table and requires that its keys are exactly the keys the fixture use
 | `memory.projection` | `index.md` | the format | `1`, this document's version |
 | `type` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.typeId` | the type id verbatim; `memory-index` and `memory-history` on the two navigation concepts |
 | `name` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.id` | the id; `MEMORY` and `CLOSED` on the navigation concepts |
-| `description` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.content` | first line of the content, whitespace collapsed; over 150 characters, the first 149 and `…` |
+| `description` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.content` | first line of the content, whitespace collapsed; over 150 characters, the first 149 and `…`; `(empty)` for blank content |
 | `status` | closed records | `TemporalValidity` | `deprecated` when the record is closed; absent otherwise |
 | `generated` | records | `WriteAuthority` (metadata `authority`), `TemporalValidity.recordedAt` | `by: "authority:<AUTHORITY>"` (`UNKNOWN` when the record has none), `at:` recordedAt |
 | `verified` | records | `Verification.allOf(metadata)` | one entry per event in stored order: `by: "writer:<by>"`, `at`, `trust` (the conferred `Trust`), `note` when present |
@@ -145,17 +149,17 @@ type: "memory-index"
 name: "MEMORY"
 description: "Index of the current memories in this projection."
 ---
-- [<id>](<file>.md) — <description>
+- [<stem>](<stem>.md) — <description>
 ...
 - [Closed readings](history/CLOSED.md) — superseded and retracted readings, kept for audit; none of them is current
 ```
 
 One line per current record, sorted by id, in the shape `AutoMemoryTools` prescribes:
-`- [Title](filename.md) — one-line hook (≤150 chars)`. The title is the id and the hook is the
-`description`. The closed-readings line comes last. `history/CLOSED.md` uses the same line shape
+`- [Title](filename.md) — one-line hook (≤150 chars)`. The title is the file stem and the hook is
+the `description`. The closed-readings line comes last. `history/CLOSED.md` uses the same line shape
 for the closed records.
 
-`index.md` and `history/index.md` list the same concepts as `- [<name>](<file>.md) - <description>`,
+`index.md` and `history/index.md` list the same concepts as `- [<stem>](<stem>.md) - <description>`,
 with an ASCII hyphen. OKF's drift check compares a listing with its concept's description only
 when the separator is `-`, `–` or `:` (`pkg/okf/validator.go`, `entryRegex`). An em dash there
 would make the check skip every line silently.
@@ -175,6 +179,24 @@ the UTC date of its `at`. Within a date, lines run by descending sequence. Newes
 OKF's own `knowledge/log.md`. The log is a view of the journal for a reader skimming the directory;
 the journal file stays the record of truth, and the log omits the line-format version and the
 scope (one directory is one scope). A `detail` holding a newline renders the newline as a space.
+The time is `DateTimeFormatter.ISO_LOCAL_TIME`, so a fractional second appears only when nonzero.
+When the subject or predicate is absent but the other is present, the absent one is `-`.
+
+When the store has no journal, or its journal cannot be read back, `log.md` is
+`# Journal`, a blank line, and `No journal was readable when this projection was rendered.` An
+empty log would read as "nothing happened", which is a different claim.
+
+## Rendering into a directory
+
+`Projection.render(store, scope, dir)` writes the tree for the scope's whole segment: every agent
+and session, current and closed. A file is rewritten only when its bytes change (written to a
+hidden `.<name>.md.tmp` and moved into place), and the files of a previous render that the new
+tree lacks are deleted. A second render of an unchanged store writes nothing.
+
+It refuses, without touching anything, a directory that is not empty and has no `index.md`
+carrying `memory.projection`, or that holds anything other than `.md` files at the root and in
+`history/`. A render deletes files, and it must not delete files it did not write because a caller
+gave it the wrong path. Leftover `.<name>.md.tmp` files from an interrupted render are removed.
 
 ## Validation
 
