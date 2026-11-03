@@ -108,12 +108,14 @@ Recorded so an auditor can tell drift from decision:
 
 ## Framework support policy (adopted from vectors/models, verified in their sources 2026-09-03)
 
-One artifact per framework across supported lines — Spring AI 1.1.x + 2.0.x, LangChain4j 1.x
+One artifact per framework across supported lines — Spring AI 1.1.x + 2.0.x (+ 2.1 RC), LangChain4j 1.x
 (0.x out of scope). Framework deps are `compileOnly`; the application's BOM owns versions; the
 published POM must never contain `org.springframework.*` or `dev.langchain4j` groupIds (models
-enforces this with a POM check at publish — to be copied when publishing lands). Compatibility is
-proven by a framework-compat CI matrix (`-PspringAiVersion` / `-Plangchain4jVersion` overrides,
-`--write-locks`), not claimed from baselines. Known cross-version traps recorded in the models and
+enforces this with a POM check at publish; memory's copy, `verifyPomFrameworkGroups`, runs under
+`check` since #48). Compatibility is proven by the framework-compat CI matrix (`-PspringAiVersion`
+/ `-PspringBootVersion` / `-Plangchain4jVersion` overrides, with the resolved version asserted by
+`verifyFrameworkVersions`; this repository has no dependency locking, so models' `--write-locks`
+has no counterpart), not claimed from baselines — see `docs/framework-compatibility.md`. Known cross-version traps recorded in the models and
 vectors sources: Spring AI 2.0 removed provider-owned tool execution (reflection guard), 1.0 lacks
 `EmbeddingOptions.builder()`, Boot 3→4 moved actuator auto-config packages, 2.0 pairs with
 Jackson 3 + newer Micrometer. Our adapters are the family's first `Advisor` implementations —

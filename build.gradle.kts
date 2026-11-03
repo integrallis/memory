@@ -269,3 +269,145 @@ configure(benchmarkProjects) {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Framework compatibility (#48). The adapters compile against whatever -PspringAiVersion,
+// -PspringBootVersion and -Plangchain4jVersion say, and .github/workflows/framework-compat.yml
+// rebuilds them across the supported lines. A property that silently does nothing would let every
+// matrix cell pass while testing the baseline each time, so the effect is asserted, not the
+// declaration: verifyFrameworkVersions reads the resolved compile and test-runtime classpaths and
+// fails unless each framework coordinate resolved to exactly the requested version. It runs before
+// every adapter test task, and writes what it found to build/framework-compat/resolved.txt.
+// ---------------------------------------------------------------------------------------------
+val frameworkPins =
+    mapOf(
+        "memory-spring-ai" to
+            mapOf(
+                "org.springframework.ai:spring-ai-client-chat" to "springAiVersion",
+                "org.springframework.ai:spring-ai-model" to "springAiVersion",
+                "org.springframework.boot:spring-boot-autoconfigure" to "springBootVersion",
+            ),
+        "memory-langchain4j" to mapOf("dev.langchain4j:langchain4j-core" to "langchain4jVersion"),
+    )
+
+frameworkPins.forEach { (moduleName, pins) ->
+    project(":$moduleName") {
+        val module = this
+        val expected = pins.mapValues { (_, property) -> providers.gradleProperty(property).get() }
+        val verifyFrameworkVersions =
+            tasks.register("verifyFrameworkVersions") {
+                group = "verification"
+                description = "Assert the framework versions this adapter actually resolves"
+                val report = layout.buildDirectory.file("framework-compat/resolved.txt")
+                outputs.file(report)
+                outputs.upToDateWhen { false }
+                doLast {
+                    val lines = mutableListOf<String>()
+                    val problems = mutableListOf<String>()
+                    listOf("compileClasspath", "testRuntimeClasspath").forEach { name ->
+                        val resolved =
+                            module.configurations
+                                .getByName(name)
+                                .incoming
+                                .resolutionResult
+                                .allComponents
+                                .mapNotNull { it.moduleVersion }
+                                .associate { "${it.group}:${it.name}" to it.version }
+                        expected.forEach { (coordinate, version) ->
+                            val actual = resolved[coordinate]
+                            lines += "$moduleName $name $coordinate requested=$version resolved=$actual"
+                            if (actual != version) {
+                                problems +=
+                                    "$name resolves $coordinate to $actual, not the requested $version"
+                            }
+                        }
+                    }
+                    val file = report.get().asFile
+                    file.parentFile.mkdirs()
+                    file.writeText(lines.joinToString("\n", postfix = "\n"))
+                    lines.forEach { logger.lifecycle(it) }
+                    check(problems.isEmpty()) {
+                        "The requested framework version did not take effect, so a compat run " +
+                            "would test something other than what it names:\n  " +
+                            problems.joinToString("\n  ")
+                    }
+                }
+            }
+        tasks.withType<Test>().configureEach { dependsOn(verifyFrameworkVersions) }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// POM framework-groupId leak check (#48), the memory copy of models' verifyStagedPublications rule.
+// Framework dependencies are compileOnly so the application's BOM owns them; one slipping into a
+// published POM (an `implementation` added by mistake, or a transitive through another module)
+// would pin the application's framework version from inside a library. Each published module gets
+// a maven-publish publication solely so its real POM can be generated and read; no repository is
+// configured here, so nothing can be published by this. The rule runs under `check`, and
+// verifyPomLeakCheckRejectsLeak is its negative test: it must catch a synthetic leak.
+// ---------------------------------------------------------------------------------------------
+fun leakedFrameworkGroups(pom: String): List<String> =
+    Regex("""<dependency>(.*?)</dependency>""", RegexOption.DOT_MATCHES_ALL)
+        .findAll(pom)
+        .mapNotNull { Regex("""<groupId>\s*([^<\s]+)\s*</groupId>""").find(it.groupValues[1]) }
+        .map { it.groupValues[1] }
+        .filter { group ->
+            listOf("org.springframework", "dev.langchain4j").any { forbidden ->
+                group == forbidden || group.startsWith("$forbidden.")
+            }
+        }
+        .distinct()
+        .toList()
+
+configure(publishedProjects) {
+    apply(plugin = "maven-publish")
+    val module = this
+    configure<PublishingExtension> {
+        publications { create<MavenPublication>("maven") { from(module.components["java"]) } }
+    }
+    val verifyPomFrameworkGroups =
+        tasks.register("verifyPomFrameworkGroups") {
+            group = "verification"
+            description =
+                "Fail if the generated POM names an org.springframework.* or dev.langchain4j groupId"
+            val generate = tasks.named<GenerateMavenPom>("generatePomFileForMavenPublication")
+            dependsOn(generate)
+            val pomFile = generate.map { it.destination }
+            inputs.file(pomFile)
+            doLast {
+                val leaks = leakedFrameworkGroups(pomFile.get().readText())
+                check(leaks.isEmpty()) {
+                    "${module.name}'s published POM declares $leaks. Framework dependencies must " +
+                        "be compileOnly so the application's BOM owns their versions."
+                }
+            }
+        }
+    tasks.named("check") { dependsOn(verifyPomFrameworkGroups) }
+}
+
+val verifyPomLeakCheckRejectsLeak by tasks.registering {
+    group = "verification"
+    description = "Negative test: the POM leak rule must reject a framework groupId and pass a clean POM"
+    doLast {
+        fun dependency(group: String) =
+            "<dependency><groupId>$group</groupId><artifactId>x</artifactId></dependency>"
+        val clean =
+            "<project><groupId>com.integrallis</groupId><dependencies>" +
+                dependency("com.integrallis") + dependency("org.springaicommunity") +
+                "</dependencies></project>"
+        check(leakedFrameworkGroups(clean).isEmpty()) { "clean POM was rejected: $clean" }
+        listOf(
+            "org.springframework",
+            "org.springframework.ai",
+            "org.springframework.boot",
+            "dev.langchain4j",
+        ).forEach { group ->
+            val leaky = clean.replace("</dependencies>", dependency(group) + "</dependencies>")
+            check(leakedFrameworkGroups(leaky) == listOf(group)) {
+                "the POM leak rule missed $group"
+            }
+        }
+        logger.lifecycle("POM leak rule rejects all four framework groups and passes a clean POM")
+    }
+}
+tasks.named("check") { dependsOn(verifyPomLeakCheckRejectsLeak) }

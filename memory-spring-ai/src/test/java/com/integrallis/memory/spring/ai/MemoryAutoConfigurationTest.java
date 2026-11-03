@@ -75,9 +75,12 @@ class MemoryAutoConfigurationTest {
               assertThat(context).hasSingleBean(Memory.class);
               assertThat(context).hasSingleBean(ConversationCaptureAdvisor.class);
               // History is not taken over: no ChatMemory bean, so Spring AI's own short-term
-              // mechanism is neither replaced nor suppressed by this configuration.
+              // mechanism is neither replaced nor suppressed by this configuration. Spring AI
+              // 2.1.0 marks ChatMemory @Deprecated(since = "2.1.0", forRemoval = true), which a
+              // class literal turns into a -Werror failure on that line, so it is named instead:
+              // the same assertion then compiles on every supported line (#48).
               assertThat(context)
-                  .doesNotHaveBean(org.springframework.ai.chat.memory.ChatMemory.class);
+                  .doesNotHaveBean(Class.forName("org.springframework.ai.chat.memory.ChatMemory"));
             });
   }
 
