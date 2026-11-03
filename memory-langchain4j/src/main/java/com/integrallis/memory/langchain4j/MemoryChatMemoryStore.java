@@ -30,6 +30,8 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 /**
  * LangChain4j's {@link ChatMemoryStore} over this library's working memory.
@@ -47,6 +49,14 @@ import java.util.Objects;
  * <p>{@code updateMessages} replaces the stored conversation, because that is the contract
  * LangChain4j defines — it hands back the whole window after eviction. Replacement is the honest
  * implementation: appending would silently accumulate what the framework already decided to drop.
+ *
+ * <p>LangChain4j 1.20.0 added asynchronous counterparts ({@code getMessagesAsync}, {@code
+ * updateMessagesAsync}, {@code deleteMessagesAsync}) whose defaults fail, and its asynchronous and
+ * reactive AI Services refuse a store that leaves them in place. The working-memory tier is
+ * synchronous, so this store answers them by running the blocking call on an explicit executor —
+ * one virtual thread per call unless another is given — which is the option that interface's
+ * documentation names for a blocking store. The methods carry no {@code @Override} so the class
+ * still compiles against the 1.17.2 baseline line, where they are ordinary methods.
  */
 public final class MemoryChatMemoryStore implements ChatMemoryStore {
 
@@ -59,6 +69,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
   private final WorkingMemorySessions sessions;
   private final ConversationScope scopes;
   private final Clock clock;
+  private final Executor executor;
 
   public MemoryChatMemoryStore(WorkingMemorySessions sessions, ConversationScope scopes) {
     this(sessions, scopes, Clock.systemUTC());
@@ -66,9 +77,16 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
 
   public MemoryChatMemoryStore(
       WorkingMemorySessions sessions, ConversationScope scopes, Clock clock) {
+    this(sessions, scopes, clock, VirtualThreads.EXECUTOR);
+  }
+
+  /** As above, with the executor the asynchronous methods run their blocking call on. */
+  public MemoryChatMemoryStore(
+      WorkingMemorySessions sessions, ConversationScope scopes, Clock clock, Executor executor) {
     this.sessions = Objects.requireNonNull(sessions, "sessions");
     this.scopes = Objects.requireNonNull(scopes, "scopes");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.executor = Objects.requireNonNull(executor, "executor");
   }
 
   /** {@code "tenant/subject/session"} when the id has that shape, else the given tenant/subject. */
@@ -112,6 +130,27 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
   @Override
   public void deleteMessages(Object memoryId) {
     sessions.delete(scopes.resolve(memoryId));
+  }
+
+  /** {@link #getMessages(Object)} on this store's executor (LangChain4j 1.20.0 async seam). */
+  public CompletableFuture<List<ChatMessage>> getMessagesAsync(Object memoryId) {
+    return CompletableFuture.supplyAsync(() -> getMessages(memoryId), executor);
+  }
+
+  /**
+   * {@link #updateMessages(Object, List)} on this store's executor (LangChain4j 1.20.0 async seam).
+   * The window is copied before the call leaves the caller's thread, so a caller that reuses its
+   * list cannot change what is stored. A null window is refused on the caller's thread, as the
+   * synchronous method refuses it.
+   */
+  public CompletableFuture<Void> updateMessagesAsync(Object memoryId, List<ChatMessage> messages) {
+    var window = List.copyOf(Objects.requireNonNull(messages, "messages"));
+    return CompletableFuture.runAsync(() -> updateMessages(memoryId, window), executor);
+  }
+
+  /** {@link #deleteMessages(Object)} on this store's executor (LangChain4j 1.20.0 async seam). */
+  public CompletableFuture<Void> deleteMessagesAsync(Object memoryId) {
+    return CompletableFuture.runAsync(() -> deleteMessages(memoryId), executor);
   }
 
   // ------------------------------------------------------------------
