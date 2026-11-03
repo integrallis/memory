@@ -536,6 +536,8 @@ public final class MemoryStore implements AutoCloseable {
       if (subject != null && predicate != null) {
         var existing =
             lookup(idsByClaimKey, candidate.scope(), subject + KEY_SEPARATOR + predicate);
+        // The predicate the lookup matched: the candidate's own, or the equivalent it widened to.
+        var matchedPredicate = predicate;
         // Widen to relations a declared vocabulary says name the same thing, and ONLY when the
         // exact key found nothing. Extraction is stateless per document, so one relation acquires
         // several names and a correction is then lost between them -- measured 2026-09-07, a
@@ -553,6 +555,7 @@ public final class MemoryStore implements AutoCloseable {
                 lookup(idsByClaimKey, candidate.scope(), subject + KEY_SEPARATOR + alternative);
             if (!widened.isEmpty()) {
               existing = widened;
+              matchedPredicate = alternative;
               break;
             }
           }
@@ -580,8 +583,12 @@ public final class MemoryStore implements AutoCloseable {
           if (isMultiValued(candidate) || isMultiValued(record)) {
             continue;
           }
+          // Compared with the predicate the lookup matched. Comparing with the candidate's own
+          // predicate made the widening above dead: a widened incumbent never had the
+          // candidate's predicate, so it was always skipped and a declared vocabulary never
+          // corrected across names (found in #54's review).
           if (!subject.equals(record.metadata().get("subject"))
-              || !predicate.equals(record.metadata().get("predicate"))
+              || !matchedPredicate.equals(record.metadata().get("predicate"))
               || record.content().equals(candidate.content())) {
             continue;
           }
