@@ -441,6 +441,14 @@ public final class MemoryStore implements AutoCloseable {
    * in an audit trail, which is worse than having no trail at all because the gap is invisible.
    */
   private void journalOf(AdmissionDecision decision, Instant now) {
+    journalOf(decision, now, null);
+  }
+
+  /**
+   * As {@link #journalOf(AdmissionDecision, Instant)}, naming the closed reading a stored candidate
+   * reasserts (#125), when there is one.
+   */
+  private void journalOf(AdmissionDecision decision, Instant now, String reasserted) {
     var current = journal;
     if (current == null) {
       return;
@@ -487,6 +495,20 @@ public final class MemoryStore implements AutoCloseable {
           case AdmissionDecision.Refused r ->
               entryFor(r.candidate(), AdmissionJournal.Outcome.REFUSED, null, r.reason(), now);
         };
+    if (reasserted != null) {
+      entry =
+          new AdmissionJournal.Entry(
+              entry.sequence(),
+              entry.at(),
+              entry.scope(),
+              entry.recordId(),
+              entry.outcome(),
+              entry.subject(),
+              entry.predicate(),
+              entry.otherId(),
+              entry.detail() + "; reasserts closed reading " + reasserted,
+              entry.authority());
+    }
     current.record(entry);
   }
 
@@ -650,9 +672,15 @@ public final class MemoryStore implements AutoCloseable {
       governor.onAdmission(decision);
       return decision;
     }
+    String reasserted = null;
     synchronized (writeLock) {
       recordConstruction(candidate.scope(), now);
       decision = decide(candidate, embedding, settings, policy, now);
+      // Read under the lock, so the closed reading named is the one this decision saw; and only
+      // when a journal will carry it, so the hot path with no journal pays nothing.
+      if (journal != null && !(decision instanceof AdmissionDecision.ExactDuplicate)) {
+        reasserted = reassertedReadingOf(candidate);
+      }
       if (reviewQueue) {
         enqueueIfConflict(decision, now);
       }
@@ -665,9 +693,42 @@ public final class MemoryStore implements AutoCloseable {
     }
     // Journalled before the governor hears, so an observer that reads the segment (a dreaming
     // trigger, #30) sees the generation this decision completed, its journal line included.
-    journalOf(decision, now);
+    journalOf(decision, now, reasserted);
     governor.onAdmission(decision);
     return decision;
+  }
+
+  /**
+   * Whether a stored record with the candidate's content already holds the candidate's reading
+   * (#125), so that storing the candidate would say nothing new.
+   *
+   * <p>The content hash covers segment, type, content and metadata but not validity, so equal
+   * hashes alone do not make a duplicate. A record no longer current in transaction time is not
+   * what the store believes, and holds nothing. An open reading holds the content outright. A
+   * closed reading (retracted, expired, superseded, stale) holds it only over its own valid window:
+   * a candidate valid from inside that window re-sends what the store already has, and re-ingesting
+   * the same source must not reopen what a later event closed; a candidate valid from after it
+   * reasserts the fact, which is new information and is stored as a new reading.
+   */
+  private static boolean alreadyHoldsReading(MemoryRecord stored, MemoryRecord candidate) {
+    var validity = stored.validity();
+    return validity.isCurrentRecord()
+        && (validity.isOpenValidity() || validity.isValidAt(candidate.validity().validFrom()));
+  }
+
+  /**
+   * The id of a closed reading with the candidate's exact content, or null: what a stored candidate
+   * reasserts, so its journal line says so rather than reading as content never seen.
+   */
+  private String reassertedReadingOf(MemoryRecord candidate) {
+    for (var record : lookup(idsByContentHash, candidate.scope(), candidate.contentHash())) {
+      if (!record.id().equals(candidate.id())
+          && record.contentHash().equals(candidate.contentHash())
+          && !alreadyHoldsReading(record, candidate)) {
+        return record.id();
+      }
+    }
+    return null;
   }
 
   /**
@@ -705,7 +766,8 @@ public final class MemoryStore implements AutoCloseable {
       for (var record : lookup(idsByContentHash, candidate.scope(), candidate.contentHash())) {
         // The index may over-include after a metadata rewrite changed a hash, so the decoded
         // record is still checked rather than trusted.
-        if (record.contentHash().equals(candidate.contentHash())) {
+        if (record.contentHash().equals(candidate.contentHash())
+            && alreadyHoldsReading(record, candidate)) {
           return new AdmissionDecision.ExactDuplicate(candidate, record.id());
         }
       }
@@ -1600,9 +1662,10 @@ public final class MemoryStore implements AutoCloseable {
         return decided(
             new AdmissionDecision.ExactDuplicate(replacement, openDuplicate.id()), governor, now);
       }
-      // Exact dedup already ran above against current memories. Left on, it would also match a
-      // CLOSED reading with the same content and drop the replacement, retiring the memory with
-      // nothing in its place: a fact reasserted after a retraction must be stored again.
+      // Exact dedup already ran above against current memories: an explicit replacement is a
+      // reassertion made now, and its successor must be a current reading. Left on, admission's
+      // dedup could still match a CLOSED reading whose window covers the replacement's valid-from
+      // (#125) and drop it, retiring the memory with nothing in its place.
       return admit(replacement, embedding, settings.withoutExactDedup(), governor, now);
     }
   }

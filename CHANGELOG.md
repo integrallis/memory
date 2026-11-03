@@ -5,6 +5,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Fixed
+- Exact dedup at admission no longer drops a verbatim reassertion of a closed fact (#125).
+  `MemoryStore.admit` answered `ExactDuplicate` against any record with the same content hash,
+  open or not, so a fact that was retracted, expired or went stale and was then asserted again
+  word for word stayed closed. A stored record now counts as a duplicate only if it is current in
+  transaction time and either its validity is open or its valid window covers the candidate's
+  valid-from. A reassertion valid from after the closure is stored as a new reading, and its
+  journal line ends `reasserts closed reading <id>`; a re-send of the closed reading inside its
+  own window (re-ingesting the same source) is still a duplicate, so it cannot reopen what a later
+  event closed. The claim path is unchanged: closing an incumbent writes `superseded_by` into its
+  metadata, which the hash covers, so exact dedup never matched a contradicted claim.
+  `ClosedReadingDedupTest` pins both sides. This changes ingestion on any benchmark that re-sends
+  identical text with a later valid-from after a retraction or expiry; the A/B the issue asks for
+  (CR cell and LongMemEval-S under the W1.2 protocol) has not been run.
 - The `working_memory_add` and `working_memory_clear` tools now honour a read-only attachment and
   the caller's tenant and subject (#157). They called `Memory.append` and `Memory.clearSession`,
   which take no principal, so a read-only caller could append turns or discard a session. New
