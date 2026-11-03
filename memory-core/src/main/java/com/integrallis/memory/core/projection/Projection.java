@@ -79,7 +79,11 @@ public final class Projection {
   private static final String CLOSED_HOOK =
       "superseded and retracted readings, kept for audit; none of them is current";
   private static final int HOOK_LIMIT = 150;
-  private static final Pattern VERBATIM_NAME = Pattern.compile("^[a-z0-9][a-z0-9_.-]*$");
+
+  /** The file-name rule a memory's id must meet to be its own file name, as a regex. */
+  static final String VERBATIM_NAME_RULE = "^[a-z0-9][a-z0-9_.-]*$";
+
+  private static final Pattern VERBATIM_NAME = Pattern.compile(VERBATIM_NAME_RULE);
   private static final Set<String> RESERVED_NAMES =
       Set.of("index", "log", "memory", "closed", "agents", "readme");
   private static final String PROJECTION_MARKER = "\nmemory.projection: ";
