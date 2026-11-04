@@ -150,3 +150,8 @@ summary: on LongMemEval-S 0–124 with EmbeddingGemma hybrid retrieval at k=5, M
 beats no rerank beyond the two-question bar. mxbai-rerank-xsmall is ruled out by the MRR veto.
 MiniLM-L6 becomes the default only after a second dataset confirms it, and its laptop rerank
 latency has to be resolved first.
+
+Update (S3 addendum A1, same directory, `results-a1.md`): MiniLM-L6 fails the same rule on
+HotpotQA (recall@5 falls), so it does not pass on both datasets and rerank stays off by default;
+S4 proposes Qwen3-Reranker-0.6B. Both rerankers truncate silently at 512 tokens, 13% of
+LongMemEval-S pairs and 0.2% of HotpotQA pairs.
