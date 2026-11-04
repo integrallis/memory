@@ -106,6 +106,7 @@ final class ProposalJson {
     out.append(",\"records\":").append(basis.records());
     basis.journalEntries().ifPresent(n -> out.append(",\"journalEntries\":").append(n));
     basis.sequence().ifPresent(s -> out.append(",\"seq\":").append(s));
+    basis.state().ifPresent(state -> string(out.append(','), "state", state));
     out.append('}');
   }
 
@@ -202,7 +203,11 @@ final class ProposalJson {
               journalEntries == null
                   ? OptionalInt.empty()
                   : OptionalInt.of(Math.toIntExact(number(basisJson, "journalEntries"))),
-              seq == null ? OptionalLong.empty() : OptionalLong.of(number(basisJson, "seq")));
+              seq == null ? OptionalLong.empty() : OptionalLong.of(number(basisJson, "seq")),
+              // Added after version 1 was pinned (#29); a field added is not a version bumped.
+              basisJson.get("state") == null
+                  ? java.util.Optional.empty()
+                  : java.util.Optional.of(text(basisJson, "state")));
       var transcripts = new ArrayList<Transcript.Ref>();
       for (var item : list(root.get("transcripts"))) {
         var t = object(item);

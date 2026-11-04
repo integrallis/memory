@@ -131,7 +131,15 @@ public interface AdmissionJournal {
      * names the revision, the fingerprint and the fields that changed, so "which scopes were built
      * under which model, and since when" is answerable from the trail.
      */
-    CONSTRUCTED
+    CONSTRUCTED,
+    /**
+     * A dreaming proposal was accepted (#29). The entry's {@code recordId} is {@code (proposal)},
+     * its {@code otherId} the proposal's id, and its detail names who accepted it, the generation
+     * it was computed from and what each change did. Each change also wrote its own line on its own
+     * path (ADMITTED, SUPERSEDED, RETIRED, VERIFIED, ...); this one ties them together. A rejected
+     * proposal writes nothing at all.
+     */
+    PROPOSAL_ACCEPTED
   }
 
   /**

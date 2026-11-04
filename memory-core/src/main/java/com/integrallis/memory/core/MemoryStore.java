@@ -1889,6 +1889,67 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Runs {@code action} holding the write lock, handing it the segment's snapshot taken under that
+   * same hold (#29): a compare-and-set over a whole generation. The action compares the snapshot
+   * with what it expects and, if it still holds, writes through this store's ordinary mutators,
+   * which take the lock again on the same thread (it is reentrant). No other writer's admission,
+   * supersession, invalidation, verification, forget or erasure lands between the comparison and
+   * the action's last write.
+   *
+   * <p>What still lands concurrently is what never takes the lock: recall's access-time write-back
+   * and read-side journal lines ({@link #journalRead}). A precondition built for this method should
+   * therefore exclude them, as {@code Generation#stateHash()} does.
+   *
+   * <p>The action runs with every writer of the store blocked. It must not call a model, wait on
+   * another thread that writes to this store, or do anything slow it could do beforehand:
+   * acceptance embeds its records before it calls this.
+   *
+   * @return what the action returned
+   */
+  public <T> T atomically(
+      MemoryScope scope, java.util.function.Function<SegmentSnapshot, T> action) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(action, "action");
+    synchronized (writeLock) {
+      return action.apply(snapshot(scope));
+    }
+  }
+
+  /**
+   * Journals one line for an accepted dreaming proposal (#29), beside the lines each of its changes
+   * wrote on its own path: record id {@value #PROPOSAL_LINE}, outcome {@code PROPOSAL_ACCEPTED},
+   * the proposal id as {@code otherId}, authority {@code CONSOLIDATION}, and a detail naming who
+   * accepted it and what it changed. A no-op when no journal is installed.
+   */
+  public void journalProposalAccepted(
+      MemoryScope scope, String proposalId, String detail, Instant now) {
+    Objects.requireNonNull(proposalId, "proposalId");
+    Objects.requireNonNull(detail, "detail");
+    synchronized (writeLock) {
+      var current = journal;
+      if (current == null) {
+        return;
+      }
+      current.record(
+          new AdmissionJournal.Entry(
+              nextSequence(scope),
+              now,
+              scope.segmentKey(),
+              PROPOSAL_LINE,
+              AdmissionJournal.Outcome.PROPOSAL_ACCEPTED,
+              java.util.Optional.empty(),
+              java.util.Optional.empty(),
+              java.util.Optional.of(proposalId),
+              detail,
+              java.util.Optional.of(
+                  com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION)));
+    }
+  }
+
+  /** The record id of the journal line an accepted proposal writes (#29). */
+  public static final String PROPOSAL_LINE = "(proposal)";
+
+  /**
    * Records a read-side decision in the journal (#83): a grant used, or an agent's memories
    * withheld. A no-op when no journal is installed; never throws, like every journal write.
    */

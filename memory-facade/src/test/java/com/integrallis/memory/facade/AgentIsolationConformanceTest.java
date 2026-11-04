@@ -411,6 +411,26 @@ class AgentIsolationConformanceTest {
         userCell(
             "Memory.proposal(Principal,MemoryScope,String)",
             (x, who) -> unlessDenied(() -> x.memory.proposal(who, JORDAN, "proposal-1"))));
+    // Review and acceptance (#29) are segment-wide like the proposal they act on.
+    f.add(
+        userCell(
+            "Memory.proposals(Principal,MemoryScope)",
+            (x, who) -> unlessDenied(() -> x.memory.proposals(who, JORDAN))));
+    f.add(
+        userCell(
+            "Memory.proposalDiff(Principal,MemoryScope,String)",
+            (x, who) -> unlessDenied(() -> x.memory.proposalDiff(who, JORDAN, "proposal-1"))));
+    f.add(
+        userCell(
+            "Memory.acceptProposal(Principal,MemoryScope,String)",
+            (x, who) -> {
+              var id = x.memory.dream(USER, JORDAN).id();
+              return unlessDenied(() -> x.memory.acceptProposal(who, JORDAN, id));
+            }));
+    f.add(
+        userCell(
+            "Memory.rejectProposal(Principal,MemoryScope,String)",
+            (x, who) -> unlessDenied(() -> x.memory.rejectProposal(who, JORDAN, "proposal-1"))));
     // ---------------------------------------------------------------- SecuredMemoryStore
     f.add(
         cell(

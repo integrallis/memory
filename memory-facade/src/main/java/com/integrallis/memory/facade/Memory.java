@@ -77,6 +77,7 @@ public final class Memory implements AutoCloseable {
   private final MemoryGovernor governor;
   private final Clock clock;
   private final com.integrallis.memory.core.dreaming.DreamCadence dreaming;
+  private final ProposalReview review;
 
   private Memory(Builder builder) {
     // Embeds what fits: a text the model refuses for its length is split and pooled, never
@@ -133,6 +134,11 @@ public final class Memory implements AutoCloseable {
           observer.onAdmission(decision);
           cadence.admitted(decision);
         };
+    // Acceptance writes through the same secured store, embedder, settings and governor as
+    // remember and supersede (#29): a proposal is never applied around them.
+    this.review =
+        new ProposalReview(
+            engine, secured, dreaming, embedder::embed, admission, governor, builder.clock);
   }
 
   // ------------------------------------------------------------------
@@ -457,6 +463,44 @@ public final class Memory implements AutoCloseable {
     requireActsFor(who, scope, "read proposals of");
     secured.requireNotIsolatedAgent(who, scope, "read proposals of " + scope.segmentKey());
     return dreaming.proposal(id).filter(proposal -> proposal.scope().sameSegment(scope));
+  }
+
+  /**
+   * The proposals kept for the caller's segment, oldest first (#29); see {@link ProposalReview}.
+   */
+  public List<com.integrallis.memory.core.dreaming.ProposedGeneration> proposals(
+      Principal who, MemoryScope scope) {
+    return review.list(who, scope);
+  }
+
+  /**
+   * A kept proposal as a diff against the segment now (#29): each change's target as the segment
+   * holds it, what the change would write, and its deliberation. Empty when there is none under the
+   * id for this segment. A read.
+   */
+  public Optional<com.integrallis.memory.core.dreaming.ProposalDiff> proposalDiff(
+      Principal who, MemoryScope scope, String id) {
+    return review.diff(who, scope, id);
+  }
+
+  /**
+   * Accepts a kept proposal as the segment's next generation (#29), a compare-and-set against the
+   * proposal's basis: a segment that moved since refuses it with {@link
+   * com.integrallis.memory.core.dreaming.StaleProposalException}, naming what changed, and nothing
+   * is applied. Each change is written through the path a direct write takes, as the caller.
+   */
+  public ProposalReview.Acceptance acceptProposal(Principal who, MemoryScope scope, String id) {
+    return review.accept(who, scope, id);
+  }
+
+  /**
+   * Rejects a kept proposal (#29): it is no longer kept and nothing is written, the journal
+   * included.
+   *
+   * @return whether a proposal was kept under the id for this segment
+   */
+  public boolean rejectProposal(Principal who, MemoryScope scope, String id) {
+    return review.reject(who, scope, id);
   }
 
   /** The live sessions of a segment, as a dreaming run reads them, ordered by session id. */
