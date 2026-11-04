@@ -633,60 +633,124 @@ public final class Memory implements AutoCloseable {
   private final java.util.Map<String, PendingForget> pendingForgets =
       new java.util.concurrent.ConcurrentHashMap<>();
 
+  /** A dry run as an apply checks it: who took it, where, under which selector, at which state. */
   private record PendingForget(
-      String principalId, String segmentKey, String selector, java.util.Set<String> ids) {}
+      String principalId, String segmentKey, String selector, List<String> ids, String state) {}
+
+  /** What a dry run read under one hold of the write lock: the current matches and the state. */
+  private record ForgetRead(List<MemoryRecord> selected, String state) {}
 
   /**
-   * A forget's dry run (#85): the memories the selector matches in the scope's segment, at most
-   * {@link com.integrallis.memory.api.erasure.ForgetSelector#CAP} of them listed, nothing deleted.
-   * The preview id is what {@link #forgetApply} must cite.
+   * A forget's dry run (#85): the current memories the selector matches in the scope's segment, at
+   * most {@link com.integrallis.memory.api.erasure.ForgetSelector#CAP} of them listed, nothing
+   * retired. The matches and the segment's state hash ({@link
+   * com.integrallis.memory.core.dreaming.Generation#stateHash()}) are read under one hold of the
+   * store's write lock, so the preview describes one state, and the preview id that {@link
+   * #forgetApply} must cite is bound to it. Journalled as a read-side {@code FORGET_PREVIEWED}
+   * line, which does not move the state it is bound to.
    */
   public com.integrallis.memory.api.erasure.ForgetPreview forgetPreview(
       Principal who,
       MemoryScope scope,
       com.integrallis.memory.api.erasure.ForgetSelector selector) {
     requireActsFor(who, scope, "preview a forget in");
-    var selected = engine.records(scope).stream().filter(selector::matches).toList();
+    var segment = scope.segment();
+    var read =
+        engine.atomically(
+            segment,
+            snapshot -> {
+              var generation =
+                  new com.integrallis.memory.core.dreaming.Generation(
+                      segment, snapshot.records(), snapshot.journal());
+              var current =
+                  snapshot.records().stream()
+                      .filter(record -> record.validity().isOpenValidity())
+                      .filter(record -> record.validity().isCurrentRecord())
+                      .filter(selector::matches)
+                      .toList();
+              return new ForgetRead(current, generation.stateHash());
+            });
     // An agent forgets only what it may write (#83); another agent's memories are not listed.
     var matched =
-        selected.stream()
+        read.selected().stream()
             .filter(record -> secured.ownsOrShared(who, record.scope()))
             .map(MemoryRecord::id)
             .sorted()
             .toList();
-    secured.journalWithheld(who, scope, "forget preview", selected.size() - matched.size());
+    secured.journalWithheld(who, scope, "forget preview", read.selected().size() - matched.size());
     var listed =
         matched.subList(
             0, Math.min(matched.size(), com.integrallis.memory.api.erasure.ForgetSelector.CAP));
     var previewId = "forget-" + java.util.UUID.randomUUID();
+    var now = clock.instant();
     pendingForgets.put(
         previewId,
         new PendingForget(
-            who.id(), scope.segmentKey(), selector.describe(), java.util.Set.copyOf(listed)));
+            who.id(),
+            segment.segmentKey(),
+            selector.describe(),
+            List.copyOf(listed),
+            read.state()));
+    engine.journalRead(
+        segment,
+        com.integrallis.memory.api.admission.AdmissionJournal.Outcome.FORGET_PREVIEWED,
+        "forget preview "
+            + previewId
+            + " by "
+            + who.id()
+            + " ("
+            + selector.describe()
+            + "): "
+            + matched.size()
+            + " matched, "
+            + listed.size()
+            + " listed, state "
+            + read.state(),
+        null,
+        now);
     return new com.integrallis.memory.api.erasure.ForgetPreview(
-        previewId, scope.segment(), selector.describe(), listed, matched.size(), clock.instant());
+        previewId, segment, selector.describe(), listed, matched.size(), read.state(), now);
   }
 
   /**
-   * Applies a dry run (#85): deletes exactly the given ids, which must all be ids that dry run
-   * listed, and certifies it. Refused whole — nothing deleted — without a prior dry run by the same
-   * caller on the same segment, or when any id falls outside it. A preview is used once.
+   * Applies a dry run (#85): retires the given ids, which must all be ids that dry run listed, or
+   * every listed id when {@code ids} is null, and certifies it. Retirement, not deletion: each
+   * memory's validity is closed by a {@code FORGOTTEN} claim naming the caller as writer and the
+   * preview id as provenance, journalled RETIRED with the caller, the reason and the authority, and
+   * one {@code FORGET_APPLIED} line ties them together. {@link #erase} is what removes bytes.
+   *
+   * <p>Refused, with nothing retired: by a read-only attachment ({@link
+   * SecuredMemoryStore.ReadOnlyAttachmentException}); without a dry run taken by the same caller on
+   * the same segment ({@link IllegalStateException}); when any id falls outside the dry run ({@link
+   * IllegalArgumentException}; the preview stays usable); when an agent names another agent's
+   * memory ({@link SecuredMemoryStore.AccessDeniedException}); when the segment's write policy does
+   * not let the authority supersede ({@link
+   * com.integrallis.memory.api.erasure.ForgetRefusedException}, journalled REFUSED); and when the
+   * segment moved since the dry run ({@link
+   * com.integrallis.memory.api.erasure.StaleForgetException}, journalled CONFLICT), checked as a
+   * compare-and-set of the state hash under the store's write lock, as proposal acceptance is. A
+   * preview is spent by an apply that retires, and by one refused for policy or staleness.
+   *
+   * @param ids the ids to retire, a subset of the preview's; null for all of them
+   * @param reason why the caller asks, journalled and certified; null or blank for none
    */
   public com.integrallis.memory.api.erasure.ForgetCertificate forgetApply(
       Principal who,
       MemoryScope scope,
       String previewId,
       List<String> ids,
-      com.integrallis.memory.api.provenance.WriteAuthority authority) {
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      String reason) {
     requireActsFor(who, scope, "forget in");
     if (secured.attachments().modeFor(who, scope).orElse(null)
         == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {
       throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, scope);
     }
-    var pending = pendingForgets.get(previewId);
+    var segment = scope.segment();
+    var pending = previewId == null ? null : pendingForgets.get(previewId);
     if (pending == null
         || !pending.principalId().equals(who.id())
-        || !pending.segmentKey().equals(scope.segmentKey())) {
+        || !pending.segmentKey().equals(segment.segmentKey())) {
       throw new IllegalStateException(
           "no dry run "
               + previewId
@@ -694,30 +758,113 @@ public final class Memory implements AutoCloseable {
               + who.id()
               + " for this segment: preview the forget first");
     }
-    for (var id : ids) {
-      var record = engine.get(scope, id);
+    var chosen = ids == null ? pending.ids() : List.copyOf(ids);
+    for (var id : chosen) {
+      var record = engine.get(segment, id);
       if (record.isPresent()) {
         secured.requireOwnsOrShared(who, record.get().scope(), "forget memory " + id);
       }
     }
-    var outside = ids.stream().filter(id -> !pending.ids().contains(id)).toList();
+    var outside = chosen.stream().filter(id -> !pending.ids().contains(id)).toList();
     if (!outside.isEmpty()) {
       throw new IllegalArgumentException(
           "ids not in dry run " + previewId + ": " + outside + "; nothing was forgotten");
     }
-    pendingForgets.remove(previewId);
+    if (!pendingForgets.remove(previewId, pending)) {
+      throw new IllegalStateException(
+          "dry run " + previewId + " was already applied: preview the forget again");
+    }
+    var why = reason == null ? "" : reason.strip();
     var now = clock.instant();
-    var detail = "forgotten by " + previewId + " (" + pending.selector() + ") by " + who.id();
-    var forgotten = new java.util.ArrayList<String>();
+    engine.requireMayForget(segment, previewId, authority, who.id(), now);
+    var detail =
+        "forgotten by "
+            + previewId
+            + " ("
+            + pending.selector()
+            + ") by "
+            + who.id()
+            + (why.isEmpty() ? "" : ": " + why);
+    var forgotten =
+        engine.atomically(
+            segment,
+            snapshot -> {
+              var current =
+                  new com.integrallis.memory.core.dreaming.Generation(
+                          segment, snapshot.records(), snapshot.journal())
+                      .stateHash();
+              if (!current.equals(pending.state())) {
+                engine.journalForget(
+                    segment,
+                    com.integrallis.memory.api.admission.AdmissionJournal.Outcome.CONFLICT,
+                    previewId,
+                    "forget by "
+                        + who.id()
+                        + " refused: segment moved since the dry run (previewed at "
+                        + pending.state()
+                        + ", now "
+                        + current
+                        + ")",
+                    authority,
+                    now);
+                throw new com.integrallis.memory.api.erasure.StaleForgetException(
+                    previewId, pending.state(), current);
+              }
+              return retireAll(segment, chosen, previewId, who, authority, detail, now);
+            });
+    engine.journalForget(
+        segment,
+        com.integrallis.memory.api.admission.AdmissionJournal.Outcome.FORGET_APPLIED,
+        previewId,
+        detail
+            + "; retired "
+            + forgotten.size()
+            + " of "
+            + pending.ids().size()
+            + " listed at state "
+            + pending.state(),
+        authority,
+        now);
+    return new com.integrallis.memory.api.erasure.ForgetCertificate(
+        previewId,
+        segment,
+        pending.selector(),
+        authority,
+        who.id(),
+        why,
+        pending.state(),
+        forgotten,
+        now);
+  }
+
+  /** Retires each id under a FORGOTTEN claim citing the dry run; called under the write lock. */
+  private List<String> retireAll(
+      MemoryScope segment,
+      List<String> ids,
+      String previewId,
+      Principal who,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      String detail,
+      Instant now) {
+    var retired = new java.util.ArrayList<String>();
     for (var id : ids) {
-      var record = engine.get(scope, id);
-      if (record.isPresent()
-          && engine.forgetSelected(record.get().scope(), id, detail, authority, now)) {
-        forgotten.add(id);
+      var record = engine.get(segment, id);
+      if (record.isEmpty()) {
+        continue;
+      }
+      var from = record.get().validity().validFrom();
+      var claim =
+          com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                  now.isBefore(from) ? from : now,
+                  com.integrallis.memory.api.temporal.InvalidationReason.FORGOTTEN,
+                  who.id(),
+                  now)
+              .withProvenance(previewId);
+      if (engine.retireSelected(record.get().scope(), id, claim, detail, authority)) {
+        retired.add(id);
       }
     }
-    return new com.integrallis.memory.api.erasure.ForgetCertificate(
-        previewId, scope.segment(), pending.selector(), authority, who.id(), forgotten, now);
+    return List.copyOf(retired);
   }
 
   /**

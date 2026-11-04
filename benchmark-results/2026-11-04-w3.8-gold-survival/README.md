@@ -120,3 +120,52 @@ episodic survival at question time.
 
 Machine: Intel Core i7-9750H, 12 logical CPUs, 32 GiB, Temurin 25.0.3. No timing is reported, so the
 machine does not affect the numbers.
+
+## Result (added after the run; nothing above was changed)
+
+The run was done from a git worktree. The task's default dataset paths resolve beside the repository
+root, which a worktree moves, so it ran with `--args` giving the absolute paths of the same two files
+(the sha256 values above). The two runs produced byte-identical `result.json`. `summary.md` is
+generated from that file by `python3 summarize.py`, and the full tables are there. The figures below
+are copied from `summary.md`.
+
+**Harness checks.** Every timeless type is at 100 % on both datasets at every horizon. On the bench
+classpath `TypeRegistry.discover()` registers eleven types: the seven built-ins plus `summary.arc`,
+`summary.global`, `summary.section` and `trunk` from a `MemoryTypeProvider`. All four extra types
+are timeless. LongMemEval's gold covers 854 distinct sessions, the same count E10 used. Episodic
+survival on LongMemEval is well below 100 %, the same direction as E10. The kill criterion did not
+fire. The largest segment holds 689 memories, below the 1,000-memory eviction cap.
+
+**Decision cells (horizon 0). All five profiles share one registry, so these are one measurement
+reported five times.**
+
+| dataset | type | gold surviving | questions with all gold surviving |
+|---|---|---|---|
+| LongMemEval-S | episodic | 324 of 896 (36.16 %) | 138 of 479 (28.81 %) |
+| LongMemEval-S | workflow | 853 of 896 (95.20 %) | 441 of 479 (92.07 %) |
+| LoCoMo-10 | episodic | 77 of 1,430 (5.38 %) | 106 of 1,981 (5.35 %) |
+| LoCoMo-10 | workflow | 708 of 1,430 (49.51 %) | 912 of 1,981 (46.04 %) |
+| both | the nine timeless types | 100 % | 100 % |
+
+**Verdict under the frozen rule: `episodic` and `workflow` are nulls on both datasets under every
+profile.** Their default decay ships off. That covers episodic's 7-day TTL with a 24-hour
+half-life and 0.1 floor, and workflow's 90-day TTL with a 365-day cap. The other nine types keep
+their constants, which are none.
+
+**Caveats that bound the numbers:**
+- 67 LongMemEval gold turns are dated after their own question (`goldDatedAfterQuestion`). They are
+  not yet valid at the decision horizon, so maintenance passes over them, and they count as
+  surviving. LongMemEval's episodic and workflow figures are therefore upper bounds, by at most 67 of
+  896. This cannot rescue a null.
+- LoCoMo: 5 of 2,824 evidence ids name no turn (listed in `result.json`), and 5 of 1,986 QA items are
+  left with no resolvable evidence and are not scored.
+- 21 of 500 LongMemEval questions have no flagged turn and are skipped by the loader.
+- As the protocol says, this is untouched evidence. An access would extend episodic TTL by 6 hours
+  and workflow TTL by 7 days, and it would reset the decay clock.
+
+**What changed as a consequence.** Nothing in the defaults yet. The rule says the two decays may not
+run as a default under any profile. Today a profile cannot carry lifecycle constants, and the
+lifecycle runs only when an operator calls `POST /api/v1/memories/maintenance`. Whoever runs that
+call over episodic or workflow memories gets the losses above. Turning the defaults off is a change
+to `TypeRegistry.builtIns()` or to the profile schema (W6), and it is left open on #85. The data
+here decides it.

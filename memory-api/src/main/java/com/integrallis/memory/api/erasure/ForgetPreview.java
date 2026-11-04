@@ -21,19 +21,33 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * A forget's dry run (#85): what the selector matched, of which at most {@link ForgetSelector#CAP}
- * ids are listed, and the id an apply must cite. Nothing was deleted to produce it.
+ * A forget's dry run (#85): what the selector matched among the segment's current memories, of
+ * which at most {@link ForgetSelector#CAP} ids are listed, and the id an apply must cite. Nothing
+ * was retired to produce it.
+ *
+ * <p>The preview is bound to the segment's state: {@code state} is the segment's generation state
+ * hash when the matches were read, under the store's write lock. An apply compares it, under the
+ * same lock, with the segment's state then, and a segment that moved in between refuses the apply
+ * ({@link StaleForgetException}) with nothing changed, as an accepted dreaming proposal does.
  *
  * @param total how many memories matched, which may exceed the listed ids
+ * @param state the segment's state hash the preview was taken at
  */
 public record ForgetPreview(
-    String previewId, MemoryScope scope, String selector, List<String> ids, int total, Instant at) {
+    String previewId,
+    MemoryScope scope,
+    String selector,
+    List<String> ids,
+    int total,
+    String state,
+    Instant at) {
 
   public ForgetPreview {
     Objects.requireNonNull(previewId, "previewId");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(selector, "selector");
     ids = List.copyOf(Objects.requireNonNull(ids, "ids"));
+    Objects.requireNonNull(state, "state");
     Objects.requireNonNull(at, "at");
   }
 }

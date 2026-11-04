@@ -139,7 +139,20 @@ public interface AdmissionJournal {
      * path (ADMITTED, SUPERSEDED, RETIRED, VERIFIED, ...); this one ties them together. A rejected
      * proposal writes nothing at all.
      */
-    PROPOSAL_ACCEPTED
+    PROPOSAL_ACCEPTED,
+    /**
+     * A scoped forget's dry run was taken (#85). A read: the entry's {@code recordId} is {@code
+     * (read)}, so it does not move the segment's state hash, and its detail names who previewed,
+     * the preview id, the selector, how many matched and the state hash it was bound to.
+     */
+    FORGET_PREVIEWED,
+    /**
+     * A scoped forget was applied (#85). The entry's {@code recordId} is {@code (forget)}, its
+     * {@code otherId} the preview id, its authority the one the apply carried, and its detail names
+     * who asked, why, the selector, the state hash and how many memories were retired. Each retired
+     * memory also wrote its own RETIRED line; this one ties them together.
+     */
+    FORGET_APPLIED
   }
 
   /**

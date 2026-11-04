@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-11-04 | [W3.8 gold survival under each profile's decay](2026-11-04-w3.8-gold-survival/README.md) | Every profile runs the built-in lifecycle. Gold surviving at question time: episodic 36.16 % on LongMemEval-S and 5.38 % on LoCoMo-10; workflow 95.20 % and 49.51 %; the nine timeless types 100 %. Episodic and workflow are nulls, so their default decay ships off. The defaults are not yet changed (E119). |
 | 2026-11-01 | [W1.3 LoCoMo-10, two scorers](2026-11-01-w1.3-locomo-judged/README.md) | Mem0-judge accuracy 74.87 ± 0.34 on categories 1–4 (n=3) against a floor of 25.78; LoCoMo F1 46.15 ± 0.25 against 19.21; k=10 arm 66.90 / 48.33; open-domain is the weak category (F1 below the floor), adversarial 63.0 under LoCoMo's rule (E113). |
 | 2026-11-01 | [W1.2 LongMemEval-S judged accuracy](2026-11-01-w1.2-longmemeval-judged/README.md) | First judged number under the benchmark's own protocol and judge: 68.07 ± 0.42 (n=3) against a no-memory floor of 5.80; per type from 94.8 (single-session-user) down to 38.9 (preference); multi-session 52.6 and temporal 63.9 are where to work (E112). Two server defects found on the way (#64, #65). |
 | 2026-11-01 | [W0.1 embedder re-qualification](2026-10-31-w0.1-embedder-requal/README.md) | E8 reproduces exactly on the current libraries (semantic 0.744/0.715, lexical 0.623/0.642, hybrid 0.774/0.771); fresh gemma vectors byte-identical to September for 19,906 shared texts (E111). |

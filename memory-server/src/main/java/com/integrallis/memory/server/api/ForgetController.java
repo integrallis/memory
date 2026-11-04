@@ -17,7 +17,9 @@ package com.integrallis.memory.server.api;
 
 import com.integrallis.memory.api.erasure.ForgetCertificate;
 import com.integrallis.memory.api.erasure.ForgetPreview;
+import com.integrallis.memory.api.erasure.ForgetRefusedException;
 import com.integrallis.memory.api.erasure.ForgetSelector;
+import com.integrallis.memory.api.erasure.StaleForgetException;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.security.Principal;
@@ -37,12 +39,19 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Scoped, previewable forget over REST (#85). {@code POST /api/v1/memories/forget/preview} with
- * {@code userId}, {@code namespace} and any of {@code type}, {@code predicate}, {@code from},
- * {@code to} lists what would be forgotten (at most 100 ids) and deletes nothing; {@code POST
- * /api/v1/memories/forget/apply} with {@code previewId}, {@code ids} and {@code authority} deletes
- * exactly those ids and answers with a certificate. An apply without a dry run is 409; ids outside
- * the dry run are 400 and nothing is deleted.
+ * Scoped, previewable forget over REST (#85), always two steps. {@code POST
+ * /api/v1/memories/forget/preview} with {@code userId}, {@code namespace} and any of {@code type},
+ * {@code predicate}, {@code from}, {@code to} lists what would be forgotten (at most 100 ids) with
+ * the segment state hash the preview is bound to, and retires nothing. {@code POST
+ * /api/v1/memories/forget/apply} with {@code previewId}, {@code authority}, an optional {@code
+ * reason} and optional {@code ids} (absent: every listed id) retires exactly those memories and
+ * answers with a certificate. A forget retires by claim and never deletes; erasure removes bytes.
+ *
+ * <p>Status codes: 409 for an apply without a dry run, or whose segment moved since it (with the
+ * current state hash as the ETag; nothing is retired and the caller previews again); 400 for ids
+ * outside the dry run, a missing or unknown authority, or a malformed window; 403 for a read-only
+ * attachment, a write policy that does not let the authority supersede, or an agent naming another
+ * agent's memory.
  */
 @RestController
 @RequestMapping("/api/v1/memories/forget")
@@ -73,7 +82,7 @@ public class ForgetController {
         memory.forgetPreview(
             Principal.user(userId, tenant), MemoryScope.of(tenant, userId), selector);
     return ResponseEntity.ok(
-        ApiResponse.success(preview, preview.total() + " matched; nothing deleted"));
+        ApiResponse.success(preview, preview.total() + " matched; nothing retired"));
   }
 
   @PostMapping("/apply")
@@ -95,16 +104,18 @@ public class ForgetController {
     var ids =
         request.get("ids") instanceof List<?> list
             ? list.stream().map(String::valueOf).toList()
-            : List.<String>of();
+            : null;
     var certificate =
         memory.forgetApply(
             Principal.user(userId, tenant),
             MemoryScope.of(tenant, userId),
             previewId,
             ids,
-            authority);
+            authority,
+            text(request, "reason").orElse(null));
     return ResponseEntity.ok(
-        ApiResponse.success(certificate, "forgot " + certificate.forgotten().size() + " memories"));
+        ApiResponse.success(
+            certificate, "retired " + certificate.forgotten().size() + " memories"));
   }
 
   private static Optional<String> text(Map<String, Object> request, String key) {
@@ -112,6 +123,14 @@ public class ForgetController {
     return value == null || String.valueOf(value).isBlank()
         ? Optional.empty()
         : Optional.of(String.valueOf(value));
+  }
+
+  /** The segment moved since the dry run: 409 with the current state hash as the ETag. */
+  @ExceptionHandler(StaleForgetException.class)
+  public ResponseEntity<ApiResponse<Void>> stale(StaleForgetException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .eTag("\"" + e.currentState() + "\"")
+        .body(ApiResponse.error(e.getMessage()));
   }
 
   @ExceptionHandler(IllegalStateException.class)
@@ -124,7 +143,11 @@ public class ForgetController {
     return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
   }
 
-  @ExceptionHandler(SecuredMemoryStore.AccessDeniedException.class)
+  @ExceptionHandler({
+    SecuredMemoryStore.AccessDeniedException.class,
+    SecuredMemoryStore.ReadOnlyAttachmentException.class,
+    ForgetRefusedException.class
+  })
   public ResponseEntity<ApiResponse<Void>> denied(RuntimeException e) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
   }
