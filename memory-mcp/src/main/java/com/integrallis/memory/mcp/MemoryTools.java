@@ -63,8 +63,40 @@ public final class MemoryTools {
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
-  /** Every tool, in a stable order — hosts register these as-is. */
+  /**
+   * Every tool, in a stable order — hosts register these as-is. Each refuses an argument it does
+   * not declare (#237): a tool answering as though an argument had applied when it was dropped
+   * tells the agent something false about its memory.
+   */
   public List<MemoryToolSpec> specs() {
+    return catalog().stream().map(MemoryTools::declaredArgumentsOnly).toList();
+  }
+
+  private static MemoryToolSpec declaredArgumentsOnly(MemoryToolSpec spec) {
+    var declared =
+        spec.parameters().stream()
+            .map(Parameter::name)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    return new MemoryToolSpec(
+        spec.name(),
+        spec.description(),
+        spec.parameters(),
+        args -> {
+          var unknown = new java.util.TreeSet<>(args.keySet());
+          unknown.removeAll(declared);
+          if (!unknown.isEmpty()) {
+            return "Cannot do that: "
+                + spec.name()
+                + " does not take "
+                + unknown
+                + "; it takes "
+                + new java.util.TreeSet<>(declared);
+          }
+          return spec.call(args);
+        });
+  }
+
+  private List<MemoryToolSpec> catalog() {
     return List.of(
         new MemoryToolSpec(
             "memory_store",
@@ -197,7 +229,7 @@ public final class MemoryTools {
               MemoryRecord.create(
                   "mem-" + UUID.randomUUID(),
                   scope,
-                  text(args, "memoryType", "semantic"),
+                  knownType(text(args, "memoryType", "semantic")),
                   text(args, "text", null),
                   metadata,
                   clock.instant());
@@ -265,7 +297,7 @@ public final class MemoryTools {
           var filter = com.integrallis.memory.api.query.MemoryFilter.any();
           var type = text(args, "memoryType", "");
           if (!type.isEmpty()) {
-            filter = filter.withTypeIds(type);
+            filter = filter.withTypeIds(knownType(type));
             var retrieveNum =
                 memory.types().spec(type).flatMap(spec -> spec.policy().retrieveNum());
             if (retrieveNum.isPresent()) {
@@ -341,12 +373,18 @@ public final class MemoryTools {
   private String workingAdd(Map<String, Object> args) {
     return guarded(
         () -> {
+          var named = text(args, "role", "user");
           var role =
-              switch (text(args, "role", "user").toLowerCase(Locale.ROOT)) {
+              switch (named.toLowerCase(Locale.ROOT)) {
+                case "user" -> MemoryMessage.Role.USER;
                 case "assistant" -> MemoryMessage.Role.ASSISTANT;
                 case "system" -> MemoryMessage.Role.SYSTEM;
                 case "tool" -> MemoryMessage.Role.TOOL;
-                default -> MemoryMessage.Role.USER;
+                // Refused, not recorded as the user's (#237): a turn attributed to the wrong
+                // speaker is what extraction and promotion then read.
+                default ->
+                    throw new IllegalArgumentException(
+                        "role must be user, assistant, system or tool, not '" + named + "'");
               };
           memory.append(
               principal(args),
@@ -485,8 +523,21 @@ public final class MemoryTools {
     try {
       return Integer.parseInt(String.valueOf(value).trim());
     } catch (NumberFormatException e) {
-      return fallback;
+      // Refused rather than replaced by the default (#237).
+      throw new IllegalArgumentException(key + " must be an integer, not '" + value + "'", e);
     }
+  }
+
+  /** The type, when this memory knows it; refused otherwise, as REST and the CLI refuse it. */
+  private String knownType(String typeId) {
+    if (memory.types().spec(typeId).isEmpty()) {
+      throw new IllegalArgumentException(
+          "unknown memoryType '"
+              + typeId
+              + "'; known: "
+              + memory.types().all().stream().map(spec -> spec.typeId()).toList());
+    }
+    return typeId;
   }
 
   private static List<String> list(Map<String, Object> args, String key) {

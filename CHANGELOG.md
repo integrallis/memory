@@ -73,6 +73,11 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- The memory tools (MCP, `POST /api/v1/memories/tools/{name}`) refuse what they cannot apply
+  (#237): an argument a tool does not declare (e.g. `namespace`, whose tenant is fixed when the
+  catalog is built), a `memoryType` the type registry does not know (stored before), a `role`
+  other than user, assistant, system or tool (recorded as the user before), and a `limit` that is
+  not an integer (replaced by 5 before). Each answers "Cannot do that: ..." naming the argument.
 - The `memory_search` tool narrows by `memoryType` during retrieval and applies the type's
   `retrieveNum`, as `POST /api/v1/memories/search` does (#236). It recalled `limit` records of
   every type and then dropped the other types, so a typed search usually answered "No memories
