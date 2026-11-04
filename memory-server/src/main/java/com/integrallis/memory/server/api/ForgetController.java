@@ -59,6 +59,16 @@ public class ForgetController {
 
   private static final String DEFAULT_NAMESPACE = "default";
 
+  /**
+   * The fields each route reads. Anything else is refused (#231): a dropped narrowing field widens
+   * what is previewed, and a misnamed {@code ids} on apply retires the whole preview.
+   */
+  private static final java.util.Set<String> PREVIEW_FIELDS =
+      java.util.Set.of("userId", "namespace", "type", "predicate", "from", "to");
+
+  private static final java.util.Set<String> APPLY_FIELDS =
+      java.util.Set.of("userId", "namespace", "previewId", "authority", "ids", "reason");
+
   private final Memory memory;
 
   public ForgetController(Memory memory) {
@@ -68,6 +78,7 @@ public class ForgetController {
   @PostMapping("/preview")
   public ResponseEntity<ApiResponse<ForgetPreview>> preview(
       @RequestBody Map<String, Object> request) {
+    requireKnown(request, PREVIEW_FIELDS, "preview");
     var userId =
         text(request, "userId")
             .orElseThrow(() -> new IllegalArgumentException("userId is required"));
@@ -88,6 +99,7 @@ public class ForgetController {
   @PostMapping("/apply")
   public ResponseEntity<ApiResponse<ForgetCertificate>> apply(
       @RequestBody Map<String, Object> request) {
+    requireKnown(request, APPLY_FIELDS, "apply");
     var userId =
         text(request, "userId")
             .orElseThrow(() -> new IllegalArgumentException("userId is required"));
@@ -116,6 +128,22 @@ public class ForgetController {
     return ResponseEntity.ok(
         ApiResponse.success(
             certificate, "retired " + certificate.forgotten().size() + " memories"));
+  }
+
+  private static void requireKnown(
+      Map<String, Object> request, java.util.Set<String> fields, String route) {
+    var unknown = new java.util.TreeSet<>(request.keySet());
+    unknown.removeAll(fields);
+    if (!unknown.isEmpty()) {
+      throw new IllegalArgumentException(
+          "forget "
+              + route
+              + " does not take "
+              + unknown
+              + "; it takes "
+              + new java.util.TreeSet<>(fields)
+              + (unknown.contains("memoryType") ? " (the type is named type here)" : ""));
+    }
   }
 
   private static Optional<String> text(Map<String, Object> request, String key) {

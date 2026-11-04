@@ -73,67 +73,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
-- The REST working-memory routes (`/api/v1/sessions/...`) and `POST /api/v1/memories/maintenance`
-  act as the principal the request names (#216). They called the `Memory` operator paths, which
-  take no principal. As a result, a read-only attachment did not stop an append, clear, compact or
-  maintenance pass, `isolation.require-agent` did not apply to session appends, and under
-  `agent-private` one agent could read another's session.
-  - The session routes accept an optional `agentId` (body field on append, query parameter
-    elsewhere). Naming one narrows the session to that agent, as the memory routes do.
-  - Refusals are 403.
-  - `Memory` gains principal-taking `compactSession`, `extract`, `maintain`, `deduplicate` and
-    `consolidate`, each with an isolation conformance cell.
-- A working-memory session's TTL is persisted at full precision (#224). The codec wrote whole
-  seconds, so `PT1.5S` came back as `PT1S`, and `PT0.5S` came back as `PT0S`, which the document
-  store then refused on the next save. It now writes an ISO-8601 duration and reads either form,
-  so session logs written before the fix still open.
-- `WorkingMemory` has one token estimate and one budget check (#225). `tokenEstimate()` and
-  `needsSummarization()` were a second estimate (rounded up, messages only) beside
-  `estimatedTokens()` and `isOverBudget()` (rounded down, summary included), compared against the
-  same `maxTokens`, so the two disagreed at the boundary and whenever a summary existed. They now
-  return the estimate and the check auto-compaction acts on. `estimatedTokens()` counts in a
-  `long`, as `tokenEstimate()` did, so a very long transcript cannot overflow it.
-- `HalfLifeDecay` computes with fractions of a second (#223). It divided the age's whole seconds
-  by the half-life's, so a half-life under a second (which the constructor accepts) decayed to 0 at
-  every positive age, the fraction of every age was dropped, and `ofDays` turned a positive value
-  under half a second into `PT0S` and threw. The shipped half-lives (24 h, 7 d, 30 d) were not
-  visibly affected.
-- A rerank over-fetch above the retrievers' over-fetch (4) now reaches the reranker (#221). Each
-  retriever fetched `k * overFetch` candidates whatever the rerank stage asked for, so
-  `memory.server.rerank.over-fetch=10` handed the reranker at most `4k` (semantic) or the union of
-  two `4k` lists (hybrid), while the boot log and `/config` reported 10. With a reranker installed
-  each retriever now fetches `k * max(overFetch, rerankOverFetch)`. The shipped default (3) is
-  below the cap and unchanged.
-- Deduplication examines every live memory's live neighbours (#220). It sized each neighbour
-  search at the number of currently-valid memories but searched without a validity filter, so
-  retired memories, which stay indexed, took slots and a live duplicate ranked behind a retired one
-  was never examined. The search is now filtered to memories valid at the pass's instant.
-- A pair whose similarity is exactly the near-duplicate threshold (admission) or the
-  deduplication threshold (`Compaction.deduplicate`, `/maintenance`) now counts as at the
-  threshold, as documented (#219). Index scores are `float` and the thresholds `double`; a pair at
-  0.9 scores `0.89999998f`, which was compared as below `0.9`. Both now compare at the score's
-  precision.
-- The vectors index no longer drops a memory that is valid, or known, at an instant inside the
-  millisecond its window closes (#218). The pushed-down `validAt` and `knownAt` filters truncated
-  both the query instant and the stored `validTo` / `expiredAt` to epoch milliseconds, so
-  `validTo > t` became `ms > ms` within that millisecond, and `VectorCollectionIndex` disagreed
-  with `BruteForceVectorIndex` and `MemoryFilter.matches`. The exclusive upper bounds are now
-  stored rounded up; hydration's exact re-check removes the sub-millisecond over-inclusion.
-  Collections written before the fix keep truncated bounds until rebuilt
-  (`memory.server.vectors.rebuild`). `VectorIndexContract` holds both indexes to it.
-- The hosted summarizer and reranker (opted into with `openai:<id>`) now send their requests to
-  `OPENAI_BASE_URL` when it is set, as fact extraction already did (#252). Both hardcoded the
-  vendor's endpoint. As a result, an operator who pointed the base URL at a local OpenAI-compatible
-  server still had memory text and the key sent to the vendor by those two stages. All three stages
-  now resolve and validate the endpoint through one rule, `HostedModels.chatCompletions`.
-- An empty `MEMORY_BIND` (or `memory.server.bind=`) makes memory-server listen on `127.0.0.1`, and
-  says so in a warning (#251). Before this, Boot left a blank `server.address` unset, so the server
-  listened on every interface, and `/api/v1/config` reported `bind` as "all interfaces". That
-  typically happens when a compose file passes an unset host variable through. Every interface is
-  still the explicit `0.0.0.0`.
-- The workbench demo listens on `127.0.0.1` unless `WORKBENCH_BIND` names another address
-  (#250). It bound every interface with no authentication, so anyone on the network could reset
-  its store, accept proposals and drive the chat agent, whose tools delete memories outright.
+- `POST /api/v1/memories/forget/preview` and `/apply` refuse a field they do not read with a 400
+  naming it and the fields they take (#231). A misnamed narrowing field (`memoryType`, where this
+  route names the type `type`) was dropped and the preview matched every type, and a misnamed
+  `ids` on apply retired the whole preview.
 - A claim stated on `POST /api/v1/memories` (`subject`, `predicate`, #128) is keyed as fact
   extraction keys its own output (#193): the subject by `ClaimSubject.key` (trimmed, lowercased,
   whitespace to hyphens; the rule `LlmFactExtractor` applied, moved to memory-api so every writer
