@@ -24,6 +24,7 @@ import com.integrallis.vectors.core.Document;
 import com.integrallis.vectors.core.EmbeddingRecipe;
 import com.integrallis.vectors.core.SimilarityFunction;
 import com.integrallis.vectors.db.SearchRequest;
+import com.integrallis.vectors.db.SearchResult;
 import com.integrallis.vectors.db.VectorCollection;
 import com.integrallis.vectors.db.storage.FileFormat;
 import com.integrallis.vectors.db.storage.RecipeStore;
@@ -63,10 +64,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * MetadataValue} is. Whether records also move into vectors' storage is the open half of the
  * mandate, recorded in the proposal and deliberately not answered by writing code first.
  *
- * <p><b>Not yet the default, on purpose.</b> Brute force is exact; an ANN index trades recall for
- * speed. That trade is real and has to be measured on our data at our k before the server moves —
- * "ride vectors" is not "skip the measurement", and this project does not adopt a stage on
- * reputation.
+ * <p><b>Answers like the exact scan.</b> Brute force is exact; an ANN index trades recall for
+ * speed, and the server's default moved here only after that trade was measured (E86). What must
+ * not differ is everything else: scores are cosine similarity on the same scale {@code
+ * BruteForceVectorIndex} reports, and ties break on identifier the same way, so a threshold or a
+ * cut at k means the same on both routes (#200). The conformance suite pins both.
  */
 public final class VectorCollectionIndex implements VectorIndex {
 
@@ -458,22 +460,73 @@ public final class VectorCollectionIndex implements VectorIndex {
     // invalidate, verify, supersede, and the access-time write-back on every recall -- so it
     // generates tombstones at a rate a vector database does not usually see.
     var tombstones = Math.max(0, collection.physicalSize() - collection.size());
-    var request =
-        SearchRequest.builder(normalised(query), Math.max(k, k + tombstones))
-            .filter(MemoryFilters.toFilter(filter))
-            .includeVector(false)
-            .includeText(false)
-            .includeMetadata(false)
-            .build();
-    var hits = collection.search(request).hits();
-    var out = new ArrayList<ScoredId>(Math.min(k, hits.size()));
-    for (var hit : hits) {
-      if (out.size() == k) {
-        break;
+    var unitQuery = normalised(query);
+    var pushedDown = MemoryFilters.toFilter(filter);
+    // Widen until the k-th score is strictly above the last one fetched, or everything that could
+    // match was fetched. Otherwise a run of tied scores straddling k is cut wherever the engine's
+    // traversal stopped, while the exact scan, which breaks ties on identifier, keeps a different
+    // member of the tie. Degenerate embedders produce exactly that: a stub that maps texts onto a
+    // handful of one-hot directions puts many memories at an identical score (#200).
+    // One beyond k (saturating, since callers pass huge k to mean "everything"), so a tie at the
+    // k-th score is visible at all.
+    var fetch = (int) Math.min((long) k + tombstones + 1, Integer.MAX_VALUE);
+    while (true) {
+      var request =
+          SearchRequest.builder(unitQuery, fetch)
+              .filter(pushedDown)
+              .includeVector(true)
+              .includeText(false)
+              .includeMetadata(false)
+              .build();
+      var hits = collection.search(request).hits();
+      var scored = new ArrayList<ScoredId>(hits.size());
+      for (var hit : hits) {
+        scored.add(new ScoredId(hit.id(), cosine(unitQuery, hit)));
       }
-      out.add(new ScoredId(hit.id(), hit.score()));
+      // The order and tie-break of BruteForceVectorIndex, so the two answer alike wherever the
+      // engine's candidates contain the exact answer.
+      scored.sort(
+          Comparator.comparingDouble(ScoredId::score).reversed().thenComparing(ScoredId::id));
+      var exhausted =
+          hits.size() + tombstones < fetch || fetch >= Math.max(1, collection.physicalSize());
+      var tieStraddlesK =
+          scored.size() > k && scored.get(k - 1).score() == scored.getLast().score();
+      if (exhausted || !tieStraddlesK) {
+        return List.copyOf(scored.subList(0, Math.min(k, scored.size())));
+      }
+      fetch = (int) Math.min((long) fetch * 2, collection.physicalSize());
     }
-    return List.copyOf(out);
+  }
+
+  /**
+   * The cosine similarity between {@code unitQuery} and the hit's stored vector, computed the way
+   * {@code BruteForceVectorIndex} computes it.
+   *
+   * <p>Not {@code hit.score()}. The engine reports a similarity normalised to {@code [0, 1]}, which
+   * for its COSINE metric is {@code (1 + cos) / 2} (vectors-core {@code
+   * SimilarityFunction.COSINE}): orthogonal vectors score 0.5 and opposed ones 0. Passing that
+   * through ranked correctly -- the map is monotone, which is why the recall@10 comparison that
+   * made this the server's default (E86) could not see it -- but every threshold above this SPI is
+   * on the cosine scale. At the default similarity floor of 0, every orthogonal and opposed memory
+   * became a semantic candidate on this route and was dropped by the exact scan, so the server's
+   * default index recalled 4 memories where the exact scan recalled 2 (#200); and a near-duplicate
+   * bound of 0.95 meant cosine 0.9.
+   *
+   * <p>Recomputed from the vector rather than inverted from the score, so the scale does not depend
+   * on how the engine encodes a metric, and the arithmetic (double accumulation over unit floats)
+   * is the exact scan's, so equal inputs give equal scores on both routes.
+   */
+  private static float cosine(float[] unitQuery, SearchResult.Hit hit) {
+    var stored = hit.document().vector();
+    if (stored == null || stored.length != unitQuery.length) {
+      throw new IllegalStateException(
+          "the vectors engine returned hit " + hit.id() + " without its vector; cannot score it");
+    }
+    double sum = 0.0;
+    for (var i = 0; i < stored.length; i++) {
+      sum += (double) unitQuery[i] * stored[i];
+    }
+    return (float) sum;
   }
 
   /**

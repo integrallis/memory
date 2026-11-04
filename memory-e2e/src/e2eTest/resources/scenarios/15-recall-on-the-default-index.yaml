@@ -1,0 +1,43 @@
+name: recall-on-the-default-index
+source: "#200; the vectors binding reported (1 + cos) / 2, so the similarity floor let unrelated memories through"
+story: >-
+  On the server's default index, recall returns at most the number of memories I asked for,
+  the best match first, and never a memory that shares no words and no meaning with my
+  question - the same answer the exact scan gives.
+server:
+  config:
+    embedder: minilm
+    index: VectorCollectionIndex
+    retrieval: "hybrid *"
+    facts: "false"
+    rerank: "false"
+  env:
+    MEMORY_EMBEDDER: minilm
+steps:
+  - remember: {userId: alice, authority: HUMAN, text: "The cafe opens at nine."}
+  - remember: {userId: alice, authority: HUMAN, text: "The cafe serves oat milk lattes."}
+  - remember: {userId: alice, authority: HUMAN, text: "The office is in Leeds."}
+  - remember: {userId: alice, authority: HUMAN, text: "Jordan lives in York."}
+  - remember: {userId: alice, authority: HUMAN, text: "The desk is by the window."}
+  - remember: {userId: alice, authority: HUMAN, text: "Refunds are available within thirty days of purchase."}
+  - remember: {userId: alice, authority: HUMAN, text: "Orders usually arrive five to seven business days after dispatch."}
+  - remember: {userId: alice, authority: HUMAN, text: "Dana owns the release."}
+  - remember: {userId: alice, authority: HUMAN, text: "The release ships on Friday."}
+  - remember: {userId: alice, authority: HUMAN, text: "Parking is free after six."}
+  - note: >-
+      an exact stored text; the York memory shares no word with it and scores below cosine 0
+      under all-MiniLM-L6-v2 (IndexRouteParityTest), so the exact scan drops it at the floor and
+      this route must too
+    recall: {userId: alice, query: "The desk is by the window.", limit: 10}
+    expect:
+      atMost: {data: 10}
+      top: {k: 1, text: "The desk is by the window."}
+      excludes: ["Jordan lives in York."]
+  - recall: {userId: alice, query: "cafe", limit: 2}
+    expect:
+      atMost: {data: 2}
+      contains: ["The cafe opens at nine.", "The cafe serves oat milk lattes."]
+  - recall: {userId: alice, query: "where is the office?", limit: 1}
+    expect:
+      atMost: {data: 1}
+      top: {k: 1, text: "The office is in Leeds."}
