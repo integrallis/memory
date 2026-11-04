@@ -78,8 +78,10 @@ journal bound to one segment and take no agent component, so agent isolation doe
 them.
 
 Per profile: a deployment profile's `isolation.*` fields (`MemoryProfile`, applied by
-`ProfileApplier`) set the policy. No shipped profile exists yet; #41 ships them, and each will
-declare its isolation there.
+`ProfileApplier`) set the policy. The four shipped profiles (#41, [profiles](profiles.md)) each
+declare all four fields: `harness` requires the agent component, `enterprise` makes agents
+private, and `swe` and `assistant` leave isolation off. Each choice is a judgement, since nothing
+below has been measured.
 
 ## Not yet measured
 

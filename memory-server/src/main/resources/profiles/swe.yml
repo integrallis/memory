@@ -1,0 +1,60 @@
+# status: UNMEASURED. No protocol exists for the coding segment (segment-directions-2026-10-31.md
+#   section 6.3: "swe | nothing | no standard exists"), so no setting below has a number behind it
+#   and the profile ships marked unmeasured (catch-up plan decision 7, #41, #62). Every setting is a
+#   design decision from the segment analysis or a judgement; none is a measured choice.
+#
+# The coding-agent deployment (segment-directions section 6.1, swe row): human-authored files,
+# hooks and verifiers carry the authority; agent notes are admitted but may not retire what those
+# wrote; memories that cite code are checked against the repository before use; merges, deploys and
+# "fixed" events close claims. Select with memory.server.profile=swe.
+#
+# Not expressible in a profile yet, so not set here: the file projection layout, BM25-only retrieval
+# with no embedder, a default expiry, skills distillation and the consolidation cadence (#36 lists
+# them; the schema in ProfileLoader carries admission, isolation, validation, events and review).
+name: swe
+admission:
+  # default: supersession on, the library default (AdmissionSettings). Not measured for this
+  #   segment. Scoping it to conflict-bearing types (#39) is not built, so the E107 cost off
+  #   conflict-bearing data (-2.60 on Accurate_Retrieval) applies here as everywhere.
+  supersede: true
+  # default: every authority may admit. Agent notes are admitted rather than refused; the segment
+  #   row's "quarantined until confirmed" is approximated by may-supersede and the review queue
+  #   below, not by refusal.
+  may-admit: "ALL"
+  # design: #22 and segment-directions section 6.1 (swe: human-authored files, hooks, verifier-gated
+  #   state). Every authority except AGENT and AGENT_TOOL may supersede, so an agent's own note can
+  #   never retire what a person, a hook, a verifier, a file edit, a pipeline, an import or
+  #   consolidation wrote. Unmeasured: no swe protocol exists.
+  may-supersede: "HUMAN,HOOK,VERIFIER,FILE_EDIT,PIPELINE,IMPORT,CONSOLIDATION"
+  # default: no per-scope override. Scopes name tenants and users, which a shipped file cannot know.
+  scopes: ""
+isolation:
+  # judgement: off. The segment row's isolation is the repository scope with the team sharing
+  #   through git (segment-directions section 6.1), so an agent component is not required on every
+  #   write. Agent isolation is unmeasured (docs/agent-isolation.md, "Not yet measured", #83).
+  require-agent: false
+  # judgement: off. A repository's notes outlive the session that wrote them.
+  require-session: false
+  # judgement: off. Agents working one repository read each other's notes; the team shares one
+  #   memory. A deployment that runs untrusted agents side by side copies this file and turns it on.
+  agent-private: false
+  # default: no grants. A grant names two agents, which a shipped file cannot know (#83).
+  grants: ""
+validation:
+  # design: #25 (validate on read against a source of truth), from Copilot's cited memories as read
+  #   in segment-directions-web-check-2026-10-31.md section 1a. A memory citing citation.path,
+  #   citation.lines and citation.text is confirmed if the lines still contain the text, refuted
+  #   and withheld if not, unresolvable otherwise. Its hit rate is unmeasured: #25's labelled
+  #   validation harness is still open.
+  validator: "file-citation"
+  # judgement: the working directory the server starts in, taken to be the repository. A server
+  #   started elsewhere copies this file and sets the repository's path.
+  file-root: "."
+events:
+  # design: #26 and segment-directions section 6.1 (swe invalidation: merge, deploy, "fixed"). The
+  #   webhook POST /api/v1/events closes claims a CI hook names. Unmeasured.
+  enabled: true
+review:
+  # design: #84. A conflict admission leaves standing (an agent note against a human-written claim
+  #   it may not supersede) waits for a person instead of being lost. Unmeasured.
+  enabled: true
