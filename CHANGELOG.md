@@ -73,6 +73,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- `PUT /api/v1/memories/{type}/{id}` refuses, with a 400 naming them, the fields an update does
+  not apply (#235): `singleValued`, `subject`, `predicate`, `object`, `validFrom`, `occurredAt`,
+  `source` and `sessionId`. Create refused `singleValued` (#193) but update accepted all eight and
+  answered 200 while the new version kept the old claim key, valid time, trust and session.
 - Agent privacy holds on the claim graph's derived routes (#233). Under
   `memory.server.isolation.agent-private`, `POST /api/v1/memories/trunks` compacted every agent's
   claims into trunks written under the user's scope, which every agent reads, so one agent's
