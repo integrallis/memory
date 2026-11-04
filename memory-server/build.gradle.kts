@@ -34,6 +34,8 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    // The CLI's parity gate (#128): every command, embedded and against this server on a real port.
+    testImplementation(project(":memory-cli"))
 }
 
 java {
