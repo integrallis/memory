@@ -46,6 +46,12 @@ public record HalfLifeDecay(Duration halfLife) {
     if (!(days > 0.0)) { // also rejects NaN
       throw new IllegalArgumentException("days must be positive: " + days);
     }
+    // In nanoseconds where they fit (#223): whole seconds turned a positive half-life shorter than
+    // half a second into PT0S, which the constructor then refused.
+    var nanos = days * 86_400e9;
+    if (nanos < Long.MAX_VALUE) {
+      return new HalfLifeDecay(Duration.ofNanos(Math.max(1L, Math.round(nanos))));
+    }
     return new HalfLifeDecay(Duration.ofSeconds(Math.round(days * 86_400.0)));
   }
 
@@ -55,12 +61,18 @@ public record HalfLifeDecay(Duration halfLife) {
    */
   public double at(Duration age) {
     Objects.requireNonNull(age, "age");
-    long ageSeconds = age.getSeconds();
-    if (ageSeconds <= 0L) {
+    // Seconds with their fraction, on both sides (#223): whole seconds made a sub-second half-life
+    // a division by zero and dropped the fraction of every age.
+    double ageSeconds = seconds(age);
+    if (ageSeconds <= 0.0) {
       return 1.0;
     }
-    double ratio = (double) ageSeconds / halfLife.getSeconds();
+    double ratio = ageSeconds / seconds(halfLife);
     return Math.pow(2.0, -ratio);
+  }
+
+  private static double seconds(Duration duration) {
+    return duration.getSeconds() + duration.getNano() / 1e9;
   }
 
   /** The decay factor for the interval {@code [from, to]}. */

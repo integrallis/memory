@@ -47,6 +47,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
     cannot ship unauthenticated.
 
 ### Fixed
+- `HalfLifeDecay` computes with fractions of a second (#223). It divided the age's whole seconds
+  by the half-life's, so a half-life under a second (which the constructor accepts) decayed to 0 at
+  every positive age, the fraction of every age was dropped, and `ofDays` turned a positive value
+  under half a second into `PT0S` and threw. The shipped half-lives (24 h, 7 d, 30 d) were not
+  visibly affected.
 - A rerank over-fetch above the retrievers' over-fetch (4) now reaches the reranker (#221). Each
   retriever fetched `k * overFetch` candidates whatever the rerank stage asked for, so
   `memory.server.rerank.over-fetch=10` handed the reranker at most `4k` (semantic) or the union of
