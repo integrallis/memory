@@ -38,7 +38,8 @@ VOLUME ["/var/cache/modeljars"]
 
 # The local-only profile, stated rather than inherited. These restate the application.yml
 # defaults so that `docker inspect` shows them: the in-process embeddinggemma-300m embedder, and
-# every stage that calls a hosted model off. No API key is read unless one of them is switched on.
+# the other model-backed stages off. Each defaults to a local ModelJars model when switched on
+# (#201); no API key is read unless a stage's model is named with a hosted prefix (openai:<id>).
 ENV MEMORY_EMBEDDER=gemma \
     MEMORY_FACTS=false \
     MEMORY_RERANK=false \

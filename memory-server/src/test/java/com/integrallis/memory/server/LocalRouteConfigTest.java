@@ -136,7 +136,9 @@ class LocalRouteConfigTest {
         .andExpect(jsonPath("$.data.factsResponseMismatches", is("")))
         // the construction record names the local model (#55)
         .andExpect(jsonPath("$.data['construction.extractor.model']", is(COORDINATE)))
-        .andExpect(jsonPath("$.data.rerankRoute", is("")))
-        .andExpect(jsonPath("$.data.summarizerRoute", is("")));
+        .andExpect(jsonPath("$.data.rerankRoute", is("modeljars (off)")))
+        .andExpect(jsonPath("$.data.summarizerRoute", is("modeljars (off)")))
+        // an operator-chosen coordinate carries no evidence from this build
+        .andExpect(jsonPath("$.data.factsEvidence", is(StageModels.OPERATOR_CHOSEN)));
   }
 }

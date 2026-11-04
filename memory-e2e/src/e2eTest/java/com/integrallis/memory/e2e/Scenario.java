@@ -35,6 +35,8 @@ import java.util.Optional;
  * source: where the case comes from (an issue, a regression, a dataset)
  * story:  the promise it checks, in a sentence a user would recognise
  * blocked: optional; why it cannot run on the shipped server yet (reported as skipped)
+ * slow:   optional; why it is slow (real model weights, minutes of inference). Skipped, and
+ *         reported as skipped with this reason, unless the run passes -Pe2e.slow=true
  * server:
  *   env:    environment for the server process (${dataDir} is its data directory)
  *   config: /api/v1/config keys and the values they must have, checked at every start
@@ -52,6 +54,7 @@ record Scenario(
     String source,
     String story,
     Optional<String> blocked,
+    Optional<String> slow,
     Map<String, String> env,
     Map<String, String> config,
     List<JsonNode> steps) {
@@ -69,6 +72,10 @@ record Scenario(
     var source = required(root, "source", file);
     var story = required(root, "story", file);
     var blocked = Optional.ofNullable(root.get("blocked")).map(JsonNode::asText);
+    var slow = Optional.ofNullable(root.get("slow")).map(JsonNode::asText).map(String::strip);
+    if (slow.isPresent() && slow.get().isBlank()) {
+      throw new IllegalArgumentException(file + " is marked slow without saying why");
+    }
     var server = root.path("server");
     var steps = new ArrayList<JsonNode>();
     root.path("steps").forEach(steps::add);
@@ -81,6 +88,7 @@ record Scenario(
         source,
         story,
         blocked,
+        slow,
         strings(server.path("env")),
         strings(server.path("config")),
         List.copyOf(steps));

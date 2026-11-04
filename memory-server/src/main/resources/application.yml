@@ -109,21 +109,29 @@ memory:
       # Store extracted facts instead of whole chunks: gives contradiction detection the
       # (subject, predicate) keys it needs. Costs a model call per document.
       enabled: ${MEMORY_FACTS:false}
-      # A dated snapshot, never an alias: the server refuses to start on `gpt-4o-mini`. The vendor
-      # moves an alias without notice, and the campaign's frozen build re-run seven weeks later
-      # moved three points with nothing in it changed (E110). The same rule binds the summarizer
-      # and the reranker below; /config reports the id each response actually named.
-      model: ${MEMORY_FACTS_MODEL:gpt-4o-mini-2024-07-18}
-      # Local models (#134, opt-in): `modeljars:<marker coordinate>` here, in summarizer.model, or
-      # (a cross-encoder) in rerank.model runs the stage in-process on that ModelJars model instead
-      # of the hosted endpoint; the marker must be on the classpath. /api/v1/config reports the
-      # coordinate (factsModelResolved etc.) and the backend and chat template it runs on
-      # (factsRoute, rerankRoute, summarizerRoute). A long-context model such as Qwen3.5 sizes each
-      # session to its full native context unless the JVM property
-      # -Dmodels.purejava.maxContextLength bounds it (models#357); ModelJars 0.1.76 has no
-      # per-model setting, and opening without it on a small heap fails at startup with a message
-      # naming the property. The local extractor's output cap is the JVM property
-      # memory.facts.max-output-tokens, as for the hosted one.
+      # Local models are the default; hosted models are an explicit opt-in (#201). Every model
+      # setting names its provider: `modeljars:<marker coordinate>` runs the stage in-process on
+      # that ModelJars model (its marker must be on the classpath), and `openai:<id>` calls the
+      # hosted endpoint. A bare id such as `gpt-4o-mini-2024-07-18` stops the server at startup,
+      # whether or not the stage is on. The same rule binds summarizer.model and rerank.model.
+      # The default is Qwen3.5 4B Q4_K_M, the #134 S1 winner (recall 0.972, precision 0.990,
+      # benchmark-results/2026-11-03-local-extraction-s1). Its marker ships with the server; the
+      # weights download on first use.
+      # A hosted model must also be a dated snapshot, never an alias: `openai:gpt-4o-mini` is
+      # refused. The vendor moves an alias without notice, and the campaign's frozen build re-run
+      # seven weeks later moved three points with nothing in it changed (E110).
+      # /api/v1/config reports, per stage, the model (factsModel), its route (factsRoute:
+      # `modeljars/<backend> template=<t>` or `hosted` when on, `modeljars (off)` or `hosted (off)`
+      # when off), the evidence behind it (factsEvidence) and, once it has answered, the id that
+      # answered (factsModelResolved).
+      # A long-context model such as Qwen3.5 sizes each session to its full native context unless
+      # the JVM property -Dmodels.purejava.maxContextLength bounds it (models#357); ModelJars
+      # 0.1.76 has no per-model setting. Until it does, the server sets that property to 8192 at
+      # startup when it is unset, before any model opens, and /config reports it
+      # (localMaxContextLength, localMaxContextLengthSource). An operator's own -D value is kept.
+      # The local extractor's output cap is the JVM property memory.facts.max-output-tokens, as
+      # for the hosted one.
+      model: ${MEMORY_FACTS_MODEL:modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2}
       # Reduce a predicate to its contradiction key, so "married", "married-to" and "is-married-to"
       # cannot become three claims that never correct each other. Switchable so the stage can be
       # ablated rather than assumed.
@@ -155,10 +163,17 @@ memory:
     summarizer:
       # Consolidation and old-memory folding need one; absent by default.
       enabled: ${MEMORY_SUMMARIZER:false}
-      model: ${MEMORY_SUMMARIZER_MODEL:gpt-4o-mini-2024-07-18} # dated snapshot only, see facts.model
+      # Local by default, the same Qwen3.5 4B as extraction so one model serves both. Unmeasured
+      # as a summarizer, and /config says so (summarizerEvidence=unmeasured). Prefix rule as
+      # facts.model; consolidation uses this setting too.
+      model: ${MEMORY_SUMMARIZER_MODEL:modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2}
     rerank:
-      enabled: ${MEMORY_RERANK:false} # hosted listwise rerank after fusion; the A/B's knob
-      model: ${MEMORY_RERANK_MODEL:gpt-4o-mini-2024-07-18} # dated snapshot only, see facts.model
+      # Rerank after fusion. Off: #134 S3 found the local MS MARCO MiniLM-L6 cross-encoder beats
+      # no rerank on LongMemEval-S and not on HotpotQA (benchmark-results/2026-11-04-local-rerank-s3).
+      enabled: ${MEMORY_RERANK:false}
+      # That cross-encoder, in-process, when an operator enables the stage. `openai:<dated id>`
+      # selects the hosted listwise reranker instead. Prefix rule as facts.model.
+      model: ${MEMORY_RERANK_MODEL:modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2}
       over-fetch: ${MEMORY_RERANK_OVERFETCH:3}
 
 spring:

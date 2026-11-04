@@ -134,12 +134,22 @@ public final class LlmFactExtractor implements FactExtractor {
     this(model, predicates, System.getProperties(), System.getenv());
   }
 
-  // Explicit settings make transport tests independent of the developer's environment and keys.
-  LlmFactExtractor(
+  /**
+   * Explicit settings make transport tests independent of the developer's environment and keys.
+   *
+   * @param model the vendor's dated snapshot id, without the {@code openai:} prefix (#201)
+   * @param predicates how a written predicate becomes the key claims are compared on
+   * @param properties {@code memory.facts.base-url}, {@code memory.facts.max-output-tokens} and
+   *     {@code memory.facts.fail-on-error}
+   * @param environment {@code OPENAI_API_KEY} and {@code OPENAI_BASE_URL}
+   */
+  public LlmFactExtractor(
       String model,
       PredicateResolver predicates,
       Properties properties,
       Map<String, String> environment) {
+    // Counted before anything can refuse: the count is of attempts to build a hosted client.
+    com.integrallis.memory.server.HostedModels.constructing();
     // Checked before anything else: a configuration that names an alias is wrong regardless of
     // the environment it runs in, and the message should say so rather than complain about keys.
     this.model = ModelSnapshots.requireDated(model, "memory.server.facts.model");

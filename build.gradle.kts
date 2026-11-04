@@ -241,9 +241,10 @@ configure(benchmarkProjects) {
 
     // The harness is excluded from the published-library gates, but its own correctness still
     // needs testing: a benchmark that loses a day of embedding is a defect like any other.
-    // memory-server is a Spring Boot 4 application: its test starter manages an aligned
-    // JUnit 6; injecting the library group's JUnit 5 here would split the platform versions.
-    if (name != "memory-server") {
+    // memory-server and the workbench are Spring Boot 4 applications: their test starter manages
+    // an aligned JUnit 6; injecting the library group's JUnit 5 here would split the platform
+    // versions (the workbench's first test, #201, failed discovery exactly that way).
+    if (name !in setOf("memory-server", "workbench")) {
         dependencies {
             "testImplementation"("org.junit.jupiter:junit-jupiter:5.11.4")
             "testImplementation"("org.assertj:assertj-core:3.27.2")

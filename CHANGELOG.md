@@ -113,6 +113,43 @@ Records what has changed in the codebase. Entries are factual and added as work 
   window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
+- Local models are the default; hosted models are an explicit opt-in (#201). Every model setting
+  names its provider, under one rule (`ModelRef`, memory-inference) shared by every stage:
+  `modeljars:<marker coordinate>` runs in-process, `openai:<id>` calls the hosted endpoint, and
+  anything else, including a bare id such as `gpt-4o-mini-2024-07-18`, stops the server at startup
+  with a message naming the setting and the prefix, whether or not the stage is on. **To opt into
+  a hosted model, prefix it:** `MEMORY_FACTS_MODEL=openai:gpt-4o-mini-2024-07-18` (likewise
+  `MEMORY_SUMMARIZER_MODEL`, `MEMORY_RERANK_MODEL`), with `OPENAI_API_KEY` set as before; the
+  hosted model must still be a dated snapshot. Defaults:
+  - facts: Qwen3.5 4B Q4_K_M
+    (`modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2`),
+    measured in #134 S1 (`benchmark-results/2026-11-03-local-extraction-s1`).
+  - rerank: MS MARCO MiniLM-L6
+    (`modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2`),
+    measured in #134 S3 (`benchmark-results/2026-11-04-local-rerank-s3`).
+  - summarizer: the same Qwen3.5 4B, unmeasured as a summarizer.
+
+  Which stages run is unchanged: facts, rerank and the summarizer stay off. Their marker jars are
+  `runtimeOnly` dependencies of memory-server; weights download on first use. `/api/v1/config`
+  now reports `factsModel`, `rerankModel` and `summarizerModel` whether or not the stage is on (they
+  were empty when off): a local model's coordinate, or a hosted model's vendor id without the
+  prefix, as before. The `*Route` keys report `modeljars (off)` or `hosted (off)` for a stage that
+  is off (they were empty). New keys: `factsEvidence`, `rerankEvidence`, `summarizerEvidence`
+  (`measured <benchmark-results dir>`, `unmeasured`, or `operator-chosen`), `localMaxContextLength`
+  and `localMaxContextLengthSource`, and `hostedClientsConstructed`, counted by the hosted clients'
+  own constructors. Consolidation without a summarizer bean builds its summarizer from
+  `memory.server.summarizer.model` under the same rule; `memory.server.consolidation.model`, which
+  built a hosted summarizer by alias, is removed and refused if set. The server sets
+  `-Dmodels.purejava.maxContextLength=8192` at startup when it is unset, before any model opens, and
+  keeps an operator's value (models#357; remove when the runtime takes a per-model bound). The
+  benchmark arms that measure the hosted extractor or summarizer name it with the prefix and
+  require `factsRoute=hosted` / `summarizerRoute=hosted`; what they measure is unchanged, and
+  `preflight.py` applies the dated-snapshot checks to hosted stages only. The workbench talks
+  through its in-process model unless `WORKBENCH_CHAT_MODEL=openai:<id>` (with `OPENAI_API_KEY`);
+  a key alone no longer selects the hosted tier, and the retired `OPENAI_CHAT_MODEL` is refused.
+  memory-e2e gains `12-local-models-by-default` and the slow, real-weights
+  `13-local-fact-extraction`; scenarios tagged `slow:` run only with `-Pe2e.slow=true`, and
+  `-Pe2e.bootJar=<jar>` runs the suite against another build.
 - modeljars 0.1.76, which brings models 0.5.12 (#134). The local-dev native-resources shim
   (`../models/backend-native/build/generated/native-platform-resources`) is removed from
   memory-server, the console demo and the workbench: backend-native 0.5.12 ships its kernels for

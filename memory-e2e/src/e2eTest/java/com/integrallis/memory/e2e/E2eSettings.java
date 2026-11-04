@@ -70,6 +70,14 @@ final class E2eSettings {
     return Optional.ofNullable(System.getenv("MEMORY_E2E_TOKEN")).filter(t -> !t.isBlank());
   }
 
+  /**
+   * Whether scenarios marked {@code slow} run ({@code -Pe2e.slow=true}). Off by default, so a run
+   * on a cold model cache does not spend its time downloading and running generation models.
+   */
+  static boolean slowEnabled() {
+    return Boolean.parseBoolean(System.getProperty("memory.e2e.slow", "false"));
+  }
+
   /** Optional: run only scenarios whose file name contains one of these, comma-separated. */
   static Optional<String> scenarioFilter() {
     return Optional.ofNullable(System.getProperty("memory.e2e.scenario")).filter(s -> !s.isBlank());

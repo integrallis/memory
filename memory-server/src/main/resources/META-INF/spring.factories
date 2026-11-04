@@ -1,0 +1,2 @@
+# #201: bound a local model's context before any bean can open one (models#357).
+org.springframework.boot.EnvironmentPostProcessor=com.integrallis.memory.server.LocalContextBound

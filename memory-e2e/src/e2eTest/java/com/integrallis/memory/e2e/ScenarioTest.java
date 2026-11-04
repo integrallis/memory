@@ -30,7 +30,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * Every scenario under {@code src/e2eTest/resources/scenarios}, each against its own freshly
  * started server. A scenario marked {@code blocked} is reported as skipped with its reason, so it
- * stays visible in the count instead of disappearing.
+ * stays visible in the count instead of disappearing. So is one marked {@code slow}, unless the run
+ * includes slow scenarios ({@code -Pe2e.slow=true}).
  */
 class ScenarioTest {
 
@@ -73,6 +74,11 @@ class ScenarioTest {
     scenario
         .blocked()
         .ifPresent(reason -> Assumptions.abort("blocked on the shipped server: " + reason));
+    scenario
+        .slow()
+        .filter(reason -> !E2eSettings.slowEnabled())
+        .ifPresent(
+            reason -> Assumptions.abort("slow, run with -Pe2e.slow=true to include it: " + reason));
     try (var server = RunningServer.start(scenario.name(), scenario.env())) {
       try {
         new ScenarioRunner(scenario, server).run();

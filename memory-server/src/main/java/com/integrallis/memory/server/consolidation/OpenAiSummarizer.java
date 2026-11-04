@@ -52,6 +52,7 @@ public final class OpenAiSummarizer implements Summarizer {
   private final AtomicInteger calls = new AtomicInteger();
 
   public OpenAiSummarizer(String model) {
+    com.integrallis.memory.server.HostedModels.constructing();
     this.model = ModelSnapshots.requireDated(model, "memory.server.summarizer.model");
     this.key = System.getenv("OPENAI_API_KEY");
     if (key == null || key.isBlank()) {

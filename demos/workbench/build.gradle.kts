@@ -43,6 +43,9 @@ dependencies {
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2"
     )
     runtimeOnly("org.modeljars.huggingface:huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1")
+
+    // Boot's test starter: JUnit and AssertJ at the versions Boot's dependency management aligns.
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
 }
 
 java {

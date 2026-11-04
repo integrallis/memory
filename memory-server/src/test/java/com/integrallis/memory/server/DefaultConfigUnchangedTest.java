@@ -40,6 +40,11 @@ import tools.jackson.databind.ObjectMapper;
  * test (no properties, the test profile, the toy embedder). Keys this build adds are allowed; a key
  * that disappears or changes value fails. Only the build commit is excused, with the two keys
  * derived from it, because it differs on every commit by construction.
+ *
+ * <p>Changed deliberately by #201 (local models are the default, hosted an explicit opt-in), and
+ * only there: {@code factsModel}, {@code rerankModel} and {@code summarizerModel} report the local
+ * default coordinate, and the fixture adds the route, evidence and context-bound keys with their
+ * default values. Every other key still carries main's value at 10d2dd2.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -102,18 +107,29 @@ class DefaultConfigUnchangedTest {
         });
     assertThat(actual).as("every pre-existing key keeps main's value").isEqualTo(expected);
 
-    // The defaults named in #134's acceptance, asserted by name as well as through the fixture.
+    // The defaults named in #134's acceptance, asserted by name as well as through the fixture:
+    // every stage is still off.
     assertThat(now)
         .containsEntry("embedder", "gemma")
         .containsEntry("facts", "false")
-        .containsEntry("factsModel", "")
         .containsEntry("rerank", "false")
         .containsEntry("summarizer", "false")
         .containsEntry("construction.extractor.model", "none");
-    // The keys this change adds are present and empty, because no stage is on.
+    // #201: every stage's model is a local ModelJars coordinate and its route is local, with the
+    // evidence each default rests on.
     assertThat(now)
-        .containsEntry("factsRoute", "")
-        .containsEntry("rerankRoute", "")
-        .containsEntry("summarizerRoute", "");
+        .containsEntry("factsModel", StageModels.QWEN35_4B)
+        .containsEntry("summarizerModel", StageModels.QWEN35_4B)
+        .containsEntry("rerankModel", StageModels.MINILM_L6_RERANK)
+        .containsEntry("factsRoute", "modeljars (off)")
+        .containsEntry("rerankRoute", "modeljars (off)")
+        .containsEntry("summarizerRoute", "modeljars (off)")
+        .containsEntry("factsEvidence", "measured benchmark-results/2026-11-03-local-extraction-s1")
+        .containsEntry("rerankEvidence", "measured benchmark-results/2026-11-04-local-rerank-s3")
+        .containsEntry("summarizerEvidence", "unmeasured")
+        .containsEntry("localMaxContextLength", "8192");
+    for (var stage : new String[] {"facts", "rerank", "summarizer"}) {
+      assertThat(now.get(stage + "Model")).startsWith("modeljars:");
+    }
   }
 }

@@ -13,7 +13,7 @@
       "MEMORY_SESSION_MAX_TOKENS": "8000",
       "MEMORY_SESSION_KEEP_RECENT": "4",
       "MEMORY_SUMMARIZER": "true",
-      "MEMORY_SUMMARIZER_MODEL": "gpt-4o-mini-2024-07-18"
+      "MEMORY_SUMMARIZER_MODEL": "openai:gpt-4o-mini-2024-07-18"
     },
     "jvm": [
       "-Xmx12g",
@@ -34,7 +34,8 @@
     "sessionMaxTokens": "8000",
     "sessionKeepRecent": "4",
     "summarizer": "true",
-    "summarizerModel": "gpt-4o-mini-2024-07-18"
+    "summarizerModel": "gpt-4o-mini-2024-07-18",
+    "summarizerRoute": "hosted"
   },
   "preflight": false,
   "harness": [

@@ -47,6 +47,7 @@ public final class OpenAiReranker implements Reranker {
   private final AtomicInteger calls = new AtomicInteger();
 
   public OpenAiReranker(String model) {
+    com.integrallis.memory.server.HostedModels.constructing();
     this.model = ModelSnapshots.requireDated(model, "memory.server.rerank.model");
     this.key = System.getenv("OPENAI_API_KEY");
     if (key == null || key.isBlank()) {

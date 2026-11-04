@@ -1,9 +1,11 @@
 # The memory-server container image
 
-`memory-server/docker/` builds the REST server (`memory-server`) as a container image (#86). By
-default the image runs local models only: the in-process embeddinggemma-300m embedder, with every
-stage that calls a hosted model switched off. It starts and serves with no API key in its
-environment.
+`memory-server/docker/` builds the REST server (`memory-server`) as a container image (#86). The
+image runs local models only: the in-process embeddinggemma-300m embedder, with the other
+model-backed stages (fact extraction, rerank, the summarizer) switched off. Each of those stages
+defaults to a local ModelJars model when it is switched on (#201), so the image starts, serves and
+runs every stage with no API key in its environment. A hosted model is used only when a stage's
+model setting names one with its provider prefix (`openai:<id>`).
 
 The image is built on pull requests by CI and is not published yet. Publishing it beside the
 Central release is the release owner's decision (#49), and nothing in this repository pushes it or
@@ -101,14 +103,38 @@ with `-e`. The image sets these values explicitly, so that `docker inspect` show
 | Variable | Image value | Meaning |
 |---|---|---|
 | `MEMORY_EMBEDDER` | `gemma` | in-process embeddinggemma-300m (`minilm` is the other qualified tier) |
-| `MEMORY_FACTS` | `false` | hosted fact extraction off |
-| `MEMORY_RERANK` | `false` | hosted reranker off |
-| `MEMORY_SUMMARIZER` | `false` | hosted summarizer off (consolidation needs it) |
+| `MEMORY_FACTS` | `false` | fact extraction off |
+| `MEMORY_RERANK` | `false` | reranker off |
+| `MEMORY_SUMMARIZER` | `false` | summarizer off (consolidation needs it) |
 | `MODELJARS_CACHE` | `/var/cache/modeljars` | where model weights are downloaded |
 | `JAVA_OPTS` | `-XX:MaxRAMPercentage=75` | extra JVM options, appended after the required flags |
 
-The hosted stages read `OPENAI_API_KEY` only when they are switched on, and a stage that is
-switched on without the key stops the server at startup.
+### Stage models (#201)
+
+The image leaves the model settings at their `application.yml` defaults, which are local
+ModelJars models. Their marker jars are in the image; their weights download into
+`MODELJARS_CACHE` the first time the stage is switched on.
+
+| Variable | Default | Evidence (`/config` key) |
+|---|---|---|
+| `MEMORY_FACTS_MODEL` | `modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2` | measured, `benchmark-results/2026-11-03-local-extraction-s1` (`factsEvidence`) |
+| `MEMORY_RERANK_MODEL` | `modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2` | measured, `benchmark-results/2026-11-04-local-rerank-s3` (`rerankEvidence`) |
+| `MEMORY_SUMMARIZER_MODEL` | the same Qwen3.5 4B coordinate as facts | unmeasured (`summarizerEvidence`) |
+
+Every model setting names its provider. `modeljars:<marker coordinate>` runs in-process, and
+`openai:<dated snapshot>` (for example `openai:gpt-4o-mini-2024-07-18`) opts that stage into the
+hosted endpoint. A bare id such as `gpt-4o-mini-2024-07-18` stops the server at startup with a
+message naming the setting and the prefix, whether or not its stage is on. A hosted stage reads
+`OPENAI_API_KEY` (and, for extraction, `OPENAI_BASE_URL`) only when it is switched on, and a hosted
+stage switched on without the key stops the server at startup. `/config` reports each stage's
+model, its route (`factsRoute` and so on: `modeljars/<backend> template=<t>` or `hosted` when on,
+`modeljars (off)` or `hosted (off)` when off) and `hostedClientsConstructed`, the number of hosted
+clients the process has built.
+
+The server sets `-Dmodels.purejava.maxContextLength=8192` at startup when it is unset, because
+Qwen3.5 otherwise sizes each session for its 262,144-token native context (models#357). Set the
+property in `JAVA_OPTS` to choose another bound; `/config` reports the value in force and who set
+it (`localMaxContextLength`, `localMaxContextLengthSource`).
 
 ### JVM flags
 

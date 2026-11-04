@@ -171,11 +171,14 @@ class ConfigEndpointTest {
   }
 
   @Test
-  void aStageThatIsOffReportsItselfOffRatherThanReportingItsUnusedSettings() throws Exception {
-    // facts is off here, so naming a model would suggest a stage that is not running.
+  void aStageThatIsOffSaysItIsOffBesideTheModelItWouldRun() throws Exception {
+    // facts is off here. Since #201 the model a stage would run is reported anyway, because
+    // whether switching it on calls a vendor is exactly what an operator needs to know first; the
+    // switch and the "(off)" on the route keep it from reading as a running stage.
     mvc.perform(get("/api/v1/config"))
         .andExpect(jsonPath("$.data.facts", is("false")))
-        .andExpect(jsonPath("$.data.factsModel", is("")))
+        .andExpect(jsonPath("$.data.factsModel", is(StageModels.DEFAULT_FACTS)))
+        .andExpect(jsonPath("$.data.factsRoute", is("modeljars (off)")))
         // The response-reported ids and counters exist as keys even when the stage is off, so a
         // harness asserting on them against an older build fails on "no such setting" rather than
         // on a value -- and they are empty, because nothing has been served.
@@ -183,7 +186,8 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.factsResponseMismatches", is("")))
         .andExpect(jsonPath("$.data.factsCallFailures", is("")))
         .andExpect(jsonPath("$.data.rerankModelResolved", is("")))
-        .andExpect(jsonPath("$.data.summarizerModel", is("")))
+        .andExpect(jsonPath("$.data.summarizerModel", is(StageModels.DEFAULT_SUMMARIZER)))
+        .andExpect(jsonPath("$.data.summarizerRoute", is("modeljars (off)")))
         .andExpect(jsonPath("$.data.summarizerModelResolved", is("")));
   }
 }
