@@ -42,17 +42,29 @@ public final class OpenAiReranker implements Reranker {
   private final ObjectMapper mapper = new ObjectMapper();
   private final String model;
   private final String key;
+  private final URI endpoint;
   private volatile String resolvedModel = "";
   private final AtomicInteger responseModelMismatches = new AtomicInteger();
   private final AtomicInteger calls = new AtomicInteger();
 
   public OpenAiReranker(String model) {
+    this(model, System.getenv());
+  }
+
+  /**
+   * @param model the vendor's dated snapshot id, without the {@code openai:} prefix
+   * @param environment {@code OPENAI_API_KEY}, and {@code OPENAI_BASE_URL} when the API is not the
+   *     vendor's (#252)
+   */
+  public OpenAiReranker(String model, java.util.Map<String, String> environment) {
     com.integrallis.memory.server.HostedModels.constructing();
     this.model = ModelSnapshots.requireDated(model, "memory.server.rerank.model");
-    this.key = System.getenv("OPENAI_API_KEY");
+    this.key = environment.get("OPENAI_API_KEY");
     if (key == null || key.isBlank()) {
       throw new IllegalStateException("OPENAI_API_KEY is not set; the hosted reranker cannot run");
     }
+    this.endpoint =
+        com.integrallis.memory.server.HostedModels.chatCompletions(environment, "Reranker");
   }
 
   /** The pinned snapshot id. */
@@ -103,7 +115,7 @@ public final class OpenAiReranker implements Reranker {
 
     try {
       var request =
-          HttpRequest.newBuilder(URI.create("https://api.openai.com/v1/chat/completions"))
+          HttpRequest.newBuilder(endpoint)
               .header("Authorization", "Bearer " + key)
               .header("Content-Type", "application/json")
               .timeout(Duration.ofSeconds(60))
