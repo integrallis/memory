@@ -161,3 +161,82 @@ Kill criteria: a dataset digest mismatch; a settings `describe()` mismatch with 
 Local CPU only, no network, no hosted model: `./gradlew :memory-bench:indexScaleReplay
 --max-workers=2`, then `python3 summarize.py`. `reproduce.sh` re-runs both and re-derives every
 number in the results section from `raw/`.
+
+---
+
+## Results (added after the run; nothing above was changed)
+
+Run 2026-11-04 on the dev laptop (i7-9750H), `--max-workers=2`, from this branch's commit of
+`IndexScaleReplay`. The tables are generated: `inventory.md` (rows and their `/config` snapshots)
+and `summary.md` (everything else), both from `reproduce.sh`. A second replay from a freshly merged
+cache wrote a byte-identical `raw/replay.jsonl`. Every number quoted below is in `summary.md` or
+`summary.json`.
+
+### Inventory
+
+Every server result cited by a row from E86 on reports `index: VectorCollectionIndex`,
+`semanticDedup=true@0.9`, `embedder: gemma`, `consolidation: false`, on a jar without #88:
+**E104 (log), E110, E112, E113, E115, E117, E118**. Every result file under the 2026-09 campaign's
+roots that carries a snapshot reports the same index and threshold; the campaign's log entries
+(E90 to E109) do not name their files, so they stay `unknown` individually. E86, E87, E88, E89,
+E111 and E119 are not server runs. E114 and E116 are built on E112's answers or compare against
+E112, so they carry E112's status.
+
+### What the bug did, by mechanism
+
+- **Recall floor: no effect found.** On the 238 replayed questions not one query had a stored
+  memory at raw cosine ≤ 0 within its top 200, so the semantic candidate set and the fused top-50
+  were identical in both arms on every question. The bug's floor effect needs a scope with fewer
+  positively-correlated memories than `k × overFetch`; with gemma on LongMemEval it did not occur.
+- **Near-duplicate label: large, and harmful only through the id the store answered.** 2,778 of
+  29,020 stored LongMemEval-S memories (9.57 %) and 157 of 1,426 oracle-split memories (11.01 %) were
+  labelled near duplicates under the bug and admitted under the fix. All of them sit in
+  [0.80, 0.90) and all were stored in both arms. Before #88 the server answered each of them with
+  the neighbour's id, and the harness re-pointed that id at the later turn. The reader was then
+  shown the later turn's round wherever the neighbour was retrieved: 600 of 5,950 replayed
+  LongMemEval-S hits were read as the wrong turn under the bug, 79 under the fix (what remains is
+  #64 itself: near duplicates at 0.90 and above, and exact duplicates). **Gold evidence in the reader's context changed on 19 of 119 replayed
+  LongMemEval-S questions and 23 of 119 oracle-split questions**. Every change was a loss under the
+  bug, and 3 and 3 of those questions lost every gold turn the fix shows them. All of it came from
+  the label; none came from the floor.
+- **Validation passed.** The replay predicts what the recorded runs logged. LongMemEval-S
+  `stored_ids` mean absolute error is 2.58 for the bug arm against 17.63 for the fix arm, over 240
+  question-replicate pairs (117 pairs with server store failures, #65, excluded). On the oracle
+  split, the recorded hit-to-turn mapping (`hit_keys`) is reproduced exactly on 93 of 119 questions
+  by the bug arm and on 49 by the fix arm. The proxy vectors (`"user: "` + content) and the
+  sequential order therefore mirror the recorded runs closely, but not exactly.
+
+### Decision (the rule as frozen)
+
+From `summary.md`'s Decision table:
+
+| row | B, measured part of the arm | sd compared | decision |
+|---|---|---|---|
+| E112 (LongMemEval-S judged) | 3.80 | 0.42 (E112's replicates) | **re-run** |
+| E115 (oracle-split control, n = 1) | 4.60 | 0.42 (E112's, as frozen) | **re-run** |
+| E113 (LoCoMo-10) | not replayed | — | **undetermined** |
+| E104 (log), E110, E117, E118, the 2026-09 campaign (MemoryAgentBench) | not replayed | — | **undetermined** for the floor; the label has no path to the reader |
+
+`B` counts only the replayed questions (119 of 500), so it is a lower bound on the affected count
+and an upper bound on the move those questions alone could make. It already exceeds the sd. The
+381 unreplayed LongMemEval questions are not estimated.
+
+**What a re-run must change.** The harm came from #200 and #64 together. A re-run on a jar
+carrying #88 (merged) and #209 removes both. Running with #88 alone would already remove the id
+re-pointing, because a near-duplicate label then has no path to the reader. E114's comparison
+against 68.07 and E116's re-judging of E112's answers inherit the re-run. The
+`2026-11-02-g1-session-unit` record has no EVIDENCE row but also ran a pre-#88 jar
+(`2a37d06`).
+
+**LoCoMo.** Not replayed: no cache holds its turns. Its raw rows show the symptom: 1,773 to 1,778
+of 1,986 contexts per replicate contain a dialogue turn mapped twice, the trace of a store answer
+naming another turn's id. The rows cannot say which band or which duplicate kind caused it. Under
+the frozen rule E113 is undetermined, not cleared. The symptom rate is far above anything the
+LongMemEval replay saw, so this record suggests (outside the rule) re-running E113 on the same jar
+as E112.
+
+**MemoryAgentBench.** The reader reads hit text and the stored units are LLM-extracted facts that
+are not on disk, so neither the label path nor the floor can be replayed. The label path does not
+exist there (`run_memory_bench.py` never reads a store id; consolidation is off in every snapshot).
+The floor path is not measured. The LongMemEval finding of zero affected queries is about turns,
+not facts, and is not transferred.

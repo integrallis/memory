@@ -294,3 +294,32 @@ tasks.register<JavaExec>("goldSurvival") {
         rootProject.projectDir.resolveSibling("memory-datasets/cache/locomo10.json").absolutePath,
     )
 }
+
+// #210: replays LongMemEval ingest and recall on both score scales of the vectors route (pre- and
+// post-#209). Protocol: benchmark-results/2026-11-04-index-scale-impact/README.md. Reads vectors
+// from the embedding cache only; no model is opened. Paths default to the sibling checkouts and
+// can be overridden with -PmemoryDatasets=<dir> and -PmemoryResearch=<dir>.
+tasks.register<JavaExec>("indexScaleReplay") {
+    group = "application"
+    description = "Replays recorded LongMemEval ingests on the raw and the (1+cos)/2 score scales."
+    mainClass.set("com.integrallis.memory.bench.IndexScaleReplay")
+    classpath = sourceSets["main"].runtimeClasspath
+    val datasets = providers.gradleProperty("memoryDatasets")
+        .orElse(rootProject.projectDir.resolveSibling("memory-datasets").absolutePath).get()
+    val research = providers.gradleProperty("memoryResearch")
+        .orElse(rootProject.projectDir.resolveSibling("memory-research").absolutePath).get()
+    val embeddings = "$datasets/embeddings"
+    args(
+        rootProject.layout.projectDirectory
+            .file("benchmark-results/2026-11-04-index-scale-impact/raw/replay.jsonl").asFile.absolutePath,
+        layout.buildDirectory.dir("index-scale-cache").get().asFile.absolutePath,
+        "longmemeval-s=$datasets/cache/longmemeval-s.json",
+        "longmemeval-oracle=$research/reference_repos/graphiti/tests/evals/data/longmemeval_data/longmemeval_oracle.json",
+        "--sources",
+        "$embeddings/8abc2805873cd76c6771768874f08411.vec",
+        "$embeddings/q184-2026-11-05/gemma-300m/none/longmemeval/8abc2805873cd76c6771768874f08411.vec",
+        "$embeddings/w0.1-2026-11-01/gemma-300m-box-a-final.vec",
+        "$embeddings/w0.1-2026-11-01/gemma-300m-shard-a-snapshot.vec",
+        "$embeddings/w0.1-2026-11-01/gemma-300m-shard-b2.vec",
+    )
+}

@@ -1,0 +1,130 @@
+[
+ {
+  "row": "E110",
+  "config": [
+   "VectorCollectionIndex",
+   "true",
+   "0.9",
+   "gemma",
+   "true",
+   "false",
+   "Conflict_Resolution",
+   "harness chunks of 1000",
+   "not recorded",
+   "not recorded"
+  ],
+  "results": 1
+ },
+ {
+  "row": "E110",
+  "config": [
+   "VectorCollectionIndex",
+   "true",
+   "0.9",
+   "gemma",
+   "true",
+   "false",
+   "Conflict_Resolution",
+   "harness chunks of 1000",
+   "655462a",
+   "no"
+  ],
+  "results": 4
+ },
+ {
+  "row": "E112",
+  "config": [
+   "VectorCollectionIndex",
+   "true",
+   "0.9",
+   "gemma",
+   "false",
+   "false",
+   "longmemeval_s_cleaned.json LongMemEval-S",
+   "turn (user turns)",
+   "6380a53",
+   "no"
+  ],
+  "results": 3
+ },
+ {
+  "row": "E113",
+  "config": [
+   "VectorCollectionIndex",
+   "true",
+   "0.9",
+   "gemma",
+   "false",
+   "false",
+   "locomo10.json LoCoMo-10",
+   "turn (both speakers)",
+   "095f2f2",
+   "no"
+  ],
+  "results": 6
+ },
+ {
+  "row": "E115",
+  "config": [
+   "VectorCollectionIndex",
+   "true",
+   "0.9",
+   "gemma",
+   "false",
+   "false",
+   "longmemeval_oracle.json LongMemEval-S",
+   "turn (user turns)",
+   "1b45d8a",
+   "no"
+  ],
+  "results": 1
+ },
+ {
+  "row": "E117",
+  "config": [
+   "VectorCollectionIndex",
+   "true",
+   "0.9",
+   "gemma",
+   "true",
+   "false",
+   "Conflict_Resolution",
+   "harness chunks of 1000",
+   "fe7aed8",
+   "no"
+  ],
+  "results": 6
+ },
+ {
+  "row": "E118",
+  "config": [
+   "VectorCollectionIndex",
+   "true",
+   "0.9",
+   "gemma",
+   "true",
+   "false",
+   "Conflict_Resolution",
+   "benchmark chunks of 4096",
+   "a6139a2",
+   "no"
+  ],
+  "results": 3
+ },
+ {
+  "row": "E104 (log 2026-09-13)",
+  "config": [
+   "VectorCollectionIndex",
+   "true",
+   "0.9",
+   "gemma",
+   "true",
+   "false",
+   "Conflict_Resolution",
+   "harness chunks of 1000",
+   "not recorded",
+   "not recorded"
+  ],
+  "results": 3
+ }
+]
