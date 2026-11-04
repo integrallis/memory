@@ -50,6 +50,19 @@ Recorded so an auditor can tell drift from decision:
   store payload have no such field, so an adapter written against the base must add one (our
   harness clients send `IMPORT`; trunks send `CONSOLIDATION`).
 
+- **Get, update and delete by id act as a named user (#175).** The base's
+  `getMemory(@PathVariable String type, @PathVariable String id)` and
+  `deleteMemory(@PathVariable String type, @PathVariable String id)` take no user
+  (`controller/MemoryApiController.java:122–124`, `196–198`), and its `updateMemory` binds a
+  `MemoryRequest` whose `userId` it never reads (`:154–172`): ids lived in one global keyspace.
+  Here `GET` and `DELETE /api/v1/memories/{type}/{id}` require a `userId` query parameter (a
+  missing one is a 400, as on every other endpoint) and take an optional `namespace` and
+  `agentId`; `PUT` uses the body's `userId`, `namespace` and `agentId`. Each reads only that user's
+  segment, as that principal, so another user's or another tenant's id is a 404 and a record the
+  principal may not read is a 403. The first port searched every segment the server had seen and
+  acted as the record's owner, which returned any tenant's record to anyone who knew its id. A
+  client written against the base must add the user to these three calls.
+
 - **Promotion routes through admission** (dedup + contradiction), where the base blind-stores
   (the base promotion service's `promoteMemory` writes directly). The base's own dedup exists but is
   not in its promotion path.

@@ -85,8 +85,8 @@ class ContentHashPreconditionHttpTest {
     return json.readTree(response).path("data").path("id").asString();
   }
 
-  private String etagOf(String id) throws Exception {
-    return mvc.perform(get("/api/v1/memories/semantic/" + id))
+  private String etagOf(String user, String id) throws Exception {
+    return mvc.perform(get("/api/v1/memories/semantic/" + id).param("userId", user))
         .andExpect(status().isOk())
         .andExpect(header().exists("ETag"))
         .andReturn()
@@ -102,7 +102,7 @@ class ContentHashPreconditionHttpTest {
   @Test
   void aStaleIfMatchIs412WithTheCurrentHashAndChangesNothing() throws Exception {
     var id = store("cas-a", "Jordan prefers email.");
-    var etag = etagOf(id);
+    var etag = etagOf("cas-a", id);
 
     mvc.perform(
             put("/api/v1/memories/semantic/" + id)
@@ -113,13 +113,13 @@ class ContentHashPreconditionHttpTest {
         .andExpect(header().string("ETag", etag))
         .andExpect(jsonPath("$.error", containsString("not at the expected content hash")));
 
-    assertThat(etagOf(id)).as("nothing was written").isEqualTo(etag);
+    assertThat(etagOf("cas-a", id)).as("nothing was written").isEqualTo(etag);
   }
 
   @Test
   void aMatchingIfMatchUpdatesAndTheOldHashIsThenStale() throws Exception {
     var id = store("cas-b", "Jordan prefers email.");
-    var etag = etagOf(id);
+    var etag = etagOf("cas-b", id);
 
     var replaced =
         mvc.perform(
@@ -147,11 +147,17 @@ class ContentHashPreconditionHttpTest {
   @Test
   void aStaleIfMatchOnDeleteIs412AndTheMemoryStaysCurrent() throws Exception {
     var id = store("cas-c", "Jordan prefers email.");
-    var etag = etagOf(id);
+    var etag = etagOf("cas-c", id);
 
-    mvc.perform(delete("/api/v1/memories/semantic/" + id).header("If-Match", "\"stale\""))
+    mvc.perform(
+            delete("/api/v1/memories/semantic/" + id)
+                .param("userId", "cas-c")
+                .header("If-Match", "\"stale\""))
         .andExpect(status().isPreconditionFailed());
-    mvc.perform(delete("/api/v1/memories/semantic/" + id).header("If-Match", etag))
+    mvc.perform(
+            delete("/api/v1/memories/semantic/" + id)
+                .param("userId", "cas-c")
+                .header("If-Match", etag))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.success", is(true)));
   }

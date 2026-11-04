@@ -176,6 +176,12 @@ def main() -> int:
         if not other:
             unresolvable.append({**entry, "why": "no otherId"})
             continue
+        # The GET reads as a user, in that user's own segment (#175), so it must name the segment
+        # the journal recorded: `scope` is the segment key, tenant and subject joined by U+001F.
+        tenant, _, user = (entry.get("scope") or "").partition("\x1f")
+        if not tenant or not user:
+            unresolvable.append({**entry, "why": "journal scope is not tenant\\x1fuser"})
+            continue
         # The GET is typed, and the type is not guessable: claims are stored as `semantic`, and
         # asking for a type the server does not know returns 400 while asking for a known-but-wrong
         # one returns 404. An earlier version of this script hardcoded `fact`, made 117 requests,
@@ -187,7 +193,8 @@ def main() -> int:
         for kind in args.types.split(","):
             try:
                 response = session.get(
-                    f"{args.base_url}/api/v1/memories/{kind.strip()}/{other}", timeout=30)
+                    f"{args.base_url}/api/v1/memories/{kind.strip()}/{other}",
+                    params={"userId": user, "namespace": tenant}, timeout=30)
             except requests.RequestException as error:
                 why = str(error)
                 continue
