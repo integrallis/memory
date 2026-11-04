@@ -83,6 +83,14 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - Refusals are 403.
   - `Memory` gains principal-taking `compactSession`, `extract`, `maintain`, `deduplicate` and
     `consolidate`, each with an isolation conformance cell.
+- The vectors index no longer drops a memory that is valid, or known, at an instant inside the
+  millisecond its window closes (#218). The pushed-down `validAt` and `knownAt` filters truncated
+  both the query instant and the stored `validTo` / `expiredAt` to epoch milliseconds, so
+  `validTo > t` became `ms > ms` within that millisecond, and `VectorCollectionIndex` disagreed
+  with `BruteForceVectorIndex` and `MemoryFilter.matches`. The exclusive upper bounds are now
+  stored rounded up; hydration's exact re-check removes the sub-millisecond over-inclusion.
+  Collections written before the fix keep truncated bounds until rebuilt
+  (`memory.server.vectors.rebuild`). `VectorIndexContract` holds both indexes to it.
 - A claim stated on `POST /api/v1/memories` (`subject`, `predicate`, #128) is keyed as fact
   extraction keys its own output (#193): the subject by `ClaimSubject.key` (trimmed, lowercased,
   whitespace to hyphens; the rule `LlmFactExtractor` applied, moved to memory-api so every writer
