@@ -375,6 +375,45 @@ class AgentIsolationConformanceTest {
                 unlessDenied(() -> x.memory.clearSession(who, JORDAN.withSession("plan-1")))));
     f.add(
         cell(
+            "Memory.compactSession(Principal,MemoryScope,Summarizer,int)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.compactSession(
+                            who, JORDAN.withSession("plan-1"), (texts, i) -> "sum", 0))));
+    f.add(
+        cell(
+            "Memory.extract(Principal,MemoryScope,MemoryExtractor)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.extract(
+                            who, JORDAN.withSession("plan-1"), (m, now) -> List.of()))));
+    // ---------------------------------------------------------------- Memory: curation as a
+    // caller (segment-wide, so the user's while agent memories are private)
+    f.add(
+        userCell(
+            "Memory.maintain(Principal,MemoryScope)",
+            (x, who) -> unlessDenied(() -> x.memory.maintain(who, JORDAN))));
+    f.add(
+        userCell(
+            "Memory.deduplicate(Principal,MemoryScope,double)",
+            (x, who) -> unlessDenied(() -> x.memory.deduplicate(who, JORDAN, 0.99))));
+    f.add(
+        userCell(
+            "Memory.consolidate(Principal,MemoryScope,String,Duration,int,Summarizer)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.consolidate(
+                            who,
+                            JORDAN,
+                            MemoryType.EPISODIC.id(),
+                            java.time.Duration.ofDays(3650),
+                            1000,
+                            (texts, i) -> "sum"))));
+    f.add(
+        cell(
             "Memory.promote(Principal,MemoryScope)",
             (x, who) -> unlessDenied(() -> x.memory.promote(who, JORDAN.withSession("plan-1")))));
     // ---------------------------------------------------------------- Memory: forget, review,

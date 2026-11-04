@@ -40,10 +40,10 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The REST routes that reach working memory and curation (sessions, {@code /maintenance}) act as
- * the principal the request names, as every other write does (#157's shape, over HTTP): a
- * read-only attachment refuses them with 403 and leaves the store as it was. Before the fix each of
- * these called an operator path of {@code Memory} that takes no principal, so the attachment was
- * never consulted (#216).
+ * the principal the request names, as every other write does (#157's shape, over HTTP): a read-only
+ * attachment refuses them with 403 and leaves the store as it was. Before the fix each of these
+ * called an operator path of {@code Memory} that takes no principal, so the attachment was never
+ * consulted (#216).
  */
 @SpringBootTest(properties = {"memory.server.facts.enabled=false"})
 @AutoConfigureMockMvc
