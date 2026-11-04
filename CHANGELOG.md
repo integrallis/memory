@@ -83,6 +83,12 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - Refusals are 403.
   - `Memory` gains principal-taking `compactSession`, `extract`, `maintain`, `deduplicate` and
     `consolidate`, each with an isolation conformance cell.
+- A rerank over-fetch above the retrievers' over-fetch (4) now reaches the reranker (#221). Each
+  retriever fetched `k * overFetch` candidates whatever the rerank stage asked for, so
+  `memory.server.rerank.over-fetch=10` handed the reranker at most `4k` (semantic) or the union of
+  two `4k` lists (hybrid), while the boot log and `/config` reported 10. With a reranker installed
+  each retriever now fetches `k * max(overFetch, rerankOverFetch)`. The shipped default (3) is
+  below the cap and unchanged.
 - Deduplication examines every live memory's live neighbours (#220). It sized each neighbour
   search at the number of currently-valid memories but searched without a validity filter, so
   retired memories, which stay indexed, took slots and a live duplicate ranked behind a retired one

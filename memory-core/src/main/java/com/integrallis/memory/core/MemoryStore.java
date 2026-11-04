@@ -2669,7 +2669,13 @@ public final class MemoryStore implements AutoCloseable {
     // Callers legitimately pass huge k to mean "everything"; k * overFetch must saturate, not
     // overflow into a negative candidate count that silently returns nothing (found live when a
     // list-all through search produced an empty explorer).
-    var candidates = (int) Math.min((long) k * settings.overFetch(), Integer.MAX_VALUE);
+    // With a reranker, each retriever fetches at least what the rerank stage asks for (#221);
+    // otherwise a rerank over-fetch above overFetch was silently capped at it.
+    var perResult =
+        reranker.isPresent()
+            ? Math.max(settings.overFetch(), rerankOverFetch)
+            : settings.overFetch();
+    var candidates = (int) Math.min((long) k * perResult, Integer.MAX_VALUE);
     var rankings = new ArrayList<List<ScoredId>>(2);
     if (settings.semanticEnabled()) {
       rankings.add(semanticCandidates(queryEmbedding, candidates, scoped));
