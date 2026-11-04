@@ -10,6 +10,7 @@ the same thing on every code path (#76; W1.8 adds the cost and latency columns h
 """
 
 import collections
+import threading
 import time
 
 from openai import OpenAI
@@ -156,38 +157,61 @@ class IngestMeter:
     block, and every live result file carried `ingest_wall_s: null` beside a filled `ingest` record.
 
     `turns_sent` is what the wall time paid for; `turns_stored` excludes the stores the server
-    rejected (or that failed in transport), counted in `store_rejections`."""
+    rejected (or that failed in transport), counted in `store_rejections`. `unit` names what one of
+    them is, because the runners store different things: a LongMemEval or LoCoMo turn (or a whole
+    session with --index-unit session), a MemoryAgentBench chunk, a BEAM exchange pair or message,
+    a message appended to a working-memory session. Safe to add to from several worker threads
+    (wall seconds then sum per-question ingestion times, as the per-question rows do)."""
 
-    def __init__(self, prior=None):
+    def __init__(self, unit, prior=None):
+        if not unit:
+            raise ValueError("an IngestMeter names what one ingested unit is")
         prior = prior or {}
+        self.unit = unit
         self.turns_sent = int(prior.get("turns_sent", prior.get("turns_stored")) or 0)
         self.seconds = float(prior.get("seconds") or 0.0)
         self.store_rejections = int(prior.get("store_rejections") or 0)
+        self._lock = threading.Lock()
 
     @classmethod
-    def from_rows(cls, rows, turns_key, seconds_key, rejections_key):
+    def from_rows(cls, unit, rows, turns_key, seconds_key, rejections_key):
         """Seeds from per-question rows, for a checkpoint written before the meter existed (its
         `ingest` record is empty)."""
-        meter = cls()
+        meter = cls(unit)
         for r in rows:
             meter.add(r.get(turns_key) or 0, r.get(seconds_key) or 0.0, r.get(rejections_key) or 0)
         return meter
 
     def add(self, turns_sent, seconds, rejections=0):
-        self.turns_sent += int(turns_sent)
-        self.seconds += float(seconds)
-        self.store_rejections += int(rejections)
+        with self._lock:
+            self.turns_sent += int(turns_sent)
+            self.seconds += float(seconds)
+            self.store_rejections += int(rejections)
 
     def as_dict(self):
-        return {"turns_sent": self.turns_sent, "turns_stored": self.turns_sent - self.store_rejections,
-                "store_rejections": self.store_rejections, "seconds": round(self.seconds, 3),
-                "turns_per_second": round(self.turns_sent / self.seconds, 2) if self.seconds else None}
+        with self._lock:
+            return {"unit": self.unit, "turns_sent": self.turns_sent, "turns_stored": self.turns_sent - self.store_rejections,
+                    "store_rejections": self.store_rejections, "seconds": round(self.seconds, 3),
+                    "turns_per_second": round(self.turns_sent / self.seconds, 2) if self.seconds else None}
 
 
 # The fields a run that never touches the memory server (a floor arm, or an external system's
 # retrieval read from a file) cannot fill: it neither searches nor ingests, and has no server to ask.
 SERVER_COST_FIELDS = ("search_ms", "ingest_wall_s", "ingest_turns", "store_rejections", "server_hosted_calls")
 COST_FIELDS = ("hosted_calls", "hosted_calls_by_role", "tokens_by_role", "reader_tokens_in_mean") + SERVER_COST_FIELDS
+
+
+def check_excused(excused):
+    """`excused` maps a cost field to the reason the arm cannot fill it; a field without a reason, or
+    a name that is not a cost field, is refused -- an excuse nobody can read is a silent null."""
+    if not isinstance(excused, dict):
+        raise ValueError(f"excused must map each field to its reason, got {excused!r}")
+    for key, reason in excused.items():
+        if key not in COST_FIELDS:
+            raise ValueError(f"{key!r} is not a cost field")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(f"the excused field {key!r} needs its reason")
+    return dict(sorted(excused.items()))
 
 
 def unfilled_cost_fields(cost, excused=()):
@@ -220,7 +244,7 @@ def _merge_prior(prior, merged, by_role, tokens):
 
 
 def cost_block(roles, response_models, search_ms, rows, ingest=None, store_rejections=None, server_after=None,
-               prior=None, excused=()):
+               prior=None, excused=None):
     """The cost and latency columns that stand beside every accuracy row (W1.8, #79), one shape for
     every runner: hosted calls by resolved model id and by role, tokens by role, the reader's mean
     prompt tokens per question (the budget), search latency p50/p95 over the run's queries, ingest
@@ -231,8 +255,10 @@ def cost_block(roles, response_models, search_ms, rows, ingest=None, store_rejec
     `rows` are the per-question rows, read for `reader_tokens_in`; `ingest` is an IngestMeter's
     record; `prior` is the cost block of the checkpoint a resumed run continued from. The server's
     counters are cumulative since the server started, so on a resumed run whose server restarted
-    they cover the second half only. `unfilled` names every field still null, minus `excused` (the
-    fields the arm cannot fill, recorded beside it as `excused`)."""
+    they cover the second half only. `unfilled` names every field still null, minus `excused` (field
+    -> the reason the arm cannot fill it, recorded beside it as `excused`); `ingest_unit` names what
+    one ingested unit is."""
+    excused = check_excused(excused or {})
     reader_tokens = [r["reader_tokens_in"] for r in rows if r.get("reader_tokens_in") is not None]
     merged = collections.Counter()
     for counter in response_models.values():
@@ -258,15 +284,16 @@ def cost_block(roles, response_models, search_ms, rows, ingest=None, store_rejec
                       "mean": round(sum(search_ms) / len(search_ms), 1) if search_ms else None},
         "ingest_wall_s": ingest.get("seconds"),
         "ingest_turns": ingest.get("turns_sent", ingest.get("turns_stored")),
+        "ingest_unit": ingest.get("unit"),
         "store_rejections": store_rejections,
         "server_hosted_calls": server_calls,
     }
-    block["excused"] = sorted(excused)
+    block["excused"] = excused
     block["unfilled"] = unfilled_cost_fields(block, excused)
     return block
 
 
-def judged_cost(results, client, judge, sufficiency, ingest, prior=None, excused=()):
+def judged_cost(results, client, judge, sufficiency, ingest, prior=None, excused=None):
     """The cost block of a judged runner (run_longmemeval.py, run_locomo.py): reader, judge and,
     when it ran, the sufficiency judge; search latency from the rows (one search per question, so a
     resumed run's latencies survive in its kept rows); the rows' reader tokens; the meter's
@@ -282,11 +309,17 @@ def judged_cost(results, client, judge, sufficiency, ingest, prior=None, excused
                       prior=prior, excused=excused)
 
 
-def runner_excused(no_server, no_reader):
-    """What an arm is excused from filling: the server's fields when it never used the server (a
-    floor arm, or another system's retrieval read from a file), the reader's tokens when no reader
-    ran (a sufficiency-only arm)."""
-    return (SERVER_COST_FIELDS if no_server else ()) + (("reader_tokens_in_mean",) if no_reader else ())
+def runner_excused(no_server, no_reader, no_server_reason="the arm never uses the memory server (a floor arm, "
+                                                            "or another system's retrieval read from a file): "
+                                                            "nothing is ingested or searched, and no server is asked"):
+    """What an arm is excused from filling, each with its reason: the server's fields when it never
+    used the server, the reader's tokens when no reader ran (a sufficiency-only arm)."""
+    excused = {}
+    if no_server:
+        excused.update({k: no_server_reason for k in SERVER_COST_FIELDS})
+    if no_reader:
+        excused["reader_tokens_in_mean"] = "sufficiency-only arm: no reader call is made"
+    return excused
 
 
 def warn_unfilled(cost):

@@ -372,7 +372,7 @@ def main():
     partial = os.path.join(args.output_dir, f"partial_{COMPETENCY}_{run_tag}.json")
     pred_path = os.path.join(args.output_dir, f"predictions_{run_tag}.jsonl")
     pred_f = open(pred_path, "w", encoding="utf-8")
-    ingest_meter = instruments.IngestMeter()
+    ingest_meter = instruments.IngestMeter("turn")
     results["ingest"] = ingest_meter.as_dict()
     excused = instruments.runner_excused(args.floor or external is not None, args.judge_mode == "sufficiency")
 

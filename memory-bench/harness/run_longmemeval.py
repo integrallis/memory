@@ -548,7 +548,8 @@ def main():
     judged_path = os.path.join(args.output_dir, f"judged_{run_tag}.jsonl")
     resumed = {}
     prior_cost = None
-    ingest_meter = instruments.IngestMeter()
+    ingest_unit = args.index_unit  # "turn", or a whole session with --index-unit session
+    ingest_meter = instruments.IngestMeter(ingest_unit)
     results["ingest"] = ingest_meter.as_dict()
     excused = instruments.runner_excused(args.floor or bool(args.retrieval_from), args.judge_mode == "sufficiency")
     if args.resume:
@@ -564,8 +565,8 @@ def main():
         # work of both processes (#79). A checkpoint written before the meter existed has an empty
         # ingest record; its kept rows carry their own ingestion.
         prior_ingest = prior.get("ingest") or {}
-        ingest_meter = (instruments.IngestMeter(prior_ingest) if prior_ingest.get("seconds") is not None
-                        else instruments.IngestMeter.from_rows(resumed.values(), "turns_stored", "ingest_seconds", "store_failures"))
+        ingest_meter = (instruments.IngestMeter(ingest_unit, prior_ingest) if prior_ingest.get("seconds") is not None
+                        else instruments.IngestMeter.from_rows(ingest_unit, resumed.values(), "turns_stored", "ingest_seconds", "store_failures"))
         results["ingest"] = ingest_meter.as_dict()
         prior_cost = prior.get("cost")
         results["resumed_from"] = {"checkpoint": os.path.basename(args.resume), "rows": len(resumed), "prior_reader_models_resolved": prior.get("reader_models_resolved"),
