@@ -25,6 +25,7 @@ import java.util.List;
  * {@code "default"} as the reference did.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
+@com.integrallis.memory.server.api.BodyFields(strict = false)
 public record MemoryRequest(
     @NotBlank(message = "Text is required") String text,
     @NotBlank(message = "Memory type is required") String memoryType,
