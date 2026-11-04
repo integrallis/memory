@@ -180,8 +180,19 @@ final class EmbeddedBackend implements Backend {
     }
     var metadata = new HashMap<String, String>();
     metadata.put(WriteAuthority.KEY, request.authority().name());
-    request.subject().ifPresent(subject -> metadata.put("subject", subject));
-    request.predicate().ifPresent(predicate -> metadata.put("predicate", predicate));
+    // Keyed as memory-server keys a stated claim (#193): the subject by the extractor's rule, the
+    // predicate by the store's own resolver, so both modes write the key admission compares.
+    request
+        .subject()
+        .ifPresent(
+            subject ->
+                metadata.put(
+                    "subject", com.integrallis.memory.api.inference.ClaimSubject.key(subject)));
+    request
+        .predicate()
+        .ifPresent(
+            predicate ->
+                metadata.put("predicate", memory.engine().predicateSchema().resolve(predicate)));
     var now = Instant.now();
     var record =
         MemoryRecord.create(newId(), ownScope(), request.type(), request.text(), metadata, now);

@@ -73,8 +73,17 @@ public record MemoryRequest(
     // A claim's subject and relation (#128), given together: stored as the claim keys
     // contradiction detection and history read, so a later claim about the same pair supersedes
     // this one. A request declaring either is stored whole, never split into extracted facts.
+    // Keyed as fact extraction keys them (#193): the subject by ClaimSubject.key, the predicate by
+    // the server's PredicateResolver, so a stated and an extracted claim on one fact share a key.
     String subject,
-    String predicate) {
+    String predicate,
+    // The asserted value (#193), optional and only with a subject and predicate, kept beside the
+    // key as an extracted fact keeps it: the claim graph and the key-value validator read it.
+    String object,
+    // Refused when present (#193): cardinality is the relation's, declared once in the vocabulary,
+    // and admission reads nothing else (MemoryStore#isMultiValued). Bound only so that a client
+    // sending it is told so, rather than having it accepted and ignored.
+    Boolean singleValued) {
 
   /** Jackson 3 refuses to map a missing field into a primitive; absent means unpinned. */
   public boolean isPinned() {

@@ -211,7 +211,9 @@ class ProfileAblationTest {
             m ->
                 String.valueOf(
                     new com.integrallis.memory.server.api.EventController(
-                            m, ProfileAblationTest.current)
+                            m,
+                            ProfileAblationTest.current,
+                            com.integrallis.memory.api.inference.PredicateResolver.morphologyOnly())
                         .apply(
                             Map.of(
                                 "userId",

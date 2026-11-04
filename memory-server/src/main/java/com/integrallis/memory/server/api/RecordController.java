@@ -17,6 +17,7 @@ package com.integrallis.memory.server.api;
 
 import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.security.SecuredMemoryStore;
@@ -97,24 +98,56 @@ public class RecordController {
    * The segment's memories the caller may read, every version, oldest first: all of them, or with
    * {@code since} those whose transaction time moved at or after it (recorded, superseded or
    * invalidated then).
+   *
+   * <p>With {@code validAt} and/or {@code knownAt} (#193) it is the segment as of an instant, with
+   * no query: only the versions true in the world at {@code validAt} and/or held as the current
+   * record at {@code knownAt}, by {@link MemoryFilter#matches}. An axis not named constrains
+   * nothing. A candidate held for review (#84) is a stored version and is listed, marked by its
+   * {@code review} metadata, where recall withholds it.
    */
   @GetMapping("/records")
   public ResponseEntity<ApiResponse<List<MemoryResponse>>> records(
       @RequestParam(value = "userId", required = false) String userId,
       @RequestParam(value = "namespace", required = false) String namespace,
       @RequestParam(value = "agentId", required = false) String agentId,
-      @RequestParam(value = "since", required = false) String since) {
+      @RequestParam(value = "since", required = false) String since,
+      @RequestParam(value = "validAt", required = false) String validAt,
+      @RequestParam(value = "knownAt", required = false) String knownAt) {
     var request = Request.of(userId, namespace, agentId);
-    Instant from;
+    var from = instantOf("since", since).orElse(Instant.MIN);
+    // The point-in-time set (#193): the versions that held at validAt and/or were the current
+    // record at knownAt, decided by MemoryFilter.matches, the reference semantics every store's
+    // filter must agree with. Unlike recall, an axis left out is not constrained, so validAt alone
+    // reads what was true then whenever it was recorded, and neither reads every version.
+    var filter = MemoryFilter.any();
+    var valid = instantOf("validAt", validAt);
+    if (valid.isPresent()) {
+      filter = filter.validAt(valid.get());
+    }
+    var known = instantOf("knownAt", knownAt);
+    if (known.isPresent()) {
+      filter = filter.knownAt(known.get());
+    }
+    var matching = filter;
+    var records =
+        memory.since(request.who(), request.scope(), from).stream()
+            .filter(matching::matches)
+            .map(MemoryResponse::of)
+            .toList();
+    return ResponseEntity.ok(ApiResponse.success(records));
+  }
+
+  /** An optional ISO-8601 instant from a request parameter; a 400 naming it when malformed. */
+  private static java.util.Optional<Instant> instantOf(String name, String value) {
+    if (value == null || value.isBlank()) {
+      return java.util.Optional.empty();
+    }
     try {
-      from = since == null || since.isBlank() ? Instant.MIN : Instant.parse(since.trim());
+      return java.util.Optional.of(Instant.parse(value.trim()));
     } catch (java.time.format.DateTimeParseException malformed) {
       throw new IllegalArgumentException(
-          "since must be an ISO-8601 instant, got '" + since + "'", malformed);
+          name + " must be an ISO-8601 instant, got '" + value + "'", malformed);
     }
-    var records = memory.since(request.who(), request.scope(), from);
-    return ResponseEntity.ok(
-        ApiResponse.success(records.stream().map(MemoryResponse::of).toList()));
   }
 
   /**

@@ -1,10 +1,46 @@
 name: projection-reflects-a-write
-source: "#186 product story 7; projections #14 (memory-facade Memory.java:741-758)"
+source: "#186 product story 7; projections #14 (memory-facade Memory.projection), served over REST by #193 (ProjectionController)"
 story: >-
-  After I write a memory, the scope's rendered projection includes it.
-blocked: >-
-  The projection is rendered by Memory.projection (memory-facade Memory.java:747), and no
-  memory-server controller exposes it: none of the @RequestMapping paths under
-  memory-server/src/main/java names a projection, and the server writes no projection files
-  into its data directory. There is nothing for a REST client to read until an endpoint (or
-  projection files on disk) exists.
+  After I write a memory, the scope's rendered projection includes it; after I correct it,
+  the old reading moves to the projection's history; nobody else's projection shows it.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+steps:
+  - remember: {userId: kai, authority: HUMAN, text: "Kai's standing desk is in room 4B."}
+    save: {desk: data.id}
+  - projection.list: {userId: kai}
+    expect:
+      contains: ["\"path\":\"MEMORY.md\"", "\"path\":\"${desk}.md\"", "\"contentType\":\"text/markdown\""]
+  - projection.read: {path: MEMORY.md, userId: kai}
+    expect:
+      contains: ["${desk}"]
+      headers: {Content-Type: "text/markdown;charset=UTF-8"}
+  - projection.read: {path: "${desk}.md", userId: kai}
+    expect:
+      contains: ["Kai's standing desk is in room 4B."]
+  - note: a correction moves the old reading into the projection's history
+    update: {id: "${desk}", userId: kai, authority: HUMAN, text: "Kai's standing desk moved to room 7C."}
+    save: {moved: data.id}
+  - projection.read: {path: MEMORY.md, userId: kai}
+    expect:
+      contains: ["${moved}"]
+      excludes: ["${desk}"]
+  - projection.read: {path: history/CLOSED.md, userId: kai}
+    expect:
+      contains: ["${desk}"]
+  - projection.read: {path: "history/${desk}.md", userId: kai}
+    expect:
+      contains: ["room 4B"]
+  - note: another user's projection has none of it
+    projection.read: {path: "${moved}.md", userId: mallory}
+    expect: {status: 404, excludes: ["room 7C"]}
+  - projection.list: {userId: mallory}
+    expect:
+      excludes: ["${desk}", "${moved}"]
+  - note: a path that climbs out of the projection is refused, and renders nothing
+    projection.read: {path: "..%2FMEMORY.md", userId: kai}
+    expect: {status: 400, excludes: ["${moved}"]}
+  - projection.read: {path: "history/..%2F..%2FMEMORY.md", userId: kai}
+    expect: {status: 400, excludes: ["${moved}"]}

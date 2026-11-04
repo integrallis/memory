@@ -1,12 +1,55 @@
 name: event-closes-validity
-source: "#186 product story 4; invalidation events #26/#167 (EventController.java:62)"
+source: "#186 product story 4; invalidation events #26/#167 (EventController.java:62); claims stated over REST #193"
 story: >-
   When a merge or a deploy tells the server a fact stopped being true, the claims it names
   close, recall stops returning them, and replaying the same event changes nothing.
-blocked: >-
-  An event closes the open records whose "subject" equals its subject and whose
-  "predicate" matches its pattern (memory-core MemoryStore.java:1727-1728). Those keys
-  reach a record over REST only through fact extraction, a hosted model that is off until
-  #134 (see 03-contradiction-review-resolve.yaml), so on the shipped local profile no
-  record an event could close can be written over REST.
-  05-event-touches-only-named-claims.yaml covers the part that can run.
+# The claims carry the keys an event matches (subject, predicate), stated on POST
+# /api/v1/memories (#193). The event names them as a person would ("Payments Service", "Deployed
+# From"): its subject and literal predicate are keyed exactly as a claim's are, so they match.
+server:
+  env:
+    MEMORY_EVENTS_ENABLED: "true"
+  config:
+    embedder: gemma
+    facts: "false"
+    eventsEnabled: "true"
+steps:
+  - remember: {userId: dora, authority: HUMAN, text: "The payments service is deployed from the release-7 branch.", subject: Payments Service, predicate: deployed-from, object: release-7}
+    expect:
+      fields: {data.metadata.subject: payments-service}
+    save: {deploy: data.id, deployRecordedAt: data.createdAt}
+  - remember: {userId: dora, authority: HUMAN, text: "The payments service is owned by the billing team.", subject: payments-service, predicate: owner, object: billing}
+    save: {owner: data.id}
+  - recall: {userId: dora, query: "Which branch is the payments service deployed from?", limit: 3}
+    expect:
+      top: {k: 1, text: "release-7 branch"}
+  - note: the deploy hook closes exactly the claim it names, spelled as a person writes it
+    event: {userId: dora, source: ci, subject: Payments Service, predicate: Deployed From, reason: SUPERSEDED, authority: HOOK, reference: deploy-1234}
+    expect:
+      count: {data: 1}
+      fields: {data.0: "${deploy}", message: "closed 1 claims"}
+  - note: replaying the same event is a no-op
+    event: {userId: dora, source: ci, subject: payments-service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: deploy-1234}
+    expect:
+      count: {data: 0}
+      fields: {message: "no open claim matched"}
+  - recall: {userId: dora, query: "Which branch is the payments service deployed from?", limit: 5}
+    expect:
+      excludes: ["release-7 branch"]
+  - note: the claim the event did not name is untouched
+    recall: {userId: dora, query: "Who owns the payments service?", limit: 3}
+    expect:
+      top: {k: 1, text: "owned by the billing team"}
+  - get: {id: "${deploy}", userId: dora}
+    expect:
+      fields:
+        data.text: "The payments service is deployed from the release-7 branch."
+        data.invalidations.0.reason: SUPERSEDED
+        data.invalidations.0.writerId: "event:ci"
+  - get: {id: "${owner}", userId: dora}
+    expect:
+      fields: {data.validTo: <absent>}
+  - note: closed, not deleted - as of before the event the claim still answers
+    recall: {userId: dora, query: "Which branch is the payments service deployed from?", limit: 3, validAt: "${deployRecordedAt}"}
+    expect:
+      top: {k: 1, text: "release-7 branch"}

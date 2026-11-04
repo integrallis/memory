@@ -126,6 +126,7 @@ public class MemoryApiController {
           com.integrallis.memory.api.inference.Summarizer>
       summarizers;
   private final String serverRetrievalMode;
+  private final com.integrallis.memory.api.inference.PredicateResolver predicates;
   private final Set<String> warnedFields = ConcurrentHashMap.newKeySet();
 
   public MemoryApiController(
@@ -139,7 +140,8 @@ public class MemoryApiController {
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.inference.Summarizer>
           summarizers,
-      @Value("${memory.server.retrieval.mode:hybrid}") String serverRetrievalMode) {
+      @Value("${memory.server.retrieval.mode:hybrid}") String serverRetrievalMode,
+      com.integrallis.memory.api.inference.PredicateResolver predicates) {
     this.memory = memory;
     this.types = types;
     this.consolidation = consolidation;
@@ -149,6 +151,7 @@ public class MemoryApiController {
     this.factExtractor = factExtractor;
     this.summarizers = summarizers;
     this.serverRetrievalMode = serverRetrievalMode;
+    this.predicates = predicates;
   }
 
   // ------------------------------------------------------------------
@@ -330,8 +333,23 @@ public class MemoryApiController {
   /**
    * The claim a request declares (#128), written into the metadata; whether there was one. A
    * subject without a predicate, or the reverse, is a 400: half a claim key matches nothing.
+   *
+   * <p>Keyed exactly as fact extraction keys its own output (#193): the subject by {@link
+   * com.integrallis.memory.api.inference.ClaimSubject#key}, the rule {@code LlmFactExtractor}
+   * applies, and the predicate by the server's {@link
+   * com.integrallis.memory.api.inference.PredicateResolver}, the bean the extractor and admission
+   * share. Stored as written, "Jordan"/"Employer" and an extracted "jordan"/"employer" were two
+   * keys, and neither could supersede the other. An optional {@code object} is kept beside the key
+   * as an extracted fact keeps it. {@code singleValued} is refused: cardinality is the relation's,
+   * declared in the vocabulary, and admission reads nothing else.
    */
-  private static boolean putClaim(Map<String, String> metadata, MemoryRequest request) {
+  private boolean putClaim(Map<String, String> metadata, MemoryRequest request) {
+    if (request.singleValued() != null) {
+      throw new IllegalArgumentException(
+          "singleValued is not accepted: cardinality is the relation's, declared once in the"
+              + " predicate vocabulary (memory.server.facts.vocabulary), and an undeclared relation"
+              + " is single-valued");
+    }
     var subject =
         request.subject() == null || request.subject().isBlank() ? null : request.subject();
     var predicate =
@@ -339,11 +357,28 @@ public class MemoryApiController {
     if ((subject == null) != (predicate == null)) {
       throw new IllegalArgumentException("subject and predicate are given together or not at all");
     }
+    var object = request.object() == null || request.object().isBlank() ? null : request.object();
     if (subject == null) {
+      if (object != null) {
+        throw new IllegalArgumentException("object is accepted only with a subject and predicate");
+      }
       return false;
     }
-    metadata.put("subject", subject);
-    metadata.put("predicate", predicate);
+    var subjectKey = com.integrallis.memory.api.inference.ClaimSubject.key(subject);
+    var predicateKey = predicates.resolve(predicate);
+    if (subjectKey.isBlank() || predicateKey.isBlank()) {
+      throw new IllegalArgumentException(
+          "subject and predicate must not be blank once normalised: '"
+              + subject
+              + "', '"
+              + predicate
+              + "'");
+    }
+    metadata.put("subject", subjectKey);
+    metadata.put("predicate", predicateKey);
+    if (object != null) {
+      metadata.put("object", object.trim());
+    }
     return true;
   }
 
@@ -627,9 +662,14 @@ public class MemoryApiController {
       requireKnownType(request.memoryType());
       filter = filter.withTypeIds(request.memoryType());
     }
-    var asOf = instantParam("asOf", request.asOf());
-    if (asOf.isPresent()) {
-      filter = filter.validAt(asOf.get());
+    if (request.asOf() != null) {
+      throw new IllegalArgumentException(
+          "asOf was renamed (#193): send validAt for valid time (what was true then) and knownAt"
+              + " for transaction time (what the store held then)");
+    }
+    var validAt = instantParam("validAt", request.validAt());
+    if (validAt.isPresent()) {
+      filter = filter.validAt(validAt.get());
     }
     var knownAt = instantParam("knownAt", request.knownAt());
     if (knownAt.isPresent()) {

@@ -26,7 +26,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -354,8 +353,12 @@ public final class LlmFactExtractor implements FactExtractor {
     return List.copyOf(facts);
   }
 
-  /** Contradiction detection compares keys literally, so they must agree on spelling and case. */
+  /**
+   * Contradiction detection compares keys literally, so they must agree on spelling and case. The
+   * rule is {@link com.integrallis.memory.api.inference.ClaimSubject#key}, shared with every other
+   * writer of a claim key (#193).
+   */
   private static String normalise(String value) {
-    return value.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", "-");
+    return com.integrallis.memory.api.inference.ClaimSubject.key(value);
   }
 }

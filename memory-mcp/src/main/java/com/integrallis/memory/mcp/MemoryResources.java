@@ -42,7 +42,9 @@ public final class MemoryResources {
   /** The scheme every resource uri carries. */
   public static final String SCHEME = "memory://";
 
-  private static final String MIME = "text/markdown";
+  private static final String MARKDOWN = "text/markdown";
+
+  private static final String TEXT = "text/plain";
 
   private final Memory memory;
   private final String tenant;
@@ -78,9 +80,21 @@ public final class MemoryResources {
                         uriOf(tenant, userId, path),
                         path,
                         describe(path, text) + (writable ? "" : " (read-only for this caller)"),
-                        MIME,
+                        mimeTypeOf(path),
                         writable)));
     return List.copyOf(out);
+  }
+
+  /**
+   * The media type of a projection file, by its path: {@code text/markdown} for the {@code .md}
+   * files the projection renders today, {@code text/plain} for anything else it might. One rule for
+   * the MCP listing and for the REST read (#193), so the two never name a file differently.
+   *
+   * @param path a projection path, as listed
+   * @return the media type, without parameters
+   */
+  public static String mimeTypeOf(String path) {
+    return Objects.requireNonNull(path, "path").endsWith(".md") ? MARKDOWN : TEXT;
   }
 
   /** The resource's current text, or empty when the uri names no file of the user's projection. */

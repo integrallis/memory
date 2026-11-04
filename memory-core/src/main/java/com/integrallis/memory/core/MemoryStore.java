@@ -2910,6 +2910,14 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * The relation schema installed now: what a writer of a claim key resolves a predicate with, so a
+   * key it writes is the key this store compares (#193).
+   */
+  public PredicateResolver predicateSchema() {
+    return predicates;
+  }
+
+  /**
    * The rank a hit carries into sorting: its retrieval score, optionally re-weighted by recency and
    * by the memory's own importance.
    *

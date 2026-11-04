@@ -235,7 +235,8 @@ class ShippedProfilesTest {
   /** The webhook as the server wires it (from the profile bean), answering one event. */
   private static String eventStatus(Memory memory, MemoryProfile p) {
     var status =
-        new EventController(memory, p)
+        new EventController(
+                memory, p, com.integrallis.memory.api.inference.PredicateResolver.morphologyOnly())
             .apply(
                 Map.of(
                     "userId", "jordan",

@@ -159,7 +159,7 @@ final class RemoteBackend implements Backend {
     body.put("query", request.query());
     body.put("limit", request.k());
     request.type().ifPresent(type -> body.put("memoryType", type));
-    request.asOf().ifPresent(at -> body.put("asOf", at.toString()));
+    request.asOf().ifPresent(at -> body.put("validAt", at.toString()));
     request.knownAt().ifPresent(at -> body.put("knownAt", at.toString()));
     body.put("touch", request.touch());
     return records(send("POST", "/api/v1/memories/search", body, Map.of()).data());
