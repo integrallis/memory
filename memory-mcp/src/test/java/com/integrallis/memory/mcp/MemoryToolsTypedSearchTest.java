@@ -64,7 +64,13 @@ class MemoryToolsTypedSearchTest {
       call(
           tools,
           "memory_store",
-          Map.of("userId", "kai", "memoryType", "episodic", "text", "Kai hiked on Sunday."));
+          Map.of(
+              "userId",
+              "kai",
+              "memoryType",
+              "episodic",
+              "text",
+              "Kai hiked after the release plan review."));
 
       var found =
           call(
@@ -73,7 +79,7 @@ class MemoryToolsTypedSearchTest {
               Map.of(
                   "userId", "kai", "query", "release plan", "memoryType", "episodic", "limit", 2));
 
-      assertThat(found).contains("Kai hiked on Sunday.");
+      assertThat(found).contains("Kai hiked after the release plan review.");
     }
   }
 

@@ -259,16 +259,26 @@ public final class MemoryTools {
         () -> {
           var userId = text(args, "userId", null);
           var limit = integer(args, "limit", 5);
+          // The type narrows retrieval, as on REST (#236): trimming an unfiltered top-k answers a
+          // typed search with whatever of that type out-ranked everything else, often nothing.
+          // A type's retrieveNum bounds its page on every path, as REST applies it.
+          var filter = com.integrallis.memory.api.query.MemoryFilter.any();
+          var type = text(args, "memoryType", "");
+          if (!type.isEmpty()) {
+            filter = filter.withTypeIds(type);
+            var retrieveNum =
+                memory.types().spec(type).flatMap(spec -> spec.policy().retrieveNum());
+            if (retrieveNum.isPresent()) {
+              limit = retrieveNum.get();
+            }
+          }
           var results =
               memory.recall(
                   principal(args),
                   MemoryScope.of(tenant, userId),
                   text(args, "query", null),
-                  Math.max(1, limit));
-          var type = text(args, "memoryType", "");
-          if (!type.isEmpty()) {
-            results = results.stream().filter(r -> r.typeId().equals(type)).toList();
-          }
+                  Math.max(1, limit),
+                  filter);
           if (results.isEmpty()) {
             return "No memories found.";
           }
