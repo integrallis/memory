@@ -91,6 +91,9 @@ public class ConfigController {
   private com.integrallis.memory.server.profile.MemoryProfile profile;
 
   @org.springframework.beans.factory.annotation.Autowired
+  private com.integrallis.memory.server.profile.ProfileOverrides profileOverrides;
+
+  @org.springframework.beans.factory.annotation.Autowired
   private com.integrallis.memory.server.access.ApiAccess access;
 
   @org.springframework.beans.factory.annotation.Autowired
@@ -471,6 +474,8 @@ public class ConfigController {
     config.put("eventsEnabled", String.valueOf(profile.eventsEnabled()));
     // The deployment profile (#36, #37): its name, its hash, and every field as applied.
     config.putAll(profile.describe());
+    // The individual policy properties the profile overrode at start (#245); empty when none.
+    config.put("profile.overridden", profileOverrides.describe());
     // The review queue (#84): whether conflicts are queued, and how many items are open across
     // every
     // segment (inferred items can be open with the conflict queue off). Per-segment lists come from
