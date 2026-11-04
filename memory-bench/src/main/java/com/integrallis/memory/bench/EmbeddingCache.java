@@ -78,10 +78,105 @@ final class EmbeddingCache {
             .normalize();
     var cache =
         new EmbeddingCache(
-            directory.resolve(digest(modelId + "|" + dimension + "|v" + FORMAT) + ".vec"),
+            fileFor(directory, modelId, dimension),
             Integer.getInteger("memory.bench.embedBatch", 512));
     cache.read();
     return cache;
+  }
+
+  /**
+   * The file a model's cache lives in under {@code directory}: a digest of the model id, the
+   * dimension and the record format, so a cache can only ever be read back by the model that wrote
+   * it.
+   */
+  static Path fileFor(Path directory, String modelId, int dimension) {
+    return directory.resolve(digest(modelId + "|" + dimension + "|v" + FORMAT) + ".vec");
+  }
+
+  /**
+   * What a merge did: records read across all sources, records written, and records skipped because
+   * an earlier source already held the same text with the same vector.
+   */
+  record MergeReport(int read, int written, int duplicates) {}
+
+  /**
+   * Merges cache files written by separate runs (shards on separate boxes) into one new file.
+   *
+   * <p>Sources are only read: unlike {@link #open}, which trims a partial tail off its own file, a
+   * merge refuses a source that ends mid-record rather than repairing it, because the sources are
+   * evidence kept beside a result. The same text under two different vectors is refused too: it
+   * means the sources came from different models, and keeping either would be a silent choice. An
+   * existing target is never overwritten.
+   *
+   * @throws IllegalStateException if the target exists, a source is incomplete, or two sources
+   *     disagree on a text's vector
+   */
+  static MergeReport merge(List<Path> sources, Path target) {
+    if (Files.exists(target)) {
+      throw new IllegalStateException("merge target already exists: " + target);
+    }
+    var merged = new LinkedHashMap<String, float[]>();
+    var read = 0;
+    var duplicates = 0;
+    for (var source : sources) {
+      for (var entry : readRecords(source).entrySet()) {
+        read++;
+        var held = merged.get(entry.getKey());
+        if (held == null) {
+          merged.put(entry.getKey(), entry.getValue());
+        } else if (java.util.Arrays.equals(held, entry.getValue())) {
+          duplicates++;
+        } else {
+          throw new IllegalStateException(
+              "sources hold different vectors for text digest "
+                  + entry.getKey()
+                  + " ("
+                  + source
+                  + ")");
+        }
+      }
+    }
+    var cache = new EmbeddingCache(target, 512);
+    var batch = new ArrayList<Map.Entry<String, float[]>>(merged.size());
+    merged.forEach((key, vector) -> batch.add(Map.entry(key, vector)));
+    cache.append(batch);
+    return new MergeReport(read, merged.size(), duplicates);
+  }
+
+  /**
+   * Every record of one cache file, in file order, without modifying it. A digest repeated within
+   * the file must carry the same vector each time; it counts once.
+   */
+  private static Map<String, float[]> readRecords(Path source) {
+    var records = new LinkedHashMap<String, float[]>();
+    try (var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(source)))) {
+      while (true) {
+        String key;
+        try {
+          key = in.readUTF();
+        } catch (EOFException endOfFile) {
+          return records;
+        }
+        var vector = new float[in.readInt()];
+        for (var i = 0; i < vector.length; i++) {
+          vector[i] = in.readFloat();
+        }
+        var previous = records.put(key, vector);
+        if (previous != null && !java.util.Arrays.equals(previous, vector)) {
+          throw new IllegalStateException(
+              source + " holds different vectors for text digest " + key);
+        }
+      }
+    } catch (EOFException truncated) {
+      throw new IllegalStateException(source + " ends mid-record; refusing to merge it", truncated);
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot read the embedding cache at " + source, e);
+    }
+  }
+
+  /** The file this cache reads and appends to. */
+  Path file() {
+    return file;
   }
 
   int loadedCount() {
