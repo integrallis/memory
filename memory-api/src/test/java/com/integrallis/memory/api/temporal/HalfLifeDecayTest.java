@@ -94,4 +94,30 @@ class HalfLifeDecayTest {
     assertThatIllegalArgumentException().isThrownBy(() -> HalfLifeDecay.ofDays(-5));
     assertThatIllegalArgumentException().isThrownBy(() -> HalfLifeDecay.ofDays(Double.NaN));
   }
+
+  // --- sub-second precision (class 2, scale and unit) ----------------------
+
+  @Test
+  void at_aSubSecondHalfLife_decaysByTheFormulaNotToZero() {
+    // The constructor accepts any positive Duration, so the arithmetic must not divide by its
+    // whole seconds: PT0.5S has zero of them, and the ratio became infinite.
+    var decay = new HalfLifeDecay(Duration.ofMillis(500));
+
+    assertThat(decay.at(Duration.ofSeconds(1))).isCloseTo(0.25, within(1e-9));
+  }
+
+  @Test
+  void at_countsTheFractionOfASecond() {
+    var decay = new HalfLifeDecay(Duration.ofSeconds(1));
+
+    assertThat(decay.at(Duration.ofMillis(1500))).isCloseTo(Math.pow(2, -1.5), within(1e-9));
+  }
+
+  @Test
+  void ofDays_aPositiveDurationShorterThanASecondIsAccepted() {
+    // days > 0 is the stated contract; rounding to whole seconds turned 1e-6 days into zero.
+    var decay = HalfLifeDecay.ofDays(1e-6);
+
+    assertThat(decay.halfLife()).isPositive();
+  }
 }
