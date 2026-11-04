@@ -539,6 +539,7 @@ public class MemoryApiController {
           String ifMatch,
       @Valid @RequestBody MemoryRequest request) {
     requireKnownType(type);
+    refuseCreateOnlyFields(request);
     // The requester's own segment, as the requester (#175): acting as the record's owner, who was
     // never the one asking, let any caller supersede any tenant's memory.
     var tenant = namespaceOf(request.namespace());
@@ -911,6 +912,42 @@ public class MemoryApiController {
               + ")");
     }
     return ResponseEntity.ok(ApiResponse.success(spec.get().call(arguments)));
+  }
+
+  /**
+   * The fields an update does not apply, refused with a 400 naming them (#235). An update replaces
+   * the text and carries the old version's claim key, valid time, trust and session; a request
+   * naming any of these would otherwise be answered 200 while its value was ignored.
+   */
+  private static void refuseCreateOnlyFields(MemoryRequest request) {
+    var named = new ArrayList<String>();
+    if (request.singleValued() != null) {
+      named.add("singleValued");
+    }
+    var names =
+        List.of("subject", "predicate", "object", "validFrom", "occurredAt", "source", "sessionId");
+    var values =
+        java.util.Arrays.asList(
+            request.subject(),
+            request.predicate(),
+            request.object(),
+            request.validFrom(),
+            request.occurredAt(),
+            request.source(),
+            request.sessionId());
+    for (int i = 0; i < names.size(); i++) {
+      var value = values.get(i);
+      if (value != null && !value.isBlank()) {
+        named.add(names.get(i));
+      }
+    }
+    if (!named.isEmpty()) {
+      throw new IllegalArgumentException(
+          named
+              + " not accepted on an update: an update replaces the text, authority, topics,"
+              + " entities, pin, status, staleAfter and attestation, and keeps the old version's"
+              + " claim, valid time, trust and session. Store a new memory to change those.");
+    }
   }
 
   /** The request's write authority (#22); absent or unknown is a refusal (400), never a default. */
