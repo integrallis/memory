@@ -241,6 +241,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- An end-to-end suite against the running server (#186): the `memory-e2e` module and its
+  `e2eTest` task, which builds `:memory-server:bootJar`, starts it as its own process with the
+  container's JVM flags (`--add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED`,
+  no optimized launch) on a free port and a temporary `MEMORY_DATA_DIR`, waits for
+  `/api/v1/config` to answer 200, asserts the configuration each scenario declares, and drives
+  it over HTTP. Scenarios are YAML under `memory-e2e/src/e2eTest/resources/scenarios`, each with
+  a `source` and a `story`: remember and recall; correction supersedes, with the old reading
+  kept by id, in `/audit/since` and in the journal; an event that names nothing closes nothing;
+  dreaming proposal accept, stale refusal and reject; user, tenant (#175) and agent isolation;
+  restart keeps everything; and a pinned ten-question LongMemEval-S retrieval sample (MiniLM).
+  Contradiction to review, an event closing a claim, and the projection are present as
+  `blocked` scenarios, reported as skipped with the reason: the first two need claim keys that
+  only hosted fact extraction writes over REST (#134), and no endpoint exposes the projection.
+  Not part of `build`; CI runs it on pull requests in its own job, with model weights cached by
+  marker coordinates.
 - A container image for `memory-server` (#86, not yet published). `memory-server/docker/Dockerfile`
   is a two-stage build on `eclipse-temurin:25.0.5_8-jre-noble`, pinned by digest: Boot's
   `jarmode=tools` extracts the jar into layers, and the runtime runs as a non-root user with

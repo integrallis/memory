@@ -54,9 +54,11 @@ subprojects {
     }
 }
 
-// Runnable benchmark applications are held to the same formatting/license policy as library
-// sources but are excluded from the published-library gates.
-val benchmarkProjectNames = setOf("memory-bench", "demos", "workbench", "memory-server")
+// Runnable benchmark applications (and the end-to-end suite, which drives one) are held to the
+// same formatting/license policy as library sources but are excluded from the published-library
+// gates.
+val benchmarkProjectNames =
+    setOf("memory-bench", "demos", "workbench", "memory-server", "memory-e2e")
 val libraryProjects = subprojects.filterNot { it.name in benchmarkProjectNames }
 val benchmarkProjects = subprojects.filter { it.name in benchmarkProjectNames }
 

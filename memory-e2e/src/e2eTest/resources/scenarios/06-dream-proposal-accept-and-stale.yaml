@@ -1,0 +1,55 @@
+name: dream-proposal-accept-and-stale
+source: "#186 product story 5; dreaming proposals #29/#30/#180 (DreamingController.java:79-180)"
+story: >-
+  A dreaming run proposes a next generation of my memory and changes nothing until I accept
+  it; accepting commits it once; a proposal made before my memory moved is refused with the
+  current state and nothing applied; a rejected proposal is gone.
+# The shipped server has no Dream bean, so the identity stage runs (MemoryServerConfig.java:
+# 416-418, /config "dreaming.dream"). Its proposals carry no changes, which is still the full
+# review contract: basis, compare-and-set acceptance, staleness, rejection. A dream stage that
+# proposes changes needs a model this profile does not ship.
+server:
+  config:
+    dreaming.dream: "identity (default)"
+    dreaming.triggers: none
+steps:
+  - remember: {userId: erin, authority: HUMAN, text: "Erin's team ships on Thursdays."}
+  - dream: {userId: erin}
+    expect:
+      fields: {data.identity: "true", data.records: "1", data.stages.0: identity}
+    save: {first: data.id}
+  - proposal.diff: {id: "${first}", userId: erin}
+    expect:
+      fields: {data.current: "true"}
+  - note: another user's id space does not contain it
+    proposal.accept: {id: "${first}", userId: frank}
+    expect: {status: 404}
+  - proposal.accept: {id: "${first}", userId: erin}
+    expect:
+      fields: {data.id: "${first}", data.acceptedBy: erin}
+      count: {data.applied: 0}
+  - note: a decided proposal cannot be accepted twice
+    proposal.accept: {id: "${first}", userId: erin}
+    expect: {status: 404}
+  - dream: {userId: erin}
+    save: {second: data.id}
+  - note: the segment moves after the proposal was made
+    remember: {userId: erin, authority: HUMAN, text: "Erin's team moved its release day to Tuesdays."}
+  - proposal.accept: {id: "${second}", userId: erin}
+    expect:
+      status: 409
+      headers: {ETag: <present>}
+      contains: ["is stale", "Nothing was applied"]
+  - proposal.diff: {id: "${second}", userId: erin}
+    expect:
+      fields: {data.current: "false"}
+  - recall: {userId: erin, query: "Which day does Erin's team release on?", limit: 5}
+    expect:
+      count: {data: 2}
+  - dream: {userId: erin}
+    save: {third: data.id}
+  - proposal.reject: {id: "${third}", userId: erin}
+    expect:
+      fields: {data.rejected: "true"}
+  - proposal.diff: {id: "${third}", userId: erin}
+    expect: {status: 404}

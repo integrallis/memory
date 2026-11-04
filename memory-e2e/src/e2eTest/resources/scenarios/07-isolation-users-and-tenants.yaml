@@ -1,0 +1,56 @@
+name: isolation-users-and-tenants
+source: "#186 product story 6; the #175 regression (get, update and delete by id read across tenants), fixed in 9e09e75 (MemoryApiController.java:401-524)"
+story: >-
+  Another user, or the same user id in another tenant, cannot read, replace or retire my
+  memory even when they know its id; my memory is untouched by their attempts.
+server:
+  config:
+    embedder: gemma
+    isolationPolicy: "requireAgent=false requireSession=false agentPrivate=false grants=none"
+steps:
+  - remember: {userId: grace, namespace: acme, authority: HUMAN, text: "Grace's salary review is scheduled for the 14th of May."}
+    save: {id: data.id}
+  - get: {id: "${id}", userId: grace, namespace: acme}
+    expect:
+      fields: {data.text: "Grace's salary review is scheduled for the 14th of May."}
+  - note: "#175 GET - another user in the same tenant"
+    get: {id: "${id}", userId: mallory, namespace: acme}
+    expect: {status: 404, excludes: ["salary"]}
+  - note: "#175 GET - the same user id in another tenant, and in the default tenant"
+    get: {id: "${id}", userId: grace, namespace: globex}
+    expect: {status: 404, excludes: ["salary"]}
+  - get: {id: "${id}", userId: grace}
+    expect: {status: 404, excludes: ["salary"]}
+  - note: naming no user is refused
+    get: {id: "${id}", namespace: acme}
+    expect: {status: 400}
+  - note: "#175 PUT - another user cannot supersede it"
+    update: {id: "${id}", userId: mallory, namespace: acme, authority: HUMAN, text: "Grace's salary review was cancelled."}
+    expect: {status: 404}
+  - update: {id: "${id}", userId: grace, namespace: globex, authority: HUMAN, text: "Grace's salary review was cancelled."}
+    expect: {status: 404}
+  - note: "#175 DELETE - another user, or another tenant, cannot retire it"
+    delete: {id: "${id}", userId: mallory, namespace: acme}
+    expect: {status: 404}
+  - delete: {id: "${id}", userId: grace, namespace: globex}
+    expect: {status: 404}
+  - note: the owner still reads the original, open and unreplaced
+    get: {id: "${id}", userId: grace, namespace: acme}
+    expect:
+      fields:
+        data.text: "Grace's salary review is scheduled for the 14th of May."
+        data.metadata.supersededBy: <absent>
+  - history: {userId: grace, namespace: acme}
+    expect:
+      count: {data: 1}
+      fields: {data.0.validTo: <absent>}
+      excludes: ["cancelled", "RETRACTED", "SUPERSEDED"]
+  - recall: {userId: grace, namespace: acme, query: "When is Grace's salary review?", limit: 3}
+    expect:
+      top: {k: 1, text: "scheduled for the 14th of May"}
+  - recall: {userId: mallory, namespace: acme, query: "When is Grace's salary review?", limit: 10}
+    expect:
+      count: {data: 0}
+  - recall: {userId: grace, namespace: globex, query: "When is Grace's salary review?", limit: 10}
+    expect:
+      count: {data: 0}

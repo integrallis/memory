@@ -1,0 +1,93 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.e2e;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/**
+ * Every scenario under {@code src/e2eTest/resources/scenarios}, each against its own freshly
+ * started server. A scenario marked {@code blocked} is reported as skipped with its reason, so it
+ * stays visible in the count instead of disappearing.
+ */
+class ScenarioTest {
+
+  static Stream<Scenario> scenarios() {
+    try {
+      var url = ScenarioTest.class.getResource("/scenarios");
+      assertThat(url).as("scenarios directory on the e2eTest classpath").isNotNull();
+      var dir = Path.of(url.toURI());
+      var filter = E2eSettings.scenarioFilter();
+      try (var files = Files.list(dir)) {
+        var list =
+            files
+                .filter(f -> f.getFileName().toString().endsWith(".yaml"))
+                .filter(f -> filter.map(s -> selected(f, s)).orElse(true))
+                .sorted()
+                .map(Scenario::read)
+                .toList();
+        assertThat(list).as("scenarios selected").isNotEmpty();
+        return list.stream();
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    } catch (URISyntaxException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /** Selected when the file name contains any of the comma-separated parts of the filter. */
+  private static boolean selected(Path file, String filter) {
+    var name = file.getFileName().toString();
+    return java.util.Arrays.stream(filter.split(",")).map(String::strip).anyMatch(name::contains);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("scenarios")
+  void scenario(Scenario scenario) {
+    System.out.printf(
+        "%n[e2e] ==== %s%n[e2e] story:  %s%n[e2e] source: %s%n",
+        scenario.name(), scenario.story(), scenario.source());
+    scenario
+        .blocked()
+        .ifPresent(reason -> Assumptions.abort("blocked on the shipped server: " + reason));
+    try (var server = RunningServer.start(scenario.name(), scenario.env())) {
+      try {
+        new ScenarioRunner(scenario, server).run();
+      } catch (AssertionError | RuntimeException e) {
+        throw new AssertionError(
+            "Broken promise in "
+                + scenario.file().getFileName()
+                + ": "
+                + scenario.story()
+                + "\n"
+                + e.getMessage()
+                + "\n"
+                + server.describeLogs(),
+            e);
+      }
+    }
+  }
+}

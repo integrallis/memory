@@ -1,0 +1,12 @@
+name: event-closes-validity
+source: "#186 product story 4; invalidation events #26/#167 (EventController.java:62)"
+story: >-
+  When a merge or a deploy tells the server a fact stopped being true, the claims it names
+  close, recall stops returning them, and replaying the same event changes nothing.
+blocked: >-
+  An event closes the open records whose "subject" equals its subject and whose
+  "predicate" matches its pattern (memory-core MemoryStore.java:1727-1728). Those keys
+  reach a record over REST only through fact extraction, a hosted model that is off until
+  #134 (see 03-contradiction-review-resolve.yaml), so on the shipped local profile no
+  record an event could close can be written over REST.
+  05-event-touches-only-named-claims.yaml covers the part that can run.

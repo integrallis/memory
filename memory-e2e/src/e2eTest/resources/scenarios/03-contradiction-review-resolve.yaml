@@ -1,0 +1,14 @@
+name: contradiction-review-resolve
+source: "#186 product story 3; the review queue #84/#168 (ReviewController.java:64, :83)"
+story: >-
+  When a less trusted claim contradicts what I hold, it waits in the review queue instead
+  of silently replacing it, and resolving it settles which reading recall returns.
+blocked: >-
+  Contradiction is detected only between records carrying "subject" and "predicate"
+  metadata (memory-core MemoryStore.java:714-717). Over REST only fact extraction writes
+  those keys (MemoryApiController.java:364-367), and fact extraction is LlmFactExtractor,
+  a hosted model (MemoryServerConfig.java:171-188), off until the local extractor ships
+  (#134). POST /api/v1/memories has no field for caller-supplied claim keys
+  (MemoryRequest.java:28-67). So on the shipped local profile no REST request can open a
+  review item. Unblocks with #134, or with a REST field for caller-supplied subject and
+  predicate.

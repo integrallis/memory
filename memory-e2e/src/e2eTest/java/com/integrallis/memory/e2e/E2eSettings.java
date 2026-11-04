@@ -1,0 +1,86 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.e2e;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Optional;
+
+/**
+ * What the {@code e2eTest} Gradle task passes in ({@code memory-e2e/build.gradle.kts}). Each value
+ * is required: a suite run outside that task would otherwise test whatever jar happened to be lying
+ * around.
+ */
+final class E2eSettings {
+
+  private E2eSettings() {}
+
+  /** The bootJar built by {@code :memory-server:bootJar}. */
+  static Path bootJar() {
+    var jar = Path.of(require("memory.e2e.bootJar"));
+    if (!Files.isRegularFile(jar)) {
+      throw new IllegalStateException("memory.e2e.bootJar is not a file: " + jar);
+    }
+    return jar;
+  }
+
+  /** The toolchain's java executable (JDK 25), the one the build compiles with. */
+  static Path java() {
+    return Path.of(require("memory.e2e.java"));
+  }
+
+  /** Server logs and data directories go here, one directory per scenario. */
+  static Path workDir() {
+    return Path.of(require("memory.e2e.workDir"));
+  }
+
+  /** Where published datasets are cached, outside the repository. */
+  static Path datasetCache() {
+    return Path.of(require("memory.e2e.datasetCache"));
+  }
+
+  /**
+   * How long a start may take before it is a failure. Long by default: the first start on a fresh
+   * machine downloads the embedder's weights (about 334 MB for embeddinggemma), as the container
+   * smoke test allows for with its 1200 s.
+   */
+  static Duration readyTimeout() {
+    return Duration.ofSeconds(Long.getLong("memory.e2e.readyTimeoutSeconds", 1200));
+  }
+
+  /**
+   * A bearer token for the server, from {@code MEMORY_E2E_TOKEN}. The server has no authentication
+   * today; this is where #187's token enters when it lands.
+   */
+  static Optional<String> token() {
+    return Optional.ofNullable(System.getenv("MEMORY_E2E_TOKEN")).filter(t -> !t.isBlank());
+  }
+
+  /** Optional: run only scenarios whose file name contains one of these, comma-separated. */
+  static Optional<String> scenarioFilter() {
+    return Optional.ofNullable(System.getProperty("memory.e2e.scenario")).filter(s -> !s.isBlank());
+  }
+
+  private static String require(String key) {
+    var value = System.getProperty(key);
+    if (value == null || value.isBlank()) {
+      throw new IllegalStateException(
+          key + " is not set; run the suite through ./gradlew :memory-e2e:e2eTest");
+    }
+    return value;
+  }
+}

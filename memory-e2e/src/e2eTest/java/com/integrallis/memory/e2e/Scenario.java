@@ -1,0 +1,107 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.e2e;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * One scenario file, as read from YAML. In short:
+ *
+ * <pre>
+ * name:   short-id
+ * source: where the case comes from (an issue, a regression, a dataset)
+ * story:  the promise it checks, in a sentence a user would recognise
+ * blocked: optional; why it cannot run on the shipped server yet (reported as skipped)
+ * server:
+ *   env:    environment for the server process (${dataDir} is its data directory)
+ *   config: /api/v1/config keys and the values they must have, checked at every start
+ * steps:
+ *   - remember: {userId: alice, text: ...}
+ *     expect: {status: 201}
+ *     save: {first: data.id}
+ * </pre>
+ *
+ * <p>The step kinds and the expectations are listed on {@link ScenarioRunner}.
+ */
+record Scenario(
+    Path file,
+    String name,
+    String source,
+    String story,
+    Optional<String> blocked,
+    Map<String, String> env,
+    Map<String, String> config,
+    List<JsonNode> steps) {
+
+  private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
+
+  static Scenario read(Path file) {
+    JsonNode root;
+    try {
+      root = YAML.readTree(file.toFile());
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot read scenario " + file, e);
+    }
+    var name = required(root, "name", file);
+    var source = required(root, "source", file);
+    var story = required(root, "story", file);
+    var blocked = Optional.ofNullable(root.get("blocked")).map(JsonNode::asText);
+    var server = root.path("server");
+    var steps = new ArrayList<JsonNode>();
+    root.path("steps").forEach(steps::add);
+    if (blocked.isEmpty() && steps.isEmpty()) {
+      throw new IllegalArgumentException(file + " has no steps and is not marked blocked");
+    }
+    return new Scenario(
+        file,
+        name,
+        source,
+        story,
+        blocked,
+        strings(server.path("env")),
+        strings(server.path("config")),
+        List.copyOf(steps));
+  }
+
+  private static String required(JsonNode root, String key, Path file) {
+    var value = root.path(key).asText("");
+    if (value.isBlank()) {
+      throw new IllegalArgumentException(file + " must declare '" + key + "'");
+    }
+    return value.strip();
+  }
+
+  private static Map<String, String> strings(JsonNode node) {
+    var out = new LinkedHashMap<String, String>();
+    node.properties().forEach(e -> out.put(e.getKey(), e.getValue().asText()));
+    return out;
+  }
+
+  @Override
+  public String toString() {
+    return name;
+  }
+}

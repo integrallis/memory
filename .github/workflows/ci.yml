@@ -166,6 +166,74 @@ jobs:
       - name: Smoke test the image
         run: memory-server/docker/smoke-test.sh memory-server:ci
 
+  e2e:
+    # #186. Boots memory-server's bootJar as its own process with the container's JVM flags, on a
+    # free port and a temporary data directory, and runs the YAML scenarios in
+    # memory-e2e/src/e2eTest/resources/scenarios against it over HTTP: the product stories and a
+    # pinned LongMemEval-S retrieval sample. Real in-process embedders through ModelJars (gemma for
+    # the stories, MiniLM for the sample); no API key is present and no hosted model is called.
+    # Model weights are cached under ~/.modeljars/cache, keyed by the marker coordinates declared in
+    # memory-server/build.gradle.kts, so a marker bump downloads afresh. The LongMemEval-S file (MIT)
+    # is cached by its pinned SHA-256; it never enters the repository. A cold run downloads both.
+    name: End-to-end scenarios against the running server
+    if: github.event_name == 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MEMORY_E2E_DATASET_CACHE: ${{ github.workspace }}/../memory-datasets-cache
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Model cache key from the marker coordinates
+        id: markers
+        run: |
+          grep -o '"org\.modeljars\.huggingface:[^"]*"' memory-server/build.gradle.kts | sort | tee markers.txt
+          echo "key=$(sha256sum markers.txt | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Cache model weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.modeljars/cache
+          key: modeljars-${{ steps.markers.outputs.key }}
+      - name: Cache the LongMemEval-S dataset
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MEMORY_E2E_DATASET_CACHE }}
+          key: longmemeval-s-d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442
+      - name: Run the scenarios
+        # Released artifacts only, as memory-server/docker/build-image.sh builds the image's jar.
+        run: >
+          ./gradlew :memory-e2e:e2eTest -PreleasedArtifactsOnly=true
+          --max-workers=2 --no-daemon --console=plain
+      - name: Count the scenario results
+        # Zero scenarios run is a failure: a job that ran nothing has proven nothing.
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, re, sys
+          tests = fails = skipped = 0
+          for f in glob.glob("memory-e2e/build/test-results/e2eTest/*.xml"):
+              m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', open(f).read(600))
+              if m:
+                  tests += int(m[1]); skipped += int(m[2]); fails += int(m[3]) + int(m[4])
+          print(f"{tests} scenarios, {fails} failures or errors, {skipped} skipped (blocked)")
+          sys.exit(1 if tests - skipped == 0 or fails else 0)
+          PY
+      - name: Retain server logs and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-results
+          path: |
+            memory-e2e/build/e2e/**/*.log
+            memory-e2e/build/test-results/e2eTest/
+            memory-e2e/build/reports/tests/e2eTest/
+          retention-days: 30
+
   harness:
     name: Harness self-checks (protocol records, pure functions)
     runs-on: ubuntu-latest

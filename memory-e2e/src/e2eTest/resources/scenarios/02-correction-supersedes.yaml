@@ -1,0 +1,56 @@
+name: correction-supersedes
+source: "#186 product story 2; PUT supersedes (MemoryApiController.java:437-487, #24); audit reads (AuditController.java:91, :140; #50)"
+story: >-
+  When I correct a fact, recall gives me the new reading and never the old one, and the
+  old reading is not lost: reading it by id, the audit history and the decision journal
+  all still say what I used to believe and when it stopped being true.
+# There is no as-of read over REST (no endpoint takes a valid-time or transaction-time
+# instant to read the segment at). The old reading is reached by id, by /audit/since and by
+# /audit/journal instead; an as-of step is added when an endpoint exists.
+server:
+  env:
+    MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
+  config:
+    embedder: gemma
+    facts: "false"
+    supersede: "true"
+    auditJournal: "${dataDir}/journal.ndjson"
+steps:
+  - remember: {userId: carol, authority: HUMAN, text: "Jordan's office is on the third floor of the north building."}
+    save: {old: data.id}
+  - recall: {userId: carol, query: "Which floor is Jordan's office on?", limit: 5}
+    expect:
+      top: {k: 1, text: "third floor"}
+  - update: {id: "${old}", userId: carol, authority: HUMAN, text: "Jordan's office moved to the fifth floor of the south building."}
+    expect:
+      contains: ["superseded ${old}"]
+    save: {new: data.id}
+  - recall: {userId: carol, query: "Which floor is Jordan's office on?", limit: 5}
+    expect:
+      top: {k: 1, text: "fifth floor"}
+      excludes: ["third floor"]
+  - note: the old version is still readable by id, and names what replaced it
+    get: {id: "${old}", userId: carol}
+    expect:
+      fields:
+        data.text: "Jordan's office is on the third floor of the north building."
+        data.metadata.supersededBy: "${new}"
+  - get: {id: "${new}", userId: carol}
+    expect:
+      fields:
+        data.text: "Jordan's office moved to the fifth floor of the south building."
+        data.metadata.supersededBy: <absent>
+  - note: history since the scenario began - the old reading closed as SUPERSEDED, the new one open
+    history: {userId: carol}
+    expect:
+      count: {data: 2}
+      fields:
+        data.0.id: "${old}"
+        data.0.content: "Jordan's office is on the third floor of the north building."
+        data.0.invalidations.0.reason: SUPERSEDED
+        data.1.id: "${new}"
+        data.1.validTo: <absent>
+  - note: the journal follows the old record's supersession forward to the new one
+    journal: {userId: carol, id: "${old}"}
+    expect:
+      contains: ["${old}", "${new}"]
