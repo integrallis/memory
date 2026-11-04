@@ -157,19 +157,14 @@ public final class LlmFactExtractor implements FactExtractor {
     if (key == null || key.isBlank()) {
       throw new IllegalStateException("OPENAI_API_KEY is not set; fact extraction cannot run");
     }
-    var base =
-        URI.create(
+    this.endpoint =
+        com.integrallis.memory.server.HostedModels.chatCompletions(
             properties.getProperty(
                 "memory.facts.base-url",
-                environment.getOrDefault("OPENAI_BASE_URL", "https://api.openai.com/v1")));
-    if (!("https".equals(base.getScheme()) || "http".equals(base.getScheme()))
-        || base.getHost() == null
-        || base.getUserInfo() != null
-        || base.getQuery() != null
-        || base.getFragment() != null) {
-      throw new IllegalArgumentException("Fact extraction base URL must be an HTTP(S) API base");
-    }
-    this.endpoint = URI.create(base.toString().replaceAll("/+$", "") + "/chat/completions");
+                environment.getOrDefault(
+                    "OPENAI_BASE_URL",
+                    com.integrallis.memory.server.HostedModels.DEFAULT_BASE_URL)),
+            "Fact extraction");
     var configuredCap = properties.getProperty("memory.facts.max-output-tokens");
     this.maxOutputTokens = configuredCap == null ? 0 : Integer.parseInt(configuredCap);
     if (configuredCap != null && maxOutputTokens < 1) {
