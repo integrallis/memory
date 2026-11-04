@@ -485,27 +485,7 @@ public class MemoryServerConfig {
     // `brute` remains available and remains the instrument to compare against when the corpus
     // grows an order of magnitude, where the recall loss and the speed gain move in opposite
     // directions.
-    switch (indexKind) {
-      case "brute" -> System.out.println("[memory-server] index: brute (exact scan, in-memory)");
-      case "vectors" -> {
-        var dimension = embedder.dimension();
-        var index = vectorsIndex(embedder, dimension, dataDir, rebuildVectors);
-        builder.vectorIndex(index);
-        var space = index.embeddingSpace();
-        System.out.println(
-            "[memory-server] index: vectors dim="
-                + dimension
-                + " storage="
-                + (dataDir == null || dataDir.isBlank() ? "in-memory" : "mmap")
-                + " recipe="
-                + (space.isEmpty()
-                    ? "none (the embedder declares no identity)"
-                    : space.get("model") + " " + space.get("version") + " " + space.get("hash")));
-      }
-      default ->
-          throw new IllegalArgumentException(
-              "unknown index '" + indexKind + "' — expected brute or vectors");
-    }
+    installIndex(builder, indexKind, embedder, dataDir, rebuildVectors);
     if (rerank) {
       // The configuration is part of the evidence: a rerank arm and a plain arm must be
       // distinguishable from their boot logs alone.
@@ -597,6 +577,48 @@ public class MemoryServerConfig {
             + " commit="
             + construction.build().get("commit"));
     return construction;
+  }
+
+  /**
+   * Every value {@code memory.server.index} accepts. {@code IndexRouteParityTest} runs the same
+   * fixture through each one, so a route added here that answers differently from the exact scan
+   * fails a test rather than a parity suite three modules away (#200).
+   */
+  static final java.util.List<String> INDEXES = java.util.List.of("brute", "vectors");
+
+  /**
+   * Installs the retrieval index {@code indexKind} names on {@code builder}. {@code brute} installs
+   * nothing, leaving the builder's own exact scan in place.
+   *
+   * @throws IllegalArgumentException if {@code indexKind} is not one of {@link #INDEXES}
+   */
+  static void installIndex(
+      Memory.Builder builder,
+      String indexKind,
+      Embedder embedder,
+      String dataDir,
+      boolean rebuildVectors) {
+    switch (indexKind) {
+      case "brute" -> System.out.println("[memory-server] index: brute (exact scan, in-memory)");
+      case "vectors" -> {
+        var dimension = embedder.dimension();
+        var index = vectorsIndex(embedder, dimension, dataDir, rebuildVectors);
+        builder.vectorIndex(index);
+        var space = index.embeddingSpace();
+        System.out.println(
+            "[memory-server] index: vectors dim="
+                + dimension
+                + " storage="
+                + (dataDir == null || dataDir.isBlank() ? "in-memory" : "mmap")
+                + " recipe="
+                + (space.isEmpty()
+                    ? "none (the embedder declares no identity)"
+                    : space.get("model") + " " + space.get("version") + " " + space.get("hash")));
+      }
+      default ->
+          throw new IllegalArgumentException(
+              "unknown index '" + indexKind + "' — expected one of " + INDEXES);
+    }
   }
 
   /**

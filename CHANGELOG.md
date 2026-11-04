@@ -5,6 +5,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Fixed
+- The server's default `vectors` index recalls what the exact scan recalls (#200). The binding
+  passed the vectors engine's score through, and for its COSINE metric that score is
+  `(1 + cos) / 2` (vectors-core `SimilarityFunction.COSINE`), while every threshold above the index
+  SPI is on the cosine scale. Ranking was unchanged, which is why the recall@10 comparison behind
+  E86 could not see it, but at the default similarity floor of 0 every orthogonal or opposed memory
+  (0.5 and 0 on that scale) became a semantic candidate on this route and was dropped by `brute`,
+  and the 0.90 near-duplicate bound meant cosine 0.80. `VectorCollectionIndex.search` now scores
+  each hit as the cosine of the query and the hit's stored vector, computed as
+  `BruteForceVectorIndex` computes it, and breaks ties on identifier as `brute` does, widening the
+  fetch when a tie straddles k. It never returned more than k; the extra results were within k.
+  Measured here before the fix: the CLI parity suite recalled 4 memories remote and 2 embedded for
+  one query; `IndexRouteParityTest` found differing sets with the one-hot stub, memory-cli's
+  bag-of-words stub and all-MiniLM-L6-v2; e2e scenario 12 recalled an unrelated memory over HTTP.
+  Server results measured on `vectors` since E86 used the wider candidate set and the looser
+  near-duplicate bound. `VectorIndexContract` now pins the score scale and the tie-break for every
+  index, `IndexRouteParityTest` runs one fixture through every value `memory.server.index` accepts
+  (`MemoryServerConfig.INDEXES`), `CliParityTest` runs on the server's default index instead of
+  pinning `brute`, and the e2e runner gains an `atMost` expectation.
 - `PUT /api/v1/memories/{type}/{id}` answers with a record that exists (#128). A write the scope's
   policy refused was a 200 carrying the replacement that was never written; it is now a 403 with
   the reason, as a refused store is. An update whose text was unchanged, or already stored, answered

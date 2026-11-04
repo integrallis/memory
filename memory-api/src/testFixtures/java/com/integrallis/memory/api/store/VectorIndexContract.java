@@ -163,6 +163,34 @@ public abstract class VectorIndexContract {
     assertThat(scaled).isEqualTo(unit);
   }
 
+  /**
+   * Scores are cosine similarity, on its own [-1, 1] scale, whatever the engine reports natively.
+   *
+   * <p>Every threshold above this SPI is calibrated on that scale: {@code
+   * RetrievalSettings.similarityFloor} (default 0, so an orthogonal memory is not a candidate) and
+   * {@code AdmissionSettings.nearDuplicateSimilarity}. An index that returned, say, {@code (1 +
+   * cos) / 2} would rank identically, so recall@k comparisons would not notice, and yet every
+   * orthogonal and opposed memory would clear the default floor (#200).
+   */
+  @Test
+  void search_scoresAreCosineSimilarity() {
+    indexRecord("same", MemoryType.SEMANTIC, 2, 0, 0);
+    indexRecord("sixty", MemoryType.SEMANTIC, 1, (float) Math.sqrt(3), 0);
+    indexRecord("orthogonal", MemoryType.SEMANTIC, 0, 3, 0);
+    indexRecord("opposite", MemoryType.SEMANTIC, -1, 0, 0);
+    index.commit();
+
+    var scores = new java.util.HashMap<String, Float>();
+    index.search(new float[] {1, 0, 0}, 10).forEach(hit -> scores.put(hit.id(), hit.score()));
+
+    assertThat(scores).containsOnlyKeys("same", "sixty", "orthogonal", "opposite");
+    var within = org.assertj.core.data.Offset.offset(1e-5f);
+    assertThat(scores.get("same")).isCloseTo(1.0f, within);
+    assertThat(scores.get("sixty")).isCloseTo(0.5f, within);
+    assertThat(scores.get("orthogonal")).isCloseTo(0.0f, within);
+    assertThat(scores.get("opposite")).isCloseTo(-1.0f, within);
+  }
+
   @Test
   void search_honoursK() {
     indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
@@ -194,6 +222,20 @@ public abstract class VectorIndexContract {
 
     // Ties break on identifier so repeated runs cannot disagree.
     assertThat(ids(index.search(new float[] {1, 0, 0}, 2))).containsExactly("a", "b");
+  }
+
+  @Test
+  void search_breaksATieStraddlingKOnIdentifier() {
+    // Degenerate embedders put many memories on one direction; which members of the tie survive
+    // the cut at k must not depend on the index's traversal order (#200).
+    for (var id : List.of("t9", "t3", "t7", "t1", "t5", "t2", "t8", "t4", "t6")) {
+      indexRecord(id, MemoryType.SEMANTIC, 0, 1, 0);
+    }
+    indexRecord("best", MemoryType.SEMANTIC, 1, 0, 0);
+    index.commit();
+
+    assertThat(ids(index.search(new float[] {2, 1, 0}, 3))).containsExactly("best", "t1", "t2");
+    assertThat(ids(index.search(new float[] {0, 1, 0}, 2))).containsExactly("t1", "t2");
   }
 
   // --- filtering (must agree with MemoryFilter.matches) ---------------------
