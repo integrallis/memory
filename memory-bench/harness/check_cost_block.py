@@ -31,6 +31,11 @@ import time
 import types
 
 os.environ.setdefault("OPENAI_API_KEY", "unused-by-the-checks")
+# The fake server requires this token on every request, as memory-server does (#187); the runners
+# read it through server_auth, so a call that forgot its header fails the check.
+CHECK_TOKEN = "check-cost-block-token-0123456789abcdef"
+os.environ["MEMORY_TOKEN"] = CHECK_TOKEN
+os.environ.pop("MEMORY_AUTH", None)
 
 import openai  # noqa: E402
 import requests  # noqa: E402
@@ -68,6 +73,11 @@ class FakeServer:
         self.interrupt_at_search = None
         self.auto_compact = auto_compact  # the long-session runner's arm, read from /config
 
+    def authorize(self, url, headers):
+        """Every request carries the server's API token (#187), as the real server requires."""
+        if (headers or {}).get("Authorization") != f"Bearer {CHECK_TOKEN}":
+            raise AssertionError(f"request to {url} without the API token: headers={headers!r}")
+
     def response(self, status, data):
         resp = types.SimpleNamespace(status_code=status)
         resp.json = lambda: {"data": data}
@@ -78,7 +88,8 @@ class FakeServer:
         resp.raise_for_status = raise_for_status
         return resp
 
-    def get(self, url, params=None, timeout=None, **_):
+    def get(self, url, params=None, timeout=None, headers=None, **_):
+        self.authorize(url, headers)
         if url.endswith("/api/v1/memories/types"):
             return self.response(200, [])
         if url.endswith("/api/v1/config"):
@@ -94,11 +105,13 @@ class FakeServer:
             return self.response(200, {"summary": "earlier turns folded", "messages": list(self.sessions.get(session, []))})
         raise AssertionError(f"unexpected GET {url}")
 
-    def delete(self, url, params=None, timeout=None, **_):
+    def delete(self, url, params=None, timeout=None, headers=None, **_):
+        self.authorize(url, headers)
         self.sessions.pop(url.rsplit("/", 1)[1], None)
         return self.response(200, None)
 
-    def post(self, url, json=None, timeout=None, **_):
+    def post(self, url, json=None, timeout=None, headers=None, **_):
+        self.authorize(url, headers)
         body = json or {}
         if url.endswith("/messages"):  # the long-session runner's working-memory append
             time.sleep(STORE_SECONDS)

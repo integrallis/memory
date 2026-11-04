@@ -26,7 +26,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -52,17 +51,12 @@ import tools.jackson.databind.json.JsonMapper;
  * /api/v1/memories}, reads by id, versions, listings and the journal through {@code
  * /api/v1/records} and {@code /api/v1/journal}.
  *
- * <p>When a token is available, every request carries it as {@code Authorization: Bearer}: {@code
- * MEMORY_TOKEN}, else the file {@code token} in the command line's home. A server without token
- * auth ignores the header (#187).
+ * <p>When a token is available, every request carries it as {@code Authorization: Bearer}; {@link
+ * ServerToken} says where it is looked for. A 401 is reported as a missing or wrong token, with
+ * where the command line looked; the server sends no body with it, and the token itself is never
+ * printed (#187).
  */
 final class RemoteBackend implements Backend {
-
-  /** The variable holding the server's token. */
-  static final String TOKEN_VARIABLE = "MEMORY_TOKEN";
-
-  /** The token file's name in the command line's home. */
-  static final String TOKEN_FILE = "token";
 
   /** The response header naming the admission decision of a store or update. */
   static final String DECISION_HEADER = "Memory-Decision";
@@ -73,32 +67,14 @@ final class RemoteBackend implements Backend {
 
   private final URI server;
   private final Settings settings;
-  private final Optional<String> token;
+  private final ServerToken token;
   private final HttpClient http;
 
   RemoteBackend(Settings settings, CliEnvironment env) {
     this.settings = Objects.requireNonNull(settings, "settings");
     this.server = settings.server().orElseThrow();
-    this.token = token(env);
+    this.token = ServerToken.resolve(env);
     this.http = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
-  }
-
-  /** {@code MEMORY_TOKEN}, else the home's token file, else none. */
-  static Optional<String> token(CliEnvironment env) {
-    var named = env.variables().get(TOKEN_VARIABLE);
-    if (named != null && !named.isBlank()) {
-      return Optional.of(named.strip());
-    }
-    var file = env.home().resolve(TOKEN_FILE);
-    if (!Files.isRegularFile(file)) {
-      return Optional.empty();
-    }
-    try {
-      var read = Files.readString(file, StandardCharsets.UTF_8).strip();
-      return read.isEmpty() ? Optional.empty() : Optional.of(read);
-    } catch (IOException e) {
-      throw new CliException(ExitCode.ERROR, "cannot read the token file " + file, e);
-    }
   }
 
   @Override
@@ -308,7 +284,7 @@ final class RemoteBackend implements Backend {
         HttpRequest.newBuilder(URI.create(server + pathAndQuery))
             .timeout(REQUEST_TIMEOUT)
             .header("Accept", "application/json");
-    token.ifPresent(value -> builder.header("Authorization", "Bearer " + value));
+    token.token().ifPresent(value -> builder.header("Authorization", "Bearer " + value));
     headers.forEach(builder::header);
     if (body == null) {
       builder.method(method, HttpRequest.BodyPublishers.noBody());
@@ -331,8 +307,23 @@ final class RemoteBackend implements Backend {
       Thread.currentThread().interrupt();
       throw new CliException(ExitCode.ERROR, "interrupted while calling " + server, e);
     }
-    var envelope = envelopeOf(response);
     var status = response.statusCode();
+    if (status == 401) {
+      throw new CliException(
+          ExitCode.ERROR,
+          "memory-server at "
+              + server
+              + " answered HTTP 401: it requires its API token, and "
+              + (token.token().isPresent()
+                  ? "the one sent (from " + token.source() + ") is not it"
+                  : "none was found (" + token.source() + ")")
+              + ". Set "
+              + ServerToken.TOKEN_VARIABLE
+              + ", or "
+              + ServerToken.FILE_VARIABLE
+              + " to the server's <data-dir>/token");
+    }
+    var envelope = envelopeOf(response);
     if (status >= 200 && status < 300 && envelope.path("success").asBoolean(false)) {
       return new Answer(envelope.get("data"), response);
     }

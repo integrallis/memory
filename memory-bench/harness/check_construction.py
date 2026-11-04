@@ -8,11 +8,16 @@ server, no model, no files.
 """
 
 import inspect
+import os
 import sys
 
-import run_memory_bench as rmb
-import run_locomo
-import run_longmemeval
+# The scoped /config request carries the server's API token (#187); a fixed one stands in here.
+os.environ["MEMORY_TOKEN"] = "check-construction-token-0123456789abcdef"
+os.environ.pop("MEMORY_AUTH", None)
+
+import run_memory_bench as rmb  # noqa: E402
+import run_locomo  # noqa: E402
+import run_longmemeval  # noqa: E402
 
 FINGERPRINT = "a" * 64
 OTHER = "b" * 64
@@ -95,7 +100,7 @@ def main():
             return {"data": SERVER_CONFIG}
 
     original = rmb.requests.get
-    rmb.requests.get = lambda url, params=None, timeout=None: seen.append((url, params)) or Response()
+    rmb.requests.get = lambda url, params=None, timeout=None, headers=None: seen.append((url, params)) or Response()
     try:
         client = rmb.MemoryServerClient.__new__(rmb.MemoryServerClient)
         client.base_url = "http://server"

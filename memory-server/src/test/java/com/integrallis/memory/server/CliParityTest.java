@@ -127,6 +127,9 @@ class CliParityTest {
 
   @LocalServerPort int port;
 
+  @org.springframework.beans.factory.annotation.Value("${memory.server.token}")
+  String token;
+
   @Autowired Embedder embedder;
 
   @TempDir Path temp;
@@ -488,7 +491,18 @@ class CliParityTest {
     assertThat(fromServer.get("reported").get("persistence").asString()).isEqualTo("off");
   }
 
+  @Test
+  void theRemoteBackendWithoutTheServersTokenIsRefusedAndToldWhy() {
+    var run = run(remoteHome, List.of("--server", "http://127.0.0.1:" + port, "config"), false);
+    assertThat(run.exit()).isEqualTo(1);
+    assertThat(run.err()).contains("HTTP 401").contains("MEMORY_TOKEN");
+  }
+
   private Run run(Path home, List<String> args) {
+    return run(home, args, true);
+  }
+
+  private Run run(Path home, List<String> args, boolean withToken) {
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
     int exit;
@@ -496,6 +510,11 @@ class CliParityTest {
         var errStream = new PrintStream(err, true, StandardCharsets.UTF_8)) {
       var variables = new HashMap<>(STORE_POLICY);
       variables.put("MEMORY_HOME", home.toString());
+      // The server's API token (#187) in both modes: the embedded backend ignores it, and a
+      // variable only one mode saw would make the two runs differ in more than their backend.
+      if (withToken) {
+        variables.put("MEMORY_TOKEN", token);
+      }
       var env =
           new CliEnvironment(
               variables,

@@ -16,14 +16,17 @@
 package com.integrallis.memory.server.cantor;
 
 import com.integrallis.memory.mcp.StructuredMemoryTools;
+import com.integrallis.memory.server.access.RouteCredentials;
 import com.integrallis.memory.server.guarded.GuardedServerSettings;
 import com.integrallis.memory.server.guarded.GuardedSessions;
+import com.integrallis.memory.server.structured.StructuredAccess;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -35,6 +38,13 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "memory.server.cantor.enabled", havingValue = "true")
 public class CantorConfiguration {
+  /** CANTOR authenticates with the guarded deployment's accounts, not the server's token (#187). */
+  @Bean
+  RouteCredentials cantorRouteCredentials(@Qualifier("guardedAccess") StructuredAccess access) {
+    return new RouteCredentials(
+        "/api/v1/cantor/", "guarded deployment credentials", access::admits);
+  }
+
   @Bean
   CantorCatalog cantorCatalog(
       GuardedServerSettings settings,

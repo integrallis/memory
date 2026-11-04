@@ -23,7 +23,7 @@ Set `memory.server.structured.enabled=true` and `memory.server.structured.config
 }
 ```
 
-This example deliberately contains no usable credential. An authenticated principal may also act for its own ID, as specified by the existing `Principal` API. Only deployment configuration grants tenant/subject access. Payload `source` must exactly equal the authenticated principal ID; a source string or claimed user ID cannot grant authority. Writer and resolver permissions remain independent. Use TLS at the ingress for non-loopback clients. The older server routes retain their existing authentication behavior; enabling this interface does not secure or migrate them.
+This example deliberately contains no usable credential. An authenticated principal may also act for its own ID, as specified by the existing `Principal` API. Only deployment configuration grants tenant/subject access. Payload `source` must exactly equal the authenticated principal ID; a source string or claimed user ID cannot grant authority. Writer and resolver permissions remain independent. Use TLS at the ingress for non-loopback clients. The rest of the server requires its own API token (#187, `memory.server.token` or the generated `<data-dir>/token`); these routes do not, because their clients send a deployment credential in the same `Authorization` header. While the interface is enabled the server's token filter checks that credential for `/api/v1/structured/**` before the request reaches the controller, so a request without a valid one is a 401 with an empty body; with the interface disabled the prefix needs the server's token like any other path. `/api/v1/config` lists such prefixes as `authDelegated`.
 
 ## HTTP and tools
 
