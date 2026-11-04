@@ -26,6 +26,7 @@ import com.integrallis.memory.bench.dataset.LongMemEvalEvalSet;
 import com.integrallis.memory.bench.dataset.MusiqueEvalSet;
 import com.integrallis.memory.bench.dataset.SupportingFactsEvalSet;
 import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.inference.LocalReranker;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
@@ -48,6 +49,12 @@ import java.util.Map;
  *   <li>{@code -Dmemory.bench.dataset=musique} — which dataset
  *   <li>{@code -Dmemory.bench.limit=200} — how many questions; embedding the full set is slow
  *   <li>{@code -Dmemory.bench.k=5} — results returned per query
+ *   <li>{@code -Dmemory.bench.rerank=mxbai-rerank-xsmall} — a reranking stage after hybrid fusion:
+ *       a short name, a modeljars coordinate, {@code identity} (a control that keeps retrieval
+ *       order), or {@code off}, the default
+ *   <li>{@code -Dmemory.bench.rerankOverFetch=3} — candidates per result handed to the reranker
+ *   <li>{@code -Dmemory.bench.perQuery=out.tsv} — also write every query's outcome per
+ *       configuration, so shards merge exactly rather than from rounded means
  * </ul>
  *
  * <p>Each query is scored against its own candidate documents in its own store. That is the form
@@ -71,6 +78,17 @@ public final class DatasetSweep {
               "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1",
           "qwen3-0.6b",
               "org.modeljars.huggingface:qwen.qwen3-embedding-0.6b-gguf.q8_0:3.0.0-q8_0.2");
+
+  /**
+   * The catalog's qualified local rerankers (ModelJars {@code reranking-qualifications.json}), by
+   * short name. Each marker is a declared runtime dependency of this module.
+   */
+  private static final Map<String, String> RERANKERS =
+      Map.of(
+          "minilm-l6-rerank",
+              "org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2",
+          "mxbai-rerank-xsmall",
+              "org.modeljars.huggingface:mixedbread-ai.mxbai-rerank-xsmall-v1.f16:1.0.0-f16.1");
 
   private static final String DEFAULT_MODEL = "minilm-l6";
   private static final MemoryScope SCOPE = MemoryScope.of("bench", "eval");
@@ -152,6 +170,13 @@ public final class DatasetSweep {
                 });
       }
       var cache = EmbeddingCache.open(modelCoordinate, embedder.dimension());
+      // Hits and misses are reported before any work, so a run meant to be all cache hits shows
+      // at once whether it is about to spend hours embedding instead.
+      var distinct = new java.util.HashSet<>(texts).size();
+      var held = cache.cachedCount(texts);
+      System.out.printf(
+          "Embedding cache %s: %d of %d distinct texts cached, %d to embed%n",
+          cache.file(), held, distinct, distinct - held);
       var vectors = cache.embedAll(texts, embedder);
       var documentEmbeddings = new HashMap<String, float[]>();
       var queryEmbeddings = new HashMap<String, float[]>();
@@ -173,25 +198,121 @@ public final class DatasetSweep {
       }
       System.out.println();
 
-      groups.forEach(
-          (name, cases) -> {
-            System.out.println(name);
-            System.out.println("  configuration          recall@k      MRR   settings");
-            for (var ablation : cases) {
-              var result =
-                  evaluate(
-                      embedder.dimension(),
-                      queries,
-                      documentEmbeddings,
-                      queryEmbeddings,
-                      ablation.settings(),
-                      k);
-              System.out.printf(
-                  "  %-20s     %6.3f   %6.3f   %s%n",
-                  ablation.name(), result.recall(), result.mrr(), ablation.settings().describe());
-            }
-            System.out.println();
-          });
+      var rerankOverFetch = Integer.getInteger("memory.bench.rerankOverFetch", 3);
+      try (var stage = RerankStage.open(System.getProperty("memory.bench.rerank", "off"))) {
+        var reranker = stage.reranker();
+        System.out.println(
+            reranker == null
+                ? "Reranker: off"
+                : "Reranker: " + reranker.id() + " overFetch=" + rerankOverFetch);
+        var perQuery = new ArrayList<String>();
+        perQuery.add(PER_QUERY_HEADER);
+        groups.forEach(
+            (name, cases) -> {
+              System.out.println(name);
+              System.out.println("  configuration          recall@k      MRR   settings");
+              for (var ablation : cases) {
+                var result =
+                    evaluate(
+                        embedder.dimension(),
+                        queries,
+                        documentEmbeddings,
+                        queryEmbeddings,
+                        ablation.settings(),
+                        k,
+                        reranker,
+                        rerankOverFetch);
+                System.out.printf(
+                    "  %-20s     %6.3f   %6.3f   %s%n",
+                    ablation.name(), result.recall(), result.mrr(), ablation.settings().describe());
+                if (reranker != null) {
+                  System.out.printf(
+                      "    rerank %s overFetch=%d: %d calls over %d queries%n",
+                      reranker.id(), rerankOverFetch, result.rerankCalls(), queries.size());
+                }
+                requireRerankCalls(ablation.name(), reranker, result.rerankCalls());
+                for (var outcome : result.perQuery()) {
+                  perQuery.add(outcome.row(name, ablation.name()));
+                }
+              }
+              System.out.println();
+            });
+        if (reranker != null) {
+          // Laptop wall time inside the model, for planning the next run; not a benchmark.
+          System.out.printf(
+              "Reranker totals: %d calls, %d candidates scored, %ds inside the reranker%n",
+              reranker.calls(), reranker.documents(), reranker.time().toSeconds());
+        }
+        writePerQuery(perQuery);
+      }
+    }
+  }
+
+  private static final String PER_QUERY_HEADER =
+      "group\tconfiguration\tquery\trelevant\tfound\trecall\treciprocalRank\trerankCalls\treturned";
+
+  private static void writePerQuery(List<String> rows) {
+    var target = System.getProperty("memory.bench.perQuery");
+    if (target == null || target.isBlank()) {
+      return;
+    }
+    try {
+      var path = Path.of(target).toAbsolutePath();
+      java.nio.file.Files.createDirectories(path.getParent());
+      java.nio.file.Files.write(path, rows);
+      System.out.println("Per-query outcomes: " + path + " (" + (rows.size() - 1) + " rows)");
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException("cannot write per-query outcomes to " + target, e);
+    }
+  }
+
+  /**
+   * Fails a rerank arm whose stage never ran. A configured reranker that answered no calls means
+   * the arm measured the plain pipeline under the rerank arm's name — the exact failure the working
+   * agreement records — so it must stop the run rather than print a number.
+   */
+  static void requireRerankCalls(String configuration, CountingReranker reranker, long calls) {
+    if (reranker != null && calls == 0) {
+      throw new IllegalStateException(
+          "rerank arm "
+              + reranker.id()
+              + " made zero rerank calls on "
+              + configuration
+              + "; the stage did not run and this is not a rerank result");
+    }
+  }
+
+  /** The configured reranking stage, owning whatever model it opened. */
+  private record RerankStage(CountingReranker reranker, AutoCloseable owned)
+      implements AutoCloseable {
+
+    static RerankStage open(String configured) {
+      if (configured.isBlank() || "off".equals(configured)) {
+        return new RerankStage(null, null);
+      }
+      if ("identity".equals(configured)) {
+        // The control: the widened pool, handed back in retrieval order. It separates what the
+        // over-fetch itself does from what the model's ordering does.
+        return new RerankStage(
+            new CountingReranker(
+                "identity",
+                (query, documents) ->
+                    java.util.stream.IntStream.range(0, documents.size()).boxed().toList()),
+            null);
+      }
+      var local = LocalReranker.open(RERANKERS.getOrDefault(configured, configured));
+      return new RerankStage(new CountingReranker(local.id(), local), local);
+    }
+
+    @Override
+    public void close() {
+      if (owned != null) {
+        try {
+          owned.close();
+        } catch (Exception e) {
+          throw new IllegalStateException("closing the reranker failed", e);
+        }
+      }
     }
   }
 
@@ -225,27 +346,76 @@ public final class DatasetSweep {
     return query.id() + '/' + documentId;
   }
 
-  private record Result(double recall, double mrr) {}
+  /**
+   * One query's outcome under one configuration.
+   *
+   * @param returned the ids returned, best first
+   * @param rerankCalls how many times the reranking stage answered for this query
+   */
+  record QueryOutcome(
+      String query,
+      int relevant,
+      long found,
+      double reciprocalRank,
+      List<String> returned,
+      long rerankCalls) {
 
-  private static Result evaluate(
+    double recall() {
+      return (double) found / relevant;
+    }
+
+    String row(String group, String configuration) {
+      return String.join(
+          "\t",
+          group,
+          configuration,
+          query,
+          Integer.toString(relevant),
+          Long.toString(found),
+          Double.toString(recall()),
+          Double.toString(reciprocalRank),
+          Long.toString(rerankCalls),
+          String.join(",", returned));
+    }
+  }
+
+  /** Mean recall@k and MRR over the queries, with each query's outcome and the stage's calls. */
+  record Result(double recall, double mrr, List<QueryOutcome> perQuery, long rerankCalls) {}
+
+  /**
+   * Scores one configuration: each query in its own store, so no query's access writes reach
+   * another.
+   *
+   * @param reranker the reranking stage, or {@code null} for none; it runs inside {@link
+   *     MemoryStore}'s hybrid recall exactly as the facade wires it, over {@code k *
+   *     rerankOverFetch} fused candidates, and the top {@code k} are scored
+   */
+  static Result evaluate(
       int dimension,
       List<EvalSet.Query> queries,
       Map<String, float[]> documentEmbeddings,
       Map<String, float[]> queryEmbeddings,
       RetrievalSettings settings,
-      int k) {
+      int k,
+      CountingReranker reranker,
+      int rerankOverFetch) {
 
     var recallSum = 0.0;
     var reciprocalRankSum = 0.0;
+    var outcomes = new ArrayList<QueryOutcome>(queries.size());
+    var totalCalls = 0L;
 
     for (var query : queries) {
       List<String> returned;
+      var callsBefore = reranker == null ? 0L : reranker.calls();
       try (var store =
           new MemoryStore(
               new InMemoryDocumentStore(),
               new BruteForceVectorIndex(dimension),
               new Bm25TextIndex(),
-              settings)) {
+              settings,
+              reranker,
+              rerankOverFetch)) {
         query
             .documents()
             .forEach(
@@ -269,15 +439,26 @@ public final class DatasetSweep {
                 .toList();
       }
 
+      var calls = reranker == null ? 0L : reranker.calls() - callsBefore;
+      totalCalls += calls;
       var found = returned.stream().filter(query.relevant()::contains).count();
       recallSum += (double) found / query.relevant().size();
+      var reciprocalRank = 0.0;
       for (var i = 0; i < returned.size(); i++) {
         if (query.relevant().contains(returned.get(i))) {
-          reciprocalRankSum += 1.0 / (i + 1);
+          reciprocalRank = 1.0 / (i + 1);
           break;
         }
       }
+      reciprocalRankSum += reciprocalRank;
+      outcomes.add(
+          new QueryOutcome(
+              query.id(), query.relevant().size(), found, reciprocalRank, returned, calls));
     }
-    return new Result(recallSum / queries.size(), reciprocalRankSum / queries.size());
+    return new Result(
+        recallSum / queries.size(),
+        reciprocalRankSum / queries.size(),
+        List.copyOf(outcomes),
+        totalCalls);
   }
 }

@@ -16,6 +16,7 @@
 package com.integrallis.memory.bench;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.memory.api.inference.Embedder;
 import java.io.IOException;
@@ -138,5 +139,91 @@ class EmbeddingCacheTest {
     assertThat(embedder.seen).containsExactlyInAnyOrder("same", "other");
     assertThat(vectors).hasSize(4);
     assertThat(vectors.get(0)).isEqualTo(vectors.get(2));
+  }
+
+  /** Writes a cache for {@code texts} under {@code into}, as a separate run would have. */
+  private static Path cacheIn(Path into, List<String> texts) throws IOException {
+    System.setProperty("memory.bench.embeddingCache", into.toString());
+    EmbeddingCache.open(MODEL, DIMENSION).embedAll(texts, new CountingEmbedder());
+    return EmbeddingCache.fileFor(into, MODEL, DIMENSION);
+  }
+
+  @Test
+  void mergedShardCachesServeEveryTextWithoutTouchingTheirSources() throws IOException {
+    // Two shards that overlap on one text, as two boxes sharing a question would.
+    var first = cacheIn(directory.resolve("a"), List.of("one", "two", "shared"));
+    var second = cacheIn(directory.resolve("b"), List.of("shared", "three"));
+    var firstBytes = Files.readAllBytes(first);
+    var secondBytes = Files.readAllBytes(second);
+
+    var target = EmbeddingCache.fileFor(directory.resolve("merged"), MODEL, DIMENSION);
+    var report = EmbeddingCache.merge(List.of(first, second), target);
+
+    assertThat(report.read()).isEqualTo(5);
+    assertThat(report.written()).isEqualTo(4);
+    assertThat(report.duplicates()).isEqualTo(1);
+    assertThat(Files.readAllBytes(first)).isEqualTo(firstBytes);
+    assertThat(Files.readAllBytes(second)).isEqualTo(secondBytes);
+
+    System.setProperty("memory.bench.embeddingCache", directory.resolve("merged").toString());
+    var merged = EmbeddingCache.open(MODEL, DIMENSION);
+    var embedder = new CountingEmbedder();
+    merged.embedAll(List.of("one", "two", "shared", "three"), embedder);
+    assertThat(merged.loadedCount()).isEqualTo(4);
+    assertThat(embedder.seen).isEmpty();
+  }
+
+  @Test
+  void aMergeRefusesTwoDifferentVectorsForOneText() throws IOException {
+    var first = cacheIn(directory.resolve("a"), List.of("same text"));
+    // A different model would put a different vector under the same text digest.
+    System.setProperty("memory.bench.embeddingCache", directory.resolve("b").toString());
+    EmbeddingCache.open(MODEL, DIMENSION)
+        .embedAll(
+            List.of("same text"),
+            new Embedder() {
+              @Override
+              public float[] embed(String text) {
+                return new float[] {9, 9, 9, 9};
+              }
+
+              @Override
+              public int dimension() {
+                return DIMENSION;
+              }
+            });
+    var second = EmbeddingCache.fileFor(directory.resolve("b"), MODEL, DIMENSION);
+    var target = EmbeddingCache.fileFor(directory.resolve("merged"), MODEL, DIMENSION);
+
+    assertThatThrownBy(() -> EmbeddingCache.merge(List.of(first, second), target))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("different vectors");
+    assertThat(target).doesNotExist();
+  }
+
+  @Test
+  void aMergeNeverOverwritesAnExistingCache() throws IOException {
+    var first = cacheIn(directory.resolve("a"), List.of("one"));
+    var target = EmbeddingCache.fileFor(directory.resolve("merged"), MODEL, DIMENSION);
+    Files.createDirectories(target.getParent());
+    Files.write(target, new byte[] {1});
+
+    assertThatThrownBy(() -> EmbeddingCache.merge(List.of(first), target))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("exists");
+  }
+
+  @Test
+  void aMergeRefusesASourceThatEndsMidRecord() throws IOException {
+    var first = cacheIn(directory.resolve("a"), List.of("one", "two"));
+    var whole = Files.readAllBytes(first);
+    Files.write(first, java.util.Arrays.copyOf(whole, whole.length - 3));
+    var target = EmbeddingCache.fileFor(directory.resolve("merged"), MODEL, DIMENSION);
+
+    assertThatThrownBy(() -> EmbeddingCache.merge(List.of(first), target))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("mid-record");
+    // A merge reads; it never repairs a source the way open() trims its own file.
+    assertThat(Files.size(first)).isEqualTo(whole.length - 3L);
   }
 }

@@ -78,6 +78,13 @@ dependencies {
     runtimeOnly("org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1")
     runtimeOnly("org.modeljars.huggingface:qwen.qwen3-embedding-0.6b-gguf.q8_0:3.0.0-q8_0.2")
 
+    // #134 S3: the catalog's two qualified local rerankers (ModelJars reranking-qualifications.json),
+    // markers only; weights download on first open.
+    runtimeOnly(
+        "org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2"
+    )
+    runtimeOnly("org.modeljars.huggingface:mixedbread-ai.mxbai-rerank-xsmall-v1.f16:1.0.0-f16.1")
+
     // A separate runtime prevents unrelated experimental models from contaminating a clean-room
     // composition run—or making it impossible when one of their marker coordinates is stale.
     runtimeCompositionClasspath(
@@ -99,6 +106,14 @@ tasks.register<JavaExec>("runDataset") {
     group = "application"
     description = "Runs retrieval ablations against a published evaluation dataset."
     mainClass.set("com.integrallis.memory.bench.DatasetSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+}
+
+// Merges shard embedding caches into one, under the name a dataset sweep looks for (#134 S3).
+tasks.register<JavaExec>("mergeEmbeddingCaches") {
+    group = "application"
+    description = "Merges embedding caches written by separate runs into one file."
+    mainClass.set("com.integrallis.memory.bench.MergeEmbeddingCaches")
     classpath = sourceSets["main"].runtimeClasspath
 }
 
