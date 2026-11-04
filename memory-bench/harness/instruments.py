@@ -4,6 +4,9 @@ the same thing on every code path (#76; W1.8 adds the cost and latency columns h
 
 - `cutoff_plan`: the k values one retrieval is read at (a budget curve from one ingestion).
 - `SufficiencyJudge`: does the retrieved context alone contain what the gold answer needs?
+- `IngestMeter`, `cost_block`, `judged_cost`, `unfilled_cost_fields`: the cost and latency block, one
+  implementation for all three runners (run_memory_bench.py, MemoryAgentBench, uses it too);
+  check_cost_block.py drives each runner over a fake run and fails on any field left null.
 """
 
 import collections
@@ -142,32 +145,152 @@ class Usage:
         return {"calls": self.calls, "prompt_tokens": self.prompt_tokens, "completion_tokens": self.completion_tokens}
 
 
-def cost_block(roles, response_models, search_ms, rows, ingest=None, store_rejections=None, server_after=None):
+class IngestMeter:
+    """Ingestion wall time, turns and store rejections, added where the stores actually happen (one
+    call per question, conversation or sample, with the wall time of that ingestion), so the run's
+    `ingest` record and the cost block's ingest columns are one measurement (#79).
+
+    A runner keeps `results["ingest"] = meter.as_dict()` current after every ingestion, so every
+    checkpoint carries the ingestion done so far and a resumed run can seed from it. Before this, the
+    runners assigned the record only after their final checkpoint had already computed the cost
+    block, and every live result file carried `ingest_wall_s: null` beside a filled `ingest` record.
+
+    `turns_sent` is what the wall time paid for; `turns_stored` excludes the stores the server
+    rejected (or that failed in transport), counted in `store_rejections`."""
+
+    def __init__(self, prior=None):
+        prior = prior or {}
+        self.turns_sent = int(prior.get("turns_sent", prior.get("turns_stored")) or 0)
+        self.seconds = float(prior.get("seconds") or 0.0)
+        self.store_rejections = int(prior.get("store_rejections") or 0)
+
+    @classmethod
+    def from_rows(cls, rows, turns_key, seconds_key, rejections_key):
+        """Seeds from per-question rows, for a checkpoint written before the meter existed (its
+        `ingest` record is empty)."""
+        meter = cls()
+        for r in rows:
+            meter.add(r.get(turns_key) or 0, r.get(seconds_key) or 0.0, r.get(rejections_key) or 0)
+        return meter
+
+    def add(self, turns_sent, seconds, rejections=0):
+        self.turns_sent += int(turns_sent)
+        self.seconds += float(seconds)
+        self.store_rejections += int(rejections)
+
+    def as_dict(self):
+        return {"turns_sent": self.turns_sent, "turns_stored": self.turns_sent - self.store_rejections,
+                "store_rejections": self.store_rejections, "seconds": round(self.seconds, 3),
+                "turns_per_second": round(self.turns_sent / self.seconds, 2) if self.seconds else None}
+
+
+# The fields a run that never touches the memory server (a floor arm, or an external system's
+# retrieval read from a file) cannot fill: it neither searches nor ingests, and has no server to ask.
+SERVER_COST_FIELDS = ("search_ms", "ingest_wall_s", "ingest_turns", "store_rejections", "server_hosted_calls")
+COST_FIELDS = ("hosted_calls", "hosted_calls_by_role", "tokens_by_role", "reader_tokens_in_mean") + SERVER_COST_FIELDS
+
+
+def unfilled_cost_fields(cost, excused=()):
+    """The cost fields left null (or empty) in a block, minus those `excused` by name. A field that
+    silently stays null reads as "this cost nothing" when the truth is "this was never measured"
+    (WORKING-AGREEMENT.md, observable toggles), so a runner records and prints this list, and
+    check_cost_block.py fails on it."""
+    missing = []
+    for key in COST_FIELDS:
+        if key in excused:
+            continue
+        value = (cost or {}).get(key)
+        if key == "search_ms":
+            value = (value or {}).get("p50") if isinstance(value, dict) else None
+        if value is None or value == {}:
+            missing.append(key)
+    return missing
+
+
+def _merge_prior(prior, merged, by_role, tokens):
+    """A resumed run's block counts the hosted calls of every process that contributed, read from
+    the checkpoint's own block (which already includes its own prior, if it was resumed too)."""
+    merged.update(prior.get("hosted_calls") or {})
+    for role, calls in (prior.get("hosted_calls_by_role") or {}).items():
+        by_role[role] = by_role.get(role, 0) + (calls or 0)
+    for role, usage in (prior.get("tokens_by_role") or {}).items():
+        mine = tokens.setdefault(role, {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0})
+        for k in mine:
+            mine[k] += usage.get(k) or 0
+
+
+def cost_block(roles, response_models, search_ms, rows, ingest=None, store_rejections=None, server_after=None,
+               prior=None, excused=()):
     """The cost and latency columns that stand beside every accuracy row (W1.8, #79), one shape for
     every runner: hosted calls by resolved model id and by role, tokens by role, the reader's mean
     prompt tokens per question (the budget), search latency p50/p95 over the run's queries, ingest
-    wall time and turns, store rejections, and the server's own hosted-call counters read back from
-    /config after the run (extraction, reranking, summarising) when the runner captured them.
+    wall time and turns sent, store rejections, and the server's own hosted-call counters read back
+    from /config after the run (extraction, reranking, summarising).
 
     `roles` maps role name -> Usage; `response_models` maps role -> Counter of resolved model ids;
-    `rows` are the per-question rows, read for `reader_tokens_in`."""
+    `rows` are the per-question rows, read for `reader_tokens_in`; `ingest` is an IngestMeter's
+    record; `prior` is the cost block of the checkpoint a resumed run continued from. The server's
+    counters are cumulative since the server started, so on a resumed run whose server restarted
+    they cover the second half only. `unfilled` names every field still null, minus `excused` (the
+    fields the arm cannot fill, recorded beside it as `excused`)."""
     reader_tokens = [r["reader_tokens_in"] for r in rows if r.get("reader_tokens_in") is not None]
     merged = collections.Counter()
     for counter in response_models.values():
         merged.update(counter)
+    by_role = {role: usage.calls for role, usage in roles.items()}
+    tokens = {role: usage.as_dict() for role, usage in roles.items()}
+    if prior:
+        _merge_prior(prior, merged, by_role, tokens)
     server_calls = None
-    if server_after:
-        server_calls = {k: server_after.get(k) for k in ("factsCalls", "rerankCalls", "summarizerCalls") if server_after.get(k) not in (None, "")}
-    return {
+    if server_after and "error" not in server_after:
+        server_calls = {k: server_after.get(k) for k in ("factsCalls", "rerankCalls", "summarizerCalls")
+                        if server_after.get(k) not in (None, "")} or None
+    ingest = ingest or {}
+    if store_rejections is None:
+        store_rejections = ingest.get("store_rejections")
+    block = {
         "hosted_calls": dict(merged),
-        "hosted_calls_by_role": {role: usage.calls for role, usage in roles.items()},
-        "tokens_by_role": {role: usage.as_dict() for role, usage in roles.items()},
+        "hosted_calls_by_role": by_role,
+        "tokens_by_role": tokens,
         "reader_tokens_in_mean": round(sum(reader_tokens) / len(reader_tokens), 1) if reader_tokens else None,
         "reader_tokens_in_n": len(reader_tokens),
         "search_ms": {"p50": percentile(search_ms, 50), "p95": percentile(search_ms, 95), "n": len(search_ms),
                       "mean": round(sum(search_ms) / len(search_ms), 1) if search_ms else None},
-        "ingest_wall_s": (ingest or {}).get("seconds") if ingest else None,
-        "ingest_turns": (ingest or {}).get("turns_stored") if ingest else None,
+        "ingest_wall_s": ingest.get("seconds"),
+        "ingest_turns": ingest.get("turns_sent", ingest.get("turns_stored")),
         "store_rejections": store_rejections,
         "server_hosted_calls": server_calls,
     }
+    block["excused"] = sorted(excused)
+    block["unfilled"] = unfilled_cost_fields(block, excused)
+    return block
+
+
+def judged_cost(results, client, judge, sufficiency, ingest, prior=None, excused=()):
+    """The cost block of a judged runner (run_longmemeval.py, run_locomo.py): reader, judge and,
+    when it ran, the sufficiency judge; search latency from the rows (one search per question, so a
+    resumed run's latencies survive in its kept rows); the rows' reader tokens; the meter's
+    ingestion; the server's counters once `server_config_after` is recorded; and the checkpoint's
+    block when the run was resumed."""
+    roles = {"reader": client.usage, "judge": judge.usage}
+    models = {"reader": client.response_models, "judge": judge.response_models}
+    if sufficiency is not None:
+        roles["sufficiency"], models["sufficiency"] = sufficiency.usage, sufficiency.response_models
+    rows = results["rows"]
+    return cost_block(roles, models, [r["search_ms"] for r in rows if r.get("search_ms") is not None], rows,
+                      ingest=ingest.as_dict(), server_after=results.get("server_config_after"),
+                      prior=prior, excused=excused)
+
+
+def runner_excused(no_server, no_reader):
+    """What an arm is excused from filling: the server's fields when it never used the server (a
+    floor arm, or another system's retrieval read from a file), the reader's tokens when no reader
+    ran (a sufficiency-only arm)."""
+    return (SERVER_COST_FIELDS if no_server else ()) + (("reader_tokens_in_mean",) if no_reader else ())
+
+
+def warn_unfilled(cost):
+    """Says aloud, at the end of a run, which cost fields stayed null."""
+    if cost.get("unfilled"):
+        print(f"\n*** COST FIELDS UNFILLED: {', '.join(cost['unfilled'])} -- the cost block has no value for "
+              "them; they were not measured, they are not zero. ***", flush=True)

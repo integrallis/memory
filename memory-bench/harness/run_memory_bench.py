@@ -821,6 +821,9 @@ def run(args):
     # Every arm gets a fresh scope. Re-running against a warm server measures the PREVIOUS run's
     # ingestion, because the new stores are exact duplicates that change nothing — measured
     # 2026-09-04, when a sequential-ingestion arm silently reproduced a parallel one's result.
+    from instruments import IngestMeter, cost_block, warn_unfilled  # local: instruments imports this module
+    ingest_meter = IngestMeter()
+    results["ingest"] = ingest_meter.as_dict()
     for idx, sample in enumerate(samples):
         user_id = f"bench_{args.competency}_{idx}_{run_tag}"
         chunks = chunks_for(sample["context"], args.chunker, args.chunk_size, args.chunk_overlap)
@@ -847,6 +850,10 @@ def run(args):
                 break
         failures = len(remaining)
         store_time = time.time() - store_start
+        # Measured where the stores happen and kept current, so every checkpoint and the cost block
+        # carry the chunks sent, the wall time and the rejections (#79).
+        ingest_meter.add(len(chunks), store_time, failures)
+        results["ingest"] = ingest_meter.as_dict()
         try:
             if not record_scope_construction(
                     construction, user_id, client.config(args.competency, user_id)):
@@ -1053,14 +1060,14 @@ def run(args):
     if not construction.get("consistent", True):
         print("\n*** CONSTRUCTION CHANGED during the run (#55): the server or a scope reported a "
               "construction other than the one recorded at the start. See results['construction']. ***")
-    from instruments import cost_block
-    rows_ = results["individual_results"]
-    per_sample_rows = {r["sample_idx"]: r for r in rows_}.values()
+    # Every search the run made (a summary-tier question makes three), the meter's ingestion -- before
+    # #79 this was summed from per-question rows with the chunk count left null -- and the server's
+    # counters.
     results["cost"] = cost_block(
-        {"reader": client.usage}, {"reader": client.response_models}, client.search_ms, rows_,
-        ingest={"seconds": round(sum(r.get("store_time") or 0 for r in per_sample_rows), 1), "turns_stored": None},
-        store_rejections=sum(r.get("store_failures") or 0 for r in per_sample_rows),
-        server_after=after if isinstance(after, dict) and "error" not in after else None)
+        {"reader": client.usage}, {"reader": client.response_models}, client.search_ms,
+        results["individual_results"], ingest=ingest_meter.as_dict(),
+        server_after=after if isinstance(after, dict) else None)
+    warn_unfilled(results["cost"])
     if after.get("facts") == "true":
         if after.get("factsModelResolved") not in ("", None) and \
                 after.get("factsModelResolved") != after.get("factsModel"):

@@ -64,10 +64,24 @@ def t95(df):
 COST_KEYS = ("reader_tokens_in_mean", "search_ms_p50", "search_ms_p95", "hosted_calls_total", "ingest_wall_s", "store_rejections")
 
 
-def cost_fields(cost):
-    """The cost block flattened to the columns the tables print; a missing block or field is "n/a"."""
+def cost_fields(cost, result=None):
+    """The cost block flattened to the columns the tables print; a missing block or field is "n/a".
+
+    A block written before #79's fix (it has no `unfilled` list) left `ingest_wall_s` null although
+    the same result's `ingest` record holds the measurement: the runner computed the block before it
+    assigned the record. That value is read from the record -- unless the run was resumed, because
+    the pre-fix runner restarted both its ingestion totals and its call counters on resume, so a
+    resumed pre-fix result's ingest and hosted calls cover the second process only and are "n/a"."""
     if not cost:
         return {k: "n/a" for k in COST_KEYS}
+    cost = dict(cost)
+    result = result or {}
+    pre_fix = "unfilled" not in cost
+    if pre_fix and result.get("resumed_from"):
+        cost["ingest_wall_s"] = None
+        cost["hosted_calls"] = None
+    elif pre_fix and cost.get("ingest_wall_s") is None:
+        cost["ingest_wall_s"] = (result.get("ingest") or {}).get("seconds")
     search = cost.get("search_ms") or {}
     calls = cost.get("hosted_calls") or {}
     return {
@@ -214,7 +228,7 @@ def summarise_replicate(entry, base):
         "reader_models_resolved": result.get("reader_models_resolved"),
         # the cost and latency columns (W1.8, #79): measured by the harness, "n/a" when the result
         # predates them -- never estimated from anything else
-        "cost": cost_fields(result.get("cost")),
+        "cost": cost_fields(result.get("cost"), result),
         "server": {k: server.get(k, "") for k in ("build", "retrieval", "index", "embedder", "facts",
                                                    "factsModel", "supersede")},
         "server_after": {k: after.get(k, "") for k in ("factsModelResolved", "factsResponseMismatches",
