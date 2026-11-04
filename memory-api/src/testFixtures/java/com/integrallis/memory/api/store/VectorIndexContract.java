@@ -394,6 +394,35 @@ public abstract class VectorIndexContract {
     assertThat(index.contains("absent")).isFalse();
   }
 
+  /**
+   * Instants carry nanoseconds; a translation that truncates both sides to milliseconds turns
+   * {@code validTo > t} into {@code ms > ms}, false within the same millisecond, and the index then
+   * drops a memory {@link MemoryFilter#matches} keeps (class 2, scale and unit).
+   */
+  @Test
+  void search_validAtIsExactBelowAMillisecond() {
+    var closesAt = T2.plusNanos(500_000);
+    index.upsert(record("closed", MemoryType.ENTITY).invalidate(closesAt), new float[] {1, 0, 0});
+    index.commit();
+
+    var before = MemoryFilter.any().validAt(T2.plusNanos(200_000));
+    assertThat(before.matches(record("closed", MemoryType.ENTITY).invalidate(closesAt))).isTrue();
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 10, before))).containsExactly("closed");
+  }
+
+  /** The transaction-time axis, as {@link #search_validAtIsExactBelowAMillisecond}. */
+  @Test
+  void search_knownAtIsExactBelowAMillisecond() {
+    var supersededAt = T2.plusNanos(500_000);
+    var superseded = record("old", MemoryType.ENTITY).supersede(supersededAt);
+    index.upsert(superseded, new float[] {1, 0, 0});
+    index.commit();
+
+    var before = MemoryFilter.any().knownAt(T2.plusNanos(200_000));
+    assertThat(before.matches(superseded)).isTrue();
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 10, before))).containsExactly("old");
+  }
+
   @Test
   void upsertRecord_canCloseAValidityWindow() {
     var original = record("a", MemoryType.ENTITY);
