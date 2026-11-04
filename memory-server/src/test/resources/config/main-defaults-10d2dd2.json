@@ -1,5 +1,5 @@
 {
-  "capturedFrom": "main at 10d2dd2245b2e8f0fbe38d1c2a492b409ff9524c, GET /api/v1/config, no properties set, test profile, the 8-dimension toy embedder",
+  "capturedFrom": "main at 10d2dd2245b2e8f0fbe38d1c2a492b409ff9524c, GET /api/v1/config, no properties set, test profile, the 8-dimension toy embedder; type.episodic/type.workflow ttl and forgetting updated to the E119 defaults (#85)",
   "changedDeliberately": "#201 (local models by default): factsModel, rerankModel and summarizerModel now report the local default coordinate, and the route, evidence and context-bound keys are added with their default values. Every other key is main's value at 10d2dd2.",
   "config": {
     "build": "unknown",
@@ -121,8 +121,8 @@
     "type.semantic.ttl": "none",
     "type.semantic.forgetting": "off",
     "type.episodic": "inherits",
-    "type.episodic.ttl": "default=PT168H max=PT720H extend=PT6H pinnedBypass=true",
-    "type.episodic.forgetting": "eviction=DECAY_SCORE decay=PT24H minImportance=0.1 max=1000",
+    "type.episodic.ttl": "none",
+    "type.episodic.forgetting": "off",
     "type.procedural": "inherits",
     "type.procedural.ttl": "none",
     "type.procedural.forgetting": "off",
@@ -136,8 +136,8 @@
     "type.toolbox.ttl": "none",
     "type.toolbox.forgetting": "off",
     "type.workflow": "inherits",
-    "type.workflow.ttl": "default=PT2160H max=PT8760H extend=PT168H pinnedBypass=true",
-    "type.workflow.forgetting": "eviction=LRU decay=none minImportance=0.0 max=1000",
+    "type.workflow.ttl": "none",
+    "type.workflow.forgetting": "off",
     "type.summary.section": "inherits",
     "type.summary.section.ttl": "none",
     "type.summary.section.forgetting": "off",
