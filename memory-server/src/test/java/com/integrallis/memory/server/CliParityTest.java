@@ -395,6 +395,46 @@ class CliParityTest {
   }
 
   /**
+   * #193, by value: a claim is keyed the same way in both modes (the subject by {@code
+   * ClaimSubject.key}, the predicate by the store's resolver), so a correction spelled differently
+   * still supersedes the claim it corrects, embedded and remote alike.
+   */
+  @Test
+  void aClaimSpelledDifferentlyStillSupersedesInBothModes() {
+    for (var mode : modes("claimant")) {
+      var first =
+          run(
+              mode.home(),
+              mode.args(
+                  "remember",
+                  "Jordan lives in York.",
+                  "--subject",
+                  "Jordan",
+                  "--predicate",
+                  "lives in",
+                  "-o",
+                  "json"));
+      assertThat(first.exit()).as(mode + " " + first.err()).isZero();
+      var correction =
+          run(
+              mode.home(),
+              mode.args(
+                  "remember",
+                  "Jordan lives in Leeds.",
+                  "--subject",
+                  "  jordan ",
+                  "--predicate",
+                  "Lives In",
+                  "-o",
+                  "json"));
+      assertThat(correction.exit()).as(mode + " " + correction.err()).isZero();
+      assertThat(JSON.readTree(correction.out()).get("decision").asString())
+          .as(mode.toString())
+          .isEqualTo("CONTRADICTS");
+    }
+  }
+
+  /**
    * The C1 touch case, by value: in both modes a recall without --touch leaves access counts where
    * they were, and one with --touch moves them by one and returns the same memories.
    */

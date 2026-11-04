@@ -1,14 +1,61 @@
 name: contradiction-review-resolve
-source: "#186 product story 3; the review queue #84/#168 (ReviewController.java:64, :83)"
+source: "#186 product story 3; the review queue #84/#168 (ReviewController.java:64, :83); claims stated over REST #193"
 story: >-
   When a less trusted claim contradicts what I hold, it waits in the review queue instead
   of silently replacing it, and resolving it settles which reading recall returns.
-blocked: >-
-  Contradiction is detected only between records carrying "subject" and "predicate"
-  metadata (memory-core MemoryStore.java:714-717). Over REST only fact extraction writes
-  those keys (MemoryApiController.java:364-367), and fact extraction is LlmFactExtractor,
-  a hosted model (MemoryServerConfig.java:171-188), off until the local extractor ships
-  (#134). POST /api/v1/memories has no field for caller-supplied claim keys
-  (MemoryRequest.java:28-67). So on the shipped local profile no REST request can open a
-  review item. Unblocks with #134, or with a REST field for caller-supplied subject and
-  predicate.
+# The claim keys are stated on POST /api/v1/memories (subject, predicate; #193), keyed as fact
+# extraction keys them, so no hosted extractor is needed. Trust is by ingestion source
+# (memory.server.trust.*): hr-system is authoritative, web-scrape untrusted.
+server:
+  env:
+    MEMORY_REVIEW_QUEUE: "true"
+    MEMORY_TRUST_AUTHORITATIVE: hr-system
+    MEMORY_TRUST_UNTRUSTED: web-scrape
+  config:
+    embedder: gemma
+    facts: "false"
+    supersede: "true"
+    reviewQueue: "on"
+    trust: "rules[*"
+steps:
+  - remember: {userId: ivy, authority: HUMAN, source: hr-system, text: "Ivy's manager is Priya Raman.", subject: Ivy, predicate: manager, object: Priya Raman}
+    expect:
+      fields: {data.metadata.subject: ivy, data.metadata.predicate: manager}
+    save: {incumbent: data.id}
+  - note: an untrusted source contradicts it - written, but it does not supersede
+    remember: {userId: ivy, authority: AGENT, source: web-scrape, text: "Ivy's manager is Tom Becker.", subject: "  IVY ", predicate: Manager, object: Tom Becker}
+    expect:
+      contains: ["did not supersede ${incumbent}"]
+      fields: {data.metadata.subject: ivy}
+    save: {candidate: data.id}
+  - review.list: {userId: ivy}
+    expect:
+      count: {data: 1}
+      fields: {data.0.kind: CONFLICT, data.0.candidateId: "${candidate}", data.0.status: OPEN}
+      contains: ["${incumbent}"]
+    save: {item: data.0.id}
+  - note: the candidate is held back from recall until someone settles it
+    recall: {userId: ivy, query: "Who is Ivy's manager?", limit: 5}
+    expect:
+      top: {k: 1, text: "Priya Raman"}
+      excludes: ["Tom Becker"]
+  - note: resolving needs an authority the scope lets supersede
+    review.resolve: {id: "${item}", userId: ivy, action: ACCEPT_CANDIDATE, authority: HUMAN, reason: "confirmed with HR"}
+    expect:
+      fields: {data.status: RESOLVED, data.resolution.action: ACCEPT_CANDIDATE}
+  - recall: {userId: ivy, query: "Who is Ivy's manager?", limit: 5}
+    expect:
+      top: {k: 1, text: "Tom Becker"}
+      excludes: ["Priya Raman"]
+  - get: {id: "${incumbent}", userId: ivy}
+    expect:
+      fields: {data.metadata.supersededBy: "${candidate}"}
+  - get: {id: "${candidate}", userId: ivy}
+    expect:
+      fields: {data.metadata.supersedes: "${incumbent}", data.metadata.review: <absent>}
+  - review.list: {userId: ivy}
+    expect:
+      count: {data: 0}
+  - note: a settled item cannot be settled again
+    review.resolve: {id: "${item}", userId: ivy, action: DISMISS, authority: HUMAN}
+    expect: {status: 404}

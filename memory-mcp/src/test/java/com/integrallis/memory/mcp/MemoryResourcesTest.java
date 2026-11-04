@@ -79,6 +79,16 @@ class MemoryResourcesTest {
   }
 
   @Test
+  void eachFilesMediaTypeComesFromItsPathAndTheListingUsesIt() {
+    assertThat(MemoryResources.mimeTypeOf("MEMORY.md")).isEqualTo("text/markdown");
+    assertThat(MemoryResources.mimeTypeOf("history/CLOSED.md")).isEqualTo("text/markdown");
+    assertThat(MemoryResources.mimeTypeOf("notes.txt")).isEqualTo("text/plain");
+    assertThat(resources.list("jordan"))
+        .allSatisfy(
+            spec -> assertThat(spec.mimeType()).isEqualTo(MemoryResources.mimeTypeOf(spec.name())));
+  }
+
+  @Test
   void aUriOutsideTheUsersProjectionReadsAsNothing() {
     assertThat(resources.read("memory://acme/jordan/nope.md")).isEmpty();
     assertThat(resources.read("memory://other-tenant/jordan/MEMORY.md")).isEmpty();

@@ -1,0 +1,50 @@
+name: as-of-before-a-correction
+source: "#193 as-of reads: validAt / knownAt on POST /api/v1/memories/search and GET /api/v1/records, the facade's MemoryFilter.validAt / knownAt"
+story: >-
+  When I correct a fact, asking what was true before the correction still gives me the old
+  reading, asking about now gives me the new one, and asking what the server knew before I
+  told it anything gives me nothing.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+    supersede: "true"
+steps:
+  - remember: {userId: lena, authority: HUMAN, text: "Lena works at Acme Robotics.", subject: lena, predicate: employer, object: Acme Robotics, validFrom: "2026-01-01T00:00:00Z"}
+    save: {old: data.id}
+  - note: the correction, true from June
+    remember: {userId: lena, authority: HUMAN, text: "Lena works at Globex Shipping.", subject: Lena, predicate: Employer, object: Globex Shipping, validFrom: "2026-06-01T00:00:00Z"}
+    expect:
+      fields: {data.metadata.supersedes: "${old}"}
+    save: {new: data.id}
+  - recall: {userId: lena, query: "Where does Lena work?", limit: 5}
+    expect:
+      top: {k: 1, text: "Globex Shipping"}
+      excludes: ["Acme Robotics"]
+  - note: as of March, before the correction took effect, the old reading
+    recall: {userId: lena, query: "Where does Lena work?", limit: 5, validAt: "2026-03-01T00:00:00Z"}
+    expect:
+      top: {k: 1, text: "Acme Robotics"}
+      excludes: ["Globex Shipping"]
+  - note: the same question as a set, with no query
+    records: {userId: lena, validAt: "2026-03-01T00:00:00Z"}
+    expect:
+      count: {data: 1}
+      fields: {data.0.id: "${old}"}
+  - records: {userId: lena, validAt: "2026-07-01T00:00:00Z"}
+    expect:
+      count: {data: 1}
+      fields: {data.0.id: "${new}"}
+  - note: before the scenario began the server knew nothing about Lena
+    records: {userId: lena, knownAt: "${scenarioStart}"}
+    expect:
+      count: {data: 0}
+  - recall: {userId: lena, query: "Where does Lena work?", limit: 5, knownAt: "${scenarioStart}"}
+    expect:
+      count: {data: 0}
+  - note: another user asks the same as-of question and gets nothing
+    records: {userId: mallory, validAt: "2026-03-01T00:00:00Z"}
+    expect:
+      count: {data: 0}
+  - records: {userId: lena, validAt: "March"}
+    expect: {status: 400, contains: ["validAt"]}

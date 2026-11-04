@@ -155,7 +155,10 @@ Every memory has two timelines. Valid time is when it was true in the world: fro
 the first claim that closed it (`validTo`). Transaction time is when the store held it as its
 current record: from `recordedAt` until `expiredAt`.
 
-- `--as-of TIME` asks what was true at TIME (valid time).
+- `--as-of TIME` asks what was true at TIME (valid time). It is the command line's name for valid
+  time only; over REST the same axis is the `validAt` parameter, as it is in the library's
+  `MemoryFilter.validAt` (the library's `MemoryFilter.asOf` sets both axes, which this flag does
+  not).
 - `--known-at TIME` asks what the store held as current at TIME (transaction time). Given alone, it
   also sets the valid time to TIME, so it reads the store as it stood then.
 

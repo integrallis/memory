@@ -37,12 +37,13 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The invalidation-event webhook (#26): {@code POST /api/v1/events} with {@code userId}, {@code
  * namespace}, {@code source}, {@code subject}, {@code predicate} (a pattern; {@code *} is a
- * wildcard), {@code reason} (an {@code InvalidationReason}), {@code authority}, optional {@code
- * occurredAt}, {@code reference} and {@code agentId} (the agent applying it for the user). Closes
- * the matching open claims and answers with their ids; 403 and nothing closed when the caller may
- * not close every one of them. Off unless {@code memory.server.events.enabled}: a deploy hook must
- * not start retiring claims because a server was upgraded, and with it off the endpoint answers 409
- * and nothing changes.
+ * wildcard; #193: the subject and a literal predicate are keyed as claims are, a pattern is matched
+ * as written against the keyed predicates), {@code reason} (an {@code InvalidationReason}), {@code
+ * authority}, optional {@code occurredAt}, {@code reference} and {@code agentId} (the agent
+ * applying it for the user). Closes the matching open claims and answers with their ids; 403 and
+ * nothing closed when the caller may not close every one of them. Off unless {@code
+ * memory.server.events.enabled}: a deploy hook must not start retiring claims because a server was
+ * upgraded, and with it off the endpoint answers 409 and nothing changes.
  */
 @RestController
 @RequestMapping("/api/v1/events")
@@ -52,11 +53,15 @@ public class EventController {
 
   private final Memory memory;
   private final boolean enabled;
+  private final com.integrallis.memory.api.inference.PredicateResolver predicates;
 
   public EventController(
-      Memory memory, com.integrallis.memory.server.profile.MemoryProfile profile) {
+      Memory memory,
+      com.integrallis.memory.server.profile.MemoryProfile profile,
+      com.integrallis.memory.api.inference.PredicateResolver predicates) {
     this.memory = memory;
     this.enabled = profile.eventsEnabled();
+    this.predicates = predicates;
   }
 
   @PostMapping
@@ -80,8 +85,8 @@ public class EventController {
     var event =
         new InvalidationEvent(
             require(request, "source"),
-            require(request, "subject"),
-            require(request, "predicate"),
+            subjectKey(require(request, "subject")),
+            predicateKey(require(request, "predicate")),
             InvalidationReason.valueOf(require(request, "reason").toUpperCase(Locale.ROOT)),
             occurredAt,
             now,
@@ -99,6 +104,37 @@ public class EventController {
         ApiResponse.success(
             closed,
             closed.isEmpty() ? "no open claim matched" : "closed " + closed.size() + " claims"));
+  }
+
+  /**
+   * The subject as claims are keyed (#193), by {@link
+   * com.integrallis.memory.api.inference.ClaimSubject#key}: an event naming "Payments Service"
+   * closes the claim stored under {@code payments-service}. Blank once keyed is a 400.
+   */
+  private static String subjectKey(String subject) {
+    var key = com.integrallis.memory.api.inference.ClaimSubject.key(subject);
+    if (key.isBlank()) {
+      throw new IllegalArgumentException("subject is required");
+    }
+    return key;
+  }
+
+  /**
+   * A literal predicate keyed as claims are (#193), through the server's {@link
+   * com.integrallis.memory.api.inference.PredicateResolver}. A pattern (one containing {@code *})
+   * is left as written and matched against the stored, keyed predicates, so it must be written in
+   * keyed form: lowercase, hyphenated, as resolved (e.g. {@code deployed-*}, not {@code
+   * Deployed*}).
+   */
+  private String predicateKey(String predicate) {
+    if (predicate.contains("*")) {
+      return predicate;
+    }
+    var key = predicates.resolve(predicate);
+    if (key.isBlank()) {
+      throw new IllegalArgumentException("predicate is required");
+    }
+    return key;
   }
 
   private static String require(Map<String, String> request, String key) {

@@ -185,6 +185,26 @@ final class ScenarioRunner {
               "POST",
               "/api/v1/review/" + enc(args.path("id").asText()) + "/resolve",
               withoutPath(args));
+      // RecordController /records: the segment's versions, or the set as of validAt / knownAt
+      // (#193), with no query.
+      case "records" ->
+          http.send(
+              "GET",
+              "/api/v1/records"
+                  + query(args, "userId", "namespace", "agentId", "since", "validAt", "knownAt"),
+              null);
+      // ProjectionController (#193): the projection's files, and one file's text. The path is sent
+      // as written, so a scenario can name a nested file or a refused one.
+      case "projection.list" ->
+          http.send(
+              "GET", "/api/v1/projection" + query(args, "userId", "namespace", "agentId"), null);
+      case "projection.read" ->
+          http.send(
+              "GET",
+              "/api/v1/projection/"
+                  + args.path("path").asText()
+                  + query(args, "userId", "namespace", "agentId"),
+              null);
       // EventController.java:62 apply.
       case "event" -> http.send("POST", "/api/v1/events", args);
       // DreamingController.java:79 run, :137 accept, :166 reject, :123 diff.

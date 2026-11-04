@@ -4,9 +4,8 @@ story: >-
   When I correct a fact, recall gives me the new reading and never the old one, and the
   old reading is not lost: reading it by id, the audit history and the decision journal
   all still say what I used to believe and when it stopped being true.
-# There is no as-of read over REST (no endpoint takes a valid-time or transaction-time
-# instant to read the segment at). The old reading is reached by id, by /audit/since and by
-# /audit/journal instead; an as-of step is added when an endpoint exists.
+# The old reading is reached by id, by /audit/since and by /audit/journal here; reading it as of
+# an instant before the correction is 14-as-of-before-a-correction.yaml (#193).
 server:
   env:
     MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"

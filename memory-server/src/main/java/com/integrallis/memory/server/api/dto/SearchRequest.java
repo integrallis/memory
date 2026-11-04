@@ -53,14 +53,19 @@ public record SearchRequest(
     Boolean enableReranking,
     // The agent reading, when an agent is the principal (#83); agent isolation applies to it.
     String agentId,
-    // Bi-temporal reads (#128), ISO-8601 instants: asOf asks what was true in the world then
-    // (valid time), knownAt what the store held as current then (transaction time). Each absent
-    // means now, as before.
-    String asOf,
+    // Bi-temporal reads (#128), ISO-8601 instants, named as MemoryFilter names its two axes and as
+    // every other read route names them (#193): validAt asks what was true in the world then (valid
+    // time; absent means now), knownAt what the store held as current then (transaction time;
+    // absent means unconstrained).
+    String validAt,
     String knownAt,
     // Whether recall records each read (#128). Absent means true, the behaviour every measurement
     // was taken under; false makes the search a pure read.
-    Boolean touch) {
+    Boolean touch,
+    // The name the valid-time parameter had before #193. Bound only so that a request still sending
+    // it is refused with the new names: unknown fields are otherwise ignored for the harness
+    // adapters, and this one was a working switch, so ignoring it would silently answer "now".
+    String asOf) {
 
   public int effectiveLimit() {
     return limit == null || limit <= 0 ? 10 : limit;

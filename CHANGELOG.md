@@ -47,6 +47,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
     cannot ship unauthenticated.
 
 ### Fixed
+- A claim stated on `POST /api/v1/memories` (`subject`, `predicate`, #128) is keyed as fact
+  extraction keys its own output (#193): the subject by `ClaimSubject.key` (trimmed, lowercased,
+  whitespace to hyphens; the rule `LlmFactExtractor` applied, moved to memory-api so every writer
+  shares one function) and the predicate by the server's `PredicateResolver` bean. The keys were
+  stored as written, so "Jordan"/"Employer" from a client and "jordan"/"employer" from extraction
+  were two claims and neither superseded the other. The command line's embedded backend keys a
+  `remember --subject/--predicate` the same way, through the store's own resolver
+  (`MemoryStore.predicateSchema()`, new). A `singleValued` field, which was accepted and ignored,
+  is now a 400: cardinality is declared once in the predicate vocabulary and admission reads
+  nothing else.
+- `POST /api/v1/events` keys its `subject` with `ClaimSubject.key` and a literal `predicate` with
+  the same `PredicateResolver` (#193), so an event naming "Payments Service"/"Owner" closes the
+  claim stored as `payments-service`/`owner`; it compared them as written and matched nothing. A
+  pattern (containing `*`) is matched as written against the keyed predicates, so it must be
+  written in keyed form (`deployed-*`).
 - `PUT /api/v1/memories/{type}/{id}` answers with a record that exists (#128). A write the scope's
   policy refused was a 200 carrying the replacement that was never written; it is now a 403 with
   the reason, as a refused store is. An update whose text was unchanged, or already stored, answered
@@ -233,6 +248,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
   takes an optional `reason`, and `ids` may be omitted. A moved segment is 409 with the current
   state hash as the ETag. A read-only attachment or a policy refusal is 403; before this change a
   read-only attachment surfaced as a 500.
+- The valid-time parameter of `POST /api/v1/memories/search` is `validAt`, not `asOf` (#193), the
+  name `MemoryFilter.validAt` gives the axis and the name every read route now uses beside
+  `knownAt`; the library's `MemoryFilter.asOf` sets both axes, so the REST name `asOf` for valid
+  time alone meant something different on two paths. Unreleased, so no alias; a search still
+  sending `asOf` is a 400 naming `validAt` and `knownAt`, not a field silently ignored. The command line's
+  remote backend sends `validAt`; its `--as-of` flag keeps its name and is documented as valid time.
 - `docs/` carries no hand-typed measurement (#63). The proposals cite the EVIDENCE.md row instead
   of restating its number; the predicate-equivalence sweep, whose output was never committed, now
   says so instead of quoting it; numbers read in a cited source, thresholds and config values are
@@ -397,6 +418,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- REST for claims, as-of reads and the projection (#193). `POST /api/v1/memories` takes an
+  optional `object` beside `subject` and `predicate`, kept as an extracted fact keeps it (the claim
+  graph and the key-value validator read it); a stated claim runs the ordinary admission path, so
+  supersession, the review queue, trust, the write policy, PII handling and isolation apply as to
+  any write, and a request without claim fields is unchanged. `GET /api/v1/records` takes `validAt`
+  and `knownAt`: the segment's versions as of an instant with no query, by
+  `MemoryFilter.matches`. `GET /api/v1/projection` lists the files of the caller's projection
+  (path, description, content type, writable) and `GET /api/v1/projection/{path}` answers one under
+  its own content type, both through memory-mcp's `MemoryResources` as the principal the request
+  names; a path that climbs out, is absolute, or carries a backslash or a drive letter is a 400.
+  `MemoryResources.mimeTypeOf` names a file's media type for the MCP listing and the REST read
+  alike. The e2e scenarios 03 (contradiction to review to resolve), 04 (an event closes a claim)
+  and 09 (the projection reflects a write) are unblocked, and 14 reads as of before a correction;
+  the runner gains `records`, `projection.list` and `projection.read` steps.
 - An end-to-end suite against the running server (#186): the `memory-e2e` module and its
   `e2eTest` task, which builds `:memory-server:bootJar`, starts it as its own process with the
   container's JVM flags (`--add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED`,
@@ -470,7 +505,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - memory-server: `GET /api/v1/records/{id}` (any version, no type needed), `GET
   /api/v1/records/{id}/versions`, `GET /api/v1/records[?since=]` and `GET /api/v1/journal` (409
   without a journal), each read as the `userId`/`namespace`/`agentId` the request names.
-  `POST /api/v1/memories/search` takes `asOf`, `knownAt` and `touch` (absent means true, the old
+  `POST /api/v1/memories/search` takes `validAt` (named `asOf` until #193), `knownAt` and `touch` (absent means true, the old
   behaviour). `POST /api/v1/memories` takes `validFrom` (valid time only; `recordedAt` stays the
   arrival; exclusive with `occurredAt`) and `subject`/`predicate`; a request declaring either is
   stored whole rather than split into extracted facts. Responses add `agentId`, `contentHash`,
