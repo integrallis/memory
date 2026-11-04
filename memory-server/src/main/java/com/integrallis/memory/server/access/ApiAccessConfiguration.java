@@ -15,13 +15,18 @@
  */
 package com.integrallis.memory.server.access;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.file.Path;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.server.ConfigurableWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 
 /**
  * Secure by default (#187): the API token and the filter that requires it.
@@ -32,7 +37,8 @@ import org.springframework.context.annotation.Configuration;
  *   <li>{@code memory.server.token} ({@code MEMORY_TOKEN}): the token, when supplied; otherwise
  *       {@link ApiTokens} reads or generates {@code <data-dir>/token} or {@code ~/.memory/token}.
  *   <li>{@code memory.server.bind} ({@code MEMORY_BIND}): the address the server listens on, {@code
- *       127.0.0.1} unless set; application.yml passes it to {@code server.address}.
+ *       127.0.0.1} unless set, and also when set but empty (#251); application.yml passes it to
+ *       {@code server.address}.
  * </ul>
  *
  * <p>A servlet filter rather than Spring Security: the whole policy is "one bearer token, compared
@@ -48,9 +54,45 @@ public class ApiAccessConfiguration {
   /** The listen address as {@code /api/v1/config} reports it. */
   public record Bind(String address) {}
 
+  /** The address a blank bind means: the secure default, never every interface (#251). */
+  static final String LOOPBACK = "127.0.0.1";
+
   @Bean
   Bind apiBind(@Value("${server.address:}") String address) {
-    return new Bind(address == null || address.isBlank() ? "all interfaces" : address.strip());
+    if (address == null || address.isBlank()) {
+      // An empty MEMORY_BIND is most often a variable passed through unset, not a choice. Every
+      // interface is the explicit 0.0.0.0; blank keeps the default, as a blank MEMORY_AUTH fails
+      // closed rather than open.
+      log.warn("memory.server.bind is empty: listening on {} only", LOOPBACK);
+      return new Bind(LOOPBACK);
+    }
+    return new Bind(address.strip());
+  }
+
+  /**
+   * Listens on the address {@link Bind} reports. Boot leaves a blank {@code server.address} unset,
+   * which binds every interface; applied last, this makes the reported address the one served.
+   */
+  @Bean
+  WebServerFactoryCustomizer<ConfigurableWebServerFactory> apiBindAddress(Bind bind) {
+    return new BindCustomizer(bind);
+  }
+
+  private record BindCustomizer(Bind bind)
+      implements WebServerFactoryCustomizer<ConfigurableWebServerFactory>, Ordered {
+    @Override
+    public void customize(ConfigurableWebServerFactory factory) {
+      try {
+        factory.setAddress(InetAddress.getByName(bind.address()));
+      } catch (UnknownHostException e) {
+        throw new IllegalArgumentException("memory.server.bind: unknown address " + bind, e);
+      }
+    }
+
+    @Override
+    public int getOrder() {
+      return Ordered.LOWEST_PRECEDENCE;
+    }
   }
 
   @Bean

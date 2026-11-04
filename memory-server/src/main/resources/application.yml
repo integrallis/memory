@@ -25,7 +25,8 @@ management:
 memory:
   server:
     # Secure by default (#187). The listen address, 127.0.0.1 unless set. Another address (0.0.0.0
-    # for every interface) is an explicit choice, and the token below is still required on it.
+    # for every interface) is an explicit choice, and the token below is still required on it. An
+    # empty value (MEMORY_BIND= passed through unset) is the default, never every interface (#251).
     bind: ${MEMORY_BIND:127.0.0.1}
     # token (the default): every request but the health probes needs `Authorization: Bearer
     # <token>`. none: no authentication at all; logged as a warning at every start and reported as
