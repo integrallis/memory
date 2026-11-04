@@ -4,6 +4,32 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+Nothing has been released: there is no published artifact, no GitHub release and no version claim.
+The build's version (`gradle.properties`) is a development snapshot; artifacts publish to Maven
+Central with the first release (#49). Production readiness, API stability and completeness are not
+claimed. `PORTING.md` records what has been ported from the reference system and what has not.
+
+### Documentation
+- The README is the product's front page (#185): what the library does, quick starts for the
+  library, Spring AI, LangChain4j, the server and the command line, features, a generated benchmark
+  table, architecture, compatibility, profiles and a documentation index. Its internal status notes
+  moved here, to `PORTING.md` and to `AGENTS.md`. The module table no longer lists
+  `memory-store-graph`, which was removed from the build on 2026-09-07, and describes each module
+  as it is.
+  - `ReadmeSnippetsTest` (memory-facade) compiles every Java block in the README against the
+    current modules, through a `readmeSnippets` configuration holding memory-inference, both
+    adapters at the `gradle.properties` baselines and the embedder marker, and runs the library
+    quick start (skipped, like `RealEmbeddingRecallTest`, when the model cannot be loaded). A Java
+    block without a `<!-- readme-snippet ... -->` marker fails the test, and so does a
+    `com.integrallis:memory-*` coordinate or jar name at another version than the build's.
+  - `regenerate_table.py --readme` writes the README's benchmark block from the same manifests
+    `docs/evidence.md` reads, with each row's standing under E120 (the #209 index fix) derived from
+    `benchmark-results/2026-11-04-index-scale-impact/summary.json`. `--check` fails on a stale block,
+    and the hand-typed-measurement scan now covers `README.md` outside that block.
+  - `docs/rest-api.md` maps memory-server's routes to what they do and to their docs.
+  - `AGENTS.md`'s quality gates now say what the build enforces: the JaCoCo floor is declared and
+    not attached to `check`, and the MFCQI gate is advisory (`failOnGate` false).
+
 ### Security
 - memory-server is secure by default (#187). Before this it listened on every interface and
   served every endpoint without authentication, so anyone who could reach the port could read,

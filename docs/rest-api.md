@@ -1,0 +1,97 @@
+# The memory-server REST API
+
+`memory-server` serves the library over HTTP under `/api/v1`. This page maps the routes to what
+they do and to the page that documents each one in depth. The controllers' Javadoc in
+`memory-server/src/main/java/com/integrallis/memory/server/api/` is the reference for every
+parameter and status code.
+
+## Conventions
+
+- **Authentication.** Every route except `/actuator/health` and its `readiness` and `liveness`
+  groups needs `Authorization: Bearer <token>`. The server generates the token on its first start
+  and writes it, owner-readable only, to `<data-dir>/token` (or `~/.memory/token` without a data
+  directory). A missing or wrong token is 401 with an empty body. `memory.server.token`
+  (`MEMORY_TOKEN`) supplies a token instead; `memory.server.auth=none` (`MEMORY_AUTH`) turns
+  authentication off and logs a warning at every start.
+- **Bind address.** The server listens on `127.0.0.1` unless `memory.server.bind` (`MEMORY_BIND`)
+  names another address. The container image binds every interface, because a loopback bind inside
+  a container cannot be published; see [container-image.md](container-image.md).
+- **The caller.** Every request names the principal it acts as: `userId`, an optional `namespace`
+  (the tenant, `default` when absent) and an optional `agentId` (an agent acting for that user). Access
+  control, scope attachments, agent isolation and the write policy apply to every route.
+- **Envelope.** Responses are `{success, data, message, error, timestamp}`, with null fields
+  omitted.
+- **Writes name their authority.** A write carries `authority` (`HUMAN`, `HOOK`, `VERIFIER`,
+  `AGENT`, `AGENT_TOOL`, `FILE_EDIT`, `PIPELINE`, `IMPORT` or `CONSOLIDATION`); a write without one
+  is a 400. The segment's write policy decides which authorities may admit and which may supersede.
+- **Two timelines.** Reads take `validAt` (what was true at that instant) and `knownAt` (what the
+  store had recorded by that instant), as ISO-8601 instants.
+
+## Routes
+
+### Memories
+
+| Route | What it does |
+|---|---|
+| `POST /api/v1/memories` | Remember. `text`, `memoryType`, `userId`, `authority`; optional `namespace`, `sessionId`, `agentId`, `topics`, `entities`, `pinned`, `occurredAt` or `validFrom`, and a stated claim (`subject`, `predicate`, `object`). The `Memory-Decision` header names the admission decision: `ADMITTED`, `EXACT_DUPLICATE`, `NEAR_DUPLICATE`, `CONTRADICTS`, `CONTRADICTS_UNTRUSTED` or `SUPERSESSION_DENIED`. |
+| `POST /api/v1/memories/search` | Hybrid recall (meaning and keywords). `query`, `userId`, `limit`, `offset`; optional `memoryType`, `topics`, `entities`, `validAt`, `knownAt`, and `touch` (false makes the read record nothing). |
+| `GET`, `PUT`, `DELETE /api/v1/memories/{type}/{id}` | Read one memory; supersede it (the old version is closed and the update admitted as a new record); retract it (closed, history kept). Never erasure. |
+| `GET /api/v1/memories/types` | The registered memory types. |
+| `POST /api/v1/memories/walk` | Walk the claim graph of the caller's segment and answer with paths and the memories behind them. |
+| `POST /api/v1/memories/maintenance` | Run the segment's lifecycle (expiry, forgetting) and curation (deduplication, consolidation when a summarizer is configured). |
+| `GET /api/v1/memories/tools`, `POST /api/v1/memories/tools/{name}` | The agent tool catalog of `memory-mcp`, over HTTP. |
+
+### Records, history and the journal
+
+| Route | What it does |
+|---|---|
+| `GET /api/v1/records/{id}` | One memory by id, any version, with its content hash as the ETag. |
+| `GET /api/v1/records/{id}/versions` | Every version of the memory an id belongs to, oldest first. |
+| `GET /api/v1/records` | The segment's memories, every version; `since`, or `validAt` and `knownAt` for the segment as of an instant. |
+| `GET /api/v1/journal` | The segment's admission journal as the caller may read it ([journal-format.md](journal-format.md)); 409 when the server keeps no journal. |
+| `GET /api/v1/audit/history`, `/audit/journal`, `/audit/verifications`, `/audit/since`; `POST /api/v1/audit/verify` | One claim's versions, one record's decisions, its verifications, everything changed since an instant; record a verification ([attested-computation.md](attested-computation.md)). |
+
+### Review, events, forgetting and erasure
+
+| Route | What it does |
+|---|---|
+| `GET /api/v1/review`, `POST /api/v1/review/{id}/resolve` | The review queue: contradictions a write could not settle, and dreamed proposals. Resolve with `KEEP_INCUMBENT`, `ACCEPT_CANDIDATE`, `KEEP_BOTH` or `DISMISS`, journalled with the resolver. |
+| `POST /api/v1/events` | An invalidation event (a deploy, a merge, "fixed") closes the matching open claims by subject and predicate pattern. Off unless `memory.server.events.enabled`. |
+| `POST /api/v1/memories/forget/preview`, `POST /api/v1/memories/forget/apply` | Scoped forgetting in two steps: a preview by type, predicate and time window, bound to the segment's state hash, then an apply that retires exactly the previewed memories and answers with a certificate. Retires; never deletes. |
+| `POST /api/v1/admin/erasure` | Irreversible erasure of one segment, with a certificate. Disabled by default and denied unless an erasure authority allows it. |
+
+### Dreaming
+
+| Route | What it does |
+|---|---|
+| `POST /api/v1/dreaming/run` | Run the dreaming job over the segment now and answer with its proposal ([dreaming.md](dreaming.md)). |
+| `GET /api/v1/dreaming/proposals`, `/proposals/{id}`, `/proposals/{id}/diff` | Kept proposals, one proposal, and a proposal as a diff against the segment now. |
+| `POST /api/v1/dreaming/proposals/{id}/accept`, `/reject` | Accept a proposal as the segment's next generation if the segment has not moved (409 otherwise), or discard it. |
+
+### Sessions (working memory)
+
+| Route | What it does |
+|---|---|
+| `POST /api/v1/sessions/{id}/messages` | Append a turn. |
+| `GET /api/v1/sessions/{id}`, `DELETE /api/v1/sessions/{id}` | Read the session (summary, turns, budget); clear it. |
+| `POST /api/v1/sessions/{id}/promote` | Extract the unconsumed turns and promote them into long-term memory through admission. |
+| `POST /api/v1/sessions/{id}/compact` | Fold consumed turns into the summary; 409 without a summarizer. |
+
+### Projection, attachments and configuration
+
+| Route | What it does |
+|---|---|
+| `GET /api/v1/projection`, `GET /api/v1/projection/{path}` | The caller's scope as Markdown files (`MEMORY.md`, one file per record, the journal log, closed readings): the list, and one file ([projection-format.md](projection-format.md)). |
+| `POST /api/v1/attachments` | Attach a principal to another scope, `READ_ONLY` or `READ_WRITE`. |
+| `GET /api/v1/config` | Every setting that changes what a result means: index, embedder, stage models and their routes, profile, bind address, authentication mode, counters. |
+
+### Optional structured interfaces
+
+Off by default; each authenticates with its own deployment credentials when switched on.
+
+- `/api/v1/structured/{tenant}/{subject}`: application-validated evidence and resolution envelopes
+  ([structured-server.md](structured-server.md)).
+- `/api/v1/guarded-structured/{tenant}/{subject}`: the same with explicit date provenance and
+  resource binding ([structured-temporal-guards.md](structured-temporal-guards.md)).
+- `/api/v1/cantor/{tenant}/{subject}`: document ingestion, answering and impact preview over the
+  structured core.
