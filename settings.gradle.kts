@@ -39,6 +39,9 @@ include("memory-cli")
 // --- Server & benchmarks ---
 include("memory-server")
 include("memory-bench")
+// End-to-end suite (#186): the bootJar as a child process, driven over HTTP by YAML scenarios.
+// Never published; its e2eTest task is outside `build`.
+include("memory-e2e")
 include("demos")
 include("demos:workbench")
 

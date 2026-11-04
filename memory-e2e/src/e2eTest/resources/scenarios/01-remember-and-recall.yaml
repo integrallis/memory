@@ -1,0 +1,40 @@
+name: remember-and-recall
+source: "#186 product story 1; hybrid retrieval is the default (memory-server application.yml:91)"
+story: >-
+  What I tell it, it remembers, and a question in my own words brings it back first,
+  whether the words match (lexical) or only the meaning does (semantic); nobody else's
+  question finds it.
+server:
+  config:
+    embedder: gemma
+    retrieval: "hybrid *"
+    facts: "false"
+    rerank: "false"
+    summarizer: "false"
+    profile: adhoc
+steps:
+  - remember: {userId: alice, authority: HUMAN, text: "Jordan prefers to be contacted by email, never by phone."}
+    save: {email: data.id}
+  - remember: {userId: alice, authority: HUMAN, text: "The quarterly planning offsite is in Lisbon in March."}
+  - remember: {userId: alice, authority: HUMAN, text: "Our staging database is restored from backup every Sunday night."}
+  - note: semantic - only "Jordan" is shared between the question and the stored sentence
+    recall: {userId: alice, query: "How should I reach out to Jordan?", limit: 3}
+    expect:
+      top: {k: 1, text: "Jordan prefers to be contacted by email"}
+  - note: lexical - one rare token
+    recall: {userId: alice, query: "Lisbon", limit: 3}
+    expect:
+      top: {k: 1, text: "offsite is in Lisbon"}
+  - recall: {userId: alice, query: "When is the staging database restored?", limit: 3}
+    expect:
+      top: {k: 1, text: "staging database is restored"}
+  - get: {id: "${email}", userId: alice}
+    expect:
+      fields:
+        data.text: "Jordan prefers to be contacted by email, never by phone."
+        data.metadata.authority: HUMAN
+      headers: {ETag: <present>}
+  - note: another user's recall does not see alice's memories
+    recall: {userId: bob, query: "How should I reach out to Jordan?", limit: 10}
+    expect:
+      count: {data: 0}

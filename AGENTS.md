@@ -10,6 +10,7 @@ the code does now, not what it is expected to do later.
 ./gradlew spotlessApply  # apply formatting and license headers before committing
 ./gradlew test           # unit tests
 ./gradlew mfcqiBadge     # MFCQI score reports (per module)
+./gradlew :memory-e2e:e2eTest  # end-to-end scenarios against the booted server (#186); needs model weights, not part of build
 ```
 
 - JDK 25 toolchain. Compilation is `-Werror -Xlint:all`; warnings fail the build.

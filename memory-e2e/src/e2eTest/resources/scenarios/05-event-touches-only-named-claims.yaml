@@ -1,0 +1,51 @@
+name: event-touches-only-named-claims
+source: "#186 product story 4, the part that runs without keyed claims (EventController.java:62)"
+story: >-
+  With the events webhook switched on, an event closes only the claims it names: one that
+  names nothing I hold closes nothing and says so, replaying it is still a no-op, and my
+  memories are all still there.
+server:
+  env:
+    MEMORY_EVENTS_ENABLED: "true"
+  config:
+    eventsEnabled: "true"
+    profile.events.enabled: "true"
+steps:
+  - remember: {userId: dave, authority: HUMAN, text: "The payments service is deployed from the release-7 branch."}
+    save: {id: data.id}
+  - event:
+      userId: dave
+      source: ci
+      subject: payments-service
+      predicate: deployed-from
+      reason: SUPERSEDED
+      authority: HOOK
+      reference: deploy-1234
+    expect:
+      count: {data: 0}
+      fields: {message: "no open claim matched"}
+  - note: replaying the same event is a no-op
+    event:
+      userId: dave
+      source: ci
+      subject: payments-service
+      predicate: deployed-from
+      reason: SUPERSEDED
+      authority: HOOK
+      reference: deploy-1234
+    expect:
+      count: {data: 0}
+      fields: {message: "no open claim matched"}
+  - recall: {userId: dave, query: "Which branch is payments deployed from?", limit: 3}
+    expect:
+      top: {k: 1, text: "release-7 branch"}
+  - get: {id: "${id}", userId: dave}
+    expect:
+      fields: {data.metadata.supersededBy: <absent>}
+  - history: {userId: dave}
+    expect:
+      count: {data: 1}
+      fields: {data.0.validTo: <absent>}
+  - note: a malformed event is a 400, never a guess
+    event: {userId: dave, source: ci, subject: payments-service, predicate: deployed-from, reason: NOT_A_REASON, authority: HOOK}
+    expect: {status: 400}

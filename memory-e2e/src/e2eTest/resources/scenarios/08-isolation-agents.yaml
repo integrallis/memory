@@ -1,0 +1,51 @@
+name: isolation-agents
+source: "#186 product story 6; agents as principals #83 (application.yml:66-74), as AgentIsolationHttpTest exercises it in-process"
+story: >-
+  With agent memories private, one agent's memory is invisible to another agent working for
+  the same user unless a grant lets it read; no other agent can replace or retire it; and an
+  agent never reaches another user's memories.
+server:
+  env:
+    MEMORY_ISOLATION_REQUIRE_AGENT: "true"
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+    MEMORY_ISOLATION_GRANTS: "coder>planner:1"
+  config:
+    profile.isolation.require-agent: "true"
+    profile.isolation.agent-private: "true"
+    profile.isolation.grants: "coder>planner:1"
+steps:
+  - note: a write naming no agent is refused when an agent is required
+    remember: {userId: dana, authority: HUMAN, text: "A write with no agent."}
+    expect: {status: 400}
+  - remember: {userId: dana, agentId: planner, authority: AGENT, text: "Planner: the rollback plan is in the runbook, section 4."}
+    save: {id: data.id}
+  - get: {id: "${id}", userId: dana, agentId: planner}
+    expect:
+      fields: {data.text: "Planner: the rollback plan is in the runbook, section 4."}
+  - note: the grant coder>planner lets coder read
+    get: {id: "${id}", userId: dana, agentId: coder}
+    expect: {status: 200}
+  - note: no grant for reviewer
+    get: {id: "${id}", userId: dana, agentId: reviewer}
+    expect: {status: 403, excludes: ["rollback"]}
+  - recall: {userId: dana, agentId: reviewer, query: "Where is the rollback plan?", limit: 10}
+    expect:
+      excludes: ["rollback plan is in the runbook"]
+  - note: "#175 - the same agent acting for another user never reaches dana's segment"
+    get: {id: "${id}", userId: jordan, agentId: planner}
+    expect: {status: 404}
+  - delete: {id: "${id}", userId: jordan, agentId: planner}
+    expect: {status: 404}
+  - note: a read grant is not a write grant
+    update: {id: "${id}", userId: dana, agentId: coder, authority: AGENT, text: "Coder: there is no rollback plan."}
+    expect: {status: 403}
+  - delete: {id: "${id}", userId: dana, agentId: reviewer}
+    expect: {status: 403}
+  - get: {id: "${id}", userId: dana, agentId: planner}
+    expect:
+      fields:
+        data.text: "Planner: the rollback plan is in the runbook, section 4."
+        data.metadata.supersededBy: <absent>
+  - note: the owning agent can retire its own memory
+    delete: {id: "${id}", userId: dana, agentId: planner}
+    expect: {status: 200}

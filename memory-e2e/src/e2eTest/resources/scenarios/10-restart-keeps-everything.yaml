@@ -1,0 +1,46 @@
+name: restart-keeps-everything
+source: "#186 product story 8; persistence under memory.server.data-dir (MEMORY_DATA_DIR, application.yml:10)"
+story: >-
+  Stopping and starting the server on the same data directory loses nothing: current
+  memories still recall, a corrected memory still answers with the correction and keeps its
+  old reading, a retired memory stays retired, and history still tells the whole story.
+server:
+  config:
+    embedder: gemma
+    persistence: "${dataDir}"
+steps:
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's passport expires in August 2031."}
+    save: {passport: data.id}
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's gym membership is at the downtown climbing wall."}
+    save: {gym: data.id}
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's dentist is Dr. Okafor on Elm Street."}
+    save: {dentist: data.id}
+  - update: {id: "${dentist}", userId: hana, authority: HUMAN, text: "Hana's dentist is now Dr. Lindqvist on Harbour Road."}
+    save: {dentist2: data.id}
+  - delete: {id: "${gym}", userId: hana}
+  - restart: {}
+  - note: the server came back on the same data directory (asserted by server.config at restart)
+    recall: {userId: hana, query: "When does Hana's passport expire?", limit: 3}
+    expect:
+      top: {k: 1, text: "passport expires in August 2031"}
+  - recall: {userId: hana, query: "Who is Hana's dentist?", limit: 5}
+    expect:
+      top: {k: 1, text: "Dr. Lindqvist"}
+      excludes: ["Dr. Okafor", "climbing wall"]
+  - get: {id: "${dentist}", userId: hana}
+    expect:
+      fields:
+        data.text: "Hana's dentist is Dr. Okafor on Elm Street."
+        data.metadata.supersededBy: "${dentist2}"
+  - get: {id: "${gym}", userId: hana}
+    expect:
+      fields: {data.text: "Hana's gym membership is at the downtown climbing wall."}
+  - history: {userId: hana}
+    expect:
+      count: {data: 4}
+      contains: ["RETRACTED", "SUPERSEDED", "${passport}", "${dentist2}"]
+  - note: and the server still takes writes after a restart
+    remember: {userId: hana, authority: HUMAN, text: "Hana's library card number ends in 4471."}
+  - recall: {userId: hana, query: "Hana's library card", limit: 3}
+    expect:
+      top: {k: 1, text: "ends in 4471"}

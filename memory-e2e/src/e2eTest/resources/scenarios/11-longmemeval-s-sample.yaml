@@ -1,0 +1,50 @@
+name: longmemeval-s-sample
+source: >-
+  LongMemEval-S cleaned (MIT; Wu et al., "LongMemEval: Benchmarking Chat Assistants on
+  Long-Term Interactive Memory", ICLR 2025), huggingface xiaowu0162/longmemeval-cleaned,
+  longmemeval_s_cleaned.json sha256 d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442
+  (the pin in memory-bench DatasetSource.java:76-81)
+story: >-
+  Told a long history of conversations, it brings back the one turn that answers a question
+  about it within the first five results. Retrieval only and deterministic: no reader, no
+  judge, no model beyond the embedder. A question's outcome is pinned from the current build,
+  so a retrieval regression fails the suite.
+# The sample: the first five single-session-user and the first five knowledge-update
+# questions in file order, abstention (_abs) ids excluded. These two types are the ones
+# retrieval-only scoring can judge: the answer is stated in a user turn the dataset flags
+# has_answer. For knowledge-update, more than one turn is flagged (the old value and the
+# update); a hit is any flagged user turn in the top 5, so this sample does not check that
+# the newer value outranks the older one.
+#
+# Embedder: MiniLM, for this scenario only. embeddinggemma (the shipped default) ingested
+# one question's 273 user turns in 170 s on the development laptop, about 28 minutes for the
+# sample; MiniLM took 58 s for the same question. Laptop timings under load, for planning
+# only. The pinned outcomes therefore describe MiniLM retrieval, not gemma's.
+#
+# Ingestion follows memory-bench/harness/run_longmemeval.py (user turns only, one memory per
+# turn, a fresh user per question, namespace longmemeval); see LongMemEvalSample.java.
+server:
+  env:
+    MEMORY_EMBEDDER: minilm
+  config:
+    embedder: minilm
+    retrieval: "hybrid *"
+    facts: "false"
+    rerank: "false"
+steps:
+  - longmemeval:
+      k: 5
+      questions:
+        - {id: "e47becba", type: single-session-user, expect: hit}
+        - {id: "118b2229", type: single-session-user, expect: hit}
+        - {id: "51a45a95", type: single-session-user, expect: hit}
+        - {id: "58bf7951", type: single-session-user, expect: hit}
+        - {id: "1e043500", type: single-session-user, expect: hit}
+        - {id: "6a1eabeb", type: knowledge-update, expect: hit}
+        - {id: "6aeb4375", type: knowledge-update, expect: hit}
+        # Pinned miss from the 2026-11-04 run of this build (commit cb68fdb, MiniLM): none of its
+        # three flagged user turns is in the top 5 for "Where did Rachel move to after her recent
+        # relocation?". Kept as an expected miss, not dropped.
+        - {id: "830ce83f", type: knowledge-update, expect: miss}
+        - {id: "852ce960", type: knowledge-update, expect: hit}
+        - {id: "945e3d21", type: knowledge-update, expect: hit}

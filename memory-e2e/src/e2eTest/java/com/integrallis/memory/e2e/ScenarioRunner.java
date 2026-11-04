@@ -1,0 +1,438 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.e2e;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Runs one scenario's steps against a {@link RunningServer}.
+ *
+ * <p>Each step is a map with one kind key (its arguments) and optional {@code expect} and {@code
+ * save}. The kinds map one-to-one onto the REST endpoints they name; the endpoints were read in
+ * memory-server's controllers, cited beside each below. {@code ${name}} in any string is replaced
+ * with a value an earlier step saved; {@code ${scenarioStart}} is the instant the scenario began.
+ *
+ * <p>{@code server.config} values are compared exactly, or as a prefix when they end in {@code *}.
+ *
+ * <p>Expectations: {@code status}; {@code fields} (path to value, {@code <absent>} for a missing
+ * field); {@code contains} and {@code excludes} (substrings of the raw body); {@code count} (path
+ * to an array's size); {@code top} ({@code text} found in the {@code text} or {@code content} of
+ * one of the first {@code k} elements of {@code data}); {@code notTop} (the converse); {@code
+ * headers} (name to {@code <present>} or a value). Paths are dot-separated, with numbers for array
+ * indexes: {@code data.0.id}.
+ */
+final class ScenarioRunner {
+
+  private static final Pattern VARIABLE = Pattern.compile("\\$\\{([A-Za-z0-9_.-]+)}");
+  private static final String ABSENT = "<absent>";
+  private static final String PRESENT = "<present>";
+  private static final Set<String> RESERVED = Set.of("expect", "save", "note");
+
+  private final Scenario scenario;
+  private final RunningServer server;
+  private final Map<String, String> variables = new HashMap<>();
+
+  ScenarioRunner(Scenario scenario, RunningServer server) {
+    this.scenario = scenario;
+    this.server = server;
+    variables.put("scenarioStart", Instant.now().toString());
+    variables.put("dataDir", server.dataDir().toString());
+  }
+
+  void run() {
+    assertConfig();
+    var index = 0;
+    for (var step : scenario.steps()) {
+      index++;
+      var kind = kindOf(step);
+      var args = substitute(step.path(kind));
+      var label = "step " + index + " (" + kind + ")";
+      System.out.printf("[e2e] %s %s %s%n", scenario.name(), label, args);
+      try {
+        var response = execute(kind, args);
+        if (response != null) {
+          check(kind, substitute(step.path("expect")), response);
+          save(step.path("save"), response);
+        }
+      } catch (AssertionError e) {
+        throw new AssertionError(
+            scenario.name() + " " + label + ": " + e.getMessage() + note(step), e);
+      }
+    }
+  }
+
+  private static String note(JsonNode step) {
+    var note = step.path("note").asText("");
+    return note.isBlank() ? "" : "\n  (" + note + ")";
+  }
+
+  /** The scenario's declared /config values, against what the running server reports. */
+  void assertConfig() {
+    var mismatched = new ArrayList<String>();
+    scenario
+        .config()
+        .forEach(
+            (key, expected) -> {
+              var actual = server.configValue(key).orElse(ABSENT);
+              var wanted = substitute(TextNode.valueOf(expected)).asText();
+              var matches =
+                  wanted.endsWith("*")
+                      ? actual.startsWith(wanted.substring(0, wanted.length() - 1))
+                      : actual.equals(wanted);
+              if (!matches) {
+                mismatched.add(
+                    key + ": expected '" + wanted + "', server reports '" + actual + "'");
+              }
+            });
+    if (!mismatched.isEmpty()) {
+      throw new AssertionError(
+          scenario.name()
+              + ": the server is not configured as the scenario claims:\n  "
+              + String.join("\n  ", mismatched));
+    }
+  }
+
+  private static String kindOf(JsonNode step) {
+    var kinds = new ArrayList<String>();
+    step.fieldNames()
+        .forEachRemaining(
+            name -> {
+              if (!RESERVED.contains(name)) {
+                kinds.add(name);
+              }
+            });
+    if (kinds.size() != 1) {
+      throw new IllegalArgumentException("a step names exactly one kind, found " + kinds);
+    }
+    return kinds.getFirst();
+  }
+
+  private ServerClient.Response execute(String kind, JsonNode args) {
+    var http = server.client();
+    return switch (kind) {
+      // MemoryApiController.java:160 createMemory. memoryType defaults to semantic here only to
+      // keep the scenarios short; the server itself requires it.
+      case "remember" -> http.send("POST", "/api/v1/memories", withType(args));
+      // MemoryApiController.java:526 searchMemories.
+      case "recall" -> http.send("POST", "/api/v1/memories/search", args);
+      // MemoryApiController.java:401 getMemory; userId required since #175.
+      case "get" ->
+          http.send("GET", byId(args) + query(args, "userId", "namespace", "agentId"), null);
+      // MemoryApiController.java:436 updateMemory: supersedes, the old version is kept.
+      case "update", "supersede" -> http.send("PUT", byId(args), withType(withoutPath(args)));
+      // MemoryApiController.java:494 deleteMemory: a RETRACTED claim, history retained.
+      case "delete" ->
+          http.send("DELETE", byId(args) + query(args, "userId", "namespace", "agentId"), null);
+      // AuditController.java:140 since: every version whose transaction time moved at or after
+      // `at`, superseded and retracted ones included.
+      case "history" ->
+          http.send(
+              "GET",
+              "/api/v1/audit/since"
+                  + query(
+                      Map.of(
+                          "tenantId", args.path("namespace").asText("default"),
+                          "subjectId", args.path("userId").asText(),
+                          "at", args.path("at").asText(variables.get("scenarioStart")))),
+              null);
+      // AuditController.java:91 journal: a record's decisions, following supersession forward.
+      case "journal" ->
+          http.send(
+              "GET",
+              "/api/v1/audit/journal"
+                  + query(
+                      Map.of(
+                          "tenantId", args.path("namespace").asText("default"),
+                          "subjectId", args.path("userId").asText(),
+                          "id", args.path("id").asText())),
+              null);
+      // ReviewController.java:64 list and :83 resolve.
+      case "review.list" ->
+          http.send(
+              "GET",
+              "/api/v1/review" + query(args, "userId", "namespace", "agentId", "status"),
+              null);
+      case "review.resolve" ->
+          http.send(
+              "POST",
+              "/api/v1/review/" + enc(args.path("id").asText()) + "/resolve",
+              withoutPath(args));
+      // EventController.java:62 apply.
+      case "event" -> http.send("POST", "/api/v1/events", args);
+      // DreamingController.java:79 run, :137 accept, :166 reject, :123 diff.
+      case "dream" ->
+          http.send(
+              "POST", "/api/v1/dreaming/run" + query(args, "userId", "namespace", "agentId"), null);
+      case "proposal.accept", "proposal.reject" ->
+          http.send(
+              "POST",
+              "/api/v1/dreaming/proposals/"
+                  + enc(args.path("id").asText())
+                  + "/"
+                  + kind.substring("proposal.".length())
+                  + query(args, "userId", "namespace", "agentId"),
+              null);
+      case "proposal.diff" ->
+          http.send(
+              "GET",
+              "/api/v1/dreaming/proposals/"
+                  + enc(args.path("id").asText())
+                  + "/diff"
+                  + query(args, "userId", "namespace", "agentId"),
+              null);
+      // ConfigController.java:169.
+      case "config" -> http.get("/api/v1/config");
+      case "restart" -> {
+        server.restart();
+        assertConfig();
+        yield null;
+      }
+      case "longmemeval" -> {
+        new LongMemEvalSample(args, http).run();
+        yield null;
+      }
+      default -> throw new IllegalArgumentException("unknown step kind '" + kind + "'");
+    };
+  }
+
+  private static String byId(JsonNode args) {
+    return "/api/v1/memories/"
+        + enc(args.path("type").asText("semantic"))
+        + "/"
+        + enc(args.path("id").asText());
+  }
+
+  private static JsonNode withType(JsonNode args) {
+    var copy = ((ObjectNode) args).deepCopy();
+    if (!copy.has("memoryType")) {
+      copy.put("memoryType", args.path("type").asText("semantic"));
+    }
+    copy.remove("type");
+    return copy;
+  }
+
+  private static JsonNode withoutPath(JsonNode args) {
+    var copy = ((ObjectNode) args).deepCopy();
+    copy.remove("id");
+    return copy;
+  }
+
+  private static String query(JsonNode args, String... names) {
+    var params = new java.util.LinkedHashMap<String, String>();
+    for (var name : names) {
+      var value = args.get(name);
+      if (value != null && !value.isNull()) {
+        params.put(name, value.asText());
+      }
+    }
+    return query(params);
+  }
+
+  private static String query(Map<String, String> params) {
+    var parts = new ArrayList<String>();
+    params.forEach((key, value) -> parts.add(enc(key) + "=" + enc(value)));
+    return parts.isEmpty() ? "" : "?" + String.join("&", parts);
+  }
+
+  private static String enc(String value) {
+    return URLEncoder.encode(value, StandardCharsets.UTF_8);
+  }
+
+  private void check(String kind, JsonNode expect, ServerClient.Response response) {
+    var failures = new ArrayList<String>();
+    var status = expect.path("status").asInt(kind.equals("remember") ? 201 : 200);
+    if (response.status() != status) {
+      failures.add("status " + response.status() + ", expected " + status);
+    }
+    expect
+        .path("fields")
+        .properties()
+        .forEach(
+            e -> {
+              var actual = at(response.body(), e.getKey());
+              var shown = actual.isMissingNode() || actual.isNull() ? ABSENT : actual.asText();
+              if (!shown.equals(e.getValue().asText())) {
+                failures.add(
+                    e.getKey() + " = '" + shown + "', expected '" + e.getValue().asText() + "'");
+              }
+            });
+    expect
+        .path("contains")
+        .forEach(
+            text -> {
+              if (!response.raw().contains(text.asText())) {
+                failures.add("body does not contain '" + text.asText() + "'");
+              }
+            });
+    expect
+        .path("excludes")
+        .forEach(
+            text -> {
+              if (response.raw().contains(text.asText())) {
+                failures.add("body contains '" + text.asText() + "'");
+              }
+            });
+    expect
+        .path("count")
+        .properties()
+        .forEach(
+            e -> {
+              var size = at(response.body(), e.getKey()).size();
+              if (size != e.getValue().asInt()) {
+                failures.add(e.getKey() + " has " + size + " elements, expected " + e.getValue());
+              }
+            });
+    checkTop(expect.path("top"), response, true, failures);
+    checkTop(expect.path("notTop"), response, false, failures);
+    expect
+        .path("headers")
+        .properties()
+        .forEach(
+            e -> {
+              var actual = response.headers().firstValue(e.getKey());
+              var wanted = e.getValue().asText();
+              if (wanted.equals(PRESENT)
+                  ? actual.isEmpty()
+                  : !actual.orElse(ABSENT).equals(wanted)) {
+                failures.add(
+                    "header "
+                        + e.getKey()
+                        + " = "
+                        + actual.orElse(ABSENT)
+                        + ", expected "
+                        + wanted);
+              }
+            });
+    if (!failures.isEmpty()) {
+      throw new AssertionError(
+          String.join("; ", failures)
+              + "\n  response "
+              + response.status()
+              + ": "
+              + abbreviate(response.raw()));
+    }
+  }
+
+  /** {@code text} is (or is not) in the text of one of the first {@code k} results. */
+  private static void checkTop(
+      JsonNode spec, ServerClient.Response response, boolean wanted, List<String> failures) {
+    if (spec.isMissingNode()) {
+      return;
+    }
+    var k = spec.path("k").asInt(1);
+    var text = spec.path("text").asText();
+    var results = at(response.body(), spec.path("in").asText("data"));
+    var rank = -1;
+    for (var i = 0; i < Math.min(k, results.size()); i++) {
+      var hit = results.get(i);
+      var content = hit.path("text").asText(hit.path("content").asText(""));
+      if (content.contains(text)) {
+        rank = i + 1;
+        break;
+      }
+    }
+    if (wanted && rank < 0) {
+      failures.add("'" + text + "' is not in the top " + k + ": " + texts(results));
+    } else if (!wanted && rank > 0) {
+      failures.add("'" + text + "' is at rank " + rank + ", expected outside the top " + k);
+    }
+  }
+
+  private static List<String> texts(JsonNode results) {
+    var out = new ArrayList<String>();
+    results.forEach(hit -> out.add(hit.path("text").asText(hit.path("content").asText(""))));
+    return out;
+  }
+
+  private void save(JsonNode save, ServerClient.Response response) {
+    save.properties()
+        .forEach(
+            e -> {
+              var value = at(response.body(), e.getValue().asText());
+              if (value.isMissingNode() || value.isNull()) {
+                throw new AssertionError(
+                    "cannot save "
+                        + e.getKey()
+                        + ": "
+                        + e.getValue().asText()
+                        + " is absent in "
+                        + abbreviate(response.raw()));
+              }
+              variables.put(e.getKey(), value.asText());
+            });
+  }
+
+  /** A dot path into a JSON tree; numeric segments index arrays. */
+  static JsonNode at(JsonNode root, String path) {
+    var node = root;
+    for (var segment : path.split("\\.")) {
+      if (segment.isEmpty()) {
+        continue;
+      }
+      node =
+          node.isArray() && segment.chars().allMatch(Character::isDigit)
+              ? node.path(Integer.parseInt(segment))
+              : node.path(segment);
+    }
+    return node;
+  }
+
+  /** Replaces {@code ${name}} in every string of a tree with a saved value. */
+  private JsonNode substitute(JsonNode node) {
+    if (node.isTextual()) {
+      var matcher = VARIABLE.matcher(node.asText());
+      var out = new StringBuilder();
+      while (matcher.find()) {
+        var value = variables.get(matcher.group(1));
+        if (value == null) {
+          throw new IllegalArgumentException(
+              "${" + matcher.group(1) + "} was never saved; saved so far: " + variables.keySet());
+        }
+        matcher.appendReplacement(out, Matcher.quoteReplacement(value));
+      }
+      matcher.appendTail(out);
+      return TextNode.valueOf(out.toString());
+    }
+    if (node.isObject()) {
+      var copy = JsonNodeFactory.instance.objectNode();
+      node.properties().forEach(e -> copy.set(e.getKey(), substitute(e.getValue())));
+      return copy;
+    }
+    if (node.isArray()) {
+      var copy = JsonNodeFactory.instance.arrayNode();
+      node.forEach(each -> copy.add(substitute(each)));
+      return copy;
+    }
+    return node;
+  }
+
+  private static String abbreviate(String text) {
+    return text.length() <= 1500 ? text : text.substring(0, 1500) + "...";
+  }
+}

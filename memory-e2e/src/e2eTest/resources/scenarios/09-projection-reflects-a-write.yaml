@@ -1,0 +1,10 @@
+name: projection-reflects-a-write
+source: "#186 product story 7; projections #14 (memory-facade Memory.java:741-758)"
+story: >-
+  After I write a memory, the scope's rendered projection includes it.
+blocked: >-
+  The projection is rendered by Memory.projection (memory-facade Memory.java:747), and no
+  memory-server controller exposes it: none of the @RequestMapping paths under
+  memory-server/src/main/java names a projection, and the server writes no projection files
+  into its data directory. There is nothing for a REST client to read until an endpoint (or
+  projection files on disk) exists.
