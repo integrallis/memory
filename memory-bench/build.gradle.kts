@@ -279,3 +279,18 @@ tasks.register("printProbeClasspath") {
     val cp = sourceSets["main"].runtimeClasspath
     doLast { println(cp.asPath) }
 }
+
+// #85: gold survival under each profile's decay constants, on LongMemEval-S and LoCoMo-10.
+// Protocol: benchmark-results/2026-11-04-w3.8-gold-survival/README.md. Deterministic, no model.
+tasks.register<JavaExec>("goldSurvival") {
+    group = "application"
+    description = "Measures how much gold evidence the type lifecycle leaves eligible at question time."
+    mainClass.set("com.integrallis.memory.bench.GoldSurvival")
+    classpath = sourceSets["main"].runtimeClasspath
+    args(
+        rootProject.layout.projectDirectory
+            .file("benchmark-results/2026-11-04-w3.8-gold-survival/result.json").asFile.absolutePath,
+        rootProject.projectDir.resolveSibling("memory-datasets/cache/longmemeval-s.json").absolutePath,
+        rootProject.projectDir.resolveSibling("memory-datasets/cache/locomo10.json").absolutePath,
+    )
+}
