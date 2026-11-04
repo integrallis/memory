@@ -115,6 +115,32 @@ Records what has changed in the codebase. Entries are factual and added as work 
   marked `<!-- not a measurement -->`. Every count in `docs-hand-typed-baseline.json` is 0, so
   `regenerate_table.py --check` fails on any new such line. The guard also catches a score that
   ends a sentence, a four-decimal score and a speed-up written with `x`, which it previously missed.
+- Dreamed proposals are review-queue items (#84, building on #29). A dream that proposes changes
+  opens a `ReviewItem` of the new kind `PROPOSAL`, whose `candidateId` is the proposal id and whose
+  `derivedFrom` lists the records its changes act on, so `GET /api/v1/review` (and
+  `Memory.reviewItems`) lists conflicts, inferred records and proposals together. An identity
+  proposal has nothing to decide and opens none. Opening and closing an item write no record and no
+  journal line, so neither moves the state hash a proposal is accepted against.
+  - Resolving the item decides the proposal through `ProposalReview`: ACCEPT_CANDIDATE accepts it
+    with the same compare-and-set, preflight refusals and journal lines as
+    `POST /api/v1/dreaming/proposals/{id}/accept`; KEEP_INCUMBENT and DISMISS reject it, leaving
+    records and journal byte-for-byte unchanged; KEEP_BOTH is refused (400). A stale proposal is
+    409 with the current state hash as the ETag, a refused one 409, and the item stays open.
+  - The resolver's authority is checked against the segment's write policy as for any resolution
+    (#164): it must be allowed to write, and to supersede when the proposal closes a record. This
+    refusal is not journalled, unlike a conflict's, because a REFUSED line would move the state
+    hash and make the proposal stale. `requireWritable`/acts-for, read-only refusal and agent
+    isolation (#83) apply as on the proposal paths; an isolated agent is not shown proposal items,
+    and the withholding is journalled.
+  - Accepting or rejecting on the `/api/v1/dreaming` paths closes the item (authority
+    `CONSOLIDATION`), and a partial acceptance closes it with the partial detail. A proposal
+    dropped to stay within `DreamCadence.RETAINED`, or not held because the process restarted
+    (proposals are kept in memory), has its item closed as DISMISS naming why.
+  - `MemoryStore.resolve` refuses a PROPOSAL item, which only `ProposalReview` settles. New engine
+    methods: `queueProposal`, `closeProposalReview`, `closeProposalReviewsNotHeld`, `reviewItem`.
+  - Dreamed records do not go through `MemoryStore.queueInferred`: holding each one would write
+    it and a journal line at dream time, making the proposal stale and leaving a retired record
+    after a rejection. `queueInferred` stays the hook for inferences made outside a proposal.
 - LangChain4j baseline 1.17.2 → 1.23.0 (`gradle.properties`, `memory-langchain4j`), the newest
   `langchain4j-core` on Maven Central on 2026-11-03 (#42). The adapter builds and passes on both;
   `PORTING.md` records the API differences read between the two and the decision for #45.

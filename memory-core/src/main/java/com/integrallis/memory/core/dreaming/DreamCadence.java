@@ -41,10 +41,18 @@ import java.util.function.BooleanSupplier;
  *
  * <p><b>What a run is.</b> A run reads the segment's current {@link Generation} and the transcripts
  * of its live sessions, calls {@link Dream#propose}, and keeps the proposal in memory under its
- * {@link ProposedGeneration#id() id}. It applies nothing: the store is read, never written, and
- * acceptance is a separate act (#29). Unless a dream is configured, the job is {@link
- * #defaultDream} — the identity stage alone — so a triggered run produces a proposal that lists
- * {@code identity} as run and changes nothing.
+ * {@link ProposedGeneration#id() id}. It applies nothing: the segment's records and journal are
+ * read, never written, and acceptance is a separate act (#29). Unless a dream is configured, the
+ * job is {@link #defaultDream} — the identity stage alone — so a triggered run produces a proposal
+ * that lists {@code identity} as run and changes nothing.
+ *
+ * <p><b>Every proposal with changes is in the review queue (#84).</b> A run that proposes changes
+ * opens a {@link com.integrallis.memory.api.review.ReviewItem.Kind#PROPOSAL PROPOSAL} review item
+ * for it ({@link MemoryStore#queueProposal}), which writes the item and nothing the proposal's
+ * state hash covers. An identity proposal has nothing to decide and opens none. A proposal dropped
+ * to stay within {@link #RETAINED} has its item closed, and so does every open proposal item when a
+ * cadence starts over a store, because proposals are kept in this process's memory only: an item
+ * pointing at a proposal no one holds would wait forever.
  *
  * <p><b>Where each trigger is observed.</b> The owner of the paths calls in: {@link #turnAppended}
  * from the one working-memory append path, {@link #admitted} from the admission governor, {@link
@@ -175,6 +183,10 @@ public final class DreamCadence implements AutoCloseable {
   private final AtomicReference<Run> lastRun = new AtomicReference<>();
   private final Map<String, ProposedGeneration> proposals;
 
+  /** Proposals the retention bound dropped, whose review items are closed after the next put. */
+  private final java.util.Queue<ProposedGeneration> droppedProposals =
+      new java.util.concurrent.ConcurrentLinkedQueue<>();
+
   private final Object scheduleLock = new Object();
   private Instant nextDue;
   private final AutoCloseable ticking;
@@ -184,7 +196,7 @@ public final class DreamCadence implements AutoCloseable {
    *
    * @param triggers when to run
    * @param dream the job to run; {@code null} for {@link #defaultDream}
-   * @param store the store whose segments are dreamed over, read and never written
+   * @param store the store whose segments are dreamed over; only its review queue is written
    * @param transcripts where a run reads a segment's live sessions
    * @param clock the time a run and the schedule read
    * @param ticker what drives the schedule; asked to start only when a schedule is set
@@ -216,10 +228,18 @@ public final class DreamCadence implements AutoCloseable {
                 var drop = size() > RETAINED;
                 if (drop) {
                   dropped.incrementAndGet();
+                  // Not closed here: this runs holding the map's lock, and closing takes the
+                  // store's write lock, which acceptance holds while it discards from this map.
+                  droppedProposals.add(eldest.getValue());
                 }
                 return drop;
               }
             });
+    // A new cadence holds no proposals: any proposal item still open in the store points at one
+    // kept by a process that is gone.
+    store.closeProposalReviewsNotHeld(
+        proposals::containsKey,
+        closedByDreaming("proposal no longer held: proposals are kept in memory only"));
     var period = triggers.schedule();
     if (period.isPresent()) {
       this.nextDue = clock.instant().plus(period.get());
@@ -466,10 +486,55 @@ public final class DreamCadence implements AutoCloseable {
     var generation = Generation.of(store, segment);
     var proposal = dream.propose(segment, generation, transcripts.transcripts(segment));
     var id = proposal.id();
+    if (!proposal.isIdentity()) {
+      // Queued before it is held, so a reviewer never finds a held proposal missing its item.
+      store.queueProposal(
+          segment, id, actsOn(proposal), evidenceOf(proposal), proposal.proposedAt());
+    }
     proposals.put(id, proposal);
+    for (var gone = droppedProposals.poll(); gone != null; gone = droppedProposals.poll()) {
+      store.closeProposalReview(
+          gone.scope(),
+          gone.id(),
+          closedByDreaming("proposal dropped: more than " + RETAINED + " were held"));
+    }
     runs.incrementAndGet();
     lastRun.set(new Run(id, cause, segment, proposal.proposedAt()));
     return proposal;
+  }
+
+  /** The records a proposal's changes act on, in order and without repeats. */
+  private static List<String> actsOn(ProposedGeneration proposal) {
+    var ids = new java.util.LinkedHashSet<String>();
+    for (var change : proposal.changes()) {
+      change.target().ifPresent(ids::add);
+    }
+    return List.copyOf(ids);
+  }
+
+  /** What a reviewer scanning the queue reads about a proposal before opening its diff. */
+  private static String evidenceOf(ProposedGeneration proposal) {
+    var counts = new EnumMap<Change.Operation, Integer>(Change.Operation.class);
+    for (var change : proposal.changes()) {
+      counts.merge(change.operation(), 1, Integer::sum);
+    }
+    var out = new StringBuilder(96).append("dreamed by ").append(proposal.stages()).append(": ");
+    var first = true;
+    for (var entry : counts.entrySet()) {
+      out.append(first ? "" : ", ").append(entry.getValue()).append(' ').append(entry.getKey());
+      first = false;
+    }
+    proposal.basis().state().ifPresent(state -> out.append("; basis state ").append(state));
+    return out.toString();
+  }
+
+  private com.integrallis.memory.api.review.ReviewResolution closedByDreaming(String reason) {
+    return new com.integrallis.memory.api.review.ReviewResolution(
+        com.integrallis.memory.api.review.ReviewResolution.Action.DISMISS,
+        "dreaming",
+        WriteAuthority.CONSOLIDATION,
+        clock.instant(),
+        reason);
   }
 
   private void failed(Cause cause, RuntimeException e) {

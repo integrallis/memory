@@ -210,6 +210,89 @@ class ProposalReviewHttpTest {
         .andExpect(status().isNotFound());
   }
 
+  // ------------------------------------------------------------------ one queue (#84)
+
+  @Test
+  void aProposalIsAReviewItemAndAcceptingTheItemAppliesIt() throws Exception {
+    var user = "u-queue-accept";
+    store(user, "Jordan prefers tea.");
+    var id = read(post("/api/v1/dreaming/run").param("userId", user)).path("id").asString();
+
+    var item = proposalItem(read(get("/api/v1/review").param("userId", user)), id);
+    assertThat(item.path("kind").asString()).isEqualTo("PROPOSAL");
+    assertThat(item.path("status").asString()).isEqualTo("OPEN");
+
+    var resolved = read(resolve(item.path("id").asString(), user, "ACCEPT_CANDIDATE"));
+    assertThat(resolved.path("status").asString()).isEqualTo("RESOLVED");
+    assertThat(resolved.path("resolution").path("action").asString()).isEqualTo("ACCEPT_CANDIDATE");
+    var scope = MemoryScope.of("default", user);
+    assertThat(memory.engine().records(scope))
+        .anyMatch(r -> r.content().equals("Consolidated: Jordan prefers tea."));
+    // The proposal path agrees: it is no longer held.
+    mvc.perform(post("/api/v1/dreaming/proposals/" + id + "/accept").param("userId", user))
+        .andExpect(status().isNotFound());
+    assertThat(read(get("/api/v1/review").param("userId", user))).isEmpty();
+  }
+
+  @Test
+  void aStaleProposalResolvedThroughTheQueueIsA409AndTheItemStaysOpen() throws Exception {
+    var user = "u-queue-stale";
+    store(user, "Jordan works at Initech.");
+    var id = read(post("/api/v1/dreaming/run").param("userId", user)).path("id").asString();
+    var itemId = proposalItem(read(get("/api/v1/review").param("userId", user)), id).path("id");
+    store(user, "Jordan moved to Lisbon.");
+    var scope = MemoryScope.of("default", user);
+    var state = Generation.of(memory.engine(), scope).stateHash();
+
+    mvc.perform(resolve(itemId.asString(), user, "ACCEPT_CANDIDATE"))
+        .andExpect(status().isConflict())
+        .andExpect(header().string("ETag", "\"" + state + "\""));
+
+    assertThat(Generation.of(memory.engine(), scope).stateHash()).isEqualTo(state);
+    assertThat(proposalItem(read(get("/api/v1/review").param("userId", user)), id).path("id"))
+        .isEqualTo(itemId);
+    mvc.perform(resolve(itemId.asString(), user, "KEEP_BOTH")).andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void decidingOnTheDreamingPathsClosesTheItem() throws Exception {
+    var user = "u-queue-close";
+    store(user, "Jordan likes coffee.");
+    var accepted = read(post("/api/v1/dreaming/run").param("userId", user)).path("id").asString();
+    mvc.perform(post("/api/v1/dreaming/proposals/" + accepted + "/accept").param("userId", user))
+        .andExpect(status().isOk());
+    // The stub dream folds the oldest open record: give the second run one to fold.
+    store(user, "Jordan likes tea too.");
+    var rejected = read(post("/api/v1/dreaming/run").param("userId", user)).path("id").asString();
+    mvc.perform(post("/api/v1/dreaming/proposals/" + rejected + "/reject").param("userId", user))
+        .andExpect(status().isOk());
+
+    assertThat(read(get("/api/v1/review").param("userId", user))).isEmpty();
+    var closed = read(get("/api/v1/review").param("userId", user).param("status", "RESOLVED"));
+    assertThat(proposalItem(closed, accepted).path("resolution").path("action").asString())
+        .isEqualTo("ACCEPT_CANDIDATE");
+    assertThat(proposalItem(closed, rejected).path("resolution").path("action").asString())
+        .isEqualTo("DISMISS");
+  }
+
+  private org.springframework.test.web.servlet.RequestBuilder resolve(
+      String itemId, String user, String action) throws Exception {
+    return post("/api/v1/review/" + itemId + "/resolve")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(
+            json.writeValueAsString(
+                Map.of("userId", user, "action", action, "authority", "HUMAN")));
+  }
+
+  private static JsonNode proposalItem(JsonNode items, String proposalId) {
+    for (var item : items) {
+      if (item.path("candidateId").asString().equals(proposalId)) {
+        return item;
+      }
+    }
+    throw new AssertionError("no review item for proposal " + proposalId + " in " + items);
+  }
+
   private void store(String user, String text) throws Exception {
     mvc.perform(
             post("/api/v1/memories")

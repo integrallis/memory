@@ -23,6 +23,9 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.Trust;
 import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.api.review.ResolutionRefusedException;
+import com.integrallis.memory.api.review.ReviewItem;
+import com.integrallis.memory.api.review.ReviewResolution;
 import com.integrallis.memory.api.security.AccessMode;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.security.PrincipalType;
@@ -84,6 +87,16 @@ import java.util.function.Function;
  * <p><b>Who may review.</b> Listing and reading a diff need what reading a proposal needs: the
  * caller acts for the segment and is not an agent while agent memories are private (#83). Accepting
  * and rejecting are writes, so a read-only attachment is refused as well (#23).
+ *
+ * <p><b>One queue (#84).</b> Dreaming opens a {@link ReviewItem.Kind#PROPOSAL PROPOSAL} review item
+ * for every proposal with changes, so the review queue lists proposals beside conflicts and
+ * inferred records. The queue is an index, not a second path: resolving the item ({@code
+ * Memory.resolve}) calls {@link #accept} or {@link #reject} here, with the same compare-and-set,
+ * refusals and journal lines; and accepting or rejecting here closes the item, so the queue and the
+ * proposal listing cannot disagree. The item is closed only when the proposal was decided: a stale
+ * or refused acceptance leaves it open. Opening and closing it write no record and no journal line,
+ * so neither moves the state hash, and a rejection still leaves the journal byte-for-byte
+ * unchanged.
  */
 public final class ProposalReview {
 
@@ -236,8 +249,20 @@ public final class ProposalReview {
    * @return whether a proposal was kept under the id for this segment
    */
   public boolean reject(Principal who, MemoryScope scope, String id) {
+    return reject(
+        who,
+        scope,
+        id,
+        closing(ReviewResolution.Action.DISMISS, who, WriteAuthority.CONSOLIDATION, "rejected"));
+  }
+
+  private boolean reject(Principal who, MemoryScope scope, String id, ReviewResolution closing) {
     requireReviewer(who, scope, "reject proposals of");
-    return held(scope, id).isPresent() && cadence.discard(id).isPresent();
+    var rejected = held(scope, id).isPresent() && cadence.discard(id).isPresent();
+    if (rejected) {
+      engine.closeProposalReview(scope.segment(), id, closing);
+    }
+    return rejected;
   }
 
   /**
@@ -252,6 +277,18 @@ public final class ProposalReview {
    *     landed
    */
   public Acceptance accept(Principal who, MemoryScope scope, String id) {
+    return accept(
+        who,
+        scope,
+        id,
+        closing(
+            ReviewResolution.Action.ACCEPT_CANDIDATE,
+            who,
+            WriteAuthority.CONSOLIDATION,
+            "accepted"));
+  }
+
+  private Acceptance accept(Principal who, MemoryScope scope, String id, ReviewResolution closing) {
     requireReviewer(who, scope, "accept proposals of");
     var segment = scope.segment();
     var proposal =
@@ -293,8 +330,104 @@ public final class ProposalReview {
           if (cadence.discard(id).isEmpty()) {
             throw StaleProposalException.decided(id, current);
           }
-          return commit(who, segment, proposal, records, lookup);
+          return commit(who, segment, proposal, records, lookup, closing);
         });
+  }
+
+  /**
+   * Settles a {@link ReviewItem.Kind#PROPOSAL PROPOSAL} review item (#84) by deciding its proposal:
+   * ACCEPT_CANDIDATE is {@link #accept}, KEEP_INCUMBENT and DISMISS are {@link #reject}, and the
+   * item is closed with the resolver's action, authority and reason. KEEP_BOTH has no meaning for a
+   * proposal and is refused.
+   *
+   * <p>The resolver's authority is judged by the segment's write policy as any resolution is
+   * (#164): one that may not admit is refused for every action, and one that may not supersede is
+   * refused acceptance of a proposal that closes a record. Unlike a conflict's refusal, this one is
+   * not journalled: a REFUSED line would move the segment's state hash, and so make stale the very
+   * proposal the refusal left standing. Nothing is written and the item stays open.
+   *
+   * <p>An item whose proposal is no longer held (dropped, or decided elsewhere between listing and
+   * resolving) is closed by KEEP_INCUMBENT or DISMISS, there being nothing to reject; acceptance is
+   * refused with {@link NoSuchElementException} and the item left open.
+   *
+   * @return the closed item
+   */
+  ReviewItem resolve(
+      Principal who,
+      MemoryScope scope,
+      ReviewItem item,
+      ReviewResolution.Action action,
+      WriteAuthority authority,
+      String reason) {
+    Objects.requireNonNull(item, "item");
+    Objects.requireNonNull(action, "action");
+    Objects.requireNonNull(authority, "authority");
+    requireReviewer(who, scope, "resolve proposals of");
+    if (item.kind() != ReviewItem.Kind.PROPOSAL) {
+      throw new IllegalArgumentException("review " + item.id() + " is not a proposal");
+    }
+    if (action == ReviewResolution.Action.KEEP_BOTH) {
+      throw new IllegalArgumentException(
+          "review "
+              + item.id()
+              + " is a proposal: accept it, or keep the current generation or dismiss it;"
+              + " KEEP_BOTH does not apply");
+    }
+    var segment = scope.segment();
+    var proposalId = item.candidateId();
+    var proposal = held(segment, proposalId);
+    var accepting = action == ReviewResolution.Action.ACCEPT_CANDIDATE;
+    requireMayResolve(
+        segment, authority, accepting && proposal.map(ProposalReview::closes).orElse(false));
+    var closing = closing(action, who, authority, reason);
+    if (accepting) {
+      accept(who, scope, proposalId, closing);
+    } else if (!reject(who, scope, proposalId, closing)) {
+      engine.closeProposalReview(
+          segment,
+          proposalId,
+          closing(
+              action,
+              who,
+              authority,
+              (reason == null || reason.isBlank() ? "" : reason + "; ")
+                  + "proposal no longer held"));
+    }
+    return engine
+        .reviewItem(segment, item.id())
+        .filter(closed -> closed.status() == ReviewItem.Status.RESOLVED)
+        .orElseThrow(() -> new NoSuchElementException("no open review item " + item.id()));
+  }
+
+  /** The resolver's authority under the segment's write policy, as any resolution's is (#164). */
+  private void requireMayResolve(MemoryScope segment, WriteAuthority authority, boolean closes) {
+    var policy = engine.writePolicies().forScope(segment);
+    if (!policy.mayAdmit(authority)) {
+      throw new ResolutionRefusedException(
+          "authority " + authority + " may not write in this scope (" + policy.describe() + ")");
+    }
+    if (closes && !policy.maySupersede(authority)) {
+      throw new ResolutionRefusedException(
+          "authority "
+              + authority
+              + " may not supersede in this scope ("
+              + policy.describe()
+              + ")");
+    }
+  }
+
+  /** Whether accepting the proposal closes a record: a SUPERSEDE or an INVALIDATE. */
+  private static boolean closes(ProposedGeneration proposal) {
+    return proposal.changes().stream()
+        .anyMatch(
+            c ->
+                c.operation() == Change.Operation.SUPERSEDE
+                    || c.operation() == Change.Operation.INVALIDATE);
+  }
+
+  private ReviewResolution closing(
+      ReviewResolution.Action action, Principal who, WriteAuthority authority, String reason) {
+    return new ReviewResolution(action, who.id(), authority, clock.instant(), reason);
   }
 
   /** Applies the changes in order; called holding the write lock, after the precondition held. */
@@ -303,7 +436,8 @@ public final class ProposalReview {
       MemoryScope segment,
       ProposedGeneration proposal,
       List<Optional<MemoryRecord>> records,
-      Function<String, float[]> lookup) {
+      Function<String, float[]> lookup,
+      ReviewResolution closing) {
     var id = proposal.id();
     var now = clock.instant();
     var applied = new ArrayList<Applied>(proposal.changes().size());
@@ -329,10 +463,17 @@ public final class ProposalReview {
                 + ") failed: "
                 + e.getMessage();
         engine.journalProposalAccepted(segment, id, detail, now);
+        // The proposal is no longer held, so its item is closed too, saying what happened.
+        engine.closeProposalReview(
+            segment,
+            id,
+            new ReviewResolution(
+                closing.action(), closing.by(), closing.authority(), closing.at(), detail));
         throw new AcceptanceIncompleteException(detail, applied, e);
       }
     }
     engine.journalProposalAccepted(segment, id, detailOf(who, proposal, applied), now);
+    engine.closeProposalReview(segment, id, closing);
     return new Acceptance(
         id, proposal.basis(), who.id(), applied, Generation.of(engine, segment).stateHash());
   }
@@ -434,13 +575,7 @@ public final class ProposalReview {
       throw new ProposalRefusedException(
           "authority CONSOLIDATION may not write in this scope (" + policy.describe() + ")");
     }
-    var closes =
-        changes.stream()
-            .anyMatch(
-                c ->
-                    c.operation() == Change.Operation.SUPERSEDE
-                        || c.operation() == Change.Operation.INVALIDATE);
-    if (closes && !policy.maySupersede(WriteAuthority.CONSOLIDATION)) {
+    if (closes(proposal) && !policy.maySupersede(WriteAuthority.CONSOLIDATION)) {
       throw new ProposalRefusedException(
           "authority CONSOLIDATION may not supersede in this scope (" + policy.describe() + ")");
     }

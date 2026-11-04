@@ -21,7 +21,9 @@ import com.integrallis.memory.api.review.ResolutionRefusedException;
 import com.integrallis.memory.api.review.ReviewItem;
 import com.integrallis.memory.api.review.ReviewResolution;
 import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.core.dreaming.StaleProposalException;
 import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.facade.ProposalReview;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.server.api.dto.ApiResponse;
 import java.util.List;
@@ -48,6 +50,13 @@ import org.springframework.web.bind.annotation.RestController;
  * journalled admission naming the resolver. Listing is a read; resolving is a write, so a caller
  * that does not act for the segment, a read-only attachment, or an authority the segment's write
  * policy refuses is 403. An unknown or already-settled item is 404; a malformed parameter is 400.
+ *
+ * <p>The list includes dreamed proposals (#29) as items of kind {@code PROPOSAL}, whose {@code
+ * candidateId} is the proposal id that {@code /api/v1/dreaming/proposals/{id}/diff} renders.
+ * Resolving one decides the proposal: ACCEPT_CANDIDATE accepts it, KEEP_INCUMBENT or DISMISS
+ * rejects it, KEEP_BOTH is 400. Acceptance answers as {@code /api/v1/dreaming} does: a segment that
+ * moved since the proposal is 409 with the current state hash as the ETag, a proposal refused
+ * before any write or applied only in part is 409, and in each refused case the item stays open.
  */
 @RestController
 @RequestMapping("/api/v1/review")
@@ -121,6 +130,23 @@ public class ReviewController {
       throw new IllegalArgumentException(key + " is required");
     }
     return value;
+  }
+
+  /** A proposal whose segment moved since its basis: nothing applied, the item stays open. */
+  @ExceptionHandler(StaleProposalException.class)
+  public ResponseEntity<ApiResponse<Void>> stale(StaleProposalException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .eTag("\"" + e.currentState() + "\"")
+        .body(ApiResponse.error(e.getMessage()));
+  }
+
+  /** A proposal refused before any write, or applied only in part; as on the dreaming paths. */
+  @ExceptionHandler({
+    ProposalReview.ProposalRefusedException.class,
+    ProposalReview.AcceptanceIncompleteException.class
+  })
+  public ResponseEntity<ApiResponse<Void>> refused(RuntimeException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(e.getMessage()));
   }
 
   @ExceptionHandler(NoSuchElementException.class)
