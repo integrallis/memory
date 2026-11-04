@@ -83,6 +83,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - Refusals are 403.
   - `Memory` gains principal-taking `compactSession`, `extract`, `maintain`, `deduplicate` and
     `consolidate`, each with an isolation conformance cell.
+- Deduplication examines every live memory's live neighbours (#220). It sized each neighbour
+  search at the number of currently-valid memories but searched without a validity filter, so
+  retired memories, which stay indexed, took slots and a live duplicate ranked behind a retired one
+  was never examined. The search is now filtered to memories valid at the pass's instant.
 - A pair whose similarity is exactly the near-duplicate threshold (admission) or the
   deduplication threshold (`Compaction.deduplicate`, `/maintenance`) now counts as at the
   threshold, as documented (#219). Index scores are `float` and the thresholds `double`; a pair at

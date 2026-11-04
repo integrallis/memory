@@ -133,7 +133,11 @@ public final class Compaction {
       }
       var neighbours =
           store.searchVectors(
-              vector.get(), live.size(), MemoryFilter.any().inScope(scope.segment()));
+              vector.get(),
+              live.size(),
+              // Valid now, as the budget counts (#220): retired memories stay indexed, and without
+              // this they took slots and pushed a live duplicate out of the top live.size().
+              MemoryFilter.any().inScope(scope.segment()).validAt(now));
       for (var neighbour : neighbours) {
         if (neighbour.id().equals(original.id())
             || retired.contains(neighbour.id())
