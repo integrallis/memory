@@ -34,7 +34,8 @@ import org.springframework.test.web.servlet.MockMvc;
  * #36/#37: a profile file sets the server's policy, and /config reports the profile's name, hash
  * and every field as applied — the same settings the individual properties would have set.
  */
-@SpringBootTest(properties = "memory.server.profile=src/test/resources/profiles/harness.yml")
+@SpringBootTest(
+    properties = "memory.server.profile=src/test/resources/test-profiles/harness-test.yml")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class ProfileHttpTest {

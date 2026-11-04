@@ -46,7 +46,48 @@ public final class ProfileLoader {
     SECTIONS.put("review", List.of("enabled"));
   }
 
+  /**
+   * The profiles shipped as resources under {@code profiles/<name>.yml} (#41), in the order the
+   * segment analysis lists them. Each file documents the evidence behind every setting.
+   */
+  public static final List<String> BUNDLED = List.of("swe", "harness", "enterprise", "assistant");
+
   private ProfileLoader() {}
+
+  /**
+   * What {@code memory.server.profile} names: a shipped profile by its name, or otherwise a file. A
+   * shipped name always means the shipped file, so a file of the same name in the working directory
+   * is not consulted; load it by a path that is not a bare name ({@code ./swe}).
+   *
+   * @param nameOrPath a name in {@link #BUNDLED}, or a path to a profile file
+   * @throws IllegalArgumentException when it is neither, naming the shipped profiles
+   * @throws java.io.IOException when the file exists and cannot be read
+   */
+  public static MemoryProfile resolve(String nameOrPath) throws java.io.IOException {
+    var value = nameOrPath.trim();
+    if (BUNDLED.contains(value)) {
+      var resource = "profiles/" + value + ".yml";
+      try (var in = ProfileLoader.class.getClassLoader().getResourceAsStream(resource)) {
+        if (in == null) {
+          throw new IllegalStateException(
+              "shipped profile " + resource + " is not on the classpath");
+        }
+        return load(
+            new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8),
+            "classpath:" + resource);
+      }
+    }
+    var path = java.nio.file.Path.of(value);
+    if (!java.nio.file.Files.isRegularFile(path)) {
+      throw new IllegalArgumentException(
+          "memory.server.profile '"
+              + value
+              + "' is neither a shipped profile ("
+              + String.join(", ", BUNDLED)
+              + ") nor a file");
+    }
+    return load(java.nio.file.Files.readString(path), path.toString());
+  }
 
   /**
    * @param yaml the profile text

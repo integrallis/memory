@@ -1,0 +1,68 @@
+# status: one setting is measured (admission.supersede, on conflict resolution); the five moved
+#   off the library defaults (may-supersede, agent-private, validator, events, review) are design
+#   decisions or judgements with no measurement of this profile behind them. No arm in
+#   benchmark-results/ has run under this profile.
+#
+# The enterprise knowledge-layer deployment (segment-directions-2026-10-31.md section 6.1,
+# enterprise row): a pipeline under a schema writes atomised claims, people review the vocabulary
+# and the conflicts, agents' feedback is admitted but does not retire what the pipeline wrote,
+# validity closes on system-of-record events, and tenants and agents are isolated. Select with
+# memory.server.profile=enterprise.
+#
+# Not expressible in a profile yet, so not set here: supersession scoped to conflict-bearing types
+# (#39, open), the declared vocabulary, ttl and expiration, the 3-hop walk and temporal scoping
+# (retrieval properties), crypto-shred erasure (memory.server.erasure.*), and scheduled
+# condensation.
+name: enterprise
+admission:
+  # measured: adjudication is worth +30.4 on MemoryAgentBench conflict resolution (E91, n=3 per
+  #   arm, 63.79 +/- 0.69 against 33.38 +/- 0.38; restated in E92), and the current build holds
+  #   the cell at 62.79 +/- 2.25 with supersede=true asserted from /config
+  #   (E110, benchmark-results/2026-10-31-w0-rebaseline/). It costs -2.60 [-4.41, -0.79] on
+  #   Accurate_Retrieval, where conflicts are absent (E107); per-type scoping meant to avoid the
+  #   cost is #39, open, so this profile carries the blanket setting with that known cost.
+  supersede: true
+  # default: every authority may admit. Agents' feedback is admitted as procedural memory
+  #   (segment-directions section 6.1, enterprise row).
+  may-admit: "ALL"
+  # design: #22 and segment-directions section 6.1 (enterprise: a pipeline under a schema, a
+  #   human-reviewed vocabulary). Only HUMAN, VERIFIER, PIPELINE, IMPORT and CONSOLIDATION may
+  #   retire a claim; AGENT, AGENT_TOOL, HOOK and FILE_EDIT writes are stored beside the incumbent
+  #   (SupersessionDenied) and, with the review queue below, wait for a person. Unmeasured. The
+  #   conflict-resolution harness writes as IMPORT (memory-bench/harness/run_memory_bench.py), which
+  #   this policy still lets supersede, but E110 was not run under it.
+  may-supersede: "HUMAN,VERIFIER,PIPELINE,IMPORT,CONSOLIDATION"
+  # default: no per-scope override. Scopes name tenants and users, which a shipped file cannot know.
+  scopes: ""
+isolation:
+  # judgement: off. Pipelines and people write here, and neither carries an agent component.
+  require-agent: false
+  # judgement: off. Pipeline and import writes have no session.
+  require-session: false
+  # judgement: on. An agent's memories are private to it; another agent reads them only through an
+  #   explicit grant, and each withheld read is an ACCESS_DENIED journal line (#83,
+  #   docs/agent-isolation.md). Visibility per agent as an ACL principal is TencentDB's practice
+  #   (read in its source, recorded in #83), not a measurement. The poisoning run that would bound
+  #   cross-agent contamination (#56) has not been made.
+  agent-private: true
+  # default: no grants. A grant names two agents, which a shipped file cannot know (#83).
+  grants: ""
+validation:
+  # judgement: following the design in #59, a memory that attests a computation (sum, product,
+  #   sha256) is re-run on read; a tampered output or input is refuted and withheld, and an
+  #   asserted memory is unresolvable and still handed out with its status
+  #   (docs/attested-computation.md). The system-of-record check the segment row asks for needs an
+  #   application lookup (KeyValueValidator) that a profile cannot name. Hit rate and read overhead
+  #   are unmeasured.
+  validator: "attested-computation"
+  # default: no root, as there is no file-citation validator.
+  file-root: ""
+events:
+  # design: #26 and segment-directions section 6.1 (enterprise: bi-temporal validity). A system of
+  #   record closes the claims an external change retires through POST /api/v1/events, with a
+  #   reason. Unmeasured.
+  enabled: true
+review:
+  # design: #84. Conflicts admission leaves standing (an agent's claim against a pipeline's it may
+  #   not supersede, an untrusted claim against a trusted one) wait for a person. Unmeasured.
+  enabled: true
