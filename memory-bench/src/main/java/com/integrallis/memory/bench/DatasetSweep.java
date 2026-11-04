@@ -53,6 +53,8 @@ import java.util.Map;
  *       a short name, a modeljars coordinate, {@code identity} (a control that keeps retrieval
  *       order), or {@code off}, the default
  *   <li>{@code -Dmemory.bench.rerankOverFetch=3} — candidates per result handed to the reranker
+ *   <li>{@code -Dmemory.bench.rerankPairs=pairs.jsonl} — also record every pair the reranking stage
+ *       is handed, for {@link RerankWindowProbe}
  *   <li>{@code -Dmemory.bench.perQuery=out.tsv} — also write every query's outcome per
  *       configuration, so shards merge exactly rather than from rounded means
  * </ul>
@@ -201,6 +203,11 @@ public final class DatasetSweep {
       var rerankOverFetch = Integer.getInteger("memory.bench.rerankOverFetch", 3);
       try (var stage = RerankStage.open(System.getProperty("memory.bench.rerank", "off"))) {
         var reranker = stage.reranker();
+        var pairsFile = System.getProperty("memory.bench.rerankPairs");
+        if (reranker != null && pairsFile != null && !pairsFile.isBlank()) {
+          reranker.recordPairs(Path.of(pairsFile));
+          System.out.println("Recording rerank pairs to " + Path.of(pairsFile).toAbsolutePath());
+        }
         System.out.println(
             reranker == null
                 ? "Reranker: off"
@@ -212,6 +219,9 @@ public final class DatasetSweep {
               System.out.println(name);
               System.out.println("  configuration          recall@k      MRR   settings");
               for (var ablation : cases) {
+                if (reranker != null) {
+                  reranker.label(ablation.name());
+                }
                 var result =
                     evaluate(
                         embedder.dimension(),
@@ -306,6 +316,9 @@ public final class DatasetSweep {
 
     @Override
     public void close() {
+      if (reranker != null) {
+        reranker.closePairs();
+      }
       if (owned != null) {
         try {
           owned.close();
