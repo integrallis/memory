@@ -73,6 +73,9 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- `/api/v1/config` reports `embedderWorkers` as the pool size the server opens (#240). With the
+  default `memory.server.embedder-workers=0` ("auto": a third of the cores, at least one) it
+  reported `0`, a size no pool ever had, and results recorded that beside their numbers.
 - `memory.server.sessions.auto-compact=true` without a summarizer stops the server at start,
   naming both settings (#239). It started, promoted turns on an over-budget append and never
   folded them, while `/api/v1/config` reported `sessionAutoCompact=true`, the value the

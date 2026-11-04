@@ -50,6 +50,15 @@ public class MemoryServerConfig {
   static final String MINILM =
       "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2";
 
+  /**
+   * How many embedder instances {@code memory.server.embedder-workers} opens: the setting when
+   * positive, otherwise ("auto", 0) about a third of the cores and at least one. One function for
+   * the bean and for {@code /config}, so the reported value is the one that runs (#240).
+   */
+  public static int embedderPoolSize(int workers) {
+    return workers > 0 ? workers : Math.max(1, Runtime.getRuntime().availableProcessors() / 3);
+  }
+
   @Bean
   @Profile("!test")
   public Embedder embedder(
@@ -65,8 +74,7 @@ public class MemoryServerConfig {
         };
     // One instance saturates only a few cores; default to roughly a third of them, as the bench
     // harness does, so concurrent stores actually use the machine. 0 = auto.
-    var poolSize =
-        workers > 0 ? workers : Math.max(1, Runtime.getRuntime().availableProcessors() / 3);
+    var poolSize = embedderPoolSize(workers);
     if (poolSize == 1) {
       System.out.println("[memory-server] embedder tier: " + tier + " (" + coordinate + ")");
       return ModelJarsEmbedder.open(coordinate);
