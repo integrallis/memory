@@ -11,6 +11,8 @@ plugins {
 dependencies {
     implementation(project(":memory-core"))
     implementation(project(":memory-security"))
+    // Proposal review (#29): ProposalReview, run over this rig's own stores.
+    implementation(project(":memory-facade"))
     implementation(project(":memory-store-embedded"))
     implementation(project(":memory-inference"))
     implementation("org.modeljars:modeljars:${providers.gradleProperty("modeljarsVersion").get()}")

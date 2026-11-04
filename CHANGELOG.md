@@ -224,6 +224,40 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Review and acceptance of dreaming proposals (#29). `ProposalReview` (memory-facade; `Memory`
+  delegates) lists a segment's kept proposals, renders one as a `ProposalDiff` (each change's
+  target as the segment holds it now, what the change writes, and its deliberation), accepts it,
+  or rejects it. REST: `GET /api/v1/dreaming/proposals`, `GET /proposals/{id}/diff`,
+  `POST /proposals/{id}/accept` and `POST /proposals/{id}/reject`.
+  - Acceptance is a compare-and-set. Under the store's write lock (`MemoryStore.atomically`), the
+    segment's `Generation.stateHash()` must equal the state the proposal recorded. Otherwise
+    `StaleProposalException` (REST 409, ETag = current state) names what changed (state, record
+    count, journal lines written since, cited records that moved), and nothing is applied. Of two
+    acceptances on one basis, one wins.
+  - Each change is written as the accepting principal through the path a direct write takes:
+    `SecuredMemoryStore.admit`, `supersede`, `invalidate` and `verify`. Records are stamped
+    `authority=CONSOLIDATION` and `proposal=<id>`. A new `PROPOSAL_ACCEPTED` journal line, with
+    record id `(proposal)`, ties the changes together.
+  - Acceptance is refused before any write (`ProposalRefusedException`) when the write policy does
+    not let `CONSOLIDATION` write or supersede, a target is unreachable or already closed, or a
+    proposed id is already in use, since admitting under it would overwrite a record.
+  - Rejection discards the proposal and writes nothing, the journal included.
+  - Listing and diffs need what reading a proposal needs. Accepting and rejecting also refuse a
+    read-only attachment.
+  - Tests: `ProposalReviewTest`, including a seeded never-delete property over 25 segments, a
+    byte-for-byte rejection check, a write racing acceptance's preparation, and concurrent
+    acceptances. Also `GenerationStateHashTest` and `ProposalReviewHttpTest`.
+- `Generation.stateHash()` and `Generation.Basis.state`. The state hash is the content hash
+  without access state and without read-side `(read)` journal lines, the two writes that do not
+  take the store's lock, so a recall no longer makes a proposal stale. The serialised basis gains
+  an optional `state` member, still format version 1. The fixture was regenerated, and the
+  pre-#29 lines are kept as `proposal-v1-without-state.ndjson`, which still read.
+- `DreamCadence.proposals(segment)` and `DreamCadence.discard(id)`. The server picks up a `Dream`
+  bean when one is defined.
+- Workbench page "Proposals" (`/proposals`). It dreams over a user's memories with a demo stage
+  (`RestatementStage`, which folds restatements that differ only in case or punctuation; it has
+  not been measured), shows the diff, and accepts or rejects through `ProposalReview`. A refused
+  acceptance shows the message naming what changed.
 - Workbench scenario "The Fix Lands" (`/scenarios/fix-lands`, #26): four claims are stored with a
   subject and predicate, a deploy event (`deploy`, `checkout-service`, `issue.*`, `CORRECTED`,
   reference to the PR and deploy) closes the two incident claims through the secured store, a

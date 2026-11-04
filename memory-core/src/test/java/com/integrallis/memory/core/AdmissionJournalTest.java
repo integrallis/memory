@@ -129,6 +129,8 @@ class AdmissionJournalTest {
       journal.record(entry(outcome, "d"));
     }
 
+    // The fifteenth is an accepted dreaming proposal (#29): the line tying together the lines its
+    // changes wrote on their own paths.
     // The fourteenth is a scope's construction being recorded (#55): not a decision about a
     // record, but the line that says which model and settings the following ones were made under.
     // The thirteenth is an invalidation event that matched nothing (#26).
@@ -144,8 +146,8 @@ class AdmissionJournalTest {
     // admission at all: the memory was already stored, and someone checked it. An outcome added
     // without a writer, or a decision added without an outcome, would leave an invisible hole in
     // the trail -- exactly the failure an audit log must not have.
-    assertThat(AdmissionJournal.Outcome.values()).hasSize(14);
-    assertThat(sink).hasSize(14);
+    assertThat(AdmissionJournal.Outcome.values()).hasSize(15);
+    assertThat(sink).hasSize(15);
   }
 
   private static AdmissionJournal.Entry forScope(long sequence, String scope, String subject) {

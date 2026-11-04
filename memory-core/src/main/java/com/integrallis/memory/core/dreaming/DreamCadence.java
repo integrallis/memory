@@ -369,6 +369,24 @@ public final class DreamCadence implements AutoCloseable {
     return Optional.ofNullable(proposals.get(Objects.requireNonNull(id, "id")));
   }
 
+  /** The kept proposals for a segment, oldest first; what a reviewer lists (#29). */
+  public List<ProposedGeneration> proposals(MemoryScope segment) {
+    Objects.requireNonNull(segment, "segment");
+    synchronized (proposals) {
+      return proposals.values().stream().filter(p -> p.scope().sameSegment(segment)).toList();
+    }
+  }
+
+  /**
+   * Stops keeping a proposal (#29): what rejection does, and what acceptance does once it has
+   * committed. Removal is atomic, so of two callers discarding one id exactly one receives it.
+   *
+   * @return the proposal that was kept under the id, or empty when none was
+   */
+  public Optional<ProposedGeneration> discard(String id) {
+    return Optional.ofNullable(proposals.remove(Objects.requireNonNull(id, "id")));
+  }
+
   /** The most recently completed run, if any. */
   public Optional<Run> lastRun() {
     return Optional.ofNullable(lastRun.get());
