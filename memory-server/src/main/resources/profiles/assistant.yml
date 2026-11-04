@@ -1,0 +1,52 @@
+# status: every setting is the library default; nothing is moved. E112 (judged LongMemEval-S,
+#   whose knowledge-update subset segment-directions section 6.3 names as this segment's measure)
+#   and E113 (judged LoCoMo-10) ran with supersede=true reported by their servers; their /config
+#   did not report the write policy (#22), isolation (#83), validator (#25), events (#26) or review
+#   queue (#84), so those values are not on record for them. Neither was run under this file, and
+#   no setting here is a measured choice: the defaults were not compared against alternatives on
+#   this segment.
+#
+# The personal-assistant deployment (segment-directions-2026-10-31.md section 6.1, assistant row):
+# automatic extraction with user controls, the user's own edits and corrections, one memory per
+# user. Select with memory.server.profile=assistant.
+#
+# Not expressible in a profile yet, so not set here: the profile types (identity, preferences,
+# decision log, projects; #40 ships identity and decision types), the over-personalisation guard
+# (unmeasured; segment-directions section 6.3 lists the probe as missing) and the periodic profile
+# rebuild.
+name: assistant
+admission:
+  # default: the setting E112 and E113 ran under (supersede=true in
+  #   benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/r2-cpx62/config-before.json and
+  #   benchmark-results/2026-11-01-w1.3-locomo-judged/raw/judged-r1-cpx62/config-before.json), so a
+  #   correction can retire the claim it contradicts. Not compared against supersede=false on this
+  #   segment; E107 measured its cost off conflict-bearing data at -2.60 on Accurate_Retrieval, and
+  #   per-type scoping (#39) is open.
+  supersede: true
+  # default: every authority may admit; extraction and the user both write.
+  may-admit: "ALL"
+  # default: every authority may supersede, so the user's own edit may retire an extracted claim.
+  may-supersede: "ALL"
+  # default: no per-scope override. Scopes name tenants and users, which a shipped file cannot know.
+  scopes: ""
+isolation:
+  # default: off. The isolation unit is the user (segment-directions section 6.1: "per user"),
+  #   which the namespace and user scope already are; one assistant acts for each user.
+  require-agent: false
+  # default: off. Memories carry across conversations.
+  require-session: false
+  # default: off. One assistant per user, so there is no other agent to isolate from.
+  agent-private: false
+  # default: no grants (#83).
+  grants: ""
+validation:
+  # default: no validator. A preference has no source of truth to check against.
+  validator: "none"
+  # default: no root, as there is no file-citation validator.
+  file-root: ""
+events:
+  # default: off. The user's edits arrive through the memory endpoints, not a webhook.
+  enabled: false
+review:
+  # default: off. The user resolves by editing; there is no separate reviewer.
+  enabled: false

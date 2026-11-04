@@ -316,10 +316,11 @@ public class MemoryServerConfig {
   }
 
   /**
-   * The deployment's policy as one object (#36): a profile file when {@code memory.server.profile}
-   * names one (which then supplies every policy setting below), otherwise the individual
-   * properties, as the profile {@code adhoc}. Everything that applies policy reads this bean, so a
-   * setting means the same thing on every path.
+   * The deployment's policy as one object (#36): a shipped profile ({@code swe}, {@code harness},
+   * {@code enterprise}, {@code assistant}, #41) or a profile file when {@code
+   * memory.server.profile} names one (which then supplies every policy setting below), otherwise
+   * the individual properties, as the profile {@code adhoc}. Everything that applies policy reads
+   * this bean, so a setting means the same thing on every path.
    */
   @Bean
   public com.integrallis.memory.server.profile.MemoryProfile memoryProfile(
@@ -338,12 +339,15 @@ public class MemoryServerConfig {
       @Value("${memory.server.review.enabled:false}") boolean reviewQueue)
       throws java.io.IOException {
     if (profileFile != null && !profileFile.isBlank()) {
-      var path = java.nio.file.Path.of(profileFile);
-      var profile =
-          com.integrallis.memory.server.profile.ProfileLoader.load(
-              java.nio.file.Files.readString(path), path.toString());
+      // A shipped profile by name (#41: swe, harness, enterprise, assistant), or a file.
+      var profile = com.integrallis.memory.server.profile.ProfileLoader.resolve(profileFile);
       System.out.println(
-          "[memory-server] profile: " + profile.name() + " (" + profile.hash() + ") from " + path);
+          "[memory-server] profile: "
+              + profile.name()
+              + " ("
+              + profile.hash()
+              + ") from "
+              + profileFile.trim());
       return profile;
     }
     return new com.integrallis.memory.server.profile.MemoryProfile(

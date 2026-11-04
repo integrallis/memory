@@ -1,0 +1,55 @@
+# status: one setting moved off the library defaults (isolation.require-agent), and it is a
+#   judgement with no measurement behind it. The remaining settings are the library defaults that
+#   the segment's benchmark (LongMemEval, segment-directions section 6.3) ran under in E112, judged
+#   LongMemEval-S (68.07 +/- 0.42, n=3), whose server reported supersede=true before ingest
+#   (benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/r2-cpx62/config-before.json). E112
+#   was not run under this profile: its harness writes carry no agentId, which this profile refuses.
+#
+# The agent-harness deployment (segment-directions-2026-10-31.md section 6.1, harness row): the
+# agent writes, many agents share one store, a dreaming job proposes new generations from the old
+# one plus sessions. Select with memory.server.profile=harness.
+#
+# Not expressible in a profile yet, so not set here: per-store read-only/read-write mounts
+# (attachments, #23, configured per principal), contentHash write preconditions, the recall budget,
+# per-store TTL and the dreaming cadence (#30's memory.server.dreaming.* properties).
+name: harness
+admission:
+  # default: the setting E112 ran under (config-before.json above reports supersede=true). It is
+  #   not a measured choice: E112 did not compare it against supersede=false, and E107 measured its
+  #   cost off conflict-bearing data at -2.60 on Accurate_Retrieval. #39 (per-type scoping) is open.
+  supersede: true
+  # default: every authority may admit; in a harness the agent is the writer (segment-directions
+  #   section 6.1). E112 predates the write policy (#22).
+  may-admit: "ALL"
+  # default: every authority may supersede, so the agent and the dreaming job can retire what is
+  #   stale. E112 predates the write policy (#22).
+  may-supersede: "ALL"
+  # default: no per-scope override. Scopes name tenants and users, which a shipped file cannot know.
+  scopes: ""
+isolation:
+  # judgement: on. Many agents share one store (segment-directions section 6.1, harness row), so
+  #   every write names the agent that made it and the journal can say which one did. TencentDB
+  #   makes the agent mandatory on every write (read in its source, recorded in #83); that is field
+  #   practice, not a measurement. Unmeasured here: docs/agent-isolation.md, "Not yet measured".
+  require-agent: true
+  # judgement: off. Long-term memories outlive the session that wrote them.
+  require-session: false
+  # judgement: off. The agents of one harness share what they learn; a deployment that runs agents
+  #   which must not read each other copies this file and turns it on with grants.
+  agent-private: false
+  # default: no grants. A grant names two agents, which a shipped file cannot know (#83).
+  grants: ""
+validation:
+  # default: no validator. A harness has no source of truth to check against (segment-directions
+  #   section 6.1 lists none for this row), and a check on read is a write on read (#25).
+  validator: "none"
+  # default: no root, as there is no file-citation validator.
+  file-root: ""
+events:
+  # default: off. Harness invalidation is job-driven stale removal, not external events
+  #   (segment-directions section 6.1, harness row).
+  enabled: false
+review:
+  # default: off. Dreaming's output is a proposed generation (#27, docs/dreaming.md) whose review
+  #   is #29 (open), not the conflict queue.
+  enabled: false

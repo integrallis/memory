@@ -28,14 +28,14 @@ import org.junit.jupiter.api.Test;
 class ProfileLoaderTest {
 
   private static String resource(String name) throws Exception {
-    try (var in = ProfileLoaderTest.class.getResourceAsStream("/profiles/" + name)) {
+    try (var in = ProfileLoaderTest.class.getResourceAsStream("/test-profiles/" + name)) {
       return new String(in.readAllBytes(), StandardCharsets.UTF_8);
     }
   }
 
   @Test
   void aProfileLoadsAndEveryFieldIsReadable() throws Exception {
-    var profile = ProfileLoader.load(resource("harness.yml"), "harness.yml");
+    var profile = ProfileLoader.load(resource("harness-test.yml"), "harness-test.yml");
 
     assertThat(profile.name()).isEqualTo("harness-test");
     assertThat(
@@ -54,7 +54,7 @@ class ProfileLoaderTest {
 
   @Test
   void aRoundTripIsTheIdentity() throws Exception {
-    var once = ProfileLoader.load(resource("harness.yml"), "harness.yml");
+    var once = ProfileLoader.load(resource("harness-test.yml"), "harness-test.yml");
     var twice = ProfileLoader.load(once.toYaml(), "dumped");
 
     assertThat(twice).isEqualTo(once);
@@ -64,7 +64,7 @@ class ProfileLoaderTest {
   @Test
   void anUnknownKeyStopsLoadingWithItsLine() throws Exception {
     var yaml =
-        resource("harness.yml")
+        resource("harness-test.yml")
             .replace("events:\n  enabled: true", "events:\n  enabled: true\n  retries: 3");
 
     assertThatThrownBy(() -> ProfileLoader.load(yaml, "bad.yml"))
@@ -76,7 +76,7 @@ class ProfileLoaderTest {
 
   @Test
   void aMissingSectionStopsLoading() throws Exception {
-    var yaml = resource("harness.yml").replace("review:\n  enabled: true\n", "");
+    var yaml = resource("harness-test.yml").replace("review:\n  enabled: true\n", "");
 
     assertThatThrownBy(() -> ProfileLoader.load(yaml, "bad.yml"))
         .isInstanceOf(IllegalArgumentException.class)
@@ -85,25 +85,25 @@ class ProfileLoaderTest {
 
   @Test
   void anOutOfRangeValueStopsLoadingWithItsLine() throws Exception {
-    var badValidator = resource("harness.yml").replace("validator: none", "validator: magic");
+    var badValidator = resource("harness-test.yml").replace("validator: none", "validator: magic");
     assertThatThrownBy(() -> ProfileLoader.load(badValidator, "bad.yml"))
         .hasMessageContaining("bad.yml:")
         .hasMessageContaining("validation.validator")
         .hasMessageContaining("magic");
 
     var badBoolean =
-        resource("harness.yml").replace("agent-private: true", "agent-private: perhaps");
+        resource("harness-test.yml").replace("agent-private: true", "agent-private: perhaps");
     assertThatThrownBy(() -> ProfileLoader.load(badBoolean, "bad.yml"))
         .hasMessageContaining("isolation.agent-private");
 
-    var badAuthority = resource("harness.yml").replace("may-admit: ALL", "may-admit: ROOT");
+    var badAuthority = resource("harness-test.yml").replace("may-admit: ALL", "may-admit: ROOT");
     assertThatThrownBy(() -> ProfileLoader.load(badAuthority, "bad.yml"))
         .hasMessageContaining("ROOT");
   }
 
   @Test
   void describeNamesEveryField() throws Exception {
-    var lines = ProfileLoader.load(resource("harness.yml"), "harness.yml").describe();
+    var lines = ProfileLoader.load(resource("harness-test.yml"), "harness-test.yml").describe();
 
     assertThat(lines)
         .containsKeys(
@@ -130,7 +130,7 @@ class ProfileLoaderTest {
    */
   @Test
   void changingAnyOneFieldChangesItsConfigLineAndTheHash() throws Exception {
-    var base = ProfileLoader.load(resource("harness.yml"), "harness.yml");
+    var base = ProfileLoader.load(resource("harness-test.yml"), "harness-test.yml");
     var variants =
         java.util.Map.of(
             "profile.admission.supersede", with(base, "supersede", false),

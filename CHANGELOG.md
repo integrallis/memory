@@ -224,6 +224,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Four shipped deployment profiles (#41): `swe`, `harness`, `enterprise` and `assistant`, as YAML
+  under `memory-server/src/main/resources/profiles/`. `memory.server.profile=<name>` now selects a
+  shipped profile by name (`ProfileLoader.resolve`, `ProfileLoader.BUNDLED`). A path still loads a
+  file, and a value that is neither stops the server and lists the shipped names. A comment above
+  each setting gives its reason, tagged measured, design, judgement or default. Every profile sets
+  all four `isolation.*` fields. `swe` is marked unmeasured, `assistant` is the library defaults,
+  and the only measured choice is `admission.supersede` (E91, E107, E110). `docs/profiles.md` lists
+  what each profile changes and the evidence. `ShippedProfilesTest` reads every setting back from
+  the built `Memory`, resets each changed setting to the default on its own and requires an
+  observable change, and enforces the rationale tags. `BundledProfileHttpTest` boots
+  `memory.server.profile=enterprise` and checks `/api/v1/config`. The library defaults are
+  unchanged, and profiles are opt-in. The test-only profile moved to
+  `src/test/resources/test-profiles/harness-test.yml` so it no longer shadows the shipped
+  `harness`.
 - Workbench scenario "The Fix Lands" (`/scenarios/fix-lands`, #26): four claims are stored with a
   subject and predicate, a deploy event (`deploy`, `checkout-service`, `issue.*`, `CORRECTED`,
   reference to the PR and deploy) closes the two incident claims through the secured store, a
