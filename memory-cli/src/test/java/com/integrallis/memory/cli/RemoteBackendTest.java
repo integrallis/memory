@@ -251,4 +251,25 @@ class RemoteBackendTest {
     assertThat(run.exit()).isEqualTo(ExitCode.ERROR.code());
     assertThat(run.errorJson().get("message").asString()).contains("no readable journal");
   }
+
+  /**
+   * The embedded store's policy variables configure a store this process opens; against a server
+   * they configure nothing, since the server applies its own policy. Refused rather than ignored,
+   * so a caller who set one does not believe it took effect.
+   */
+  @Test
+  void anEmbeddedPolicyVariableIsRefusedAgainstAServer() {
+    var run =
+        CliRun.in(
+            home,
+            java.util.Map.of("MEMORY_ISOLATION_REQUIRE_AGENT", "true"),
+            "--server",
+            url(),
+            "config",
+            "-o",
+            "json");
+    assertThat(run.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(run.errorJson().get("message").asString())
+        .contains("MEMORY_ISOLATION_REQUIRE_AGENT");
+  }
 }
