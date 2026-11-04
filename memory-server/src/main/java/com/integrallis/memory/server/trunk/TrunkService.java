@@ -122,9 +122,15 @@ public class TrunkService {
       }
     }
 
+    // A trunk is written under the user's scope, which every agent acting for the user may read.
+    // While agent memories are private, a claim an agent owns must not reach the others through
+    // it (#233), so only claims no agent owns are compacted.
+    var agentPrivate = memory.secured().isolation().agentPrivate();
+    java.util.function.Predicate<MemoryRecord> shared =
+        record -> !agentPrivate || record.scope().agentId().isEmpty();
     var written = new java.util.ArrayList<String>();
     for (var trunk :
-        ClaimTrunk.compact(memory.engine(), scope, strategy, maxHops, maxClaims, now)) {
+        ClaimTrunk.compact(memory.engine(), scope, strategy, maxHops, maxClaims, now, shared)) {
       var metadata = new LinkedHashMap<String, String>();
       metadata.put(Consolidation.DERIVED_FROM_KEY, String.join(",", trunk.sourceIds()));
       metadata.put(ClaimTrunk.ANCHOR_KEY, trunk.anchor());

@@ -188,10 +188,29 @@ public final class ClaimTrunk {
       int maxHops,
       int maxClaims,
       Instant asOf) {
+    return compact(store, scope, strategy, maxHops, maxClaims, asOf, record -> true);
+  }
+
+  /**
+   * Compacts only the claims {@code included} admits: the form a caller uses when a trunk will be
+   * readable more widely than some of the segment's claims, so a trunk never narrates a claim its
+   * readers may not see (#233).
+   *
+   * @param included which records may enter a trunk
+   */
+  public static List<Trunk> compact(
+      MemoryStore store,
+      MemoryScope scope,
+      TrunkStrategy strategy,
+      int maxHops,
+      int maxClaims,
+      Instant asOf,
+      java.util.function.Predicate<MemoryRecord> included) {
     Objects.requireNonNull(strategy, "strategy");
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(asOf, "asOf");
+    Objects.requireNonNull(included, "included");
     if (maxHops < 1) {
       throw new IllegalArgumentException("maxHops must be positive: " + maxHops);
     }
@@ -204,6 +223,9 @@ public final class ClaimTrunk {
     var bySubject = new LinkedHashMap<String, List<MemoryRecord>>();
     var edges = new LinkedHashMap<String, Set<String>>();
     for (var record : store.records(scope)) {
+      if (!included.test(record)) {
+        continue;
+      }
       var subject = record.metadata().get(ClaimGraph.SUBJECT_KEY);
       var predicate = record.metadata().get(ClaimGraph.PREDICATE_KEY);
       var object = record.metadata().get(ClaimGraph.OBJECT_KEY);

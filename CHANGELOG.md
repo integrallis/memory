@@ -73,6 +73,13 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- Agent privacy holds on the claim graph's derived routes (#233). Under
+  `memory.server.isolation.agent-private`, `POST /api/v1/memories/trunks` compacted every agent's
+  claims into trunks written under the user's scope, which every agent reads, so one agent's
+  private claim reached the others through a trunk; trunks are now compacted from claims no agent
+  owns. `POST /api/v1/memories/walk` ignored the body's `agentId`; a walk naming an agent now
+  follows only claims that agent may read. `ClaimTrunk.compact` and `ClaimGraph.assemble` gain an
+  overload taking the records to include.
 - `memory.server.isolation.require-session` can be satisfied (#232). `POST /api/v1/memories` and
   the `memory_store` tool wrote `sessionId` into metadata only, while the policy reads the scope,
   so with the setting on every store was refused. A store naming `sessionId` is now written under
