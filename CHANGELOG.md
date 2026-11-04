@@ -109,6 +109,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   window was hit; the facade exposes the same through `Memory.longTexts()`.
 
 ### Changed
+- modeljars 0.1.76, which brings models 0.5.12 (#134). The local-dev native-resources shim
+  (`../models/backend-native/build/generated/native-platform-resources`) is removed from
+  memory-server, the console demo and the workbench: backend-native 0.5.12 ships its kernels for
+  all six platforms, and the shim duplicated them and broke local generation.
+- `LlmFactExtractor`'s instruction and parser are static (`instruction`, `parse`) so the local
+  extractor shares them; the instruction text and its digest are unchanged. The parser drops a list
+  ordinal a model copies into a subject (`0. Steve Jobs`), seen on Qwen3 1.7B; a subject that is
+  a number (`2004 NBA Draft`) is kept.
 - `docs/` carries no hand-typed measurement (#63). The proposals cite the EVIDENCE.md row instead
   of restating its number; the predicate-equivalence sweep, whose output was never committed, now
   says so instead of quoting it; numbers read in a cited source, thresholds and config values are
@@ -273,6 +281,30 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Local models for fact extraction, summarization and reranking (#134), opt-in. A stage whose
+  model is `modeljars:<marker coordinate>` (`memory.server.facts.model`, `summarizer.model`,
+  `rerank.model`) runs in-process: `LocalChatModel` (memory-inference) opens the qualified model
+  with `ModelJars.openRuntime`, renders the chat template its qualification proved, decodes
+  greedily and strips a leading `<think>` block; `LocalFactExtractor` and `LocalSummarizer`
+  (memory-server) send the hosted stages' own instruction and parse with the hosted extractor's
+  parser; `LocalReranker` orders by cross-encoder score. No default changes: with no configuration
+  the server reports every `/api/v1/config` key main reported, with main's value
+  (`DefaultConfigUnchangedTest`, against a fixture captured from main at 10d2dd2). A local stage
+  reports the coordinate that answered (`factsModelResolved`, `rerankModelResolved`,
+  `summarizerModelResolved`), and new keys `factsRoute`, `rerankRoute` and `summarizerRoute` report
+  `hosted`, or the ModelJars backend and chat template read from the qualification the runtime was
+  selected by; `factsCalls` and `factsCallFailures` now count local extraction too. A local
+  extractor names its coordinate and the hosted instruction's digest in the construction record
+  (#55). Qwen3.5 needs `-Dmodels.purejava.maxContextLength` (models#357): ModelJars 0.1.76 has no
+  per-runtime context bound, so the property is documented beside `facts.model` in
+  `application.yml`, and an open or session that runs out of heap fails with a message naming it.
+- #134's measurement tooling and evidence. memory-bench: `FactExtractionProbe` (S1, extraction
+  fidelity on FactConsolidation chunks without a reader), `RerankWindowProbe` and
+  `CountingReranker` (S3, the reranker's input window and truncation count), a rerank arm in
+  `DatasetSweep`, and `EmbeddingCache.merge`. Results and protocols with their summarize scripts:
+  `benchmark-results/2026-11-03-local-extraction-s1/` and
+  `benchmark-results/2026-11-04-local-rerank-s3/`. Neither changes a default: S2 is held, and the
+  reranker stays off.
 - A container image for `memory-server` (#86, not yet published). `memory-server/docker/Dockerfile`
   is a two-stage build on `eclipse-temurin:25.0.5_8-jre-noble`, pinned by digest: Boot's
   `jarmode=tools` extracts the jar into layers, and the runtime runs as a non-root user with

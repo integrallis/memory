@@ -28,6 +28,15 @@ public interface ChatModel {
   String id();
 
   /**
+   * Where a completion runs, for {@code /api/v1/config}: for a local model the ModelJars backend
+   * and chat template its qualification selected. A model that cannot say reports {@code
+   * unreported} rather than a guess.
+   */
+  default String route() {
+    return "unreported";
+  }
+
+  /**
    * The model's answer.
    *
    * @param maxTokens the output cap; zero or less means the implementation's default

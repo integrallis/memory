@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.IntStream;
+import org.modeljars.ModelJarRerankingRuntime;
 import org.modeljars.ModelJars;
 
 /**
@@ -32,11 +33,13 @@ import org.modeljars.ModelJars;
 public final class LocalReranker implements Reranker, AutoCloseable {
 
   private final String coordinate;
+  private final ModelJarRerankingRuntime runtime;
   private final RerankingModel model;
 
-  private LocalReranker(String coordinate, RerankingModel model) {
+  private LocalReranker(String coordinate, ModelJarRerankingRuntime runtime) {
     this.coordinate = coordinate;
-    this.model = model;
+    this.runtime = runtime;
+    this.model = runtime.model();
   }
 
   /** Opens {@code modeljars:<marker coordinate>} or the bare coordinate. */
@@ -46,7 +49,7 @@ public final class LocalReranker implements Reranker, AutoCloseable {
         configured.startsWith(LocalChatModel.PREFIX)
             ? configured.substring(LocalChatModel.PREFIX.length())
             : configured;
-    return new LocalReranker(coordinate, ModelJars.openReranker(coordinate));
+    return new LocalReranker(coordinate, ModelJars.openRerankingRuntime(coordinate));
   }
 
   /** Orders indexes by descending score, input order breaking ties. */
@@ -61,6 +64,14 @@ public final class LocalReranker implements Reranker, AutoCloseable {
     return LocalChatModel.PREFIX + coordinate;
   }
 
+  /**
+   * {@code modeljars/<backend>}, read from the reranking qualification ModelJars selected the
+   * runtime by.
+   */
+  public String route() {
+    return "modeljars/" + runtime.qualification().backend();
+  }
+
   @Override
   public List<Integer> rerank(String query, List<String> documents) {
     if (documents.isEmpty()) {
@@ -73,12 +84,6 @@ public final class LocalReranker implements Reranker, AutoCloseable {
 
   @Override
   public void close() {
-    try {
-      model.close();
-    } catch (RuntimeException e) {
-      throw e;
-    } catch (Exception e) {
-      throw new IllegalStateException("closing the reranker " + coordinate + " failed", e);
-    }
+    runtime.close();
   }
 }
