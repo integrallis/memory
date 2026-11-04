@@ -116,6 +116,29 @@ class McpMemoryServerTest {
     }
   }
 
+  /**
+   * The server acts for one user, and its resources are that user's projection. A resource uri
+   * names a user too, so reading another user's uri must not render that user's memory: the tools
+   * already refuse a call naming another userId, and resources/read must agree. The read handler
+   * takes the user from the uri, so this holds only because the SDK dispatches a read to a
+   * registered resource's handler alone, and only this user's files are registered; the test pins
+   * that (class-1 defect hunt, 2026-11-04: not reproduced).
+   */
+  @Test
+  void aResourceUriNamingAnotherUserIsNotServed() {
+    try (var client = connect()) {
+      var uri = MemoryResources.uriOf("acme", "mallory", "MEMORY.md");
+      String served;
+      try {
+        var result = client.readResource(McpSchema.ReadResourceRequest.builder(uri).build());
+        served = ((McpSchema.TextResourceContents) result.contents().getFirst()).text();
+      } catch (RuntimeException refused) {
+        served = "";
+      }
+      assertThat(served).doesNotContain(FixtureServerMain.MALLORY_SECRET);
+    }
+  }
+
   @Test
   void aReadOnlyScopeRefusesWritesWithAMessage() {
     try (var client = connect("--read-only")) {
