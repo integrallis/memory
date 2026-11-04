@@ -11,31 +11,9 @@ spring:
 
 
 
-# Memory Server Configuration
-memory:
-  # Working memory TTL (30 minutes)
-  working-memory:
-    ttl: PT30M
-
-  # Index configuration
-  index:
-    prefix: "workbench"
-    recreate-on-startup: true
-
-  # Security - disabled by default for demo, enable for hierarchy scenarios
-  security:
-    enabled: ${MEMORY_SECURITY_ENABLED:false}
-    mode: ${MEMORY_SECURITY_MODE:SIMPLE}
-
-# MCP Server Configuration
-spring.ai.mcp.server:
-  enabled: true
-  name: agentic-memory-workbench
-  version: 0.1.0
-  type: SYNC
-  protocol: SSE
-  sse-message-endpoint: /mcp/messages
-  stdio: false
+# Every key here has a consumer on the workbench classpath (WorkbenchYamlKeysTest, #243). Keys
+# carried over from the reference system (working-memory TTL, index prefix, a security switch, an
+# MCP SSE server, actuator exposure) were removed: nothing read them, so setting them did nothing.
 
 # Server Configuration
 server:
@@ -43,16 +21,6 @@ server:
   # Loopback only (#250): nothing here authenticates, and the routes reset the store, accept
   # proposals and drive the chat agent. Another address is an explicit WORKBENCH_BIND.
   address: ${WORKBENCH_BIND:127.0.0.1}
-
-# Actuator
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,metrics,conditions,beans,mappings
-  endpoint:
-    health:
-      show-details: always
 
 # Logging
 logging:

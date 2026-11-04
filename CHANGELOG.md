@@ -73,6 +73,11 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- The workbench's `application.yml` no longer ships keys nothing reads (#243):
+  `memory.working-memory.ttl`, `memory.index.*`, `memory.security.*` (whose comment told users to
+  set `MEMORY_SECURITY_ENABLED=true` for the hierarchy scenarios, which changed nothing),
+  `spring.ai.mcp.server.*` (no MCP server starter on the classpath) and `management.*` (no
+  actuator). `WorkbenchYamlKeysTest` fails on any shipped key without a consumer.
 - `/api/v1/config` reports `consolidationSummarizerRoute`, where the summarizer consolidation calls
   runs (#241). With consolidation on and the summarizer stage off, consolidation builds its own
   summarizer from `memory.server.summarizer.model`, possibly a hosted one, while `/config` said
