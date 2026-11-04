@@ -11,6 +11,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   build job, named for javadoc, ran only `./gradlew build`, which does not include it. CI now runs
   `build javadoc`. The two library modules are fixed. The workbench, a demo application, skips
   javadoc, with the reason in its build file.
+- `GET`, `PUT` and `DELETE /api/v1/memories/{type}/{id}` act as the user the request names and
+  read only that user's segment (#175). They looked the id up in every segment the server had seen
+  and acted as the record's owner, so a caller that knew an id could read, supersede or retire a
+  PRIVATE memory of another user or another tenant; access was evaluated only when `agentId` was
+  given, and then as an agent of the owner. `GET` and `DELETE` now require a `userId` query
+  parameter (missing is a 400) and take an optional `namespace` beside `agentId`; `PUT` uses the
+  body's `userId`, `namespace` and `agentId`. Another user's or tenant's id is a 404, and a record
+  in the user's segment the principal may not read is a 403. Clients that called these without a
+  user must now pass one; `memory-bench/harness/false_functional_probe.py` passes the segment the
+  journal recorded. The server's `SubjectDirectory`, which existed only for the cross-segment
+  lookup, is removed. Recorded as a deviation from the reference in `PORTING.md`.
 - Concurrent ends of one session could end it without its session-end dreaming run.
   `DreamCadence.endSession` let a call that lost the claim discard the session at once, before
   the claimant had read whether the session was live, so the claimant saw it gone and did not fire.

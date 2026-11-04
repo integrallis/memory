@@ -474,7 +474,7 @@ class MemoryApiControllerTest {
                 "memoryType", "semantic",
                 "userId", "carol"));
 
-    mvc.perform(delete("/api/v1/memories/semantic/" + id))
+    mvc.perform(delete("/api/v1/memories/semantic/" + id).param("userId", "carol"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.message", containsString("history retained")));
 
@@ -488,7 +488,8 @@ class MemoryApiControllerTest {
         .andExpect(jsonPath("$.data", hasSize(0)));
 
     // Divergence from the reference, on purpose: retired is not gone.
-    mvc.perform(get("/api/v1/memories/semantic/" + id)).andExpect(status().isOk());
+    mvc.perform(get("/api/v1/memories/semantic/" + id).param("userId", "carol"))
+        .andExpect(status().isOk());
   }
 
   @Test

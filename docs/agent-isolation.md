@@ -63,7 +63,7 @@ a cell cannot pass because the operation does nothing) and as agent `coder` agai
 | `consolidation` | reads through `get`, so a source memory of another agent's is refused |
 | MCP tools (`memory_store`, `memory_search`, `memory_get`, `memory_delete`, `working_memory_*`) | each takes an optional `agentId`; with one, the call is that agent acting for `userId` and the rows above apply. `memory_types_list` reads no memory |
 | MCP resources | `MemoryResources.list(userId, agentId)` and `read(uri, agentId)` render the projection as the agent |
-| REST | `agentId` on store and search bodies (already), on the `PUT` body, and as a query parameter on `GET` and `DELETE /api/v1/memories/{type}/{id}`; refusals are 403 (`AgentIsolationHttpTest`) |
+| REST | `agentId` on store and search bodies (already), on the `PUT` body, and as a query parameter on `GET` and `DELETE /api/v1/memories/{type}/{id}`, beside the required `userId` and optional `namespace` (#175); those three read only the named user's segment, so another user's or tenant's id is a 404; refusals are 403 (`AgentIsolationHttpTest`, `GetByIdAccessHttpTest`) |
 
 `requireAgent` / `requireSession` hold on every write: admission, supersession, working-memory
 appends and each memory a promotion admits.

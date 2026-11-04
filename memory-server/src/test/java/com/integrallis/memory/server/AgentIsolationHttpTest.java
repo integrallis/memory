@@ -174,9 +174,18 @@ class AgentIsolationHttpTest {
     var id = storeAsPlanner("Planner: the rollback plan is in the runbook.");
     var path = "/api/v1/memories/semantic/" + id;
 
-    mvc.perform(get(path).param("agentId", "planner")).andExpect(status().isOk());
-    mvc.perform(get(path).param("agentId", "coder")).andExpect(status().isOk());
-    mvc.perform(get(path).param("agentId", "reviewer")).andExpect(status().isForbidden());
+    mvc.perform(get(path).param("userId", "iso-dana").param("agentId", "planner"))
+        .andExpect(status().isOk());
+    mvc.perform(get(path).param("userId", "iso-dana").param("agentId", "coder"))
+        .andExpect(status().isOk());
+    mvc.perform(get(path).param("userId", "iso-dana").param("agentId", "reviewer"))
+        .andExpect(status().isForbidden());
+    // #175: the same agent acting for another user, or for no user, never reaches this segment.
+    mvc.perform(get(path).param("userId", "iso-jordan").param("agentId", "planner"))
+        .andExpect(status().isNotFound());
+    mvc.perform(get(path).param("agentId", "planner")).andExpect(status().isBadRequest());
+    mvc.perform(delete(path).param("userId", "iso-jordan").param("agentId", "planner"))
+        .andExpect(status().isNotFound());
 
     mvc.perform(
             put(path)
@@ -195,7 +204,8 @@ class AgentIsolationHttpTest {
                             "authority",
                             "AGENT"))))
         .andExpect(status().isForbidden());
-    mvc.perform(delete(path).param("agentId", "reviewer")).andExpect(status().isForbidden());
+    mvc.perform(delete(path).param("userId", "iso-dana").param("agentId", "reviewer"))
+        .andExpect(status().isForbidden());
 
     var tool =
         mvc.perform(
@@ -212,7 +222,8 @@ class AgentIsolationHttpTest {
         .startsWith("Not permitted")
         .doesNotContain("rollback");
 
-    mvc.perform(delete(path).param("agentId", "planner")).andExpect(status().isOk());
+    mvc.perform(delete(path).param("userId", "iso-dana").param("agentId", "planner"))
+        .andExpect(status().isOk());
   }
 
   @Test

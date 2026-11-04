@@ -77,6 +77,8 @@ import org.springframework.web.bind.annotation.RestController;
  *       it. The reference deleted bytes.
  *   <li><b>PUT supersedes, never mutates</b> — the old record is invalidated under a SUPERSEDED
  *       claim and the update admitted as a new record with a new id. The reference edited in place.
+ *   <li><b>GET, PUT and DELETE by id name a user</b> (#175) — they read only that user's segment,
+ *       as that principal. The reference's ids were global and its get and delete took no user.
  *   <li><b>Ignored search fields are warn-logged</b>, once per field — the retrieval profile is
  *       fixed per server run and the RAPTOR/reranking subsystems don't exist here yet; a switch
  *       that silently does nothing poisons any measurement made through it.
@@ -117,7 +119,6 @@ public class MemoryApiController {
 
   private final Memory memory;
   private final TypeRegistry types;
-  private final SubjectDirectory subjects;
   private final com.integrallis.memory.server.consolidation.ConsolidationService consolidation;
   private final com.integrallis.memory.mcp.MemoryTools tools;
   private final com.integrallis.memory.server.trunk.TrunkService trunks;
@@ -132,7 +133,6 @@ public class MemoryApiController {
   public MemoryApiController(
       Memory memory,
       TypeRegistry types,
-      SubjectDirectory subjects,
       com.integrallis.memory.server.consolidation.ConsolidationService consolidation,
       com.integrallis.memory.mcp.MemoryTools tools,
       com.integrallis.memory.server.trunk.TrunkService trunks,
@@ -144,7 +144,6 @@ public class MemoryApiController {
       @Value("${memory.server.retrieval.mode:hybrid}") String serverRetrievalMode) {
     this.memory = memory;
     this.types = types;
-    this.subjects = subjects;
     this.consolidation = consolidation;
     this.tools = tools;
     this.trunks = trunks;
@@ -168,7 +167,6 @@ public class MemoryApiController {
     var authority = authorityOf(request);
     var tenant = namespaceOf(request.namespace());
     var scope = scopeFor(tenant, request.userId(), request.agentId());
-    subjects.note(tenant, request.userId());
 
     var metadata = new HashMap<String, String>();
     metadata.put(WriteAuthority.KEY, authority.name());
@@ -404,17 +402,17 @@ public class MemoryApiController {
   public ResponseEntity<ApiResponse<MemoryResponse>> getMemory(
       @PathVariable String type,
       @PathVariable String id,
+      @org.springframework.web.bind.annotation.RequestParam(value = "userId", required = false)
+          String userId,
+      @org.springframework.web.bind.annotation.RequestParam(value = "namespace", required = false)
+          String namespace,
       @org.springframework.web.bind.annotation.RequestParam(value = "agentId", required = false)
           String agentId) {
     requireKnownType(type);
-    var found = findAcrossScopes(id, type);
-    // Read again as the agent when one is named (#83): another agent's memory is a 403 without a
-    // grant, as it is on every other path.
-    if (found.isPresent() && agentId != null && !agentId.isBlank()) {
-      var scope = found.get().scope();
-      found =
-          memory.get(principalFor(scope.scopeId(), scope.tenantId(), agentId), scope.segment(), id);
-    }
+    // Read as the principal the request names, in that principal's own segment (#175): another
+    // user's or another tenant's id is a 404, and another agent's memory a 403 without a grant
+    // (#83), exactly as search answers them.
+    var found = findOwn(requireUser(userId), namespaceOf(namespace), agentId, id, type);
     // The content hash is the ETag (#24): a writer names it in If-Match to replace or retire
     // exactly the version it read.
     return found
@@ -443,14 +441,17 @@ public class MemoryApiController {
           String ifMatch,
       @Valid @RequestBody MemoryRequest request) {
     requireKnownType(type);
-    var existing = findAcrossScopes(id, type);
+    // The requester's own segment, as the requester (#175): acting as the record's owner, who was
+    // never the one asking, let any caller supersede any tenant's memory.
+    var tenant = namespaceOf(request.namespace());
+    var who = principalFor(request.userId(), tenant, request.agentId());
+    var existing = findOwn(request.userId(), tenant, request.agentId(), id, type);
     if (existing.isEmpty()) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(ApiResponse.error("Memory not found"));
     }
 
     var old = existing.get();
-    var who = principalFor(old.scope().scopeId(), old.scope().tenantId(), request.agentId());
 
     var metadata = new HashMap<>(old.metadata());
     // An update is a new write by whoever made it: the requester's authority replaces the old one.
@@ -496,16 +497,23 @@ public class MemoryApiController {
       @PathVariable String id,
       @org.springframework.web.bind.annotation.RequestHeader(value = "If-Match", required = false)
           String ifMatch,
+      @org.springframework.web.bind.annotation.RequestParam(value = "userId", required = false)
+          String userId,
+      @org.springframework.web.bind.annotation.RequestParam(value = "namespace", required = false)
+          String namespace,
       @org.springframework.web.bind.annotation.RequestParam(value = "agentId", required = false)
           String agentId) {
     requireKnownType(type);
-    var existing = findAcrossScopes(id, type);
+    // As the requester, in the requester's segment (#175), never as the record's owner.
+    var user = requireUser(userId);
+    var tenant = namespaceOf(namespace);
+    var existing = findOwn(user, tenant, agentId, id, type);
     if (existing.isEmpty()) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(ApiResponse.error("Memory not found"));
     }
     var record = existing.get();
-    var who = principalFor(record.scope().scopeId(), record.scope().tenantId(), agentId);
+    var who = principalFor(user, tenant, agentId);
     memory.invalidate(
         who, record.scope(), record.id(), InvalidationReason.RETRACTED, null, hashOf(ifMatch));
     return ResponseEntity.ok(ApiResponse.success(null, "Memory invalidated (history retained)"));
@@ -522,7 +530,6 @@ public class MemoryApiController {
 
     var tenant = namespaceOf(request.namespace());
     var scope = MemoryScope.of(tenant, request.userId());
-    subjects.note(tenant, request.userId());
     var who = principalFor(request.userId(), tenant, request.agentId());
 
     // A type may widen or narrow its own retrieval. Measured worth: k=40 over atomic claims is
@@ -859,15 +866,27 @@ public class MemoryApiController {
     }
   }
 
-  private Optional<MemoryRecord> findAcrossScopes(String id, String typeId) {
-    for (var scope : subjects.knownScopes()) {
-      var who = principalOf(scope.scopeId(), scope.tenantId());
-      var record = memory.get(who, scope, id);
-      if (record.isPresent() && record.get().typeId().equals(typeId)) {
-        return record;
-      }
+  /**
+   * The memory with this id and type in the requester's own segment, read as the requester.
+   *
+   * <p>Only that segment is consulted (#175). These endpoints once searched every segment the
+   * server had seen and read each as its owner, which returned any tenant's record to anyone who
+   * knew its id without evaluating access. A record outside the segment is absent; one inside it
+   * that the principal may not read throws {@link SecuredMemoryStore.AccessDeniedException}, a 403.
+   */
+  private Optional<MemoryRecord> findOwn(
+      String userId, String tenant, String agentId, String id, String typeId) {
+    return memory
+        .get(principalFor(userId, tenant, agentId), MemoryScope.of(tenant, userId), id)
+        .filter(record -> record.typeId().equals(typeId));
+  }
+
+  /** The request's user, required as it is on every other endpoint; absent is a 400. */
+  private static String requireUser(String userId) {
+    if (userId == null || userId.isBlank()) {
+      throw new IllegalArgumentException("userId is required");
     }
-    return Optional.empty();
+    return userId;
   }
 
   private void warnAboutIgnoredFields(SearchRequest request) {
