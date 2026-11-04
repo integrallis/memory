@@ -407,4 +407,102 @@ class MemoryTest {
                 T0));
     assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
   }
+
+  /**
+   * #128: recall without touch is a pure read. The two calls return the same memories in the same
+   * order; afterwards only the touched store has moved, and only in access count and last access.
+   */
+  @Test
+  void recallWithoutTouchWritesNothingAndDiffersFromATouchingRecallOnlyInAccessTimes() {
+    memory.remember(
+        SELF,
+        MemoryRecord.create(
+            "m1", JORDAN, "semantic", "Jordan prefers email.", Map.of("authority", "HUMAN"), T0));
+    var before = memory.get(SELF, JORDAN, "m1").orElseThrow();
+    clock.advance(Duration.ofHours(1));
+
+    var pure =
+        memory.recall(
+            SELF, JORDAN, "email", 3, com.integrallis.memory.api.query.MemoryFilter.any(), false);
+    assertThat(memory.get(SELF, JORDAN, "m1").orElseThrow()).isEqualTo(before);
+
+    var touching =
+        memory.recall(
+            SELF, JORDAN, "email", 3, com.integrallis.memory.api.query.MemoryFilter.any(), true);
+    assertThat(touching).isEqualTo(pure);
+    var after = memory.get(SELF, JORDAN, "m1").orElseThrow();
+    assertThat(after.accessCount()).isEqualTo(before.accessCount() + 1);
+    assertThat(after.lastAccessedAt()).isEqualTo(T0.plus(Duration.ofHours(1)));
+    assertThat(after.withAccess(before.lastAccessedAt()))
+        .usingRecursiveComparison()
+        .ignoringFields("accessCount")
+        .isEqualTo(before);
+  }
+
+  /** #128: every version of an edited memory, from any of its ids, oldest first. */
+  @Test
+  void versionsFollowSupersessionBothWaysFromAnyVersion() {
+    memory.remember(
+        SELF,
+        MemoryRecord.create(
+            "v1", JORDAN, "semantic", "The office is in Leeds.", Map.of("authority", "HUMAN"), T0));
+    clock.advance(Duration.ofHours(1));
+    memory.supersede(
+        SELF,
+        JORDAN,
+        "v1",
+        null,
+        MemoryRecord.create(
+            "v2",
+            JORDAN,
+            "semantic",
+            "The office is in York.",
+            Map.of("authority", "HUMAN"),
+            clock.instant()));
+    clock.advance(Duration.ofHours(1));
+    memory.supersede(
+        SELF,
+        JORDAN,
+        "v2",
+        null,
+        MemoryRecord.create(
+            "v3",
+            JORDAN,
+            "semantic",
+            "The office is in Hull.",
+            Map.of("authority", "HUMAN"),
+            clock.instant()));
+    memory.remember(
+        SELF,
+        MemoryRecord.create(
+            "other", JORDAN, "semantic", "Unrelated.", Map.of("authority", "HUMAN"), T0));
+
+    for (var id : java.util.List.of("v1", "v2", "v3")) {
+      assertThat(memory.versions(SELF, JORDAN, id))
+          .as(id)
+          .extracting(MemoryRecord::id)
+          .containsExactly("v1", "v2", "v3");
+    }
+    assertThat(memory.versions(SELF, JORDAN, "missing")).isEmpty();
+  }
+
+  /** #128: the journal as the caller reads it; empty, not a guess, when there is none. */
+  @Test
+  void theJournalIsReportedAbsentWithoutOneAndReadAsTheCallerWithOne() {
+    assertThat(memory.journal(SELF, JORDAN)).isEmpty();
+    var lines =
+        new java.util.ArrayList<com.integrallis.memory.api.admission.AdmissionJournal.Entry>();
+    memory
+        .engine()
+        .admissionJournal(com.integrallis.memory.api.admission.AdmissionJournal.inMemory(lines));
+    memory.remember(
+        SELF,
+        MemoryRecord.create(
+            "m1", JORDAN, "semantic", "Jordan prefers email.", Map.of("authority", "HUMAN"), T0));
+    assertThat(memory.journal(SELF, JORDAN).orElseThrow())
+        .extracting(com.integrallis.memory.api.admission.AdmissionJournal.Entry::recordId)
+        .contains("m1");
+    assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
+        .isThrownBy(() -> memory.journal(Principal.user("mallory", "acme"), JORDAN));
+  }
 }

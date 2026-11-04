@@ -188,7 +188,21 @@ public final class Memory implements AutoCloseable {
    */
   public List<MemoryRecord> recall(
       Principal who, MemoryScope scope, String query, int k, MemoryFilter filter) {
-    return secured.recall(who, scope, query, embedder.embed(query), k, filter, clock.instant());
+    return recall(who, scope, query, k, filter, true);
+  }
+
+  /**
+   * Hybrid recall narrowed by a filter, with the access-time write-back chosen by the caller
+   * (#128). Recall records each read by default, and that write-back changes later rankings; with
+   * {@code touch} false the call is a pure read, so two recalls can be compared or diffed without
+   * the first having moved the second.
+   *
+   * @param touch whether each returned memory records the read
+   */
+  public List<MemoryRecord> recall(
+      Principal who, MemoryScope scope, String query, int k, MemoryFilter filter, boolean touch) {
+    return secured.recall(
+        who, scope, query, embedder.embed(query), k, filter, clock.instant(), touch);
   }
 
   public Optional<MemoryRecord> get(Principal who, MemoryScope scope, String id) {
@@ -206,6 +220,76 @@ public final class Memory implements AutoCloseable {
   public List<MemoryRecord> history(
       Principal who, MemoryScope scope, String subject, String predicate) {
     return secured.history(who, scope, subject, predicate);
+  }
+
+  /**
+   * Every version of the memory {@code id} belongs to, oldest first by transaction time: the
+   * versions it replaced and the versions that replaced it, followed along {@link
+   * MemoryStore#SUPERSEDED_BY_KEY} in both directions (#128). Unlike {@link #history}, which needs
+   * a claim's subject and predicate, this needs only an id, so it covers a plain memory edited by
+   * {@link #supersede}.
+   *
+   * <p>Read as the caller: the memory itself is read first, so a memory the caller may not read is
+   * refused exactly as {@link #get} refuses it, and every other version comes through {@link
+   * #since}, so a version the caller may not read is left out rather than leaked.
+   *
+   * @return the versions, empty when no memory has this id in the scope
+   */
+  public List<MemoryRecord> versions(Principal who, MemoryScope scope, String id) {
+    if (secured.get(who, scope, id).isEmpty()) {
+      return List.of();
+    }
+    var readable = new java.util.LinkedHashMap<String, MemoryRecord>();
+    for (var record : secured.since(who, scope, Instant.MIN)) {
+      readable.put(record.id(), record);
+    }
+    var predecessors = new java.util.HashMap<String, List<String>>();
+    for (var record : readable.values()) {
+      var next = record.metadata().get(MemoryStore.SUPERSEDED_BY_KEY);
+      if (next != null) {
+        predecessors.computeIfAbsent(next, key -> new java.util.ArrayList<>()).add(record.id());
+      }
+    }
+    var lineage = new java.util.LinkedHashSet<String>();
+    var pending = new java.util.ArrayDeque<String>();
+    pending.add(id);
+    while (!pending.isEmpty()) {
+      var at = pending.poll();
+      if (!readable.containsKey(at) || !lineage.add(at)) {
+        continue;
+      }
+      var next = readable.get(at).metadata().get(MemoryStore.SUPERSEDED_BY_KEY);
+      if (next != null) {
+        pending.add(next);
+      }
+      pending.addAll(predecessors.getOrDefault(at, List.of()));
+    }
+    return lineage.stream()
+        .map(readable::get)
+        .sorted(
+            java.util.Comparator.comparing((MemoryRecord r) -> r.validity().recordedAt())
+                .thenComparing(MemoryRecord::id))
+        .toList();
+  }
+
+  /**
+   * The segment's journal as the caller may read it (#128): every decision line about a memory the
+   * caller may read, in sequence order. Lines about memories the caller may not read, and lines
+   * naming no memory (construction records, refused candidates that were never stored), are left
+   * out, as the projection's log leaves them out (#17). Empty when no readable journal is
+   * installed, which a caller must report rather than render as "nothing happened".
+   */
+  public Optional<List<com.integrallis.memory.api.admission.AdmissionJournal.Entry>> journal(
+      Principal who, MemoryScope scope) {
+    requireActsFor(who, scope, "read the journal of");
+    var entries = engine.journalEntries(scope);
+    if (entries.isEmpty()) {
+      return Optional.empty();
+    }
+    var readable = new java.util.HashSet<String>();
+    secured.since(who, scope, Instant.MIN).forEach(record -> readable.add(record.id()));
+    return Optional.of(
+        entries.get().stream().filter(entry -> readable.contains(entry.recordId())).toList());
   }
 
   /**

@@ -15,6 +15,8 @@
  */
 package com.integrallis.memory.cli;
 
+import com.integrallis.memory.api.admission.AdmissionJournal;
+import com.integrallis.memory.api.provenance.WriteAuthority;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.URI;
@@ -24,8 +26,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import tools.jackson.core.JacksonException;
@@ -37,23 +46,59 @@ import tools.jackson.databind.json.JsonMapper;
  * error}}; a status is turned into the exit code a script can branch on (403 refused, 404 not
  * found, 409 and 412 conflict, anything else an error), and a body that is not the envelope is an
  * error rather than something to guess at.
+ *
+ * <p>Every request names the principal the way the server reads it: {@code userId}, {@code
+ * namespace} (the tenant) and, for an agent, {@code agentId} (#83, #175). Writes go through {@code
+ * /api/v1/memories}, reads by id, versions, listings and the journal through {@code
+ * /api/v1/records} and {@code /api/v1/journal}.
+ *
+ * <p>When a token is available, every request carries it as {@code Authorization: Bearer}: {@code
+ * MEMORY_TOKEN}, else the file {@code token} in the command line's home. A server without token
+ * auth ignores the header (#187).
  */
 final class RemoteBackend implements Backend {
+
+  /** The variable holding the server's token. */
+  static final String TOKEN_VARIABLE = "MEMORY_TOKEN";
+
+  /** The token file's name in the command line's home. */
+  static final String TOKEN_FILE = "token";
+
+  /** The response header naming the admission decision of a store or update. */
+  static final String DECISION_HEADER = "Memory-Decision";
 
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
   private final URI server;
-  private final String tenant;
-  private final String user;
+  private final Settings settings;
+  private final Optional<String> token;
   private final HttpClient http;
 
-  RemoteBackend(URI server, String tenant, String user) {
-    this.server = Objects.requireNonNull(server, "server");
-    this.tenant = Objects.requireNonNull(tenant, "tenant");
-    this.user = Objects.requireNonNull(user, "user");
+  RemoteBackend(Settings settings, CliEnvironment env) {
+    this.settings = Objects.requireNonNull(settings, "settings");
+    this.server = settings.server().orElseThrow();
+    this.token = token(env);
     this.http = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
+  }
+
+  /** {@code MEMORY_TOKEN}, else the home's token file, else none. */
+  static Optional<String> token(CliEnvironment env) {
+    var named = env.variables().get(TOKEN_VARIABLE);
+    if (named != null && !named.isBlank()) {
+      return Optional.of(named.strip());
+    }
+    var file = env.home().resolve(TOKEN_FILE);
+    if (!Files.isRegularFile(file)) {
+      return Optional.empty();
+    }
+    try {
+      var read = Files.readString(file, StandardCharsets.UTF_8).strip();
+      return read.isEmpty() ? Optional.empty() : Optional.of(read);
+    } catch (IOException e) {
+      throw new CliException(ExitCode.ERROR, "cannot read the token file " + file, e);
+    }
   }
 
   @Override
@@ -72,7 +117,16 @@ final class RemoteBackend implements Backend {
    */
   @Override
   public SortedMap<String, String> reported() {
-    var data = get("/api/v1/config?namespace=" + encode(tenant) + "&userId=" + encode(user));
+    var data =
+        send(
+                "GET",
+                "/api/v1/config?namespace="
+                    + encode(settings.tenant())
+                    + "&userId="
+                    + encode(settings.user()),
+                null,
+                Map.of())
+            .data();
     var reported = new TreeMap<String, String>();
     if (data != null && data.isObject()) {
       for (var entry : data.properties()) {
@@ -85,21 +139,188 @@ final class RemoteBackend implements Backend {
     return reported;
   }
 
+  // ------------------------------------------------------------------ the memory verbs
+
+  @Override
+  public Written remember(Remember request) {
+    var body = principalBody();
+    body.put("text", request.text());
+    body.put("memoryType", request.type());
+    body.put("authority", request.authority().name());
+    request.validFrom().ifPresent(at -> body.put("validFrom", at.toString()));
+    request.subject().ifPresent(subject -> body.put("subject", subject));
+    request.predicate().ifPresent(predicate -> body.put("predicate", predicate));
+    return written(send("POST", "/api/v1/memories", body, Map.of()));
+  }
+
+  @Override
+  public List<CliRecord> recall(Recall request) {
+    var body = principalBody();
+    body.put("query", request.query());
+    body.put("limit", request.k());
+    request.type().ifPresent(type -> body.put("memoryType", type));
+    request.asOf().ifPresent(at -> body.put("asOf", at.toString()));
+    request.knownAt().ifPresent(at -> body.put("knownAt", at.toString()));
+    body.put("touch", request.touch());
+    return records(send("POST", "/api/v1/memories/search", body, Map.of()).data());
+  }
+
+  @Override
+  public Optional<CliRecord> get(String id) {
+    try {
+      return Optional.of(
+          CliRecord.fromServer(
+              send("GET", "/api/v1/records/" + encode(id) + principalQuery(), null, Map.of())
+                  .data()));
+    } catch (CliException missing) {
+      if (missing.exitCode() == ExitCode.NOT_FOUND) {
+        return Optional.empty();
+      }
+      throw missing;
+    }
+  }
+
+  @Override
+  public List<CliRecord> versions(String id) {
+    try {
+      return records(
+          send(
+                  "GET",
+                  "/api/v1/records/" + encode(id) + "/versions" + principalQuery(),
+                  null,
+                  Map.of())
+              .data());
+    } catch (CliException missing) {
+      if (missing.exitCode() == ExitCode.NOT_FOUND) {
+        return List.of();
+      }
+      throw missing;
+    }
+  }
+
+  @Override
+  public List<CliRecord> records(Optional<Instant> since) {
+    var query = principalQuery() + since.map(at -> "&since=" + encode(at.toString())).orElse("");
+    return records(send("GET", "/api/v1/records" + query, null, Map.of()).data());
+  }
+
+  /** {@code PUT /api/v1/memories/{type}/{id}}, after reading the type the path needs. */
+  @Override
+  public Written update(
+      String id, String text, WriteAuthority authority, Optional<String> ifMatch) {
+    var existing = get(id).orElseThrow(() -> CliException.notFound("no memory " + id));
+    var body = principalBody();
+    body.put("text", text);
+    body.put("memoryType", existing.type());
+    body.put("authority", authority.name());
+    return written(
+        send(
+            "PUT",
+            "/api/v1/memories/" + encode(existing.type()) + "/" + encode(id),
+            body,
+            ifMatchHeader(ifMatch)));
+  }
+
+  /** {@code DELETE /api/v1/memories/{type}/{id}}: a RETRACTED claim, history kept. */
+  @Override
+  public CliRecord retract(String id, Optional<String> ifMatch) {
+    var existing = get(id).orElseThrow(() -> CliException.notFound("no memory " + id));
+    send(
+        "DELETE",
+        "/api/v1/memories/" + encode(existing.type()) + "/" + encode(id) + principalQuery(),
+        null,
+        ifMatchHeader(ifMatch));
+    return get(id).orElseThrow(() -> CliException.notFound("no memory " + id));
+  }
+
+  @Override
+  public Optional<List<AdmissionJournal.Entry>> journal() {
+    Answer answer;
+    try {
+      answer = send("GET", "/api/v1/journal" + principalQuery(), null, Map.of());
+    } catch (CliException refused) {
+      // 409 here is the server saying it keeps no journal, not a conflict.
+      if (refused.exitCode() == ExitCode.CONFLICT) {
+        return Optional.empty();
+      }
+      throw refused;
+    }
+    var entries = new ArrayList<AdmissionJournal.Entry>();
+    for (var line : answer.data()) {
+      entries.add(AdmissionJournal.Entry.parse(line.asString()));
+    }
+    return Optional.of(entries);
+  }
+
   @Override
   public void close() {
     http.close();
   }
 
-  private JsonNode get(String pathAndQuery) {
-    var request =
+  // ------------------------------------------------------------------ HTTP
+
+  private Map<String, Object> principalBody() {
+    var body = new LinkedHashMap<String, Object>();
+    body.put("userId", settings.user());
+    body.put("namespace", settings.tenant());
+    settings.agent().ifPresent(agent -> body.put("agentId", agent));
+    return body;
+  }
+
+  private String principalQuery() {
+    return "?userId="
+        + encode(settings.user())
+        + "&namespace="
+        + encode(settings.tenant())
+        + settings.agent().map(agent -> "&agentId=" + encode(agent)).orElse("");
+  }
+
+  private static Map<String, String> ifMatchHeader(Optional<String> ifMatch) {
+    return ifMatch.map(hash -> Map.of("If-Match", "\"" + hash + "\"")).orElse(Map.of());
+  }
+
+  private static List<CliRecord> records(JsonNode data) {
+    var records = new ArrayList<CliRecord>();
+    if (data != null) {
+      for (var node : data) {
+        records.add(CliRecord.fromServer(node));
+      }
+    }
+    return records;
+  }
+
+  /** The decision header and the memory the write answered with. */
+  private static Written written(Answer answer) {
+    return new Written(
+        answer.header(DECISION_HEADER).orElse("UNREPORTED"), CliRecord.fromServer(answer.data()));
+  }
+
+  /** A successful response's {@code data} and its headers. */
+  private record Answer(JsonNode data, HttpResponse<String> response) {
+    Optional<String> header(String name) {
+      return response.headers().firstValue(name);
+    }
+  }
+
+  private Answer send(
+      String method, String pathAndQuery, Map<String, Object> body, Map<String, String> headers) {
+    var builder =
         HttpRequest.newBuilder(URI.create(server + pathAndQuery))
             .timeout(REQUEST_TIMEOUT)
-            .header("Accept", "application/json")
-            .GET()
-            .build();
+            .header("Accept", "application/json");
+    token.ifPresent(value -> builder.header("Authorization", "Bearer " + value));
+    headers.forEach(builder::header);
+    if (body == null) {
+      builder.method(method, HttpRequest.BodyPublishers.noBody());
+    } else {
+      builder
+          .header("Content-Type", "application/json")
+          .method(method, HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+    }
     HttpResponse<String> response;
     try {
-      response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+      response =
+          http.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     } catch (ConnectException | HttpTimeoutException e) {
       throw new CliException(
           ExitCode.ERROR, "cannot reach memory-server at " + server + ": " + describe(e), e);
@@ -113,7 +334,7 @@ final class RemoteBackend implements Backend {
     var envelope = envelopeOf(response);
     var status = response.statusCode();
     if (status >= 200 && status < 300 && envelope.path("success").asBoolean(false)) {
-      return envelope.get("data");
+      return new Answer(envelope.get("data"), response);
     }
     var error = envelope.path("error").asString("");
     throw new CliException(

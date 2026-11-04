@@ -29,9 +29,15 @@ import java.util.Objects;
  * @param osUser the operating-system user name, the default memory user
  * @param out where documents go
  * @param err where errors and diagnostics go
+ * @param embedders the embedder an embedded store embeds with
  */
 public record CliEnvironment(
-    Map<String, String> variables, Path userHome, String osUser, PrintStream out, PrintStream err) {
+    Map<String, String> variables,
+    Path userHome,
+    String osUser,
+    PrintStream out,
+    PrintStream err,
+    EmbedderSource embedders) {
 
   /** The variable naming the CLI's home directory: profiles, and the default store. */
   public static final String HOME_VARIABLE = "MEMORY_HOME";
@@ -42,6 +48,25 @@ public record CliEnvironment(
     Objects.requireNonNull(osUser, "osUser");
     Objects.requireNonNull(out, "out");
     Objects.requireNonNull(err, "err");
+    Objects.requireNonNull(embedders, "embedders");
+  }
+
+  /**
+   * An environment whose embedded store embeds with the shipped default model.
+   *
+   * @param variables the environment variables
+   * @param userHome the user's home directory
+   * @param osUser the operating-system user name
+   * @param out where documents go
+   * @param err where errors and diagnostics go
+   */
+  public CliEnvironment(
+      Map<String, String> variables,
+      Path userHome,
+      String osUser,
+      PrintStream out,
+      PrintStream err) {
+    this(variables, userHome, osUser, out, err, EmbedderSource.modelJars());
   }
 
   /** The running process's environment, home, user and standard streams. */
