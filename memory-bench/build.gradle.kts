@@ -79,6 +79,15 @@ dependencies {
     )
     runtimeOnly("org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1")
     runtimeOnly("org.modeljars.huggingface:qwen.qwen3-embedding-0.6b-gguf.q8_0:3.0.0-q8_0.2")
+    // #184 default-embedder candidates, at their qualified fast-path quantizations (ModelJars
+    // embedding-qualifications.json).
+    runtimeOnly(
+        "org.modeljars.huggingface:bartowski.granite-embedding-107m-multilingual-gguf.q8_0:1.0.0-q8_0.2"
+    )
+    runtimeOnly(
+        "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q5_0:2.0.0-q5_0.2"
+    )
+    runtimeOnly("org.modeljars.huggingface:ggml-org.embeddinggemma-2-gguf.q8_0:2.0.0-q8_0.1")
 
     // #134 S3: the catalog's two qualified local rerankers (ModelJars reranking-qualifications.json),
     // markers only; weights download on first open.
