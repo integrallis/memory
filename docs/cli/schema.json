@@ -55,6 +55,30 @@
   }, {
     "name" : "MEMORY_OUTPUT",
     "sets" : "-o"
+  }, {
+    "name" : "MEMORY_TOKEN",
+    "sets" : "remote: the server's token, sent as Authorization: Bearer (else $MEMORY_HOME/token)"
+  }, {
+    "name" : "MEMORY_ADMISSION_MAY_ADMIT",
+    "sets" : "embedded write policy: who may admit"
+  }, {
+    "name" : "MEMORY_ADMISSION_MAY_SUPERSEDE",
+    "sets" : "embedded write policy: who may supersede"
+  }, {
+    "name" : "MEMORY_ADMISSION_SCOPE_POLICIES",
+    "sets" : "embedded write policy: per-scope overrides"
+  }, {
+    "name" : "MEMORY_ISOLATION_REQUIRE_AGENT",
+    "sets" : "embedded isolation: writes need an agent"
+  }, {
+    "name" : "MEMORY_ISOLATION_REQUIRE_SESSION",
+    "sets" : "embedded isolation: writes need a session"
+  }, {
+    "name" : "MEMORY_ISOLATION_AGENT_PRIVATE",
+    "sets" : "embedded isolation: agent memories private"
+  }, {
+    "name" : "MEMORY_ISOLATION_GRANTS",
+    "sets" : "embedded isolation: reader>owner:cap grants"
   } ],
   "commands" : [ {
     "path" : "memory",
@@ -114,7 +138,318 @@
       "description" : "Print version information and exit."
     } ],
     "parameters" : [ ],
-    "subcommands" : [ "config", "profile", "schema", "completion" ]
+    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "config", "profile", "schema", "completion" ]
+  }, {
+    "path" : "memory remember",
+    "description" : "Store a memory through admission: deduplicated, contradiction-checked, and judged by the write policy. Prints the admission decision and the memory it left in place. A refusal exits 3.",
+    "options" : [ {
+      "names" : [ "-t", "--type" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TYPE",
+      "description" : "The memory type (default semantic)."
+    }, {
+      "names" : [ "--authority" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "AUTHORITY",
+      "values" : [ "HUMAN", "HOOK", "VERIFIER", "AGENT", "AGENT_TOOL", "FILE_EDIT", "PIPELINE", "IMPORT", "CONSOLIDATION" ],
+      "description" : "The write authority: HUMAN, HOOK, VERIFIER, AGENT, AGENT_TOOL, FILE_EDIT, PIPELINE, IMPORT, CONSOLIDATION (default HUMAN)."
+    }, {
+      "names" : [ "--valid-from" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TIME",
+      "description" : "When it became true, if not now: a backdated fact. It is still recorded as known from now."
+    }, {
+      "names" : [ "--subject" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "SUBJECT",
+      "description" : "The claim's subject; with a predicate, a later claim about both supersedes."
+    }, {
+      "names" : [ "--predicate" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "PREDICATE",
+      "description" : "The claim's relation, given with a subject."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "TEXT",
+      "index" : "0",
+      "required" : true,
+      "description" : "What to remember."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory recall",
+    "description" : "Recall memories for a query, best first, as the principal may see them. A read by default: nothing is written. --touch records each read (access count and last access), which changes later rankings.",
+    "options" : [ {
+      "names" : [ "-k", "--limit" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "N",
+      "description" : "How many memories to return (default 10)."
+    }, {
+      "names" : [ "--as-of" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TIME",
+      "description" : "What was true at TIME (valid time)."
+    }, {
+      "names" : [ "--known-at" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TIME",
+      "description" : "What the store held as current at TIME (transaction time)."
+    }, {
+      "names" : [ "-t", "--type" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TYPE",
+      "description" : "Only memories of this type."
+    }, {
+      "names" : [ "--touch" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Record each read (off by default)."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "QUERY",
+      "index" : "0",
+      "required" : true,
+      "description" : "What to recall."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory get",
+    "description" : "Show one memory by id, any version. With --as-of or --known-at, show the version of that memory that held then: an update made later does not change the answer. Exits 6 when none held.",
+    "options" : [ {
+      "names" : [ "--as-of" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TIME",
+      "description" : "The version true at TIME (valid time)."
+    }, {
+      "names" : [ "--known-at" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TIME",
+      "description" : "The version the store held as current at TIME (transaction time)."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "ID",
+      "index" : "0",
+      "required" : true,
+      "description" : "Any version's id."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory list",
+    "description" : "List the memories the principal may read, oldest first: the current ones by default, every version with --all. --since narrows to memories recorded, replaced or closed at or after a time.",
+    "options" : [ {
+      "names" : [ "--current" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Only current memories (the default)."
+    }, {
+      "names" : [ "--all" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Every version, closed and replaced ones included."
+    }, {
+      "names" : [ "-t", "--type" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TYPE",
+      "description" : "Only memories of this type."
+    }, {
+      "names" : [ "--since" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TIME",
+      "description" : "Only memories whose transaction time moved at or after TIME."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory update",
+    "description" : "Replace a memory with a new version. The old version is closed, never overwritten, and stays readable by id and in history. With --if-match the update happens only if the memory is still at that content hash; otherwise it exits 4 and nothing is written.",
+    "options" : [ {
+      "names" : [ "--text" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TEXT",
+      "description" : "The new version's text."
+    }, {
+      "names" : [ "--if-match" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "HASH",
+      "description" : "Only if the memory's content hash is still HASH (from get or list)."
+    }, {
+      "names" : [ "--authority" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "AUTHORITY",
+      "values" : [ "HUMAN", "HOOK", "VERIFIER", "AGENT", "AGENT_TOOL", "FILE_EDIT", "PIPELINE", "IMPORT", "CONSOLIDATION" ],
+      "description" : "The write authority: HUMAN, HOOK, VERIFIER, AGENT, AGENT_TOOL, FILE_EDIT, PIPELINE, IMPORT, CONSOLIDATION (default HUMAN)."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "ID",
+      "index" : "0",
+      "required" : true,
+      "description" : "The memory to replace."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory retract",
+    "description" : "Retract a memory: its valid time closes now under a RETRACTED claim. Nothing is deleted; it stays readable by id, in history, and as of earlier times. With --if-match the retraction happens only if the memory is still at that content hash; otherwise it exits 4.",
+    "options" : [ {
+      "names" : [ "--if-match" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "HASH",
+      "description" : "Only if the memory's content hash is still HASH."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "ID",
+      "index" : "0",
+      "required" : true,
+      "description" : "The memory to retract."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory history",
+    "description" : "Every version of a memory, oldest first, each with the journal's decisions about it. decisions is null when no journal is kept, which is not the same as none.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "ID",
+      "index" : "0",
+      "required" : true,
+      "description" : "Any version's id."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory log",
+    "description" : "The admission journal as the principal may read it, in sequence order: every decision about a memory the principal can read. Exits 1 when no journal is kept.",
+    "options" : [ {
+      "names" : [ "--since" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TIME",
+      "description" : "Only decisions taken at or after TIME."
+    }, {
+      "names" : [ "--outcome" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "OUTCOME",
+      "values" : [ "ADMITTED", "EXACT_DUPLICATE", "NEAR_DUPLICATE", "SUPERSEDED", "SUPERSESSION_REFUSED", "RETIRED", "EXCISED", "VERIFIED", "REFUSED", "CONFLICT", "GRANT_USED", "ACCESS_DENIED", "EVENT_NO_MATCH", "CONSTRUCTED", "PROPOSAL_ACCEPTED" ],
+      "description" : "Only decisions with this outcome: ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory blame",
+    "description" : "For each version of a memory: who wrote it, under which authority, when it was recorded and true, and what closed it. The writer is the agent the version is scoped to, else the user it is about.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "ID",
+      "index" : "0",
+      "required" : true,
+      "description" : "Any version's id."
+    } ],
+    "subcommands" : [ ]
   }, {
     "path" : "memory config",
     "description" : "Show the effective settings and what the backend reports about itself. Reading the configuration never writes: an embedded store that does not exist is reported, not created.",

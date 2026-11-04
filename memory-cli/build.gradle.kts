@@ -12,17 +12,27 @@ plugins {
 
 dependencies {
     implementation(project(":memory-facade"))
+    // The embedded store's embedder: in process, no hosted API (#128 C1).
+    implementation(project(":memory-inference"))
+    // The default embedder's marker, the same qualified model memory-mcp-server ships; weights are
+    // fetched and verified on first use, and no test loads them (tests pass a stub embedder).
+    runtimeOnly(
+        "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2"
+    )
     implementation("info.picocli:picocli:4.7.7")
     implementation("tools.jackson.core:jackson-databind:3.1.4")
     implementation("tools.jackson.dataformat:jackson-dataformat-yaml:3.1.4")
 }
 
+// The embedder needs the Vector API and native access. The JVM prints its incubator-module warning
+// on stderr at startup; stdout carries only documents, so json and ndjson consumers are unaffected,
+// which ChildProcessTest proves by launching with exactly these flags.
+val launcherJvmArgs = listOf("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
+
 application {
     applicationName = "memory"
     mainClass = "com.integrallis.memory.cli.MemoryCliMain"
-    // No JVM flags yet: no C0 command embeds, so the Vector API module and native access are not
-    // needed, and the incubator warning would land on stderr, where error documents go. The
-    // embedded memory verbs add them with the embedder.
+    applicationDefaultJvmArgs = launcherJvmArgs
 }
 
 tasks.named<Jar>("jar") {
@@ -36,6 +46,7 @@ val cliDocs = rootProject.layout.projectDirectory.dir("docs/cli")
 
 tasks.withType<Test>().configureEach {
     systemProperty("memory.cli.docs", cliDocs.asFile.absolutePath)
+    systemProperty("memory.cli.jvmArgs", launcherJvmArgs.joinToString(" "))
     inputs.dir(cliDocs).withPropertyName("cliDocs")
 }
 

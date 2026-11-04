@@ -52,7 +52,15 @@ public record SearchRequest(
     Integer globalContextMaxLeaves,
     Boolean enableReranking,
     // The agent reading, when an agent is the principal (#83); agent isolation applies to it.
-    String agentId) {
+    String agentId,
+    // Bi-temporal reads (#128), ISO-8601 instants: asOf asks what was true in the world then
+    // (valid time), knownAt what the store held as current then (transaction time). Each absent
+    // means now, as before.
+    String asOf,
+    String knownAt,
+    // Whether recall records each read (#128). Absent means true, the behaviour every measurement
+    // was taken under; false makes the search a pure read.
+    Boolean touch) {
 
   public int effectiveLimit() {
     return limit == null || limit <= 0 ? 10 : limit;
@@ -60,6 +68,11 @@ public record SearchRequest(
 
   public int effectiveOffset() {
     return offset == null || offset < 0 ? 0 : offset;
+  }
+
+  /** Whether this search writes access times back; true unless the request says otherwise. */
+  public boolean effectiveTouch() {
+    return touch == null || touch;
   }
 
   public SearchMode effectiveMode() {

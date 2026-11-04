@@ -20,7 +20,6 @@ import com.integrallis.memory.api.model.AuthoredStatus;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.Attestation;
-import com.integrallis.memory.api.provenance.ProvenanceKind;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.Principal;
@@ -33,7 +32,6 @@ import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.server.api.dto.ApiResponse;
-import com.integrallis.memory.server.api.dto.AttestationBody;
 import com.integrallis.memory.server.api.dto.MemoryRequest;
 import com.integrallis.memory.server.api.dto.MemoryResponse;
 import com.integrallis.memory.server.api.dto.SearchRequest;
@@ -193,6 +191,8 @@ public class MemoryApiController {
     }
     putLifecycle(metadata, request);
     var attested = putAttestation(metadata, request);
+    var claimed = putClaim(metadata, request);
+    var validFrom = validFrom(request);
 
     // Fact-level storage, when configured: a page stored whole cannot notice that one sentence
     // in it has since been contradicted, because retrieval returns the page and the model cannot
@@ -210,8 +210,10 @@ public class MemoryApiController {
     var typePolicy = policyFor(request.memoryType());
     // An attested value (#59) is stored whole: its attestation is about this text, and a claim a
     // model extracted from it would be an opinion carrying a computation's provenance.
+    // A request that states its own claim or its own valid time is stored as given (#128):
+    // extraction would replace both with a model's reading of the text.
     var facts =
-        !attested && typePolicy.extractClaims().orElse(true)
+        !attested && !claimed && validFrom.isEmpty() && typePolicy.extractClaims().orElse(true)
             ? factExtractor.extract(request.text(), known)
             : java.util.List.<com.integrallis.memory.api.inference.FactExtractor.Fact>of();
     if (!facts.isEmpty()) {
@@ -224,9 +226,16 @@ public class MemoryApiController {
           .body(ApiResponse.success(stored.last(), "Stored " + facts.size() + " facts" + note));
     }
 
+    var arrived = occurredAt(request);
     var record =
         MemoryRecord.create(
-            newId(), scope, request.memoryType(), request.text(), metadata, occurredAt(request));
+            newId(), scope, request.memoryType(), request.text(), metadata, arrived);
+    if (validFrom.isPresent()) {
+      record =
+          record.withValidity(
+              com.integrallis.memory.api.temporal.TemporalValidity.startingAt(
+                  validFrom.get(), arrived));
+    }
     var decision =
         memory.remember(principalFor(request.userId(), tenant, request.agentId()), record);
 
@@ -298,7 +307,61 @@ public class MemoryApiController {
           default -> "Memory created successfully";
         };
     return ResponseEntity.status(HttpStatus.CREATED)
+        .header(DECISION_HEADER, decisionName(decision))
         .body(ApiResponse.success(toResponse(stored), message));
+  }
+
+  /**
+   * The response header naming the admission decision on a single-memory store or update (#128):
+   * ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, CONTRADICTS, CONTRADICTS_UNTRUSTED,
+   * SUPERSESSION_DENIED. The message says the same for a person; this is for a program.
+   */
+  public static final String DECISION_HEADER = "Memory-Decision";
+
+  /** The decision's type as an upper-case name: {@code NearDuplicate} is NEAR_DUPLICATE. */
+  static String decisionName(AdmissionDecision decision) {
+    return decision
+        .getClass()
+        .getSimpleName()
+        .replaceAll("([a-z])([A-Z])", "$1_$2")
+        .toUpperCase(java.util.Locale.ROOT);
+  }
+
+  /**
+   * The claim a request declares (#128), written into the metadata; whether there was one. A
+   * subject without a predicate, or the reverse, is a 400: half a claim key matches nothing.
+   */
+  private static boolean putClaim(Map<String, String> metadata, MemoryRequest request) {
+    var subject =
+        request.subject() == null || request.subject().isBlank() ? null : request.subject();
+    var predicate =
+        request.predicate() == null || request.predicate().isBlank() ? null : request.predicate();
+    if ((subject == null) != (predicate == null)) {
+      throw new IllegalArgumentException("subject and predicate are given together or not at all");
+    }
+    if (subject == null) {
+      return false;
+    }
+    metadata.put("subject", subject);
+    metadata.put("predicate", predicate);
+    return true;
+  }
+
+  /** The valid time a request declares (#128); a 400 when malformed or given with occurredAt. */
+  private static Optional<Instant> validFrom(MemoryRequest request) {
+    var declared = request.validFrom();
+    if (declared == null || declared.isBlank()) {
+      return Optional.empty();
+    }
+    if (request.occurredAt() != null && !request.occurredAt().isBlank()) {
+      throw new IllegalArgumentException("validFrom and occurredAt are exclusive; give one");
+    }
+    try {
+      return Optional.of(Instant.parse(declared.trim()));
+    } catch (java.time.format.DateTimeParseException malformed) {
+      throw new IllegalArgumentException(
+          "validFrom must be an ISO-8601 instant, got '" + declared + "'", malformed);
+    }
   }
 
   /**
@@ -476,13 +539,30 @@ public class MemoryApiController {
     // only if the old one is still at the If-Match hash when given. Before this the update was an
     // invalidate followed by a separate write, so two concurrent updates could both succeed.
     var decision = memory.supersede(who, old.scope(), old.id(), hashOf(ifMatch), replacement);
+    // The record the update left current, so the response always names one that exists (#64,
+    // #128): an unchanged text or one already stored answers with the existing record, never with
+    // a replacement id that was not written.
     var stored =
-        decision instanceof AdmissionDecision.Admitted admitted
-            ? admitted.candidate()
-            : replacement;
+        switch (decision) {
+          case AdmissionDecision.ExactDuplicate duplicate ->
+              memory.get(who, old.scope(), duplicate.existingId()).orElse(old);
+          case AdmissionDecision.Admitted admitted -> admitted.candidate();
+          case AdmissionDecision.NearDuplicate near -> near.candidate();
+          case AdmissionDecision.Contradicts contradicts -> contradicts.candidate();
+          case AdmissionDecision.ContradictsUntrusted unseated -> unseated.candidate();
+          case AdmissionDecision.SupersessionDenied denied -> denied.candidate();
+          case AdmissionDecision.Refused refused -> replacement;
+        };
 
+    // Refused by the scope's write policy (#22): nothing was closed and nothing written, so the
+    // update is a 403 as a refused store is, never a 200 naming a record that does not exist.
+    if (decision instanceof AdmissionDecision.Refused refused) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .body(ApiResponse.error("Not updated: " + refused.reason()));
+    }
     return ResponseEntity.ok()
         .eTag(etagOf(stored.contentHash()))
+        .header(DECISION_HEADER, decisionName(decision))
         .body(ApiResponse.success(toResponse(stored), "Memory updated (superseded " + id + ")"));
   }
 
@@ -547,7 +627,17 @@ public class MemoryApiController {
       requireKnownType(request.memoryType());
       filter = filter.withTypeIds(request.memoryType());
     }
-    var results = new ArrayList<>(memory.recall(who, scope, request.query(), fetch, filter));
+    var asOf = instantParam("asOf", request.asOf());
+    if (asOf.isPresent()) {
+      filter = filter.validAt(asOf.get());
+    }
+    var knownAt = instantParam("knownAt", request.knownAt());
+    if (knownAt.isPresent()) {
+      filter = filter.knownAt(knownAt.get());
+    }
+    var results =
+        new ArrayList<>(
+            memory.recall(who, scope, request.query(), fetch, filter, request.effectiveTouch()));
     // KNOWN LIMITATION: topics and entities are still trimmed after retrieval, and so under-return
     // in exactly the way the type filter did — a selective topic will come back short or empty. The
     // filter matches metadata by equality and these are CSV set-intersections, so narrowing
@@ -855,6 +945,19 @@ public class MemoryApiController {
     }
   }
 
+  /** An optional ISO-8601 instant from a request; a 400 naming the field when malformed. */
+  private static Optional<Instant> instantParam(String name, String value) {
+    if (value == null || value.isBlank()) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(Instant.parse(value.trim()));
+    } catch (java.time.format.DateTimeParseException malformed) {
+      throw new IllegalArgumentException(
+          name + " must be an ISO-8601 instant, got '" + value + "'", malformed);
+    }
+  }
+
   private void requireKnownType(String typeId) {
     if (types.spec(typeId).isEmpty()) {
       throw new IllegalArgumentException(
@@ -931,28 +1034,7 @@ public class MemoryApiController {
   }
 
   private MemoryResponse toResponse(MemoryRecord record) {
-    return new MemoryResponse(
-        record.id(),
-        record.content(),
-        record.typeId(),
-        record.scope().scopeId(),
-        record.metadata().get("sessionId"),
-        record.scope().tenantId(),
-        record.validity().recordedAt(),
-        record.validity().recordedAt(),
-        // Event time, as the caller stored it (occurredAt), distinct from when it was recorded:
-        // a reader that orders memories by when things happened needs it on every hit (#77).
-        record.validity().validFrom(),
-        record.lastAccessedAt(),
-        record.accessCount(),
-        "true".equals(record.metadata().get(LifecycleMaintenance.PINNED_KEY)),
-        csvList(record.metadata().get("topics")),
-        csvList(record.metadata().get("entities")),
-        record.metadata(),
-        AuthoredStatus.of(record.metadata()).map(AuthoredStatus::declared).orElse(null),
-        StaleAfter.of(record.metadata()).map(StaleAfter::declared).orElse(null),
-        ProvenanceKind.of(record.metadata()).declared(),
-        Attestation.of(record.metadata()).map(AttestationBody::of).orElse(null));
+    return MemoryResponse.of(record);
   }
 
   /**

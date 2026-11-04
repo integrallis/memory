@@ -38,6 +38,8 @@ class RemoteBackendTest {
 
   private HttpServer server;
   private final AtomicReference<String> lastQuery = new AtomicReference<>();
+  private final AtomicReference<String> lastAuthorization = new AtomicReference<>();
+  private final AtomicReference<String> lastPath = new AtomicReference<>();
   private volatile int status = 200;
   private volatile String body =
       "{\"success\":true,\"data\":{\"build\":\"0.0.1\",\"persistence\":\"off\"}}";
@@ -46,9 +48,11 @@ class RemoteBackendTest {
   void start() throws Exception {
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext(
-        "/api/v1/config",
+        "/api/v1/",
         exchange -> {
           lastQuery.set(exchange.getRequestURI().getRawQuery());
+          lastPath.set(exchange.getRequestURI().getRawPath());
+          lastAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
           var bytes = body.getBytes(StandardCharsets.UTF_8);
           exchange.getResponseHeaders().add("Content-Type", "application/json");
           exchange.sendResponseHeaders(status, bytes.length);
@@ -105,5 +109,65 @@ class RemoteBackendTest {
     var run = CliRun.in(home, "--server", url(), "config");
     assertThat(run.exit()).isEqualTo(ExitCode.ERROR.code());
     assertThat(run.err()).contains("not a memory-server response");
+  }
+
+  /** #187 readiness: the token from MEMORY_TOKEN goes out as a bearer token on every request. */
+  @Test
+  void theTokenFromTheEnvironmentIsSentAsABearerToken() {
+    var run =
+        CliRun.in(home, java.util.Map.of("MEMORY_TOKEN", "s3cret"), "--server", url(), "config");
+    assertThat(run.exit()).isZero();
+    assertThat(lastAuthorization.get()).isEqualTo("Bearer s3cret");
+  }
+
+  @Test
+  void theTokenFileInTheHomeIsUsedWhenTheVariableIsNot() throws Exception {
+    java.nio.file.Files.writeString(home.resolve("token"), "from-file\n");
+    assertThat(CliRun.in(home, "--server", url(), "config").exit()).isZero();
+    assertThat(lastAuthorization.get()).isEqualTo("Bearer from-file");
+
+    var run =
+        CliRun.in(home, java.util.Map.of("MEMORY_TOKEN", "from-env"), "--server", url(), "config");
+    assertThat(run.exit()).isZero();
+    assertThat(lastAuthorization.get()).isEqualTo("Bearer from-env");
+  }
+
+  @Test
+  void withoutATokenNoAuthorizationIsSent() {
+    assertThat(CliRun.in(home, "--server", url(), "config").exit()).isZero();
+    assertThat(lastAuthorization.get()).isNull();
+  }
+
+  /** #178: reads by id name the user, the tenant and the agent, as the server requires. */
+  @Test
+  void aReadByIdNamesThePrincipal() {
+    body = "{\"success\":false,\"error\":\"Memory not found\"}";
+    status = 404;
+    var run =
+        CliRun.in(
+            home,
+            "--server",
+            url(),
+            "--tenant",
+            "acme",
+            "--agent",
+            "planner",
+            "get",
+            "mem-1",
+            "-o",
+            "json");
+    assertThat(run.exit()).isEqualTo(ExitCode.NOT_FOUND.code());
+    assertThat(lastPath.get()).isEqualTo("/api/v1/records/mem-1");
+    assertThat(lastQuery.get()).isEqualTo("userId=jordan&namespace=acme&agentId=planner");
+  }
+
+  /** A server that keeps no journal answers 409; that is "no journal", an error, not a conflict. */
+  @Test
+  void aServerWithoutAJournalIsAnErrorNotAConflict() {
+    body = "{\"success\":false,\"error\":\"no readable journal\"}";
+    status = 409;
+    var run = CliRun.in(home, "--server", url(), "log", "-o", "json");
+    assertThat(run.exit()).isEqualTo(ExitCode.ERROR.code());
+    assertThat(run.errorJson().get("message").asString()).contains("no readable journal");
   }
 }

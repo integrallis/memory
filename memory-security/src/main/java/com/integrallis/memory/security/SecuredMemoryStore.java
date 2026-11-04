@@ -423,12 +423,29 @@ public final class SecuredMemoryStore {
       int k,
       MemoryFilter filter,
       Instant now) {
+    return recall(principal, scope, queryText, query, k, filter, now, true);
+  }
+
+  /**
+   * Hybrid recall, filtered to what the principal may read, with the access-time write-back chosen
+   * by the caller (#128): with {@code touch} false the store records no access. Validation on read
+   * and the isolation journal lines are unaffected; they are the policy's, not the recall's.
+   */
+  public List<MemoryRecord> recall(
+      Principal principal,
+      MemoryScope scope,
+      String queryText,
+      float[] query,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch) {
     requireTenant(principal, scope);
     return validate(
         isolate(
             principal,
             scope,
-            store.recall(scope, queryText, query, k, filter, now).stream()
+            store.recall(scope, queryText, query, k, filter, now, touch).stream()
                 .filter(record -> evaluator.permits(principal, record, Permission.READ))
                 .collect(Collectors.toList()),
             now),

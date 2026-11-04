@@ -2456,7 +2456,7 @@ public final class MemoryStore implements AutoCloseable {
     // sharing a subject read each other's memories; narrowing by agent is an explicit filter.
     // Apply the same default time as hydration before either index spends its hit budget.
     var scoped = filter.validAt(filter.validAt().orElse(now)).inScope(scope.segment());
-    return hydrateAndTouch(scope, semanticCandidates(query, k, scoped), filter, now);
+    return hydrateAndTouch(scope, semanticCandidates(query, k, scoped), filter, now, true);
   }
 
   /**
@@ -2470,9 +2470,12 @@ public final class MemoryStore implements AutoCloseable {
         .toList();
   }
 
-  /** Loads the records behind a ranked hit list and records that each was read. */
+  /**
+   * Loads the records behind a ranked hit list and, when {@code touch} is set, records that each
+   * was read.
+   */
   private List<MemoryRecord> hydrateAndTouch(
-      MemoryScope scope, List<ScoredId> hits, MemoryFilter filter, Instant now) {
+      MemoryScope scope, List<ScoredId> hits, MemoryFilter filter, Instant now, boolean touch) {
     record Ranked(MemoryRecord memory, double score) {}
 
     // Recall answers with what is currently believed: a memory retired by claim — expired,
@@ -2507,8 +2510,8 @@ public final class MemoryStore implements AutoCloseable {
     if (settings.diversityEnabled()) {
       recalled = diversify(recalled);
     }
-    recalled.forEach(memory -> touch(memory, now));
-    if (!recalled.isEmpty()) {
+    if (touch && !recalled.isEmpty()) {
+      recalled.forEach(memory -> touch(memory, now));
       commitIndexes();
     }
     return recalled;
@@ -2536,6 +2539,28 @@ public final class MemoryStore implements AutoCloseable {
       int k,
       MemoryFilter filter,
       Instant now) {
+    return recall(scope, queryText, queryEmbedding, k, filter, now, true);
+  }
+
+  /**
+   * Hybrid recall as {@link #recall(MemoryScope, String, float[], int, MemoryFilter, Instant)},
+   * with the access-time write-back chosen by the caller (#128).
+   *
+   * <p>With {@code touch} false this is a read and nothing else: no access count, no last-access
+   * time and no index commit, so the store after the call is byte-for-byte the store before it.
+   * Write-back perturbs later rankings (a sweep of queries partly measured its own order), so a
+   * caller comparing recall results across time or configuration must not touch.
+   *
+   * @param touch whether each returned memory records the read
+   */
+  public List<MemoryRecord> recall(
+      MemoryScope scope,
+      String queryText,
+      float[] queryEmbedding,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch) {
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(queryText, "queryText");
     Objects.requireNonNull(queryEmbedding, "queryEmbedding");
@@ -2561,7 +2586,7 @@ public final class MemoryStore implements AutoCloseable {
     var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
     var fused =
         rankings.size() == 1 ? capped(rankings.getFirst(), wanted) : fusion.fuse(rankings, wanted);
-    var recalled = hydrateAndTouch(scope, fused, filter, now);
+    var recalled = hydrateAndTouch(scope, fused, filter, now, touch);
     if (reranker.isEmpty() || recalled.size() <= 1) {
       return expandAlongClaims(scope, queryText, recalled, k, now);
     }

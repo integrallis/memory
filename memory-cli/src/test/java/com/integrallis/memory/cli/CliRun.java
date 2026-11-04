@@ -36,6 +36,32 @@ public record CliRun(int exit, String out, String err) {
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   /**
+   * The embedder every in-process run uses: a bag of hashed words, deterministic and model-free, so
+   * a query sharing words with a memory lands near it. No test loads weights.
+   */
+  public static final EmbedderSource STUB_EMBEDDER =
+      EmbedderSource.of("stub (hashed words)", new BagOfWords());
+
+  /** Words hashed into 32 dimensions. */
+  public static final class BagOfWords implements com.integrallis.memory.api.inference.Embedder {
+    @Override
+    public float[] embed(String text) {
+      var vector = new float[32];
+      for (var word : text.toLowerCase(java.util.Locale.ROOT).split("\\W+")) {
+        if (!word.isEmpty()) {
+          vector[Math.floorMod(word.hashCode(), 32)] += 1;
+        }
+      }
+      return vector;
+    }
+
+    @Override
+    public int dimension() {
+      return 32;
+    }
+  }
+
+  /**
    * Runs the CLI with {@code home} as its home, the given variables, and OS user {@code jordan}.
    */
   public static CliRun in(Path home, Map<String, String> variables, String... args) {
@@ -46,7 +72,9 @@ public record CliRun(int exit, String out, String err) {
     int exit;
     try (var outStream = new PrintStream(out, true, StandardCharsets.UTF_8);
         var errStream = new PrintStream(err, true, StandardCharsets.UTF_8)) {
-      exit = MemoryCli.run(new CliEnvironment(env, home, "jordan", outStream, errStream), args);
+      exit =
+          MemoryCli.run(
+              new CliEnvironment(env, home, "jordan", outStream, errStream, STUB_EMBEDDER), args);
     }
     return new CliRun(
         exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));

@@ -15,7 +15,14 @@
  */
 package com.integrallis.memory.server.api.dto;
 
+import com.integrallis.memory.api.model.AuthoredStatus;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.provenance.Attestation;
+import com.integrallis.memory.api.provenance.ProvenanceKind;
+import com.integrallis.memory.api.temporal.StaleAfter;
+import com.integrallis.memory.core.LifecycleMaintenance;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,6 +34,12 @@ import java.util.Map;
  * <p>Mapping from our record: {@code createdAt} is the bi-temporal {@code recordedAt}; {@code
  * updatedAt} equals it because records are immutable here — an update supersedes rather than
  * mutates.
+ *
+ * <p>The fields after {@code attestation} are this server's own (#128), added for the {@code
+ * memory} command line, which shows a memory's whole validity: {@code agentId} the agent the memory
+ * is scoped to, {@code contentHash} what {@code If-Match} names, {@code validTo} and {@code
+ * expiredAt} the ends of the two timelines (null while open), and {@code invalidations} the claims
+ * that closed the valid-time window, each with when it applies, why, who recorded it and when.
  */
 public record MemoryResponse(
     String id,
@@ -51,4 +64,67 @@ public record MemoryResponse(
     // declaration only; whether a re-run confirmed it is metadata.validation, when a validator ran.
     String provenance,
     // The attestation itself when attested; null when asserted.
-    AttestationBody attestation) {}
+    AttestationBody attestation,
+    String agentId,
+    String contentHash,
+    Instant validTo,
+    Instant expiredAt,
+    List<Map<String, Object>> invalidations) {
+
+  /**
+   * The response for a stored memory.
+   *
+   * @param record the memory
+   * @return its response
+   */
+  public static MemoryResponse of(MemoryRecord record) {
+    var validity = record.validity();
+    var invalidations =
+        validity.invalidations().stream()
+            .sorted(
+                java.util.Comparator.comparing(
+                        (com.integrallis.memory.api.temporal.InvalidationClaim c) -> c.at())
+                    .thenComparing(c -> c.recordedAt()))
+            .map(
+                claim -> {
+                  var row = new LinkedHashMap<String, Object>();
+                  row.put("at", claim.at().toString());
+                  row.put("reason", claim.reason().name());
+                  row.put("writerId", claim.writerId());
+                  row.put("recordedAt", claim.recordedAt().toString());
+                  return (Map<String, Object>) row;
+                })
+            .toList();
+    return new MemoryResponse(
+        record.id(),
+        record.content(),
+        record.typeId(),
+        record.scope().scopeId(),
+        record.metadata().get("sessionId"),
+        record.scope().tenantId(),
+        validity.recordedAt(),
+        validity.recordedAt(),
+        // Event time, as the caller stored it (occurredAt), distinct from when it was recorded:
+        // a reader that orders memories by when things happened needs it on every hit (#77).
+        validity.validFrom(),
+        record.lastAccessedAt(),
+        record.accessCount(),
+        "true".equals(record.metadata().get(LifecycleMaintenance.PINNED_KEY)),
+        csvList(record.metadata().get("topics")),
+        csvList(record.metadata().get("entities")),
+        record.metadata(),
+        AuthoredStatus.of(record.metadata()).map(AuthoredStatus::declared).orElse(null),
+        StaleAfter.of(record.metadata()).map(StaleAfter::declared).orElse(null),
+        ProvenanceKind.of(record.metadata()).declared(),
+        Attestation.of(record.metadata()).map(AttestationBody::of).orElse(null),
+        record.scope().agentId().orElse(null),
+        record.contentHash(),
+        validity.isOpenValidity() ? null : validity.validTo(),
+        validity.isCurrentRecord() ? null : validity.expiredAt(),
+        invalidations);
+  }
+
+  private static List<String> csvList(String csv) {
+    return csv == null || csv.isBlank() ? List.of() : List.of(csv.split(","));
+  }
+}
