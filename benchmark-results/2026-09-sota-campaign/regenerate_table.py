@@ -321,6 +321,7 @@ UNCOVERED_REASON = {
     "2026-11-03-okf-export": "export round-trip check, not an accuracy arm",
     "2026-11-04-index-scale-impact": "offline replay of the #200 score-scale bug's effect on recorded arms (#210); not an accuracy arm",
     "2026-11-04-local-rerank-s3": "retrieval recall/MRR with and without local rerankers (#134 S3); not a reader-scored arm",
+    "2026-11-04-defect-hunt": "defect-hunt findings by class (sites examined, bugs, issues); not a measurement",
     "2026-11-04-w3.8-gold-survival": "lifecycle gold-survival check, not an accuracy arm",
 }
 
