@@ -399,15 +399,16 @@ def evidence_page():
 # The docs/ guard: measurement numbers belong in generated blocks
 # --------------------------------------------------------------------------------------------------
 
-# A measurement-shaped token: a ± interval, a percentage, a millisecond latency, a speed-up factor, or
-# a decimal score (0.335, 60.8, 1.25). Version strings (0.13.0, Qwen2.5) and section numbers (2.1,
-# §4.3) are excluded by the lookarounds and the digit counts; code blocks and `code spans` are
-# skipped, and so is a line that carries the marker <!-- not a measurement --> for review to see.
-MEASUREMENT = re.compile(r"±|(?<![\w.])\d+(?:\.\d+)?\s?(?:%|ms\b|×)"
-                         r"|(?<![\w.§-])(?:0\.\d{1,4}|\d{2,3}\.\d{1,3}|\d\.\d{2,3})(?![\w.])")
+# A measurement-shaped token: a ± interval, a percentage, a millisecond latency, a speed-up factor
+# (3.7×, 4.1x), or a decimal score (0.335, 60.8, 1.25, 1.0000). Version strings (0.13.0, 1.17.x,
+# Qwen2.5) and section numbers (2.1, §4.3) are excluded by the lookarounds and the digit counts; a
+# score that ends a sentence ("earns +0.335.") is not. Code blocks and `code spans` are skipped, and
+# so is a line that carries the marker <!-- not a measurement --> for review to see.
+MEASUREMENT = re.compile(r"±|(?<![\w.])\d+(?:\.\d+)?\s?(?:%|ms\b|×|x\b)"
+                         r"|(?<![\w.§-])(?:0\.\d{1,4}|\d{2,3}\.\d{1,3}|\d\.\d{2,4})(?!\w|\.\w)")
 NOT_A_MEASUREMENT = "<!-- not a measurement -->"
-# Hand-typed measurement lines already in docs/ when the guard was added (#63), per file. These are
-# follow-ups to move into generated blocks; the guard fails when a file gains more than its count.
+# Hand-typed measurement lines allowed in docs/, per file. Every count reached 0 (#63); the file stays
+# so a count can only be raised by a reviewed change, and the guard fails when a file exceeds it.
 DOCS_BASELINE_FILE = os.path.join(HERE, "docs-hand-typed-baseline.json")
 
 

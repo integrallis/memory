@@ -12,8 +12,8 @@ per pair, fresh scope each time:
 | Germany continent → Africa | 6/6 | `location` ×6 |
 | **Bengaluru continent → Oceania** | **3/6** | `location` ×6, **`located-in` ×3** |
 
-Not cardinality (metadata read `cardinality: one`), not sampling temperature (already 0.0). It is
-vocabulary instability. In the full Conflict_Resolution run this shows up as ~55 of 800 answers
+Not cardinality (metadata read `cardinality: one`), not sampling temperature (already set to zero).
+It is vocabulary instability. In the full Conflict_Resolution run this shows up as ~55 of 800 answers
 returning a value the corpus had already corrected.
 
 ---
@@ -23,7 +23,7 @@ returning a value the corpus had already corrected.
 | system | vocabulary | how an extracted relation is resolved | retroactive merge |
 |---|---|---|---|
 | **Graphiti (Zep)** | *Optional declared* edge types as Pydantic models, constrained per `(source_type, target_type)` signature by `edge_type_map` — `graphiti_core/utils/maintenance/edge_operations.py:122-163` | **One LLM call per extracted edge.** `resolve_extracted_edge(...)` takes `related_edges` (same endpoints) and `existing_edges` (broader) and returns `(resolved, duplicates, invalidated)` — dedup and contradiction-invalidation in the same step, lines 623-660 | **Yes**, at write time |
-| **Cognee** | *Optional* RDF/OWL ontology file, `rdflib` resolver; **fuzzy string matching**, `difflib` at cutoff **0.8** — `modules/ontology/matching_strategies.py`, `ontology_env_config.py:23` | `find_closest_match(name, category)` maps an extracted name onto an ontology term | Maps onto the ontology; no term-to-term merge |
+| **Cognee** | *Optional* RDF/OWL ontology file, `rdflib` resolver; **fuzzy string matching**, `difflib` at cutoff **0.8** — `modules/ontology/matching_strategies.py`, `ontology_env_config.py:23` | `find_closest_match(name, category)` maps an extracted name onto an ontology term | Maps onto the ontology; no term-to-term merge <!-- not a measurement --> |
 | **HippoRAG-v2** | **None** — free OpenIE triples | **Synonymy edges**: cosine-KNN over *entity* embeddings with `synonymy_edge_topk` and `synonymy_edge_sim_threshold`, algorithm `cosine_knn_v1` — `HippoRAG.py:321-323, 1265-1277` | **No merge** — it *adds an edge* so the graph connects anyway |
 | **Knowl** | `subject + relation` key, write-time supersession — the same design as ours, with a `KNOWL_SUPERSEDE=0` ablation | not evident from the bridge | not evident |
 | **ours, today** | free minting → `PredicateCanon` morphology → optional `PredicateVocabulary` SPI (empty by default) → *new* known-predicate feedback | exact `(subject, predicate)` match | **No** |
@@ -99,7 +99,7 @@ agreement of 3a once it passes its own gate (#53). Nothing infers merges from na
 ## 3. How B gets measured before it ships
 
 1. **Offline threshold sweep, on our own predicates.** Take the predicate list from a real
-   Conflict_Resolution run, embed, cluster at cosine thresholds from 0.70 to 0.95, and hand-label
+   Conflict_Resolution run, embed, cluster at cosine thresholds from 0.70 to 0.95, and hand-label <!-- not a measurement -->
    every merge the sweep proposes. Report **bad merges** (`founded-by` with `founded-in`) against
    **caught synonyms** (`location` with `located-in`). Publish the whole table, including the
    thresholds that fail — this is exactly the case where one number would hide the trade.
@@ -121,26 +121,32 @@ customers with a schema, and D as the deferred fix, and we say so.
 Measured 2026-09-07, `:memory-bench:predicateSweep`, gemma-300m over 44 relations taken from a real
 extraction run, against 20 hand-labelled must-merge pairs and 15 must-not-merge pairs.
 
-**`founded-by` / `founded-in` embeds at 0.889 — higher than 14 of the 20 pairs that must merge.**
+**Its figures are not traceable to an artifact:** the sweep printed its table to the
+console and the output was never committed. No file under `benchmark-results/` holds it and
+`benchmark-results/EVIDENCE.md` has no row for it, so the pair similarities and the per-threshold
+catch and bad-merge counts are not reproduced on this page. Re-derive them with
+`./gradlew :memory-bench:predicateSweep`. What the run showed, without its figures:
 
-| threshold | caught (of 20) | bad (of 15) | verdict |
-|---|---|---|---|
-| 0.80 | 16 | 2 | corrupts |
-| 0.88 | 7 | 1 | corrupts |
-| **0.90** | **3** | 0 | clean but useless |
-| 0.92 | 1 | 0 | clean but useless |
+**`founded-by` / `founded-in` embeds higher than most of the 20 pairs that must merge.**
+
+| threshold | verdict |
+|---|---|
+| 0.80 | corrupts: catches synonyms and bad merges together <!-- not a measurement --> |
+| 0.88 | corrupts <!-- not a measurement --> |
+| **0.90** | clean but useless: no bad merge, and only a few of the 20 caught <!-- not a measurement --> |
+| 0.92 | clean but useless <!-- not a measurement --> |
 
 Templating the predicate into a sentence (`the founded-by of something`) does not fix it: the same
-pair still reads 0.882 and the first clean threshold still catches only 6 of 20. The overlap is not
-an artifact of embedding a bare token.
+pair still scores almost as high, and the first clean threshold still catches only a minority of the
+20. The overlap is not an artifact of embedding a bare token.
 
 **The kill criterion stated in section 3 fires.** An equivalence that merges `founded-by` with
 `founded-in` corrupts multi-hop chains, which is a worse failure than the missed correction it
 would fix. **Embedding similarity over predicate names is rejected.**
 
-Worth keeping the two rows that make the point: `located-in`/`located` at 0.939 is the highest
-must-merge pair, and `employer`/`employee` at 0.864 — an inverse, not a synonym — sits above eight
-pairs that must merge. Embedding a relation *name* measures how alike the words are, and the thing
+Worth keeping the two rows that make the point: `located-in`/`located` is the highest-scoring
+must-merge pair, and `employer`/`employee` — an inverse, not a synonym — scores above several pairs
+that must merge. Embedding a relation *name* measures how alike the words are, and the thing
 we need to know is what the relation *does*.
 
 ### What the failure suggests instead — object-domain agreement

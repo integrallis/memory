@@ -1,11 +1,4 @@
 {
-  "note": "Lines in docs/ with measurement-shaped numbers that were typed by hand before the evidence page was generated (#63). `regenerate_table.py --check` fails when a file gains more than its count here. The counts may only go down: move a number into a generated page, or mark a line that is not a measurement (a config value, a number read in a source) with <!-- not a measurement -->. List the lines with `regenerate_table.py --docs-scan`.",
-  "files": {
-    "docs/proposals/agentic-memory-database.md": 18,
-    "docs/proposals/datomic-concepts.md": 1,
-    "docs/proposals/okf-interop.md": 2,
-    "docs/proposals/predicate-vocabulary.md": 11,
-    "docs/proposals/riding-vectors.md": 3,
-    "docs/proposals/vertical-memory-types.md": 9
-  }
+  "note": "Lines in docs/ with measurement-shaped numbers typed by hand, allowed per file. Every count reached 0 under #63, so any such line now fails `regenerate_table.py --check`. Reference the evidence instead (the E-id in benchmark-results/EVIDENCE.md, the generated docs/evidence.md, or the results directory), or mark a line that is not a measurement (a config value, a threshold, a number read in a cited source) with <!-- not a measurement -->. List the lines with `regenerate_table.py --docs-scan`.",
+  "files": {}
 }

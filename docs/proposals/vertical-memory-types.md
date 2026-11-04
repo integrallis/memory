@@ -6,7 +6,7 @@ Seven built-ins in `TypeRegistry.builtIns()`, plus working memory as a separate 
 
 | type | present | notes |
 |---|---|---|
-| `semantic` | ✅ | facts and claims; the atomised path that earns +0.335 (E71) |
+| `semantic` | ✅ | facts and claims; the atomised path whose multi-hop gain is E71 |
 | `episodic` | ✅ | events, with a TTL policy |
 | `procedural` | ✅ | how-to |
 | `entity` | ✅ | per-entity |
@@ -28,16 +28,16 @@ whole surface: **only `LifecycleMaintenance` reads it**, for TTL and forgetting.
 
 Everything that actually determines behaviour is **global**, set once per server:
 
-| technique | measured worth | today |
+| technique | measured worth (row in `benchmark-results/EVIDENCE.md`) | today |
 |---|---|---|
-| claim extraction | +0.335 multi-hop (E71) | global on/off |
-| supersession / contradiction detection | 4× less reader-dependence than HippoRAG (E83) | global |
-| record size | up to 0.25 accuracy at fixed budget (E51–E61) | client-side, per request |
-| `retrieve-num` | +0.110 multi-hop at k=40 (E75) | global |
-| graph hops | +0.065, saturating at 1–2 (E71) | global |
-| trunk narration | 33% fewer tokens (E50) | global |
+| claim extraction | multi-hop gain (E71) | global on/off |
+| supersession / contradiction detection | less reader-dependence than HippoRAG (E83) | global |
+| record size | accuracy at fixed budget (E51–E61) | client-side, per request |
+| `retrieve-num` | multi-hop gain, peaking at k=40 (E75) | global |
+| graph hops | small multi-hop gain, saturating at 1–2 hops (E71) | global |
+| trunk narration | fewer tokens for identical content (E50) | global |
 | trust floor | — | global |
-| consolidation | +55% judged f1 on long-range (E11) | global |
+| consolidation | judged f1 on long-range (E11) | global |
 
 So a deployment that wants contracts stored as superseding claims **and** support tickets stored as
 episodic chunks with a 90-day TTL cannot have both. It picks one server configuration and lives
@@ -110,7 +110,7 @@ Vertical types make those *expressible*; they do not make them exist.
 ## 5. Order
 
 1. **`RetrievalPolicy` and `ExtractionPolicy` per type** — the two with the largest measured effects
-   (+0.335, and the record-size and k results), and the two a vertical most needs.
+   (E71, and the record-size and k results), and the two a vertical most needs.
 2. **Declarative file loading**, because the SPI already covers the Java path and the file is what
    gets used.
 3. **`AdmissionPolicy`** — trust floor and claim key. Needs care: contradiction detection is where
