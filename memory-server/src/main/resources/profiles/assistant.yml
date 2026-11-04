@@ -20,7 +20,8 @@ admission:
   #   benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/r2-cpx62/config-before.json and
   #   benchmark-results/2026-11-01-w1.3-locomo-judged/raw/judged-r1-cpx62/config-before.json), so a
   #   correction can retire the claim it contradicts. Not compared against supersede=false on this
-  #   segment; E107 measured its cost off conflict-bearing data at -2.60 on Accurate_Retrieval, and
+  #   segment; E107 measured its cost off conflict-bearing data on Accurate_Retrieval (numbers in
+  #   benchmark-results/EVIDENCE.md), and
   #   per-type scoping (#39) is open.
   supersede: true
   # default: every authority may admit; extraction and the user both write.
