@@ -1,0 +1,10 @@
+=== 2026-11-04T09:28:29Z START: :memory-bench:rerankWindowProbe <scratch>/pairs-longmemeval.jsonl /Users/briansam-bodden/.modeljars/cache/sha256/07/0752a92bc33289f3fe230d1a33cce471f1a7fe1c8d5a491ca7fff6b068b0fc83/model.gguf /Users/briansam-bodden/.modeljars/cache/sha256/a2/a29bc212faf59c136ad0fd5712ecd2346e7b32c44a25b690625bc9ecebb14b8f  ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=6a4fa5b
+
+window minilm-l6-rerank window=512 configuration=semantic-only pairs=1785 overWindow=136 rate=0.0762 queries=119 queriesWithOverWindow=75 longest=896
+window minilm-l6-rerank window=512 configuration=lexical-only pairs=1785 overWindow=324 rate=0.1815 queries=119 queriesWithOverWindow=105 longest=8755
+window minilm-l6-rerank window=512 configuration=hybrid pairs=1785 overWindow=237 rate=0.1328 queries=119 queriesWithOverWindow=99 longest=8755
+window mxbai-rerank-xsmall window=512 configuration=semantic-only pairs=1785 overWindow=129 rate=0.0723 queries=119 queriesWithOverWindow=74 longest=871
+window mxbai-rerank-xsmall window=512 configuration=lexical-only pairs=1785 overWindow=308 rate=0.1725 queries=119 queriesWithOverWindow=105 longest=8256
+window mxbai-rerank-xsmall window=512 configuration=hybrid pairs=1785 overWindow=226 rate=0.1266 queries=119 queriesWithOverWindow=98 longest=8256
+=== 2026-11-04T09:28:50Z OK: :memory-bench:rerankWindowProbe <scratch>/pairs-longmemeval.jsonl /Users/briansam-bodden/.modeljars/cache/sha256/07/0752a92bc33289f3fe230d1a33cce471f1a7fe1c8d5a491ca7fff6b068b0fc83/model.gguf /Users/briansam-bodden/.modeljars/cache/sha256/a2/a29bc212faf59c136ad0fd5712ecd2346e7b32c44a25b690625bc9ecebb14b8f ===

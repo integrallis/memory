@@ -1,0 +1,10 @@
+=== 2026-11-04T09:28:50Z START: :memory-bench:rerankWindowProbe <scratch>/pairs-hotpotqa.jsonl /Users/briansam-bodden/.modeljars/cache/sha256/07/0752a92bc33289f3fe230d1a33cce471f1a7fe1c8d5a491ca7fff6b068b0fc83/model.gguf /Users/briansam-bodden/.modeljars/cache/sha256/a2/a29bc212faf59c136ad0fd5712ecd2346e7b32c44a25b690625bc9ecebb14b8f  ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=6a4fa5b
+
+window minilm-l6-rerank window=512 configuration=semantic-only pairs=1990 overWindow=4 rate=0.0020 queries=200 queriesWithOverWindow=4 longest=662
+window minilm-l6-rerank window=512 configuration=lexical-only pairs=1990 overWindow=4 rate=0.0020 queries=200 queriesWithOverWindow=4 longest=662
+window minilm-l6-rerank window=512 configuration=hybrid pairs=1990 overWindow=4 rate=0.0020 queries=200 queriesWithOverWindow=4 longest=662
+window mxbai-rerank-xsmall window=512 configuration=semantic-only pairs=1990 overWindow=2 rate=0.0010 queries=200 queriesWithOverWindow=2 longest=643
+window mxbai-rerank-xsmall window=512 configuration=lexical-only pairs=1990 overWindow=2 rate=0.0010 queries=200 queriesWithOverWindow=2 longest=643
+window mxbai-rerank-xsmall window=512 configuration=hybrid pairs=1990 overWindow=2 rate=0.0010 queries=200 queriesWithOverWindow=2 longest=643
+=== 2026-11-04T09:29:08Z OK: :memory-bench:rerankWindowProbe <scratch>/pairs-hotpotqa.jsonl /Users/briansam-bodden/.modeljars/cache/sha256/07/0752a92bc33289f3fe230d1a33cce471f1a7fe1c8d5a491ca7fff6b068b0fc83/model.gguf /Users/briansam-bodden/.modeljars/cache/sha256/a2/a29bc212faf59c136ad0fd5712ecd2346e7b32c44a25b690625bc9ecebb14b8f ===

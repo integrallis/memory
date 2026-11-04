@@ -1,0 +1,61 @@
+=== 2026-11-04T05:43:57Z START: :memory-bench:runDataset retrievers fusion -Dmemory.bench.dataset=hotpotqa -Dmemory.bench.model=minilm-l6 -Dmemory.bench.k=5 -Dmemory.bench.limit=1000 -Dmemory.bench.embedWorkers=2 -Dmemory.bench.embeddingCache=<scratch>/cache-hotpot-minilm -Dmemory.bench.rerank=off -Dmemory.bench.rerankOverFetch=3 -Dmemory.bench.perQuery=/Users/briansam-bodden/Code/java-ai/projects/memory-134/benchmark-results/2026-11-04-local-rerank-s3/raw/a1-hotpotqa/h0-minilm-embedder.tsv ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=6a4fa5b
+
+Nov 03, 2026 10:43:59 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
+Nov 03, 2026 10:43:59 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
+Nov 03, 2026 10:43:59 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 03, 2026 10:43:59 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Nov 03, 2026 10:44:00 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
+Nov 03, 2026 10:44:00 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
+hotpotqa[1000] — 1000 queries, 9942 candidate documents, k=5, model 384-d
+Source: HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)
+0 of 1000 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: minilm-l6 (org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2), 384-d
+Embedding cache <scratch>/cache-hotpot-minilm/0ab9babf02074f2eb6c092e507d8ac7e.vec: 0 of 10811 distinct texts cached, 10811 to embed
+  embedded 512/10811 (5%), 2 min elapsed, ~44 min remaining
+  embedded 1024/10811 (9%), 4 min elapsed, ~40 min remaining
+  embedded 1536/10811 (14%), 6 min elapsed, ~39 min remaining
+  embedded 2048/10811 (19%), 8 min elapsed, ~37 min remaining
+  embedded 2560/10811 (24%), 10 min elapsed, ~34 min remaining
+  embedded 3072/10811 (28%), 13 min elapsed, ~33 min remaining
+  embedded 3584/10811 (33%), 15 min elapsed, ~30 min remaining
+  embedded 4096/10811 (38%), 17 min elapsed, ~28 min remaining
+  embedded 4608/10811 (43%), 19 min elapsed, ~26 min remaining
+  embedded 5120/10811 (47%), 21 min elapsed, ~24 min remaining
+  embedded 5632/10811 (52%), 23 min elapsed, ~22 min remaining
+  embedded 6144/10811 (57%), 26 min elapsed, ~19 min remaining
+  embedded 6656/10811 (62%), 29 min elapsed, ~18 min remaining
+  embedded 7168/10811 (66%), 35 min elapsed, ~17 min remaining
+  embedded 7680/10811 (71%), 39 min elapsed, ~16 min remaining
+  embedded 8192/10811 (76%), 42 min elapsed, ~13 min remaining
+  embedded 8704/10811 (81%), 48 min elapsed, ~11 min remaining
+  embedded 9216/10811 (85%), 54 min elapsed, ~9 min remaining
+  embedded 9728/10811 (90%), 56 min elapsed, ~6 min remaining
+  embedded 10240/10811 (95%), 61 min elapsed, ~3 min remaining
+  embedded 10752/10811 (99%), 65 min elapsed, ~0 min remaining
+  embedded 10811/10811 (100%), 66 min elapsed, ~0 min remaining
+Embedded 10942 texts in 3969s (0 reused from cache)
+18 texts exceeded the model's context window and were shortened to fit
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.837    0.882   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.826    0.879   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.889    0.914   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.889    0.914   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.885    0.906   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.877    0.904   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.877    0.904   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+Per-query outcomes: /Users/briansam-bodden/Code/java-ai/projects/memory-134/benchmark-results/2026-11-04-local-rerank-s3/raw/a1-hotpotqa/h0-minilm-embedder.tsv (7000 rows)
+=== 2026-11-04T06:50:18Z OK: :memory-bench:runDataset retrievers fusion ===
