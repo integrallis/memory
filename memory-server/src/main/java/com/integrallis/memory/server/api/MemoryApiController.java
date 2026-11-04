@@ -831,9 +831,15 @@ public class MemoryApiController {
     var maxSeeds = Integer.parseInt(String.valueOf(request.getOrDefault("maxSeeds", "4")));
     var maxPaths = Integer.parseInt(String.valueOf(request.getOrDefault("maxPaths", "40")));
 
+    // As the caller the body names (#233): an agent's walk follows only claims it may read, so
+    // another agent's private claim is never an edge in it.
+    var who = principalFor(userId, tenant, (String) request.get("agentId"));
     var graph =
         com.integrallis.memory.core.graph.ClaimGraph.assemble(
-            memory.engine(), scope, Instant.now());
+            memory.engine(),
+            scope,
+            Instant.now(),
+            record -> memory.secured().ownsOrShared(who, record.scope()));
     var seeds = graph.seedsIn(query, maxSeeds);
     var paths = new ArrayList<Map<String, Object>>();
     for (var seed : seeds) {

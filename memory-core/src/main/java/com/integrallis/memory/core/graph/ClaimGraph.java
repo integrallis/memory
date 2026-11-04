@@ -130,11 +130,29 @@ public final class ClaimGraph {
    * that would come from.
    */
   public static ClaimGraph assemble(MemoryStore store, MemoryScope scope, Instant believedAt) {
+    return assemble(store, scope, believedAt, record -> true);
+  }
+
+  /**
+   * Assembles from the claims {@code readable} admits only: the form a caller with partial access
+   * uses, so a walk never follows an edge its caller may not read (#233).
+   *
+   * @param readable which records the graph may contain
+   */
+  public static ClaimGraph assemble(
+      MemoryStore store,
+      MemoryScope scope,
+      Instant believedAt,
+      java.util.function.Predicate<MemoryRecord> readable) {
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(believedAt, "believedAt");
+    Objects.requireNonNull(readable, "readable");
     var graph = new ClaimGraph();
     for (var record : store.records(scope)) {
+      if (!readable.test(record)) {
+        continue;
+      }
       if (!record.validity().isValidAt(believedAt)) {
         continue; // superseded claims cannot enter a walk — the point of deriving
       }
