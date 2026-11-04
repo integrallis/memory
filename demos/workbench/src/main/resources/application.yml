@@ -40,6 +40,9 @@ spring.ai.mcp.server:
 # Server Configuration
 server:
   port: ${SERVER_PORT:8090}
+  # Loopback only (#250): nothing here authenticates, and the routes reset the store, accept
+  # proposals and drive the chat agent. Another address is an explicit WORKBENCH_BIND.
+  address: ${WORKBENCH_BIND:127.0.0.1}
 
 # Actuator
 management:
