@@ -40,6 +40,7 @@ responsibility is finished.
 | `memory-security` | Access-control and PII-protection SPI. |
 | `memory-mcp` | Framework-neutral Model Context Protocol server surface. |
 | `memory-mcp-server` | That surface served over stdio by the official MCP Java SDK, with a runnable main. Not published. |
+| `memory-cli` | The `memory` command line, embedded (`--store`) or against `memory-server` (`--server`); see [docs/cli](docs/cli/README.md). Phase C0 of #128: profiles, config, schema, completion; no memory verbs yet. Not published. |
 | `memory-spring-ai` | Spring AI adapters. |
 | `memory-langchain4j` | LangChain4j adapters. |
 | `memory-server` | Bootable server assembling default components. |

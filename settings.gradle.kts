@@ -33,6 +33,9 @@ include("memory-mcp-server")
 include("memory-spring-ai")
 include("memory-langchain4j")
 
+// --- Command line ---
+include("memory-cli")
+
 // --- Server & benchmarks ---
 include("memory-server")
 include("memory-bench")

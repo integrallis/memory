@@ -1,0 +1,283 @@
+{
+  "v" : 1,
+  "kind" : "schema",
+  "outputFormats" : [ "human", "json", "ndjson", "yaml" ],
+  "exitCodes" : [ {
+    "code" : 0,
+    "name" : "OK",
+    "meaning" : "success"
+  }, {
+    "code" : 1,
+    "name" : "ERROR",
+    "meaning" : "error, including a server that cannot be reached"
+  }, {
+    "code" : 2,
+    "name" : "USAGE",
+    "meaning" : "usage: unknown command or option, invalid value, two backends"
+  }, {
+    "code" : 3,
+    "name" : "REFUSED",
+    "meaning" : "refused by policy: access, read-only attachment, isolation, authority"
+  }, {
+    "code" : 4,
+    "name" : "CONFLICT",
+    "meaning" : "conflict: stale content hash, or the target already exists"
+  }, {
+    "code" : 5,
+    "name" : "GATE_FAILED",
+    "meaning" : "a quality gate failed (reserved; no command returns it yet)"
+  }, {
+    "code" : 6,
+    "name" : "NOT_FOUND",
+    "meaning" : "not found: no such memory, profile or resource"
+  } ],
+  "environment" : [ {
+    "name" : "MEMORY_HOME",
+    "sets" : "home directory: profiles, default store"
+  }, {
+    "name" : "MEMORY_PROFILE",
+    "sets" : "--profile"
+  }, {
+    "name" : "MEMORY_STORE",
+    "sets" : "--store"
+  }, {
+    "name" : "MEMORY_SERVER",
+    "sets" : "--server"
+  }, {
+    "name" : "MEMORY_TENANT",
+    "sets" : "--tenant"
+  }, {
+    "name" : "MEMORY_USER",
+    "sets" : "--user"
+  }, {
+    "name" : "MEMORY_AGENT",
+    "sets" : "--agent"
+  }, {
+    "name" : "MEMORY_OUTPUT",
+    "sets" : "-o"
+  } ],
+  "commands" : [ {
+    "path" : "memory",
+    "description" : "Long-term memory from the command line, embedded or against a memory-server.",
+    "options" : [ {
+      "names" : [ "--store" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "DIR",
+      "description" : "Run embedded over the store in DIR (env MEMORY_STORE)."
+    }, {
+      "names" : [ "--server" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "URL",
+      "description" : "Run against the memory-server at URL (env MEMORY_SERVER)."
+    }, {
+      "names" : [ "--profile" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "NAME",
+      "description" : "Use the named profile (env MEMORY_PROFILE; else the current profile)."
+    }, {
+      "names" : [ "-o", "--output" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "FORMAT",
+      "values" : [ "human", "json", "ndjson", "yaml" ],
+      "description" : "Output format: human, json, ndjson, yaml (env MEMORY_OUTPUT; default human)."
+    }, {
+      "names" : [ "--tenant" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "TENANT",
+      "description" : "The tenant (env MEMORY_TENANT; default 'default')."
+    }, {
+      "names" : [ "--user" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "USER",
+      "description" : "The user to act for (env MEMORY_USER; default the OS user)."
+    }, {
+      "names" : [ "--agent" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "AGENT",
+      "description" : "Act as this agent on the user's behalf (env MEMORY_AGENT)."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ "config", "profile", "schema", "completion" ]
+  }, {
+    "path" : "memory config",
+    "description" : "Show the effective settings and what the backend reports about itself. Reading the configuration never writes: an embedded store that does not exist is reported, not created.",
+    "options" : [ {
+      "names" : [ "--show-source" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Also show where each value came from: flag, env, profile or default."
+    }, {
+      "names" : [ "--local" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Resolve the settings only; do not contact the backend."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory profile",
+    "description" : "Named connection settings: a backend (--store or --server) and an identity (--tenant, --user, --agent). Profiles are files under $MEMORY_HOME/profiles, readable by their owner only.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ "create", "use", "list", "show" ]
+  }, {
+    "path" : "memory profile create",
+    "description" : "Save the connection flags given on this command line (--store or --server, --tenant, --user, --agent) as a profile. Flags not given are not saved; they resolve as usual when the profile is used.",
+    "options" : [ {
+      "names" : [ "--force" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Replace a profile that already exists."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "NAME",
+      "index" : "0",
+      "required" : true,
+      "description" : "The profile's name."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory profile use",
+    "description" : "Make a profile the current one, used when neither --profile nor MEMORY_PROFILE names one.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "NAME",
+      "index" : "0",
+      "required" : true,
+      "description" : "The profile's name."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory profile list",
+    "description" : "List the profiles; the current one is marked.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory profile show",
+    "description" : "Show a profile; the current one when no name is given.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "NAME",
+      "index" : "0",
+      "required" : false,
+      "description" : "The profile's name; default the current profile."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory schema",
+    "description" : "Print the machine-readable command schema, generated from the parser. With -o human the schema is printed as JSON.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory completion",
+    "description" : "Print a shell completion script, generated from the parser. bash: source <(memory completion bash)   zsh: source <(memory completion zsh)",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "SHELL",
+      "index" : "0",
+      "required" : true,
+      "values" : [ "bash", "zsh" ],
+      "description" : "The shell: bash, zsh."
+    } ],
+    "subcommands" : [ ]
+  } ]
+}
