@@ -73,6 +73,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- `memory.server.isolation.require-session` can be satisfied (#232). `POST /api/v1/memories` and
+  the `memory_store` tool wrote `sessionId` into metadata only, while the policy reads the scope,
+  so with the setting on every store was refused. A store naming `sessionId` is now written under
+  that session's scope; searches naming no session still find it.
 - `POST /api/v1/memories/forget/preview` and `/apply` refuse a field they do not read with a 400
   naming it and the fields they take (#231). A misnamed narrowing field (`memoryType`, where this
   route names the type `type`) was dropped and the preview matched every type, and a misnamed

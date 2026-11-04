@@ -190,6 +190,8 @@ public final class MemoryTools {
           var sessionId = text(args, "sessionId", "");
           if (!sessionId.isEmpty()) {
             metadata.put("sessionId", sessionId);
+            // In the scope too, so an isolation policy requiring a session can be met (#232).
+            scope = scope.withSession(sessionId);
           }
           var record =
               MemoryRecord.create(
