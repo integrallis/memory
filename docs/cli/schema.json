@@ -57,7 +57,10 @@
     "sets" : "-o"
   }, {
     "name" : "MEMORY_TOKEN",
-    "sets" : "remote: the server's token, sent as Authorization: Bearer (else $MEMORY_HOME/token)"
+    "sets" : "remote: the server's API token, sent as Authorization: Bearer (else MEMORY_TOKEN_FILE, $MEMORY_HOME/token, ~/.memory/token)"
+  }, {
+    "name" : "MEMORY_TOKEN_FILE",
+    "sets" : "remote: a file holding the server's API token, such as its <data-dir>/token"
   }, {
     "name" : "MEMORY_ADMISSION_MAY_ADMIT",
     "sets" : "embedded write policy: who may admit"

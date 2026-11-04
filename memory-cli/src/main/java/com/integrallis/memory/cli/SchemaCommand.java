@@ -73,10 +73,18 @@ final class SchemaCommand extends SubCommand {
         (key, name) -> environment.add(variable(name, key.equals("output") ? "-o" : "--" + key)));
     environment.add(
         variable(
-            RemoteBackend.TOKEN_VARIABLE,
-            "remote: the server's token, sent as Authorization: Bearer (else $MEMORY_HOME/"
-                + RemoteBackend.TOKEN_FILE
+            ServerToken.TOKEN_VARIABLE,
+            "remote: the server's API token, sent as Authorization: Bearer (else "
+                + ServerToken.FILE_VARIABLE
+                + ", $MEMORY_HOME/"
+                + ServerToken.FILE_NAME
+                + ", ~/.memory/"
+                + ServerToken.FILE_NAME
                 + ")"));
+    environment.add(
+        variable(
+            ServerToken.FILE_VARIABLE,
+            "remote: a file holding the server's API token, such as its <data-dir>/token"));
     EmbeddedBackend.POLICY_VARIABLES.forEach((name, sets) -> environment.add(variable(name, sets)));
     fields.put("environment", environment);
     var commands = new ArrayList<Map<String, Object>>();

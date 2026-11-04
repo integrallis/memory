@@ -82,6 +82,9 @@ class ScenarioTest {
     try (var server = RunningServer.start(scenario.name(), scenario.env())) {
       try {
         new ScenarioRunner(scenario, server).run();
+      } catch (org.opentest4j.TestAbortedException skipped) {
+        // A step found nothing it could check on this machine and said why: a skip, not a failure.
+        throw skipped;
       } catch (AssertionError | RuntimeException e) {
         throw new AssertionError(
             "Broken promise in "

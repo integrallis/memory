@@ -39,17 +39,26 @@ import java.util.concurrent.TimeUnit;
  * bootRun. The data directory is {@code MEMORY_DATA_DIR}, read by {@code application.yml} as {@code
  * memory.server.data-dir}; the port is {@code --server.port}, a free one picked here.
  *
- * <p>Readiness is judged by HTTP status only: {@code GET /api/v1/config} answering 200, as {@code
- * memory-server/docker/smoke-test.sh} does. A process that exits first fails at once with its log.
- * Stdout and stderr go to files under the work directory, and their tails are attached to any
- * failure through {@link #describeLogs()}. The process is stopped by {@link #close()} and, should
- * the test JVM die first, by a shutdown hook.
+ * <p>Readiness is judged by HTTP status only: {@code GET /actuator/health/readiness} answering 200,
+ * as {@code memory-server/docker/smoke-test.sh} does; it is the one path the server serves without
+ * its API token (#187). The token is then read as a user reads it, from {@code <data-dir>/token},
+ * and sent on every request. A process that exits first fails at once with its log. Stdout and
+ * stderr go to files under the work directory, and their tails are attached to any failure through
+ * {@link #describeLogs()}. The process is stopped by {@link #close()} and, should the test JVM die
+ * first, by a shutdown hook.
  */
 final class RunningServer implements AutoCloseable {
 
   /** The two flags the Dockerfile's ENTRYPOINT passes on every launch. */
   static final List<String> JVM_FLAGS =
       List.of("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED");
+
+  /** The readiness probe, open without a token (#187). */
+  static final String READINESS = "/actuator/health/readiness";
+
+  /** The server's security settings (#187), never inherited from the shell running the suite. */
+  static final List<String> SECURITY_VARIABLES =
+      List.of("MEMORY_TOKEN", "MEMORY_AUTH", "MEMORY_BIND");
 
   private final Path java;
   private final Path jar;
@@ -134,6 +143,11 @@ final class RunningServer implements AutoCloseable {
     return dataDir;
   }
 
+  /** The port of the current start. */
+  int port() {
+    return port;
+  }
+
   Duration lastStartup() {
     return lastStartup;
   }
@@ -149,6 +163,10 @@ final class RunningServer implements AutoCloseable {
     command.add("--server.port=" + port);
     var builder = new ProcessBuilder(command);
     var environment = builder.environment();
+    // The secure-by-default settings (#187) come from the scenario or not at all: a MEMORY_TOKEN,
+    // MEMORY_AUTH or MEMORY_BIND in the shell that runs the suite would otherwise decide what every
+    // scenario tests.
+    SECURITY_VARIABLES.forEach(environment::remove);
     environment.put("MEMORY_DATA_DIR", dataDir.toString());
     env.forEach(
         (key, value) -> {
@@ -169,16 +187,69 @@ final class RunningServer implements AutoCloseable {
     } catch (IOException e) {
       throw new UncheckedIOException("cannot start " + command, e);
     }
-    client = new ServerClient("http://127.0.0.1:" + port, E2eSettings.token());
+    var base = "http://127.0.0.1:" + port;
+    client = new ServerClient(base, Optional.empty());
     awaitReady();
+    client = new ServerClient(base, token(environment));
     lastStartup = Duration.ofNanos(System.nanoTime() - began);
-    config = client.get("/api/v1/config").body().path("data");
+    var answer = client.get("/api/v1/config");
+    if (answer.status() != 200) {
+      throw new AssertionError(
+          "memory-server is ready but /api/v1/config answered "
+              + answer.status()
+              + " to this start's token\n"
+              + describeLogs());
+    }
+    config = answer.body().path("data");
     System.out.printf(
         "[e2e] ready after %ds on port %d; /api/v1/config:%n%s%n",
         lastStartup.toSeconds(), port, config.toPrettyString());
   }
 
-  /** Polls /api/v1/config until it answers 200; by status only, never by body. */
+  /**
+   * The token this start's requests carry (#187): {@code MEMORY_E2E_TOKEN} when set; none when the
+   * scenario opts out with {@code MEMORY_AUTH=none}; the scenario's own {@code MEMORY_TOKEN}; else
+   * the one the server generated in its data directory, read the way a user reads it. A scenario
+   * with neither a data directory nor a token is refused: the server would write {@code
+   * ~/.memory/token} into the home directory of whoever runs the suite.
+   */
+  private Optional<String> token(Map<String, String> environment) {
+    var override = E2eSettings.token();
+    if (override.isPresent()) {
+      return override;
+    }
+    if ("none".equalsIgnoreCase(environment.getOrDefault("MEMORY_AUTH", "").strip())) {
+      return Optional.empty();
+    }
+    var given = environment.get("MEMORY_TOKEN");
+    if (given != null && !given.isBlank()) {
+      return Optional.of(given.strip());
+    }
+    var data = environment.get("MEMORY_DATA_DIR");
+    if (data == null || data.isBlank()) {
+      throw new AssertionError(
+          "a scenario without a data directory must set MEMORY_TOKEN or MEMORY_AUTH=none;"
+              + " the server would otherwise write ~/.memory/token in this user's home");
+    }
+    var file = Path.of(data).resolve("token");
+    try {
+      return Optional.of(Files.readString(file).strip());
+    } catch (IOException e) {
+      throw new AssertionError(
+          "the server is ready but its token file "
+              + file
+              + " cannot be read: "
+              + e
+              + "\n"
+              + describeLogs(),
+          e);
+    }
+  }
+
+  /**
+   * Polls the readiness probe until it answers 200; by status only, never by body. The probe is the
+   * one path the server serves without its token (#187), so readiness needs no credential.
+   */
   private void awaitReady() {
     var deadline = System.nanoTime() + readyTimeout.toNanos();
     var last = "no answer";
@@ -187,10 +258,12 @@ final class RunningServer implements AutoCloseable {
         throw new AssertionError(
             "memory-server exited with status "
                 + process.exitValue()
-                + " before /api/v1/config answered\n"
+                + " before "
+                + READINESS
+                + " answered\n"
                 + describeLogs());
       }
-      var status = client.statusOf("/api/v1/config");
+      var status = client.statusOf(READINESS);
       if (status.isPresent() && status.get() == 200) {
         return;
       }
@@ -203,7 +276,9 @@ final class RunningServer implements AutoCloseable {
       }
     }
     throw new AssertionError(
-        "memory-server did not answer 200 on /api/v1/config within "
+        "memory-server did not answer 200 on "
+            + READINESS
+            + " within "
             + readyTimeout.toSeconds()
             + "s (last: "
             + last

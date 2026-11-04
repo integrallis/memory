@@ -16,10 +16,12 @@
 package com.integrallis.memory.server.guarded;
 
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.server.access.RouteCredentials;
 import com.integrallis.memory.server.structured.StructuredAccess;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -46,6 +48,13 @@ public class GuardedServerConfiguration {
   @Bean
   StructuredAccess guardedAccess(GuardedServerSettings settings) {
     return new StructuredAccess(settings.authenticationSettings());
+  }
+
+  /** The guarded routes authenticate with these accounts, not the server's token (#187). */
+  @Bean
+  RouteCredentials guardedRouteCredentials(@Qualifier("guardedAccess") StructuredAccess access) {
+    return new RouteCredentials(
+        "/api/v1/guarded-structured/", "guarded deployment credentials", access::admits);
   }
 
   @Bean(destroyMethod = "close")

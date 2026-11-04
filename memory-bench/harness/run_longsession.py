@@ -35,6 +35,7 @@ import time
 from datetime import datetime, timezone
 
 import requests
+import server_auth
 import tiktoken
 
 import model_ids
@@ -77,20 +78,20 @@ class Sessions:
 
     def append(self, session, user_id, role, content, occurred_at):
         r = requests.post(f"{self.base_url}/api/v1/sessions/{session}/messages",
-                          json={"userId": user_id, "namespace": self.NAMESPACE, "role": role, "content": content, "occurredAt": occurred_at}, timeout=600)
+                          json={"userId": user_id, "namespace": self.NAMESPACE, "role": role, "content": content, "occurredAt": occurred_at}, headers=server_auth.headers(), timeout=600)
         r.raise_for_status()
         return r.json()["data"]
 
     def get(self, session, user_id):
-        r = requests.get(f"{self.base_url}/api/v1/sessions/{session}", params={"userId": user_id, "namespace": self.NAMESPACE}, timeout=120)
+        r = requests.get(f"{self.base_url}/api/v1/sessions/{session}", params={"userId": user_id, "namespace": self.NAMESPACE}, headers=server_auth.headers(), timeout=120)
         r.raise_for_status()
         return r.json()["data"]
 
     def delete(self, session, user_id):
-        requests.delete(f"{self.base_url}/api/v1/sessions/{session}", params={"userId": user_id, "namespace": self.NAMESPACE}, timeout=120)
+        requests.delete(f"{self.base_url}/api/v1/sessions/{session}", params={"userId": user_id, "namespace": self.NAMESPACE}, headers=server_auth.headers(), timeout=120)
 
     def config(self):
-        r = requests.get(f"{self.base_url}/api/v1/config", timeout=30)
+        r = requests.get(f"{self.base_url}/api/v1/config", headers=server_auth.headers(), timeout=30)
         r.raise_for_status()
         return r.json()["data"]
 

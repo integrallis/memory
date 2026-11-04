@@ -60,6 +60,7 @@ from collections import Counter
 from pathlib import Path
 
 import requests
+import server_auth
 from datasets import load_dataset
 
 
@@ -171,6 +172,7 @@ def main() -> int:
     loose, tied, unresolvable = [], [], []
     by_predicate = Counter()
     session = requests.Session()
+    session.headers.update(server_auth.headers())  # the API token (#187)
     for entry in superseded:
         other = entry.get("otherId")
         if not other:

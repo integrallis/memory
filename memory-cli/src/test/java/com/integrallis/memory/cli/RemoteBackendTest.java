@@ -53,6 +53,12 @@ class RemoteBackendTest {
           lastQuery.set(exchange.getRequestURI().getRawQuery());
           lastPath.set(exchange.getRequestURI().getRawPath());
           lastAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+          if (status == 401) {
+            // As memory-server answers (#187): the status and nothing else.
+            exchange.sendResponseHeaders(401, -1);
+            exchange.close();
+            return;
+          }
           var bytes = body.getBytes(StandardCharsets.UTF_8);
           exchange.getResponseHeaders().add("Content-Type", "application/json");
           exchange.sendResponseHeaders(status, bytes.length);
@@ -136,6 +142,81 @@ class RemoteBackendTest {
   void withoutATokenNoAuthorizationIsSent() {
     assertThat(CliRun.in(home, "--server", url(), "config").exit()).isZero();
     assertThat(lastAuthorization.get()).isNull();
+  }
+
+  private static final String TOKEN = "cli-test-token-0123456789abcdef0123456789";
+
+  @Test
+  void theTokenIsReadFromMemoryTokenFileAheadOfTheHomeFiles() throws Exception {
+    java.nio.file.Files.writeString(home.resolve("token"), "from-home\n");
+    var file = java.nio.file.Files.writeString(home.resolve("server-token"), TOKEN + "\n");
+    var run =
+        CliRun.in(
+            home,
+            java.util.Map.of("MEMORY_TOKEN_FILE", file.toString()),
+            "--server",
+            url(),
+            "config");
+    assertThat(run.exit()).isZero();
+    assertThat(lastAuthorization.get()).isEqualTo("Bearer " + TOKEN);
+  }
+
+  @Test
+  void theServersDefaultFileUnderTheUserHomeIsTheLastPlaceLooked() throws Exception {
+    // CliRun's MEMORY_HOME and user home are both `home`, so $MEMORY_HOME/token is home/token and
+    // ~/.memory/token is home/.memory/token: a server run by this user without a data directory.
+    java.nio.file.Files.createDirectories(home.resolve(".memory"));
+    java.nio.file.Files.writeString(home.resolve(".memory").resolve("token"), TOKEN);
+    assertThat(CliRun.in(home, "--server", url(), "config").exit()).isZero();
+    assertThat(lastAuthorization.get()).isEqualTo("Bearer " + TOKEN);
+
+    java.nio.file.Files.writeString(home.resolve("token"), "from-home\n");
+    assertThat(CliRun.in(home, "--server", url(), "config").exit()).isZero();
+    assertThat(lastAuthorization.get()).isEqualTo("Bearer from-home");
+  }
+
+  @Test
+  void a401SaysTheTokenIsMissingOrWrongAndWhereItLookedWithoutPrintingIt() {
+    status = 401;
+    var missing = CliRun.in(home, "--server", url(), "config", "-o", "json");
+    assertThat(missing.exit()).isEqualTo(ExitCode.ERROR.code());
+    assertThat(missing.errorJson().get("message").asString())
+        .contains("401")
+        .contains("none was found")
+        .contains("MEMORY_TOKEN");
+
+    var wrong =
+        CliRun.in(
+            home,
+            java.util.Map.of("MEMORY_TOKEN", TOKEN),
+            "--server",
+            url(),
+            "config",
+            "-o",
+            "json");
+    assertThat(wrong.exit()).isEqualTo(ExitCode.ERROR.code());
+    assertThat(wrong.errorJson().get("message").asString())
+        .contains("from env MEMORY_TOKEN")
+        .doesNotContain(TOKEN);
+    assertThat(wrong.out() + wrong.err()).doesNotContain(TOKEN);
+  }
+
+  @Test
+  void aMissingNamedTokenFileOrAnEmptyFoundOneIsAnError() throws Exception {
+    var absent =
+        CliRun.in(
+            home,
+            java.util.Map.of("MEMORY_TOKEN_FILE", home.resolve("absent").toString()),
+            "--server",
+            url(),
+            "config");
+    assertThat(absent.exit()).isEqualTo(ExitCode.ERROR.code());
+    assertThat(absent.err()).contains("cannot read the token file");
+
+    java.nio.file.Files.writeString(home.resolve("token"), "\n");
+    var empty = CliRun.in(home, "--server", url(), "config");
+    assertThat(empty.exit()).isEqualTo(ExitCode.ERROR.code());
+    assertThat(empty.err()).contains("is empty");
   }
 
   /** #178: reads by id name the user, the tenant and the agent, as the server requires. */

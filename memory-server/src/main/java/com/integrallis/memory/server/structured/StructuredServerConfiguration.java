@@ -16,6 +16,7 @@
 package com.integrallis.memory.server.structured;
 
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.server.access.RouteCredentials;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +42,13 @@ public class StructuredServerConfiguration {
   @Bean
   StructuredAccess structuredAccess(StructuredServerSettings settings) {
     return new StructuredAccess(settings);
+  }
+
+  /** The structured routes authenticate with these accounts, not the server's token (#187). */
+  @Bean
+  RouteCredentials structuredRouteCredentials(StructuredAccess access) {
+    return new RouteCredentials(
+        "/api/v1/structured/", "structured deployment credentials", access::admits);
   }
 
   @Bean(destroyMethod = "close")

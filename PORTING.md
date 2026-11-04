@@ -63,6 +63,13 @@ Recorded so an auditor can tell drift from decision:
   acted as the record's owner, which returned any tenant's record to anyone who knew its id. A
   client written against the base must add the user to these three calls.
 
+- **Every request carries the server's API token, and the server listens on loopback (#187).**
+  Every path except `/actuator/health` and its probe groups answers 401 without `Authorization:
+  Bearer <token>`; the server generates the token in `<data-dir>/token` or `~/.memory/token`, and
+  binds `127.0.0.1` unless `memory.server.bind` says otherwise. A client written against the base's
+  API, such as a benchmark adapter, must send the header, or the server must be started with
+  `memory.server.auth=none`, which it reports on `/api/v1/config` and warns about at every start.
+
 - **Promotion routes through admission** (dedup + contradiction), where the base blind-stores
   (the base promotion service's `promoteMemory` writes directly). The base's own dedup exists but is
   not in its promotion path.

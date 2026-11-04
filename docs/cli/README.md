@@ -54,6 +54,22 @@ These are accepted before or after any command (`memory -o json config` and
 `MEMORY_HOME` (default `~/.memory`) holds the profiles, the default store and, for remote mode, an
 optional `token` file.
 
+### The server's API token
+
+A memory-server requires its API token on every request (#187). In remote mode the CLI sends it as
+`Authorization: Bearer`, taken from the first of:
+
+1. `MEMORY_TOKEN`, the token itself;
+2. `MEMORY_TOKEN_FILE`, a file holding it, such as the server's `<data-dir>/token` (it must exist);
+3. `$MEMORY_HOME/token`, when it exists;
+4. `~/.memory/token`, where a server started by the same user without a data directory writes it,
+   when it exists. Without `MEMORY_HOME` this is the same file as 3.
+
+A token file that exists but is empty or unreadable is an error (exit 1), never skipped. With none
+of them the request goes without the header. The token is not a setting: profiles do not store it,
+and `memory config` never prints it. A server that answers 401 is reported as exit 1 (`ERROR`), with
+where the CLI looked for the token.
+
 ### Precedence
 
 Highest first: a flag, an environment variable, the selected profile, the default. The backend is
@@ -107,8 +123,8 @@ versions, listings and the journal go through `/api/v1/records` and `/api/v1/jou
 admission decision arrives in the `Memory-Decision` response header. A server that keeps no
 journal answers `log` with an error (exit 1), not a conflict.
 
-When a token is available, every request carries `Authorization: Bearer <token>`: `MEMORY_TOKEN`,
-else the file `$MEMORY_HOME/token`. A server without token authentication ignores the header.
+When a token is available, every request carries `Authorization: Bearer <token>`, looked up as in
+[The server's API token](#the-servers-api-token).
 
 ## Output contract
 
@@ -126,7 +142,7 @@ else the file `$MEMORY_HOME/token`. A server without token authentication ignore
 | Code | Name | Meaning |
 | --- | --- | --- |
 | 0 | `OK` | Success. |
-| 1 | `ERROR` | Anything else, including a server that cannot be reached or an answer that is not a memory-server response. |
+| 1 | `ERROR` | Anything else, including a server that cannot be reached, a server's 401 (no API token, or the wrong one), or an answer that is not a memory-server response. |
 | 2 | `USAGE` | Unknown command or option, an invalid value, two backends at one level, no command. |
 | 3 | `REFUSED` | Refused by policy: access, a read-only attachment, agent isolation, write authority. A server's 403. |
 | 4 | `CONFLICT` | A stale content hash (a server's 409 or 412), or a target that already exists. |
