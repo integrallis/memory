@@ -83,6 +83,12 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - Refusals are 403.
   - `Memory` gains principal-taking `compactSession`, `extract`, `maintain`, `deduplicate` and
     `consolidate`, each with an isolation conformance cell.
+- `WorkingMemory` has one token estimate and one budget check (#225). `tokenEstimate()` and
+  `needsSummarization()` were a second estimate (rounded up, messages only) beside
+  `estimatedTokens()` and `isOverBudget()` (rounded down, summary included), compared against the
+  same `maxTokens`, so the two disagreed at the boundary and whenever a summary existed. They now
+  return the estimate and the check auto-compaction acts on. `estimatedTokens()` counts in a
+  `long`, as `tokenEstimate()` did, so a very long transcript cannot overflow it.
 - `HalfLifeDecay` computes with fractions of a second (#223). It divided the age's whole seconds
   by the half-life's, so a half-life under a second (which the constructor accepts) decayed to 0 at
   every positive age, the fraction of every age was dropped, and `ofDays` turned a positive value

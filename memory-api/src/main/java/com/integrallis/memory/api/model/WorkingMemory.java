@@ -199,11 +199,11 @@ public record WorkingMemory(
    * has no business depending on. A caller that needs precision supplies its own count.
    */
   public int estimatedTokens() {
-    var characters = summary.map(String::length).orElse(0);
+    long characters = summary.map(String::length).orElse(0);
     for (var message : messages) {
       characters += message.content().length();
     }
-    return characters / 4;
+    return (int) Math.min(Integer.MAX_VALUE, characters / 4);
   }
 
   /** Whether the transcript has outgrown its budget and should be compacted. */
@@ -216,20 +216,16 @@ public record WorkingMemory(
   }
 
   /**
-   * A rough transcript size in tokens, at the conventional four characters per token.
-   *
-   * <p>A heuristic on purpose: the budget decides when to summarize, not what fits a model context,
-   * and a tokenizer dependency here would buy precision nothing downstream uses.
+   * The same estimate as {@link #estimatedTokens()} (#225). It was a second estimate (rounded up,
+   * messages only) compared against the same budget, so the two names answered one question
+   * differently.
    */
   public int tokenEstimate() {
-    var chars = 0L;
-    for (var message : messages) {
-      chars += message.content().length();
-    }
-    return (int) Math.min(Integer.MAX_VALUE, (chars + 3) / 4);
+    return estimatedTokens();
   }
 
+  /** The same check as {@link #isOverBudget()} (#225), the one auto-compaction acts on. */
   public boolean needsSummarization() {
-    return tokenEstimate() > maxTokens;
+    return isOverBudget();
   }
 }
