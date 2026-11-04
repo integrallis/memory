@@ -83,6 +83,11 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - Refusals are 403.
   - `Memory` gains principal-taking `compactSession`, `extract`, `maintain`, `deduplicate` and
     `consolidate`, each with an isolation conformance cell.
+- A pair whose similarity is exactly the near-duplicate threshold (admission) or the
+  deduplication threshold (`Compaction.deduplicate`, `/maintenance`) now counts as at the
+  threshold, as documented (#219). Index scores are `float` and the thresholds `double`; a pair at
+  0.9 scores `0.89999998f`, which was compared as below `0.9`. Both now compare at the score's
+  precision.
 - The vectors index no longer drops a memory that is valid, or known, at an instant inside the
   millisecond its window closes (#218). The pushed-down `validAt` and `knownAt` filters truncated
   both the query instant and the stored `validTo` / `expiredAt` to epoch milliseconds, so

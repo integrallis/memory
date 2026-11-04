@@ -120,6 +120,9 @@ public final class Compaction {
 
     var retired = new HashSet<String>();
     var count = 0;
+    // Compared at the score's precision (#219): index scores are floats, and a pair exactly at the
+    // threshold scores the float nearest it, which may sit just below the double.
+    var threshold = (float) similarity;
     for (var original : live) {
       if (retired.contains(original.id())) {
         continue;
@@ -134,7 +137,7 @@ public final class Compaction {
       for (var neighbour : neighbours) {
         if (neighbour.id().equals(original.id())
             || retired.contains(neighbour.id())
-            || neighbour.score() < similarity) {
+            || neighbour.score() < threshold) {
           continue;
         }
         var candidate = store.get(scope, neighbour.id()).orElse(null);
