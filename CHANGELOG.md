@@ -73,6 +73,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- `memory.server.sessions.auto-compact=true` without a summarizer stops the server at start,
+  naming both settings (#239). It started, promoted turns on an over-budget append and never
+  folded them, while `/api/v1/config` reported `sessionAutoCompact=true`, the value the
+  long-session arms gate on.
 - `memory.facts.fail-on-error` applies to the local fact extractor, the default route, as it did
   to the hosted one (#238). The local extractor swallowed every failed call and returned no facts,
   so with the setting on a store whose extraction failed still answered 201 and stored the whole

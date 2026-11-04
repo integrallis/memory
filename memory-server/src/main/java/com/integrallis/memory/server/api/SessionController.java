@@ -84,6 +84,13 @@ public class SessionController {
       @Value("${memory.server.sessions.max-tokens:8000}") int maxTokens,
       @Value("${memory.server.sessions.keep-recent:4}") int keepRecent,
       @Value("${memory.server.sessions.auto-compact:false}") boolean autoCompact) {
+    // Refused rather than half-run (#239): without a summarizer an over-budget append promotes and
+    // never folds, while /config still reports sessionAutoCompact=true, the value arms gate on.
+    if (autoCompact && summarizers.getIfAvailable() == null) {
+      throw new IllegalStateException(
+          "memory.server.sessions.auto-compact=true needs a summarizer to fold turns into;"
+              + " set memory.server.summarizer.enabled=true or turn auto-compact off");
+    }
     this.memory = memory;
     this.summarizers = summarizers;
     this.counters = counters;
