@@ -213,6 +213,22 @@ class MemoryToolsTest {
   void typesListNamesWhatTheServerKnows() {
     var types = call("memory_types_list", Map.of());
 
-    assertThat(types).contains("semantic").contains("episodic").contains("expires after");
+    // No built-in expires by default since E119 (#85).
+    assertThat(types).contains("semantic").contains("episodic").doesNotContain("expires after");
+  }
+
+  @Test
+  void typesListNamesAConfiguredExpiry() {
+    try (var decaying =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .types(
+                com.integrallis.memory.core.types.TypeRegistry.withBuiltIns().withReferenceDecay())
+            .build()) {
+      var types =
+          new MemoryTools(decaying, "acme").tool("memory_types_list").orElseThrow().call(Map.of());
+
+      assertThat(types).contains("episodic: Episodic (expires after PT168H)");
+    }
   }
 }

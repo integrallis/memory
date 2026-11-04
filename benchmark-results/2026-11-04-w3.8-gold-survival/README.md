@@ -169,3 +169,17 @@ lifecycle runs only when an operator calls `POST /api/v1/memories/maintenance`. 
 call over episodic or workflow memories gets the losses above. Turning the defaults off is a change
 to `TypeRegistry.builtIns()` or to the profile schema (W6), and it is left open on #85. The data
 here decides it.
+
+## Addendum: the verdict applied (same PR, later commit)
+
+The verdict is now applied in `TypeRegistry.builtIns()`. Every built-in is timeless by default. The
+reference constants stay available through `TypeRegistry.withReferenceDecay()`. Two runs on the new
+build:
+
+- `result-defaults-off.json` and `summary-defaults-off.md` come from the task as run before, under
+  the new defaults. Every decision cell is at 100 %, and so is every other horizon; `summarize.py`
+  lists 0 null cells.
+- With `-Dmemory.bench.goldSurvival.referenceDecay=true`, the harness reproduces `result.json`. Every
+  cell and every dataset note is equal; only the `registry` label differs, naming
+  `withReferenceDecay()`. E119 therefore remains reproducible on a build whose defaults have changed.
+  That run's output is not committed, because it duplicates `result.json`.
