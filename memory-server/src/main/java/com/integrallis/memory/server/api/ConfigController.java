@@ -236,7 +236,11 @@ public class ConfigController {
     config.put("graphHops", String.valueOf(retrieval.graphHops()));
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
     config.put("embedder", embedder);
-    config.put("embedderWorkers", String.valueOf(embedderWorkers));
+    // The pool size the setting resolves to, not the setting: 0 means auto (#240).
+    config.put(
+        "embedderWorkers",
+        String.valueOf(
+            com.integrallis.memory.server.MemoryServerConfig.embedderPoolSize(embedderWorkers)));
     // Working-memory sessions (W1.5, #10): the budget and window, and what has fired since start,
     // so an arm reads "compaction fired" from the server rather than inferring it.
     config.put("sessionMaxTokens", String.valueOf(sessionMaxTokens));

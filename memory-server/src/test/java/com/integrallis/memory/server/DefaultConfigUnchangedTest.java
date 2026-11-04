@@ -105,6 +105,12 @@ class DefaultConfigUnchangedTest {
           expected.remove(key);
           actual.remove(key);
         });
+    // Changed deliberately by #240: the fixture recorded the declared 0 ("auto"); the key now
+    // reports the pool size auto resolves to, which depends on the machine's cores.
+    expected.remove("embedderWorkers");
+    actual.remove("embedderWorkers");
+    assertThat(now)
+        .containsEntry("embedderWorkers", String.valueOf(MemoryServerConfig.embedderPoolSize(0)));
     assertThat(actual).as("every pre-existing key keeps main's value").isEqualTo(expected);
 
     // The defaults named in #134's acceptance, asserted by name as well as through the fixture:
