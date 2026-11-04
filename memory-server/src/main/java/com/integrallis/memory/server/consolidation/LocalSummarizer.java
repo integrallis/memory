@@ -37,6 +37,11 @@ public final class LocalSummarizer implements Summarizer, AutoCloseable {
     return model.id();
   }
 
+  /** Where summarization runs: the model's {@link ChatModel#route()}. */
+  public String route() {
+    return model.route();
+  }
+
   @Override
   public String summarize(List<String> texts, String instruction) {
     return model.complete(

@@ -83,6 +83,15 @@ public class MemoryServerConfig {
     return pool;
   }
 
+  /**
+   * Opens the local model a stage names with {@code modeljars:<coordinate>} (#134). Nothing is
+   * opened unless a stage is both enabled and configured that way; the defaults open none.
+   */
+  @Bean
+  public LocalModels localModels() {
+    return LocalModels.modelJars();
+  }
+
   @Bean
   public com.integrallis.memory.mcp.MemoryTools memoryTools(
       Memory memory, @Value("${memory.server.tenant:default}") String tenant) {
@@ -100,11 +109,12 @@ public class MemoryServerConfig {
       name = "memory.server.summarizer.enabled",
       havingValue = "true")
   public com.integrallis.memory.api.inference.Summarizer summarizer(
-      @Value("${memory.server.summarizer.model:gpt-4o-mini-2024-07-18}") String model) {
+      @Value("${memory.server.summarizer.model:gpt-4o-mini-2024-07-18}") String model,
+      LocalModels localModels) {
     System.out.println("[memory-server] summarizer: " + model);
     if (com.integrallis.memory.inference.LocalChatModel.isLocal(model)) {
       return new com.integrallis.memory.server.consolidation.LocalSummarizer(
-          com.integrallis.memory.inference.LocalChatModel.open(model));
+          localModels.chat(model));
     }
     return new com.integrallis.memory.server.consolidation.OpenAiSummarizer(model);
   }
@@ -120,9 +130,10 @@ public class MemoryServerConfig {
       name = "memory.server.rerank.enabled",
       havingValue = "true")
   public com.integrallis.memory.api.inference.Reranker reranker(
-      @Value("${memory.server.rerank.model:gpt-4o-mini-2024-07-18}") String model) {
+      @Value("${memory.server.rerank.model:gpt-4o-mini-2024-07-18}") String model,
+      LocalModels localModels) {
     if (com.integrallis.memory.inference.LocalChatModel.isLocal(model)) {
-      return com.integrallis.memory.inference.LocalReranker.open(model);
+      return localModels.reranker(model);
     }
     return new com.integrallis.memory.server.rerank.OpenAiReranker(model);
   }
@@ -181,7 +192,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.facts.model:gpt-4o-mini-2024-07-18}") String model,
       @Value("${memory.server.facts.vocabulary:}") String vocabularyFile,
       @Value("${memory.facts.max-output-tokens:0}") int maxOutputTokens,
-      com.integrallis.memory.api.inference.PredicateResolver resolver) {
+      com.integrallis.memory.api.inference.PredicateResolver resolver,
+      LocalModels localModels) {
     if (!enabled) {
       return com.integrallis.memory.api.inference.FactExtractor.none();
     }
@@ -195,7 +207,7 @@ public class MemoryServerConfig {
                 : " vocabulary=" + vocabularyFile));
     if (com.integrallis.memory.inference.LocalChatModel.isLocal(model)) {
       return new com.integrallis.memory.server.extraction.LocalFactExtractor(
-          com.integrallis.memory.inference.LocalChatModel.open(model), resolver, maxOutputTokens);
+          localModels.chat(model), resolver, maxOutputTokens);
     }
     return new com.integrallis.memory.server.extraction.LlmFactExtractor(model, resolver);
   }

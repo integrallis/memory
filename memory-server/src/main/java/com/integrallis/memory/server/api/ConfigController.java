@@ -23,9 +23,12 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.Construction;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.core.types.TypeRegistry;
+import com.integrallis.memory.inference.LocalReranker;
 import com.integrallis.memory.server.api.dto.ApiResponse;
+import com.integrallis.memory.server.consolidation.LocalSummarizer;
 import com.integrallis.memory.server.consolidation.OpenAiSummarizer;
 import com.integrallis.memory.server.extraction.LlmFactExtractor;
+import com.integrallis.memory.server.extraction.LocalFactExtractor;
 import com.integrallis.memory.server.provenance.ServerConstruction;
 import com.integrallis.memory.server.rerank.OpenAiReranker;
 import java.util.LinkedHashMap;
@@ -156,6 +159,30 @@ public class ConfigController {
   }
 
   /**
+   * Where a model-backed stage runs (#134), read off the bean that serves it: empty when the stage
+   * is off, {@code hosted} for the hosted client, the local model's own route ({@code
+   * modeljars/<backend> ...}) for a local one, {@code absent} when the stage is on and no bean
+   * serves it, and {@code custom <class>} for anything else a deployment installed.
+   *
+   * @param on whether the stage is switched on
+   * @param stage the bean serving it, or {@code null}
+   * @return the route as reported on {@code /api/v1/config}
+   */
+  static String route(boolean on, Object stage) {
+    if (!on) {
+      return "";
+    }
+    return switch (stage) {
+      case null -> "absent";
+      case LlmFactExtractor _, OpenAiReranker _, OpenAiSummarizer _ -> "hosted";
+      case LocalFactExtractor local -> local.route();
+      case LocalReranker local -> local.route();
+      case LocalSummarizer local -> local.route();
+      default -> "custom " + stage.getClass().getName();
+    };
+  }
+
+  /**
    * Every switch that changes what a measurement means, flat and machine-readable.
    *
    * <p>Flat and string-keyed on purpose: a harness asserts {@code rerank=true} without needing to
@@ -208,35 +235,39 @@ public class ConfigController {
     // has been made, which is why preflight reads them again after it has stored a sample. A
     // server that reports facts=true with a misspelled snapshot id otherwise runs for hours as a
     // chunks arm; E26 was the same shape of failure with a reranker that was not in the jar.
+    // A local model (#134) has no vendor to disagree with its pin: what answered is the coordinate
+    // it was opened by, and the route is the backend and template its qualification selected.
     var hostedExtractor = facts && factExtractor instanceof LlmFactExtractor e ? e : null;
+    var localExtractor = facts && factExtractor instanceof LocalFactExtractor l ? l : null;
     config.put(
         "factsModelResolved",
         hostedExtractor != null
             ? hostedExtractor.resolvedModel()
-            : facts
-                    && factExtractor
-                        instanceof com.integrallis.memory.server.extraction.LocalFactExtractor local
-                ? local.model()
-                : "");
+            : localExtractor != null ? localExtractor.model() : "");
+    config.put("factsRoute", route(facts, factExtractor));
     config.put(
         "factsResponseMismatches",
         hostedExtractor == null ? "" : String.valueOf(hostedExtractor.responseModelMismatches()));
     config.put(
         "factsCallFailures",
-        hostedExtractor == null ? "" : String.valueOf(hostedExtractor.callFailures()));
+        hostedExtractor != null
+            ? String.valueOf(hostedExtractor.callFailures())
+            : localExtractor != null ? String.valueOf(localExtractor.callFailures()) : "");
     config.put(
-        "factsCalls", hostedExtractor == null ? "" : String.valueOf(hostedExtractor.calls()));
+        "factsCalls",
+        hostedExtractor != null
+            ? String.valueOf(hostedExtractor.calls())
+            : localExtractor != null ? String.valueOf(localExtractor.calls()) : "");
     var hostedReranker =
         rerank && rerankers.getIfAvailable() instanceof OpenAiReranker r ? r : null;
     config.put(
         "rerankModelResolved",
         hostedReranker != null
             ? hostedReranker.resolvedModel()
-            : rerank
-                    && rerankers.getIfAvailable()
-                        instanceof com.integrallis.memory.inference.LocalReranker local
+            : rerank && rerankers.getIfAvailable() instanceof LocalReranker local
                 ? local.id()
                 : "");
+    config.put("rerankRoute", route(rerank, rerankers.getIfAvailable()));
     config.put(
         "rerankResponseMismatches",
         hostedReranker == null ? "" : String.valueOf(hostedReranker.responseModelMismatches()));
@@ -251,11 +282,10 @@ public class ConfigController {
         "summarizerModelResolved",
         hostedSummarizer != null
             ? hostedSummarizer.resolvedModel()
-            : summarizer
-                    && summarizers.getIfAvailable()
-                        instanceof com.integrallis.memory.server.consolidation.LocalSummarizer local
+            : summarizer && summarizers.getIfAvailable() instanceof LocalSummarizer local
                 ? local.model()
                 : "");
+    config.put("summarizerRoute", route(summarizer, summarizers.getIfAvailable()));
     config.put(
         "summarizerCalls",
         hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.calls()));

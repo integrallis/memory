@@ -19,6 +19,7 @@ import com.integrallis.memory.api.inference.FactExtractor;
 import com.integrallis.memory.api.inference.PredicateResolver;
 import com.integrallis.memory.inference.ChatModel;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -47,6 +48,29 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
   /** What answers: {@code modeljars:<coordinate>}. */
   public String model() {
     return model.id();
+  }
+
+  /** Where extraction runs: the model's {@link ChatModel#route()}. */
+  public String route() {
+    return model.route();
+  }
+
+  /**
+   * {@code modeljars:<coordinate>}, which is what a construction record names this extractor by
+   * (#55).
+   */
+  @Override
+  public String modelId() {
+    return model.id();
+  }
+
+  /**
+   * The hosted extractor's instruction digest: the instruction is the same text, so a scope built
+   * by either names the same prompt (#55).
+   */
+  @Override
+  public Map<String, String> promptHashes() {
+    return Map.of("extractor", LlmFactExtractor.INSTRUCTION_SHA256);
   }
 
   /** Extraction calls made. */
