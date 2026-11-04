@@ -1,0 +1,5652 @@
+{
+  "protocol" : "benchmark-results/2026-11-04-w3.8-gold-survival/README.md",
+  "horizonsDays" : [ 0, 1, 7, 30, 90, 365 ],
+  "decisionHorizonDays" : 0,
+  "defaultImportance" : 0.5,
+  "datasets" : {
+    "longmemeval-s" : {
+      "file" : "longmemeval-s.json",
+      "segments" : 479,
+      "turns" : 236041,
+      "gold" : 896,
+      "questions" : 479,
+      "largestSegment" : 614,
+      "goldDatedAfterQuestion" : 67,
+      "questionsInFile" : 500,
+      "skippedNoFlaggedTurn" : 21,
+      "goldSessions" : 854,
+      "askedAt" : "question_date"
+    },
+    "locomo10" : {
+      "file" : "locomo10.json",
+      "segments" : 10,
+      "turns" : 5882,
+      "gold" : 1430,
+      "questions" : 1981,
+      "largestSegment" : 689,
+      "goldDatedAfterQuestion" : 0,
+      "qaItems" : 1986,
+      "qaItemsWithoutResolvableEvidence" : 5,
+      "evidenceIds" : 2824,
+      "unresolvedEvidenceIds" : 5,
+      "unresolvedEvidence" : [ "conv-42/D", "conv-42/D10:19", "conv-43/D:11:26", "conv-47/D4:36", "conv-50/D30:05" ],
+      "askedAt" : "last session_N_date_time of the conversation"
+    }
+  },
+  "profiles" : {
+    "adhoc" : {
+      "registry" : "TypeRegistry.discover()",
+      "types" : {
+        "entity" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "episodic" : "ttl=TtlPolicy[defaultTtl=Optional[PT168H], maxTtl=Optional[PT720H], extendOnAccess=true, extensionAmount=PT6H, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=true, eviction=DECAY_SCORE, decay=Optional[HalfLifeDecay[halfLife=PT24H]], minImportance=0.1, maxMemories=1000]",
+        "persona" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "procedural" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "semantic" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.arc" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.global" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.section" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "toolbox" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "trunk" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "workflow" : "ttl=TtlPolicy[defaultTtl=Optional[PT2160H], maxTtl=Optional[PT8760H], extendOnAccess=true, extensionAmount=PT168H, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=true, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=1000]"
+      },
+      "cells" : {
+        "longmemeval-s" : {
+          "entity" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "episodic" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 324,
+              "survival" : 0.361607,
+              "questions" : 479,
+              "questionsAllSurviving" : 138,
+              "questionSurvival" : 0.2881
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 279,
+              "survival" : 0.311384,
+              "questions" : 479,
+              "questionsAllSurviving" : 117,
+              "questionSurvival" : 0.244259
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          },
+          "persona" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "procedural" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "semantic" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.arc" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.global" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.section" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "toolbox" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "trunk" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "workflow" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 853,
+              "survival" : 0.952009,
+              "questions" : 479,
+              "questionsAllSurviving" : 441,
+              "questionSurvival" : 0.920668
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 852,
+              "survival" : 0.950893,
+              "questions" : 479,
+              "questionsAllSurviving" : 441,
+              "questionSurvival" : 0.920668
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 849,
+              "survival" : 0.947545,
+              "questions" : 479,
+              "questionsAllSurviving" : 439,
+              "questionSurvival" : 0.916493
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 833,
+              "survival" : 0.929688,
+              "questions" : 479,
+              "questionsAllSurviving" : 426,
+              "questionSurvival" : 0.889353
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 67,
+              "survival" : 0.074777,
+              "questions" : 479,
+              "questionsAllSurviving" : 21,
+              "questionSurvival" : 0.043841
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          }
+        },
+        "locomo10" : {
+          "entity" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "episodic" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 77,
+              "survival" : 0.053846,
+              "questions" : 1981,
+              "questionsAllSurviving" : 106,
+              "questionSurvival" : 0.053508
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 47,
+              "survival" : 0.032867,
+              "questions" : 1981,
+              "questionsAllSurviving" : 65,
+              "questionSurvival" : 0.032812
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          },
+          "persona" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "procedural" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "semantic" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.arc" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.global" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.section" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "toolbox" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "trunk" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "workflow" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 708,
+              "survival" : 0.495105,
+              "questions" : 1981,
+              "questionsAllSurviving" : 912,
+              "questionSurvival" : 0.460374
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 696,
+              "survival" : 0.486713,
+              "questions" : 1981,
+              "questionsAllSurviving" : 894,
+              "questionSurvival" : 0.451287
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 667,
+              "survival" : 0.466434,
+              "questions" : 1981,
+              "questionsAllSurviving" : 850,
+              "questionSurvival" : 0.429076
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 547,
+              "survival" : 0.382517,
+              "questions" : 1981,
+              "questionsAllSurviving" : 704,
+              "questionSurvival" : 0.355376
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          }
+        }
+      }
+    },
+    "swe" : {
+      "registry" : "TypeRegistry.discover()",
+      "types" : {
+        "entity" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "episodic" : "ttl=TtlPolicy[defaultTtl=Optional[PT168H], maxTtl=Optional[PT720H], extendOnAccess=true, extensionAmount=PT6H, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=true, eviction=DECAY_SCORE, decay=Optional[HalfLifeDecay[halfLife=PT24H]], minImportance=0.1, maxMemories=1000]",
+        "persona" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "procedural" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "semantic" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.arc" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.global" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.section" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "toolbox" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "trunk" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "workflow" : "ttl=TtlPolicy[defaultTtl=Optional[PT2160H], maxTtl=Optional[PT8760H], extendOnAccess=true, extensionAmount=PT168H, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=true, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=1000]"
+      },
+      "sameRegistryAs" : "adhoc",
+      "cells" : {
+        "longmemeval-s" : {
+          "entity" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "episodic" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 324,
+              "survival" : 0.361607,
+              "questions" : 479,
+              "questionsAllSurviving" : 138,
+              "questionSurvival" : 0.2881
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 279,
+              "survival" : 0.311384,
+              "questions" : 479,
+              "questionsAllSurviving" : 117,
+              "questionSurvival" : 0.244259
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          },
+          "persona" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "procedural" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "semantic" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.arc" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.global" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.section" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "toolbox" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "trunk" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "workflow" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 853,
+              "survival" : 0.952009,
+              "questions" : 479,
+              "questionsAllSurviving" : 441,
+              "questionSurvival" : 0.920668
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 852,
+              "survival" : 0.950893,
+              "questions" : 479,
+              "questionsAllSurviving" : 441,
+              "questionSurvival" : 0.920668
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 849,
+              "survival" : 0.947545,
+              "questions" : 479,
+              "questionsAllSurviving" : 439,
+              "questionSurvival" : 0.916493
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 833,
+              "survival" : 0.929688,
+              "questions" : 479,
+              "questionsAllSurviving" : 426,
+              "questionSurvival" : 0.889353
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 67,
+              "survival" : 0.074777,
+              "questions" : 479,
+              "questionsAllSurviving" : 21,
+              "questionSurvival" : 0.043841
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          }
+        },
+        "locomo10" : {
+          "entity" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "episodic" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 77,
+              "survival" : 0.053846,
+              "questions" : 1981,
+              "questionsAllSurviving" : 106,
+              "questionSurvival" : 0.053508
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 47,
+              "survival" : 0.032867,
+              "questions" : 1981,
+              "questionsAllSurviving" : 65,
+              "questionSurvival" : 0.032812
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          },
+          "persona" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "procedural" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "semantic" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.arc" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.global" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.section" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "toolbox" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "trunk" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "workflow" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 708,
+              "survival" : 0.495105,
+              "questions" : 1981,
+              "questionsAllSurviving" : 912,
+              "questionSurvival" : 0.460374
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 696,
+              "survival" : 0.486713,
+              "questions" : 1981,
+              "questionsAllSurviving" : 894,
+              "questionSurvival" : 0.451287
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 667,
+              "survival" : 0.466434,
+              "questions" : 1981,
+              "questionsAllSurviving" : 850,
+              "questionSurvival" : 0.429076
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 547,
+              "survival" : 0.382517,
+              "questions" : 1981,
+              "questionsAllSurviving" : 704,
+              "questionSurvival" : 0.355376
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          }
+        }
+      }
+    },
+    "harness" : {
+      "registry" : "TypeRegistry.discover()",
+      "types" : {
+        "entity" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "episodic" : "ttl=TtlPolicy[defaultTtl=Optional[PT168H], maxTtl=Optional[PT720H], extendOnAccess=true, extensionAmount=PT6H, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=true, eviction=DECAY_SCORE, decay=Optional[HalfLifeDecay[halfLife=PT24H]], minImportance=0.1, maxMemories=1000]",
+        "persona" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "procedural" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "semantic" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.arc" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.global" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.section" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "toolbox" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "trunk" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "workflow" : "ttl=TtlPolicy[defaultTtl=Optional[PT2160H], maxTtl=Optional[PT8760H], extendOnAccess=true, extensionAmount=PT168H, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=true, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=1000]"
+      },
+      "sameRegistryAs" : "adhoc",
+      "cells" : {
+        "longmemeval-s" : {
+          "entity" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "episodic" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 324,
+              "survival" : 0.361607,
+              "questions" : 479,
+              "questionsAllSurviving" : 138,
+              "questionSurvival" : 0.2881
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 279,
+              "survival" : 0.311384,
+              "questions" : 479,
+              "questionsAllSurviving" : 117,
+              "questionSurvival" : 0.244259
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          },
+          "persona" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "procedural" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "semantic" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.arc" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.global" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.section" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "toolbox" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "trunk" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "workflow" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 853,
+              "survival" : 0.952009,
+              "questions" : 479,
+              "questionsAllSurviving" : 441,
+              "questionSurvival" : 0.920668
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 852,
+              "survival" : 0.950893,
+              "questions" : 479,
+              "questionsAllSurviving" : 441,
+              "questionSurvival" : 0.920668
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 849,
+              "survival" : 0.947545,
+              "questions" : 479,
+              "questionsAllSurviving" : 439,
+              "questionSurvival" : 0.916493
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 833,
+              "survival" : 0.929688,
+              "questions" : 479,
+              "questionsAllSurviving" : 426,
+              "questionSurvival" : 0.889353
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 67,
+              "survival" : 0.074777,
+              "questions" : 479,
+              "questionsAllSurviving" : 21,
+              "questionSurvival" : 0.043841
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          }
+        },
+        "locomo10" : {
+          "entity" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "episodic" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 77,
+              "survival" : 0.053846,
+              "questions" : 1981,
+              "questionsAllSurviving" : 106,
+              "questionSurvival" : 0.053508
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 47,
+              "survival" : 0.032867,
+              "questions" : 1981,
+              "questionsAllSurviving" : 65,
+              "questionSurvival" : 0.032812
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          },
+          "persona" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "procedural" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "semantic" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.arc" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.global" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.section" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "toolbox" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "trunk" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "workflow" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 708,
+              "survival" : 0.495105,
+              "questions" : 1981,
+              "questionsAllSurviving" : 912,
+              "questionSurvival" : 0.460374
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 696,
+              "survival" : 0.486713,
+              "questions" : 1981,
+              "questionsAllSurviving" : 894,
+              "questionSurvival" : 0.451287
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 667,
+              "survival" : 0.466434,
+              "questions" : 1981,
+              "questionsAllSurviving" : 850,
+              "questionSurvival" : 0.429076
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 547,
+              "survival" : 0.382517,
+              "questions" : 1981,
+              "questionsAllSurviving" : 704,
+              "questionSurvival" : 0.355376
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          }
+        }
+      }
+    },
+    "enterprise" : {
+      "registry" : "TypeRegistry.discover()",
+      "types" : {
+        "entity" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "episodic" : "ttl=TtlPolicy[defaultTtl=Optional[PT168H], maxTtl=Optional[PT720H], extendOnAccess=true, extensionAmount=PT6H, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=true, eviction=DECAY_SCORE, decay=Optional[HalfLifeDecay[halfLife=PT24H]], minImportance=0.1, maxMemories=1000]",
+        "persona" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "procedural" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "semantic" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.arc" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.global" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.section" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "toolbox" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "trunk" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "workflow" : "ttl=TtlPolicy[defaultTtl=Optional[PT2160H], maxTtl=Optional[PT8760H], extendOnAccess=true, extensionAmount=PT168H, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=true, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=1000]"
+      },
+      "sameRegistryAs" : "adhoc",
+      "cells" : {
+        "longmemeval-s" : {
+          "entity" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "episodic" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 324,
+              "survival" : 0.361607,
+              "questions" : 479,
+              "questionsAllSurviving" : 138,
+              "questionSurvival" : 0.2881
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 279,
+              "survival" : 0.311384,
+              "questions" : 479,
+              "questionsAllSurviving" : 117,
+              "questionSurvival" : 0.244259
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          },
+          "persona" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "procedural" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "semantic" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.arc" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.global" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.section" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "toolbox" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "trunk" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "workflow" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 853,
+              "survival" : 0.952009,
+              "questions" : 479,
+              "questionsAllSurviving" : 441,
+              "questionSurvival" : 0.920668
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 852,
+              "survival" : 0.950893,
+              "questions" : 479,
+              "questionsAllSurviving" : 441,
+              "questionSurvival" : 0.920668
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 849,
+              "survival" : 0.947545,
+              "questions" : 479,
+              "questionsAllSurviving" : 439,
+              "questionSurvival" : 0.916493
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 833,
+              "survival" : 0.929688,
+              "questions" : 479,
+              "questionsAllSurviving" : 426,
+              "questionSurvival" : 0.889353
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 67,
+              "survival" : 0.074777,
+              "questions" : 479,
+              "questionsAllSurviving" : 21,
+              "questionSurvival" : 0.043841
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          }
+        },
+        "locomo10" : {
+          "entity" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "episodic" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 77,
+              "survival" : 0.053846,
+              "questions" : 1981,
+              "questionsAllSurviving" : 106,
+              "questionSurvival" : 0.053508
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 47,
+              "survival" : 0.032867,
+              "questions" : 1981,
+              "questionsAllSurviving" : 65,
+              "questionSurvival" : 0.032812
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          },
+          "persona" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "procedural" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "semantic" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.arc" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.global" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.section" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "toolbox" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "trunk" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "workflow" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 708,
+              "survival" : 0.495105,
+              "questions" : 1981,
+              "questionsAllSurviving" : 912,
+              "questionSurvival" : 0.460374
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 696,
+              "survival" : 0.486713,
+              "questions" : 1981,
+              "questionsAllSurviving" : 894,
+              "questionSurvival" : 0.451287
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 667,
+              "survival" : 0.466434,
+              "questions" : 1981,
+              "questionsAllSurviving" : 850,
+              "questionSurvival" : 0.429076
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 547,
+              "survival" : 0.382517,
+              "questions" : 1981,
+              "questionsAllSurviving" : 704,
+              "questionSurvival" : 0.355376
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          }
+        }
+      }
+    },
+    "assistant" : {
+      "registry" : "TypeRegistry.discover()",
+      "types" : {
+        "entity" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "episodic" : "ttl=TtlPolicy[defaultTtl=Optional[PT168H], maxTtl=Optional[PT720H], extendOnAccess=true, extensionAmount=PT6H, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=true, eviction=DECAY_SCORE, decay=Optional[HalfLifeDecay[halfLife=PT24H]], minImportance=0.1, maxMemories=1000]",
+        "persona" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "procedural" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "semantic" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.arc" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.global" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "summary.section" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "toolbox" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "trunk" : "ttl=TtlPolicy[defaultTtl=Optional.empty, maxTtl=Optional.empty, extendOnAccess=false, extensionAmount=PT0S, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=false, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=2147483647]",
+        "workflow" : "ttl=TtlPolicy[defaultTtl=Optional[PT2160H], maxTtl=Optional[PT8760H], extendOnAccess=true, extensionAmount=PT168H, pinnedBypassesTtl=true] forgetting=ForgettingPolicy[enabled=true, eviction=LRU, decay=Optional.empty, minImportance=0.0, maxMemories=1000]"
+      },
+      "sameRegistryAs" : "adhoc",
+      "cells" : {
+        "longmemeval-s" : {
+          "entity" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "episodic" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 324,
+              "survival" : 0.361607,
+              "questions" : 479,
+              "questionsAllSurviving" : 138,
+              "questionSurvival" : 0.2881
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 279,
+              "survival" : 0.311384,
+              "questions" : 479,
+              "questionsAllSurviving" : 117,
+              "questionSurvival" : 0.244259
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          },
+          "persona" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "procedural" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "semantic" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.arc" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.global" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.section" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "toolbox" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "trunk" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 896,
+              "survival" : 1.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 479,
+              "questionSurvival" : 1.0
+            }
+          },
+          "workflow" : {
+            "0" : {
+              "gold" : 896,
+              "surviving" : 853,
+              "survival" : 0.952009,
+              "questions" : 479,
+              "questionsAllSurviving" : 441,
+              "questionSurvival" : 0.920668
+            },
+            "1" : {
+              "gold" : 896,
+              "surviving" : 852,
+              "survival" : 0.950893,
+              "questions" : 479,
+              "questionsAllSurviving" : 441,
+              "questionSurvival" : 0.920668
+            },
+            "7" : {
+              "gold" : 896,
+              "surviving" : 849,
+              "survival" : 0.947545,
+              "questions" : 479,
+              "questionsAllSurviving" : 439,
+              "questionSurvival" : 0.916493
+            },
+            "30" : {
+              "gold" : 896,
+              "surviving" : 833,
+              "survival" : 0.929688,
+              "questions" : 479,
+              "questionsAllSurviving" : 426,
+              "questionSurvival" : 0.889353
+            },
+            "90" : {
+              "gold" : 896,
+              "surviving" : 67,
+              "survival" : 0.074777,
+              "questions" : 479,
+              "questionsAllSurviving" : 21,
+              "questionSurvival" : 0.043841
+            },
+            "365" : {
+              "gold" : 896,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 479,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          }
+        },
+        "locomo10" : {
+          "entity" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "episodic" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 77,
+              "survival" : 0.053846,
+              "questions" : 1981,
+              "questionsAllSurviving" : 106,
+              "questionSurvival" : 0.053508
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 47,
+              "survival" : 0.032867,
+              "questions" : 1981,
+              "questionsAllSurviving" : 65,
+              "questionSurvival" : 0.032812
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          },
+          "persona" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "procedural" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "semantic" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.arc" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.global" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "summary.section" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "toolbox" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "trunk" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 1430,
+              "survival" : 1.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 1981,
+              "questionSurvival" : 1.0
+            }
+          },
+          "workflow" : {
+            "0" : {
+              "gold" : 1430,
+              "surviving" : 708,
+              "survival" : 0.495105,
+              "questions" : 1981,
+              "questionsAllSurviving" : 912,
+              "questionSurvival" : 0.460374
+            },
+            "1" : {
+              "gold" : 1430,
+              "surviving" : 696,
+              "survival" : 0.486713,
+              "questions" : 1981,
+              "questionsAllSurviving" : 894,
+              "questionSurvival" : 0.451287
+            },
+            "7" : {
+              "gold" : 1430,
+              "surviving" : 667,
+              "survival" : 0.466434,
+              "questions" : 1981,
+              "questionsAllSurviving" : 850,
+              "questionSurvival" : 0.429076
+            },
+            "30" : {
+              "gold" : 1430,
+              "surviving" : 547,
+              "survival" : 0.382517,
+              "questions" : 1981,
+              "questionsAllSurviving" : 704,
+              "questionSurvival" : 0.355376
+            },
+            "90" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            },
+            "365" : {
+              "gold" : 1430,
+              "surviving" : 0,
+              "survival" : 0.0,
+              "questions" : 1981,
+              "questionsAllSurviving" : 0,
+              "questionSurvival" : 0.0
+            }
+          }
+        }
+      }
+    }
+  }
+}

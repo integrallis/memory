@@ -121,6 +121,26 @@ Records what has changed in the codebase. Entries are factual and added as work 
   extractor shares them; the instruction text and its digest are unchanged. The parser drops a list
   ordinal a model copies into a subject (`0. Steve Jobs`), seen on Qwen3 1.7B; a subject that is
   a number (`2004 NBA Draft`) is kept.
+- A scoped forget (W3.8, #85) now retires memories instead of deleting them, and its apply is a
+  compare-and-set against the dry run. `Memory.forgetPreview` reads the selector's matches (now only
+  current memories) and the segment's `Generation.stateHash()` under one hold of the write lock.
+  `ForgetPreview` carries that hash as `state`, and the preview id is bound to it.
+  `Memory.forgetApply(who, scope, previewId, ids, authority, reason)` (the `reason` parameter is new;
+  null `ids` means every id the preview listed) compares the hash under the lock, as proposal
+  acceptance does. A segment that moved since the dry run throws `StaleForgetException`, retires
+  nothing, journals a `CONFLICT` line and spends the preview. Each memory retired is closed by an
+  `InvalidationReason.FORGOTTEN` claim (new) that names the caller as writer and the preview id as
+  provenance. It is journalled `RETIRED` with the apply's authority and a detail naming the caller
+  and the reason. One `FORGET_APPLIED` line ties them together. The dry run is journalled as a
+  read-side `FORGET_PREVIEWED` line, so it does not move the hash it is bound to. Both outcomes are
+  new in `AdmissionJournal.Outcome`. `MemoryStore.forgetSelected` (delete, journalled `EXCISED`) is
+  replaced by `retireSelected`. Erasure remains the only path that removes bytes. The apply now
+  also checks the segment's write policy (#22): the authority must be one that may supersede, and
+  with no authority only a permissive policy passes. A refusal journals `REFUSED` and throws
+  `ForgetRefusedException`. `ForgetCertificate` adds `reason` and `state`. REST: `/forget/apply`
+  takes an optional `reason`, and `ids` may be omitted. A moved segment is 409 with the current
+  state hash as the ETag. A read-only attachment or a policy refusal is 403; before this change a
+  read-only attachment surfaced as a 500.
 - `docs/` carries no hand-typed measurement (#63). The proposals cite the EVIDENCE.md row instead
   of restating its number; the predicate-equivalence sweep, whose output was never committed, now
   says so instead of quoting it; numbers read in a cited source, thresholds and config values are
@@ -364,6 +384,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
   stored whole rather than split into extracted facts. Responses add `agentId`, `contentHash`,
   `validTo`, `expiredAt` and `invalidations`, and a store or update names its admission decision in
   a `Memory-Decision` header.
+- Gold-survival harness (W3.8, #85): `./gradlew :memory-bench:goldSurvival` (`GoldSurvival`,
+  tested by `GoldSurvivalTest` on a fixture whose answer is known by arithmetic). It writes every
+  turn of LongMemEval-S and LoCoMo-10 as each registered memory type and runs
+  `LifecycleMaintenance` at question time and at five later horizons. It reports how much gold
+  evidence stays eligible, per profile, type and dataset. Protocol and result:
+  `benchmark-results/2026-11-04-w3.8-gold-survival/` (E119).
 - A container image for `memory-server` (#86, not yet published). `memory-server/docker/Dockerfile`
   is a two-stage build on `eclipse-temurin:25.0.5_8-jre-noble`, pinned by digest: Boot's
   `jarmode=tools` extracts the jar into layers, and the runtime runs as a non-root user with
