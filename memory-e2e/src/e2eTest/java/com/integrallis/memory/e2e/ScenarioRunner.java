@@ -42,10 +42,11 @@ import java.util.regex.Pattern;
  *
  * <p>Expectations: {@code status}; {@code fields} (path to value, {@code <absent>} for a missing
  * field, {@code <present>} for any non-blank value); {@code contains} and {@code excludes}
- * (substrings of the raw body); {@code count} (path to an array's size); {@code top} ({@code text}
- * found in the {@code text} or {@code content} of one of the first {@code k} elements of {@code
- * data}); {@code notTop} (the converse); {@code headers} (name to {@code <present>} or a value).
- * Paths are dot-separated, with numbers for array indexes: {@code data.0.id}.
+ * (substrings of the raw body); {@code count} (path to an array's size); {@code atMost} (path to an
+ * array's largest allowed size); {@code top} ({@code text} found in the {@code text} or {@code
+ * content} of one of the first {@code k} elements of {@code data}); {@code notTop} (the converse);
+ * {@code headers} (name to {@code <present>} or a value). Paths are dot-separated, with numbers for
+ * array indexes: {@code data.0.id}.
  */
 final class ScenarioRunner {
 
@@ -339,6 +340,17 @@ final class ScenarioRunner {
               var size = at(response.body(), e.getKey()).size();
               if (size != e.getValue().asInt()) {
                 failures.add(e.getKey() + " has " + size + " elements, expected " + e.getValue());
+              }
+            });
+    expect
+        .path("atMost")
+        .properties()
+        .forEach(
+            e -> {
+              var size = at(response.body(), e.getKey()).size();
+              if (size > e.getValue().asInt()) {
+                failures.add(
+                    e.getKey() + " has " + size + " elements, expected at most " + e.getValue());
               }
             });
     checkTop(expect.path("top"), response, true, failures);

@@ -112,11 +112,11 @@ class CliParityTest {
     registry.add("memory.server.audit.journal", journal::toString);
     registry.add("memory.server.isolation.agent-private", () -> "true");
     registry.add("memory.server.admission.policy.may-admit", () -> "HUMAN,AGENT");
-    // The embedded store's index is the exact scan. On the server's default `vectors` index the
-    // stub embedder's orthogonal vectors come back as hits the exact scan drops at the similarity
-    // floor, so the two modes would rank different candidate sets for a reason that is the index,
-    // not the command line.
-    registry.add("memory.server.index", () -> "brute");
+    // No memory.server.index here, on purpose: parity runs on the server's default route
+    // (`vectors`) against the embedded store's exact scan. It was pinned to `brute` until #200,
+    // because the vectors binding reported scores on the engine's (1 + cos) / 2 scale and the
+    // stub's orthogonal vectors cleared the similarity floor the exact scan drops them at.
+    // IndexRouteParityTest holds every route to the exact scan's answers.
   }
 
   /**
