@@ -144,10 +144,27 @@ public final class GoldSurvival {
    * server's registry is {@link TypeRegistry#discover()} when no verticals file is named ({@code
    * MemoryServerConfig.typeRegistry}), so today every profile gets the same registry. Kept as one
    * function so a profile that gains lifecycle settings changes its rows here and nowhere else.
+   *
+   * <p>With {@code -Dmemory.bench.goldSurvival.referenceDecay=true} the registry carries the
+   * reference episodic and workflow decay ({@link TypeRegistry#withReferenceDecay()}), which were
+   * the built-in defaults when E119 was measured. That reproduces E119 on a build where the
+   * defaults have since shipped off.
    */
   static TypeRegistry registryFor(String profile) {
     Objects.requireNonNull(profile, "profile");
-    return TypeRegistry.discover();
+    return referenceDecay()
+        ? TypeRegistry.discover().withReferenceDecay()
+        : TypeRegistry.discover();
+  }
+
+  private static boolean referenceDecay() {
+    return Boolean.getBoolean("memory.bench.goldSurvival.referenceDecay");
+  }
+
+  private static String registryLabel() {
+    return referenceDecay()
+        ? "TypeRegistry.discover().withReferenceDecay()"
+        : "TypeRegistry.discover()";
   }
 
   public static void main(String[] args) throws IOException {
@@ -204,7 +221,7 @@ public final class GoldSurvival {
       var registry = registryFor(profile);
       var description = describe(registry);
       var row = new LinkedHashMap<String, Object>();
-      row.put("registry", "TypeRegistry.discover()");
+      row.put("registry", registryLabel());
       row.put("types", description);
       var first = computed.keySet().stream().filter(k -> computed.get(k).equals(description));
       var sameAs = first.findFirst();
