@@ -73,6 +73,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- A policy property set beside a deployment profile is no longer discarded silently (#245, owner
+  decision option B). The profile still wins; each of the twelve admission, isolation,
+  validation, events and review properties whose value differs from the profile's is named in a
+  WARN at start and in `profile.overridden` on `/api/v1/config` (empty when none).
 - A request field the server does not apply is refused or named, never silently dropped (#244,
   owner decision option C). `POST /api/v1/admin/erasure`, `/api/v1/audit/verify` and
   `/api/v1/events` refuse an unknown field with a 400 naming it (the forget routes do since #231).

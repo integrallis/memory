@@ -47,10 +47,11 @@ memory:
       # its tail on a crash is missing exactly the records around the incident being investigated.
       journal: ${MEMORY_AUDIT_JOURNAL:}
     # A deployment profile (#36): one YAML file setting every policy below (admission, isolation,
-    # validation, events, review). When given it supplies them all and the individual properties are
-    # not read; /api/v1/config reports its name, hash and every field. Empty = the properties
-    # below, reported as profile "adhoc". Unknown keys, missing sections and out-of-range values
-    # stop the server with the file and line.
+    # validation, events, review). When given it supplies them all and the profile wins over the
+    # individual properties: each one set to a value the profile discards is named in a WARN at
+    # start and in profile.overridden on /api/v1/config (#245), which also reports the profile's
+    # name, hash and every field. Empty = the properties below, reported as profile "adhoc".
+    # Unknown keys, missing sections and out-of-range values stop the server with the file and line.
     profile: ${MEMORY_PROFILE:}
     admission:
       policy:

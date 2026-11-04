@@ -117,6 +117,8 @@ class DefaultConfigUnchangedTest {
     // every stage is still off.
     assertThat(now)
         .containsEntry("embedder", "gemma")
+        // #245: no profile, so nothing overridden.
+        .containsEntry("profile.overridden", "")
         .containsEntry("facts", "false")
         .containsEntry("rerank", "false")
         .containsEntry("summarizer", "false")

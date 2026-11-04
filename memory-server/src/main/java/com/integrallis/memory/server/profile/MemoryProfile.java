@@ -167,6 +167,65 @@ public record MemoryProfile(
     return out;
   }
 
+  /**
+   * The individual policy properties whose resolved values this profile discards (#245, owner
+   * decision option B): each one, by its property name, whose value differs from the profile's
+   * field after the same normalisation the profile applies. The profile wins; the caller reports
+   * the list. Values are compared, not presence, since {@code application.yml} binds every key
+   * through a default and so every key is always present.
+   */
+  public java.util.List<String> overriddenBy(
+      boolean supersedeProperty,
+      String mayAdmitProperty,
+      String maySupersedeProperty,
+      String scopesProperty,
+      boolean requireAgentProperty,
+      boolean requireSessionProperty,
+      boolean agentPrivateProperty,
+      String grantsProperty,
+      String validatorProperty,
+      String fileRootProperty,
+      boolean eventsEnabledProperty,
+      boolean reviewQueueProperty) {
+    var out = new java.util.ArrayList<String>();
+    differs(out, "memory.server.admission.supersede", supersede, supersedeProperty);
+    differs(
+        out,
+        "memory.server.admission.policy.may-admit",
+        mayAdmit,
+        blankToDefault(mayAdmitProperty, "ALL"));
+    differs(
+        out,
+        "memory.server.admission.policy.may-supersede",
+        maySupersede,
+        blankToDefault(maySupersedeProperty, "ALL"));
+    differs(out, "memory.server.admission.policy.scopes", scopes, trimmed(scopesProperty));
+    differs(out, "memory.server.isolation.require-agent", requireAgent, requireAgentProperty);
+    differs(out, "memory.server.isolation.require-session", requireSession, requireSessionProperty);
+    differs(out, "memory.server.isolation.agent-private", agentPrivate, agentPrivateProperty);
+    differs(out, "memory.server.isolation.grants", grants, trimmed(grantsProperty));
+    differs(
+        out,
+        "memory.server.validation.validator",
+        validator,
+        blankToDefault(validatorProperty, "none"));
+    differs(out, "memory.server.validation.file-root", fileRoot, trimmed(fileRootProperty));
+    differs(out, "memory.server.events.enabled", eventsEnabled, eventsEnabledProperty);
+    differs(out, "memory.server.review.enabled", reviewQueue, reviewQueueProperty);
+    return java.util.List.copyOf(out);
+  }
+
+  private static void differs(
+      java.util.List<String> out, String property, Object profileValue, Object propertyValue) {
+    if (!profileValue.equals(propertyValue)) {
+      out.add(property);
+    }
+  }
+
+  private static String trimmed(String value) {
+    return value == null ? "" : value.trim();
+  }
+
   private static String blankToDefault(String value, String fallback) {
     return value == null || value.isBlank() ? fallback : value.trim();
   }

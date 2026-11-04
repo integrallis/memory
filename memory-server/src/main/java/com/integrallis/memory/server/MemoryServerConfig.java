@@ -45,6 +45,22 @@ import org.springframework.context.annotation.Profile;
 @Configuration
 public class MemoryServerConfig {
 
+  private static final org.slf4j.Logger LOG =
+      org.slf4j.LoggerFactory.getLogger(MemoryServerConfig.class);
+
+  /** Set by {@link #memoryProfile}; read by {@link #profileOverrides} (#245). */
+  private java.util.List<String> profileOverridden = java.util.List.of();
+
+  /**
+   * The policy properties the deployment profile overrode at start (#245). Depends on the profile
+   * bean, which computes them.
+   */
+  @Bean
+  public com.integrallis.memory.server.profile.ProfileOverrides profileOverrides(
+      com.integrallis.memory.server.profile.MemoryProfile profile) {
+    return new com.integrallis.memory.server.profile.ProfileOverrides(profileOverridden);
+  }
+
   static final String GEMMA =
       "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1";
   static final String MINILM =
@@ -417,6 +433,28 @@ public class MemoryServerConfig {
               + profile.hash()
               + ") from "
               + profileFile.trim());
+      // The profile wins (#245, owner decision option B); each property it discards is named
+      // here and on /config as profile.overridden, so the setting is not silently ignored.
+      profileOverridden =
+          profile.overriddenBy(
+              supersede,
+              mayAdmit,
+              maySupersede,
+              scopePolicies,
+              requireAgent,
+              requireSession,
+              agentPrivate,
+              agentGrants,
+              validatorKind,
+              validationRoot,
+              eventsEnabled,
+              reviewQueue);
+      for (var property : profileOverridden) {
+        LOG.warn(
+            "{} is set to a value the profile '{}' overrides; the profile's value applies",
+            property,
+            profile.name());
+      }
       return profile;
     }
     return new com.integrallis.memory.server.profile.MemoryProfile(

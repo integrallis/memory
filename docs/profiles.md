@@ -3,10 +3,12 @@
 Four profiles ship with the server under `memory-server/src/main/resources/profiles/`:
 `swe`, `harness`, `enterprise` and `assistant`, one for each segment in
 `segment-directions-2026-10-31.md` §6.1. `memory.server.profile=<name>` selects one;
-`memory.server.profile=<path>` still loads a file. A profile supplies every policy setting, so the
-individual `memory.server.admission.*`, `isolation.*`, `validation.*`, `events.*` and `review.*`
-properties are ignored when one is named. Profiles are opt-in: with none named the server runs the
-library defaults, as before, and reports the profile `adhoc`.
+`memory.server.profile=<path>` still loads a file. A profile supplies every policy setting, so
+when one is named it wins over the individual `memory.server.admission.*`, `isolation.*`,
+`validation.*`, `events.*` and `review.*` properties. Each of those set to a value the profile
+discards is named in a WARN at start and in `profile.overridden` on `/api/v1/config`, a comma list
+of property names, empty when there are none (#245). Profiles are opt-in: with none named the
+server runs the library defaults, as before, and reports the profile `adhoc`.
 
 Each file explains every setting in a comment above it, and the comment's first word says what kind
 of reason it is:
