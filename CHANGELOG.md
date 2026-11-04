@@ -47,6 +47,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
     cannot ship unauthenticated.
 
 ### Fixed
+- An empty `MEMORY_BIND` (or `memory.server.bind=`) makes memory-server listen on `127.0.0.1`, and
+  says so in a warning (#251). Before this, Boot left a blank `server.address` unset, so the server
+  listened on every interface, and `/api/v1/config` reported `bind` as "all interfaces". That
+  typically happens when a compose file passes an unset host variable through. Every interface is
+  still the explicit `0.0.0.0`.
 - The workbench demo listens on `127.0.0.1` unless `WORKBENCH_BIND` names another address
   (#250). It bound every interface with no authentication, so anyone on the network could reset
   its store, accept proposals and drive the chat agent, whose tools delete memories outright.
