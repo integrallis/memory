@@ -1,0 +1,23 @@
+{
+  "model" : "modeljars:org.modeljars.huggingface:qwen.qwen3-1.7b-gguf.q8_0:3.0.0-q8_0.2",
+  "chunks" : 20,
+  "maxOutputTokens" : 2048,
+  "scoreableSentences" : 1449,
+  "covered" : 1102,
+  "recall" : 0.7605244996549344,
+  "extracted" : 1269,
+  "supported" : 1100,
+  "precision" : 0.8668242710795903,
+  "callFailures" : 0,
+  "strippedThinking" : 0,
+  "loadMs" : 1990,
+  "extractMsTotal" : 5746604,
+  "wallMs" : 5746619,
+  "workers" : 1,
+  "batch" : 1,
+  "chunksPerHour" : 12.529106244906787,
+  "dump" : "cr-chunks-32k-64k.json",
+  "javaVersion" : "25.0.4.1",
+  "cpus" : 8,
+  "finishedAt" : "2026-11-03T21:54:17.051758116Z"
+}

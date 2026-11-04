@@ -232,6 +232,12 @@ tasks.register<JavaExec>("factExtractionProbe") {
     description = "Scores local models' fact extraction against FactConsolidation's own sentences."
     mainClass.set("com.integrallis.memory.bench.FactExtractionProbe")
     classpath = sourceSets["main"].runtimeClasspath
+    // The models runtime sizes a session to the model's full native context unless bounded, and
+    // Qwen3.5's 262,144-token fp32 attention cache exceeds the heap (S1 amendment A6).
+    // -PprobeMaxContext=N bounds it; unset keeps the runtime default.
+    providers.gradleProperty("probeMaxContext").orNull?.let {
+        systemProperty("models.purejava.maxContextLength", it)
+    }
 }
 
 // The gate on the predicate-equivalence proposal: does any cosine threshold separate relations
