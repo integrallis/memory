@@ -318,6 +318,7 @@ UNCOVERED_REASON = {
     "2026-11-02-w1.11-beam": "not run; no raw results committed",
     "2026-11-02-w1.5-long-session": "not run; no raw results committed",
     "2026-11-03-okf-export": "export round-trip check, not an accuracy arm",
+    "2026-11-04-w3.8-gold-survival": "lifecycle gold-survival check, not an accuracy arm",
 }
 
 

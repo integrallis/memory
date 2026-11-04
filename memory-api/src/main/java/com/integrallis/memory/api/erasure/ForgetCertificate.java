@@ -23,8 +23,15 @@ import java.util.Objects;
 
 /**
  * What a scoped forget did (#85): which dry run it applied, under which selector and authority, who
- * issued it, and exactly which memories were deleted. The bound delete's receipt, as {@link
- * ErasureCertificate} is a segment erasure's.
+ * issued it and why, the segment state it applied at, and exactly which memories were retired.
+ *
+ * <p>A forget retires, it does not delete: each listed memory's validity is closed by a {@code
+ * FORGOTTEN} claim naming the issuer as writer and the preview id as provenance, so it stops being
+ * recalled while its history stays answerable. Removing bytes is erasure, which has its own
+ * certificate ({@link ErasureCertificate}).
+ *
+ * @param reason why the issuer asked, as given; empty when none was
+ * @param state the segment's state hash the apply was checked against, the preview's
  */
 public record ForgetCertificate(
     String previewId,
@@ -32,6 +39,8 @@ public record ForgetCertificate(
     String selector,
     WriteAuthority authority,
     String issuedBy,
+    String reason,
+    String state,
     List<String> forgotten,
     Instant at) {
 
@@ -41,6 +50,8 @@ public record ForgetCertificate(
     Objects.requireNonNull(selector, "selector");
     Objects.requireNonNull(authority, "authority");
     Objects.requireNonNull(issuedBy, "issuedBy");
+    Objects.requireNonNull(reason, "reason");
+    Objects.requireNonNull(state, "state");
     forgotten = List.copyOf(Objects.requireNonNull(forgotten, "forgotten"));
     Objects.requireNonNull(at, "at");
   }

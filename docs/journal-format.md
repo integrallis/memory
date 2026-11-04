@@ -3,7 +3,8 @@
 The journal (`memory.server.audit.journal`) is newline-delimited JSON, one line per decision, flushed
 per line. Every operation that changes a record writes one (#50): admission and its outcomes, direct
 writes, supersession (the closed version and the replacement), retirement and invalidation events,
-verification, review resolutions, outright and scoped forgets, and segment erasure. Reads that an
+verification, review resolutions, outright and scoped forgets (a scoped forget retires, see below),
+and segment erasure. Reads that an
 auditor asks about are journalled too (`GRANT_USED`, `ACCESS_DENIED`, #83).
 
 | key | always | meaning |
@@ -12,8 +13,8 @@ auditor asks about are journalled too (`GRANT_USED`, `ACCESS_DENIED`, #83).
 | `seq` | yes | per-scope sequence, contiguous, monotonic across restarts over a file journal |
 | `at` | yes | when the decision was taken (ISO-8601) |
 | `scope` | yes | the segment key (tenant and scope joined by U+001F) |
-| `recordId` | yes | the record decided about; `(read)`, `(event)`, `(construction)` or `(proposal)` for read, event, construction and accepted-proposal lines |
-| `outcome` | yes | ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED |
+| `recordId` | yes | the record decided about; `(read)`, `(event)`, `(construction)`, `(proposal)` or `(forget)` for read, event, construction, accepted-proposal and scoped-forget lines |
+| `outcome` | yes | ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED |
 | `authority` | yes | the write authority the decision carried (#22), `UNSPECIFIED` for internal writes |
 | `subject`, `predicate` | when a claim | the claim's subject and relation |
 | `otherId` | when there is one | the record duplicated, superseded, or replacing this one |
@@ -36,3 +37,14 @@ A `PROPOSAL_ACCEPTED` line (#29) follows the lines an accepted dreaming proposal
 their own paths. Its `recordId` is `(proposal)`, its `otherId` the proposal id, its authority
 `CONSOLIDATION`, and its detail names who accepted it, the state hash it was accepted at, and what
 each change did. A rejected proposal writes no line (`docs/dreaming.md`).
+
+A scoped forget (#85) writes these lines. Its dry run is a read-side `FORGET_PREVIEWED` line
+(`recordId` `(read)`). The detail names who previewed, the preview id, the selector, how many
+memories matched, and the segment state hash the preview is bound to. Because it is a read, it does
+not move that hash. An apply writes one `RETIRED` line per memory it retires. Each carries the
+apply's authority and a detail naming the preview id, the selector, the caller and the reason
+given. Then one `FORGET_APPLIED` line (`recordId` `(forget)`, `otherId` the preview id) says how many
+of the listed memories were retired and at which state. An apply that the write policy refuses
+writes a `REFUSED` line. One refused because the segment moved since the dry run writes a `CONFLICT`
+line. Both have `recordId` `(forget)` and the preview id as `otherId`. A scoped forget never writes
+`EXCISED`: it retires memories, and only erasure removes bytes.
