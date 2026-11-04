@@ -142,3 +142,11 @@ words, across 81 distinct predicates. The scorer was not credited by copied sent
 
 **Spend.** The S1 box ran from 2026-11-03 18:44Z until it was deleted after this result, about
 9.5 hours at €0.2612 per hour gross for a ccx33 (hcloud price list, fsn1/nbg1/hel1).
+
+## S3 (rerankers), for findability
+
+S3's result lives in `../2026-11-04-local-rerank-s3/` (README and generated `results.md`). The
+summary: on LongMemEval-S 0–124 with EmbeddingGemma hybrid retrieval at k=5, MS MARCO MiniLM-L6
+beats no rerank beyond the two-question bar. mxbai-rerank-xsmall is ruled out by the MRR veto.
+MiniLM-L6 becomes the default only after a second dataset confirms it, and its laptop rerank
+latency has to be resolved first.
