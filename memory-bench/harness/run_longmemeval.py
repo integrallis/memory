@@ -547,6 +547,10 @@ def main():
     hyp_path = os.path.join(args.output_dir, f"hypotheses_{run_tag}.jsonl")
     judged_path = os.path.join(args.output_dir, f"judged_{run_tag}.jsonl")
     resumed = {}
+    prior_cost = None
+    ingest_meter = instruments.IngestMeter()
+    results["ingest"] = ingest_meter.as_dict()
+    excused = instruments.runner_excused(args.floor or bool(args.retrieval_from), args.judge_mode == "sufficiency")
     if args.resume:
         prior = json.load(open(args.resume, encoding="utf-8"))
         if prior.get("run_tag") != run_tag:
@@ -556,7 +560,14 @@ def main():
                 resumed[r["question_id"]] = r
         results["rows"] = list(resumed.values())
         results["question_failures"] = sum(1 for r in resumed.values() if r.get("failed"))
-        results["ingest"] = prior.get("ingest") or {}
+        # The checkpoint's own ingestion and hosted calls, so the resumed result accounts for the
+        # work of both processes (#79). A checkpoint written before the meter existed has an empty
+        # ingest record; its kept rows carry their own ingestion.
+        prior_ingest = prior.get("ingest") or {}
+        ingest_meter = (instruments.IngestMeter(prior_ingest) if prior_ingest.get("seconds") is not None
+                        else instruments.IngestMeter.from_rows(resumed.values(), "turns_stored", "ingest_seconds", "store_failures"))
+        results["ingest"] = ingest_meter.as_dict()
+        prior_cost = prior.get("cost")
         results["resumed_from"] = {"checkpoint": os.path.basename(args.resume), "rows": len(resumed), "prior_reader_models_resolved": prior.get("reader_models_resolved"),
                                    "prior_judge_models_resolved": prior.get("judge_models_resolved"), "prior_openai_retries": prior.get("openai_retries"),
                                    "prior_judge_retries": prior.get("judge_retries")}
@@ -570,14 +581,8 @@ def main():
         results["openai_retries"] = client.openai_retries
         results["judge_retries"] = judge.retries
         results["judged"] = metrics(results["rows"])
-        roles = {"reader": client.usage, "judge": judge.usage}
-        models = {"reader": client.response_models, "judge": judge.response_models}
-        if sufficiency is not None:
-            roles["sufficiency"], models["sufficiency"] = sufficiency.usage, sufficiency.response_models
-        results["cost"] = instruments.cost_block(
-            roles, models, client.search_ms, results["rows"], ingest=results.get("ingest") or None,
-            store_rejections=sum(r.get("store_failures") or 0 for r in results["rows"]),
-            server_after=results.get("server_config_after"))
+        results["cost"] = instruments.judged_cost(results, client, judge, sufficiency, ingest_meter,
+                                                  prior=prior_cost, excused=excused)
         results["judged_by_cutoff"] = metrics_by_cutoff(results["rows"], cutoffs) if len(cutoffs) > 1 else None
         results["sufficiency"] = sufficiency_metrics(results["rows"]) if sufficiency is not None else None
         if sufficiency is not None:
@@ -586,8 +591,6 @@ def main():
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 
-    total_turns = float((results.get("ingest") or {}).get("turns_stored") or 0)
-    total_seconds = float((results.get("ingest") or {}).get("seconds") or 0)
     for index, entry in enumerate(questions):
         qid = entry["question_id"]
         if qid in resumed:
@@ -624,9 +627,10 @@ def main():
             else:
                 user_id = f"{run_tag}-{qid}"
                 id_map, text_map, stored, failures, undated, seconds = ingest(client, entry, user_id, args.index_roles, args.store_workers, args.index_unit)
-                total_turns += stored
-                total_seconds += seconds
+                ingest_meter.add(stored, seconds, failures)
+                results["ingest"] = ingest_meter.as_dict()
                 hits = client.search(entry["question"], user_id, "longmemeval")
+                row["search_ms"] = client.last_search_ms
                 history, rounds, unmapped, unmapped_hits, by_text = history_string(
                     entry, hits, id_map, text_map, args.retrieve_num, args.history_format)
                 history, history_tokens, truncated = truncate(history, encoding, context_limit)
@@ -647,8 +651,6 @@ def main():
                 row["reader_tokens_out"] = client.usage.last["completion_tokens"]
                 label, judge_text = judge.judge(entry["question_type"], qid, entry["question"], entry["answer"], hypothesis)
             row.update(hypothesis=hypothesis, label=label, judge_response=judge_text)
-            if not args.floor and external is None:
-                row["search_ms"] = client.last_search_ms
             if sufficiency is not None and not args.floor:
                 if row["abstention"]:
                     row.update(sufficient=None, sufficiency_response="(abstention question: not judged)")
@@ -690,17 +692,18 @@ def main():
         if (index + 1) % args.checkpoint_every == 0:
             checkpoint()
 
-    checkpoint()
     hyp_f.close()
     judged_f.close()
-    results["ingest"] = {"turns_stored": int(total_turns), "seconds": round(total_seconds, 1),
-                         "turns_per_second": round(total_turns / total_seconds, 2) if total_seconds else None}
     if not args.floor and not args.retrieval_from:
         try:
             results["server_config_after"] = client.config()
         except Exception as exc:  # noqa: BLE001
             results["server_config_after"] = {"error": str(exc)}
         bench.close_construction_record(results["construction"], results.get("server_config_after"))
+    # The final checkpoint comes after the server's counters are read, so the cost block in the
+    # results file carries them and the full ingestion (#79: it used to run before both, and every
+    # live result carried null ingest and server columns beside a filled `ingest` record).
+    checkpoint()
     out = os.path.join(args.output_dir, f"results_{COMPETENCY}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, default=str)
@@ -716,6 +719,7 @@ def main():
         print(f"  {t:28s} {100 * acc:6.2f}  (n={j['per_type_n'][t]})")
     if results["question_failures"]:
         print(f"\n*** {results['question_failures']} QUESTION(S) FAILED — this arm is not comparable to one that saw none. ***")
+    instruments.warn_unfilled(results["cost"])
     for label, counter, pinned in (("READER", client.response_models, args.model), ("JUDGE", judge.response_models, args.judge_model)):
         if counter and set(counter) != {pinned}:
             print(f"\n*** {label} DRIFT: asked for {pinned}, responses named {dict(counter)}. ***")

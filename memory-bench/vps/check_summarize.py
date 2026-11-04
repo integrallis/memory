@@ -21,6 +21,18 @@ def main():
     assert sr.cost_fields(None) == {k: "n/a" for k in sr.COST_KEYS}, "a result without the block is n/a, never a guess"
     assert sr.cost_fields({"search_ms": {}})["search_ms_p50"] == "n/a"
 
+    # #79: a pre-fix block (no `unfilled` list) left ingest_wall_s null beside a filled ingest record;
+    # the summary reads the record, except for a resumed pre-fix run, whose totals cover one half
+    pre_fix = dict(cost, ingest_wall_s=None)
+    assert sr.cost_fields(pre_fix, {"ingest": {"seconds": 10521.9}})["ingest_wall_s"] == 10521.9
+    resumed = sr.cost_fields(pre_fix, {"ingest": {"seconds": 764.5}, "resumed_from": {"rows": 400}})
+    assert resumed["ingest_wall_s"] == "n/a" and resumed["hosted_calls_total"] == "n/a", resumed
+    fixed = dict(cost, ingest_wall_s=None, unfilled=["ingest_wall_s"])
+    assert sr.cost_fields(fixed, {"ingest": {"seconds": 5.0}})["ingest_wall_s"] == "n/a", \
+        "a post-fix block that says it is unfilled stays unfilled; the record is not consulted"
+    assert sr.cost_fields(dict(cost, unfilled=[]), {"resumed_from": {"rows": 1}})["hosted_calls_total"] == 1000, \
+        "a post-fix resumed block already counts both halves"
+
     reps = [{"status": "ok", "cost": {"reader_tokens_in_mean": 100.0, "search_ms_p50": 10, "search_ms_p95": 20, "hosted_calls_total": 1000, "ingest_wall_s": 50, "store_rejections": 0}},
             {"status": "ok", "cost": {"reader_tokens_in_mean": 120.0, "search_ms_p50": 30, "search_ms_p95": 60, "hosted_calls_total": 1000, "ingest_wall_s": 70, "store_rejections": 2}},
             {"status": "missing"}]

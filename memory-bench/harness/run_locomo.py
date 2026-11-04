@@ -372,6 +372,9 @@ def main():
     partial = os.path.join(args.output_dir, f"partial_{COMPETENCY}_{run_tag}.json")
     pred_path = os.path.join(args.output_dir, f"predictions_{run_tag}.jsonl")
     pred_f = open(pred_path, "w", encoding="utf-8")
+    ingest_meter = instruments.IngestMeter()
+    results["ingest"] = ingest_meter.as_dict()
+    excused = instruments.runner_excused(args.floor or external is not None, args.judge_mode == "sufficiency")
 
     def checkpoint():
         results["reader_models_resolved"] = dict(client.response_models)
@@ -380,14 +383,9 @@ def main():
         results["judge_retries"] = judge.retries
         results["judge_unparsed"] = judge.unparsed
         results["judged"] = metrics(results["rows"])
-        roles = {"reader": client.usage, "judge": judge.usage}
-        models = {"reader": client.response_models, "judge": judge.response_models}
-        if sufficiency is not None:
-            roles["sufficiency"], models["sufficiency"] = sufficiency.usage, sufficiency.response_models
-        results["cost"] = instruments.cost_block(
-            roles, models, client.search_ms, results["rows"], ingest=results.get("ingest") or None,
-            store_rejections=sum(r.get("store_failures") or 0 for r in results["rows"]),
-            server_after=results.get("server_config_after"))
+        # The rows carry no store failures here (ingestion is per conversation), so the rejections
+        # come from the meter, where the stores happen (#79).
+        results["cost"] = instruments.judged_cost(results, client, judge, sufficiency, ingest_meter, excused=excused)
         results["judged_by_cutoff"] = metrics_by_cutoff(results["rows"], cutoffs) if len(cutoffs) > 1 else None
         results["sufficiency"] = (instruments.sufficiency_metrics(results["rows"], "category", "judge_label", exclude=lambda r: r.get("category") == 5)
                                   if sufficiency is not None else None)
@@ -397,7 +395,6 @@ def main():
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 
-    total_turns = total_seconds = 0.0
     done = 0
     for conversation in data:
         sid = conversation["sample_id"]
@@ -407,8 +404,8 @@ def main():
         if not args.floor and external is None:
             user_id = f"{run_tag}-{sid}"
             id_map, text_map, stored, failures, undated, seconds = ingest(client, conv, user_id, args.store_workers)
-            total_turns += stored
-            total_seconds += seconds
+            ingest_meter.add(stored, seconds, failures)
+            results["ingest"] = ingest_meter.as_dict()
             print(f"[{sid}] stored {stored - failures}/{stored} turns in {seconds:.0f}s ({stored / seconds:.1f}/s), {failures} failed, {undated} undated sessions", flush=True)
         qas = conversation["qa"][: args.max_questions] if args.max_questions else conversation["qa"]
         for i, qa in enumerate(qas):
@@ -436,6 +433,7 @@ def main():
                                external_key=key, evidence_recall=None)
                 else:
                     hits = client.search(qa["question"], user_id, "locomo")
+                    row["search_ms"] = client.last_search_ms
                     context, dia_ids, unmapped, by_text = context_of(hits, id_map, text_map, args.retrieve_num)
                     contexts = {c: context_of(hits, id_map, text_map, c)[0] for c in cutoffs if c != args.retrieve_num}
                     prompt = context + "\n\n" + template.format(posed)
@@ -460,8 +458,6 @@ def main():
                            judge_label=label, judge_response=judge_text)
                 if raw is not None:
                     row.update(reader_tokens_in=client.usage.last["prompt_tokens"], reader_tokens_out=client.usage.last["completion_tokens"])
-                if not args.floor and external is None:
-                    row["search_ms"] = client.last_search_ms
                 if sufficiency is not None and not args.floor:
                     if category == 5:
                         row.update(sufficient=None, sufficiency_response="(adversarial category: not judged)")
@@ -494,16 +490,16 @@ def main():
             if done % args.checkpoint_every == 0:
                 checkpoint()
 
-    checkpoint()
     pred_f.close()
-    results["ingest"] = {"turns_stored": int(total_turns), "seconds": round(total_seconds, 1),
-                         "turns_per_second": round(total_turns / total_seconds, 2) if total_seconds else None}
     if not args.floor and external is None:
         try:
             results["server_config_after"] = client.config()
         except Exception as exc:  # noqa: BLE001
             results["server_config_after"] = {"error": str(exc)}
         bench.close_construction_record(results["construction"], results.get("server_config_after"))
+    # After the server's counters are read, so the results file's cost block carries them and the
+    # full ingestion (#79: it used to run before both, leaving those columns null).
+    checkpoint()
     out = os.path.join(args.output_dir, f"results_{COMPETENCY}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, default=str)
@@ -521,6 +517,7 @@ def main():
         print(f"  adversarial (LoCoMo rule) {100 * j['locomo_f1']['per_category'][CATEGORY_NAMES[5]]:6.2f}  (n={j['per_type_n'][CATEGORY_NAMES[5]]})")
     if results["question_failures"]:
         print(f"\n*** {results['question_failures']} QUESTION(S) FAILED — this arm is not comparable to one that saw none. ***")
+    instruments.warn_unfilled(results["cost"])
     if judge.unparsed:
         print(f"\n*** {judge.unparsed} judge response(s) were not parseable JSON and counted as WRONG. ***")
     for label, counter, pinned in (("READER", client.response_models, args.model), ("JUDGE", judge.response_models, args.judge_model)):

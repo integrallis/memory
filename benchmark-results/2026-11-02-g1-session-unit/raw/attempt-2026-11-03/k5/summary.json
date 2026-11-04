@@ -58,6 +58,7 @@
       "openai_retries": 693,
       "prompt": null,
       "split": "s",
+      "dataset_revision": null,
       "reader_model": "gpt-4o-mini-2024-07-18",
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 533
@@ -67,7 +68,7 @@
         "search_ms_p50": 173.1,
         "search_ms_p95": 347.0,
         "hosted_calls_total": 1545,
-        "ingest_wall_s": "n/a",
+        "ingest_wall_s": 10521.9,
         "store_rejections": 0
       },
       "server": {
