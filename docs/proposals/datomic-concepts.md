@@ -156,9 +156,10 @@ derived indexes, `as-of`, schema-as-data. The read path wants what Datomic has n
 BM25, fusion, reranking. Neither existing category serves both, and that is a reasonable statement
 of what "the database for agentic memory" means.
 
-It also sharpens the write-path thesis: the +0.335 that atomisation and supersession earn is a
-*transactional* result, and the field's temporal-database literature is directly applicable to it in
-a way that the vector-database literature is not.
+It also sharpens the write-path thesis: the multi-hop gain that atomisation and supersession earn
+(E71 in `benchmark-results/EVIDENCE.md`) is a *transactional* result, and the field's
+temporal-database literature is directly applicable to it in a way that the vector-database
+literature is not.
 
 ## 5. What this changes in the plan
 

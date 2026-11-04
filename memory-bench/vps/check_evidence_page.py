@@ -40,12 +40,14 @@ def main():
     rt = load()
 
     caught = ["judged accuracy 68.07 on the headline cell", "62.79 ± 2.25 (n=3)", "| latency | 13.4 → 7.1 ms |",
-              "earns +0.335 on multi-hop", "33% fewer tokens", "a 3.7× speed-up", "recall 0.9960"]
+              "earns +0.335 on multi-hop", "33% fewer tokens", "a 3.7× speed-up", "recall 0.9960",
+              "Graph traversal earns +0.065.", "recall@10 = 1.0000 against exact", "4.1x cost per doubling"]
     for line in caught:
         assert scan(rt, line + "\n") == [line], f"the guard must catch a hand-typed measurement: {line!r}"
     passed = ["`spring-ai-agent-utils` 0.13.0 has no parser", "spring-ai-agent-utils 0.13.0 has no parser",
               "### 2.1 The log is the database", "see §4.3 and section 2.2", "Llama-3.1-8B and Qwen2.5-7B",
-              "set `memory.server.floor=0.25` to change it", "issue #63 and E110",
+              "set `memory.server.floor=0.25` to change it", "issue #63 and E110", "LangChain4j 1.17.x",
+              "the 0.13.0 release.",
               "the cutoff is 0.8 in their source <!-- not a measurement -->"]
     for line in passed:
         assert scan(rt, line + "\n") == [], f"the guard must not flag {line!r}"

@@ -61,7 +61,7 @@ These are limits of the *substrate*, not criticisms of OKF — it is doing somet
 
 | limit | consequence | DartVault answer |
 |---|---|---|
-| **File granularity** | a correction rewrites a document; no `(subject, predicate)` supersession | claim-level admission — the measured +0.335 (E71) |
+| **File granularity** | a correction rewrites a document; no `(subject, predicate)` supersession | claim-level admission — the measured multi-hop gain of E71 in `benchmark-results/EVIDENCE.md` |
 | **No secondary index** | search is a full in-memory scan of the bundle | sharded `(scope, subject, predicate)` index |
 | **No transactions** | `os.WriteFile` with no lock; concurrent writers conflict in git and need a human | distributed admission as read-modify-write |
 | **No temporal query** | `git log` shows history; "what did we believe on 2026-06-01" needs a checkout | bi-temporal validity evaluated in the scan |
@@ -119,5 +119,5 @@ where it is defined.
   interop story is weaker than being OKF-native. Nothing measured here says which way that goes; the
   importer is the cheap hedge either way.
 - **Do not adopt the file-granularity model.** It is the one thing in OKF that would cost us the
-  measured result: fact-level supersession is +0.335 on multi-hop, and a document-granular store
-  cannot express it.
+  measured result: fact-level supersession earns the multi-hop gain of E71, and a
+  document-granular store cannot express it.

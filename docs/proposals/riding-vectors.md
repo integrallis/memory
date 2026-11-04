@@ -140,21 +140,26 @@ remains the highest-value scale item in the readiness plan.
 
 Steps 1–4 are **done**. Step 3 ran twice and the default has moved.
 
-| | E85 (2026-09-07) | E86 (2026-09-08) |
+| | E88 (2026-09-07) | E89 (2026-09-08) |
 |---|---|---|
 | embedder | MiniLM, 384-d | **embeddinggemma-300m, 768-d** |
 | corpus | 12,570 vectors | **20,009 vectors** |
-| recall@10 vs exact | 0.9960 | **1.0000** |
-| perfect queries | 24/25 | **40/40** |
-| latency, brute → vectors | 13.4 → 7.1 ms (1.9×) | **31.8 → 8.6 ms (3.7×)** |
-| truncated | 1,112 of 12,595 (8.8%) | 9 of 20,049 (0.04%) |
+| recall@10 vs exact | E88 | **E89** |
+| perfect queries | E88 | **E89** |
+| latency, brute → vectors | E88: vectors faster | **E89: vectors faster, by more** |
+| truncated texts | E88 | E89 |
+
+The recall, perfect-query, latency and truncation figures are E88 and E89 in
+`benchmark-results/EVIDENCE.md`, each with its reproduce command. Both runs were first written up as E85 and E86; those ids belong
+to other rows, and EVIDENCE.md records the renumbering.
 
 The caveat that mattered — that ANN recall is a property of the embedding geometry, so a 384-d
 number does not transfer to the 768-d production space — did not bite. It improved.
 `memory.server.index` now defaults to `vectors`.
 
-**Why flipping the default cannot invalidate earlier measurements:** recall@10 = 1.0000 means the
-two indexes returned *the same ten records*. Nothing measured on brute force is affected.
+**Why flipping the default cannot invalidate earlier measurements:** E89 measured perfect recall@10
+against the exact scan, which means the two indexes returned *the same ten records*. Nothing
+measured on brute force is affected.
 
 **What a perfect score does not license.** 40/40 perfect means the index was never stressed. At
 20k vectors these parameters are close enough to exact that the gate could not have failed — and
