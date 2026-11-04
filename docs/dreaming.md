@@ -25,6 +25,11 @@ A generation is identified by `contentHash()`: SHA-256 over the segment key, eac
 hash covers access state, so a recall between two snapshots changes it. Its position is
 `sequence()`, the sequence of the last journal entry it includes.
 
+A generation also has a `stateHash()` (#29): the same digest with the two unlocked writes left
+out. Each record is encoded with its access state (`lastAccessedAt`, `accessCount`) reset, and
+journal lines whose `recordId` is `(read)` are skipped. It moves when something is written under the
+lock and not when something is read. Acceptance compares it.
+
 **Transcripts** (`dreaming.Transcript`) are a session id and its messages. A transcript's hash
 covers role, time and text of each message; `persistedAt` is processing state and is excluded.
 
@@ -39,9 +44,9 @@ hashes are identical before and after every run.
 `Dream.propose(scope, generation, transcripts)` returns a `ProposedGeneration`. It is a value,
 not an applied change. It carries:
 
-- `basis`: the input generation's hash, record count, journal entry count (absent without a
-  journal) and last sequence. #29 applies a proposal only to a store whose generation still
-  hashes to the basis.
+- `basis`: the input generation's content hash, record count, journal entry count (absent without
+  a journal), last sequence, and state hash. #29 applies a proposal only to a segment whose
+  generation still has that state hash.
 - `transcripts`: a reference (session, message count, hash) to each transcript read.
 - `stages`: every stage that ran, in order.
 - `changes`: each one is a `Change` with an operation, a target, a proposed record, and a
@@ -91,7 +96,7 @@ Members always appear in this order, and absent optional members are omitted:
 | `id` | yes | SHA-256 (hex) of the UTF-8 bytes of this same line with the `id` member left out |
 | `tenant`, `scope` | yes | the segment |
 | `proposedAt` | yes | when the job ran (ISO-8601) |
-| `basis` | yes | `{hash, records, journalEntries?, seq?}` |
+| `basis` | yes | `{hash, records, journalEntries?, seq?, state?}`; `state` was added for #29 and is absent from lines written before it |
 | `transcripts` | yes | `[{session, messages, hash}]` |
 | `stages` | yes | stage names, in run order |
 | `changes` | yes | `[{op, stage, authority, target?, record?, inputs, rationale}]` |
@@ -108,6 +113,91 @@ fails there first. The fixture holds one proposal with every operation and both 
 and one identity proposal over a generation with no journal.
 
 `GET /api/v1/config` reports `dreamContract`, the format version this build reads and writes.
+
+## Review and acceptance (#29)
+
+A kept proposal is reviewed, then accepted or rejected. `ProposalReview` (memory-facade) does this
+over a store, its secured face and a cadence. The facade's `Memory` delegates to it, and so does the
+workbench.
+
+| facade | REST (`/api/v1/dreaming`) | what it does |
+|---|---|---|
+| `proposals(who, scope)` | `GET /proposals` | the segment's kept proposals, oldest first |
+| `proposalDiff(who, scope, id)` | `GET /proposals/{id}/diff` | the proposal as a diff against the segment now |
+| `acceptProposal(who, scope, id)` | `POST /proposals/{id}/accept` | commits it, or refuses with 409 |
+| `rejectProposal(who, scope, id)` | `POST /proposals/{id}/reject` | discards it and writes nothing |
+
+**The diff** (`ProposalDiff`) has one entry per change, in order. Each entry holds:
+
+- the change's operation and target
+- `before`: the target as the segment holds it now
+- `after`: the record the change writes (ADD, SUPERSEDE)
+- the deliberation: stage, rationale and cited inputs
+
+`current` says whether the segment is still at the proposal's state hash. Reading the diff writes
+nothing.
+
+**Acceptance is a compare-and-set.** `accept` embeds the proposal's records first. It then takes
+the store's write lock (`MemoryStore.atomically`) and reads the generation under that hold. It
+compares the generation's `stateHash()` with the `state` the proposal recorded. If the segment
+moved, `StaleProposalException` is thrown and nothing is applied. The exception's message names
+what changed:
+
+- the state hash before and after
+- the record count before and after
+- each journal line written since the basis's last sequence, as outcome and record
+- each cited record whose content hash moved
+
+`currentState()` is the hash to dream again against. REST answers 409 and sends that hash as the
+ETag. Of two acceptances on one basis, the first commits and moves the segment, and the second then
+finds it moved. A proposal that another caller already accepted or rejected is refused the same way.
+A refused proposal stays kept, so it can still be read and rejected.
+
+The precondition is the state hash, not `contentHash()`. The content hash covers access state and
+read-side journal lines, and neither takes the lock. With the content hash, a reviewer recalling the
+records a proposal cites would make the proposal stale. `ProposalReviewTest` checks that a recall
+moves the content hash and leaves the state hash and the acceptance unaffected.
+
+Before the first write, under the same hold, acceptance refuses with `ProposalRefusedException`
+(REST 409) and applies nothing in each of these cases:
+
+- the segment's write policy does not let `CONSOLIDATION` admit, or does not let it supersede when
+  the proposal closes a record
+- a target is gone, or the caller may not reach it (agent isolation)
+- a SUPERSEDE or INVALIDATE target is already closed, or one target is closed twice
+- an ADD or SUPERSEDE record's id is already in the segment or written twice. Admitting it would
+  overwrite a record, and an accepted proposal must lose none.
+
+**Each change takes the path a direct write takes**, as the accepting principal:
+
+| change | path | journal line |
+|---|---|---|
+| ADD | `SecuredMemoryStore.admit` | the admission's decision |
+| SUPERSEDE | `SecuredMemoryStore.supersede` (no hash; the generation CAS covers it) | RETIRED for the target, then the replacement's decision |
+| INVALIDATE | `SecuredMemoryStore.invalidate` with a `CONTRADICTED` claim whose provenance is the proposal id | RETIRED |
+| VERIFY | `SecuredMemoryStore.verify`; the verification confers the trust the target already has and its note names the proposal | VERIFIED |
+
+A written record carries `authority=CONSOLIDATION` and `proposal=<id>`. After the changes, one
+`PROPOSAL_ACCEPTED` line names the proposal, who accepted it and what each change did
+(`docs/journal-format.md`).
+
+A write path can still refuse after the preflight, because the preflight cannot see the access
+evaluator's WRITE decision or the PII policy. In that case the changes already applied stay, since
+undoing them would mean deleting records. `AcceptanceIncompleteException` lists what landed, and the
+`PROPOSAL_ACCEPTED` line says the acceptance was partial. No test reaches this path, because no
+configuration under test refuses there.
+
+**Rejection leaves no trace.** It stops keeping the proposal. It writes no record and no journal
+line. `ProposalReviewTest` compares every record's persisted bytes and every journal line before
+and after a rejection.
+
+**Who may review.** Listing and reading a diff need what reading a proposal needs: the caller acts
+for the segment, and is not an agent while agent memories are private (#83). Accepting and rejecting
+are writes, so a read-only attachment (#23) is also refused. These calls have rows in
+`AgentIsolationConformanceTest`.
+
+The server uses a `Dream` bean when the application defines one. Otherwise it uses the identity
+stage, whose proposals change nothing. Auto-accept per profile (#36) is not implemented.
 
 ## Triggers (#30)
 

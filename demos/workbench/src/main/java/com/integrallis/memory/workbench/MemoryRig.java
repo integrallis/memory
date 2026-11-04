@@ -76,6 +76,8 @@ public class MemoryRig implements AutoCloseable {
   private MemoryStore engine;
   private SecuredMemoryStore memories;
   private WorkingMemorySessions sessions;
+  private com.integrallis.memory.core.dreaming.DreamCadence dreaming;
+  private com.integrallis.memory.facade.ProposalReview review;
 
   @jakarta.annotation.PostConstruct
   void warmUpAsync() {
@@ -109,6 +111,27 @@ public class MemoryRig implements AutoCloseable {
       engine.admissionJournal(
           com.integrallis.memory.api.admission.AdmissionJournal.inMemory(journal));
       memories = SecuredMemoryStore.withDefaults(engine);
+      // Dreaming on demand only (#29): no trigger fires, the page's "dream now" runs the demo
+      // stage, and review goes through the library's ProposalReview over this rig's stores.
+      var clock = java.time.Clock.systemUTC();
+      dreaming =
+          new com.integrallis.memory.core.dreaming.DreamCadence(
+              com.integrallis.memory.core.dreaming.DreamTriggers.off(),
+              com.integrallis.memory.core.dreaming.Dream.staged(
+                  clock, List.of(new RestatementStage())),
+              engine,
+              segment -> List.of(),
+              clock,
+              com.integrallis.memory.core.dreaming.DreamCadence.Ticker.daemon());
+      review =
+          new com.integrallis.memory.facade.ProposalReview(
+              engine,
+              memories,
+              dreaming,
+              this::embed,
+              AdmissionSettings.defaults(),
+              MemoryGovernor.none(),
+              clock);
       sessions =
           new WorkingMemorySessions(
               new com.integrallis.memory.store.embedded.FileDocumentStore(
@@ -383,6 +406,44 @@ public class MemoryRig implements AutoCloseable {
   }
 
   // ------------------------------------------------------------------
+  // Dreaming proposals (#29): dream, review as a diff, accept or reject
+  // ------------------------------------------------------------------
+
+  /**
+   * Runs the demo dreaming stage over the user's segment now; the proposal is kept, not applied.
+   */
+  public com.integrallis.memory.core.dreaming.ProposedGeneration dream(String userId) {
+    ensureLoaded();
+    noteSubject(normalize(userId));
+    return dreaming.runNow(scopeOf(userId));
+  }
+
+  /** The proposals kept for the user's segment, oldest first. */
+  public List<com.integrallis.memory.core.dreaming.ProposedGeneration> proposals(String userId) {
+    ensureLoaded();
+    return review.list(principalOf(userId), scopeOf(userId));
+  }
+
+  /** A kept proposal as a diff against the user's segment now. */
+  public Optional<com.integrallis.memory.core.dreaming.ProposalDiff> proposalDiff(
+      String userId, String id) {
+    ensureLoaded();
+    return review.diff(principalOf(userId), scopeOf(userId), id);
+  }
+
+  /** Accepts a kept proposal as the user, under the compare-and-set against its basis. */
+  public com.integrallis.memory.facade.ProposalReview.Acceptance accept(String userId, String id) {
+    ensureLoaded();
+    return review.accept(principalOf(userId), scopeOf(userId), id);
+  }
+
+  /** Rejects a kept proposal: nothing is written. */
+  public boolean reject(String userId, String id) {
+    ensureLoaded();
+    return review.reject(principalOf(userId), scopeOf(userId), id);
+  }
+
+  // ------------------------------------------------------------------
   // Working memory, in the reference's vocabulary
   // ------------------------------------------------------------------
 
@@ -432,6 +493,7 @@ public class MemoryRig implements AutoCloseable {
   public void close() {
     synchronized (lifecycle) {
       if (engine != null) {
+        dreaming.close();
         engine.close();
         embedder.close();
         chat.close();

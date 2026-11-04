@@ -404,13 +404,18 @@ public class MemoryServerConfig {
       com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary,
-      com.integrallis.memory.core.dreaming.DreamTriggers dreamTriggers) {
+      com.integrallis.memory.core.dreaming.DreamTriggers dreamTriggers,
+      org.springframework.beans.factory.ObjectProvider<com.integrallis.memory.core.dreaming.Dream>
+          dreams) {
     var builder =
         Memory.builder()
             .embedder(embedder)
             .types(types)
             .retrieval(retrieval)
             .dreaming(dreamTriggers);
+    // The dreaming job (#29): a Dream bean when the application defines one, otherwise the
+    // identity stage alone. /config reports which ("dreaming.dream").
+    dreams.ifAvailable(builder::dream);
     // Supersession, switchable. It was not, until 2026-09-10: AdmissionSettings carried
     // withoutContradictionDetection() and nothing outside a unit test could reach it, so the
     // server always adjudicated and the one arm that separates ATOMISING from ADJUDICATING could

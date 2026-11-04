@@ -94,6 +94,22 @@ class ProposalFormatV1Test {
   }
 
   @Test
+  void aVersion1LineWrittenBeforeTheStateFieldStillReadsWithNoState() throws Exception {
+    // The basis gained "state" (#29); a field added is not a version bumped, so a line without it
+    // is still a version-1 proposal. It reads back with no state, and acceptance refuses it.
+    String old;
+    try (var in = getClass().getResourceAsStream("/dreaming/proposal-v1-without-state.ndjson")) {
+      old = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    }
+    for (var line : old.lines().filter(l -> !l.isBlank()).toList()) {
+      var read = ProposedGeneration.parse(line);
+      assertThat(read.basis().state()).isEmpty();
+      assertThat(read.toJson()).isEqualTo(line);
+    }
+    assertThat(fixture()).contains("\"state\":\"");
+  }
+
+  @Test
   void anotherVersionOrAnEditedProposalIsRefusedRatherThanHalfRead() throws Exception {
     var line = fixture().lines().findFirst().orElseThrow();
 

@@ -20,6 +20,7 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.codec.MemoryRecordCodec;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -53,7 +54,8 @@ import java.util.OptionalLong;
  *
  * <p><b>What the hash covers.</b> Everything the codec encodes, access state included. Recall's
  * access-time write-back is deliberately unlocked in the store, so a recall between two snapshots
- * moves the hash; a caller using the hash as a precondition (#29) sees that as a change.
+ * moves the hash. That is why acceptance (#29) does not use it as its precondition: it uses {@link
+ * #stateHash()}, which leaves out exactly the two writes that do not take the store's write lock.
  *
  * @param scope the segment; any agent or session narrowing is removed
  * @param records every record in the segment, ordered by id; copied
@@ -89,6 +91,9 @@ public record Generation(
       }
     }
   }
+
+  /** The record id the store gives a read-side journal line ({@code MemoryStore#journalRead}). */
+  public static final String READ_LINE = "(read)";
 
   /**
    * The segment's current generation, read from the store under its write lock, so no admission,
@@ -138,13 +143,68 @@ public record Generation(
     return digest.hex();
   }
 
+  /**
+   * A SHA-256 over what the store's write lock serialises (#29): {@link #contentHash()} with the
+   * two unlocked writes left out. Each record is encoded with its access state ({@code
+   * lastAccessedAt}, {@code accessCount}) reset, because recall writes it back without the lock;
+   * and journal lines whose record id is {@value #READ_LINE} are skipped, because read-side
+   * decisions ({@code GRANT_USED}, {@code ACCESS_DENIED}) are journalled without it too.
+   *
+   * <p>So the hash moves when an admission, supersession, invalidation, verification, forget,
+   * erasure, review resolution or accepted proposal lands in the segment, and not when someone
+   * reads it. Acceptance compares this hash, under the write lock, with the one the proposal
+   * recorded, so a reviewer recalling the records a proposal cites does not make it stale.
+   */
+  public String stateHash() {
+    var digest = new FieldDigest().add("generation-state-v1").add(scope.segmentKey());
+    digest.add("records").add(Integer.toString(records.size()));
+    for (var record : records) {
+      digest.add(MemoryRecordCodec.encode(withoutAccessState(record)));
+    }
+    if (journal.isEmpty()) {
+      digest.add("journal-absent");
+    } else {
+      var written = writtenEntries();
+      digest.add("journal").add(Integer.toString(written.size()));
+      for (var entry : written) {
+        digest.add(entry.toJsonLine());
+      }
+    }
+    return digest.hex();
+  }
+
+  /**
+   * The journal entries a write made, in sequence order: every entry but the read-side lines. Empty
+   * when there is no journal.
+   */
+  public List<AdmissionJournal.Entry> writtenEntries() {
+    return journal.orElse(List.of()).stream()
+        .filter(entry -> !READ_LINE.equals(entry.recordId()))
+        .toList();
+  }
+
+  private static MemoryRecord withoutAccessState(MemoryRecord record) {
+    return new MemoryRecord(
+        record.id(),
+        record.scope(),
+        record.typeId(),
+        record.content(),
+        record.metadata(),
+        record.validity(),
+        Instant.EPOCH,
+        0L,
+        record.importance(),
+        record.access());
+  }
+
   /** How a proposal names the generation it was computed from. */
   public Basis basis() {
     return new Basis(
         contentHash(),
         records.size(),
         journal.map(entries -> OptionalInt.of(entries.size())).orElse(OptionalInt.empty()),
-        sequence());
+        sequence(),
+        Optional.of(stateHash()));
   }
 
   /**
@@ -154,13 +214,22 @@ public record Generation(
    * @param records how many records it held
    * @param journalEntries how many journal entries it held; empty when it had no journal
    * @param sequence the sequence of its last journal entry, when there was one
+   * @param state the generation's {@link Generation#stateHash()}, the precondition acceptance (#29)
+   *     compares; empty only for a proposal serialised before the field was added, which cannot be
+   *     accepted
    */
-  public record Basis(String hash, int records, OptionalInt journalEntries, OptionalLong sequence) {
+  public record Basis(
+      String hash,
+      int records,
+      OptionalInt journalEntries,
+      OptionalLong sequence,
+      Optional<String> state) {
 
     public Basis {
       Objects.requireNonNull(hash, "hash");
       Objects.requireNonNull(journalEntries, "journalEntries");
       Objects.requireNonNull(sequence, "sequence");
+      Objects.requireNonNull(state, "state");
       if (records < 0) {
         throw new IllegalArgumentException("records must not be negative: " + records);
       }

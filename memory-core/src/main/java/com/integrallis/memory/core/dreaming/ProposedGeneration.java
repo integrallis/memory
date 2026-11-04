@@ -26,9 +26,10 @@ import java.util.Objects;
  * deliberation — a value to review, accept or discard, never a change already applied.
  *
  * <p><b>Relative to a basis.</b> A proposal does not carry a copy of the next generation; it
- * carries the {@link Generation.Basis} it was computed from (hash, sizes, journal position) and the
- * changes. Accepting it (#29) means applying those changes to a store whose current generation
- * still hashes to the basis; a store that moved since is a conflict, not a merge.
+ * carries the {@link Generation.Basis} it was computed from (hashes, sizes, journal position) and
+ * the changes. Accepting it (#29) means applying those changes to a store whose current generation
+ * still has the basis's {@link Generation#stateHash() state hash}; a store that moved since is a
+ * conflict, not a merge ({@link StaleProposalException}).
  *
  * <p><b>"Ran and changed nothing" is not "never ran".</b> A run always produces a proposal, and the
  * proposal names every stage that ran, in order ({@link #stages()}). A proposal whose stages ran

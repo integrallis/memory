@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout('Proposals - Agentic Memory Workbench', 'proposals', ~{::pageContent})}"
+      lang="en">
+<head>
+    <title>Proposals - Agentic Memory Workbench</title>
+</head>
+<body>
+<th:block th:fragment="pageContent">
+    <div class="page-header">
+        <h1 class="page-title">Dreaming Proposals</h1>
+        <p class="page-description">
+            A dreaming run reads a user's memories and proposes changes; nothing is applied until a
+            reviewer accepts. Accepting is a compare-and-set against the memories the proposal was
+            computed from: if anything was written since, it is refused and nothing changes.
+            Rejecting writes nothing at all. The stage here is a workbench demo that folds
+            restatements of the same memory (differing only in case or punctuation).
+        </p>
+    </div>
+
+    <section style="margin-bottom: 1.5rem;">
+        <div class="card">
+            <form method="get" action="/proposals" style="display: inline-flex; gap: 0.75rem; align-items: center;">
+                <label for="userId" style="color: var(--text-secondary); font-size: 0.85rem;">User</label>
+                <input id="userId" type="text" name="userId" th:value="${userId}"
+                       style="padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-dark); color: var(--text-primary);">
+                <button type="submit" class="btn btn-secondary">Show</button>
+            </form>
+            <form method="post" action="/proposals/dream" style="display: inline-block; margin-left: 1rem;">
+                <input type="hidden" name="userId" th:value="${userId}">
+                <button type="submit" class="btn btn-primary">Dream now</button>
+            </form>
+        </div>
+    </section>
+
+    <div th:if="${message}" class="card" style="margin-bottom: 1rem; border-left: 4px solid var(--accent-orange);"
+         th:text="${message}">message</div>
+    <div th:if="${error}" class="card" style="margin-bottom: 1rem; border-left: 4px solid #e53935; white-space: pre-wrap;"
+         th:text="${error}">error</div>
+
+    <section style="margin-bottom: 1.5rem;">
+        <h2 class="card-title" style="margin-bottom: 0.75rem;">Kept proposals</h2>
+        <p th:if="${#lists.isEmpty(proposals)}" style="color: var(--text-secondary);">
+            None kept for this user. Store two memories that say the same thing, then dream.
+        </p>
+        <div th:each="p : ${proposals}" class="card" style="margin-bottom: 0.5rem; padding: 0.75rem 1rem;">
+            <a th:href="@{/proposals(userId=${userId}, id=${p.id})}" style="font-family: 'JetBrains Mono', monospace;"
+               th:text="${p.shortId}">id</a>
+            <span style="color: var(--text-secondary); margin-left: 0.75rem;" th:text="${p.proposedAt}">at</span>
+            <span class="badge" style="margin-left: 0.75rem;" th:text="${p.changes} + ' change(s)'">n</span>
+            <span style="color: var(--text-secondary); margin-left: 0.75rem;" th:text="${p.stages}">stages</span>
+        </div>
+    </section>
+
+    <section th:if="${diff}">
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">
+                        Proposal <span style="font-family: 'JetBrains Mono', monospace;" th:text="${diff.shortId}">id</span>
+                    </div>
+                    <div class="card-subtitle">
+                        computed from <span th:text="${diff.records}">n</span> record(s) at state
+                        <code th:text="${diff.basisState}">basis</code>; the segment is now at
+                        <code th:text="${diff.currentState}">current</code>
+                        <strong th:if="${diff.current}" style="color: var(--accent-orange);">(unchanged: acceptance would commit)</strong>
+                        <strong th:unless="${diff.current}" style="color: #e53935;">(moved: acceptance will be refused)</strong>
+                    </div>
+                </div>
+            </div>
+
+            <p th:if="${#lists.isEmpty(diff.entries)}" style="color: var(--text-secondary);">
+                The stage ran and proposed nothing. Accepting it changes no record.
+            </p>
+            <table th:unless="${#lists.isEmpty(diff.entries)}" style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+                <thead>
+                <tr style="text-align: left; color: var(--text-secondary);">
+                    <th style="padding: 0.5rem;">Change</th>
+                    <th style="padding: 0.5rem;">Before</th>
+                    <th style="padding: 0.5rem;">After</th>
+                    <th style="padding: 0.5rem;">Deliberation</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="e : ${diff.entries}" style="border-top: 1px solid var(--border-color); vertical-align: top;">
+                    <td style="padding: 0.5rem;">
+                        <span class="badge" th:text="${e.op}">OP</span>
+                        <div th:if="${e.target != ''}" style="font-family: 'JetBrains Mono', monospace; font-size: 0.8rem;" th:text="${e.target}">target</div>
+                    </td>
+                    <td style="padding: 0.5rem;">
+                        <span th:if="${e.op == 'INVALIDATE' or e.op == 'SUPERSEDE'}"
+                              style="text-decoration: line-through; color: var(--text-secondary);" th:text="${e.before}">before</span>
+                        <span th:unless="${e.op == 'INVALIDATE' or e.op == 'SUPERSEDE'}" th:text="${e.before}">before</span>
+                    </td>
+                    <td style="padding: 0.5rem;">
+                        <span th:if="${e.op == 'VERIFY'}" style="color: var(--accent-orange);">verified, unchanged</span>
+                        <span th:if="${e.op == 'INVALIDATE'}" style="color: var(--text-secondary);">closed, kept in history</span>
+                        <span th:text="${e.after}">after</span>
+                        <div th:if="${e.afterId != ''}" style="font-family: 'JetBrains Mono', monospace; font-size: 0.8rem;" th:text="${e.afterId}">id</div>
+                    </td>
+                    <td style="padding: 0.5rem;">
+                        <div th:text="${e.rationale}">why</div>
+                        <div style="color: var(--text-secondary); font-size: 0.8rem;">
+                            <span th:text="${e.stage}">stage</span>; cites
+                            <span th:each="i, s : ${e.inputs}" style="font-family: 'JetBrains Mono', monospace;"
+                                  th:text="${i} + (${s.last} ? '' : ', ')">input</span>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+
+            <div style="display: flex; gap: 0.75rem; margin-top: 1rem;">
+                <form method="post" th:action="@{/proposals/{id}/accept(id=${diff.id})}">
+                    <input type="hidden" name="userId" th:value="${userId}">
+                    <button type="submit" class="btn btn-primary">Accept</button>
+                </form>
+                <form method="post" th:action="@{/proposals/{id}/reject(id=${diff.id})}">
+                    <input type="hidden" name="userId" th:value="${userId}">
+                    <button type="submit" class="btn btn-secondary">Reject</button>
+                </form>
+            </div>
+        </div>
+    </section>
+</th:block>
+</body>
+</html>
