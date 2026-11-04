@@ -1,0 +1,31 @@
+=== 2026-11-04T03:54:09Z START: arm=identity offset=90 limit=35 groups=retrievers ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=911685d
+
+Nov 03, 2026 8:54:12 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 03, 2026 8:54:13 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 03, 2026 8:54:14 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 03, 2026 8:54:14 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+longmemeval-s[35@90] — 35 queries, 17086 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+35 of 35 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding cache <scratch>/s3-cache/8abc2805873cd76c6771768874f08411.vec: 16698 of 16698 distinct texts cached, 0 to embed
+Embedded 17121 texts in 1s (54845 reused from cache)
+
+Reranker: identity overFetch=3
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.632    0.708   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+    rerank identity overFetch=3: 35 calls over 35 queries
+  lexical-only              0.348    0.512   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+    rerank identity overFetch=3: 35 calls over 35 queries
+  hybrid                    0.593    0.710   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+    rerank identity overFetch=3: 35 calls over 35 queries
+
+Reranker totals: 105 calls, 1575 candidates scored, 0s inside the reranker
+Per-query outcomes: /Users/briansam-bodden/Code/java-ai/projects/memory-134/benchmark-results/2026-11-04-local-rerank-s3/raw/identity/shard-90.tsv (105 rows)
+=== 2026-11-04T03:54:21Z OK: arm=identity offset=90 limit=35 ===
