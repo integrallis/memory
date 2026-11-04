@@ -1,0 +1,123 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.cli;
+
+import java.util.Objects;
+import java.util.concurrent.Callable;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.ScopeType;
+import picocli.CommandLine.Spec;
+
+/**
+ * The {@code memory} command: the global options, inherited by every subcommand so they may be
+ * given before or after it, and the subcommands.
+ */
+@Command(
+    name = "memory",
+    mixinStandardHelpOptions = true,
+    versionProvider = MemoryCli.Version.class,
+    description = "Long-term memory from the command line, embedded or against a memory-server.",
+    subcommands = {
+      ConfigCommand.class,
+      ProfileCommand.class,
+      SchemaCommand.class,
+      CompletionCommand.class
+    })
+final class MemoryCommand implements Callable<Integer> {
+
+  @Spec CommandSpec spec;
+
+  @Option(
+      names = "--store",
+      paramLabel = "DIR",
+      scope = ScopeType.INHERIT,
+      description = "Run embedded over the store in DIR (env MEMORY_STORE).")
+  String store;
+
+  @Option(
+      names = "--server",
+      paramLabel = "URL",
+      scope = ScopeType.INHERIT,
+      description = "Run against the memory-server at URL (env MEMORY_SERVER).")
+  String server;
+
+  @Option(
+      names = "--profile",
+      paramLabel = "NAME",
+      scope = ScopeType.INHERIT,
+      description = "Use the named profile (env MEMORY_PROFILE; else the current profile).")
+  String profile;
+
+  @Option(
+      names = {"-o", "--output"},
+      paramLabel = "FORMAT",
+      scope = ScopeType.INHERIT,
+      completionCandidates = OutputFormat.Candidates.class,
+      description = "Output format: ${COMPLETION-CANDIDATES} (env MEMORY_OUTPUT; default human).")
+  String output;
+
+  @Option(
+      names = "--tenant",
+      paramLabel = "TENANT",
+      scope = ScopeType.INHERIT,
+      description = "The tenant (env MEMORY_TENANT; default 'default').")
+  String tenant;
+
+  @Option(
+      names = "--user",
+      paramLabel = "USER",
+      scope = ScopeType.INHERIT,
+      description = "The user to act for (env MEMORY_USER; default the OS user).")
+  String user;
+
+  @Option(
+      names = "--agent",
+      paramLabel = "AGENT",
+      scope = ScopeType.INHERIT,
+      description = "Act as this agent on the user's behalf (env MEMORY_AGENT).")
+  String agent;
+
+  private final CliEnvironment env;
+  private Invocation invocation;
+
+  MemoryCommand(CliEnvironment env) {
+    this.env = Objects.requireNonNull(env, "env");
+  }
+
+  /** The invocation the parsed flags describe; built once, after parsing. */
+  Invocation invocation() {
+    if (invocation == null) {
+      invocation =
+          new Invocation(
+              env, new Settings.Flags(profile, store, server, tenant, user, agent, output));
+    }
+    return invocation;
+  }
+
+  /** {@code memory} alone: the usage on stderr, and a usage exit. */
+  @Override
+  public Integer call() {
+    var format = invocation().outputFormatOrHuman();
+    if (format.machineReadable()) {
+      CliDocument.writeError(ExitCode.USAGE, "a command is required", format, env.err());
+    } else {
+      spec.commandLine().usage(env.err());
+    }
+    return ExitCode.USAGE.code();
+  }
+}

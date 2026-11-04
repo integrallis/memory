@@ -73,4 +73,19 @@
         </Or>
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>
+    <Match>
+        <!-- The CLI's process environment hands over the process's own stdout and stderr: the
+             whole point is that commands write to exactly these streams, so a copy is impossible
+             and sharing is the contract. -->
+        <Class name="com.integrallis.memory.cli.CliEnvironment"/>
+        <Or>
+            <Method name="out"/>
+            <Method name="err"/>
+            <Method name="&lt;init&gt;"/>
+        </Or>
+        <Or>
+            <Bug pattern="EI_EXPOSE_REP"/>
+            <Bug pattern="EI_EXPOSE_REP2"/>
+        </Or>
+    </Match>
 </FindBugsFilter>
