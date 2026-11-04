@@ -38,6 +38,7 @@ class WorkbenchYamlKeysTest {
           "spring.application.name", "Spring Boot",
           "spring.thymeleaf.", "spring-boot-starter-thymeleaf",
           "server.port", "Spring Boot's embedded server",
+          "server.address", "Spring Boot's embedded server",
           "logging.level.", "Spring Boot logging");
 
   @Test
