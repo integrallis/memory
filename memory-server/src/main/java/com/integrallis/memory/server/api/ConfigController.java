@@ -101,6 +101,8 @@ public class ConfigController {
           com.integrallis.memory.server.access.RouteCredentials>
       delegatedCredentials;
 
+  private final ObjectProvider<com.integrallis.memory.server.consolidation.ConsolidationService>
+      consolidationService;
   private final boolean erasureEnabled;
   private final ErasureAuthority erasureAuthority;
   private final com.integrallis.memory.facade.Memory memory;
@@ -134,7 +136,10 @@ public class ConfigController {
       com.integrallis.memory.server.trunk.TrunkService trunks,
       FactExtractor factExtractor,
       ObjectProvider<Summarizer> summarizers,
-      ObjectProvider<Reranker> rerankers) {
+      ObjectProvider<Reranker> rerankers,
+      ObjectProvider<com.integrallis.memory.server.consolidation.ConsolidationService>
+          consolidationService) {
+    this.consolidationService = consolidationService;
     this.erasureEnabled = erasureEnabled;
     this.erasureAuthority = erasureAuthority;
     this.memory = memory;
@@ -348,6 +353,15 @@ public class ConfigController {
         "hostedClientsConstructed",
         String.valueOf(com.integrallis.memory.server.HostedModels.constructed()));
     config.put("consolidation", String.valueOf(consolidation));
+    // Consolidation builds its own summarizer from summarizer.model when the summarizer stage is
+    // off (#241), so where it runs is reported separately from summarizerRoute.
+    var consolidating = consolidationService.getIfAvailable();
+    config.put(
+        "consolidationSummarizerRoute",
+        route(
+            consolidation,
+            models.summarizer(),
+            consolidating == null ? null : consolidating.summarizer()));
     // The dreaming job contract this build implements (#27), read off the core type, not a
     // property: a proposal written under another version is refused by this build.
     config.put(
