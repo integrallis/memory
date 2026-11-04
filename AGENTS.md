@@ -73,10 +73,24 @@ the operator runbook.
 
 - Spotless (google-java-format) + Apache license header: enforced.
 - SpotBugs: enforced on main sources.
-- JaCoCo coverage floor: 0.80.
-- MFCQI: 0.85 hard gate (`failOnGate`).
+- JaCoCo: configured, with a 0.80 floor declared (`jacocoTestCoverageVerification`). The floor is
+  not attached to `check` yet.
+- MFCQI: scored per module and in aggregate on every push (`.github/workflows/mfcqi.yml`, the
+  README badge). Advisory: the 0.85 hard gate (`failOnGate`) is declared but switched off.
 
 Coverage and MFCQI gates attach as modules gain executable code; they are not relaxed afterward.
+
+## The README
+
+- Every ```` ```java ```` block in `README.md` carries a `<!-- readme-snippet ... -->` marker and is
+  compiled against the current modules by `ReadmeSnippetsTest` (memory-facade); the library quick
+  start is also run. The marker syntax is in the test's Javadoc and the README's Contributing
+  section. The same test checks that every `com.integrallis:memory-*` coordinate and jar name in the
+  README carries this build's version.
+- The README's benchmark table is generated: `python3
+  benchmark-results/2026-09-sota-campaign/regenerate_table.py --readme` rewrites the block between
+  its markers, and `--check` (CI's harness job) fails when it is stale or when the README gains a
+  hand-typed measurement anywhere else.
 
 ## Tests
 

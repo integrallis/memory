@@ -9,6 +9,11 @@ with the vendor prefix elided: `*MemoryPromotionService.java` means the base's p
 behavioural reference under clean-room discipline: its code is read to learn what the behaviour
 is, and re-expressed, never lifted.
 
+This ledger is the authority on what has been ported and what has not: read it before relying on a
+behaviour the README or the docs describe. Rows still marked `pending` are not ported, and where a
+shape was ported without its weights the row says so (importance ranking, for instance, defaults to
+zero here pending an ablation rather than inheriting the base's 0.2/0.6/0.2 split).
+
 The rule this ledger enforces: **a survey or summary is a lead, not a source.** A behaviour lands
 here only once the base file itself has been read in-session, with the line references recorded.
 The two divergences below were found precisely by upgrading from summary to source — the summary

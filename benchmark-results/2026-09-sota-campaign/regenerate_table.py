@@ -2,8 +2,10 @@
 
     python3 regenerate_table.py                 # the campaign's results table -> RESULTS.txt (unchanged)
     python3 regenerate_table.py --evidence      # write docs/evidence.md from benchmark-results/
-    python3 regenerate_table.py --check         # exit 1 if docs/evidence.md differs from a fresh
-                                                # rendering, or if a doc gained a hand-typed measurement
+    python3 regenerate_table.py --readme        # rewrite README.md's generated benchmark block
+    python3 regenerate_table.py --check         # exit 1 if docs/evidence.md or README.md's benchmark
+                                                # block differs from a fresh rendering, or if a doc
+                                                # (docs/**, README.md) gained a hand-typed measurement
 
 The evidence page (#63) is rendered from committed raw files only: the campaign's result JSON under
 this directory's raw/ and memory-bench/harness/results/, and every replicate manifest under
@@ -18,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.realpath(os.path.join(HERE, "..", ".."))
 RESULTS_DIR = os.path.join(REPO_ROOT, "benchmark-results")
 EVIDENCE_PAGE = os.path.join(REPO_ROOT, "docs", "evidence.md")
+README = os.path.join(REPO_ROOT, "README.md")
 ROOTS = [os.path.join(HERE, "raw"), os.path.join(REPO_ROOT, "memory-bench", "harness", "results")]
 
 sys.path.insert(0, os.path.join(REPO_ROOT, "memory-bench", "vps"))
@@ -400,6 +403,88 @@ def evidence_page():
 
 
 # --------------------------------------------------------------------------------------------------
+# The README's benchmark block (#185)
+# --------------------------------------------------------------------------------------------------
+
+README_BEGIN = ("<!-- BEGIN GENERATED benchmarks: benchmark-results/2026-09-sota-campaign/regenerate_table.py "
+                "--readme. Do not edit by hand: CI regenerates this block and fails on any difference. -->")
+README_END = "<!-- END GENERATED benchmarks -->"
+
+# The rows the README shows: one headline arm per benchmark, by the manifest that holds it. This is a
+# selection, not data: every value in a row is computed from that manifest's raw results exactly as
+# docs/evidence.md computes it. The label names the benchmark and its protocol in the README's words.
+README_ROWS = [
+    ("benchmark-results/2026-11-01-w1.2-longmemeval-judged/replicates.json",
+     "LongMemEval-S, the benchmark's reading prompt, judged"),
+    ("benchmark-results/2026-11-01-w1.3-locomo-judged/replicates.json",
+     "LoCoMo-10, categories 1 to 4, judged"),
+    ("benchmark-results/2026-11-02-g11-mab-pin-oldest-first/replicates-rank.json",
+     "MemoryAgentBench Conflict Resolution, the benchmark's prompt"),
+]
+
+# The server's default `vectors` index scored hits on the (1 + cos) / 2 scale until #209 landed on
+# this date (#200), so a result measured earlier ran on that route. E120's replay
+# (benchmark-results/2026-11-04-index-scale-impact) decides, per recorded result file, what it did.
+INDEX_FIX_DATE = "2026-11-04"
+INDEX_IMPACT = os.path.join(RESULTS_DIR, "2026-11-04-index-scale-impact", "summary.json")
+
+
+def manifest_result_files(source):
+    """The result files a replicate manifest's directories hold, relative to the repository."""
+    path = os.path.join(REPO_ROOT, source)
+    base = os.path.dirname(path)
+    files = []
+    for e in json.load(open(path, encoding="utf-8"))["replicates"]:
+        files += [rel(f) for f in sorted(glob.glob(os.path.join(base, e["dir"], "results_*.json")))]
+    return files
+
+
+def index_route_status(cell, files):
+    """What E120 decided for these result files, in words; empty for a cell measured after the fix."""
+    impact = json.load(open(INDEX_IMPACT, encoding="utf-8"))
+    for result in impact["results"].values():
+        if set(files) & set(result["recorded"]):
+            if result["decision"].startswith("re-run"):
+                return (f"measured before the #209 index fix; {result['row']} is listed for re-run "
+                        "(E120): provisional")
+            return f"measured before the #209 index fix; E120: {result['decision']}"
+    if set(files) & {r["file"] for r in impact.get("locomo", [])}:
+        return "measured before the #209 index fix; E120 could not replay it: effect undetermined"
+    days = re.findall(r"\d{4}-\d{2}-\d{2}", cell["dates"])
+    if days and min(days) < INDEX_FIX_DATE:
+        return "measured before the #209 index fix; E120 did not replay it: effect undetermined"
+    return ""
+
+
+def readme_block():
+    cells = manifest_cells()
+    attach_floors(cells)
+    by_source = {c["source"]: c for c in cells}
+    L = [README_BEGIN, "",
+         "| benchmark | metric | with memory | sd | n | no-memory floor | reader | measured | note |",
+         "|---|---|---|---|---|---|---|---|---|"]
+    for source, label in README_ROWS:
+        c = by_source[source]
+        floor = c["floor"].split(" (")[0]
+        note = index_route_status(c, manifest_result_files(source))
+        if c["e110"]:
+            note = "; ".join(x for x in (note, "E110: reader not pinned") if x)
+        L.append(f"| {label} | {c['metric']} | {fmt(c['mean'])} | {fmt(c['sd'])} | "
+                 f"{c['completed']} of {c['requested']} | {floor} | {c['reader']} | {c['dates']} | {note} |")
+    L += ["", "Rows from " + ", ".join(f"`{s}`" for s, _ in README_ROWS) + ", in that order.", "", README_END]
+    return "\n".join(L)
+
+
+def readme_with_block(text):
+    """README.md with its generated block replaced by a fresh rendering; None when it has no block."""
+    begin = text.find(README_BEGIN)
+    end = text.find(README_END, begin + 1)
+    if begin < 0 or end < 0:
+        return None
+    return text[:begin] + readme_block() + text[end + len(README_END):]
+
+
+# --------------------------------------------------------------------------------------------------
 # The docs/ guard: measurement numbers belong in generated blocks
 # --------------------------------------------------------------------------------------------------
 
@@ -417,8 +502,14 @@ DOCS_BASELINE_FILE = os.path.join(HERE, "docs-hand-typed-baseline.json")
 
 
 def measurement_lines(path):
-    lines, fenced = [], False
+    lines, fenced, generated = [], False, False
     for i, line in enumerate(open(path, encoding="utf-8"), 1):
+        # The README's generated block is checked by regeneration, not by this scan.
+        if line.startswith(README_BEGIN):
+            generated = True
+        if generated:
+            generated = not line.startswith(README_END)
+            continue
         if line.lstrip().startswith("```"):
             fenced = not fenced
             continue
@@ -431,8 +522,10 @@ def measurement_lines(path):
 
 
 def docs_scan():
+    """docs/**/*.md but the generated evidence page, and README.md outside its generated block."""
     found = {}
-    for path in sorted(glob.glob(os.path.join(REPO_ROOT, "docs", "**", "*.md"), recursive=True)):
+    paths = sorted(glob.glob(os.path.join(REPO_ROOT, "docs", "**", "*.md"), recursive=True)) + [README]
+    for path in paths:
         if os.path.realpath(path) == os.path.realpath(EVIDENCE_PAGE):
             continue
         hits = measurement_lines(path)
@@ -453,6 +546,20 @@ def check():
                                                    "committed", "regenerated"))
     else:
         print(f"ok: {rel(EVIDENCE_PAGE)} matches its regeneration")
+    readme = open(README, encoding="utf-8").read()
+    fresh = readme_with_block(readme)
+    if fresh is None:
+        status = 1
+        print(f"FAIL: {rel(README)} has no generated benchmark block; it needs both marker lines:\n"
+              f"{README_BEGIN}\n{README_END}")
+    elif fresh != readme:
+        status = 1
+        print(f"FAIL: {rel(README)}'s benchmark block differs from its regeneration from benchmark-results/. "
+              "Run: python3 benchmark-results/2026-09-sota-campaign/regenerate_table.py --readme")
+        sys.stdout.writelines(difflib.unified_diff(readme.splitlines(True), fresh.splitlines(True),
+                                                   "committed", "regenerated"))
+    else:
+        print(f"ok: {rel(README)}'s benchmark block matches its regeneration")
     baseline = json.load(open(DOCS_BASELINE_FILE, encoding="utf-8"))["files"]
     for path, hits in docs_scan().items():
         allowed = baseline.get(path, 0)
@@ -472,13 +579,27 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--evidence", action="store_true", help="write docs/evidence.md")
-    g.add_argument("--check", action="store_true", help="fail if docs/evidence.md or docs/ drift from the rules")
-    g.add_argument("--docs-scan", action="store_true", help="list the measurement-shaped lines in docs/")
+    g.add_argument("--readme", action="store_true", help="rewrite README.md's generated benchmark block")
+    g.add_argument("--check", action="store_true",
+                   help="fail if docs/evidence.md, README.md's block, docs/ or README.md drift from the rules")
+    g.add_argument("--docs-scan", action="store_true",
+                   help="list the measurement-shaped lines in docs/ and README.md")
     args = ap.parse_args()
     if args.evidence:
         with open(EVIDENCE_PAGE, "w", encoding="utf-8") as f:
             f.write(evidence_page())
         print(f"wrote {rel(EVIDENCE_PAGE)}")
+        return 0
+    if args.readme:
+        readme = open(README, encoding="utf-8").read()
+        fresh = readme_with_block(readme)
+        if fresh is None:
+            print(f"{rel(README)} has no generated block; add the two marker lines first:\n"
+                  f"{README_BEGIN}\n{README_END}")
+            return 1
+        with open(README, "w", encoding="utf-8") as f:
+            f.write(fresh)
+        print(f"wrote {rel(README)}'s benchmark block")
         return 0
     if args.check:
         return check()
