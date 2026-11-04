@@ -89,6 +89,15 @@ public class ConsolidationService {
     return enabled;
   }
 
+  /**
+   * The summarizer consolidation calls: the server's when one is configured, otherwise the one
+   * built here from {@code memory.server.summarizer.model} while consolidation is on, else null.
+   * Exposed so {@code /config} can say where it runs (#241).
+   */
+  public Summarizer summarizer() {
+    return summarizer;
+  }
+
   /** Offers a stored source memory to its segment's tier. Summary/governance types are skipped. */
   public void onStored(MemoryScope scope, String typeId, String memoryId, Instant now) {
     if (!enabled || typeId.startsWith("summary.") || typeId.startsWith("forge.")) {

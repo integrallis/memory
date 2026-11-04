@@ -73,6 +73,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- `/api/v1/config` reports `consolidationSummarizerRoute`, where the summarizer consolidation calls
+  runs (#241). With consolidation on and the summarizer stage off, consolidation builds its own
+  summarizer from `memory.server.summarizer.model`, possibly a hosted one, while `/config` said
+  only `summarizerRoute=... (off)`.
 - `/api/v1/config` reports `embedderWorkers` as the pool size the server opens (#240). With the
   default `memory.server.embedder-workers=0` ("auto": a third of the cores, at least one) it
   reported `0`, a size no pool ever had, and results recorded that beside their numbers.
