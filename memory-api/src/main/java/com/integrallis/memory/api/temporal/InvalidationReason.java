@@ -48,5 +48,12 @@ public enum InvalidationReason {
    * statement that it became false, only that its author asked for it to stop being relied on
    * unchecked from then on. Re-asserting it brings it back as a new memory.
    */
-  STALE
+  STALE,
+
+  /**
+   * Retired by a scoped forget (#85): its owner asked, through a dry run and an apply citing it,
+   * that it stop being relied on. Not a statement that it became false or was never true; the
+   * claim's provenance names the dry run, and erasure, not this, is what removes the bytes.
+   */
+  FORGOTTEN
 }

@@ -24,7 +24,7 @@ import java.util.Optional;
 /**
  * Which memories a scoped forget selects (#85): by type, by predicate, by the window in which they
  * were recorded, or any combination (all given conditions must hold). A dry run lists at most
- * {@link #CAP} of the matches; an apply deletes only ids a dry run listed.
+ * {@link #CAP} of the matches; an apply retires only ids a dry run listed.
  */
 public record ForgetSelector(
     Optional<String> typeId,
@@ -32,7 +32,7 @@ public record ForgetSelector(
     Optional<Instant> recordedFrom,
     Optional<Instant> recordedTo) {
 
-  /** The most ids one dry run lists, and so the most one apply can delete. */
+  /** The most ids one dry run lists, and so the most one apply can retire. */
   public static final int CAP = 100;
 
   public ForgetSelector {

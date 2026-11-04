@@ -369,7 +369,7 @@ class AgentIsolationConformanceTest {
                     .contains("p1")));
     f.add(
         cell(
-            "Memory.forgetApply(Principal,MemoryScope,String,List,WriteAuthority)",
+            "Memory.forgetApply(Principal,MemoryScope,String,List,WriteAuthority,String)",
             (x, who) ->
                 unlessDenied(
                     () -> {
@@ -377,7 +377,12 @@ class AgentIsolationConformanceTest {
                           x.memory.forgetPreview(
                               who, JORDAN, ForgetSelector.ofType(MemoryType.SEMANTIC.id()));
                       x.memory.forgetApply(
-                          who, JORDAN, preview.previewId(), List.of("p1"), WriteAuthority.HUMAN);
+                          who,
+                          JORDAN,
+                          preview.previewId(),
+                          List.of("p1"),
+                          WriteAuthority.HUMAN,
+                          null);
                     })));
     f.add(
         cell(

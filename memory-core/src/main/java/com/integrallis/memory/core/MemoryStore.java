@@ -1790,35 +1790,128 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Deletes one memory selected by a scoped forget (#85) and journals it as EXCISED with the
-   * forget's detail and authority. Physical deletion, like {@link #forget(MemoryScope, String)},
-   * which it uses.
+   * Retires one memory selected by a scoped forget (#85): its validity is closed by {@code claim}
+   * (reason {@code FORGOTTEN}, the issuer as writer, the dry run as provenance) and a RETIRED line
+   * is journalled with the forget's detail and the apply's authority. Never a deletion: the memory
+   * stops being current and stays readable as of when it was believed. Removing bytes is {@link
+   * #erase}.
    *
-   * @return whether a memory was deleted
+   * @return whether a current memory was found and retired; false for one already closed
    */
-  public boolean forgetSelected(
+  public boolean retireSelected(
       MemoryScope scope,
       String id,
+      InvalidationClaim claim,
+      String detail,
+      com.integrallis.memory.api.provenance.WriteAuthority authority) {
+    Objects.requireNonNull(claim, "claim");
+    Objects.requireNonNull(detail, "detail");
+    synchronized (writeLock) {
+      var record = get(scope, id);
+      if (record.isEmpty()
+          || !record.get().validity().isOpenValidity()
+          || !record.get().validity().isCurrentRecord()) {
+        return false;
+      }
+      writeWithExistingEmbedding(
+          record.get().withValidity(record.get().validity().invalidate(claim)));
+      commitIndexes();
+      var current = journal;
+      if (current != null) {
+        current.record(
+            new AdmissionJournal.Entry(
+                nextSequence(scope),
+                claim.recordedAt(),
+                scope.segmentKey(),
+                id,
+                AdmissionJournal.Outcome.RETIRED,
+                java.util.Optional.ofNullable(record.get().metadata().get("subject")),
+                java.util.Optional.ofNullable(record.get().metadata().get("predicate")),
+                java.util.Optional.empty(),
+                detail,
+                java.util.Optional.ofNullable(authority)));
+      }
+      return true;
+    }
+  }
+
+  /** The record id of the journal line a scoped forget's apply, or its refusal, writes (#85). */
+  public static final String FORGET_LINE = "(forget)";
+
+  /**
+   * Refuses a scoped forget the segment's write policy (#22) does not allow (#85): a forget closes
+   * memories, so the authority must be one that may supersede here, and a forget with no authority
+   * passes only a permissive policy. Journals a REFUSED line naming the dry run before throwing,
+   * and retires nothing.
+   *
+   * @throws com.integrallis.memory.api.erasure.ForgetRefusedException when the policy refuses
+   */
+  public void requireMayForget(
+      MemoryScope scope,
+      String previewId,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      String who,
+      Instant now) {
+    var policy = writePolicies.forScope(scope);
+    String refusal = null;
+    if (authority == null) {
+      if (!policy.isPermissive()) {
+        refusal = "no write authority, and this scope's policy restricts writers";
+      }
+    } else if (!policy.maySupersede(authority)) {
+      refusal =
+          "authority "
+              + authority
+              + " may not retire memories in this scope ("
+              + policy.describe()
+              + ")";
+    }
+    if (refusal != null) {
+      journalForget(
+          scope,
+          AdmissionJournal.Outcome.REFUSED,
+          previewId,
+          "forget by " + who + " refused: " + refusal,
+          authority,
+          now);
+      throw new com.integrallis.memory.api.erasure.ForgetRefusedException(refusal);
+    }
+  }
+
+  /**
+   * Journals one {@value #FORGET_LINE} line for a scoped forget (#85): its apply ({@code
+   * FORGET_APPLIED}), or an apply refused by policy ({@code REFUSED}) or because the segment moved
+   * ({@code CONFLICT}). The dry run's id is the {@code otherId}. A no-op when no journal is
+   * installed.
+   */
+  public void journalForget(
+      MemoryScope scope,
+      AdmissionJournal.Outcome outcome,
+      String previewId,
       String detail,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
       Instant now) {
-    var removed = remove(scope, id);
-    var current = journal;
-    if (removed && current != null) {
+    Objects.requireNonNull(outcome, "outcome");
+    Objects.requireNonNull(previewId, "previewId");
+    Objects.requireNonNull(detail, "detail");
+    synchronized (writeLock) {
+      var current = journal;
+      if (current == null) {
+        return;
+      }
       current.record(
           new AdmissionJournal.Entry(
               nextSequence(scope),
               now,
               scope.segmentKey(),
-              id,
-              AdmissionJournal.Outcome.EXCISED,
+              FORGET_LINE,
+              outcome,
               java.util.Optional.empty(),
               java.util.Optional.empty(),
-              java.util.Optional.empty(),
+              java.util.Optional.of(previewId),
               detail,
               java.util.Optional.ofNullable(authority)));
     }
-    return removed;
   }
 
   /**
