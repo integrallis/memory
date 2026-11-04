@@ -1,0 +1,149 @@
+# The memory-server container image
+
+`memory-server/docker/` builds the REST server (`memory-server`) as a container image (#86). By
+default the image runs local models only: the in-process embeddinggemma-300m embedder, with every
+stage that calls a hosted model switched off. It starts and serves with no API key in its
+environment.
+
+The image is built on pull requests by CI and is not published yet. Publishing it beside the
+Central release is the release owner's decision (#49), and nothing in this repository pushes it or
+logs in to a registry.
+
+## Build
+
+```bash
+memory-server/docker/build-image.sh            # tag memory-server:local
+memory-server/docker/build-image.sh my/tag:dev
+```
+
+The script runs `./gradlew :memory-server:bootJar -PreleasedArtifactsOnly=true`, so the jar is
+built against Maven Central artifacts only and never against a same-version build in `~/.m2`. It
+copies the jar into `memory-server/build/docker-context/`, which is the whole Docker build context,
+and builds `memory-server/docker/Dockerfile` for the host's platform.
+
+The Dockerfile has two stages, both on the same pinned base:
+
+1. `java -Djarmode=tools -jar memory-server.jar extract --layers` splits the Boot jar into its
+   layers (`dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application`).
+2. The runtime stage copies each layer in that order, so a commit that changes only application
+   code rebuilds only the last layer.
+
+The jar is built on the host, not inside Docker, because the commit it records
+(`META-INF/memory-server-build.properties`, reported by `/api/v1/config` as `buildCommit`) is read
+with git when Gradle runs. The script copies that commit into the image's
+`org.opencontainers.image.revision` label, and the smoke test checks that the label and the
+running server report the same commit.
+
+### Why a Dockerfile and not buildpacks or Jib
+
+- **Buildpacks** (`bootBuildImage`) choose the JVM vendor, the base image and the launch flags
+  through the builder and its buildpacks. Pinning them takes buildpack-specific environment
+  variables, and the builder image itself has to be pinned as well. The server needs two exact JVM
+  flags and a JIT that is not held at C1, and a Dockerfile shows that in one `ENTRYPOINT`.
+- **Jib** would add a Gradle plugin to the build for one module, and Jib builds the image itself
+  rather than through Docker. A Dockerfile needs no new build dependency, and a reviewer can read
+  everything the image contains in one file.
+
+## Base image and licences
+
+| Part | What | Licence |
+|---|---|---|
+| Base | `eclipse-temurin:25.0.5_8-jre-noble`, pinned by its multi-arch index digest in the Dockerfile (the Eclipse Temurin JRE on `ubuntu:24.04`) | OpenJDK: GPLv2 with the Classpath Exception; Ubuntu packages under their own licences |
+| Server and libraries | the Boot jar's contents | Apache-2.0 for this repository; dependencies as declared in their POMs |
+| Build tools | Docker, Spring Boot's `jarmode=tools` extractor | Docker Engine (Moby) and BuildKit: Apache-2.0; Spring Boot: Apache-2.0 |
+| Model weights | not in the image | downloaded on first use under the model's own licence (embeddinggemma: Gemma terms) |
+
+OpenJDK is not under a permissive licence. Every OpenJDK build (Temurin, Corretto, Zulu and the
+rest) is GPLv2 with the Classpath Exception. The exception allows code under any licence to run on
+the JVM, and Adoptium publishes Temurin for redistribution. The base image keeps the JRE's licence
+texts in `/opt/java/openjdk/legal/`.
+
+## Run
+
+```bash
+docker run --rm -p 8080:8080 \
+  -v memory-modeljars:/var/cache/modeljars \
+  memory-server:local
+```
+
+### The model cache volume
+
+Model weights are not in the image. On first use, ModelJars downloads them into `MODELJARS_CACHE`,
+which the image sets to `/var/cache/modeljars` (read by `org.modeljars.ModelJarCache`). It verifies
+each download by byte size and SHA-256 against the marker on the classpath. The default embedder's
+weights download when the server starts, because the embedder bean opens at startup. Mount a named
+volume on `/var/cache/modeljars` so that a restart or upgrade does not download them again. Without
+a volume, Docker creates an anonymous one per container.
+
+To run with no network access, fill the volume once with network access and then start with
+`--network none`. A cached file is verified again before it is used.
+
+### Persistence
+
+As in the jar, memories are kept in memory only by default (`/config` reports `persistence=off`).
+To keep them across restarts, set a data directory and mount a volume on it:
+
+```bash
+docker run --rm -p 8080:8080 \
+  -v memory-modeljars:/var/cache/modeljars \
+  -v memory-data:/var/lib/memory -e MEMORY_DATA_DIR=/var/lib/memory \
+  memory-server:local
+```
+
+`/var/cache/modeljars` and `/var/lib/memory` are the only paths the server's user can write to.
+
+### Configuration
+
+Every key in `memory-server/src/main/resources/application.yml` reads an environment variable
+(`MEMORY_EMBEDDER`, `MEMORY_RETRIEVAL`, `MEMORY_DATA_DIR` and so on), so the container is configured
+with `-e`. The image sets these values explicitly, so that `docker inspect` shows them:
+
+| Variable | Image value | Meaning |
+|---|---|---|
+| `MEMORY_EMBEDDER` | `gemma` | in-process embeddinggemma-300m (`minilm` is the other qualified tier) |
+| `MEMORY_FACTS` | `false` | hosted fact extraction off |
+| `MEMORY_RERANK` | `false` | hosted reranker off |
+| `MEMORY_SUMMARIZER` | `false` | hosted summarizer off (consolidation needs it) |
+| `MODELJARS_CACHE` | `/var/cache/modeljars` | where model weights are downloaded |
+| `JAVA_OPTS` | `-XX:MaxRAMPercentage=75` | extra JVM options, appended after the required flags |
+
+The hosted stages read `OPENAI_API_KEY` only when they are switched on, and a stage that is
+switched on without the key stops the server at startup.
+
+### JVM flags
+
+The entrypoint always runs `java --add-modules=jdk.incubator.vector
+--enable-native-access=ALL-UNNAMED $JAVA_OPTS -jar /app/memory-server.jar`. The first flag loads
+the Panama Vector API used by the embedding kernels. The second permits the restricted FFM calls that load
+the native kernels, which the JDK otherwise warns about and will block in a future release. The image does not use Boot's optimized launch, which `bootRun` turns
+off in `memory-server/build.gradle.kts`: optimized launch holds the JIT at C1, which never
+intrinsifies the Vector API.
+
+The server runs as the unprivileged user `memory` (uid 10001) and listens on port 8080.
+
+## Readiness
+
+Use `GET /api/v1/config` as the readiness probe, and judge it by HTTP status 200, never by the
+response body. The image has no `HEALTHCHECK` because the JRE base has no HTTP client; probe from
+outside, as an orchestrator or `memory-server/docker/smoke-test.sh` does.
+
+## Smoke test
+
+```bash
+memory-server/docker/smoke-test.sh             # image memory-server:local
+```
+
+The test starts the image with no API key in its environment and waits for `/api/v1/config` to
+answer 200. It then checks the following against the running container:
+
+- `/config` reports `embedder=gemma`, and `facts`, `rerank`, `summarizer` and `consolidation` are
+  all `false`.
+- `/config`'s `buildCommit` equals the image's revision label.
+- A memory that is stored comes back from a search.
+- Process 1 is `java` with both required flags and no `-XX:TieredStopAtLevel`.
+- The JVM logged `Using incubator modules: jdk.incubator.vector`.
+- The server is not running as root.
+
+The weights are cached in the named volume `memory-server-smoke-modeljars`, so only the first run
+downloads them. CI's `container-image` job runs the build script and the smoke test on every pull
+request.

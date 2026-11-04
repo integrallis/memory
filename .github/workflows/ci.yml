@@ -142,6 +142,28 @@ jobs:
           sys.exit(1 if tests == 0 or fails else 0)
           PY
 
+  container-image:
+    # #86. Builds the memory-server image with the same script a developer runs, then starts it and
+    # checks it from the outside (memory-server/docker/smoke-test.sh): /api/v1/config answers 200,
+    # reports the local-only profile and the jar's commit, a store/search round trip works, and the
+    # JVM runs with the Vector API and native-access flags. The first start downloads the embedder's
+    # weights from Hugging Face; no API key is present and no hosted model is called. This job
+    # builds only: there is no registry login and no push. Publishing is a release decision (#49).
+    name: Container image (build and smoke test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build the image
+        run: memory-server/docker/build-image.sh memory-server:ci
+      - name: Smoke test the image
+        run: memory-server/docker/smoke-test.sh memory-server:ci
+
   harness:
     name: Harness self-checks (protocol records, pure functions)
     runs-on: ubuntu-latest

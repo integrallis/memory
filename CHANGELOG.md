@@ -224,6 +224,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- A container image for `memory-server` (#86, not yet published). `memory-server/docker/Dockerfile`
+  is a two-stage build on `eclipse-temurin:25.0.5_8-jre-noble`, pinned by digest: Boot's
+  `jarmode=tools` extracts the jar into layers, and the runtime runs as a non-root user with
+  `--add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED` and no optimized launch.
+  By default it uses the in-process gemma embedder with facts, rerank and summarizer off, and needs
+  no API key. Model weights are not in the image: they download on first use into
+  `MODELJARS_CACHE=/var/cache/modeljars`, a declared volume. `memory-server/docker/build-image.sh`
+  builds the jar against released artifacts only and labels the image with the jar's commit.
+  `memory-server/docker/smoke-test.sh` waits for `/api/v1/config` to answer 200, then checks the
+  local-only profile, the commit, a store/search round trip, the JVM flags on process 1 and the
+  non-root user. The new CI job `container-image` runs both on every pull request, with no
+  registry login and no push. Documented in `docs/container-image.md`.
 - Workbench scenario "The Fix Lands" (`/scenarios/fix-lands`, #26): four claims are stored with a
   subject and predicate, a deploy event (`deploy`, `checkout-service`, `issue.*`, `CORRECTED`,
   reference to the PR and deploy) closes the two incident claims through the secured store, a
