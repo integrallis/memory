@@ -5,6 +5,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Fixed
+- `PUT /api/v1/memories/{type}/{id}` answers with a record that exists (#128). A write the scope's
+  policy refused was a 200 carrying the replacement that was never written; it is now a 403 with
+  the reason, as a refused store is. An update whose text was unchanged, or already stored, answered
+  with a fresh replacement id that resolved to nothing; it now answers with the existing record.
 - `./gradlew javadoc` failed on main in memory-api (`VerticalTypes`: unresolved link to
   `PredicateVocabulary#fromTsv`), memory-core (`MemoryStore.verify`: `@param` named a parameter
   that does not exist) and the workbench (javadoc cannot see Lombok's generated builders). CI's
@@ -273,6 +277,46 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- `memory-cli` phase C1 of #128: the store in the terminal. `remember TEXT [-t TYPE] [--authority
+  A] [--valid-from T] [--subject S --predicate P]`, `recall QUERY [-k N] [--as-of T] [--known-at T]
+  [-t TYPE] [--touch]`, `get ID [--as-of T] [--known-at T]`, `list [--current|--all] [-t TYPE]
+  [--since T]`, `update ID --text TEXT [--if-match HASH] [--authority A]`, `retract ID [--if-match
+  HASH]`, `history ID`, `log [--since T] [--outcome O]` and `blame ID`, in both modes. Every write
+  goes through admission and the write policy as the CLI's principal (`HUMAN` by default); an update
+  supersedes and a retraction closes valid time, nothing is deleted. Recall writes nothing unless
+  `--touch` is given. `--as-of` asks valid time and `--known-at` transaction time, decided in both
+  modes by the library's `TemporalValidity` (the remote backend rebuilds it from the server's
+  answer); `get --as-of` finds the version that held from any version's id. Exit codes: refused 3,
+  stale `--if-match` 4, no such memory 6. The embedded backend opens the facade over the store
+  directory (`memories.log`, `sessions.log`, `journal.ndjson`) with the default all-MiniLM-L6-v2
+  embedder in process, re-embeds the caller's segment on each `remember`, `recall` and `update` (the indexes
+  are in memory), never creates a store on a read, and takes its write policy and isolation from
+  the same `MEMORY_ADMISSION_*` and `MEMORY_ISOLATION_*` variables memory-server reads. The remote
+  backend names `userId`, `namespace` and `agentId` on every request and sends `Authorization:
+  Bearer` from `MEMORY_TOKEN` or `$MEMORY_HOME/token` when present (#187). The launcher now starts
+  the JVM with `--add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED`; the
+  incubator warning goes to stderr, and `ChildProcessTest` checks stdout stays parseable under
+  those flags. `CliParityTest` gains a case list per verb (refusals, conflicts and missing memories
+  included, with the server and the embedded store under the same policy) and three by-value
+  cases; `PointInTimeGateTest` checks recall and get against `TemporalValidity` over a fixture of
+  backdated, superseded and retracted facts. Whether embedded recall quality matches the server's
+  default embedder is not measured.
+- Recall without access-time write-back (#128): `MemoryStore.recall`, `SecuredMemoryStore.recall`
+  and `Memory.recall` take a `touch` flag; with it false no access is recorded and nothing is
+  committed. The existing overloads touch, as before.
+- `Memory.versions(who, scope, id)`, every version of the memory an id belongs to, followed along
+  `supersededBy` both ways and read as the caller; and `Memory.journal(who, scope)`, the segment's
+  journal limited to lines about memories the caller may read. Both have cells in
+  `AgentIsolationConformanceTest`.
+- memory-server: `GET /api/v1/records/{id}` (any version, no type needed), `GET
+  /api/v1/records/{id}/versions`, `GET /api/v1/records[?since=]` and `GET /api/v1/journal` (409
+  without a journal), each read as the `userId`/`namespace`/`agentId` the request names.
+  `POST /api/v1/memories/search` takes `asOf`, `knownAt` and `touch` (absent means true, the old
+  behaviour). `POST /api/v1/memories` takes `validFrom` (valid time only; `recordedAt` stays the
+  arrival; exclusive with `occurredAt`) and `subject`/`predicate`; a request declaring either is
+  stored whole rather than split into extracted facts. Responses add `agentId`, `contentHash`,
+  `validTo`, `expiredAt` and `invalidations`, and a store or update names its admission decision in
+  a `Memory-Decision` header.
 - A container image for `memory-server` (#86, not yet published). `memory-server/docker/Dockerfile`
   is a two-stage build on `eclipse-temurin:25.0.5_8-jre-noble`, pinned by digest: Boot's
   `jarmode=tools` extracts the jar into layers, and the runtime runs as a non-root user with

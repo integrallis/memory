@@ -37,9 +37,23 @@ class ChildProcessTest {
   private record Exited(int status, String out, String err) {}
 
   private Exited memory(String... args) throws Exception {
+    return launch(List.of(), MemoryCliMain.class, args);
+  }
+
+  /** The JVM flags the {@code memory} launcher starts with, from the build that writes it. */
+  private static List<String> launcherFlags() {
+    var flags = System.getProperty("memory.cli.jvmArgs", "");
+    assertThat(flags).as("the build passes the launcher's JVM flags").isNotBlank();
+    return List.of(flags.split(" "));
+  }
+
+  private Exited launch(List<String> jvmFlags, Class<?> main, String... args) throws Exception {
     var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    var command = new ArrayList<>(List.of(java, "-cp", System.getProperty("java.class.path")));
-    command.add(MemoryCliMain.class.getName());
+    var command = new ArrayList<String>();
+    command.add(java);
+    command.addAll(jvmFlags);
+    command.addAll(List.of("-cp", System.getProperty("java.class.path")));
+    command.add(main.getName());
     command.addAll(List.of(args));
     var builder = new ProcessBuilder(command);
     builder.environment().keySet().removeIf(key -> key.startsWith("MEMORY_"));
@@ -95,5 +109,84 @@ class ChildProcessTest {
     assertThat(failed.out()).isEmpty();
     assertThat(JsonMapper.builder().build().readTree(failed.err()).get("exit").asInt())
         .isEqualTo(6);
+  }
+
+  /**
+   * #128 C1: with the launcher's flags the JVM prints its incubator-module warning, and it lands on
+   * stderr. Stdout is still exactly one JSON document, so a json consumer reads it unharmed.
+   */
+  @Test
+  void theIncubatorWarningGoesToStderrAndStdoutStaysJson() throws Exception {
+    var exited =
+        launch(
+            launcherFlags(),
+            MemoryCliMain.class,
+            "--store",
+            home.resolve("s").toString(),
+            "config",
+            "-o",
+            "json");
+    assertThat(exited.status()).as(exited.err()).isZero();
+    assertThat(exited.err()).contains("incubator").contains("jdk.incubator.vector");
+    assertThat(exited.out()).doesNotContain("WARNING");
+    var json = JsonMapper.builder().build().readTree(exited.out());
+    assertThat(json.get("v").asInt()).isEqualTo(1);
+  }
+
+  /**
+   * The same through commands that embed, with the flags the launcher uses: every stdout line of
+   * NDJSON parses, and the warning is only on stderr.
+   */
+  @Test
+  void embeddingCommandsKeepStdoutMachineReadableUnderTheLauncherFlags() throws Exception {
+    var store = home.resolve("store").toString();
+    var remembered =
+        launch(
+            launcherFlags(),
+            StubEmbedderMain.class,
+            "--store",
+            store,
+            "remember",
+            "The office is in Leeds.",
+            "-o",
+            "json");
+    assertThat(remembered.status()).as(remembered.err()).isZero();
+    assertThat(remembered.err()).contains("jdk.incubator.vector");
+    var json = JsonMapper.builder().build();
+    assertThat(json.readTree(remembered.out()).get("kind").asString()).isEqualTo("remembered");
+
+    var recalled =
+        launch(
+            launcherFlags(),
+            StubEmbedderMain.class,
+            "--store",
+            store,
+            "recall",
+            "office",
+            "-o",
+            "ndjson");
+    assertThat(recalled.status()).as(recalled.err()).isZero();
+    var lines = recalled.out().lines().toList();
+    assertThat(lines).isNotEmpty();
+    for (var line : lines) {
+      assertThat(json.readTree(line).get("v").asInt()).as(line).isEqualTo(1);
+    }
+
+    var missing =
+        launch(
+            launcherFlags(),
+            StubEmbedderMain.class,
+            "--store",
+            store,
+            "get",
+            "mem-nope",
+            "-o",
+            "ndjson");
+    assertThat(missing.status()).isEqualTo(6);
+    assertThat(missing.out()).isEmpty();
+    // In NDJSON the error document is one stderr line of its own, after the JVM's warning.
+    var errorLine =
+        missing.err().lines().filter(line -> line.startsWith("{")).findFirst().orElseThrow();
+    assertThat(json.readTree(errorLine).get("exit").asInt()).isEqualTo(6);
   }
 }

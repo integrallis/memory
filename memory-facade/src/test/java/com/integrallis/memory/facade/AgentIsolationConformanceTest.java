@@ -317,6 +317,26 @@ class AgentIsolationConformanceTest {
                 mentionsPlanner(x.memory.recall(who, JORDAN, "release", 20, MemoryFilter.any()))));
     f.add(
         cell(
+            "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter,boolean)",
+            (x, who) ->
+                mentionsPlanner(
+                    x.memory.recall(who, JORDAN, "release", 20, MemoryFilter.any(), false))));
+    f.add(
+        cell(
+            "Memory.versions(Principal,MemoryScope,String)",
+            (x, who) -> unlessDenied(() -> x.memory.versions(who, JORDAN, "p1"))));
+    f.add(
+        cell(
+            "Memory.journal(Principal,MemoryScope)",
+            (x, who) -> {
+              // A line about p1 to find: the fixture clears the journal after setting up.
+              x.memory.verify(
+                  PLANNER, JORDAN, "p1", Verification.by("planner", later(), Trust.CORROBORATED));
+              return x.memory.journal(who, JORDAN).orElseThrow().stream()
+                  .anyMatch(entry -> entry.recordId().equals("p1"));
+            }));
+    f.add(
+        cell(
             "Memory.history(Principal,MemoryScope,String,String)",
             (x, who) -> mentionsPlanner(x.memory.history(who, JORDAN, "release", "date"))));
     f.add(
@@ -465,6 +485,23 @@ class AgentIsolationConformanceTest {
                             20,
                             MemoryFilter.any(),
                             later()))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,"
+                + "Instant,boolean)",
+            (x, who) ->
+                mentionsPlanner(
+                    x.memory
+                        .secured()
+                        .recall(
+                            who,
+                            JORDAN,
+                            "release",
+                            EMBEDDER.embed(SECRET),
+                            20,
+                            MemoryFilter.any(),
+                            later(),
+                            false))));
     f.add(
         cell(
             "SecuredMemoryStore.history(Principal,MemoryScope,String,String)",
@@ -699,6 +736,9 @@ class AgentIsolationConformanceTest {
               "Memory.verifications(Principal,MemoryScope,String)",
               "Memory.recall(Principal,MemoryScope,String,int)",
               "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter)",
+              "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter,boolean)",
+              "Memory.versions(Principal,MemoryScope,String)",
+              "Memory.journal(Principal,MemoryScope)",
               "Memory.history(Principal,MemoryScope,String,String)",
               "Memory.since(Principal,MemoryScope,Instant)",
               "Memory.projection(Principal,MemoryScope)",

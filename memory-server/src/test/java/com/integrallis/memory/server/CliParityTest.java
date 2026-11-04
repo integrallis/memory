@@ -19,26 +19,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.cli.CliEnvironment;
+import com.integrallis.memory.cli.EmbedderSource;
 import com.integrallis.memory.cli.MemoryCli;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,6 +54,14 @@ import tools.jackson.databind.json.JsonMapper;
  * #128 C0 parity gate: every command the CLI's parser defines is run against an embedded store and
  * against this server, booted on a real port, and must exit with the same code and write documents
  * of the same shape. A command added without a case here fails {@link #everyCommandHasACase()}.
+ *
+ * <p>C1's memory verbs run against the same policy in both modes: the server is booted with an
+ * admission journal, agent-private isolation and a write policy admitting only HUMAN and AGENT, and
+ * the embedded store is given the same through the environment variables the server's own
+ * configuration reads. The embedded side embeds with this server's embedder bean, the stub every
+ * HTTP test here uses, so both modes rank the same. A case may name {@code {id}} and {@code {hash}},
+ * the last memory a command in that mode wrote, and {@code {t}}, the instant of the last {@code
+ * @mark} step.
  *
  * <p>Shapes are compared, not values: the two modes report different locations by design. Two maps
  * are open by design and compared by presence only: {@code backend.reported}, where the server
@@ -79,6 +95,29 @@ class CliParityTest {
 
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final Set<String> OPEN_MAPS = Set.of("backend.reported", "items[].settings");
+  private static final Pattern VARIABLE = Pattern.compile("\\{(\\w+)}");
+  private static final String MARK = "@mark";
+
+  /** The embedded store's policy, the same the server is booted with below. */
+  private static final Map<String, String> STORE_POLICY =
+      Map.of(
+          "MEMORY_ISOLATION_AGENT_PRIVATE", "true",
+          "MEMORY_ADMISSION_MAY_ADMIT", "HUMAN,AGENT");
+
+  @DynamicPropertySource
+  static void serverPolicy(DynamicPropertyRegistry registry) throws IOException {
+    var journal = Files.createTempDirectory("cli-parity-").resolve("journal.ndjson");
+    journal.toFile().deleteOnExit();
+    journal.getParent().toFile().deleteOnExit();
+    registry.add("memory.server.audit.journal", journal::toString);
+    registry.add("memory.server.isolation.agent-private", () -> "true");
+    registry.add("memory.server.admission.policy.may-admit", () -> "HUMAN,AGENT");
+    // The embedded store's index is the exact scan. On the server's default `vectors` index the
+    // stub embedder's orthogonal vectors come back as hits the exact scan drops at the similarity
+    // floor, so the two modes would rank different candidate sets for a reason that is the index,
+    // not the command line.
+    registry.add("memory.server.index", () -> "brute");
+  }
 
   /**
    * The parity cases, keyed by the command they exercise. Each runs, in order, in a fresh home per
@@ -87,6 +126,8 @@ class CliParityTest {
   private static final Map<String, List<List<String>>> CASES = cases();
 
   @LocalServerPort int port;
+
+  @Autowired Embedder embedder;
 
   @TempDir Path temp;
 
@@ -104,6 +145,110 @@ class CliParityTest {
   private static Map<String, List<List<String>>> cases() {
     var cases = new LinkedHashMap<String, List<List<String>>>();
     cases.put("memory", List.of(List.of(), List.of("-o", "json")));
+    cases.put(
+        "memory remember",
+        List.of(
+            List.of("remember", "The office is in Leeds.", "-o", "json"),
+            List.of("remember", "The office is in Leeds.", "-o", "json"),
+            List.of(
+                "remember",
+                "Jordan lives in York.",
+                "--subject",
+                "jordan",
+                "--predicate",
+                "lives-in",
+                "--valid-from",
+                "2020-01-01",
+                "-t",
+                "episodic",
+                "-o",
+                "json"),
+            List.of("remember", "A line of its own.", "-o", "ndjson"),
+            List.of("remember", "From a hook.", "--authority", "HOOK", "-o", "json"),
+            List.of("remember", "x", "--authority", "ROOT", "-o", "json"),
+            List.of("remember", "x", "--subject", "s", "-o", "json"),
+            List.of("remember", "x", "-t", "no-such-type", "-o", "json")));
+    cases.put(
+        "memory recall",
+        List.of(
+            List.of("remember", "The cafe opens at nine.", "-o", "json"),
+            List.of(MARK),
+            List.of("recall", "cafe", "-o", "json"),
+            List.of("recall", "cafe", "-o", "ndjson"),
+            List.of("recall", "cafe", "-k", "1", "-t", "semantic", "-o", "json"),
+            List.of("recall", "cafe", "--as-of", "2019-01-01", "-o", "json"),
+            List.of("recall", "cafe", "--known-at", "{t}", "-o", "json"),
+            List.of("recall", "cafe", "--touch", "-o", "json"),
+            List.of("recall", "cafe", "-k", "0", "-o", "json")));
+    cases.put(
+        "memory get",
+        List.of(
+            List.of("remember", "The desk is by the window.", "-o", "json"),
+            List.of("get", "{id}", "-o", "json"),
+            List.of("get", "{id}", "-o", "ndjson"),
+            List.of("get", "{id}", "--as-of", "2000-01-01", "-o", "json"),
+            List.of("get", "mem-missing", "-o", "json"),
+            List.of("get", "{id}", "--known-at", "never", "-o", "json")));
+    cases.put(
+        "memory list",
+        List.of(
+            List.of("list", "-o", "json"),
+            List.of("list", "--all", "-o", "ndjson"),
+            List.of("list", "--current", "-t", "episodic", "-o", "json"),
+            List.of("list", "--since", "2999-01-01", "-o", "json"),
+            List.of("list", "--all", "--current", "-o", "json")));
+    cases.put(
+        "memory update",
+        List.of(
+            List.of("remember", "The meeting is on Monday.", "-o", "json"),
+            List.of(MARK),
+            List.of("update", "{id}", "--text", "Moved.", "--if-match", "beef", "-o", "json"),
+            List.of(
+                "update",
+                "{id}",
+                "--text",
+                "The meeting is on Tuesday.",
+                "--if-match",
+                "{hash}",
+                "-o",
+                "json"),
+            List.of("get", "{id}", "--as-of", "{t}", "-o", "json"),
+            List.of("update", "{id}", "--text", "By a hook.", "--authority", "HOOK", "-o", "json"),
+            List.of("update", "mem-missing", "--text", "x", "-o", "json")));
+    cases.put(
+        "memory retract",
+        List.of(
+            List.of("remember", "The printer is broken.", "-o", "json"),
+            List.of("retract", "{id}", "--if-match", "beef", "-o", "json"),
+            List.of("retract", "{id}", "--if-match", "{hash}", "-o", "json"),
+            List.of("retract", "mem-missing", "-o", "json")));
+    cases.put(
+        "memory history",
+        List.of(
+            List.of("remember", "The car is blue.", "-o", "json"),
+            List.of("update", "{id}", "--text", "The car is red.", "-o", "json"),
+            List.of("history", "{id}", "-o", "json"),
+            List.of("history", "{id}", "-o", "ndjson"),
+            List.of("history", "mem-missing", "-o", "json")));
+    cases.put(
+        "memory log",
+        List.of(
+            List.of("log", "-o", "json"),
+            List.of("log", "--outcome", "ADMITTED", "-o", "ndjson"),
+            List.of("log", "--since", "2999-01-01", "-o", "json"),
+            List.of("log", "--outcome", "bogus", "-o", "json")));
+    cases.put(
+        "memory blame",
+        List.of(
+            List.of("--agent", "planner", "remember", "Planner: ship Friday.", "-o", "json"),
+            List.of("--agent", "planner", "blame", "{id}", "-o", "json"),
+            List.of("--agent", "coder", "blame", "{id}", "-o", "json"),
+            List.of("--agent", "coder", "get", "{id}", "-o", "json"),
+            List.of("--agent", "coder", "history", "{id}", "-o", "json"),
+            List.of("--agent", "coder", "update", "{id}", "--text", "Coder.", "-o", "json"),
+            List.of("--agent", "coder", "retract", "{id}", "-o", "json"),
+            List.of("--agent", "coder", "recall", "ship", "-o", "json"),
+            List.of("blame", "mem-missing", "-o", "json")));
     cases.put(
         "memory config",
         List.of(
@@ -152,23 +297,167 @@ class CliParityTest {
   }
 
   @Test
-  void everyCommandBehavesTheSameEmbeddedAndRemote() {
+  void everyCommandBehavesTheSameEmbeddedAndRemote() throws Exception {
     var store = temp.resolve("store").toString();
     var server = "http://127.0.0.1:" + port;
-    CASES.forEach(
-        (command, runs) -> {
-          for (var args : runs) {
-            var label = command + " " + args;
-            var embedded = run(embeddedHome, prepend("--store", store, args));
-            var remote = run(remoteHome, prepend("--server", server, args));
+    var embeddedVariables = new HashMap<String, String>();
+    var remoteVariables = new HashMap<String, String>();
+    for (var entry : CASES.entrySet()) {
+      var command = entry.getKey();
+      for (var args : entry.getValue()) {
+        if (args.equals(List.of(MARK))) {
+          var at = mark();
+          embeddedVariables.put("t", at);
+          remoteVariables.put("t", at);
+          continue;
+        }
+        var label = command + " " + args;
+        var embedded =
+            run(embeddedHome, prepend("--store", store, substitute(args, embeddedVariables)));
+        var remote =
+            run(remoteHome, prepend("--server", server, substitute(args, remoteVariables)));
+        remember(embedded, embeddedVariables);
+        remember(remote, remoteVariables);
 
-            assertThat(remote.exit())
-                .as(label + " exit; stderr: " + remote.err())
-                .isEqualTo(embedded.exit());
-            assertSameShape(label + " stdout", embedded.out(), remote.out());
-            assertSameShape(label + " stderr", embedded.err(), remote.err());
-          }
-        });
+        assertThat(remote.exit())
+            .as(label + " exit; stderr: " + remote.err())
+            .isEqualTo(embedded.exit());
+        assertSameShape(label + " stdout", embedded.out(), remote.out());
+        assertSameShape(label + " stderr", embedded.err(), remote.err());
+      }
+    }
+  }
+
+  /** An instant strictly between what ran before it and what runs after it. */
+  private static String mark() throws InterruptedException {
+    Thread.sleep(5);
+    var at = Instant.now().toString();
+    Thread.sleep(5);
+    return at;
+  }
+
+  private static List<String> substitute(List<String> args, Map<String, String> variables) {
+    var out = new ArrayList<String>();
+    for (var arg : args) {
+      var matcher = VARIABLE.matcher(arg);
+      var text = new StringBuilder();
+      while (matcher.find()) {
+        var value = variables.get(matcher.group(1));
+        assertThat(value).as("variable " + matcher.group(1) + " in " + args).isNotNull();
+        matcher.appendReplacement(text, java.util.regex.Matcher.quoteReplacement(value));
+      }
+      matcher.appendTail(text);
+      out.add(text.toString());
+    }
+    return out;
+  }
+
+  /** Keeps the id and hash of the memory a write answered with, for later cases to name. */
+  private static void remember(Run run, Map<String, String> variables) {
+    if (run.exit() != 0
+        || !run.out().strip().startsWith("{")
+        || run.out().strip().contains("\n{")) {
+      return;
+    }
+    var memory = JSON.readTree(run.out()).path("memory");
+    if (memory.isObject()) {
+      variables.put("id", memory.get("id").asString());
+      variables.put("hash", memory.get("contentHash").asString());
+    }
+  }
+
+  /**
+   * The C1 bi-temporal case, by value: in both modes, remember, update, then {@code get --as-of} an
+   * instant before the update returns the old reading, from the new version's id.
+   */
+  @Test
+  void getAsOfBeforeAnUpdateReturnsTheOldReadingInBothModes() throws Exception {
+    for (var mode : modes("bitemporal")) {
+      var id = written(run(mode.home(), mode.args("remember", "Standup is at ten.", "-o", "json")));
+      var before = mark();
+      var updated =
+          written(
+              run(
+                  mode.home(),
+                  mode.args("update", id, "--text", "Standup is at eleven.", "-o", "json")));
+      var asOf = run(mode.home(), mode.args("get", updated, "--as-of", before, "-o", "json"));
+      assertThat(asOf.exit()).as(mode + " " + asOf.err()).isZero();
+      assertThat(JSON.readTree(asOf.out()).get("content").asString())
+          .as(mode.toString())
+          .isEqualTo("Standup is at ten.");
+      var now = run(mode.home(), mode.args("get", updated, "-o", "json"));
+      assertThat(JSON.readTree(now.out()).get("content").asString())
+          .isEqualTo("Standup is at eleven.");
+    }
+  }
+
+  /**
+   * The C1 touch case, by value: in both modes a recall without --touch leaves access counts where
+   * they were, and one with --touch moves them by one and returns the same memories.
+   */
+  @Test
+  void recallTouchesOnlyWhenAskedInBothModes() {
+    for (var mode : modes("toucher")) {
+      var id = written(run(mode.home(), mode.args("remember", "The lift is out.", "-o", "json")));
+      var pure = run(mode.home(), mode.args("recall", "lift", "-o", "json"));
+      run(mode.home(), mode.args("recall", "lift", "-o", "json"));
+      assertThat(accessCount(mode, id)).as(mode.toString()).isZero();
+      var touched = run(mode.home(), mode.args("recall", "lift", "--touch", "-o", "json"));
+      assertThat(accessCount(mode, id)).as(mode.toString()).isEqualTo(1);
+      assertThat(touched.out()).as(mode.toString()).isEqualTo(pure.out());
+    }
+  }
+
+  /** The admission decision is reported the same way in both modes. */
+  @Test
+  void bothModesNameTheSameAdmissionDecisions() {
+    var decisions = new ArrayList<List<String>>();
+    for (var mode : modes("decider")) {
+      var seen = new ArrayList<String>();
+      for (var i = 0; i < 2; i++) {
+        var run = run(mode.home(), mode.args("remember", "Same words twice.", "-o", "json"));
+        seen.add(JSON.readTree(run.out()).get("decision").asString());
+      }
+      decisions.add(seen);
+    }
+    assertThat(decisions)
+        .containsExactly(
+            List.of("ADMITTED", "EXACT_DUPLICATE"), List.of("ADMITTED", "EXACT_DUPLICATE"));
+  }
+
+  private long accessCount(Mode mode, String id) {
+    var run = run(mode.home(), mode.args("get", id, "-o", "json"));
+    assertThat(run.exit()).as(run.err()).isZero();
+    return JSON.readTree(run.out()).get("accessCount").asLong();
+  }
+
+  private static String written(Run run) {
+    assertThat(run.exit()).as(run.err()).isZero();
+    return JSON.readTree(run.out()).get("memory").get("id").asString();
+  }
+
+  /** One backend, as a user of its own so the cases do not see each other's memories. */
+  private record Mode(String name, Path home, List<String> prefix) {
+    List<String> args(String... args) {
+      var all = new ArrayList<>(prefix);
+      all.addAll(List.of(args));
+      return all;
+    }
+
+    @Override
+    public String toString() {
+      return name;
+    }
+  }
+
+  private List<Mode> modes(String user) {
+    return List.of(
+        new Mode(
+            "embedded",
+            embeddedHome,
+            List.of("--store", temp.resolve("own-store").toString(), "--user", user)),
+        new Mode(
+            "remote", remoteHome, List.of("--server", "http://127.0.0.1:" + port, "--user", user)));
   }
 
   @Test
@@ -205,9 +494,16 @@ class CliParityTest {
     int exit;
     try (var outStream = new PrintStream(out, true, StandardCharsets.UTF_8);
         var errStream = new PrintStream(err, true, StandardCharsets.UTF_8)) {
+      var variables = new HashMap<>(STORE_POLICY);
+      variables.put("MEMORY_HOME", home.toString());
       var env =
           new CliEnvironment(
-              Map.of("MEMORY_HOME", home.toString()), home, "jordan", outStream, errStream);
+              variables,
+              home,
+              "jordan",
+              outStream,
+              errStream,
+              EmbedderSource.of("the server's embedder", embedder));
       exit = MemoryCli.run(env, args.toArray(String[]::new));
     }
     return new Run(

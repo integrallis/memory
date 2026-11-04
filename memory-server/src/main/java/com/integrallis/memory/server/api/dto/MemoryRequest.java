@@ -64,7 +64,17 @@ public record MemoryRequest(
     // text is stored whole (never split into facts), because the attestation is about this text.
     // One naming nothing is a 400. On an update, absent drops the old attestation when the text
     // changes: a new value does not inherit the attestation of the one it replaces.
-    AttestationBody attestation) {
+    AttestationBody attestation,
+    // When the content became true (#128), ISO-8601: a backdated fact. Unlike occurredAt, which
+    // stamps both timelines, this moves valid time only; the record is still recorded as known
+    // from its arrival, so a question asked as of before the arrival does not see it. Exclusive
+    // with occurredAt.
+    String validFrom,
+    // A claim's subject and relation (#128), given together: stored as the claim keys
+    // contradiction detection and history read, so a later claim about the same pair supersedes
+    // this one. A request declaring either is stored whole, never split into extracted facts.
+    String subject,
+    String predicate) {
 
   /** Jackson 3 refuses to map a missing field into a primitive; absent means unpinned. */
   public boolean isPinned() {

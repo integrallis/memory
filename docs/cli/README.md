@@ -11,14 +11,16 @@ with `./gradlew :memory-cli:writeCliSchema` and compared byte for byte by the sa
 
 ## Status
 
-This is phase C0 of #128: the skeleton and the machine contract. It has the global options,
+Phases C0 and C1 of #128. C0 is the skeleton and the machine contract: the global options,
 profiles, the effective configuration, the schema and shell completion, and a backend interface
-with an embedded and a remote implementation. **It has no command that reads or writes memories
-yet.** Remembering, recalling, history, point-in-time reads, explain and diff, interchange, gates
-and agent installers are the later phases of #128, each added to both backends at once.
+with an embedded and a remote implementation. C1 puts the store in the terminal: `remember`,
+`recall`, `get`, `list`, `update`, `retract`, `history`, `log` and `blame`, with point-in-time reads
+(`--as-of`, `--known-at`), recall that writes nothing unless asked (`--touch`), and content-hash
+preconditions (`--if-match`).
 
-Startup time is not measured yet: the C0 gate asks for it on a bench box, for both the JVM jar and
-a native image, and neither number exists.
+Not here yet: explain and diff (C2), interchange, backup and forgetting (C3), quality gates (C4),
+agent installers (C5), and fish and PowerShell completion. Startup time is not measured: the C0 gate
+asks for it on a bench box, for both the JVM jar and a native image, and neither number exists.
 
 ## Running it
 
@@ -26,6 +28,11 @@ a native image, and neither number exists.
 ./gradlew :memory-cli:installDist
 memory-cli/build/install/memory/bin/memory --help
 ```
+
+The launcher starts the JVM with the Vector API module added and native access enabled
+(`applicationDefaultJvmArgs` in `memory-cli/build.gradle.kts`), which the in-process embedder needs. The JVM then prints an
+incubator-module warning, and the embedder logs model verification; both go to stderr, so stdout
+still holds only the command's document (`ChildProcessTest` checks this with the launcher's flags).
 
 ## Global options
 
@@ -44,7 +51,8 @@ These are accepted before or after any command (`memory -o json config` and
 | `-h`, `--help` | | | Print help for the command and exit 0. |
 | `-V`, `--version` | | | Print the version and exit 0. |
 
-`MEMORY_HOME` (default `~/.memory`) holds the profiles and the default store.
+`MEMORY_HOME` (default `~/.memory`) holds the profiles, the default store and, for remote mode, an
+optional `token` file.
 
 ### Precedence
 
@@ -56,9 +64,51 @@ a usage error.
 ### The principal
 
 Every command acts as one principal, built with the library's own factories: the user in the
-tenant, or, with `--agent`, the agent acting for that user. The embedded backend will call the
-`Memory` facade as that principal, as the MCP server does, so attachments, agent isolation (#83)
-and the write policy apply exactly as on every other surface.
+tenant, or, with `--agent`, the agent acting for that user. The embedded backend calls the
+`Memory` facade as that principal, and the remote backend names it on every request (`userId`,
+`namespace`, `agentId`), so access control, attachments, agent isolation (#83) and the write policy
+apply exactly as on every other surface. Reads look in the user's segment; an agent writes into it
+scoped to itself.
+
+### Embedded mode
+
+The store directory holds `memories.log` and `sessions.log` (the facade's persistent document
+stores) and `journal.ndjson`, the admission journal, which `history` and `log` read. The embedder is
+the qualified all-MiniLM-L6-v2 (Q4_K_M) model memory-mcp-server also ships, loaded in process; no
+API key and no network once its weights are cached. Whether embedded recall quality matches the
+server's default embedder has not been measured.
+
+The facade's retrieval indexes live in memory, so `remember`, `recall` and `update` re-embed the
+caller's segment on every invocation before they run; `get`, `list`, `retract`, `history`, `log`
+and `blame` do not. A command that only reads never creates the store: a directory that does not
+exist reads as an empty store.
+
+The store's write policy and isolation come from the same environment variables, with the same
+meaning, as memory-server's configuration; unset, every authority may admit and supersede and
+nothing is isolated. `config` reports the effective `writePolicy` and `isolation`.
+
+| Environment | Meaning |
+| --- | --- |
+| `MEMORY_ADMISSION_MAY_ADMIT` | Authorities that may admit: `ALL`, `NONE` or a comma list (default `ALL`). |
+| `MEMORY_ADMISSION_MAY_SUPERSEDE` | Authorities that may supersede (default `ALL`). |
+| `MEMORY_ADMISSION_SCOPE_POLICIES` | Per-scope overrides, `tenant/scope=ADMIT/SUPERSEDE` joined by `;`. |
+| `MEMORY_ISOLATION_REQUIRE_AGENT` | `true`: a write without an agent is refused. |
+| `MEMORY_ISOLATION_REQUIRE_SESSION` | `true`: a write without a session is refused (the CLI has none). |
+| `MEMORY_ISOLATION_AGENT_PRIVATE` | `true`: an agent's memories are hidden from other agents without a grant. |
+| `MEMORY_ISOLATION_GRANTS` | Grants, `reader>owner:cap` joined by `;`. |
+
+An invalid value is a usage error (exit 2).
+
+### Remote mode
+
+Writes go through `/api/v1/memories` (`POST` to remember; `PUT` and `DELETE` on
+`/{type}/{id}` to update and retract, with `If-Match` when `--if-match` is given). Reads by id,
+versions, listings and the journal go through `/api/v1/records` and `/api/v1/journal`. The
+admission decision arrives in the `Memory-Decision` response header. A server that keeps no
+journal answers `log` with an error (exit 1), not a conflict.
+
+When a token is available, every request carries `Authorization: Bearer <token>`: `MEMORY_TOKEN`,
+else the file `$MEMORY_HOME/token`. A server without token authentication ignores the header.
 
 ## Output contract
 
@@ -83,18 +133,122 @@ and the write policy apply exactly as on every other surface.
 | 5 | `GATE_FAILED` | A quality gate failed. Reserved for the gate commands; nothing returns it yet. |
 | 6 | `NOT_FOUND` | No such memory, profile or resource. A server's 404. |
 
+## Point in time
+
+Every memory has two timelines. Valid time is when it was true in the world: from `validFrom` until
+the first claim that closed it (`validTo`). Transaction time is when the store held it as its
+current record: from `recordedAt` until `expiredAt`.
+
+- `--as-of TIME` asks what was true at TIME (valid time).
+- `--known-at TIME` asks what the store held as current at TIME (transaction time). Given alone, it
+  also sets the valid time to TIME, so it reads the store as it stood then.
+
+TIME is an ISO-8601 instant (`2026-11-04T09:30:00Z`) or a date (`2026-11-04`, the start of that day
+in UTC). A version holds at a time when the library's `TemporalValidity` says it is valid then and,
+with `--known-at`, known then; the remote backend rebuilds the same `TemporalValidity` from the
+server's answer, so both modes decide it with the same code.
+
+## A memory's fields
+
+`get`, `remember`, `update` and `retract` write one memory, and `recall`, `list` and `history` one
+per item, with these fields in this order: `id`, `type`, `content`, `tenant`, `user`, `agent`,
+`authority`, `contentHash` (what `--if-match` names), `current` (true in the world and still the
+record, judged after the command ran), `validFrom`, `validTo`, `recordedAt`, `expiredAt`,
+`supersededBy`, `invalidations` (each with `at`, `reason`, `writerId`, `recordedAt`),
+`lastAccessedAt` and `accessCount`. A field with no value is `null`, never absent.
+
 ## Commands
 
 ### `memory`
 
 With no command, prints the usage to stderr and exits 2.
 
+### `memory remember`
+
+`memory remember TEXT` stores a memory through admission: deduplicated, contradiction-checked and
+judged by the write policy. The document is kind `remembered`, with the admission `decision`
+(`ADMITTED`, `EXACT_DUPLICATE`, `NEAR_DUPLICATE`, `CONTRADICTS`, `CONTRADICTS_UNTRUSTED`,
+`SUPERSESSION_DENIED`) and the `memory` it left in place; for an exact duplicate that is the memory
+already holding the text.
+
+- `-t`, `--type` TYPE: the memory type (default `semantic`). An unknown type exits 1, as the server
+  answers it.
+- `--authority` AUTHORITY: the write authority (default `HUMAN`); the write policy decides what it
+  may do, and a refusal exits 3.
+- `--valid-from` TIME: when it became true, if not now. Only valid time moves: the memory is still
+  recorded as known from now, so `--known-at` an earlier time does not see it.
+- `--subject` and `--predicate`: a claim, given together; a later claim about the same pair
+  supersedes this one.
+
+### `memory recall`
+
+`memory recall QUERY` returns what the principal may see, best first, as a list of kind `recall`
+whose items (kind `memory`) carry a `rank`. **It writes nothing.** Recall used to record every read
+(access count, last access), and that write-back changes later rankings; `--touch` asks for it.
+
+- `-k`, `--limit` N: how many (default 10).
+- `--as-of` TIME, `--known-at` TIME: see [Point in time](#point-in-time).
+- `-t`, `--type` TYPE: only memories of this type.
+- `--touch`: record each read. The memories returned are the same either way; only the stored
+  access count and last access differ afterwards.
+
+### `memory get`
+
+`memory get ID` shows one memory by id, any version. With `--as-of` TIME or `--known-at` TIME it
+shows the version of that memory, found from any of its versions' ids, that held then; an update
+made later does not change the answer. No such memory, or no version that held, exits 6.
+
+### `memory list`
+
+The memories the principal may read, oldest first, as a list of kind `memories`. `--current` (the
+default) shows the current ones; `--all` every version, replaced and closed ones included; giving
+both is a usage error. `-t`, `--type` TYPE narrows by type, and `--since` TIME to memories recorded,
+replaced or closed at or after TIME.
+
+### `memory update`
+
+`memory update ID` with `--text` TEXT replaces a memory with a new version under a new id, in the
+same type and scope, carrying the old metadata with the writer's `--authority` (default `HUMAN`).
+The old version is closed by a `SUPERSEDED` claim and names its replacement in `supersededBy`;
+nothing is overwritten. The document is kind `updated`, with the `decision`, the `replaced` id and the new
+`memory`. With `--if-match` HASH the update happens only if the memory's `contentHash` is still
+HASH; otherwise it exits 4 and nothing is written. A missing memory exits 6; a refusal exits 3.
+
+### `memory retract`
+
+`memory retract ID` closes a memory's valid time now under a `RETRACTED` claim. Nothing is deleted:
+it stays readable by id, in history and as of earlier times. The document is kind `retracted`.
+`--if-match` HASH makes it conditional as for `update` (exit 4 when stale).
+
+### `memory history`
+
+`memory history ID` lists every version of the memory ID belongs to, oldest first, as items of kind
+`version`, each with the journal's `decisions` about it (`seq`, `at`, `recordId`, `outcome`,
+`authority`, `subject`, `predicate`, `otherId`, `detail`). `decisions` is `null` when no journal is
+kept, which is not the same as none.
+
+### `memory log`
+
+The admission journal as the principal may read it, in sequence order, as items of kind
+`decision`: every line about a memory the principal can read. Lines naming no readable memory
+(construction records, refused candidates never stored, another agent's private memories) are left
+out. `--since` TIME keeps decisions taken at or after TIME; `--outcome` OUTCOME keeps one outcome.
+No journal exits 1.
+
+### `memory blame`
+
+`memory blame ID` lists, for each version: the `writer` (the agent the version is scoped to, else
+the user it is about), its `agent` and `authority`, when it was recorded and true, the claim that
+ended it (`endedBy`: `at`, `reason`, `writerId`, `recordedAt`), `supersededBy`, its `contentHash`
+and `content`.
+
 ### `memory config`
 
 The effective settings (`profile`, `mode`, `store`, `server`, `tenant`, `user`, `agent`, `output`,
 and the `principal` they make), followed by what the backend reports about itself:
 
-- embedded: `build`, `persistence` (the store directory) and `storeExists`;
+- embedded: `build`, `persistence` (the store directory), `storeExists`, `embedder`, `journal`,
+  `writePolicy` and `isolation`;
 - remote: the server's own `GET /api/v1/config` for the tenant and user, which includes `build`,
   `persistence` and the scope's construction.
 
@@ -144,4 +298,14 @@ that does not work.
 
 `CliParityTest` in `memory-server` boots a real server and runs every command the parser defines
 against both an embedded store and that server, comparing exit codes and document shapes; it fails
-when a command is added without a parity case.
+when a command is added without a parity case. The server is booted with an admission journal,
+agent-private isolation and a write policy admitting `HUMAN` and `AGENT`, and the embedded store is
+given the same policy through its environment, so refusals (exit 3), conflicts (exit 4) and missing
+memories (exit 6) are compared too. The embedded side embeds with the server's own embedder bean.
+Both modes use the exact-scan index there: on the server's default `vectors` index the test's stub
+embedder returned memories the exact scan drops at the similarity floor, so the modes would have
+ranked different candidates for a reason that is the index, not the command line.
+
+Three further cases compare values, not only shapes: `get --as-of` before an update returns the old
+reading, recall without `--touch` leaves access counts unchanged and with it moves them by one, and
+both modes name the same admission decisions.
