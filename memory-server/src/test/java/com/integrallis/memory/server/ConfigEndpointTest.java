@@ -114,8 +114,11 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.profile", is("adhoc")))
         // per-type TTL and forgetting (#37): printed for every registered type
         .andExpect(jsonPath("$.data['type.semantic.ttl']").exists())
-        .andExpect(jsonPath("$.data['type.episodic.ttl']").exists())
-        .andExpect(jsonPath("$.data['type.episodic.forgetting']").exists())
+        // E119 shipped the episodic and workflow decay off (#85): no built-in decays by default
+        .andExpect(jsonPath("$.data['type.episodic.ttl']", is("none")))
+        .andExpect(jsonPath("$.data['type.episodic.forgetting']", is("off")))
+        .andExpect(jsonPath("$.data['type.workflow.ttl']", is("none")))
+        .andExpect(jsonPath("$.data['type.workflow.forgetting']", is("off")))
         .andExpect(jsonPath("$.data.build").exists());
   }
 

@@ -70,4 +70,9 @@ public record MemoryTypeSpec(
   public MemoryTypeSpec withForgetting(ForgettingPolicy newForgetting) {
     return new MemoryTypeSpec(typeId, displayName, ttl, newForgetting, policy);
   }
+
+  /** The same type with another TTL policy: how a deployment opts a type into expiry. */
+  public MemoryTypeSpec withTtl(TtlPolicy newTtl) {
+    return new MemoryTypeSpec(typeId, displayName, newTtl, forgetting, policy);
+  }
 }

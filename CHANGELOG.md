@@ -158,6 +158,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
   extractor shares them; the instruction text and its digest are unchanged. The parser drops a list
   ordinal a model copies into a subject (`0. Steve Jobs`), seen on Qwen3 1.7B; a subject that is
   a number (`2004 NBA Draft`) is kept.
+- The built-in `episodic` and `workflow` types no longer decay by default (W3.8, #85). Every
+  built-in is now timeless: no TTL and no forgetting, so `/api/v1/config` reports
+  `type.episodic.ttl=none` and `type.episodic.forgetting=off`, and the same for workflow. The reason
+  is E119 (`benchmark-results/EVIDENCE.md`). The reference decay these types used to carry retired
+  gold evidence before the question was asked, under every profile, on LongMemEval-S and LoCoMo-10.
+  Under the rule #85 froze before that run, the decay ships off. The mechanism is unchanged and still
+  tested. To restore the old constants, build the memory with
+  `.types(TypeRegistry.withBuiltIns().withReferenceDecay())`, or `TypeRegistry.discover()
+  .withReferenceDecay()` on a registry with verticals. To set your own, use `TypeRegistry.override`
+  with `MemoryTypeSpec.withTtl` / `withForgetting` (`withTtl` is new). The reference constants are
+  also exposed as `TypeRegistry.referenceEpisodicTtl()`, `referenceEpisodicForgetting()`,
+  `referenceWorkflowTtl()` and `referenceWorkflowForgetting()`. The gold-survival harness
+  reproduces E119 on this build with `-Dmemory.bench.goldSurvival.referenceDecay=true`.
 - A scoped forget (W3.8, #85) now retires memories instead of deleting them, and its apply is a
   compare-and-set against the dry run. `Memory.forgetPreview` reads the selector's matches (now only
   current memories) and the segment's `Generation.stateHash()` under one hold of the write lock.

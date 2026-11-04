@@ -68,11 +68,12 @@ class GoldSurvivalTest {
   }
 
   @Test
-  void theEpisodicDefaultsRetireGoldOlderThanTheirFloorAllows() {
+  void theReferenceEpisodicDecayRetiresGoldOlderThanItsFloorAllows() {
     // Importance 0.5 under a 24-hour half-life falls below the 0.1 floor after log2(5) days, about
     // 2.32 days, and the 7-day TTL retires anything older than a week regardless.
     var cell =
-        GoldSurvival.survival(TypeRegistry.withBuiltIns(), "episodic", List.of(segment()), 0);
+        GoldSurvival.survival(
+            TypeRegistry.withBuiltIns().withReferenceDecay(), "episodic", List.of(segment()), 0);
 
     assertThat(cell.gold()).isEqualTo(3);
     assertThat(cell.surviving()).as("only the half-day-old turn").isEqualTo(1);
@@ -83,14 +84,28 @@ class GoldSurvivalTest {
         .isEqualTo(1);
 
     var later =
-        GoldSurvival.survival(TypeRegistry.withBuiltIns(), "episodic", List.of(segment()), 7);
+        GoldSurvival.survival(
+            TypeRegistry.withBuiltIns().withReferenceDecay(), "episodic", List.of(segment()), 7);
     assertThat(later.surviving()).as("a week on, nothing is left").isZero();
+  }
+
+  @Test
+  void theShippedDefaultsKeepAllGold() {
+    // E119's verdict applied: the built-ins carry no decay, so every gold turn survives.
+    for (var type : List.of("episodic", "workflow")) {
+      assertThat(
+              GoldSurvival.survival(TypeRegistry.withBuiltIns(), type, List.of(segment()), 365)
+                  .surviving())
+          .as(type)
+          .isEqualTo(3);
+    }
   }
 
   @Test
   void turningATypesLifecycleOffIsObservableInTheCell() {
     var off =
         TypeRegistry.withBuiltIns()
+            .withReferenceDecay()
             .override(
                 "episodic",
                 spec ->
