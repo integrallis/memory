@@ -63,8 +63,9 @@ final class E2eSettings {
   }
 
   /**
-   * A bearer token for the server, from {@code MEMORY_E2E_TOKEN}. The server has no authentication
-   * today; this is where #187's token enters when it lands.
+   * A bearer token for the server, from {@code MEMORY_E2E_TOKEN}, overriding the one the server
+   * generates (#187). Unset, {@link RunningServer} reads the generated token from the server's data
+   * directory, as a user would.
    */
   static Optional<String> token() {
     return Optional.ofNullable(System.getenv("MEMORY_E2E_TOKEN")).filter(t -> !t.isBlank());

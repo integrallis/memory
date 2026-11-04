@@ -61,10 +61,39 @@ texts in `/opt/java/openjdk/legal/`.
 ## Run
 
 ```bash
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 --name memory \
   -v memory-modeljars:/var/cache/modeljars \
   memory-server:local
 ```
+
+### The API token and the bind address
+
+The server is secure by default (#187). Every request except the health probes needs
+`Authorization: Bearer <token>`; without it, or with any other value, the answer is 401 with an
+empty body. On its first start the server generates the token (256 random bits) and writes it,
+mode `0600`, to `<data-dir>/token`, or to `/home/memory/.memory/token` when no data directory is
+set. Later starts reuse the file. The token is never logged, and `/api/v1/config` reports only
+where it came from (`authTokenSource`). To read it:
+
+```bash
+docker exec memory cat /home/memory/.memory/token             # no data directory
+docker exec memory cat /var/lib/memory/token                  # with MEMORY_DATA_DIR=/var/lib/memory
+curl -H "Authorization: Bearer $(docker exec memory cat /home/memory/.memory/token)" \
+  http://127.0.0.1:8080/api/v1/config
+```
+
+To supply a token instead, pass `MEMORY_TOKEN` (at least 32 characters), for example from a
+secret. `MEMORY_AUTH=none` turns authentication off: the server then logs a warning at every start
+and `/api/v1/config` reports `auth=none`. Do not use it on a port anyone else can reach.
+
+**Why the image binds 0.0.0.0.** Outside a container the server listens on `127.0.0.1` only
+(`memory.server.bind`, `MEMORY_BIND`). Inside a container, `127.0.0.1` is the container's own
+loopback interface: a port published with `-p` forwards to the container's network interface, and
+a server bound to loopback inside never sees those connections. The image therefore sets
+`MEMORY_BIND=0.0.0.0`, and the token is what protects it. Which host interfaces can reach the port
+is decided by `-p`: `-p 127.0.0.1:8080:8080`, as above, publishes it on the host's loopback only;
+`-p 8080:8080` publishes it on every host interface, where the token is then the only protection.
+`/api/v1/config` reports the address as `bind`.
 
 ### The model cache volume
 
@@ -84,11 +113,13 @@ As in the jar, memories are kept in memory only by default (`/config` reports `p
 To keep them across restarts, set a data directory and mount a volume on it:
 
 ```bash
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 --name memory \
   -v memory-modeljars:/var/cache/modeljars \
   -v memory-data:/var/lib/memory -e MEMORY_DATA_DIR=/var/lib/memory \
   memory-server:local
 ```
+
+The token then lives in the data volume (`/var/lib/memory/token`) and survives a new container.
 
 `/var/cache/modeljars` and `/var/lib/memory` are the only paths the server's user can write to.
 
@@ -100,6 +131,7 @@ with `-e`. The image sets these values explicitly, so that `docker inspect` show
 
 | Variable | Image value | Meaning |
 |---|---|---|
+| `MEMORY_BIND` | `0.0.0.0` | listen on every container interface, so a published port reaches the server; the API token is still required (see above) |
 | `MEMORY_EMBEDDER` | `gemma` | in-process embeddinggemma-300m (`minilm` is the other qualified tier) |
 | `MEMORY_FACTS` | `false` | hosted fact extraction off |
 | `MEMORY_RERANK` | `false` | hosted reranker off |
@@ -123,9 +155,12 @@ The server runs as the unprivileged user `memory` (uid 10001) and listens on por
 
 ## Readiness
 
-Use `GET /api/v1/config` as the readiness probe, and judge it by HTTP status 200, never by the
-response body. The image has no `HEALTHCHECK` because the JRE base has no HTTP client; probe from
-outside, as an orchestrator or `memory-server/docker/smoke-test.sh` does.
+Use `GET /actuator/health/readiness` as the readiness probe (and `/actuator/health/liveness` for
+liveness), and judge it by HTTP status 200, never by the response body. These are the only paths
+the server answers without the API token, and they report a status and nothing else; every other
+actuator endpoint is unexposed. Readiness turns 200 once the application has started, which
+includes opening the embedder. The image has no `HEALTHCHECK` because the JRE base has no HTTP
+client; probe from outside, as an orchestrator or `memory-server/docker/smoke-test.sh` does.
 
 ## Smoke test
 
@@ -133,9 +168,15 @@ outside, as an orchestrator or `memory-server/docker/smoke-test.sh` does.
 memory-server/docker/smoke-test.sh             # image memory-server:local
 ```
 
-The test starts the image with no API key in its environment and waits for `/api/v1/config` to
-answer 200. It then checks the following against the running container:
+The test starts the image with no API key in its environment and waits for
+`/actuator/health/readiness` to answer 200. It then checks the following against the running
+container:
 
+- Through the published port, `/config` answers 401 without a token and with a wrong one.
+- The generated token is at `/home/memory/.memory/token`, mode `600`, owned by `memory`, and does
+  not appear in the server's log. Every request below sends it, read from a header file rather than
+  a command line.
+- `/config` reports `bind=0.0.0.0` and `auth=token`.
 - `/config` reports `embedder=gemma`, and `facts`, `rerank`, `summarizer` and `consolidation` are
   all `false`.
 - `/config`'s `buildCommit` equals the image's revision label.

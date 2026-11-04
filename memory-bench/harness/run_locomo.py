@@ -44,6 +44,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
 import requests
+import server_auth
 from openai import OpenAI
 
 import locomo_scoring
@@ -168,7 +169,7 @@ def store_turn(client, text, user_id, session_id, occurred_at):
                "sessionId": session_id, "source": "locomo", "topics": ["locomo"]}
     if occurred_at is not None:
         payload["occurredAt"] = occurred_at.isoformat().replace("+00:00", "Z")
-    response = requests.post(f"{client.base_url}/api/v1/memories", json=payload, timeout=1800)
+    response = requests.post(f"{client.base_url}/api/v1/memories", json=payload, headers=server_auth.headers(), timeout=1800)
     response.raise_for_status()
     return response.json().get("data", {}).get("id")
 

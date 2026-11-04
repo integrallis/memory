@@ -4,6 +4,46 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+### Security
+- memory-server is secure by default (#187). Before this it listened on every interface and
+  served every endpoint without authentication, so anyone who could reach the port could read,
+  write, retire and erase memory.
+  - **Bind:** `127.0.0.1` unless `memory.server.bind` (`MEMORY_BIND`) names another address. The
+    container image sets `MEMORY_BIND=0.0.0.0`, because a loopback bind inside a container cannot
+    be published; `docs/container-image.md` says why and how to read the token there.
+  - **Token:** every request except `/actuator/health` and its `readiness` and `liveness` groups
+    needs `Authorization: Bearer <token>`. A missing or wrong token gets 401 with an empty body and
+    `WWW-Authenticate: Bearer`, from a servlet filter, before any controller, body parser or
+    validator runs. The token is compared by SHA-256 digest with `MessageDigest.isEqual`. On the
+    first start the server generates 256 bits from `SecureRandom` and writes them, mode `0600`, to
+    `<data-dir>/token`, or `~/.memory/token` without a data directory; later starts reuse the file.
+    A token file that group or others can read stops the server. `memory.server.token`
+    (`MEMORY_TOKEN`, at least 32 characters) supplies the token instead. The token is never logged
+    or reported.
+  - **Delegated routes:** the opt-in structured, guarded and CANTOR routes already authenticate
+    with their own deployment credentials in the same header. While switched on, the filter checks
+    those credentials for those prefixes instead of the server's token. Switched off, their
+    prefixes need the server's token like any other path.
+  - **Opt-out:** `memory.server.auth=none` (`MEMORY_AUTH`) serves without a token and logs a
+    warning at every start. Setting it together with a token stops the server.
+  - **Reporting:** `/api/v1/config` reports `bind`, `auth` (`token` or `none`), `authTokenSource`
+    (the file or the property, never the token) and `authDelegated`.
+  - **Readiness:** readiness is `/actuator/health/readiness`, from Spring Boot Actuator. Only the
+    health endpoint is exposed, without details or components. `/api/v1/config` now needs the
+    token, so it no longer serves as a readiness probe.
+  - **Callers updated:**
+    - the CLI's remote backend sends the token from `MEMORY_TOKEN`, `MEMORY_TOKEN_FILE` or
+      `~/.memory/token`, and reports a 401 with where it looked;
+    - the e2e suite waits on readiness and reads the token from the server's data directory;
+    - the container smoke test checks the 401s and uses the generated token;
+    - every memory-bench harness script that calls the server sends the token through
+      `server_auth.py`, which reads `MEMORY_AUTH=none`, `MEMORY_TOKEN`, `MEMORY_TOKEN_FILE`,
+      `MEMORY_DATA_DIR` or `~/.memory/token`, and stops with that list when it finds none;
+    - `replicates.sh`, `bench-box.sh` and the W0 `run-arm.sh` read the token file.
+  - **Tests:** a route-coverage test calls every handler mapped in the default, structured and
+    guarded-plus-CANTOR deployments without a credential and with a wrong one, so a new controller
+    cannot ship unauthenticated.
+
 ### Fixed
 - `./gradlew javadoc` failed on main in memory-api (`VerticalTypes`: unresolved link to
   `PredicateVocabulary#fromTsv`), memory-core (`MemoryStore.verify`: `@param` named a parameter

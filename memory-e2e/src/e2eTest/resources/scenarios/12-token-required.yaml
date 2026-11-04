@@ -1,0 +1,60 @@
+name: token-required
+source: "#187 secure by default; ApiTokenFilter and memory.server.auth/token (memory-server application.yml)"
+story: >-
+  A server I have just started cannot be read or written by anyone who does not hold its token:
+  a request without it, or with the wrong one, is refused with nothing in the answer; the token the
+  server generated in its data directory lets me in, and survives a restart; readiness is the one
+  thing anyone may ask.
+steps:
+  - note: no token at all - the server's configuration is not readable
+    request: {method: GET, path: /api/v1/config, auth: none}
+    expect:
+      status: 401
+      excludes: ["retrieval", "embedder", "success"]
+  - note: nor writable
+    request:
+      method: POST
+      path: /api/v1/memories
+      auth: none
+      body: {userId: mallory, authority: HUMAN, memoryType: semantic, text: "Mallory was here."}
+    expect: {status: 401}
+  - note: nor searchable
+    request:
+      method: POST
+      path: /api/v1/memories/search
+      auth: none
+      body: {userId: alice, query: "anything", limit: 5}
+    expect: {status: 401}
+  - note: a well-formed bearer value that is not the token
+    request: {method: GET, path: /api/v1/config, auth: wrong}
+    expect: {status: 401, excludes: ["retrieval"]}
+  - note: readiness answers without a token, and says nothing but its status
+    request: {method: GET, path: /actuator/health/readiness, auth: none}
+    expect:
+      fields: {status: UP}
+      excludes: ["components", "details"]
+  - note: with the token the server generated, the same calls work
+    remember: {userId: alice, authority: HUMAN, text: "The lighthouse keeper is named Ada."}
+  - recall: {userId: alice, query: "Who keeps the lighthouse?", limit: 3}
+    expect:
+      top: {k: 1, text: "lighthouse keeper is named Ada"}
+  - note: the server reports how it is protected, and never the token itself
+    config: {}
+    expect:
+      fields:
+        data.auth: token
+        data.authTokenSource: "generated ${dataDir}/token"
+        data.bind: 127.0.0.1
+      excludes: ["${token}"]
+  - restart: {}
+  - note: after a restart the token on disk is reused, not replaced
+    config: {}
+    expect:
+      fields:
+        data.auth: token
+        data.authTokenSource: "file ${dataDir}/token"
+  - recall: {userId: alice, query: "Who keeps the lighthouse?", limit: 3}
+    expect:
+      top: {k: 1, text: "lighthouse keeper is named Ada"}
+  - request: {method: GET, path: /api/v1/config, auth: none}
+    expect: {status: 401}

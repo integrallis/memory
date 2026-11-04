@@ -52,13 +52,26 @@ final class ServerClient {
     return base;
   }
 
+  /** The token this client sends, when it has one. */
+  Optional<String> token() {
+    return token;
+  }
+
   Response get(String path) {
     return send("GET", path, null);
   }
 
   Response send(String method, String path, Object body) {
+    return send(method, path, body, token.map(t -> "Bearer " + t));
+  }
+
+  /**
+   * One request with an explicit {@code Authorization} header value, or none: how a scenario sends
+   * what an unauthenticated or mistaken client would (#187).
+   */
+  Response send(String method, String path, Object body, Optional<String> authorization) {
     var builder = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofMinutes(30));
-    token.ifPresent(t -> builder.header("Authorization", "Bearer " + t));
+    authorization.ifPresent(value -> builder.header("Authorization", value));
     if (body == null) {
       builder.method(method, HttpRequest.BodyPublishers.noBody());
     } else {

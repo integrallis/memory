@@ -55,6 +55,12 @@
   }, {
     "name" : "MEMORY_OUTPUT",
     "sets" : "-o"
+  }, {
+    "name" : "MEMORY_TOKEN",
+    "sets" : "the memory-server's API token (remote)"
+  }, {
+    "name" : "MEMORY_TOKEN_FILE",
+    "sets" : "a file holding the memory-server's API token (remote)"
   } ],
   "commands" : [ {
     "path" : "memory",

@@ -52,13 +52,18 @@ public interface Backend extends AutoCloseable {
    * The backend the settings select.
    *
    * @param settings the resolved settings
+   * @param env the process environment, for the server's API token in remote mode
    * @return the backend; the caller closes it
    */
-  static Backend open(Settings settings) {
+  static Backend open(Settings settings, CliEnvironment env) {
     return switch (settings.mode()) {
       case "embedded" -> new EmbeddedBackend(settings.store().orElseThrow());
       case "remote" ->
-          new RemoteBackend(settings.server().orElseThrow(), settings.tenant(), settings.user());
+          new RemoteBackend(
+              settings.server().orElseThrow(),
+              settings.tenant(),
+              settings.user(),
+              ServerToken.resolve(env));
       default -> throw new IllegalStateException("unknown mode " + settings.mode());
     };
   }

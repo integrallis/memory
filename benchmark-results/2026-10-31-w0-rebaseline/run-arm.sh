@@ -12,12 +12,16 @@ exec java --add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED 
   -Dvectors.gguf.threads=3 -jar /root/memory-server.jar
 EOS
 ssh root@"$ip" 'chmod +x /root/start-server.sh; nohup /root/start-server.sh > /root/server.log 2>&1 & sleep 1; echo server-started'
-for i in $(seq 1 90); do ssh root@"$ip" 'curl -sf -m 3 http://localhost:8080/api/v1/config >/dev/null' && break; sleep 5; done
-ssh root@"$ip" 'curl -s http://localhost:8080/api/v1/config'; echo
+# Updated for #187 (after W0 ran): a current jar requires the API token it generates at
+# /root/.memory/token, and serves readiness without it. The jar W0 measured had neither; against it,
+# use the /api/v1/config readiness poll and no token, as this script did when W0 ran.
+for i in $(seq 1 90); do ssh root@"$ip" 'curl -sf -m 3 http://localhost:8080/actuator/health/readiness >/dev/null' && break; sleep 5; done
+ssh root@"$ip" 'umask 077; printf "Authorization: Bearer %s\n" "$(cat /root/.memory/token)" > /root/memory-auth.header; curl -s -H @/root/memory-auth.header http://localhost:8080/api/v1/config'; echo
 ssh root@"$ip" "cat > /root/run-arm-remote.sh" <<EOS
 #!/usr/bin/env bash
 set -uo pipefail
 export OPENAI_API_KEY=\$(cat /root/.openai_key)
+export MEMORY_TOKEN_FILE=/root/.memory/token
 cd /root/harness
 /root/venv/bin/python -u preflight.py --base-url http://localhost:8080 --competency Conflict_Resolution --arm walk --require facts=true --require graphHops=3 --require supersede=true 2>&1 | tee /root/preflight.log
 test \${PIPESTATUS[0]} -eq 0 || { echo "PREFLIGHT FAILED"; exit 2; }

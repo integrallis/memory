@@ -71,6 +71,10 @@ final class SchemaCommand extends SubCommand {
     environment.add(variable(Settings.PROFILE_VARIABLE, "--profile"));
     Settings.VARIABLES.forEach(
         (key, name) -> environment.add(variable(name, key.equals("output") ? "-o" : "--" + key)));
+    environment.add(variable(ServerToken.TOKEN_VARIABLE, "the memory-server's API token (remote)"));
+    environment.add(
+        variable(
+            ServerToken.FILE_VARIABLE, "a file holding the memory-server's API token (remote)"));
     fields.put("environment", environment);
     var commands = new ArrayList<Map<String, Object>>();
     collect(root, commands);

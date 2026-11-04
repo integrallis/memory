@@ -88,6 +88,9 @@ class CliParityTest {
 
   @LocalServerPort int port;
 
+  @org.springframework.beans.factory.annotation.Value("${memory.server.token}")
+  String token;
+
   @TempDir Path temp;
 
   private Path embeddedHome;
@@ -199,7 +202,8 @@ class CliParityTest {
     assertThat(fromServer.get("reported").get("persistence").asString()).isEqualTo("off");
   }
 
-  private Run run(Path home, List<String> args) {
+  @Test
+  void theRemoteBackendWithoutTheServersTokenIsRefusedAndToldWhy() {
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
     int exit;
@@ -207,7 +211,32 @@ class CliParityTest {
         var errStream = new PrintStream(err, true, StandardCharsets.UTF_8)) {
       var env =
           new CliEnvironment(
-              Map.of("MEMORY_HOME", home.toString()), home, "jordan", outStream, errStream);
+              Map.of("MEMORY_HOME", remoteHome.toString()),
+              remoteHome,
+              "jordan",
+              outStream,
+              errStream);
+      exit = MemoryCli.run(env, new String[] {"--server", "http://127.0.0.1:" + port, "config"});
+    }
+    assertThat(exit).isEqualTo(1);
+    assertThat(err.toString(StandardCharsets.UTF_8)).contains("HTTP 401").contains("MEMORY_TOKEN");
+  }
+
+  private Run run(Path home, List<String> args) {
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+    int exit;
+    try (var outStream = new PrintStream(out, true, StandardCharsets.UTF_8);
+        var errStream = new PrintStream(err, true, StandardCharsets.UTF_8)) {
+      // The server's API token (#187) in both modes: the embedded backend ignores it, and a
+      // variable only one mode saw would make the two runs differ in more than their backend.
+      var env =
+          new CliEnvironment(
+              Map.of("MEMORY_HOME", home.toString(), "MEMORY_TOKEN", token),
+              home,
+              "jordan",
+              outStream,
+              errStream);
       exit = MemoryCli.run(env, args.toArray(String[]::new));
     }
     return new Run(

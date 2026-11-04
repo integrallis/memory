@@ -20,7 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +40,7 @@ class RemoteBackendTest {
 
   private HttpServer server;
   private final AtomicReference<String> lastQuery = new AtomicReference<>();
+  private final AtomicReference<String> lastAuthorization = new AtomicReference<>();
   private volatile int status = 200;
   private volatile String body =
       "{\"success\":true,\"data\":{\"build\":\"0.0.1\",\"persistence\":\"off\"}}";
@@ -49,6 +52,13 @@ class RemoteBackendTest {
         "/api/v1/config",
         exchange -> {
           lastQuery.set(exchange.getRequestURI().getRawQuery());
+          lastAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+          if (status == 401) {
+            // As memory-server answers (#187): the status and nothing else.
+            exchange.sendResponseHeaders(401, -1);
+            exchange.close();
+            return;
+          }
           var bytes = body.getBytes(StandardCharsets.UTF_8);
           exchange.getResponseHeaders().add("Content-Type", "application/json");
           exchange.sendResponseHeaders(status, bytes.length);
@@ -97,6 +107,71 @@ class RemoteBackendTest {
           .contains(String.valueOf(mapping[0]))
           .contains("nope");
     }
+  }
+
+  private static final String TOKEN = "cli-test-token-0123456789abcdef0123456789";
+
+  @Test
+  void theTokenFromMemoryTokenIsSentAsABearerCredential() {
+    var run = CliRun.in(home, Map.of("MEMORY_TOKEN", TOKEN), "--server", url(), "config");
+    assertThat(run.exit()).isZero();
+    assertThat(lastAuthorization.get()).isEqualTo("Bearer " + TOKEN);
+  }
+
+  @Test
+  void theTokenIsReadFromMemoryTokenFile() throws Exception {
+    var file = Files.writeString(home.resolve("server-token"), TOKEN + "\n");
+    var run =
+        CliRun.in(home, Map.of("MEMORY_TOKEN_FILE", file.toString()), "--server", url(), "config");
+    assertThat(run.exit()).isZero();
+    assertThat(lastAuthorization.get()).isEqualTo("Bearer " + TOKEN);
+  }
+
+  @Test
+  void theTokenIsReadFromTheServersDefaultFileUnderTheHomeDirectory() throws Exception {
+    // CliRun's user home is `home`: a server run by this user without a data directory writes here.
+    Files.createDirectories(home.resolve(".memory"));
+    Files.writeString(home.resolve(".memory").resolve("token"), TOKEN);
+    assertThat(CliRun.in(home, "--server", url(), "config").exit()).isZero();
+    assertThat(lastAuthorization.get()).isEqualTo("Bearer " + TOKEN);
+  }
+
+  @Test
+  void withNoTokenAnywhereNoHeaderIsSent() {
+    assertThat(CliRun.in(home, "--server", url(), "config").exit()).isZero();
+    assertThat(lastAuthorization.get()).isNull();
+  }
+
+  @Test
+  void a401SaysTheTokenIsMissingOrWrongAndWhereItLookedWithoutPrintingIt() {
+    status = 401;
+    var missing = CliRun.in(home, "--server", url(), "config", "-o", "json");
+    assertThat(missing.exit()).isEqualTo(ExitCode.ERROR.code());
+    assertThat(missing.errorJson().get("message").asString())
+        .contains("401")
+        .contains("none was found")
+        .contains("MEMORY_TOKEN");
+
+    var wrong =
+        CliRun.in(home, Map.of("MEMORY_TOKEN", TOKEN), "--server", url(), "config", "-o", "json");
+    assertThat(wrong.exit()).isEqualTo(ExitCode.ERROR.code());
+    assertThat(wrong.errorJson().get("message").asString())
+        .contains("from env MEMORY_TOKEN")
+        .doesNotContain(TOKEN);
+    assertThat(wrong.out() + wrong.err()).doesNotContain(TOKEN);
+  }
+
+  @Test
+  void anUnreadableTokenFileIsAnError() {
+    var run =
+        CliRun.in(
+            home,
+            Map.of("MEMORY_TOKEN_FILE", home.resolve("absent").toString()),
+            "--server",
+            url(),
+            "config");
+    assertThat(run.exit()).isEqualTo(ExitCode.ERROR.code());
+    assertThat(run.err()).contains("cannot read the token file");
   }
 
   @Test

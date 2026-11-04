@@ -37,6 +37,10 @@ import tools.jackson.databind.json.JsonMapper;
  * error}}; a status is turned into the exit code a script can branch on (403 refused, 404 not
  * found, 409 and 412 conflict, anything else an error), and a body that is not the envelope is an
  * error rather than something to guess at.
+ *
+ * <p>Every request carries the server's API token (#187) as {@code Authorization: Bearer}, when
+ * {@link ServerToken} found one. A 401 is reported as a missing or wrong token, with where the CLI
+ * looked; the server sends no body with it, and the token itself is never printed.
  */
 final class RemoteBackend implements Backend {
 
@@ -47,12 +51,14 @@ final class RemoteBackend implements Backend {
   private final URI server;
   private final String tenant;
   private final String user;
+  private final ServerToken token;
   private final HttpClient http;
 
-  RemoteBackend(URI server, String tenant, String user) {
+  RemoteBackend(URI server, String tenant, String user, ServerToken token) {
     this.server = Objects.requireNonNull(server, "server");
     this.tenant = Objects.requireNonNull(tenant, "tenant");
     this.user = Objects.requireNonNull(user, "user");
+    this.token = Objects.requireNonNull(token, "token");
     this.http = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
   }
 
@@ -91,12 +97,12 @@ final class RemoteBackend implements Backend {
   }
 
   private JsonNode get(String pathAndQuery) {
-    var request =
+    var builder =
         HttpRequest.newBuilder(URI.create(server + pathAndQuery))
             .timeout(REQUEST_TIMEOUT)
-            .header("Accept", "application/json")
-            .GET()
-            .build();
+            .header("Accept", "application/json");
+    token.token().ifPresent(value -> builder.header("Authorization", "Bearer " + value));
+    var request = builder.GET().build();
     HttpResponse<String> response;
     try {
       response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -110,8 +116,23 @@ final class RemoteBackend implements Backend {
       Thread.currentThread().interrupt();
       throw new CliException(ExitCode.ERROR, "interrupted while calling " + server, e);
     }
-    var envelope = envelopeOf(response);
     var status = response.statusCode();
+    if (status == 401) {
+      throw new CliException(
+          ExitCode.ERROR,
+          "memory-server at "
+              + server
+              + " answered HTTP 401: it requires its API token, and "
+              + (token.token().isPresent()
+                  ? "the one sent (from " + token.source() + ") is not it"
+                  : "none was found (" + token.source() + ")")
+              + ". Set "
+              + ServerToken.TOKEN_VARIABLE
+              + ", or "
+              + ServerToken.FILE_VARIABLE
+              + " to the server's <data-dir>/token");
+    }
+    var envelope = envelopeOf(response);
     if (status >= 200 && status < 300 && envelope.path("success").asBoolean(false)) {
       return envelope.get("data");
     }

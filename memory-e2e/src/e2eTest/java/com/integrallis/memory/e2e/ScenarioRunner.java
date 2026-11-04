@@ -63,6 +63,8 @@ final class ScenarioRunner {
     this.server = server;
     variables.put("scenarioStart", Instant.now().toString());
     variables.put("dataDir", server.dataDir().toString());
+    // The server's token, so a scenario can assert that no answer ever carries it (#187).
+    server.client().token().ifPresent(token -> variables.put("token", token));
   }
 
   void run() {
@@ -208,6 +210,24 @@ final class ScenarioRunner {
               null);
       // ConfigController.java:169.
       case "config" -> http.get("/api/v1/config");
+      // Any route, with the credential a scenario chooses (#187): auth token (the default, the
+      // server's own), none (no Authorization header) or wrong (a well-formed bearer value that is
+      // not the token). method defaults to GET; body is sent as JSON when given.
+      case "request" -> {
+        var body = args.get("body");
+        yield http.send(
+            args.path("method").asText("GET"),
+            args.path("path").asText(),
+            body == null || body.isNull() ? null : body,
+            authorization(args.path("auth").asText("token"), http));
+      }
+      // Whether anything accepts a connection on the server's port at a local address that is not
+      // loopback (#187). Every such address is tried; with none, the scenario is skipped and says
+      // so.
+      case "probe.offLoopback" -> {
+        OffLoopbackProbe.assertNotListening(server.port());
+        yield null;
+      }
       case "restart" -> {
         server.restart();
         assertConfig();
@@ -218,6 +238,16 @@ final class ScenarioRunner {
         yield null;
       }
       default -> throw new IllegalArgumentException("unknown step kind '" + kind + "'");
+    };
+  }
+
+  private static java.util.Optional<String> authorization(String auth, ServerClient http) {
+    return switch (auth) {
+      case "token" -> http.token().map(t -> "Bearer " + t);
+      case "none" -> java.util.Optional.empty();
+      case "wrong" -> java.util.Optional.of("Bearer not-the-server-token-0123456789abcdef");
+      default ->
+          throw new IllegalArgumentException("auth is token, none or wrong; not '" + auth + "'");
     };
   }
 

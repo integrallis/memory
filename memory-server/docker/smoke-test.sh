@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Smoke test for the memory-server image (#86). Local and CI run this same script.
 #
-# Starts the image with no API key in its environment, waits for /api/v1/config to answer 200
-# (readiness by HTTP status, never by body), then asserts from the running server and process:
+# Starts the image with no API key in its environment, waits for /actuator/health/readiness to
+# answer 200 (readiness by HTTP status, never by body; the one path open without the API token),
+# then asserts from the running server and process:
+#   - secure by default (#187): without the token, or with a wrong one, /config answers 401 even
+#     though the container binds every interface; the token the server generated is read out of
+#     the container and every request below carries it; /config reports bind=0.0.0.0, auth=token;
 #   - /config reports the local-only profile: embedder=gemma, and facts, rerank, summarizer and
 #     consolidation all false;
 #   - /config's buildCommit equals the commit recorded in the image's revision label, which
@@ -30,7 +34,11 @@ fail() {
   docker logs --tail 80 "$name" >&2 || true
   exit 1
 }
-cleanup() { docker rm -f "$name" > /dev/null 2>&1 || true; }
+# The token travels in a header file only this user can read, never on a command line or in a log.
+secrets="$(mktemp -d)"
+chmod 700 "$secrets"
+auth_header="$secrets/authorization"
+cleanup() { docker rm -f "$name" > /dev/null 2>&1 || true; rm -rf "$secrets"; }
 trap cleanup EXIT
 
 expected_commit="$(docker image inspect "$image" \
@@ -43,7 +51,8 @@ started=$(date +%s)
 docker run --detach --name "$name" --publish 127.0.0.1::8080 \
   --volume "$volume:/var/cache/modeljars" "$image" > /dev/null
 port="$(docker port "$name" 8080/tcp | head -n1 | sed 's/.*://')"
-base="http://127.0.0.1:$port/api/v1"
+root="http://127.0.0.1:$port"
+base="$root/api/v1"
 echo "container $name on port $port, cache volume $volume"
 
 if docker exec "$name" printenv OPENAI_API_KEY > /dev/null 2>&1; then
@@ -52,22 +61,50 @@ fi
 
 status=000
 while :; do
-  status="$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/config" || true)"
+  status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+    "$root/actuator/health/readiness" || true)"
   [ "$status" = "200" ] && break
   [ "$(docker inspect --format '{{.State.Running}}' "$name")" = "true" ] \
-    || fail "container exited before /config answered"
+    || fail "container exited before readiness answered"
   [ $(( $(date +%s) - started )) -lt "$timeout" ] \
-    || fail "/config did not answer 200 within ${timeout}s (last status $status)"
+    || fail "/actuator/health/readiness did not answer 200 within ${timeout}s (last status $status)"
   sleep 2
 done
 ready=$(date +%s)
-echo "ready: /config answered 200 after $(( ready - started ))s"
+echo "ready: /actuator/health/readiness answered 200 after $(( ready - started ))s"
 
-config="$(curl --silent --fail "$base/config")"
+# Secure by default (#187), checked through the published port: nothing without the token.
+for attempt in none wrong; do
+  if [ "$attempt" = none ]; then
+    status="$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/config")"
+  else
+    status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+      -H 'Authorization: Bearer not-the-server-token-0123456789abcdef' "$base/config")"
+  fi
+  [ "$status" = "401" ] || fail "/config answered $status with $attempt token; expected 401"
+done
+echo "  /config without a token and with a wrong one: 401"
+
+# The token the server generated: no data directory is set, so it is in the server user's home.
+token="$(docker exec "$name" cat /home/memory/.memory/token)" \
+  || fail "no generated token at /home/memory/.memory/token"
+[ -n "$token" ] || fail "the generated token file is empty"
+perms="$(docker exec "$name" stat -c '%a %U' /home/memory/.memory/token)"
+[ "$perms" = "600 memory" ] || fail "token file is '$perms', expected '600 memory'"
+printf 'Authorization: Bearer %s\n' "$token" > "$auth_header"
+startup_log="$(docker logs "$name" 2>&1)"
+case "$startup_log" in *"$token"*) fail "the server logged its token" ;; esac
+unset token startup_log
+echo "  token file: mode 600, owned by memory; not in the log"
+
+config="$(curl --silent --fail -H @"$auth_header" "$base/config")" \
+  || fail "/config with the generated token failed"
 CONFIG="$config" EXPECTED_COMMIT="$expected_commit" python3 - <<'PY' || fail "config assertions"
 import json, os, sys
 data = json.loads(os.environ["CONFIG"])["data"]
 expected = {
+    "bind": "0.0.0.0",
+    "auth": "token",
     "embedder": "gemma",
     "facts": "false",
     "rerank": "false",
@@ -76,8 +113,9 @@ expected = {
     "buildCommit": os.environ["EXPECTED_COMMIT"],
 }
 bad = {k: (v, data.get(k)) for k, v in expected.items() if data.get(k) != v}
-for key in ("build", "buildCommit", "embedder", "embeddingRecipe", "facts", "rerank",
-            "summarizer", "consolidation", "persistence", "index", "retrieval"):
+for key in ("bind", "auth", "authTokenSource", "build", "buildCommit", "embedder",
+            "embeddingRecipe", "facts", "rerank", "summarizer", "consolidation", "persistence",
+            "index", "retrieval"):
     print(f"  {key}={data.get(key)}")
 if bad:
     print("mismatched (expected, actual): " + repr(bad), file=sys.stderr)
@@ -86,11 +124,11 @@ PY
 
 text="The container smoke test stored this sentence about a lighthouse keeper named Ada."
 store_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
-  -H 'Content-Type: application/json' -X POST "$base/memories" \
+  -H @"$auth_header" -H 'Content-Type: application/json' -X POST "$base/memories" \
   -d "{\"text\":\"$text\",\"memoryType\":\"semantic\",\"userId\":\"smoke\",\"authority\":\"HUMAN\"}")"
 case "$store_status" in 2??) ;; *) fail "store answered $store_status" ;; esac
 
-search="$(curl --silent --fail -H 'Content-Type: application/json' -X POST \
+search="$(curl --silent --fail -H @"$auth_header" -H 'Content-Type: application/json' -X POST \
   "$base/memories/search" -d '{"query":"Who keeps the lighthouse?","userId":"smoke","limit":5}')" \
   || fail "search request failed"
 recalled=$(date +%s)

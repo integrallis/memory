@@ -46,6 +46,15 @@ These are accepted before or after any command (`memory -o json config` and
 
 `MEMORY_HOME` (default `~/.memory`) holds the profiles and the default store.
 
+### The server's API token
+
+A memory-server requires its API token on every request (#187). In remote mode the CLI sends it as
+`Authorization: Bearer`, taken from the first of: `MEMORY_TOKEN` (the token itself);
+`MEMORY_TOKEN_FILE` (a file holding it, such as the server's `<data-dir>/token`); and
+`~/.memory/token`, where a server started by the same user without a data directory writes it. The
+token is not a setting: profiles do not store it, and `memory config` never prints it. A server that
+answers 401 is reported as exit 1 (`ERROR`), with where the CLI looked for the token.
+
 ### Precedence
 
 Highest first: a flag, an environment variable, the selected profile, the default. The backend is
@@ -76,7 +85,7 @@ and the write policy apply exactly as on every other surface.
 | Code | Name | Meaning |
 | --- | --- | --- |
 | 0 | `OK` | Success. |
-| 1 | `ERROR` | Anything else, including a server that cannot be reached or an answer that is not a memory-server response. |
+| 1 | `ERROR` | Anything else, including a server that cannot be reached, a server's 401 (no API token, or the wrong one), or an answer that is not a memory-server response. |
 | 2 | `USAGE` | Unknown command or option, an invalid value, two backends at one level, no command. |
 | 3 | `REFUSED` | Refused by policy: access, a read-only attachment, agent isolation, write authority. A server's 403. |
 | 4 | `CONFLICT` | A stale content hash (a server's 409 or 412), or a target that already exists. |

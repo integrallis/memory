@@ -3,9 +3,38 @@
 # gemma + hybrid is the measured-best JVM-only retrieval configuration (EVIDENCE.md).
 server:
   port: 8080
+  # Loopback only unless memory.server.bind says otherwise (#187); the container image sets
+  # MEMORY_BIND=0.0.0.0 because a loopback bind inside a container cannot be published.
+  address: ${memory.server.bind}
+
+# Readiness and liveness (#187): /actuator/health and its readiness and liveness groups are the
+# only paths served without the API token, and they answer with a status and nothing else. Every
+# other actuator endpoint stays unexposed; health is the only one included.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
 
 memory:
   server:
+    # Secure by default (#187). The listen address, 127.0.0.1 unless set. Another address (0.0.0.0
+    # for every interface) is an explicit choice, and the token below is still required on it.
+    bind: ${MEMORY_BIND:127.0.0.1}
+    # token (the default): every request but the health probes needs `Authorization: Bearer
+    # <token>`. none: no authentication at all; logged as a warning at every start and reported as
+    # auth=none on /api/v1/config. Anything else stops the server.
+    auth: ${MEMORY_AUTH:token}
+    # The token. Empty means the server reads <data-dir>/token, or ~/.memory/token without a data
+    # directory, and generates it there (256 random bits, mode 0600) on the first start. Never
+    # logged, never reported; /api/v1/config says only where it came from.
+    token: ${MEMORY_TOKEN:}
     # Where memories live between restarts; empty = in-memory only.
     data-dir: ${MEMORY_DATA_DIR:}
     embedder: ${MEMORY_EMBEDDER:gemma} # gemma | minilm

@@ -89,6 +89,17 @@ public class ConfigController {
   @org.springframework.beans.factory.annotation.Autowired
   private com.integrallis.memory.server.profile.MemoryProfile profile;
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.integrallis.memory.server.access.ApiAccess access;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.integrallis.memory.server.access.ApiAccessConfiguration.Bind bind;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.beans.factory.ObjectProvider<
+          com.integrallis.memory.server.access.RouteCredentials>
+      delegatedCredentials;
+
   private final boolean erasureEnabled;
   private final ErasureAuthority erasureAuthority;
   private final com.integrallis.memory.facade.Memory memory;
@@ -174,6 +185,23 @@ public class ConfigController {
     config.put("build", ServerConstruction.buildVersion());
     // The source commit (#55): the version above is a SNAPSHOT string shared by every build.
     config.put("buildCommit", ServerConstruction.buildCommit());
+    // Who can reach this server and what they must present (#187): the listen address, the auth
+    // mode, where the token came from (a file path or the property name, never the token), and any
+    // route family that checks its own deployment credentials instead.
+    config.put("bind", bind.address());
+    config.put("auth", access.mode());
+    config.put("authTokenSource", access.tokenSource());
+    var delegated = new StringBuilder();
+    delegatedCredentials
+        .orderedStream()
+        .forEach(
+            family ->
+                delegated
+                    .append(delegated.isEmpty() ? "" : ", ")
+                    .append(family.prefix())
+                    .append("** by ")
+                    .append(family.credentials()));
+    config.put("authDelegated", delegated.isEmpty() ? "none" : delegated.toString());
     config.put("retrieval", retrieval.describe());
     config.put("graphHops", String.valueOf(retrieval.graphHops()));
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
