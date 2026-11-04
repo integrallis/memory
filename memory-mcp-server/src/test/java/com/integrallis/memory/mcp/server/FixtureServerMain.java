@@ -42,6 +42,8 @@ public final class FixtureServerMain {
   static final ResourceDescriptor DB = new ResourceDescriptor("north", "db", "prod", "owner");
   static final ResourceDescriptor WEB = new ResourceDescriptor("north", "web", "prod", "owner");
 
+  static final String MALLORY_SECRET = "Mallory's locker code is 4417.";
+
   static final Embedder EMBEDDER =
       new Embedder() {
         @Override
@@ -76,6 +78,15 @@ public final class FixtureServerMain {
       if (answer.startsWith("Not permitted") || answer.startsWith("Cannot")) {
         throw new IllegalStateException(answer);
       }
+    }
+    // Another user's memory in the same store, which a server acting for jordan must never serve.
+    var answer =
+        tools
+            .tool("memory_store")
+            .orElseThrow()
+            .call(Map.of("text", MALLORY_SECRET, "userId", "mallory"));
+    if (answer.startsWith("Not permitted") || answer.startsWith("Cannot")) {
+      throw new IllegalStateException(answer);
     }
     return memory;
   }
