@@ -1,0 +1,23 @@
+{
+  "model" : "modeljars:org.modeljars.huggingface:ggml-org.smollm3-3b-gguf.q4_k_m:3.0.0-q4_k_m.2",
+  "chunks" : 20,
+  "maxOutputTokens" : 2048,
+  "scoreableSentences" : 1449,
+  "covered" : 227,
+  "recall" : 0.15665976535541754,
+  "extracted" : 1435,
+  "supported" : 257,
+  "precision" : 0.17909407665505225,
+  "callFailures" : 0,
+  "strippedThinking" : 0,
+  "loadMs" : 11047,
+  "extractMsTotal" : 6582709,
+  "wallMs" : 6582725,
+  "workers" : 1,
+  "batch" : 1,
+  "chunksPerHour" : 10.937719561427828,
+  "dump" : "cr-chunks-32k-64k.json",
+  "javaVersion" : "25.0.4.1",
+  "cpus" : 8,
+  "finishedAt" : "2026-11-04T00:12:14.454354743Z"
+}
