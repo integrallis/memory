@@ -61,6 +61,8 @@ dependencies {
     // loading/session state; the provider-neutral router owns the explicit turn decision.
     implementation("org.modeljars:modeljars:${providers.gradleProperty("modeljarsVersion").get()}")
     implementation("com.integrallis:models-router:${providers.gradleProperty("modelsVersion").get()}")
+    // RerankWindowProbe reads the rerankers' own tokenizers to count silent truncation (#134 S3).
+    implementation("com.integrallis:backend-java:${providers.gradleProperty("modelsVersion").get()}")
 
     // Reading the published evaluation datasets. A benchmark-only dependency; nothing the library
     // publishes parses JSON.
@@ -114,6 +116,14 @@ tasks.register<JavaExec>("mergeEmbeddingCaches") {
     group = "application"
     description = "Merges embedding caches written by separate runs into one file."
     mainClass.set("com.integrallis.memory.bench.MergeEmbeddingCaches")
+    classpath = sourceSets["main"].runtimeClasspath
+}
+
+// Counts recorded rerank pairs over each reranker's window (#134 S3).
+tasks.register<JavaExec>("rerankWindowProbe") {
+    group = "application"
+    description = "Counts rerank pairs that exceed each reranker's token window."
+    mainClass.set("com.integrallis.memory.bench.RerankWindowProbe")
     classpath = sourceSets["main"].runtimeClasspath
 }
 

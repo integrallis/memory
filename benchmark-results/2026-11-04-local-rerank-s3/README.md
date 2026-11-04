@@ -157,3 +157,68 @@ three rounded shard means, as its README already explains.
 **Redaction.** The scratch-cache path in the committed logs is shown as `<scratch>` (a
 machine-local temporary directory); nothing else in `raw/` was edited, and `summarize.py`
 regenerates `results.md` identically from the redacted logs.
+
+## Addendum A1 — second dataset and truncation (written 2026-11-04, before either ran)
+
+The protocol above requires a second dataset before MiniLM-L6 can become the default. This
+addendum fixes that comparison, and a truncation count, before any of it runs.
+
+**No gemma-300m baseline exists on a second dataset.** The September embedder ladder
+(`2026-09-02-embedder-ladder`) ran LongMemEval-S only. The only HotpotQA and 2WikiMultihopQA
+records are `2026-09-01-retrieval-ablation-vps`: 1,000 questions each, with the all-MiniLM-L6-v2
+Q4_K_M **embedder** (384-d), not gemma.
+
+**Dataset: HotpotQA** (HippoRAG distribution, sha256 `3ad9c0bc…` pinned in `DatasetSource`).
+Chosen over 2WikiMultihopQA because hybrid retrieval wins outright there in September, so the
+pipeline under test is the one that earns its place on this data. Each question carries about ten
+candidate paragraphs, two of them supporting. The rerank pool of 15 therefore holds every
+candidate, so the stage reorders the whole candidate set.
+
+**H0, harness gate (no rerank, MiniLM embedder).**
+- Run: `-Dmemory.bench.model=minilm-l6`, `limit=1000`, `retrievers fusion`, fresh embeddings in a
+  scratch cache.
+- These must be identical to September's printed lines (`results-raw.txt`): semantic-only 0.838 /
+  0.883, lexical-only 0.826 / 0.879, rrfK=1 0.887 / 0.914, rrfK=10 0.886 / 0.906, rrfK=60
+  0.880 / 0.904, rrfK=200 0.880 / 0.904.
+- Today's `hybrid` line runs the current default, rrfK=1, so it must equal 0.887 / 0.914.
+- **Lexical-only exact is a hard gate.** It does not touch the embedder, so it pins the dataset,
+  loader, BM25 and scoring. If it differs, nothing below is run or interpreted.
+- A difference only on the embedder-dependent lines is reported as a finding about the embedding
+  path. It does not stop the decision arms, which all use one build and one embedder.
+
+**Decision arms (gemma-300m, the production embedder).**
+- HotpotQA, the first 200 questions in file order (`limit=200`), k=5, fresh gemma-300m
+  embeddings in a scratch cache.
+- Arms: `off` (`retrievers fusion`), and `identity`, `minilm-l6-rerank` and `mxbai-rerank-xsmall`
+  (`retrievers`). Same mechanics as S3: overFetch 3, top 5 scored.
+- Cross-check: the `off` arm's lexical-only per-query rows must equal H0's for the same 200
+  questions, since lexical retrieval is embedder-invariant.
+
+**Decision rule (the same rule, at n=200).**
+- One question is 1/200 of recall@5 at most; two questions' worth is 0.010.
+- A reranker beats no rerank only if hybrid recall@5 rises by more than 0.010 and MRR falls by no
+  more than 0.010.
+- **MiniLM-L6 becomes the default only if it passes on both LongMemEval-S and HotpotQA.** If it
+  fails here, rerank stays off and S4 (Qwen3-Reranker-0.6B intake) is proposed.
+- Independently of quality, the default also waits on models#360, the rerank speed issue.
+- mxbai runs because it is cheap. It already failed the MRR veto on LongMemEval-S, so it cannot
+  become the default from this addendum.
+
+**Truncation (working agreement section 3: handle the limit and report its rate).**
+- Read at source: both rerankers truncate silently, longest side first, to the window. The window
+  is the GGUF context length for MiniLM-L6 (`GgufRerankingModel.score` → `GgufTokenizer.encodePair`)
+  and `max_position_embeddings` for mxbai (`DebertaV2Engine.score` → `DebertaV2Tokenizer.encodePair`),
+  in models v0.5.12. `ModelJars.openReranker` (modeljars v0.1.76) passes the model through
+  unchanged.
+- To count it, re-run the identity arm with `-Dmemory.bench.rerankPairs` on LongMemEval-S (S3's
+  three shards) and on the HotpotQA subset. This records exactly the pairs every reranker was
+  handed, since the pool is fixed before the stage runs.
+- `RerankWindowProbe` encodes each pair with each model's own tokenizer, unbounded, and counts
+  those over the window: per configuration, the pairs, the queries touched, and the longest pair.
+- The pair files are scratch (large, regenerable). The probe logs are committed.
+
+**Run and record.**
+- `run-a1.sh <h0|arms|window>` runs the stages. `arms` refuses to start until H0's log carries
+  its OK banner.
+- Raw output goes under `raw/a1-hotpotqa/` and `raw/a1-window/`.
+- `summarize_a1.py` generates `results-a1.md` from them.
