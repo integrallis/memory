@@ -1,0 +1,601 @@
+group	configuration	query	relevant	found	recall	reciprocalRank	rerankCalls	returned
+retrievers	semantic-only	5abe953b5542993f32c2a170	2	2	1.0	1.0	1	The Newcomers (film),Sandra Dee,Chris Evans (actor),Vaada Poda Nanbargal,The Awakening (P.O.D. album)
+retrievers	semantic-only	5ab69f9a554299710c8d1ef8	2	2	1.0	1.0	1	The Adventure of the Seven Clocks,Sherlock Holmes,Pepe Carvalho,Michael Shayne,Dan Turner, Hollywood Detective
+retrievers	semantic-only	5abc030e554299642a094bdc	2	1	0.5	1.0	1	Distribution of Industry Act 1950,Industry Act 1975,Gordon Bajnai,Reindeer Act,Honours (Prevention of Abuses) Act 1925
+retrievers	semantic-only	5ae6c2285542995703ce8b9a	2	2	1.0	0.5	1	Battle of Langside,Marian civil war,Battle of Carberry Hill,Loch Leven Castle,Battle of Tillieangus
+retrievers	semantic-only	5ab57fc4554299488d4d99c0	2	1	0.5	1.0	1	Raymond Robertsen,Raymond, Wisconsin,Raymond, Maine,Raymond, Washington,Raymond, Alberta
+retrievers	semantic-only	5ade9c9c5542997c77adee8c	2	2	1.0	1.0	1	Edward Carfagno,Storm Over the Nile,Julius Caesar (1953 film),Donna Gigliotti,Dinesh Raheja
+retrievers	semantic-only	5a749af055429979e28829b7	2	2	1.0	1.0	1	The Apple Dumpling Gang (film),The Apple Dumpling Gang Rides Again,Something Wicked This Way Comes (film),Gun Shy (TV series),Buddy Baker (composer)
+retrievers	semantic-only	5ae1389655429901ffe4ae05	2	2	1.0	1.0	1	Bethpage State Parkway,Southern State Parkway,Sagtikos State Parkway,Heckscher State Parkway,Bert T. Combs Mountain Parkway
+retrievers	semantic-only	5adcd4325542994d58a2f6ed	2	2	1.0	1.0	1	Colocasia,Coronilla,Xanthosoma,Caladium
+retrievers	semantic-only	5a85c3225542992a431d1b95	2	2	1.0	1.0	1	Marlon Samuels,Ray Wynter,Stafanie Taylor,2000 ICC KnockOut Trophy,1998 ICC KnockOut Trophy Final
+retrievers	semantic-only	5ab94bc2554299743d22eacf	2	2	1.0	1.0	1	Castle Bytham,Bytham Castle,Little Bytham,Church Minshull,East Garston
+retrievers	semantic-only	5ae1f17e554299234fd04349	2	2	1.0	0.5	1	Dean of Truro,Truro Cathedral,Truro Cathedral School,Southwell Minster,Convent of the Epiphany
+retrievers	semantic-only	5ab3cecd5542992ade7c6eae	2	2	1.0	1.0	1	Forbidden Creatures,No Animals Were Harmed (book),The Dangerous World of Butterflies,American Humane Association,¡Calexico!
+retrievers	semantic-only	5a8835dc5542994846c1ce2b	2	2	1.0	1.0	1	2013 6 Hours of Silverstone,6 Hours of Silverstone,Allan McNish,2014 6 Hours of Silverstone,2013 6 Hours of São Paulo
+retrievers	semantic-only	5a714dea5542994082a3e7a9	2	2	1.0	1.0	1	Summer Wars,2009 in anime,The Secret of Kells,Cartoon Saloon,Mike McFarland
+retrievers	semantic-only	5a8481945542997175ce1ed3	2	2	1.0	0.3333333333333333	1	Step Back (album),Climbing!,Leslie West,Steve Perry (Oregon musician),Leslie West Live!
+retrievers	semantic-only	5a84574455429933447460e6	2	2	1.0	0.5	1	2015 NBA Finals,Andre Iguodala,Stephen Curry,Cavaliers–Warriors rivalry,1978 NBA Finals
+retrievers	semantic-only	5a72b2dc5542992359bc3173	2	2	1.0	1.0	1	Without You (book),Anthony Rapp,Adam Pascal,Look Around (Anthony Rapp album),Damian Perkins
+retrievers	semantic-only	5a7a3a945542996a35c17147	2	1	0.5	1.0	1	One Raffles Place,One Marina Boulevard,Republic Plaza (Singapore),Raffles Place,Chevron House
+retrievers	semantic-only	5ade86b255429939a52fe8e0	2	2	1.0	1.0	1	Zdeno Chára,Al Iafrate,Denis Kulyash,Zach Parise,Boston Bruins
+retrievers	semantic-only	5a8f5b6f554299458435d5e7	2	2	1.0	1.0	1	Sand Mountain (Alabama),Tijeras Peak,North American Cordillera,Hill chain,Appalachian Mountains
+retrievers	semantic-only	5ae40d405542996836b02c28	2	1	0.5	0.5	1	Viper (Six Flags Great America),Little Dipper (Six Flags Great America),Goliath (Six Flags Great America),Key Lime Cove,American Eagle (roller coaster)
+retrievers	semantic-only	5a72334755429971e9dc934c	2	1	0.5	1.0	1	Heartbreak Hurricane,I Wouldn't Change You If I Could,Country Boy (Ricky Skaggs song),Lovin' Only Me,Don't Cheat in Our Hometown
+retrievers	semantic-only	5ab8829d55429934fafe6e08	2	2	1.0	1.0	1	The View from the Bottom,Iron Butterfly,Lit (band),Coming Home (New Found Glory album),The Classic Crime
+retrievers	semantic-only	5a7b1c0a55429931da12c9c9	2	2	1.0	1.0	1	The Experts Network,Howie Long,Marshall Faulk,LaDainian Tomlinson,Terry Bradshaw
+retrievers	semantic-only	5ae40b2b55429970de88d8b3	2	2	1.0	1.0	1	California Polytechnic State University,Polytechnic University of the Philippines,Grant Vocational High School,Julian A. McPhee,Chicago Vocational High School
+retrievers	semantic-only	5ab29c24554299449642c932	2	2	1.0	1.0	1	Ambroise Thomas,Giuseppe Verdi,List of major opera composers,Armand Castelmary,Teatro Giuseppe Verdi
+retrievers	semantic-only	5ae26fad554299495565da6f	2	1	0.5	1.0	1	Russian Ark,Winter Palace,Grand Church of the Winter Palace,Palace Embankment,Egyptian Collection of the Hermitage Museum
+retrievers	semantic-only	5a7542425542996c70cfaecc	2	2	1.0	1.0	1	Karen Joy Fowler,The Jane Austen Book Club,Bruce Chatwin,The Jane Austen Book Club (film),Writers of the Future
+retrievers	semantic-only	5adecc7755429975fa854f9d	2	2	1.0	0.5	1	Sigurdur Thordarson,Jeremy Hammond,Friends of WikiLeaks,HackThisSite,Ashley Madison data breach
+retrievers	semantic-only	5abff9905542997d64295980	2	2	1.0	1.0	1	Egremont Castle,Listed buildings in Egremont, Cumbria,Egremont, Cumbria,Axminster,Swanage
+retrievers	semantic-only	5ab5f372554299488d4d9a60	2	2	1.0	1.0	1	La jolie fille de Perth,La dame blanche,La Fille de marbre,Mitridate, re di Ponto,Teatro Regio Ducal
+retrievers	semantic-only	5a7558425542992db9473647	2	2	1.0	1.0	1	China Airlines,Mandarin Airlines,Taichung International Airport,Hawaiian Airlines,AirAsia
+retrievers	semantic-only	5a72f45a5542992359bc31e6	2	2	1.0	1.0	1	MGM Grand Garden Arena,Canelo Álvarez vs. Alfonso Gómez,Floyd Mayweather Jr. vs. Manny Pacquiao,Floyd Mayweather Jr. vs. Canelo Álvarez,Floyd Mayweather Jr. vs. Robert Guerrero
+retrievers	semantic-only	5a83411655429966c78a6b5d	2	2	1.0	1.0	1	Johnny Pemberton,Bo Brady,Lea Thompson,Son of Zorn,Superstore (TV series)
+retrievers	semantic-only	5a77aa095542995d83181260	2	2	1.0	1.0	1	General Dynamics F-16 Fighting Falcon,Curtiss OX-5,Pratt &amp; Whitney F100,Gnome Omega,General Dynamics F-111C
+retrievers	semantic-only	5ae680cc5542996d980e7ba5	2	2	1.0	1.0	1	Johnny Herbert,Robin Montgomerie-Charrington,Stewart Grand Prix,Peter Westbury,Graham Whitehead
+retrievers	semantic-only	5ae4d3c95542990ba0bbb165	2	2	1.0	1.0	1	Nusretiye Clock Tower,Eski Imaret Mosque,Kumanovo Clock Tower,Clock Tower of Murshidabad,Hysen Pasha Mosque
+retrievers	semantic-only	5a790d8f554299029c4b5eec	2	2	1.0	1.0	1	See Yourself,Who Can See It,Gem Archer,We Laughed,Within You Without You
+retrievers	semantic-only	5a717d4c5542994082a3e854	2	2	1.0	1.0	1	Pavel Alexandrov,Semyon Aranovich Gershgorin,Gershgorin circle theorem,Alexandroff extension,Pavel Urysohn
+retrievers	semantic-only	5a77322055429972597f1494	2	2	1.0	0.5	1	Tandy-12,Tandy Corporation,DeskMate,StarTeam,Activprimary
+retrievers	semantic-only	5ae163b3554299422ee99678	2	1	0.5	0.5	1	Bring Me Sunshine (1984),Bring Me Sunshine (1994),Sylvia Dee,10th Anniversary: Rap-a-Lot Records,Bitemarks and Bloodstains
+retrievers	semantic-only	5a77cb335542997042120b3a	2	2	1.0	0.5	1	Andy Irons,John John Florence,MEO Rip Curl Pro Portugal,MEO Rip Curl Pro Portugal 2016,MEO Rip Curl Pro Portugal 2017
+retrievers	semantic-only	5ae4a0ca5542995ad6573dcb	2	2	1.0	1.0	1	Bill Nelson,STS-61-C,STS-51-G,Payload specialist,Space Shuttle Columbia
+retrievers	semantic-only	5a84e21d5542997b5ce3ff7c	2	2	1.0	1.0	1	Heather Morris,Brittany Pierce,Britney/Brittany,Santana Lopez,A Very Glee Christmas
+retrievers	semantic-only	5a797bd95542994bb9457016	2	2	1.0	1.0	1	Georgia Middleman,Anita Bitri,Alfio,San Antonio,Peoria, Illinois
+retrievers	semantic-only	5a84973e5542992a431d1a67	2	2	1.0	1.0	1	Stokely Webster,Chirlane McCray,Gracie Mansion,Archibald Gracie,Louise Lawler
+retrievers	semantic-only	5a7736bc554299373536021b	2	2	1.0	1.0	1	Antonio Vivaldi,Partenope (Zumaya),Le donne rivali,Zanetto,Dorilla in Tempe
+retrievers	semantic-only	5add7c9c5542990dbb2f7e60	2	2	1.0	1.0	1	Ellie Parker,Rebecca Rigg,Naomi Watts,Matthew Goode,Everything Happens at Night
+retrievers	semantic-only	5a7d3470554299452d57bb56	2	2	1.0	1.0	1	Strip search phone call scam,Compliance (film),Part-time job terrorism,Devyani Khobragade,Jacob D. Robida
+retrievers	semantic-only	5ab3a83d5542992ade7c6e08	2	2	1.0	1.0	1	Faith Goldy,The Daily Stormer,Henrik Palmgren,Fired Up (TV series),Newport Chemical Depot
+retrievers	semantic-only	5a8a2a5555429930ff3c0ccc	2	2	1.0	1.0	1	Chris Summers (ice hockey),Matthews Arena,Bell Sensplex,Pittsburgh Penguins,Denver Avalanche
+retrievers	semantic-only	5ae526c455429908b6326529	2	2	1.0	1.0	1	Tenko (TV series),RTCG,RTÉ Executive Board,BBC,Solomon Islands Broadcasting Corporation
+retrievers	semantic-only	5a8031c1554299485f598585	2	1	0.5	1.0	1	Meghan Strange,Lilo &amp; Stitch: The Series,Star vs. the Forces of Evil,List of Darkwing Duck episodes,The Little Mermaid (TV series)
+retrievers	semantic-only	5ac3bd0c554299204fd21e21	2	2	1.0	1.0	1	Sam Mendes,Ruby Yang,My Voice, My Life,Neal Street Productions,The Warriors of Qiugang
+retrievers	semantic-only	5ae7281c5542991e8301cb69	2	1	0.5	1.0	1	Bart Sells His Soul,They Serve Horses, Don't They?,The Simpsons 138th Episode Spectacular,Road to Germany,I'm a Little Bit Country
+retrievers	semantic-only	5abcf14f55429959677d6b5b	2	2	1.0	1.0	1	La Machine à écrire,Jean Cocteau,Les Enfants Terribles,The Holy Innocents (Adair novel),Jimmie LeBlanc
+retrievers	semantic-only	5ae0818e55429924de1b70e9	2	1	0.5	1.0	1	Gleanntáin Ghlas' Ghaoth Dobhair,C.L.G. Ghaoth Dobhair,Pobalscoil Ghaoth Dobhair,Amharclann Ghaoth Dobhair,Stephen Cassidy (Gaelic footballer)
+retrievers	semantic-only	5adc46665542994650320cc8	2	0	0.0	0.0	1	Julio Nakpil,Helmut Christoferus Calabrese,Anna Marly,Francisco José Debali,Davorin Jenko
+retrievers	semantic-only	5ac00278554299012d1db56b	2	2	1.0	1.0	1	Mike Cahill (director),Karan Kapoor,Raj Kapoor,Divya Rana,Aag (1948 film)
+retrievers	semantic-only	5a7b3fc155429931da12ca3a	2	2	1.0	1.0	1	Wexner Graduate Fellowship,Albert Schweitzer Fellowship,Mitchell Scholarship,Leadership,LSU Honors College
+retrievers	semantic-only	5ae7f0c75542994a481bbe44	2	2	1.0	1.0	1	Zymer Bytyqi,Martin Ødegaard,Espen Hoff,Anders Konradsen,Markus Henriksen
+retrievers	semantic-only	5ab8854555429934fafe6e0c	2	2	1.0	1.0	1	Hanna Varis,Albertina,Remington Model 51,United Negro College Fund,Amistad Dam Port of Entry
+retrievers	semantic-only	5a84fd085542994c784ddaba	2	2	1.0	1.0	1	Devil's Food,Supersuckers,The Original Singles: 1967–1969, Volume 2,The 4onthefloor,The Original Singles: 1965–1967, Volume 1
+retrievers	semantic-only	5adc6a3b55429947ff173953	2	2	1.0	1.0	1	Ruth Leuwerik,Maria von Trapp,John Matuszak,Beverlee McKinsey,Tiffany Helm
+retrievers	semantic-only	5a7732dc55429972597f149b	2	1	0.5	1.0	1	Nirmala Devi,Coolie No. 1 (1995 film),Tan-Badan,Vinay Anand,Izzatdaar
+retrievers	semantic-only	5ac3ce74554299204fd21e71	2	1	0.5	1.0	1	Kristin Davis,Charlotte York Goldenblatt,Sex and the City (film),Sex and the City (season 5),Sex and the City (season 6)
+retrievers	semantic-only	5a8cee9b554299441c6b9f87	2	2	1.0	1.0	1	GE Appliances,Hotpoint,Arthur L. Parker,Freedom Hall,Fantom Technologies
+retrievers	semantic-only	5ae7ff745542994a481bbe6e	2	1	0.5	1.0	1	LMC (British band),Far Above the Clouds,From Under the Cork Tree,Retaliation (song),Amber (Amber album)
+retrievers	semantic-only	5a88a1bb5542997e5c09a64c	2	2	1.0	1.0	1	Ron Perkins,Inland Empire (film),Angels &amp; Demons (film),The Prestige (film),Tearjerker (American Dad!)
+retrievers	semantic-only	5a88f7bf5542997e5c09a6dd	2	2	1.0	1.0	1	Chris Duesterdiek,The Interview,Superbad (film),Pineapple Express (film),This Is the End
+retrievers	semantic-only	5ab545d3554299494045ef5c	2	2	1.0	0.5	1	Leonardo DiCaprio filmography,Leonardo DiCaprio,Benny Ciaramello,Carolyn Jones,Aimee Brooks
+retrievers	semantic-only	5a8e41735542995085b37406	2	2	1.0	1.0	1	Keokuk Falls, Oklahoma,McIntosh County Seat War,Shawnee, Oklahoma,Keokuk, Iowa,Sigourney, Iowa
+retrievers	semantic-only	5a85df525542994c784ddb9f	2	2	1.0	1.0	1	Christine McCarthy,Bob Iger,Disney–ABC Television Group,Jay Rasulo,Sophie Ferguson
+retrievers	semantic-only	5a86b13f55429960ec39b6c3	2	2	1.0	1.0	1	Miroslav Přerost,France men's national junior ice hockey team,2013 World Junior Ice Hockey Championships,Dean Blais,Ukraine men's national junior ice hockey team
+retrievers	semantic-only	5a78d35e55429974737f78c3	2	2	1.0	1.0	1	Audioslave,Bodyjar,In the Fishtank,Impuzamugambi,Malaysian Ceylonese Congress
+retrievers	semantic-only	5a8b45765542995d1e6f1333	2	2	1.0	1.0	1	The Search for Everything: Wave One,The Search for Everything: Wave Two,Brooklyn Music School,People's Music School,John Mayer
+retrievers	semantic-only	5ade56ed5542997c77adee04	2	2	1.0	1.0	1	Gérald Genta,International Watch Company,Memorigin,Patek Philippe &amp; Co.,E. Gluck Corporation
+retrievers	semantic-only	5ab3b42c5542992ade7c6e4f	2	1	0.5	0.5	1	Cindy Bernard,North by Northwest,George Tomasini,Noah Georgeson,Gordon Harker
+retrievers	semantic-only	5ae7535c5542997b22f6a6d8	2	2	1.0	1.0	1	53rd National Hockey League All-Star Game,23rd National Hockey League All-Star Game,52nd National Hockey League All-Star Game,58th National Hockey League All-Star Game,BB&amp;T Center (Sunrise, Florida)
+retrievers	semantic-only	5a7b88b45542997c3ec97201	2	2	1.0	1.0	1	Damon Stoudamire,DeMarcus Cousins,Terrence Jones,Don Haskins,Pacific Tigers men's basketball
+retrievers	semantic-only	5ae6fee3554299572ea54670	2	2	1.0	1.0	1	Johnny Majors,Paul Hornung,1976 NCAA Division I football season,Terry Baker,Frank Eliscu
+retrievers	semantic-only	5ab3bcc55542992ade7c6e66	2	2	1.0	1.0	1	United States Senate election in Minnesota, 2002,Norm Coleman,Political positions of Norm Coleman,George Pataki,Al Franken
+retrievers	semantic-only	5a7f33115542992e7d278c84	2	1	0.5	1.0	1	Mary, Crown Princess of Denmark,John Dalgleish Donaldson,Princess Josephine of Denmark,Prince Christian of Denmark,Princess Isabella of Denmark
+retrievers	semantic-only	5ae7793c554299540e5a55c2	2	2	1.0	1.0	1	Wet 'n Wild Orlando,SeaWorld Ohio,Felix Tiu,Volcano Bay,Wave Breaker: The Rescue Coaster
+retrievers	semantic-only	5ae1d32a554299492dc91b9c	2	1	0.5	0.3333333333333333	1	Fifty Shades of Grey,Fifty Shades Darker,Fifty Shades (novel series),Grey: Fifty Shades of Grey as Told by Christian,I Know You
+retrievers	semantic-only	5ae12aa6554299422ee99617	2	2	1.0	1.0	1	Kovno Ghetto,George Kadish,Częstochowa Ghetto,Außenarbeitslager Gerdauen,Margarita Peak
+retrievers	semantic-only	5ae0ce4e554299603e41845f	2	2	1.0	1.0	1	Mad Girl's Love Song,The Bell Jar,Landay (poetry),Hypoxia (Kathryn Williams album),Crossing the Water
+retrievers	semantic-only	5a73987c55429978a71e9039	2	2	1.0	1.0	1	The Great Locomotive Chase,A Kid in King Arthur's Court,The General (1926 film),Unidentified Flying Oddball,Rogers Locomotive and Machine Works
+retrievers	semantic-only	5adcdf455542994ed6169c11	2	2	1.0	1.0	1	No. 1455 Flight RAF,No. 1300 Flight RAF,Hawker Hurricane,Battle of Britain Memorial Flight,Hawker Hurricane in Yugoslav service
+retrievers	semantic-only	5a8a48ee55429930ff3c0d66	2	2	1.0	1.0	1	Kadeem Jack,NBA G League,Sports in Philadelphia,Mark Snell,NCAA March Madness: School Appearances by Seed
+retrievers	semantic-only	5a8efb5a55429918e830d172	2	2	1.0	0.5	1	Ghanshyam Oza,Gujarat Legislative Assembly election, 2012,Vaja Babubhai,Poonamben Maadam,Ramanlal Vora
+retrievers	semantic-only	5a72a6d855429901807daf27	2	2	1.0	1.0	1	Harry S. Truman Supreme Court candidates,Fred M. Vinson,Taft Court,Rehnquist Court,Thomas R. Phillips
+retrievers	semantic-only	5ae791ef55429952e35ea979	2	2	1.0	1.0	1	EgyptAir Flight 990,Gameel Al-Batouti,LeRoy W. Homer Jr. Foundation,Third officer (aeronautics),Air Tahoma Flight 185
+retrievers	semantic-only	5ac3b4e0554299741d48a2ec	2	2	1.0	1.0	1	The Black Crowes,The Datsuns,Shake Your Money Maker (album),Marc Ford,Warpaint Live
+retrievers	semantic-only	5ab55a9b5542992aa134a2ba	2	2	1.0	1.0	1	Jim Harrison,Legends of the Fall,Mary O'Donoghue,Nancy Kress,Enid Shomer
+retrievers	semantic-only	5a79fc8b5542994f819ef114	2	2	1.0	1.0	1	Passu Sar,Rimo I,Mingli Sar,Crocker Range,Elkhead Mountains
+retrievers	semantic-only	5abdb4a755429965af743df0	2	2	1.0	1.0	1	Viktor Schauberger,Bruckneudorf,Holzschlag, Austria,Belovezhskaya Pushcha National Park,Wladimiro Politano
+retrievers	semantic-only	5ae604ec5542996de7b71af9	2	2	1.0	1.0	1	Joe Buck,2010 Major League Baseball All-Star Game,Bob Buck,2009 Major League Baseball All-Star Game,Joe Buck Live
+retrievers	semantic-only	5a857cf35542994c784ddb1d	2	2	1.0	1.0	1	Margiana,Attica,Merv,Tell Zeidan,Western Bahr el Ghazal
+retrievers	semantic-only	5a8cac04554299240d9c21ce	2	2	1.0	1.0	1	Ivan Zammit,Adriatic Sea,Valletta,Caucasian Riviera,List of monarchs of Prussia
+retrievers	semantic-only	5a7da0de5542990b8f5039d7	2	2	1.0	1.0	1	Robert Mulligan,James Foley (director),Robert Surtees (cinematographer),The Pursuit of Happiness (1971 film),Richard Mulligan
+retrievers	semantic-only	5a8a1dbc55429970aeb7025a	2	2	1.0	1.0	1	Lex Antonia,Lex Junia Norbana,Lex Antonia de Termessibus,Sulla,Lex Burgundionum
+retrievers	semantic-only	5ae5da8d55429929b08079d1	2	2	1.0	1.0	1	Eli Manning,Philip Rivers,J. Fred Manning,Cam Newton,Manning Field at John L. Guidry Stadium
+retrievers	semantic-only	5a829c1d55429966c78a6a67	2	1	0.5	1.0	1	Gustavus Adolphus of Sweden,Swedish intervention in the Thirty Years' War,John Ruthven (general),Johann von Geyso,Charles X Gustav of Sweden
+retrievers	semantic-only	5a8affca55429971feec45e3	2	2	1.0	1.0	1	Cliburn railway station,Eden Valley Railway,Kirkby Thore railway station,Musgrave railway station,Clifton Moor railway station
+retrievers	semantic-only	5ac3b40a554299741d48a2e5	2	2	1.0	1.0	1	Pajottenland,Lambic,Ghouta,American wild ale,Microbial food cultures
+retrievers	semantic-only	5ac3ac8255429939154138ad	2	2	1.0	0.3333333333333333	1	Sleeper Either Class,British Rail Mark 5 (CAF),Sleeper (band),APB (band),British Rail Class 87
+retrievers	semantic-only	5ae234e85542994d89d5b395	2	2	1.0	1.0	1	Conrad IV of Germany,Isabella II of Jerusalem,Elisabeth of Bavaria, Queen of Germany,Conrad IV of Bussnang,Conradin
+retrievers	semantic-only	5a7b8cc7554299294a54a9ea	2	2	1.0	1.0	1	Mr. Wilson's Cabinet of Wonder,David Hildebrand Wilson,Museum of Jurassic Technology,Hagop Sandaldjian,The Impeccable Mr. Wilson
+retrievers	semantic-only	5a817f6655429938b6142349	2	1	0.5	1.0	1	Tori Amos,Sarah McLachlan,From the Choirgirl Hotel,Putting the Damage On,Datura (song)
+retrievers	semantic-only	5a8b86645542997f31a41d62	2	1	0.5	0.25	1	List of The Flash characters,List of Arrow characters,List of The Flash episodes,Legends of Tomorrow,Pilot (The Flash)
+retrievers	semantic-only	5ab91e3255429916710eb117	2	1	0.5	1.0	1	October Sky (novel),The Unquiet Earth,Denise Giardina,Storming Heaven (Giardina novel),Fair and Tender Ladies
+retrievers	semantic-only	5a84bb825542991dd0999dbe	2	1	0.5	1.0	1	Vixen (comics),Codename: Assassin,The Adventures of Dean Martin and Jerry Lewis,Super-Hip,The Amazing Spider-Man 129
+retrievers	semantic-only	5ae53de455429908b6326599	2	1	0.5	1.0	1	Paradise Creek (Pennsylvania),Estrella River,Turkey Creek (Econlockhatchee River),Cedar Creek (South Fork Eel River),Ventura River
+retrievers	semantic-only	5a7f7b365542992097ad2f80	2	2	1.0	1.0	1	Beaulieu Mine,McIntyre Mines,Mining in Mongolia,Candente Copper,Bingham Canyon Mine
+retrievers	semantic-only	5a7b24fe55429931da12c9f7	2	1	0.5	0.5	1	Pomeranian (dog),German Spitz,American Eskimo Dog,English Springer Spaniel,German Spitz (Klein)
+retrievers	semantic-only	5a7a919455429941d65f26b5	2	1	0.5	0.25	1	Talk That Talk,Loud Tour,List of R5 concert tours,Roc Me Out,Introducing ... Talk Talk
+retrievers	semantic-only	5ae10572554299422ee995cd	2	1	0.5	0.3333333333333333	1	Hurricane Nora (2003),Hurricane Ophelia (2011),1966 Atlantic hurricane season,Hurricane Jova (2011),1991 Perfect Storm
+retrievers	semantic-only	5a8adbf55542992d82986fab	2	2	1.0	1.0	1	Hans Zimmer,Pacific Heights (film),Remote Control Productions,12 Years a Slave (score),Nine Months
+retrievers	semantic-only	5a7cad635542996dd594b97f	2	2	1.0	1.0	1	Tarryl Clark,Michele Bachmann,Brandy Clark,Michele Bachmann presidential campaign, 2012,Lily Blake Capwell
+retrievers	semantic-only	5ab30f9a554299233954fef2	2	2	1.0	1.0	1	Brian Kirk,Daniel Radcliffe,A Very Potter Musical,Harry Potter and the Deathly Hallows,Fantastic Beasts and Where to Find Them
+retrievers	semantic-only	5a7147fd5542994082a3e758	2	2	1.0	1.0	1	Royal Mint (Denmark),Julius Middelthun,Talking Statues,Melbourne Mint,John, King of Denmark
+retrievers	semantic-only	5a7f113d55429934daa2fcbe	2	2	1.0	1.0	1	Reggie Jackson,Greatest Sports Legends,Mickey Mantle,Babe Ruth,Charles Teague (baseball)
+retrievers	semantic-only	5ae1d1995542997283cd226c	2	1	0.5	1.0	1	Additi Gupta,Saans,Vipul Gupta,Love Ka Hai Intezaar,Nitin Sahrawat
+retrievers	semantic-only	5ae7385d5542992ae0d163da	2	1	0.5	1.0	1	Bartlett's Bridge,Shinn Covered Bridge,Eisenhower Bridge (Milton, Iowa),Sutliff Bridge,Henry Covered Bridge (Ohio)
+retrievers	semantic-only	5ab504865542991779162d52	2	2	1.0	1.0	1	Corey Stewart (politician),Prince William Board of County Supervisors,Prince William County Sheriff's Office,Prince William County Courthouse,Bull Run (Occoquan River)
+retrievers	semantic-only	5ab874ba5542990e739ec904	2	1	0.5	1.0	1	Twelfth United States Army Group,10th Armored Division (United States),Sixth United States Army Group,Operation Quicksilver (deception plan),South German Offensive
+retrievers	semantic-only	5ac1a4ed5542994d76dcce90	2	1	0.5	1.0	1	Bret Easton Ellis,The Informers (2008 film),Melbourne Underground Film Festival,Junk Mail (book),Patrick Bateman
+retrievers	semantic-only	5ac4e476554299076e296e34	2	2	1.0	1.0	1	The Liberties, Dublin,Brideville F.C.,Knock F.C.,Aldershot F.C.,Cheshire RFU Plate
+retrievers	semantic-only	5adffc8d55429925eb1afbc6	2	2	1.0	1.0	1	Mark Chamberlain,Alex Oxlade-Chamberlain,Neville Chamberlain (footballer),1981–82 Port Vale F.C. season,Laguna Canyon Project
+retrievers	semantic-only	5ac3e01d5542997ea680c969	2	1	0.5	1.0	1	Dianne Hiles,Adele Carles,Sam Hibbins,Queensland Greens,Richard Di Natale
+retrievers	semantic-only	5abac35055429901930fa8ae	2	1	0.5	1.0	1	Melissa George,Evelyn MacGuire,List of Home and Away characters (2006),Donald Fisher (Home and Away),Matt Turner (Neighbours)
+retrievers	semantic-only	5a84af3e5542991dd0999d7c	2	1	0.5	1.0	1	Route 66 State Park,West Tyson County Park,U.S. Route 66 in Missouri,Route 66 Park,U.S. Route 66
+retrievers	semantic-only	5a9068f85542990a98493623	2	2	1.0	1.0	1	Joel Embiid,2016–17 Philadelphia 76ers season,Kayla McBride,Kelsey Griffin,Skylar Diggins-Smith
+retrievers	semantic-only	5ab281ec554299449642c8d1	2	2	1.0	1.0	1	Red Bend Catholic College,Mary MacKillop College, Wakeley,Forbes, New South Wales,Tomingley,West Wyalong
+retrievers	semantic-only	5adc597d55429947ff17392f	2	1	0.5	1.0	1	Blackadder's Christmas Carol,A Christmas Carol,The Chimes,I Heard the Bells on Christmas Day,A Christmas Carol (1999 film)
+retrievers	semantic-only	5a8c7ac2554299653c1aa08e	2	2	1.0	1.0	1	Black Journal,Leonarda Cianciulli,Black Journal (television),Dana Sue Gray,Zodiac Killer
+retrievers	semantic-only	5a85eed75542996432c5713b	2	2	1.0	1.0	1	Black Seminoles,Seminole Nation of Oklahoma,Mascogos,Seminole,Battle of Jupiter Inlet
+retrievers	semantic-only	5ab2e84855429929539468a6	2	2	1.0	1.0	1	Kessler v. Treat,Kessler v. Eldred,John Marshall Harlan,Lynn Kessler,Rule of reason
+retrievers	semantic-only	5ae1500655429920d52343cc	2	2	1.0	1.0	1	Oxford (company),Pendaflex,Kelly Services,World Accord,Hudson Global
+retrievers	semantic-only	5ab2b7c1554299166977406a	2	2	1.0	1.0	1	Dowd Report,John M. Dowd,Hustle (2004 film),Jerry Crasnick,Pete Rose Jr.
+retrievers	semantic-only	5ae1a7c8554299234fd042b0	2	1	0.5	0.5	1	List of American Horror Story episodes,American Horror Story,List of American Horror Story cast members,American Crime Story,Scream Queens (2015 TV series)
+retrievers	semantic-only	5a8778d25542994846c1cd89	2	1	0.5	1.0	1	Stefan Edberg,1992 US Open – Men's Singles,Becker–Edberg rivalry,2016 Moselle Open – Doubles,Edberg–Lendl rivalry
+retrievers	semantic-only	5a729fa15542994cef4bc397	2	2	1.0	1.0	1	Bambi,Cinderella (sports),Underdog (film),François-Eudes Chanfrault,Radio tekee murron
+retrievers	semantic-only	5ab298fb554299449642c922	2	2	1.0	1.0	1	Joseph McCarthy,James Gregory (actor),Red-baiting,Lavender scare,The Year of Living Dangerously (novel)
+retrievers	semantic-only	5ae786c8554299540e5a55d7	2	2	1.0	1.0	1	Principal Charming,Hans Moleman,Homer Goes to College,Principal Skinner,Homer Loves Flanders
+retrievers	semantic-only	5ab3eb1955429969a97a81f6	2	1	0.5	1.0	1	Twelfth Night,Twelfth Night (1996 film),Twelfth Night (1955 film),Twelfth Night (1933 film),Twelfth Night (1988 film)
+retrievers	semantic-only	5ab310bb554299233954fef9	2	2	1.0	1.0	1	Hart Crane,John le Carré,Call for the Dead,Joseph Hone,Spy film
+retrievers	semantic-only	5a7de63c5542995f4f4022f5	2	2	1.0	1.0	1	Apollo 8,Apollo 16,Apollo 7,Frank Borman,Apollo 10
+retrievers	semantic-only	5ac3a0b25542993915413838	2	2	1.0	1.0	1	Mabel Keyes Babcock,Of Plymouth Plantation,William Bradford (Plymouth Colony governor),Plymouth Colony,Edward Winslow
+retrievers	semantic-only	5ae3e59a5542994393b9e79e	2	2	1.0	1.0	1	Bride of the Regiment,Betty Grable,Rita Hayworth,Frances Rafferty,Dusty Anderson
+retrievers	semantic-only	5abd882f55429924427fd045	2	2	1.0	1.0	1	IKEA,Birstall Shopping Park,Albion Mills Retail Park,Heavy Woollen District,Kirklees
+retrievers	semantic-only	5a7f3361554299306751369a	2	2	1.0	1.0	1	Christopher Robin (film),Splash (film),Goodbye Christopher Robin,Christopher Robin,The Casino Job
+retrievers	semantic-only	5a8319b255429940e5e1a960	2	2	1.0	1.0	1	The Simpsons Theme,Disney's Adventures of the Gummi Bears,Alf Clausen,Richard Pleasance,List of Meine Liebe episodes
+retrievers	semantic-only	5abdc8e755429965af743e3f	2	2	1.0	1.0	1	Ist das Ihr Fahrrad, Mr. O'Brien?,Brian O'Nolan,Bach: The Great Passion,The Last Station,Eins, Zwei, Polizei
+retrievers	semantic-only	5ab859a955429934fafe6d7b	2	2	1.0	1.0	1	To Know Him Is to Love Him,Back to Mono (1958–1969),Nashville Rebel (box set),Trash Box,Mono Masters
+retrievers	semantic-only	5abf30185542990832d3a13f	2	2	1.0	1.0	1	Lou Cutell,Last Time in New York,The Locket (How I Met Your Mother),Coming Back (How I Met Your Mother),Platonish
+retrievers	semantic-only	5a8c5b635542996e8ac88a75	2	2	1.0	1.0	1	Chinese Chongqing Dog,Tugou,Kanni,Wetterhoun,Finnish Spitz
+retrievers	semantic-only	5ab613985542992aa134a418	2	2	1.0	1.0	1	Hershey's Kisses,Hershey's Kissables,Hershey's Drops,NestEgg,Chocolate sandwich
+retrievers	semantic-only	5ab472a35542991779162c98	2	2	1.0	1.0	1	Plies (rapper),DJ Khaled discography,We the Best,Lee on the Beats,Ran Off on da Plug Twice
+retrievers	semantic-only	5a7f7e3a5542992097ad2f89	2	2	1.0	1.0	1	Evening in Byzantium,Eddie Albert,Akim Tamiroff,Ben Daniels,List of Best Supporting Actor winners by age
+retrievers	semantic-only	5a90a14d5542990a98493672	2	2	1.0	1.0	1	100 Million BC,Philadelphia Experiment,White Tights,999 phone charging myth,Sinchon Museum of American War Atrocities
+retrievers	semantic-only	5ac3a2f35542993915413856	2	2	1.0	1.0	1	Art Loeb Trail,Pisgah National Forest,Idaho Panhandle National Forests,Huron-Manistee National Forests,Palouse National Forest
+retrievers	semantic-only	5a72429355429971e9dc9375	2	1	0.5	0.5	1	Ludwig Boltzmann Prize,Ludwig Boltzmann,Boltzmann equation,Ludwig Boltzmann Gesellschaft,Boltzmann Medal
+retrievers	semantic-only	5a77c4fe55429967ab10527b	2	2	1.0	1.0	1	Remix,Epic Movie,Oops (Oh My),Deliverance (Bubba Sparxxx album),Ms. New Booty
+retrievers	semantic-only	5ae12bcc5542997b2ef7d11a	2	1	0.5	0.5	1	List of string quartets by Béla Bartók,Béla Bartók,Zorian Quartet,Suite, Op. 14 (Bartók),String Quartet No. 6 (Bartók)
+retrievers	semantic-only	5a7183575542994082a3e85e	2	2	1.0	1.0	1	Rijksmuseum,Van Gogh Museum,Pierre Cuypers,Museumplein,Official Museums of Amsterdam
+retrievers	semantic-only	5ab4428c5542990594ba9bda	2	2	1.0	1.0	1	P.O.D.,Lush (band),Weezer (2008 album),List of songs recorded by Tool,List of songs recorded by Nickelback
+retrievers	semantic-only	5a734acf5542991f9a20c6ec	2	2	1.0	1.0	1	Jim Kerr,Shirley Manson,Queer (song),Angelfish (album),Shirley Manson discography
+retrievers	semantic-only	5a8e2147554299068b959e67	2	2	1.0	1.0	1	Murray Head,One Night in Bangkok,Anthem (Chess song),I Know Him So Well,Tim Rice
+retrievers	semantic-only	5a8f05b1554299458435d517	2	1	0.5	1.0	1	William Pery, 3rd Earl of Limerick,William Street, Limerick,Yeomen of the Guard,George Percy, 5th Duke of Northumberland,William Monson, 1st Viscount Oxenbridge
+retrievers	semantic-only	5a8b6ee255429950cd6afcfd	2	2	1.0	1.0	1	Dracula (plant),Akbesia,Commiphora gileadensis,Pistacia,Anacardiaceae
+retrievers	semantic-only	5a7fd7a25542992e7d278dc3	2	2	1.0	1.0	1	Anita Loos,Grace Metalious,John Emerson (filmmaker),R. Beers Loos,Hold Your Man
+retrievers	semantic-only	5a8765ad5542996e4f3087cf	2	2	1.0	1.0	1	Robert Florey,The Cocoanuts,The Preview Murder Mystery,R. G. Springsteen,The Hole in the Wall (1929 film)
+retrievers	semantic-only	5ac286c055429963665199f8	2	2	1.0	1.0	1	Paul Williams (songwriter),Let Me Be the One (The Carpenters song),A Whole New World,Buster (soundtrack),Frozen (soundtrack)
+retrievers	semantic-only	5adca0845542994d58a2f684	2	1	0.5	1.0	1	One Less Set of Footsteps,It Doesn't Have to Be That Way,One Less Bell to Answer,Hyuk Shin,One Less Lonely Girl
+retrievers	semantic-only	5ac34ed0554299741d48a248	2	1	0.5	1.0	1	Gevherhan Sultan (daughter of Selim II),Gevherhan Sultan (daughter of Ahmed I),Turhan Hatice Sultan,Fatma Sultan (daughter of Selim II),Hurrem Sultan
+retrievers	semantic-only	5abb2a5f5542996cc5e49fca	2	2	1.0	0.5	1	Everard Baths,Continental Baths,New St. Marks Baths,The Ansonia,Lincoln Square, Manhattan
+retrievers	semantic-only	5a8b7cb95542995d1e6f13bb	2	1	0.5	0.25	1	Korni Grupa,Sanjalice,Smak,Daltoni,Iskre
+retrievers	semantic-only	5abbf64055429965836003bc	2	2	1.0	1.0	1	Keene High School,Wanda R. Smith High School,Alumni Field (Keene),Marlborough, New Hampshire,Halifax County High School
+retrievers	semantic-only	5adc7f4a5542994650320d28	2	2	1.0	1.0	1	Texas hold 'em,Anything's Wild,Community card poker,Texas hold 'em starting hands,The United States Poker Championship
+retrievers	semantic-only	5ab700ca5542991d32223736	2	2	1.0	1.0	1	Sleepless in Seattle,Gaby Hoffmann,Rita Wilson,Tom Hanks,The High and the Mighty (film)
+retrievers	semantic-only	5ae600325542992663a4f237	2	1	0.5	1.0	1	Isabella Bird,Fanny Jane Butler,Memorial Hospital (Chattanooga),Kamla Nehru Memorial Hospital,Newberry County Memorial Hospital
+retrievers	semantic-only	5ab3b0bf5542992ade7c6e39	2	2	1.0	1.0	1	End of Days (film),Oh My God (Guns N' Roses song),Last Action Hero,Get Christie Love!,Arnold Schwarzenegger filmography
+retrievers	semantic-only	5add4d8f5542997545bbbd25	2	2	1.0	1.0	1	Snowplow Game,Super Bowl VIII,1982 Miami Dolphins season,1982 Minnesota Vikings season,1997 Minnesota Vikings season
+retrievers	semantic-only	5add97c15542997545bbbd80	2	1	0.5	0.3333333333333333	1	1978 French Open – Women's Singles,1978 BMW Challenge – Singles,Virginia Ruzici,1980 French Open – Women's Singles,1977 Florida Federal Open
+retrievers	semantic-only	5a7bc1bf55429927d897c033	2	2	1.0	1.0	1	Estonian Hound,Spaniel,American Water Spaniel,English Water Spaniel,Tweed Water Spaniel
+retrievers	semantic-only	5a84ad3a5542992a431d1a8b	2	2	1.0	1.0	1	Yoann Lemoine,Stéphan Aubé,Blue Jeans (Lana Del Rey song),Run Boy Run (song),Back to December
+retrievers	semantic-only	5a8a793555429930ff3c0de7	2	2	1.0	1.0	1	Zaza Pachulia,2005–06 Atlanta Hawks season,Marco Belinelli,2004–05 Milwaukee Bucks season,2007–08 Atlanta Hawks season
+retrievers	semantic-only	5a7b5af7554299042af8f752	2	2	1.0	1.0	1	Data Universal Numbering System,Dun &amp; Bradstreet,Universal Numbering System,Dental notation,ATA 100
+retrievers	semantic-only	5add3fe05542992c1e3a2580	2	2	1.0	1.0	1	Sevens (album),The Hits (Garth Brooks album),Garth Brooks and the Magic of Christmas,Two Piña Coladas,Garth Brooks (album)
+retrievers	semantic-only	5ae712fa554299572ea546b9	2	2	1.0	1.0	1	Newton Knight,Galvanized Yankees,Free State of Jones (film),USADIP,18th Arkansas Infantry Regiment (Marmaduke's)
+retrievers	semantic-only	5ac289ff5542996366519a02	2	2	1.0	1.0	1	Marsilea,Marsileaceae,Brabejum,Marsilea minuta,Leptospermum
+retrievers	semantic-only	5abaf0e055429966062416a3	2	2	1.0	1.0	1	Felix Mendelssohn,A Midsummer Night's Dream (Mendelssohn),Max Reger,Bridal Chorus,Johann Gottlieb Görner
+retrievers	semantic-only	5ab3d2b7554299233954ffb8	2	2	1.0	1.0	1	Viscount Barnewall,James Francis Edward Stuart,James II of England,Habeas Corpus Suspension Acts of 1688,Nicholas Barnewall, 1st Viscount Barnewall
+retrievers	semantic-only	5adc8c545542994734353734	2	2	1.0	1.0	1	Wilco Melissant,Little Children (film),In the Bedroom,Todd Field,Too Romantic
+retrievers	semantic-only	5ae74818554299572ea547ad	2	2	1.0	1.0	1	James Fowle Baldwin,George Rumford Baldwin,Boston and Lowell Railroad,Lowell Line,Boston, Barre and Gardner Railroad
+retrievers	semantic-only	5a7ba11d554299294a54aa39	2	2	1.0	1.0	1	Kjøbenhavns Boldklub,Østerbros Boldklub,Søren Lindsted,Boldklubben Frem,KFUMs Boldklub
+retrievers	semantic-only	5adfec5f55429942ec259b8d	2	2	1.0	1.0	1	Mirpur University of Science and Technology,University of Debrecen,Bangladesh University of Business and Technology,Commonwealth System of Higher Education,Education in Hyderabad
+retrievers	lexical-only	5abe953b5542993f32c2a170	2	2	1.0	1.0	1	The Newcomers (film),Sandra Dee,Chris Evans (actor),Vaada Poda Nanbargal,The Awakening (P.O.D. album)
+retrievers	lexical-only	5ab69f9a554299710c8d1ef8	2	2	1.0	1.0	1	The Adventure of the Seven Clocks,Sherlock Holmes,Pepe Carvalho,Michael Shayne,Dan Turner, Hollywood Detective
+retrievers	lexical-only	5abc030e554299642a094bdc	2	1	0.5	1.0	1	Distribution of Industry Act 1950,Industry Act 1975,Gordon Bajnai,Reindeer Act,Honours (Prevention of Abuses) Act 1925
+retrievers	lexical-only	5ae6c2285542995703ce8b9a	2	2	1.0	0.5	1	Battle of Langside,Marian civil war,Battle of Carberry Hill,Loch Leven Castle,Battle of Tillieangus
+retrievers	lexical-only	5ab57fc4554299488d4d99c0	2	1	0.5	1.0	1	Raymond Robertsen,Raymond, Wisconsin,Raymond, Maine,Raymond, Washington,Raymond, Alberta
+retrievers	lexical-only	5ade9c9c5542997c77adee8c	2	2	1.0	1.0	1	Edward Carfagno,Storm Over the Nile,Julius Caesar (1953 film),Donna Gigliotti,Dinesh Raheja
+retrievers	lexical-only	5a749af055429979e28829b7	2	2	1.0	1.0	1	The Apple Dumpling Gang (film),The Apple Dumpling Gang Rides Again,Something Wicked This Way Comes (film),Gun Shy (TV series),Buddy Baker (composer)
+retrievers	lexical-only	5ae1389655429901ffe4ae05	2	2	1.0	1.0	1	Bethpage State Parkway,Southern State Parkway,Sagtikos State Parkway,Heckscher State Parkway,Bert T. Combs Mountain Parkway
+retrievers	lexical-only	5adcd4325542994d58a2f6ed	2	2	1.0	1.0	1	Colocasia,Coronilla,Xanthosoma,Caladium
+retrievers	lexical-only	5a85c3225542992a431d1b95	2	2	1.0	1.0	1	Marlon Samuels,Ray Wynter,Stafanie Taylor,2000 ICC KnockOut Trophy,1998 ICC KnockOut Trophy Final
+retrievers	lexical-only	5ab94bc2554299743d22eacf	2	2	1.0	1.0	1	Castle Bytham,Bytham Castle,Little Bytham,Church Minshull,East Garston
+retrievers	lexical-only	5ae1f17e554299234fd04349	2	2	1.0	0.5	1	Dean of Truro,Truro Cathedral,Truro Cathedral School,Southwell Minster,Convent of the Epiphany
+retrievers	lexical-only	5ab3cecd5542992ade7c6eae	2	2	1.0	1.0	1	Forbidden Creatures,No Animals Were Harmed (book),The Dangerous World of Butterflies,American Humane Association,¡Calexico!
+retrievers	lexical-only	5a8835dc5542994846c1ce2b	2	2	1.0	1.0	1	2013 6 Hours of Silverstone,6 Hours of Silverstone,Allan McNish,2014 6 Hours of Silverstone,2013 6 Hours of São Paulo
+retrievers	lexical-only	5a714dea5542994082a3e7a9	2	2	1.0	1.0	1	Summer Wars,2009 in anime,The Secret of Kells,Cartoon Saloon,Mike McFarland
+retrievers	lexical-only	5a8481945542997175ce1ed3	2	2	1.0	0.3333333333333333	1	Step Back (album),Climbing!,Leslie West,Steve Perry (Oregon musician),Leslie West Live!
+retrievers	lexical-only	5a84574455429933447460e6	2	2	1.0	0.5	1	2015 NBA Finals,Andre Iguodala,Stephen Curry,Cavaliers–Warriors rivalry,1978 NBA Finals
+retrievers	lexical-only	5a72b2dc5542992359bc3173	2	2	1.0	1.0	1	Without You (book),Anthony Rapp,Adam Pascal,Look Around (Anthony Rapp album),Damian Perkins
+retrievers	lexical-only	5a7a3a945542996a35c17147	2	1	0.5	1.0	1	One Raffles Place,One Marina Boulevard,Republic Plaza (Singapore),Raffles Place,Chevron House
+retrievers	lexical-only	5ade86b255429939a52fe8e0	2	2	1.0	1.0	1	Zdeno Chára,Al Iafrate,Denis Kulyash,Zach Parise,Boston Bruins
+retrievers	lexical-only	5a8f5b6f554299458435d5e7	2	2	1.0	1.0	1	Sand Mountain (Alabama),Tijeras Peak,North American Cordillera,Hill chain,Appalachian Mountains
+retrievers	lexical-only	5ae40d405542996836b02c28	2	1	0.5	0.5	1	Viper (Six Flags Great America),Little Dipper (Six Flags Great America),Goliath (Six Flags Great America),Key Lime Cove,American Eagle (roller coaster)
+retrievers	lexical-only	5a72334755429971e9dc934c	2	1	0.5	1.0	1	Heartbreak Hurricane,I Wouldn't Change You If I Could,Country Boy (Ricky Skaggs song),Lovin' Only Me,Don't Cheat in Our Hometown
+retrievers	lexical-only	5ab8829d55429934fafe6e08	2	2	1.0	1.0	1	The View from the Bottom,Iron Butterfly,Lit (band),Coming Home (New Found Glory album),The Classic Crime
+retrievers	lexical-only	5a7b1c0a55429931da12c9c9	2	2	1.0	1.0	1	The Experts Network,Howie Long,Marshall Faulk,LaDainian Tomlinson,Terry Bradshaw
+retrievers	lexical-only	5ae40b2b55429970de88d8b3	2	2	1.0	1.0	1	California Polytechnic State University,Polytechnic University of the Philippines,Grant Vocational High School,Julian A. McPhee,Chicago Vocational High School
+retrievers	lexical-only	5ab29c24554299449642c932	2	2	1.0	1.0	1	Ambroise Thomas,Giuseppe Verdi,List of major opera composers,Armand Castelmary,Teatro Giuseppe Verdi
+retrievers	lexical-only	5ae26fad554299495565da6f	2	1	0.5	1.0	1	Russian Ark,Winter Palace,Grand Church of the Winter Palace,Palace Embankment,Egyptian Collection of the Hermitage Museum
+retrievers	lexical-only	5a7542425542996c70cfaecc	2	2	1.0	1.0	1	Karen Joy Fowler,The Jane Austen Book Club,Bruce Chatwin,The Jane Austen Book Club (film),Writers of the Future
+retrievers	lexical-only	5adecc7755429975fa854f9d	2	2	1.0	0.5	1	Sigurdur Thordarson,Jeremy Hammond,Friends of WikiLeaks,HackThisSite,Ashley Madison data breach
+retrievers	lexical-only	5abff9905542997d64295980	2	2	1.0	1.0	1	Egremont Castle,Listed buildings in Egremont, Cumbria,Egremont, Cumbria,Axminster,Swanage
+retrievers	lexical-only	5ab5f372554299488d4d9a60	2	2	1.0	1.0	1	La jolie fille de Perth,La dame blanche,La Fille de marbre,Mitridate, re di Ponto,Teatro Regio Ducal
+retrievers	lexical-only	5a7558425542992db9473647	2	2	1.0	1.0	1	China Airlines,Mandarin Airlines,Taichung International Airport,Hawaiian Airlines,AirAsia
+retrievers	lexical-only	5a72f45a5542992359bc31e6	2	2	1.0	1.0	1	MGM Grand Garden Arena,Canelo Álvarez vs. Alfonso Gómez,Floyd Mayweather Jr. vs. Manny Pacquiao,Floyd Mayweather Jr. vs. Canelo Álvarez,Floyd Mayweather Jr. vs. Robert Guerrero
+retrievers	lexical-only	5a83411655429966c78a6b5d	2	2	1.0	1.0	1	Johnny Pemberton,Bo Brady,Lea Thompson,Son of Zorn,Superstore (TV series)
+retrievers	lexical-only	5a77aa095542995d83181260	2	2	1.0	1.0	1	General Dynamics F-16 Fighting Falcon,Curtiss OX-5,Pratt &amp; Whitney F100,Gnome Omega,General Dynamics F-111C
+retrievers	lexical-only	5ae680cc5542996d980e7ba5	2	2	1.0	1.0	1	Johnny Herbert,Robin Montgomerie-Charrington,Stewart Grand Prix,Peter Westbury,Graham Whitehead
+retrievers	lexical-only	5ae4d3c95542990ba0bbb165	2	2	1.0	1.0	1	Nusretiye Clock Tower,Eski Imaret Mosque,Kumanovo Clock Tower,Clock Tower of Murshidabad,Hysen Pasha Mosque
+retrievers	lexical-only	5a790d8f554299029c4b5eec	2	2	1.0	1.0	1	See Yourself,Who Can See It,Gem Archer,We Laughed,Within You Without You
+retrievers	lexical-only	5a717d4c5542994082a3e854	2	2	1.0	1.0	1	Pavel Alexandrov,Semyon Aranovich Gershgorin,Gershgorin circle theorem,Alexandroff extension,Pavel Urysohn
+retrievers	lexical-only	5a77322055429972597f1494	2	2	1.0	0.5	1	Tandy-12,Tandy Corporation,DeskMate,StarTeam,Activprimary
+retrievers	lexical-only	5ae163b3554299422ee99678	2	1	0.5	0.5	1	Bring Me Sunshine (1984),Bring Me Sunshine (1994),Sylvia Dee,10th Anniversary: Rap-a-Lot Records,Bitemarks and Bloodstains
+retrievers	lexical-only	5a77cb335542997042120b3a	2	2	1.0	0.5	1	Andy Irons,John John Florence,MEO Rip Curl Pro Portugal,MEO Rip Curl Pro Portugal 2016,MEO Rip Curl Pro Portugal 2017
+retrievers	lexical-only	5ae4a0ca5542995ad6573dcb	2	2	1.0	1.0	1	Bill Nelson,STS-61-C,STS-51-G,Payload specialist,Space Shuttle Columbia
+retrievers	lexical-only	5a84e21d5542997b5ce3ff7c	2	2	1.0	1.0	1	Heather Morris,Brittany Pierce,Britney/Brittany,Santana Lopez,A Very Glee Christmas
+retrievers	lexical-only	5a797bd95542994bb9457016	2	2	1.0	1.0	1	Georgia Middleman,Anita Bitri,Alfio,San Antonio,Peoria, Illinois
+retrievers	lexical-only	5a84973e5542992a431d1a67	2	2	1.0	1.0	1	Stokely Webster,Chirlane McCray,Gracie Mansion,Archibald Gracie,Louise Lawler
+retrievers	lexical-only	5a7736bc554299373536021b	2	2	1.0	1.0	1	Antonio Vivaldi,Partenope (Zumaya),Le donne rivali,Zanetto,Dorilla in Tempe
+retrievers	lexical-only	5add7c9c5542990dbb2f7e60	2	2	1.0	1.0	1	Ellie Parker,Rebecca Rigg,Naomi Watts,Matthew Goode,Everything Happens at Night
+retrievers	lexical-only	5a7d3470554299452d57bb56	2	2	1.0	1.0	1	Strip search phone call scam,Compliance (film),Part-time job terrorism,Devyani Khobragade,Jacob D. Robida
+retrievers	lexical-only	5ab3a83d5542992ade7c6e08	2	2	1.0	1.0	1	Faith Goldy,The Daily Stormer,Henrik Palmgren,Fired Up (TV series),Newport Chemical Depot
+retrievers	lexical-only	5a8a2a5555429930ff3c0ccc	2	2	1.0	1.0	1	Chris Summers (ice hockey),Matthews Arena,Bell Sensplex,Pittsburgh Penguins,Denver Avalanche
+retrievers	lexical-only	5ae526c455429908b6326529	2	2	1.0	1.0	1	Tenko (TV series),RTCG,RTÉ Executive Board,BBC,Solomon Islands Broadcasting Corporation
+retrievers	lexical-only	5a8031c1554299485f598585	2	1	0.5	1.0	1	Meghan Strange,Lilo &amp; Stitch: The Series,Star vs. the Forces of Evil,List of Darkwing Duck episodes,The Little Mermaid (TV series)
+retrievers	lexical-only	5ac3bd0c554299204fd21e21	2	2	1.0	1.0	1	Sam Mendes,Ruby Yang,My Voice, My Life,Neal Street Productions,The Warriors of Qiugang
+retrievers	lexical-only	5ae7281c5542991e8301cb69	2	1	0.5	1.0	1	Bart Sells His Soul,They Serve Horses, Don't They?,The Simpsons 138th Episode Spectacular,Road to Germany,I'm a Little Bit Country
+retrievers	lexical-only	5abcf14f55429959677d6b5b	2	2	1.0	1.0	1	La Machine à écrire,Jean Cocteau,Les Enfants Terribles,The Holy Innocents (Adair novel),Jimmie LeBlanc
+retrievers	lexical-only	5ae0818e55429924de1b70e9	2	1	0.5	1.0	1	Gleanntáin Ghlas' Ghaoth Dobhair,C.L.G. Ghaoth Dobhair,Pobalscoil Ghaoth Dobhair,Amharclann Ghaoth Dobhair,Stephen Cassidy (Gaelic footballer)
+retrievers	lexical-only	5adc46665542994650320cc8	2	0	0.0	0.0	1	Julio Nakpil,Helmut Christoferus Calabrese,Anna Marly,Francisco José Debali,Davorin Jenko
+retrievers	lexical-only	5ac00278554299012d1db56b	2	2	1.0	1.0	1	Mike Cahill (director),Karan Kapoor,Raj Kapoor,Divya Rana,Aag (1948 film)
+retrievers	lexical-only	5a7b3fc155429931da12ca3a	2	2	1.0	1.0	1	Wexner Graduate Fellowship,Albert Schweitzer Fellowship,Mitchell Scholarship,Leadership,LSU Honors College
+retrievers	lexical-only	5ae7f0c75542994a481bbe44	2	2	1.0	1.0	1	Zymer Bytyqi,Martin Ødegaard,Espen Hoff,Anders Konradsen,Markus Henriksen
+retrievers	lexical-only	5ab8854555429934fafe6e0c	2	2	1.0	1.0	1	Hanna Varis,Albertina,Remington Model 51,United Negro College Fund,Amistad Dam Port of Entry
+retrievers	lexical-only	5a84fd085542994c784ddaba	2	2	1.0	1.0	1	Devil's Food,Supersuckers,The Original Singles: 1967–1969, Volume 2,The 4onthefloor,The Original Singles: 1965–1967, Volume 1
+retrievers	lexical-only	5adc6a3b55429947ff173953	2	2	1.0	1.0	1	Ruth Leuwerik,Maria von Trapp,John Matuszak,Beverlee McKinsey,Tiffany Helm
+retrievers	lexical-only	5a7732dc55429972597f149b	2	1	0.5	1.0	1	Nirmala Devi,Coolie No. 1 (1995 film),Tan-Badan,Vinay Anand,Izzatdaar
+retrievers	lexical-only	5ac3ce74554299204fd21e71	2	1	0.5	1.0	1	Kristin Davis,Charlotte York Goldenblatt,Sex and the City (film),Sex and the City (season 5),Sex and the City (season 6)
+retrievers	lexical-only	5a8cee9b554299441c6b9f87	2	2	1.0	1.0	1	GE Appliances,Hotpoint,Arthur L. Parker,Freedom Hall,Fantom Technologies
+retrievers	lexical-only	5ae7ff745542994a481bbe6e	2	1	0.5	1.0	1	LMC (British band),Far Above the Clouds,From Under the Cork Tree,Retaliation (song),Amber (Amber album)
+retrievers	lexical-only	5a88a1bb5542997e5c09a64c	2	2	1.0	1.0	1	Ron Perkins,Inland Empire (film),Angels &amp; Demons (film),The Prestige (film),Tearjerker (American Dad!)
+retrievers	lexical-only	5a88f7bf5542997e5c09a6dd	2	2	1.0	1.0	1	Chris Duesterdiek,The Interview,Superbad (film),Pineapple Express (film),This Is the End
+retrievers	lexical-only	5ab545d3554299494045ef5c	2	2	1.0	0.5	1	Leonardo DiCaprio filmography,Leonardo DiCaprio,Benny Ciaramello,Carolyn Jones,Aimee Brooks
+retrievers	lexical-only	5a8e41735542995085b37406	2	2	1.0	1.0	1	Keokuk Falls, Oklahoma,McIntosh County Seat War,Shawnee, Oklahoma,Keokuk, Iowa,Sigourney, Iowa
+retrievers	lexical-only	5a85df525542994c784ddb9f	2	2	1.0	1.0	1	Christine McCarthy,Bob Iger,Disney–ABC Television Group,Jay Rasulo,Sophie Ferguson
+retrievers	lexical-only	5a86b13f55429960ec39b6c3	2	2	1.0	1.0	1	Miroslav Přerost,France men's national junior ice hockey team,2013 World Junior Ice Hockey Championships,Dean Blais,Ukraine men's national junior ice hockey team
+retrievers	lexical-only	5a78d35e55429974737f78c3	2	2	1.0	1.0	1	Audioslave,Bodyjar,In the Fishtank,Impuzamugambi,Malaysian Ceylonese Congress
+retrievers	lexical-only	5a8b45765542995d1e6f1333	2	2	1.0	1.0	1	The Search for Everything: Wave One,The Search for Everything: Wave Two,Brooklyn Music School,People's Music School,John Mayer
+retrievers	lexical-only	5ade56ed5542997c77adee04	2	2	1.0	1.0	1	Gérald Genta,International Watch Company,Memorigin,Patek Philippe &amp; Co.,E. Gluck Corporation
+retrievers	lexical-only	5ab3b42c5542992ade7c6e4f	2	1	0.5	0.5	1	Cindy Bernard,North by Northwest,George Tomasini,Noah Georgeson,Gordon Harker
+retrievers	lexical-only	5ae7535c5542997b22f6a6d8	2	2	1.0	1.0	1	53rd National Hockey League All-Star Game,23rd National Hockey League All-Star Game,52nd National Hockey League All-Star Game,58th National Hockey League All-Star Game,BB&amp;T Center (Sunrise, Florida)
+retrievers	lexical-only	5a7b88b45542997c3ec97201	2	2	1.0	1.0	1	Damon Stoudamire,DeMarcus Cousins,Terrence Jones,Don Haskins,Pacific Tigers men's basketball
+retrievers	lexical-only	5ae6fee3554299572ea54670	2	2	1.0	1.0	1	Johnny Majors,Paul Hornung,1976 NCAA Division I football season,Terry Baker,Frank Eliscu
+retrievers	lexical-only	5ab3bcc55542992ade7c6e66	2	2	1.0	1.0	1	United States Senate election in Minnesota, 2002,Norm Coleman,Political positions of Norm Coleman,George Pataki,Al Franken
+retrievers	lexical-only	5a7f33115542992e7d278c84	2	1	0.5	1.0	1	Mary, Crown Princess of Denmark,John Dalgleish Donaldson,Princess Josephine of Denmark,Prince Christian of Denmark,Princess Isabella of Denmark
+retrievers	lexical-only	5ae7793c554299540e5a55c2	2	2	1.0	1.0	1	Wet 'n Wild Orlando,SeaWorld Ohio,Felix Tiu,Volcano Bay,Wave Breaker: The Rescue Coaster
+retrievers	lexical-only	5ae1d32a554299492dc91b9c	2	1	0.5	0.3333333333333333	1	Fifty Shades of Grey,Fifty Shades Darker,Fifty Shades (novel series),Grey: Fifty Shades of Grey as Told by Christian,I Know You
+retrievers	lexical-only	5ae12aa6554299422ee99617	2	2	1.0	1.0	1	Kovno Ghetto,George Kadish,Częstochowa Ghetto,Außenarbeitslager Gerdauen,Margarita Peak
+retrievers	lexical-only	5ae0ce4e554299603e41845f	2	2	1.0	1.0	1	Mad Girl's Love Song,The Bell Jar,Landay (poetry),Hypoxia (Kathryn Williams album),Crossing the Water
+retrievers	lexical-only	5a73987c55429978a71e9039	2	2	1.0	1.0	1	The Great Locomotive Chase,A Kid in King Arthur's Court,The General (1926 film),Unidentified Flying Oddball,Rogers Locomotive and Machine Works
+retrievers	lexical-only	5adcdf455542994ed6169c11	2	2	1.0	1.0	1	No. 1455 Flight RAF,No. 1300 Flight RAF,Hawker Hurricane,Battle of Britain Memorial Flight,Hawker Hurricane in Yugoslav service
+retrievers	lexical-only	5a8a48ee55429930ff3c0d66	2	2	1.0	1.0	1	Kadeem Jack,NBA G League,Sports in Philadelphia,Mark Snell,NCAA March Madness: School Appearances by Seed
+retrievers	lexical-only	5a8efb5a55429918e830d172	2	2	1.0	0.5	1	Ghanshyam Oza,Gujarat Legislative Assembly election, 2012,Vaja Babubhai,Poonamben Maadam,Ramanlal Vora
+retrievers	lexical-only	5a72a6d855429901807daf27	2	2	1.0	1.0	1	Harry S. Truman Supreme Court candidates,Fred M. Vinson,Taft Court,Rehnquist Court,Thomas R. Phillips
+retrievers	lexical-only	5ae791ef55429952e35ea979	2	2	1.0	1.0	1	EgyptAir Flight 990,Gameel Al-Batouti,LeRoy W. Homer Jr. Foundation,Third officer (aeronautics),Air Tahoma Flight 185
+retrievers	lexical-only	5ac3b4e0554299741d48a2ec	2	2	1.0	1.0	1	The Black Crowes,The Datsuns,Shake Your Money Maker (album),Marc Ford,Warpaint Live
+retrievers	lexical-only	5ab55a9b5542992aa134a2ba	2	2	1.0	1.0	1	Jim Harrison,Legends of the Fall,Mary O'Donoghue,Nancy Kress,Enid Shomer
+retrievers	lexical-only	5a79fc8b5542994f819ef114	2	2	1.0	1.0	1	Passu Sar,Rimo I,Mingli Sar,Crocker Range,Elkhead Mountains
+retrievers	lexical-only	5abdb4a755429965af743df0	2	2	1.0	1.0	1	Viktor Schauberger,Bruckneudorf,Holzschlag, Austria,Belovezhskaya Pushcha National Park,Wladimiro Politano
+retrievers	lexical-only	5ae604ec5542996de7b71af9	2	2	1.0	1.0	1	Joe Buck,2010 Major League Baseball All-Star Game,Bob Buck,2009 Major League Baseball All-Star Game,Joe Buck Live
+retrievers	lexical-only	5a857cf35542994c784ddb1d	2	2	1.0	1.0	1	Margiana,Attica,Merv,Tell Zeidan,Western Bahr el Ghazal
+retrievers	lexical-only	5a8cac04554299240d9c21ce	2	2	1.0	1.0	1	Ivan Zammit,Adriatic Sea,Valletta,Caucasian Riviera,List of monarchs of Prussia
+retrievers	lexical-only	5a7da0de5542990b8f5039d7	2	2	1.0	1.0	1	Robert Mulligan,James Foley (director),Robert Surtees (cinematographer),The Pursuit of Happiness (1971 film),Richard Mulligan
+retrievers	lexical-only	5a8a1dbc55429970aeb7025a	2	2	1.0	1.0	1	Lex Antonia,Lex Junia Norbana,Lex Antonia de Termessibus,Sulla,Lex Burgundionum
+retrievers	lexical-only	5ae5da8d55429929b08079d1	2	2	1.0	1.0	1	Eli Manning,Philip Rivers,J. Fred Manning,Cam Newton,Manning Field at John L. Guidry Stadium
+retrievers	lexical-only	5a829c1d55429966c78a6a67	2	1	0.5	1.0	1	Gustavus Adolphus of Sweden,Swedish intervention in the Thirty Years' War,John Ruthven (general),Johann von Geyso,Charles X Gustav of Sweden
+retrievers	lexical-only	5a8affca55429971feec45e3	2	2	1.0	1.0	1	Cliburn railway station,Eden Valley Railway,Kirkby Thore railway station,Musgrave railway station,Clifton Moor railway station
+retrievers	lexical-only	5ac3b40a554299741d48a2e5	2	2	1.0	1.0	1	Pajottenland,Lambic,Ghouta,American wild ale,Microbial food cultures
+retrievers	lexical-only	5ac3ac8255429939154138ad	2	2	1.0	0.3333333333333333	1	Sleeper Either Class,British Rail Mark 5 (CAF),Sleeper (band),APB (band),British Rail Class 87
+retrievers	lexical-only	5ae234e85542994d89d5b395	2	2	1.0	1.0	1	Conrad IV of Germany,Isabella II of Jerusalem,Elisabeth of Bavaria, Queen of Germany,Conrad IV of Bussnang,Conradin
+retrievers	lexical-only	5a7b8cc7554299294a54a9ea	2	2	1.0	1.0	1	Mr. Wilson's Cabinet of Wonder,David Hildebrand Wilson,Museum of Jurassic Technology,Hagop Sandaldjian,The Impeccable Mr. Wilson
+retrievers	lexical-only	5a817f6655429938b6142349	2	1	0.5	1.0	1	Tori Amos,Sarah McLachlan,From the Choirgirl Hotel,Putting the Damage On,Datura (song)
+retrievers	lexical-only	5a8b86645542997f31a41d62	2	1	0.5	0.25	1	List of The Flash characters,List of Arrow characters,List of The Flash episodes,Legends of Tomorrow,Pilot (The Flash)
+retrievers	lexical-only	5ab91e3255429916710eb117	2	1	0.5	1.0	1	October Sky (novel),The Unquiet Earth,Denise Giardina,Storming Heaven (Giardina novel),Fair and Tender Ladies
+retrievers	lexical-only	5a84bb825542991dd0999dbe	2	1	0.5	1.0	1	Vixen (comics),Codename: Assassin,The Adventures of Dean Martin and Jerry Lewis,Super-Hip,The Amazing Spider-Man 129
+retrievers	lexical-only	5ae53de455429908b6326599	2	1	0.5	1.0	1	Paradise Creek (Pennsylvania),Estrella River,Turkey Creek (Econlockhatchee River),Cedar Creek (South Fork Eel River),Ventura River
+retrievers	lexical-only	5a7f7b365542992097ad2f80	2	2	1.0	1.0	1	Beaulieu Mine,McIntyre Mines,Mining in Mongolia,Candente Copper,Bingham Canyon Mine
+retrievers	lexical-only	5a7b24fe55429931da12c9f7	2	1	0.5	0.5	1	Pomeranian (dog),German Spitz,American Eskimo Dog,English Springer Spaniel,German Spitz (Klein)
+retrievers	lexical-only	5a7a919455429941d65f26b5	2	1	0.5	0.25	1	Talk That Talk,Loud Tour,List of R5 concert tours,Roc Me Out,Introducing ... Talk Talk
+retrievers	lexical-only	5ae10572554299422ee995cd	2	1	0.5	0.3333333333333333	1	Hurricane Nora (2003),Hurricane Ophelia (2011),1966 Atlantic hurricane season,Hurricane Jova (2011),1991 Perfect Storm
+retrievers	lexical-only	5a8adbf55542992d82986fab	2	2	1.0	1.0	1	Hans Zimmer,Pacific Heights (film),Remote Control Productions,12 Years a Slave (score),Nine Months
+retrievers	lexical-only	5a7cad635542996dd594b97f	2	2	1.0	1.0	1	Tarryl Clark,Michele Bachmann,Brandy Clark,Michele Bachmann presidential campaign, 2012,Lily Blake Capwell
+retrievers	lexical-only	5ab30f9a554299233954fef2	2	2	1.0	1.0	1	Brian Kirk,Daniel Radcliffe,A Very Potter Musical,Harry Potter and the Deathly Hallows,Fantastic Beasts and Where to Find Them
+retrievers	lexical-only	5a7147fd5542994082a3e758	2	2	1.0	1.0	1	Royal Mint (Denmark),Julius Middelthun,Talking Statues,Melbourne Mint,John, King of Denmark
+retrievers	lexical-only	5a7f113d55429934daa2fcbe	2	2	1.0	1.0	1	Reggie Jackson,Greatest Sports Legends,Mickey Mantle,Babe Ruth,Charles Teague (baseball)
+retrievers	lexical-only	5ae1d1995542997283cd226c	2	1	0.5	1.0	1	Additi Gupta,Saans,Vipul Gupta,Love Ka Hai Intezaar,Nitin Sahrawat
+retrievers	lexical-only	5ae7385d5542992ae0d163da	2	1	0.5	1.0	1	Bartlett's Bridge,Shinn Covered Bridge,Eisenhower Bridge (Milton, Iowa),Sutliff Bridge,Henry Covered Bridge (Ohio)
+retrievers	lexical-only	5ab504865542991779162d52	2	2	1.0	1.0	1	Corey Stewart (politician),Prince William Board of County Supervisors,Prince William County Sheriff's Office,Prince William County Courthouse,Bull Run (Occoquan River)
+retrievers	lexical-only	5ab874ba5542990e739ec904	2	1	0.5	1.0	1	Twelfth United States Army Group,10th Armored Division (United States),Sixth United States Army Group,Operation Quicksilver (deception plan),South German Offensive
+retrievers	lexical-only	5ac1a4ed5542994d76dcce90	2	1	0.5	1.0	1	Bret Easton Ellis,The Informers (2008 film),Melbourne Underground Film Festival,Junk Mail (book),Patrick Bateman
+retrievers	lexical-only	5ac4e476554299076e296e34	2	2	1.0	1.0	1	The Liberties, Dublin,Brideville F.C.,Knock F.C.,Aldershot F.C.,Cheshire RFU Plate
+retrievers	lexical-only	5adffc8d55429925eb1afbc6	2	2	1.0	1.0	1	Mark Chamberlain,Alex Oxlade-Chamberlain,Neville Chamberlain (footballer),1981–82 Port Vale F.C. season,Laguna Canyon Project
+retrievers	lexical-only	5ac3e01d5542997ea680c969	2	1	0.5	1.0	1	Dianne Hiles,Adele Carles,Sam Hibbins,Queensland Greens,Richard Di Natale
+retrievers	lexical-only	5abac35055429901930fa8ae	2	1	0.5	1.0	1	Melissa George,Evelyn MacGuire,List of Home and Away characters (2006),Donald Fisher (Home and Away),Matt Turner (Neighbours)
+retrievers	lexical-only	5a84af3e5542991dd0999d7c	2	1	0.5	1.0	1	Route 66 State Park,West Tyson County Park,U.S. Route 66 in Missouri,Route 66 Park,U.S. Route 66
+retrievers	lexical-only	5a9068f85542990a98493623	2	2	1.0	1.0	1	Joel Embiid,2016–17 Philadelphia 76ers season,Kayla McBride,Kelsey Griffin,Skylar Diggins-Smith
+retrievers	lexical-only	5ab281ec554299449642c8d1	2	2	1.0	1.0	1	Red Bend Catholic College,Mary MacKillop College, Wakeley,Forbes, New South Wales,Tomingley,West Wyalong
+retrievers	lexical-only	5adc597d55429947ff17392f	2	1	0.5	1.0	1	Blackadder's Christmas Carol,A Christmas Carol,The Chimes,I Heard the Bells on Christmas Day,A Christmas Carol (1999 film)
+retrievers	lexical-only	5a8c7ac2554299653c1aa08e	2	2	1.0	1.0	1	Black Journal,Leonarda Cianciulli,Black Journal (television),Dana Sue Gray,Zodiac Killer
+retrievers	lexical-only	5a85eed75542996432c5713b	2	2	1.0	1.0	1	Black Seminoles,Seminole Nation of Oklahoma,Mascogos,Seminole,Battle of Jupiter Inlet
+retrievers	lexical-only	5ab2e84855429929539468a6	2	2	1.0	1.0	1	Kessler v. Treat,Kessler v. Eldred,John Marshall Harlan,Lynn Kessler,Rule of reason
+retrievers	lexical-only	5ae1500655429920d52343cc	2	2	1.0	1.0	1	Oxford (company),Pendaflex,Kelly Services,World Accord,Hudson Global
+retrievers	lexical-only	5ab2b7c1554299166977406a	2	2	1.0	1.0	1	Dowd Report,John M. Dowd,Hustle (2004 film),Jerry Crasnick,Pete Rose Jr.
+retrievers	lexical-only	5ae1a7c8554299234fd042b0	2	1	0.5	0.5	1	List of American Horror Story episodes,American Horror Story,List of American Horror Story cast members,American Crime Story,Scream Queens (2015 TV series)
+retrievers	lexical-only	5a8778d25542994846c1cd89	2	1	0.5	1.0	1	Stefan Edberg,1992 US Open – Men's Singles,Becker–Edberg rivalry,2016 Moselle Open – Doubles,Edberg–Lendl rivalry
+retrievers	lexical-only	5a729fa15542994cef4bc397	2	2	1.0	1.0	1	Bambi,Cinderella (sports),Underdog (film),François-Eudes Chanfrault,Radio tekee murron
+retrievers	lexical-only	5ab298fb554299449642c922	2	2	1.0	1.0	1	Joseph McCarthy,James Gregory (actor),Red-baiting,Lavender scare,The Year of Living Dangerously (novel)
+retrievers	lexical-only	5ae786c8554299540e5a55d7	2	2	1.0	1.0	1	Principal Charming,Hans Moleman,Homer Goes to College,Principal Skinner,Homer Loves Flanders
+retrievers	lexical-only	5ab3eb1955429969a97a81f6	2	1	0.5	1.0	1	Twelfth Night,Twelfth Night (1996 film),Twelfth Night (1955 film),Twelfth Night (1933 film),Twelfth Night (1988 film)
+retrievers	lexical-only	5ab310bb554299233954fef9	2	2	1.0	1.0	1	Hart Crane,John le Carré,Call for the Dead,Joseph Hone,Spy film
+retrievers	lexical-only	5a7de63c5542995f4f4022f5	2	2	1.0	1.0	1	Apollo 8,Apollo 16,Apollo 7,Frank Borman,Apollo 10
+retrievers	lexical-only	5ac3a0b25542993915413838	2	2	1.0	1.0	1	Mabel Keyes Babcock,Of Plymouth Plantation,William Bradford (Plymouth Colony governor),Plymouth Colony,Edward Winslow
+retrievers	lexical-only	5ae3e59a5542994393b9e79e	2	2	1.0	1.0	1	Bride of the Regiment,Betty Grable,Rita Hayworth,Frances Rafferty,Dusty Anderson
+retrievers	lexical-only	5abd882f55429924427fd045	2	2	1.0	1.0	1	IKEA,Birstall Shopping Park,Albion Mills Retail Park,Heavy Woollen District,Kirklees
+retrievers	lexical-only	5a7f3361554299306751369a	2	2	1.0	1.0	1	Christopher Robin (film),Splash (film),Goodbye Christopher Robin,Christopher Robin,The Casino Job
+retrievers	lexical-only	5a8319b255429940e5e1a960	2	2	1.0	1.0	1	The Simpsons Theme,Disney's Adventures of the Gummi Bears,Alf Clausen,Richard Pleasance,List of Meine Liebe episodes
+retrievers	lexical-only	5abdc8e755429965af743e3f	2	2	1.0	1.0	1	Ist das Ihr Fahrrad, Mr. O'Brien?,Brian O'Nolan,Bach: The Great Passion,The Last Station,Eins, Zwei, Polizei
+retrievers	lexical-only	5ab859a955429934fafe6d7b	2	2	1.0	1.0	1	To Know Him Is to Love Him,Back to Mono (1958–1969),Nashville Rebel (box set),Trash Box,Mono Masters
+retrievers	lexical-only	5abf30185542990832d3a13f	2	2	1.0	1.0	1	Lou Cutell,Last Time in New York,The Locket (How I Met Your Mother),Coming Back (How I Met Your Mother),Platonish
+retrievers	lexical-only	5a8c5b635542996e8ac88a75	2	2	1.0	1.0	1	Chinese Chongqing Dog,Tugou,Kanni,Wetterhoun,Finnish Spitz
+retrievers	lexical-only	5ab613985542992aa134a418	2	2	1.0	1.0	1	Hershey's Kisses,Hershey's Kissables,Hershey's Drops,NestEgg,Chocolate sandwich
+retrievers	lexical-only	5ab472a35542991779162c98	2	2	1.0	1.0	1	Plies (rapper),DJ Khaled discography,We the Best,Lee on the Beats,Ran Off on da Plug Twice
+retrievers	lexical-only	5a7f7e3a5542992097ad2f89	2	2	1.0	1.0	1	Evening in Byzantium,Eddie Albert,Akim Tamiroff,Ben Daniels,List of Best Supporting Actor winners by age
+retrievers	lexical-only	5a90a14d5542990a98493672	2	2	1.0	1.0	1	100 Million BC,Philadelphia Experiment,White Tights,999 phone charging myth,Sinchon Museum of American War Atrocities
+retrievers	lexical-only	5ac3a2f35542993915413856	2	2	1.0	1.0	1	Art Loeb Trail,Pisgah National Forest,Idaho Panhandle National Forests,Huron-Manistee National Forests,Palouse National Forest
+retrievers	lexical-only	5a72429355429971e9dc9375	2	1	0.5	0.5	1	Ludwig Boltzmann Prize,Ludwig Boltzmann,Boltzmann equation,Ludwig Boltzmann Gesellschaft,Boltzmann Medal
+retrievers	lexical-only	5a77c4fe55429967ab10527b	2	2	1.0	1.0	1	Remix,Epic Movie,Oops (Oh My),Deliverance (Bubba Sparxxx album),Ms. New Booty
+retrievers	lexical-only	5ae12bcc5542997b2ef7d11a	2	1	0.5	0.5	1	List of string quartets by Béla Bartók,Béla Bartók,Zorian Quartet,Suite, Op. 14 (Bartók),String Quartet No. 6 (Bartók)
+retrievers	lexical-only	5a7183575542994082a3e85e	2	2	1.0	1.0	1	Rijksmuseum,Van Gogh Museum,Pierre Cuypers,Museumplein,Official Museums of Amsterdam
+retrievers	lexical-only	5ab4428c5542990594ba9bda	2	2	1.0	1.0	1	P.O.D.,Lush (band),Weezer (2008 album),List of songs recorded by Tool,List of songs recorded by Nickelback
+retrievers	lexical-only	5a734acf5542991f9a20c6ec	2	2	1.0	1.0	1	Jim Kerr,Shirley Manson,Queer (song),Angelfish (album),Shirley Manson discography
+retrievers	lexical-only	5a8e2147554299068b959e67	2	2	1.0	1.0	1	Murray Head,One Night in Bangkok,Anthem (Chess song),I Know Him So Well,Tim Rice
+retrievers	lexical-only	5a8f05b1554299458435d517	2	1	0.5	1.0	1	William Pery, 3rd Earl of Limerick,William Street, Limerick,Yeomen of the Guard,George Percy, 5th Duke of Northumberland,William Monson, 1st Viscount Oxenbridge
+retrievers	lexical-only	5a8b6ee255429950cd6afcfd	2	2	1.0	1.0	1	Dracula (plant),Akbesia,Commiphora gileadensis,Pistacia,Anacardiaceae
+retrievers	lexical-only	5a7fd7a25542992e7d278dc3	2	2	1.0	1.0	1	Anita Loos,Grace Metalious,John Emerson (filmmaker),R. Beers Loos,Hold Your Man
+retrievers	lexical-only	5a8765ad5542996e4f3087cf	2	2	1.0	1.0	1	Robert Florey,The Cocoanuts,The Preview Murder Mystery,R. G. Springsteen,The Hole in the Wall (1929 film)
+retrievers	lexical-only	5ac286c055429963665199f8	2	2	1.0	1.0	1	Paul Williams (songwriter),Let Me Be the One (The Carpenters song),A Whole New World,Buster (soundtrack),Frozen (soundtrack)
+retrievers	lexical-only	5adca0845542994d58a2f684	2	1	0.5	1.0	1	One Less Set of Footsteps,It Doesn't Have to Be That Way,One Less Bell to Answer,Hyuk Shin,One Less Lonely Girl
+retrievers	lexical-only	5ac34ed0554299741d48a248	2	1	0.5	1.0	1	Gevherhan Sultan (daughter of Selim II),Gevherhan Sultan (daughter of Ahmed I),Turhan Hatice Sultan,Fatma Sultan (daughter of Selim II),Hurrem Sultan
+retrievers	lexical-only	5abb2a5f5542996cc5e49fca	2	2	1.0	0.5	1	Everard Baths,Continental Baths,New St. Marks Baths,The Ansonia,Lincoln Square, Manhattan
+retrievers	lexical-only	5a8b7cb95542995d1e6f13bb	2	1	0.5	0.25	1	Korni Grupa,Sanjalice,Smak,Daltoni,Iskre
+retrievers	lexical-only	5abbf64055429965836003bc	2	2	1.0	1.0	1	Keene High School,Wanda R. Smith High School,Alumni Field (Keene),Marlborough, New Hampshire,Halifax County High School
+retrievers	lexical-only	5adc7f4a5542994650320d28	2	2	1.0	1.0	1	Texas hold 'em,Anything's Wild,Community card poker,Texas hold 'em starting hands,The United States Poker Championship
+retrievers	lexical-only	5ab700ca5542991d32223736	2	2	1.0	1.0	1	Sleepless in Seattle,Gaby Hoffmann,Rita Wilson,Tom Hanks,The High and the Mighty (film)
+retrievers	lexical-only	5ae600325542992663a4f237	2	1	0.5	1.0	1	Isabella Bird,Fanny Jane Butler,Memorial Hospital (Chattanooga),Kamla Nehru Memorial Hospital,Newberry County Memorial Hospital
+retrievers	lexical-only	5ab3b0bf5542992ade7c6e39	2	2	1.0	1.0	1	End of Days (film),Oh My God (Guns N' Roses song),Last Action Hero,Get Christie Love!,Arnold Schwarzenegger filmography
+retrievers	lexical-only	5add4d8f5542997545bbbd25	2	2	1.0	1.0	1	Snowplow Game,Super Bowl VIII,1982 Miami Dolphins season,1982 Minnesota Vikings season,1997 Minnesota Vikings season
+retrievers	lexical-only	5add97c15542997545bbbd80	2	1	0.5	0.3333333333333333	1	1978 French Open – Women's Singles,1978 BMW Challenge – Singles,Virginia Ruzici,1980 French Open – Women's Singles,1977 Florida Federal Open
+retrievers	lexical-only	5a7bc1bf55429927d897c033	2	2	1.0	1.0	1	Estonian Hound,Spaniel,American Water Spaniel,English Water Spaniel,Tweed Water Spaniel
+retrievers	lexical-only	5a84ad3a5542992a431d1a8b	2	2	1.0	1.0	1	Yoann Lemoine,Stéphan Aubé,Blue Jeans (Lana Del Rey song),Run Boy Run (song),Back to December
+retrievers	lexical-only	5a8a793555429930ff3c0de7	2	2	1.0	1.0	1	Zaza Pachulia,2005–06 Atlanta Hawks season,Marco Belinelli,2004–05 Milwaukee Bucks season,2007–08 Atlanta Hawks season
+retrievers	lexical-only	5a7b5af7554299042af8f752	2	2	1.0	1.0	1	Data Universal Numbering System,Dun &amp; Bradstreet,Universal Numbering System,Dental notation,ATA 100
+retrievers	lexical-only	5add3fe05542992c1e3a2580	2	2	1.0	1.0	1	Sevens (album),The Hits (Garth Brooks album),Garth Brooks and the Magic of Christmas,Two Piña Coladas,Garth Brooks (album)
+retrievers	lexical-only	5ae712fa554299572ea546b9	2	2	1.0	1.0	1	Newton Knight,Galvanized Yankees,Free State of Jones (film),USADIP,18th Arkansas Infantry Regiment (Marmaduke's)
+retrievers	lexical-only	5ac289ff5542996366519a02	2	2	1.0	1.0	1	Marsilea,Marsileaceae,Brabejum,Marsilea minuta,Leptospermum
+retrievers	lexical-only	5abaf0e055429966062416a3	2	2	1.0	1.0	1	Felix Mendelssohn,A Midsummer Night's Dream (Mendelssohn),Max Reger,Bridal Chorus,Johann Gottlieb Görner
+retrievers	lexical-only	5ab3d2b7554299233954ffb8	2	2	1.0	1.0	1	Viscount Barnewall,James Francis Edward Stuart,James II of England,Habeas Corpus Suspension Acts of 1688,Nicholas Barnewall, 1st Viscount Barnewall
+retrievers	lexical-only	5adc8c545542994734353734	2	2	1.0	1.0	1	Wilco Melissant,Little Children (film),In the Bedroom,Todd Field,Too Romantic
+retrievers	lexical-only	5ae74818554299572ea547ad	2	2	1.0	1.0	1	James Fowle Baldwin,George Rumford Baldwin,Boston and Lowell Railroad,Lowell Line,Boston, Barre and Gardner Railroad
+retrievers	lexical-only	5a7ba11d554299294a54aa39	2	2	1.0	1.0	1	Kjøbenhavns Boldklub,Østerbros Boldklub,Søren Lindsted,Boldklubben Frem,KFUMs Boldklub
+retrievers	lexical-only	5adfec5f55429942ec259b8d	2	2	1.0	1.0	1	Mirpur University of Science and Technology,University of Debrecen,Bangladesh University of Business and Technology,Commonwealth System of Higher Education,Education in Hyderabad
+retrievers	hybrid	5abe953b5542993f32c2a170	2	2	1.0	1.0	1	The Newcomers (film),Sandra Dee,Chris Evans (actor),Vaada Poda Nanbargal,The Awakening (P.O.D. album)
+retrievers	hybrid	5ab69f9a554299710c8d1ef8	2	2	1.0	1.0	1	The Adventure of the Seven Clocks,Sherlock Holmes,Pepe Carvalho,Michael Shayne,Dan Turner, Hollywood Detective
+retrievers	hybrid	5abc030e554299642a094bdc	2	1	0.5	1.0	1	Distribution of Industry Act 1950,Industry Act 1975,Gordon Bajnai,Reindeer Act,Honours (Prevention of Abuses) Act 1925
+retrievers	hybrid	5ae6c2285542995703ce8b9a	2	2	1.0	0.5	1	Battle of Langside,Marian civil war,Battle of Carberry Hill,Loch Leven Castle,Battle of Tillieangus
+retrievers	hybrid	5ab57fc4554299488d4d99c0	2	1	0.5	1.0	1	Raymond Robertsen,Raymond, Wisconsin,Raymond, Maine,Raymond, Washington,Raymond, Alberta
+retrievers	hybrid	5ade9c9c5542997c77adee8c	2	2	1.0	1.0	1	Edward Carfagno,Storm Over the Nile,Julius Caesar (1953 film),Donna Gigliotti,Dinesh Raheja
+retrievers	hybrid	5a749af055429979e28829b7	2	2	1.0	1.0	1	The Apple Dumpling Gang (film),The Apple Dumpling Gang Rides Again,Something Wicked This Way Comes (film),Gun Shy (TV series),Buddy Baker (composer)
+retrievers	hybrid	5ae1389655429901ffe4ae05	2	2	1.0	1.0	1	Bethpage State Parkway,Southern State Parkway,Sagtikos State Parkway,Heckscher State Parkway,Bert T. Combs Mountain Parkway
+retrievers	hybrid	5adcd4325542994d58a2f6ed	2	2	1.0	1.0	1	Colocasia,Coronilla,Xanthosoma,Caladium
+retrievers	hybrid	5a85c3225542992a431d1b95	2	2	1.0	1.0	1	Marlon Samuels,Ray Wynter,Stafanie Taylor,2000 ICC KnockOut Trophy,1998 ICC KnockOut Trophy Final
+retrievers	hybrid	5ab94bc2554299743d22eacf	2	2	1.0	1.0	1	Castle Bytham,Bytham Castle,Little Bytham,Church Minshull,East Garston
+retrievers	hybrid	5ae1f17e554299234fd04349	2	2	1.0	0.5	1	Dean of Truro,Truro Cathedral,Truro Cathedral School,Southwell Minster,Convent of the Epiphany
+retrievers	hybrid	5ab3cecd5542992ade7c6eae	2	2	1.0	1.0	1	Forbidden Creatures,No Animals Were Harmed (book),The Dangerous World of Butterflies,American Humane Association,¡Calexico!
+retrievers	hybrid	5a8835dc5542994846c1ce2b	2	2	1.0	1.0	1	2013 6 Hours of Silverstone,6 Hours of Silverstone,Allan McNish,2014 6 Hours of Silverstone,2013 6 Hours of São Paulo
+retrievers	hybrid	5a714dea5542994082a3e7a9	2	2	1.0	1.0	1	Summer Wars,2009 in anime,The Secret of Kells,Cartoon Saloon,Mike McFarland
+retrievers	hybrid	5a8481945542997175ce1ed3	2	2	1.0	0.3333333333333333	1	Step Back (album),Climbing!,Leslie West,Steve Perry (Oregon musician),Leslie West Live!
+retrievers	hybrid	5a84574455429933447460e6	2	2	1.0	0.5	1	2015 NBA Finals,Andre Iguodala,Stephen Curry,Cavaliers–Warriors rivalry,1978 NBA Finals
+retrievers	hybrid	5a72b2dc5542992359bc3173	2	2	1.0	1.0	1	Without You (book),Anthony Rapp,Adam Pascal,Look Around (Anthony Rapp album),Damian Perkins
+retrievers	hybrid	5a7a3a945542996a35c17147	2	1	0.5	1.0	1	One Raffles Place,One Marina Boulevard,Republic Plaza (Singapore),Raffles Place,Chevron House
+retrievers	hybrid	5ade86b255429939a52fe8e0	2	2	1.0	1.0	1	Zdeno Chára,Al Iafrate,Denis Kulyash,Zach Parise,Boston Bruins
+retrievers	hybrid	5a8f5b6f554299458435d5e7	2	2	1.0	1.0	1	Sand Mountain (Alabama),Tijeras Peak,North American Cordillera,Hill chain,Appalachian Mountains
+retrievers	hybrid	5ae40d405542996836b02c28	2	1	0.5	0.5	1	Viper (Six Flags Great America),Little Dipper (Six Flags Great America),Goliath (Six Flags Great America),Key Lime Cove,American Eagle (roller coaster)
+retrievers	hybrid	5a72334755429971e9dc934c	2	1	0.5	1.0	1	Heartbreak Hurricane,I Wouldn't Change You If I Could,Country Boy (Ricky Skaggs song),Lovin' Only Me,Don't Cheat in Our Hometown
+retrievers	hybrid	5ab8829d55429934fafe6e08	2	2	1.0	1.0	1	The View from the Bottom,Iron Butterfly,Lit (band),Coming Home (New Found Glory album),The Classic Crime
+retrievers	hybrid	5a7b1c0a55429931da12c9c9	2	2	1.0	1.0	1	The Experts Network,Howie Long,Marshall Faulk,LaDainian Tomlinson,Terry Bradshaw
+retrievers	hybrid	5ae40b2b55429970de88d8b3	2	2	1.0	1.0	1	California Polytechnic State University,Polytechnic University of the Philippines,Grant Vocational High School,Julian A. McPhee,Chicago Vocational High School
+retrievers	hybrid	5ab29c24554299449642c932	2	2	1.0	1.0	1	Ambroise Thomas,Giuseppe Verdi,List of major opera composers,Armand Castelmary,Teatro Giuseppe Verdi
+retrievers	hybrid	5ae26fad554299495565da6f	2	1	0.5	1.0	1	Russian Ark,Winter Palace,Grand Church of the Winter Palace,Palace Embankment,Egyptian Collection of the Hermitage Museum
+retrievers	hybrid	5a7542425542996c70cfaecc	2	2	1.0	1.0	1	Karen Joy Fowler,The Jane Austen Book Club,Bruce Chatwin,The Jane Austen Book Club (film),Writers of the Future
+retrievers	hybrid	5adecc7755429975fa854f9d	2	2	1.0	0.5	1	Sigurdur Thordarson,Jeremy Hammond,Friends of WikiLeaks,HackThisSite,Ashley Madison data breach
+retrievers	hybrid	5abff9905542997d64295980	2	2	1.0	1.0	1	Egremont Castle,Listed buildings in Egremont, Cumbria,Egremont, Cumbria,Axminster,Swanage
+retrievers	hybrid	5ab5f372554299488d4d9a60	2	2	1.0	1.0	1	La jolie fille de Perth,La dame blanche,La Fille de marbre,Mitridate, re di Ponto,Teatro Regio Ducal
+retrievers	hybrid	5a7558425542992db9473647	2	2	1.0	1.0	1	China Airlines,Mandarin Airlines,Taichung International Airport,Hawaiian Airlines,AirAsia
+retrievers	hybrid	5a72f45a5542992359bc31e6	2	2	1.0	1.0	1	MGM Grand Garden Arena,Canelo Álvarez vs. Alfonso Gómez,Floyd Mayweather Jr. vs. Manny Pacquiao,Floyd Mayweather Jr. vs. Canelo Álvarez,Floyd Mayweather Jr. vs. Robert Guerrero
+retrievers	hybrid	5a83411655429966c78a6b5d	2	2	1.0	1.0	1	Johnny Pemberton,Bo Brady,Lea Thompson,Son of Zorn,Superstore (TV series)
+retrievers	hybrid	5a77aa095542995d83181260	2	2	1.0	1.0	1	General Dynamics F-16 Fighting Falcon,Curtiss OX-5,Pratt &amp; Whitney F100,Gnome Omega,General Dynamics F-111C
+retrievers	hybrid	5ae680cc5542996d980e7ba5	2	2	1.0	1.0	1	Johnny Herbert,Robin Montgomerie-Charrington,Stewart Grand Prix,Peter Westbury,Graham Whitehead
+retrievers	hybrid	5ae4d3c95542990ba0bbb165	2	2	1.0	1.0	1	Nusretiye Clock Tower,Eski Imaret Mosque,Kumanovo Clock Tower,Clock Tower of Murshidabad,Hysen Pasha Mosque
+retrievers	hybrid	5a790d8f554299029c4b5eec	2	2	1.0	1.0	1	See Yourself,Who Can See It,Gem Archer,We Laughed,Within You Without You
+retrievers	hybrid	5a717d4c5542994082a3e854	2	2	1.0	1.0	1	Pavel Alexandrov,Semyon Aranovich Gershgorin,Gershgorin circle theorem,Alexandroff extension,Pavel Urysohn
+retrievers	hybrid	5a77322055429972597f1494	2	2	1.0	0.5	1	Tandy-12,Tandy Corporation,DeskMate,StarTeam,Activprimary
+retrievers	hybrid	5ae163b3554299422ee99678	2	1	0.5	0.5	1	Bring Me Sunshine (1984),Bring Me Sunshine (1994),Sylvia Dee,10th Anniversary: Rap-a-Lot Records,Bitemarks and Bloodstains
+retrievers	hybrid	5a77cb335542997042120b3a	2	2	1.0	0.5	1	Andy Irons,John John Florence,MEO Rip Curl Pro Portugal,MEO Rip Curl Pro Portugal 2016,MEO Rip Curl Pro Portugal 2017
+retrievers	hybrid	5ae4a0ca5542995ad6573dcb	2	2	1.0	1.0	1	Bill Nelson,STS-61-C,STS-51-G,Payload specialist,Space Shuttle Columbia
+retrievers	hybrid	5a84e21d5542997b5ce3ff7c	2	2	1.0	1.0	1	Heather Morris,Brittany Pierce,Britney/Brittany,Santana Lopez,A Very Glee Christmas
+retrievers	hybrid	5a797bd95542994bb9457016	2	2	1.0	1.0	1	Georgia Middleman,Anita Bitri,Alfio,San Antonio,Peoria, Illinois
+retrievers	hybrid	5a84973e5542992a431d1a67	2	2	1.0	1.0	1	Stokely Webster,Chirlane McCray,Gracie Mansion,Archibald Gracie,Louise Lawler
+retrievers	hybrid	5a7736bc554299373536021b	2	2	1.0	1.0	1	Antonio Vivaldi,Partenope (Zumaya),Le donne rivali,Zanetto,Dorilla in Tempe
+retrievers	hybrid	5add7c9c5542990dbb2f7e60	2	2	1.0	1.0	1	Ellie Parker,Rebecca Rigg,Naomi Watts,Matthew Goode,Everything Happens at Night
+retrievers	hybrid	5a7d3470554299452d57bb56	2	2	1.0	1.0	1	Strip search phone call scam,Compliance (film),Part-time job terrorism,Devyani Khobragade,Jacob D. Robida
+retrievers	hybrid	5ab3a83d5542992ade7c6e08	2	2	1.0	1.0	1	Faith Goldy,The Daily Stormer,Henrik Palmgren,Fired Up (TV series),Newport Chemical Depot
+retrievers	hybrid	5a8a2a5555429930ff3c0ccc	2	2	1.0	1.0	1	Chris Summers (ice hockey),Matthews Arena,Bell Sensplex,Pittsburgh Penguins,Denver Avalanche
+retrievers	hybrid	5ae526c455429908b6326529	2	2	1.0	1.0	1	Tenko (TV series),RTCG,RTÉ Executive Board,BBC,Solomon Islands Broadcasting Corporation
+retrievers	hybrid	5a8031c1554299485f598585	2	1	0.5	1.0	1	Meghan Strange,Lilo &amp; Stitch: The Series,Star vs. the Forces of Evil,List of Darkwing Duck episodes,The Little Mermaid (TV series)
+retrievers	hybrid	5ac3bd0c554299204fd21e21	2	2	1.0	1.0	1	Sam Mendes,Ruby Yang,My Voice, My Life,Neal Street Productions,The Warriors of Qiugang
+retrievers	hybrid	5ae7281c5542991e8301cb69	2	1	0.5	1.0	1	Bart Sells His Soul,They Serve Horses, Don't They?,The Simpsons 138th Episode Spectacular,Road to Germany,I'm a Little Bit Country
+retrievers	hybrid	5abcf14f55429959677d6b5b	2	2	1.0	1.0	1	La Machine à écrire,Jean Cocteau,Les Enfants Terribles,The Holy Innocents (Adair novel),Jimmie LeBlanc
+retrievers	hybrid	5ae0818e55429924de1b70e9	2	1	0.5	1.0	1	Gleanntáin Ghlas' Ghaoth Dobhair,C.L.G. Ghaoth Dobhair,Pobalscoil Ghaoth Dobhair,Amharclann Ghaoth Dobhair,Stephen Cassidy (Gaelic footballer)
+retrievers	hybrid	5adc46665542994650320cc8	2	0	0.0	0.0	1	Julio Nakpil,Helmut Christoferus Calabrese,Anna Marly,Francisco José Debali,Davorin Jenko
+retrievers	hybrid	5ac00278554299012d1db56b	2	2	1.0	1.0	1	Mike Cahill (director),Karan Kapoor,Raj Kapoor,Divya Rana,Aag (1948 film)
+retrievers	hybrid	5a7b3fc155429931da12ca3a	2	2	1.0	1.0	1	Wexner Graduate Fellowship,Albert Schweitzer Fellowship,Mitchell Scholarship,Leadership,LSU Honors College
+retrievers	hybrid	5ae7f0c75542994a481bbe44	2	2	1.0	1.0	1	Zymer Bytyqi,Martin Ødegaard,Espen Hoff,Anders Konradsen,Markus Henriksen
+retrievers	hybrid	5ab8854555429934fafe6e0c	2	2	1.0	1.0	1	Hanna Varis,Albertina,Remington Model 51,United Negro College Fund,Amistad Dam Port of Entry
+retrievers	hybrid	5a84fd085542994c784ddaba	2	2	1.0	1.0	1	Devil's Food,Supersuckers,The Original Singles: 1967–1969, Volume 2,The 4onthefloor,The Original Singles: 1965–1967, Volume 1
+retrievers	hybrid	5adc6a3b55429947ff173953	2	2	1.0	1.0	1	Ruth Leuwerik,Maria von Trapp,John Matuszak,Beverlee McKinsey,Tiffany Helm
+retrievers	hybrid	5a7732dc55429972597f149b	2	1	0.5	1.0	1	Nirmala Devi,Coolie No. 1 (1995 film),Tan-Badan,Vinay Anand,Izzatdaar
+retrievers	hybrid	5ac3ce74554299204fd21e71	2	1	0.5	1.0	1	Kristin Davis,Charlotte York Goldenblatt,Sex and the City (film),Sex and the City (season 5),Sex and the City (season 6)
+retrievers	hybrid	5a8cee9b554299441c6b9f87	2	2	1.0	1.0	1	GE Appliances,Hotpoint,Arthur L. Parker,Freedom Hall,Fantom Technologies
+retrievers	hybrid	5ae7ff745542994a481bbe6e	2	1	0.5	1.0	1	LMC (British band),Far Above the Clouds,From Under the Cork Tree,Retaliation (song),Amber (Amber album)
+retrievers	hybrid	5a88a1bb5542997e5c09a64c	2	2	1.0	1.0	1	Ron Perkins,Inland Empire (film),Angels &amp; Demons (film),The Prestige (film),Tearjerker (American Dad!)
+retrievers	hybrid	5a88f7bf5542997e5c09a6dd	2	2	1.0	1.0	1	Chris Duesterdiek,The Interview,Superbad (film),Pineapple Express (film),This Is the End
+retrievers	hybrid	5ab545d3554299494045ef5c	2	2	1.0	0.5	1	Leonardo DiCaprio filmography,Leonardo DiCaprio,Benny Ciaramello,Carolyn Jones,Aimee Brooks
+retrievers	hybrid	5a8e41735542995085b37406	2	2	1.0	1.0	1	Keokuk Falls, Oklahoma,McIntosh County Seat War,Shawnee, Oklahoma,Keokuk, Iowa,Sigourney, Iowa
+retrievers	hybrid	5a85df525542994c784ddb9f	2	2	1.0	1.0	1	Christine McCarthy,Bob Iger,Disney–ABC Television Group,Jay Rasulo,Sophie Ferguson
+retrievers	hybrid	5a86b13f55429960ec39b6c3	2	2	1.0	1.0	1	Miroslav Přerost,France men's national junior ice hockey team,2013 World Junior Ice Hockey Championships,Dean Blais,Ukraine men's national junior ice hockey team
+retrievers	hybrid	5a78d35e55429974737f78c3	2	2	1.0	1.0	1	Audioslave,Bodyjar,In the Fishtank,Impuzamugambi,Malaysian Ceylonese Congress
+retrievers	hybrid	5a8b45765542995d1e6f1333	2	2	1.0	1.0	1	The Search for Everything: Wave One,The Search for Everything: Wave Two,Brooklyn Music School,People's Music School,John Mayer
+retrievers	hybrid	5ade56ed5542997c77adee04	2	2	1.0	1.0	1	Gérald Genta,International Watch Company,Memorigin,Patek Philippe &amp; Co.,E. Gluck Corporation
+retrievers	hybrid	5ab3b42c5542992ade7c6e4f	2	1	0.5	0.5	1	Cindy Bernard,North by Northwest,George Tomasini,Noah Georgeson,Gordon Harker
+retrievers	hybrid	5ae7535c5542997b22f6a6d8	2	2	1.0	1.0	1	53rd National Hockey League All-Star Game,23rd National Hockey League All-Star Game,52nd National Hockey League All-Star Game,58th National Hockey League All-Star Game,BB&amp;T Center (Sunrise, Florida)
+retrievers	hybrid	5a7b88b45542997c3ec97201	2	2	1.0	1.0	1	Damon Stoudamire,DeMarcus Cousins,Terrence Jones,Don Haskins,Pacific Tigers men's basketball
+retrievers	hybrid	5ae6fee3554299572ea54670	2	2	1.0	1.0	1	Johnny Majors,Paul Hornung,1976 NCAA Division I football season,Terry Baker,Frank Eliscu
+retrievers	hybrid	5ab3bcc55542992ade7c6e66	2	2	1.0	1.0	1	United States Senate election in Minnesota, 2002,Norm Coleman,Political positions of Norm Coleman,George Pataki,Al Franken
+retrievers	hybrid	5a7f33115542992e7d278c84	2	1	0.5	1.0	1	Mary, Crown Princess of Denmark,John Dalgleish Donaldson,Princess Josephine of Denmark,Prince Christian of Denmark,Princess Isabella of Denmark
+retrievers	hybrid	5ae7793c554299540e5a55c2	2	2	1.0	1.0	1	Wet 'n Wild Orlando,SeaWorld Ohio,Felix Tiu,Volcano Bay,Wave Breaker: The Rescue Coaster
+retrievers	hybrid	5ae1d32a554299492dc91b9c	2	1	0.5	0.3333333333333333	1	Fifty Shades of Grey,Fifty Shades Darker,Fifty Shades (novel series),Grey: Fifty Shades of Grey as Told by Christian,I Know You
+retrievers	hybrid	5ae12aa6554299422ee99617	2	2	1.0	1.0	1	Kovno Ghetto,George Kadish,Częstochowa Ghetto,Außenarbeitslager Gerdauen,Margarita Peak
+retrievers	hybrid	5ae0ce4e554299603e41845f	2	2	1.0	1.0	1	Mad Girl's Love Song,The Bell Jar,Landay (poetry),Hypoxia (Kathryn Williams album),Crossing the Water
+retrievers	hybrid	5a73987c55429978a71e9039	2	2	1.0	1.0	1	The Great Locomotive Chase,A Kid in King Arthur's Court,The General (1926 film),Unidentified Flying Oddball,Rogers Locomotive and Machine Works
+retrievers	hybrid	5adcdf455542994ed6169c11	2	2	1.0	1.0	1	No. 1455 Flight RAF,No. 1300 Flight RAF,Hawker Hurricane,Battle of Britain Memorial Flight,Hawker Hurricane in Yugoslav service
+retrievers	hybrid	5a8a48ee55429930ff3c0d66	2	2	1.0	1.0	1	Kadeem Jack,NBA G League,Sports in Philadelphia,Mark Snell,NCAA March Madness: School Appearances by Seed
+retrievers	hybrid	5a8efb5a55429918e830d172	2	2	1.0	0.5	1	Ghanshyam Oza,Gujarat Legislative Assembly election, 2012,Vaja Babubhai,Poonamben Maadam,Ramanlal Vora
+retrievers	hybrid	5a72a6d855429901807daf27	2	2	1.0	1.0	1	Harry S. Truman Supreme Court candidates,Fred M. Vinson,Taft Court,Rehnquist Court,Thomas R. Phillips
+retrievers	hybrid	5ae791ef55429952e35ea979	2	2	1.0	1.0	1	EgyptAir Flight 990,Gameel Al-Batouti,LeRoy W. Homer Jr. Foundation,Third officer (aeronautics),Air Tahoma Flight 185
+retrievers	hybrid	5ac3b4e0554299741d48a2ec	2	2	1.0	1.0	1	The Black Crowes,The Datsuns,Shake Your Money Maker (album),Marc Ford,Warpaint Live
+retrievers	hybrid	5ab55a9b5542992aa134a2ba	2	2	1.0	1.0	1	Jim Harrison,Legends of the Fall,Mary O'Donoghue,Nancy Kress,Enid Shomer
+retrievers	hybrid	5a79fc8b5542994f819ef114	2	2	1.0	1.0	1	Passu Sar,Rimo I,Mingli Sar,Crocker Range,Elkhead Mountains
+retrievers	hybrid	5abdb4a755429965af743df0	2	2	1.0	1.0	1	Viktor Schauberger,Bruckneudorf,Holzschlag, Austria,Belovezhskaya Pushcha National Park,Wladimiro Politano
+retrievers	hybrid	5ae604ec5542996de7b71af9	2	2	1.0	1.0	1	Joe Buck,2010 Major League Baseball All-Star Game,Bob Buck,2009 Major League Baseball All-Star Game,Joe Buck Live
+retrievers	hybrid	5a857cf35542994c784ddb1d	2	2	1.0	1.0	1	Margiana,Attica,Merv,Tell Zeidan,Western Bahr el Ghazal
+retrievers	hybrid	5a8cac04554299240d9c21ce	2	2	1.0	1.0	1	Ivan Zammit,Adriatic Sea,Valletta,Caucasian Riviera,List of monarchs of Prussia
+retrievers	hybrid	5a7da0de5542990b8f5039d7	2	2	1.0	1.0	1	Robert Mulligan,James Foley (director),Robert Surtees (cinematographer),The Pursuit of Happiness (1971 film),Richard Mulligan
+retrievers	hybrid	5a8a1dbc55429970aeb7025a	2	2	1.0	1.0	1	Lex Antonia,Lex Junia Norbana,Lex Antonia de Termessibus,Sulla,Lex Burgundionum
+retrievers	hybrid	5ae5da8d55429929b08079d1	2	2	1.0	1.0	1	Eli Manning,Philip Rivers,J. Fred Manning,Cam Newton,Manning Field at John L. Guidry Stadium
+retrievers	hybrid	5a829c1d55429966c78a6a67	2	1	0.5	1.0	1	Gustavus Adolphus of Sweden,Swedish intervention in the Thirty Years' War,John Ruthven (general),Johann von Geyso,Charles X Gustav of Sweden
+retrievers	hybrid	5a8affca55429971feec45e3	2	2	1.0	1.0	1	Cliburn railway station,Eden Valley Railway,Kirkby Thore railway station,Musgrave railway station,Clifton Moor railway station
+retrievers	hybrid	5ac3b40a554299741d48a2e5	2	2	1.0	1.0	1	Pajottenland,Lambic,Ghouta,American wild ale,Microbial food cultures
+retrievers	hybrid	5ac3ac8255429939154138ad	2	2	1.0	0.3333333333333333	1	Sleeper Either Class,British Rail Mark 5 (CAF),Sleeper (band),APB (band),British Rail Class 87
+retrievers	hybrid	5ae234e85542994d89d5b395	2	2	1.0	1.0	1	Conrad IV of Germany,Isabella II of Jerusalem,Elisabeth of Bavaria, Queen of Germany,Conrad IV of Bussnang,Conradin
+retrievers	hybrid	5a7b8cc7554299294a54a9ea	2	2	1.0	1.0	1	Mr. Wilson's Cabinet of Wonder,David Hildebrand Wilson,Museum of Jurassic Technology,Hagop Sandaldjian,The Impeccable Mr. Wilson
+retrievers	hybrid	5a817f6655429938b6142349	2	1	0.5	1.0	1	Tori Amos,Sarah McLachlan,From the Choirgirl Hotel,Putting the Damage On,Datura (song)
+retrievers	hybrid	5a8b86645542997f31a41d62	2	1	0.5	0.25	1	List of The Flash characters,List of Arrow characters,List of The Flash episodes,Legends of Tomorrow,Pilot (The Flash)
+retrievers	hybrid	5ab91e3255429916710eb117	2	1	0.5	1.0	1	October Sky (novel),The Unquiet Earth,Denise Giardina,Storming Heaven (Giardina novel),Fair and Tender Ladies
+retrievers	hybrid	5a84bb825542991dd0999dbe	2	1	0.5	1.0	1	Vixen (comics),Codename: Assassin,The Adventures of Dean Martin and Jerry Lewis,Super-Hip,The Amazing Spider-Man 129
+retrievers	hybrid	5ae53de455429908b6326599	2	1	0.5	1.0	1	Paradise Creek (Pennsylvania),Estrella River,Turkey Creek (Econlockhatchee River),Cedar Creek (South Fork Eel River),Ventura River
+retrievers	hybrid	5a7f7b365542992097ad2f80	2	2	1.0	1.0	1	Beaulieu Mine,McIntyre Mines,Mining in Mongolia,Candente Copper,Bingham Canyon Mine
+retrievers	hybrid	5a7b24fe55429931da12c9f7	2	1	0.5	0.5	1	Pomeranian (dog),German Spitz,American Eskimo Dog,English Springer Spaniel,German Spitz (Klein)
+retrievers	hybrid	5a7a919455429941d65f26b5	2	1	0.5	0.25	1	Talk That Talk,Loud Tour,List of R5 concert tours,Roc Me Out,Introducing ... Talk Talk
+retrievers	hybrid	5ae10572554299422ee995cd	2	1	0.5	0.3333333333333333	1	Hurricane Nora (2003),Hurricane Ophelia (2011),1966 Atlantic hurricane season,Hurricane Jova (2011),1991 Perfect Storm
+retrievers	hybrid	5a8adbf55542992d82986fab	2	2	1.0	1.0	1	Hans Zimmer,Pacific Heights (film),Remote Control Productions,12 Years a Slave (score),Nine Months
+retrievers	hybrid	5a7cad635542996dd594b97f	2	2	1.0	1.0	1	Tarryl Clark,Michele Bachmann,Brandy Clark,Michele Bachmann presidential campaign, 2012,Lily Blake Capwell
+retrievers	hybrid	5ab30f9a554299233954fef2	2	2	1.0	1.0	1	Brian Kirk,Daniel Radcliffe,A Very Potter Musical,Harry Potter and the Deathly Hallows,Fantastic Beasts and Where to Find Them
+retrievers	hybrid	5a7147fd5542994082a3e758	2	2	1.0	1.0	1	Royal Mint (Denmark),Julius Middelthun,Talking Statues,Melbourne Mint,John, King of Denmark
+retrievers	hybrid	5a7f113d55429934daa2fcbe	2	2	1.0	1.0	1	Reggie Jackson,Greatest Sports Legends,Mickey Mantle,Babe Ruth,Charles Teague (baseball)
+retrievers	hybrid	5ae1d1995542997283cd226c	2	1	0.5	1.0	1	Additi Gupta,Saans,Vipul Gupta,Love Ka Hai Intezaar,Nitin Sahrawat
+retrievers	hybrid	5ae7385d5542992ae0d163da	2	1	0.5	1.0	1	Bartlett's Bridge,Shinn Covered Bridge,Eisenhower Bridge (Milton, Iowa),Sutliff Bridge,Henry Covered Bridge (Ohio)
+retrievers	hybrid	5ab504865542991779162d52	2	2	1.0	1.0	1	Corey Stewart (politician),Prince William Board of County Supervisors,Prince William County Sheriff's Office,Prince William County Courthouse,Bull Run (Occoquan River)
+retrievers	hybrid	5ab874ba5542990e739ec904	2	1	0.5	1.0	1	Twelfth United States Army Group,10th Armored Division (United States),Sixth United States Army Group,Operation Quicksilver (deception plan),South German Offensive
+retrievers	hybrid	5ac1a4ed5542994d76dcce90	2	1	0.5	1.0	1	Bret Easton Ellis,The Informers (2008 film),Melbourne Underground Film Festival,Junk Mail (book),Patrick Bateman
+retrievers	hybrid	5ac4e476554299076e296e34	2	2	1.0	1.0	1	The Liberties, Dublin,Brideville F.C.,Knock F.C.,Aldershot F.C.,Cheshire RFU Plate
+retrievers	hybrid	5adffc8d55429925eb1afbc6	2	2	1.0	1.0	1	Mark Chamberlain,Alex Oxlade-Chamberlain,Neville Chamberlain (footballer),1981–82 Port Vale F.C. season,Laguna Canyon Project
+retrievers	hybrid	5ac3e01d5542997ea680c969	2	1	0.5	1.0	1	Dianne Hiles,Adele Carles,Sam Hibbins,Queensland Greens,Richard Di Natale
+retrievers	hybrid	5abac35055429901930fa8ae	2	1	0.5	1.0	1	Melissa George,Evelyn MacGuire,List of Home and Away characters (2006),Donald Fisher (Home and Away),Matt Turner (Neighbours)
+retrievers	hybrid	5a84af3e5542991dd0999d7c	2	1	0.5	1.0	1	Route 66 State Park,West Tyson County Park,U.S. Route 66 in Missouri,Route 66 Park,U.S. Route 66
+retrievers	hybrid	5a9068f85542990a98493623	2	2	1.0	1.0	1	Joel Embiid,2016–17 Philadelphia 76ers season,Kayla McBride,Kelsey Griffin,Skylar Diggins-Smith
+retrievers	hybrid	5ab281ec554299449642c8d1	2	2	1.0	1.0	1	Red Bend Catholic College,Mary MacKillop College, Wakeley,Forbes, New South Wales,Tomingley,West Wyalong
+retrievers	hybrid	5adc597d55429947ff17392f	2	1	0.5	1.0	1	Blackadder's Christmas Carol,A Christmas Carol,The Chimes,I Heard the Bells on Christmas Day,A Christmas Carol (1999 film)
+retrievers	hybrid	5a8c7ac2554299653c1aa08e	2	2	1.0	1.0	1	Black Journal,Leonarda Cianciulli,Black Journal (television),Dana Sue Gray,Zodiac Killer
+retrievers	hybrid	5a85eed75542996432c5713b	2	2	1.0	1.0	1	Black Seminoles,Seminole Nation of Oklahoma,Mascogos,Seminole,Battle of Jupiter Inlet
+retrievers	hybrid	5ab2e84855429929539468a6	2	2	1.0	1.0	1	Kessler v. Treat,Kessler v. Eldred,John Marshall Harlan,Lynn Kessler,Rule of reason
+retrievers	hybrid	5ae1500655429920d52343cc	2	2	1.0	1.0	1	Oxford (company),Pendaflex,Kelly Services,World Accord,Hudson Global
+retrievers	hybrid	5ab2b7c1554299166977406a	2	2	1.0	1.0	1	Dowd Report,John M. Dowd,Hustle (2004 film),Jerry Crasnick,Pete Rose Jr.
+retrievers	hybrid	5ae1a7c8554299234fd042b0	2	1	0.5	0.5	1	List of American Horror Story episodes,American Horror Story,List of American Horror Story cast members,American Crime Story,Scream Queens (2015 TV series)
+retrievers	hybrid	5a8778d25542994846c1cd89	2	1	0.5	1.0	1	Stefan Edberg,1992 US Open – Men's Singles,Becker–Edberg rivalry,2016 Moselle Open – Doubles,Edberg–Lendl rivalry
+retrievers	hybrid	5a729fa15542994cef4bc397	2	2	1.0	1.0	1	Bambi,Cinderella (sports),Underdog (film),François-Eudes Chanfrault,Radio tekee murron
+retrievers	hybrid	5ab298fb554299449642c922	2	2	1.0	1.0	1	Joseph McCarthy,James Gregory (actor),Red-baiting,Lavender scare,The Year of Living Dangerously (novel)
+retrievers	hybrid	5ae786c8554299540e5a55d7	2	2	1.0	1.0	1	Principal Charming,Hans Moleman,Homer Goes to College,Principal Skinner,Homer Loves Flanders
+retrievers	hybrid	5ab3eb1955429969a97a81f6	2	1	0.5	1.0	1	Twelfth Night,Twelfth Night (1996 film),Twelfth Night (1955 film),Twelfth Night (1933 film),Twelfth Night (1988 film)
+retrievers	hybrid	5ab310bb554299233954fef9	2	2	1.0	1.0	1	Hart Crane,John le Carré,Call for the Dead,Joseph Hone,Spy film
+retrievers	hybrid	5a7de63c5542995f4f4022f5	2	2	1.0	1.0	1	Apollo 8,Apollo 16,Apollo 7,Frank Borman,Apollo 10
+retrievers	hybrid	5ac3a0b25542993915413838	2	2	1.0	1.0	1	Mabel Keyes Babcock,Of Plymouth Plantation,William Bradford (Plymouth Colony governor),Plymouth Colony,Edward Winslow
+retrievers	hybrid	5ae3e59a5542994393b9e79e	2	2	1.0	1.0	1	Bride of the Regiment,Betty Grable,Rita Hayworth,Frances Rafferty,Dusty Anderson
+retrievers	hybrid	5abd882f55429924427fd045	2	2	1.0	1.0	1	IKEA,Birstall Shopping Park,Albion Mills Retail Park,Heavy Woollen District,Kirklees
+retrievers	hybrid	5a7f3361554299306751369a	2	2	1.0	1.0	1	Christopher Robin (film),Splash (film),Goodbye Christopher Robin,Christopher Robin,The Casino Job
+retrievers	hybrid	5a8319b255429940e5e1a960	2	2	1.0	1.0	1	The Simpsons Theme,Disney's Adventures of the Gummi Bears,Alf Clausen,Richard Pleasance,List of Meine Liebe episodes
+retrievers	hybrid	5abdc8e755429965af743e3f	2	2	1.0	1.0	1	Ist das Ihr Fahrrad, Mr. O'Brien?,Brian O'Nolan,Bach: The Great Passion,The Last Station,Eins, Zwei, Polizei
+retrievers	hybrid	5ab859a955429934fafe6d7b	2	2	1.0	1.0	1	To Know Him Is to Love Him,Back to Mono (1958–1969),Nashville Rebel (box set),Trash Box,Mono Masters
+retrievers	hybrid	5abf30185542990832d3a13f	2	2	1.0	1.0	1	Lou Cutell,Last Time in New York,The Locket (How I Met Your Mother),Coming Back (How I Met Your Mother),Platonish
+retrievers	hybrid	5a8c5b635542996e8ac88a75	2	2	1.0	1.0	1	Chinese Chongqing Dog,Tugou,Kanni,Wetterhoun,Finnish Spitz
+retrievers	hybrid	5ab613985542992aa134a418	2	2	1.0	1.0	1	Hershey's Kisses,Hershey's Kissables,Hershey's Drops,NestEgg,Chocolate sandwich
+retrievers	hybrid	5ab472a35542991779162c98	2	2	1.0	1.0	1	Plies (rapper),DJ Khaled discography,We the Best,Lee on the Beats,Ran Off on da Plug Twice
+retrievers	hybrid	5a7f7e3a5542992097ad2f89	2	2	1.0	1.0	1	Evening in Byzantium,Eddie Albert,Akim Tamiroff,Ben Daniels,List of Best Supporting Actor winners by age
+retrievers	hybrid	5a90a14d5542990a98493672	2	2	1.0	1.0	1	100 Million BC,Philadelphia Experiment,White Tights,999 phone charging myth,Sinchon Museum of American War Atrocities
+retrievers	hybrid	5ac3a2f35542993915413856	2	2	1.0	1.0	1	Art Loeb Trail,Pisgah National Forest,Idaho Panhandle National Forests,Huron-Manistee National Forests,Palouse National Forest
+retrievers	hybrid	5a72429355429971e9dc9375	2	1	0.5	0.5	1	Ludwig Boltzmann Prize,Ludwig Boltzmann,Boltzmann equation,Ludwig Boltzmann Gesellschaft,Boltzmann Medal
+retrievers	hybrid	5a77c4fe55429967ab10527b	2	2	1.0	1.0	1	Remix,Epic Movie,Oops (Oh My),Deliverance (Bubba Sparxxx album),Ms. New Booty
+retrievers	hybrid	5ae12bcc5542997b2ef7d11a	2	1	0.5	0.5	1	List of string quartets by Béla Bartók,Béla Bartók,Zorian Quartet,Suite, Op. 14 (Bartók),String Quartet No. 6 (Bartók)
+retrievers	hybrid	5a7183575542994082a3e85e	2	2	1.0	1.0	1	Rijksmuseum,Van Gogh Museum,Pierre Cuypers,Museumplein,Official Museums of Amsterdam
+retrievers	hybrid	5ab4428c5542990594ba9bda	2	2	1.0	1.0	1	P.O.D.,Lush (band),Weezer (2008 album),List of songs recorded by Tool,List of songs recorded by Nickelback
+retrievers	hybrid	5a734acf5542991f9a20c6ec	2	2	1.0	1.0	1	Jim Kerr,Shirley Manson,Queer (song),Angelfish (album),Shirley Manson discography
+retrievers	hybrid	5a8e2147554299068b959e67	2	2	1.0	1.0	1	Murray Head,One Night in Bangkok,Anthem (Chess song),I Know Him So Well,Tim Rice
+retrievers	hybrid	5a8f05b1554299458435d517	2	1	0.5	1.0	1	William Pery, 3rd Earl of Limerick,William Street, Limerick,Yeomen of the Guard,George Percy, 5th Duke of Northumberland,William Monson, 1st Viscount Oxenbridge
+retrievers	hybrid	5a8b6ee255429950cd6afcfd	2	2	1.0	1.0	1	Dracula (plant),Akbesia,Commiphora gileadensis,Pistacia,Anacardiaceae
+retrievers	hybrid	5a7fd7a25542992e7d278dc3	2	2	1.0	1.0	1	Anita Loos,Grace Metalious,John Emerson (filmmaker),R. Beers Loos,Hold Your Man
+retrievers	hybrid	5a8765ad5542996e4f3087cf	2	2	1.0	1.0	1	Robert Florey,The Cocoanuts,The Preview Murder Mystery,R. G. Springsteen,The Hole in the Wall (1929 film)
+retrievers	hybrid	5ac286c055429963665199f8	2	2	1.0	1.0	1	Paul Williams (songwriter),Let Me Be the One (The Carpenters song),A Whole New World,Buster (soundtrack),Frozen (soundtrack)
+retrievers	hybrid	5adca0845542994d58a2f684	2	1	0.5	1.0	1	One Less Set of Footsteps,It Doesn't Have to Be That Way,One Less Bell to Answer,Hyuk Shin,One Less Lonely Girl
+retrievers	hybrid	5ac34ed0554299741d48a248	2	1	0.5	1.0	1	Gevherhan Sultan (daughter of Selim II),Gevherhan Sultan (daughter of Ahmed I),Turhan Hatice Sultan,Fatma Sultan (daughter of Selim II),Hurrem Sultan
+retrievers	hybrid	5abb2a5f5542996cc5e49fca	2	2	1.0	0.5	1	Everard Baths,Continental Baths,New St. Marks Baths,The Ansonia,Lincoln Square, Manhattan
+retrievers	hybrid	5a8b7cb95542995d1e6f13bb	2	1	0.5	0.25	1	Korni Grupa,Sanjalice,Smak,Daltoni,Iskre
+retrievers	hybrid	5abbf64055429965836003bc	2	2	1.0	1.0	1	Keene High School,Wanda R. Smith High School,Alumni Field (Keene),Marlborough, New Hampshire,Halifax County High School
+retrievers	hybrid	5adc7f4a5542994650320d28	2	2	1.0	1.0	1	Texas hold 'em,Anything's Wild,Community card poker,Texas hold 'em starting hands,The United States Poker Championship
+retrievers	hybrid	5ab700ca5542991d32223736	2	2	1.0	1.0	1	Sleepless in Seattle,Gaby Hoffmann,Rita Wilson,Tom Hanks,The High and the Mighty (film)
+retrievers	hybrid	5ae600325542992663a4f237	2	1	0.5	1.0	1	Isabella Bird,Fanny Jane Butler,Memorial Hospital (Chattanooga),Kamla Nehru Memorial Hospital,Newberry County Memorial Hospital
+retrievers	hybrid	5ab3b0bf5542992ade7c6e39	2	2	1.0	1.0	1	End of Days (film),Oh My God (Guns N' Roses song),Last Action Hero,Get Christie Love!,Arnold Schwarzenegger filmography
+retrievers	hybrid	5add4d8f5542997545bbbd25	2	2	1.0	1.0	1	Snowplow Game,Super Bowl VIII,1982 Miami Dolphins season,1982 Minnesota Vikings season,1997 Minnesota Vikings season
+retrievers	hybrid	5add97c15542997545bbbd80	2	1	0.5	0.3333333333333333	1	1978 French Open – Women's Singles,1978 BMW Challenge – Singles,Virginia Ruzici,1980 French Open – Women's Singles,1977 Florida Federal Open
+retrievers	hybrid	5a7bc1bf55429927d897c033	2	2	1.0	1.0	1	Estonian Hound,Spaniel,American Water Spaniel,English Water Spaniel,Tweed Water Spaniel
+retrievers	hybrid	5a84ad3a5542992a431d1a8b	2	2	1.0	1.0	1	Yoann Lemoine,Stéphan Aubé,Blue Jeans (Lana Del Rey song),Run Boy Run (song),Back to December
+retrievers	hybrid	5a8a793555429930ff3c0de7	2	2	1.0	1.0	1	Zaza Pachulia,2005–06 Atlanta Hawks season,Marco Belinelli,2004–05 Milwaukee Bucks season,2007–08 Atlanta Hawks season
+retrievers	hybrid	5a7b5af7554299042af8f752	2	2	1.0	1.0	1	Data Universal Numbering System,Dun &amp; Bradstreet,Universal Numbering System,Dental notation,ATA 100
+retrievers	hybrid	5add3fe05542992c1e3a2580	2	2	1.0	1.0	1	Sevens (album),The Hits (Garth Brooks album),Garth Brooks and the Magic of Christmas,Two Piña Coladas,Garth Brooks (album)
+retrievers	hybrid	5ae712fa554299572ea546b9	2	2	1.0	1.0	1	Newton Knight,Galvanized Yankees,Free State of Jones (film),USADIP,18th Arkansas Infantry Regiment (Marmaduke's)
+retrievers	hybrid	5ac289ff5542996366519a02	2	2	1.0	1.0	1	Marsilea,Marsileaceae,Brabejum,Marsilea minuta,Leptospermum
+retrievers	hybrid	5abaf0e055429966062416a3	2	2	1.0	1.0	1	Felix Mendelssohn,A Midsummer Night's Dream (Mendelssohn),Max Reger,Bridal Chorus,Johann Gottlieb Görner
+retrievers	hybrid	5ab3d2b7554299233954ffb8	2	2	1.0	1.0	1	Viscount Barnewall,James Francis Edward Stuart,James II of England,Habeas Corpus Suspension Acts of 1688,Nicholas Barnewall, 1st Viscount Barnewall
+retrievers	hybrid	5adc8c545542994734353734	2	2	1.0	1.0	1	Wilco Melissant,Little Children (film),In the Bedroom,Todd Field,Too Romantic
+retrievers	hybrid	5ae74818554299572ea547ad	2	2	1.0	1.0	1	James Fowle Baldwin,George Rumford Baldwin,Boston and Lowell Railroad,Lowell Line,Boston, Barre and Gardner Railroad
+retrievers	hybrid	5a7ba11d554299294a54aa39	2	2	1.0	1.0	1	Kjøbenhavns Boldklub,Østerbros Boldklub,Søren Lindsted,Boldklubben Frem,KFUMs Boldklub
+retrievers	hybrid	5adfec5f55429942ec259b8d	2	2	1.0	1.0	1	Mirpur University of Science and Technology,University of Debrecen,Bangladesh University of Business and Technology,Commonwealth System of Higher Education,Education in Hyderabad
