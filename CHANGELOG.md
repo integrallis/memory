@@ -83,6 +83,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - Refusals are 403.
   - `Memory` gains principal-taking `compactSession`, `extract`, `maintain`, `deduplicate` and
     `consolidate`, each with an isolation conformance cell.
+- A working-memory session's TTL is persisted at full precision (#224). The codec wrote whole
+  seconds, so `PT1.5S` came back as `PT1S`, and `PT0.5S` came back as `PT0S`, which the document
+  store then refused on the next save. It now writes an ISO-8601 duration and reads either form,
+  so session logs written before the fix still open.
 - `WorkingMemory` has one token estimate and one budget check (#225). `tokenEstimate()` and
   `needsSummarization()` were a second estimate (rounded up, messages only) beside
   `estimatedTokens()` and `isOverBudget()` (rounded down, summary included), compared against the
