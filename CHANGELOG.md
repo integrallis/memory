@@ -73,6 +73,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- The `memory_search` tool narrows by `memoryType` during retrieval and applies the type's
+  `retrieveNum`, as `POST /api/v1/memories/search` does (#236). It recalled `limit` records of
+  every type and then dropped the other types, so a typed search usually answered "No memories
+  found." when the type was outranked, and a type's `retrieveNum` bound REST searches only.
 - `PUT /api/v1/memories/{type}/{id}` refuses, with a 400 naming them, the fields an update does
   not apply (#235): `singleValued`, `subject`, `predicate`, `object`, `validFrom`, `occurredAt`,
   `source` and `sessionId`. Create refused `singleValued` (#193) but update accepted all eight and
