@@ -100,6 +100,22 @@ final class MemoryFilters {
     }
   }
 
+  /**
+   * Epoch millis rounded <em>up</em>, for the exclusive upper bounds ({@code validTo}, {@code
+   * expiredAt}) (#218). The query instant is truncated to the millisecond by {@link #epochMillis},
+   * so a bound truncated the same way turns {@code bound > t} into {@code ms > ms} for any instant
+   * in the bound's own millisecond, and the index dropped a memory {@link MemoryFilter#matches}
+   * keeps. Rounded up, the pushed-down filter can only over-include within one millisecond, and
+   * hydration's exact re-check removes that.
+   */
+  static double epochMillisCeiling(Instant instant) {
+    var floor = epochMillis(instant);
+    if (floor >= OPEN || floor <= -OPEN || instant.getNano() % 1_000_000 == 0) {
+      return floor;
+    }
+    return floor + 1;
+  }
+
   /** The metadata a record contributes to the collection, reserved fields and its own. */
   static Map<String, MetadataValue> metadataOf(MemoryRecord record) {
     var out = new LinkedHashMap<String, MetadataValue>();
@@ -115,9 +131,9 @@ final class MemoryFilters {
 
     var validity = record.validity();
     out.put(VALID_FROM, MetadataValue.of(epochMillis(validity.validFrom())));
-    out.put(VALID_TO, MetadataValue.of(epochMillis(validity.validTo())));
+    out.put(VALID_TO, MetadataValue.of(epochMillisCeiling(validity.validTo())));
     out.put(RECORDED_AT, MetadataValue.of(epochMillis(validity.recordedAt())));
-    out.put(EXPIRED_AT, MetadataValue.of(epochMillis(validity.expiredAt())));
+    out.put(EXPIRED_AT, MetadataValue.of(epochMillisCeiling(validity.expiredAt())));
 
     record.metadata().forEach((k, v) -> out.put(METADATA_PREFIX + k, MetadataValue.of(v)));
     return out;
