@@ -45,6 +45,13 @@ ENV MEMORY_EMBEDDER=gemma \
     MEMORY_RERANK=false \
     MEMORY_SUMMARIZER=false
 
+# Every interface, inside the container (#187). The server binds 127.0.0.1 by default, and a
+# loopback bind inside a container cannot be reached through a published port. The API token is
+# still required on every request but the health probes: without a data directory the server
+# generates it at /home/memory/.memory/token, with MEMORY_DATA_DIR at <data-dir>/token, or takes
+# MEMORY_TOKEN. docs/container-image.md says how to read it.
+ENV MEMORY_BIND=0.0.0.0
+
 # Heap as a share of the container's memory limit; override JAVA_OPTS to change it.
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
 

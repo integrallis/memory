@@ -125,6 +125,19 @@ model=$(jq_ "$arm" 'next((d["harness"][i+1] for i,t in enumerate(d["harness"]) i
 [[ -n "$model" ]] || die "the arm's harness flags must name a dated --model (W1.1)"
 jvm_args=$(jq_ "$arm" '" ".join((d.get("server") or {}).get("jvm",[]))')
 env_lines=$(jq_ "$arm" '"\n".join(f"export {k}={v}" for k,v in (d.get("server") or {}).get("env",{}).items())')
+# The server's API token (#187). The server generates it on its first start, at <data-dir>/token or,
+# with no data directory, at /root/.memory/token (it runs as root on the box); it is reused after.
+# Every curl below sends it from a header file and the harness reads it through MEMORY_TOKEN_FILE.
+# An arm that sets MEMORY_AUTH=none in server.env runs without one, and the harness is told so
+# explicitly with MEMORY_AUTH=none: never silently either way.
+auth_none=$(jq_ "$arm" '(d.get("server") or {}).get("env",{}).get("MEMORY_AUTH","").strip().lower() == "none"')
+token_file=$(jq_ "$arm" '((d.get("server") or {}).get("env",{}).get("MEMORY_DATA_DIR") or "/root/.memory").rstrip("/") + "/token"')
+auth_header=/root/memory-auth.header
+if [[ "$auth_none" == "True" ]]; then
+  harness_auth="export MEMORY_AUTH=none"
+else
+  harness_auth="export MEMORY_TOKEN_FILE=$token_file"
+fi
 
 log "arm $name ($competency) on $ip [$box_type], workers=$workers, replicates $start..$n -> $out"
 remote 'cat /root/deployed.txt' || die "box is not prepared (no /root/deployed.txt); run: replicates.sh prepare $ip <jar>"
@@ -174,7 +187,7 @@ EOS
   remote "chmod +x /root/start-server.sh; rm -f /root/server-$tag.log; nohup /root/start-server.sh > /root/server-$tag.log 2>&1 & echo \$! > /root/server.pid"
   ready=0
   for t in $(seq 1 $((ready_timeout / 5))); do
-    if remote 'curl -sf -m 3 http://localhost:8080/api/v1/config >/dev/null'; then ready=1; break; fi
+    if remote 'curl -sf -m 3 http://localhost:8080/actuator/health/readiness >/dev/null'; then ready=1; break; fi
     if ! remote 'kill -0 "$(cat /root/server.pid)" 2>/dev/null'; then break; fi
     sleep 5
   done
@@ -183,8 +196,15 @@ EOS
     record "$tag" "r$i-$box_type" "$box_type" "server-failed" "$started" "$(date -u +%FT%TZ)"
     die "server did not become ready for $tag (see $rdir/server.log); stopping -- a misconfigured server would waste every remaining replicate"
   fi
+  # The token as a curl header file, owner-only, so it is never on a command line (#187).
+  if [[ "$auth_none" == "True" ]]; then
+    remote "umask 077; printf 'X-Memory-Auth: none\n' > $auth_header"
+  else
+    remote "umask 077; test -s $token_file && printf 'Authorization: Bearer %s\n' \"\$(cat $token_file)\" > $auth_header" \
+      || die "the server is ready but its token file $token_file is missing; stopping"
+  fi
   # Assert the effect, not the declaration: every require key against what the server reports.
-  remote 'curl -s -m 10 http://localhost:8080/api/v1/config' > "$rdir/config-before.json"
+  remote "curl -s -m 10 -H @$auth_header http://localhost:8080/api/v1/config" > "$rdir/config-before.json"
   if ! python3 - "$rdir/config-before.json" "$arm" <<'PY'
 import json, sys
 cfg = json.load(open(sys.argv[1])).get("data", {})
@@ -208,6 +228,7 @@ PY
 #!/usr/bin/env bash
 set -uo pipefail
 export OPENAI_API_KEY=\$(cat /root/.openai_key)
+$harness_auth
 cd /root/harness
 if [ "$run_preflight" = "True" ]; then
   /root/venv/bin/python -u preflight.py --base-url http://localhost:8080 --competency $competency --model $model $require_args $preflight_args 2>&1 | tee /root/preflight-$tag.log
@@ -239,7 +260,7 @@ EOS
   scp -q "${ssh_opts[@]}" root@"$ip":"/root/driver-$tag.log" "$rdir/arm-driver.log" 2>/dev/null || true
   scp -q "${ssh_opts[@]}" root@"$ip":/root/deployed.txt "$rdir/deployed.txt"
   if [[ "$needs_server" == "True" ]]; then
-    remote 'curl -s -m 10 http://localhost:8080/api/v1/config' > "$rdir/config-after.json" || true
+    remote "curl -s -m 10 -H @$auth_header http://localhost:8080/api/v1/config" > "$rdir/config-after.json" || true
     remote "tail -2000 /root/server-$tag.log" > "$rdir/server.log" || true
     stop_server
   fi

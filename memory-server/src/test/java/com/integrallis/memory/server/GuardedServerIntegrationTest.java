@@ -302,7 +302,17 @@ class GuardedServerIntegrationTest {
                 StructuredServerIntegrationTest.DeterministicInference.class)
             .profiles("test")
             .run("--server.port=0", "--server.address=127.0.0.1", "--memory.server.index=brute")) {
+      // #187: with the feature off its prefix is an ordinary path, behind the server's token. A
+      // guarded credential is not that token; the server's own token finds no route.
       assertThat(call(port(app), "tenant/subject/snapshot", OWNER, null).statusCode())
+          .isEqualTo(401);
+      assertThat(
+              call(
+                      port(app),
+                      "tenant/subject/snapshot",
+                      app.getEnvironment().getRequiredProperty("memory.server.token"),
+                      null)
+                  .statusCode())
           .isEqualTo(404);
     }
   }

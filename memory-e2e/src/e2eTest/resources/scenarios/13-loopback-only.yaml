@@ -1,0 +1,12 @@
+name: loopback-only
+source: "#187 secure by default; memory.server.bind (MEMORY_BIND) defaults to 127.0.0.1 (memory-server application.yml)"
+story: >-
+  A server I start with no network settings is reachable only from this machine: nothing answers
+  on the machine's other addresses, and the server says it is bound to loopback.
+steps:
+  - note: every non-loopback address of this machine refuses the server's port (skipped if it has none)
+    probe.offLoopback: {}
+  - config: {}
+    expect:
+      fields:
+        data.bind: 127.0.0.1

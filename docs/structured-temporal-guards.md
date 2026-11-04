@@ -111,7 +111,10 @@ The configuration has `dataDirectory`, `policies`, `contract`, and `credentials`
 fields use Java camelCase (`catalogVersion`, `dateAttestors`, descriptor `entityId`, `resourceId`,
 `environment`, `relationId`); snapshot data uses the snake_case names shown above. `epoch` is an ISO
 date string. Credentials use the existing deployment-owned SHA-256 bearer accounts, never plaintext
-keys in the configuration. Use a fresh data directory for this contract.
+keys in the configuration. Use a fresh data directory for this contract. These credentials, not the
+server's API token (#187), authenticate the guarded and CANTOR routes; the server's token filter
+checks them for `/api/v1/guarded-structured/**` and `/api/v1/cantor/**` before a request reaches
+the controller, and a request without a valid one is a 401 with an empty body.
 
 Routes beneath `/api/v1/guarded-structured/{tenant}/{subject}`:
 

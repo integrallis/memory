@@ -77,8 +77,12 @@ case "${1:-}" in
         -Dvectors.gguf.threads=3 -DMEMORY_EMBEDDER=gemma -DMEMORY_EMBEDDER_WORKERS=5 \
         -jar /root/memory-server.jar > /root/server.log 2>&1 & sleep 2; tail -2 /root/server.log'
     echo "waiting for health..."
+    # The readiness probe is the one path open without the API token (#187); -f fails until 200.
     for i in {1..60}; do
-      ssh root@"$ip" 'curl -s -m 2 http://localhost:8080/api/v1/memories/types >/dev/null' && { echo "UP: $name ($ip)"; exit 0; }
+      ssh root@"$ip" 'curl -sf -m 2 http://localhost:8080/actuator/health/readiness >/dev/null' && {
+        echo "UP: $name ($ip); API token at root@$ip:/root/.memory/token (MEMORY_TOKEN_FILE for the harness)"
+        exit 0
+      }
       sleep 5
     done
     die "server did not come up; inspect: ssh root@$ip tail /root/server.log"
@@ -113,7 +117,9 @@ case "${1:-}" in
     echo "--- deployed artifact:"
     ssh root@"$ip" 'cat /root/deployed.txt 2>/dev/null || echo "NO MANIFEST — jar provenance unknown"'
     echo "--- server reports:"
-    ssh root@"$ip" 'curl -s -m 10 http://localhost:8080/api/v1/config || echo "no /config endpoint — build predates configuration reporting"'
+    # With the API token the server generated (#187), sent from a header file, never an argument.
+    ssh root@"$ip" 'umask 077; printf "Authorization: Bearer %s\n" "$(cat /root/.memory/token 2>/dev/null)" > /root/memory-auth.header
+      curl -s -m 10 -H @/root/memory-auth.header http://localhost:8080/api/v1/config || echo "no /config endpoint — build predates configuration reporting"'
     ;;
 
   tunnel)
@@ -122,6 +128,8 @@ case "${1:-}" in
     guard "$name" >/dev/null
     ip=$(hcloud server ip "$name")
     echo "tunnel: localhost:$local_port -> $name:8080 (Ctrl-C to close)"
+    echo "the server requires its API token (#187): copy root@$ip:/root/.memory/token and point"
+    echo "MEMORY_TOKEN_FILE at the copy for a local harness"
     ssh -N -L "$local_port":localhost:8080 root@"$ip"
     ;;
   key)

@@ -19,6 +19,9 @@ dependencies {
 
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-validation")
+    // Readiness and liveness (#187): /actuator/health is the one path served without the API
+    // token, so a container orchestrator or a test harness can wait for the server without one.
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
 
     // The two qualified in-process embedders, selectable via memory.server.embedder.
     runtimeOnly("org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1")

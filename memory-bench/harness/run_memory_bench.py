@@ -88,6 +88,7 @@ def labelled_context(hits, mode):
 from openai import OpenAI
 
 import model_ids
+import server_auth
 
 # A generation on a long context legitimately takes tens of seconds; ten minutes is far beyond
 # that and only ever means the connection is dead. Bounded attempts, so a persistent failure ends
@@ -450,8 +451,17 @@ class MemoryServerClient:
         warming up, after the runner's own /config check had already passed."""
         for attempt in range(attempts):
             try:
-                if requests.get(f"{self.base_url}/api/v1/memories/types", timeout=5).status_code == 200:
+                status = requests.get(f"{self.base_url}/api/v1/memories/types",
+                                      headers=server_auth.headers(), timeout=5).status_code
+                if status == 200:
                     return True
+                if status == 401:  # not warm-up: the token is missing or wrong, and stays so (#187)
+                    raise SystemExit(f"server at {self.base_url} refused the request (401): "
+                                     f"memory-server auth was {server_auth.source()}")
+            except server_auth.NoToken:
+                raise
+            except SystemExit:
+                raise
             except Exception:  # noqa: BLE001 - a warm-up refusal is not a verdict
                 pass
             if attempt < attempts - 1:
@@ -479,7 +489,7 @@ class MemoryServerClient:
                 DOC_EPOCH + timedelta(seconds=position)
             ).isoformat().replace("+00:00", "Z")
         response = requests.post(
-            f"{self.base_url}/api/v1/memories", json=payload, timeout=1800
+            f"{self.base_url}/api/v1/memories", json=payload, headers=server_auth.headers(), timeout=1800
         )
         response.raise_for_status()
         return response.json().get("data", {}).get("id")
@@ -504,7 +514,7 @@ class MemoryServerClient:
         }
         search_start = time.time()
         response = requests.post(
-            f"{self.base_url}/api/v1/memories/search", json=payload, timeout=600
+            f"{self.base_url}/api/v1/memories/search", json=payload, headers=server_auth.headers(), timeout=600
         )
         self.last_search_ms = round(1000 * (time.time() - search_start), 1)
         self.search_ms.append(self.last_search_ms)
@@ -515,6 +525,7 @@ class MemoryServerClient:
         response = requests.post(
             f"{self.base_url}/api/v1/memories/consolidate",
             json={"userId": user_id, "namespace": namespace},
+            headers=server_auth.headers(),
             timeout=600,
         )
         response.raise_for_status()
@@ -534,7 +545,7 @@ class MemoryServerClient:
             }
             search_start = time.time()
             response = requests.post(
-                f"{self.base_url}/api/v1/memories/search", json=payload, timeout=600
+                f"{self.base_url}/api/v1/memories/search", json=payload, headers=server_auth.headers(), timeout=600
             )
             self.last_search_ms = round(1000 * (time.time() - search_start), 1)
             self.search_ms.append(self.last_search_ms)
@@ -547,7 +558,8 @@ class MemoryServerClient:
         shrug: a jar old enough to lack it is a jar old enough to lack the stage under test.
         With a scope, the server adds that scope's stored construction (#55)."""
         params = {"namespace": namespace, "userId": user_id} if user_id else None
-        response = requests.get(f"{self.base_url}/api/v1/config", params=params, timeout=30)
+        response = requests.get(f"{self.base_url}/api/v1/config", params=params,
+                                headers=server_auth.headers(), timeout=30)
         if response.status_code == 404:
             raise SystemExit(
                 "FATAL: the server has no /api/v1/config endpoint, so this build predates "
@@ -562,6 +574,7 @@ class MemoryServerClient:
         response = requests.post(
             f"{self.base_url}/api/v1/memories/trunks",
             json={"userId": user_id, "namespace": namespace},
+            headers=server_auth.headers(),
             timeout=900,
         )
         response.raise_for_status()
@@ -580,6 +593,7 @@ class MemoryServerClient:
                 "limit": limit,
                 "mode": "HYBRID",
             },
+            headers=server_auth.headers(),
             timeout=600,
         )
         self.last_search_ms = round(1000 * (time.time() - search_start), 1)
@@ -603,6 +617,7 @@ class MemoryServerClient:
                 "query": query,
                 "maxHops": max_hops,
             },
+            headers=server_auth.headers(),
             timeout=600,
         )
         response.raise_for_status()

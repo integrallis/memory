@@ -52,6 +52,19 @@ public final class StructuredAccess {
     return found;
   }
 
+  /**
+   * Whether an {@code Authorization} header value names one of the deployment's accounts; the
+   * server's token filter asks this before the request reaches a controller (#187).
+   */
+  public boolean admits(String authorization) {
+    try {
+      authenticate(authorization);
+      return true;
+    } catch (ResponseStatusException refused) {
+      return false;
+    }
+  }
+
   private static ResponseStatusException unauthorized() {
     return new ResponseStatusException(
         HttpStatus.UNAUTHORIZED, "Valid structured-memory bearer credential required");

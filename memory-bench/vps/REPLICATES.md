@@ -13,6 +13,13 @@ replicates.sh arms/cr-headline-deployable.json 3 --box <ip> --out <dir>   # run 
 replicates.sh arms/cr-headline-deployable.json 3 --from <dir>             # summarise what is already on disk
 ```
 
+The server requires its API token on every request but the readiness probe (#187). `replicates.sh`
+waits on `/actuator/health/readiness`, then reads the token the server generated
+(`/root/.memory/token`, or `<data-dir>/token` when the arm's `server.env` sets `MEMORY_DATA_DIR`)
+into an owner-only curl header file for its `/config` reads, and exports `MEMORY_TOKEN_FILE` to
+preflight and the harness. An arm whose `server.env` sets `MEMORY_AUTH=none` runs the harness with
+`MEMORY_AUTH=none` instead; the harness prints which it used (`memory-server auth: ...`).
+
 The box is created and deleted outside the script (`bench-box.sh`, or `hcloud` by hand with the
 control record written first). `prepare` is idempotent and writes `/root/deployed.txt` with the jar's
 sha256, the commit (`-dirty` when the tree had changes) and the branch; every replicate copies it.

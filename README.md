@@ -43,7 +43,7 @@ responsibility is finished.
 | `memory-cli` | The `memory` command line, embedded (`--store`) or against `memory-server` (`--server`); see [docs/cli](docs/cli/README.md). Phase C0 of #128: profiles, config, schema, completion; no memory verbs yet. Not published. |
 | `memory-spring-ai` | Spring AI adapters. |
 | `memory-langchain4j` | LangChain4j adapters. |
-| `memory-server` | Bootable server assembling default components. |
+| `memory-server` | Bootable server assembling default components. Listens on `127.0.0.1` and requires the API token it generates (`<data-dir>/token` or `~/.memory/token`) on every request but `/actuator/health`; see [docs/container-image.md](docs/container-image.md). |
 | `memory-bench` | Benchmark harness, including MemoryAgentBench integration. |
 
 `memory-api` and `memory-core` depend on no framework. Spring and LangChain4j enter only at the

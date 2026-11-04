@@ -517,7 +517,17 @@ class StructuredServerIntegrationTest {
                 "--server.address=127.0.0.1",
                 "--memory.server.index=brute",
                 "--memory.server.structured.enabled=false")) {
+      // #187: with the feature off its prefix is an ordinary path, behind the server's token. A
+      // structured credential is not that token; the server's own token finds no route.
       assertThat(call(port(app), "tenant/subject/snapshot", OWNER, null).statusCode())
+          .isEqualTo(401);
+      assertThat(
+              call(
+                      port(app),
+                      "tenant/subject/snapshot",
+                      app.getEnvironment().getRequiredProperty("memory.server.token"),
+                      null)
+                  .statusCode())
           .isEqualTo(404);
       assertThat(
               app.getBeansOfType(com.integrallis.memory.server.structured.StructuredSessions.class))
