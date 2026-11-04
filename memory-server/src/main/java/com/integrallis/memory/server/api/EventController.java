@@ -51,6 +51,20 @@ public class EventController {
 
   private static final String DEFAULT_NAMESPACE = "default";
 
+  /** The fields an event body may carry; anything else is a 400 (#244). */
+  private static final java.util.Set<String> FIELDS =
+      java.util.Set.of(
+          "userId",
+          "namespace",
+          "agentId",
+          "source",
+          "subject",
+          "predicate",
+          "reason",
+          "authority",
+          "occurredAt",
+          "reference");
+
   private final Memory memory;
   private final boolean enabled;
   private final com.integrallis.memory.api.inference.PredicateResolver predicates;
@@ -66,6 +80,13 @@ public class EventController {
 
   @PostMapping
   public ResponseEntity<ApiResponse<List<String>>> apply(@RequestBody Map<String, String> request) {
+    // An event closes claims, so an unknown field is refused rather than dropped (#244).
+    var unknown = new java.util.TreeSet<>(request.keySet());
+    unknown.removeAll(FIELDS);
+    if (!unknown.isEmpty()) {
+      throw new IllegalArgumentException(
+          "unknown fields " + unknown + "; this route takes " + new java.util.TreeSet<>(FIELDS));
+    }
     if (!enabled) {
       return ResponseEntity.status(HttpStatus.CONFLICT)
           .body(

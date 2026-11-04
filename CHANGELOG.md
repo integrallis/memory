@@ -73,6 +73,15 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- A request field the server does not apply is refused or named, never silently dropped (#244,
+  owner decision option C). `POST /api/v1/admin/erasure`, `/api/v1/audit/verify` and
+  `/api/v1/events` refuse an unknown field with a 400 naming it (the forget routes do since #231).
+  `POST /api/v1/memories` (and `PUT`) and `/api/v1/memories/search` keep accepting unknown fields
+  for the reference harnesses, and name each one, plus each bound-but-ignored search field
+  (`mode`, `textWeight`, `vectorWeight`, `includeHierarchicalContext`, `includeRaptorLeaves`,
+  `includeRaptorSummaries`, `raptorWeight`, `globalContextMode`, `globalContextMaxLeaves`,
+  `enableReranking`), in a `Memory-Ignored-Fields` response header and in the message. Before,
+  these were dropped or reported only in a log line printed once per process.
 - The workbench's `application.yml` no longer ships keys nothing reads (#243):
   `memory.working-memory.ttl`, `memory.index.*`, `memory.security.*` (whose comment told users to
   set `MEMORY_SECURITY_ENABLED=true` for the hierarchy scenarios, which changed nothing),

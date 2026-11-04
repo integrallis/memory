@@ -32,6 +32,22 @@ import java.util.List;
  * the reference's Jackson defaults did.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
+// Bound for the reference harnesses and not applied (#244): a body naming any of these, or an
+// unknown field, is answered with them in the Memory-Ignored-Fields header and the message.
+@com.integrallis.memory.server.api.BodyFields(
+    strict = false,
+    ignored = {
+      "mode",
+      "textWeight",
+      "vectorWeight",
+      "includeHierarchicalContext",
+      "includeRaptorLeaves",
+      "includeRaptorSummaries",
+      "raptorWeight",
+      "globalContextMode",
+      "globalContextMaxLeaves",
+      "enableReranking"
+    })
 public record SearchRequest(
     @NotBlank(message = "Query is required") String query,
     @NotBlank(message = "User ID is required") String userId,

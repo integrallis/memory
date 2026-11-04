@@ -159,6 +159,7 @@ public class AuditController {
    * @param conferred the trust level the check earns, if higher than the memory already holds
    * @param note optional free text
    */
+  @BodyFields(strict = true)
   public record VerifyCommand(
       @NotBlank String tenantId,
       @NotBlank String subjectId,
