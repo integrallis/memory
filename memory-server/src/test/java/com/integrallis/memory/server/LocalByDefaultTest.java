@@ -147,6 +147,7 @@ class LocalByDefaultTest {
     var request =
         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
             .header("Content-Type", "application/json")
+            .header("Authorization", "Bearer " + apiToken(context))
             .method(
                 method,
                 body == null
@@ -156,6 +157,12 @@ class LocalByDefaultTest {
     try (var client = HttpClient.newHttpClient()) {
       return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
+  }
+
+  /** The API token the booted server requires on every /api route (#187). */
+  private static String apiToken(ConfigurableApplicationContext context) {
+    return java.util.Objects.requireNonNull(
+        context.getEnvironment().getProperty("memory.server.token"), "memory.server.token");
   }
 
   private static JsonNode config(ConfigurableApplicationContext context) throws Exception {

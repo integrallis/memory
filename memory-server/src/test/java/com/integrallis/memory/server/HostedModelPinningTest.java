@@ -222,6 +222,9 @@ class HostedModelPinningTest {
                   HttpRequest.newBuilder(
                           URI.create("http://127.0.0.1:" + port + "/api/v1/memories"))
                       .header("Content-Type", "application/json")
+                      .header(
+                          "Authorization",
+                          "Bearer " + context.getEnvironment().getProperty("memory.server.token"))
                       .POST(
                           HttpRequest.BodyPublishers.ofString(
                               "{\"text\":\"Ada works at Initech.\",\"memoryType\":\"semantic\","
@@ -238,6 +241,12 @@ class HostedModelPinningTest {
                       http.send(
                               HttpRequest.newBuilder(
                                       URI.create("http://127.0.0.1:" + port + "/api/v1/config"))
+                                  .header(
+                                      "Authorization",
+                                      "Bearer "
+                                          + context
+                                              .getEnvironment()
+                                              .getProperty("memory.server.token"))
                                   .build(),
                               HttpResponse.BodyHandlers.ofString())
                           .body())
