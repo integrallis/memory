@@ -47,18 +47,30 @@ public final class OpenAiSummarizer implements Summarizer {
   private final ObjectMapper mapper = new ObjectMapper();
   private final String model;
   private final String key;
+  private final URI endpoint;
   private volatile String resolvedModel = "";
   private final AtomicInteger responseModelMismatches = new AtomicInteger();
   private final AtomicInteger calls = new AtomicInteger();
 
   public OpenAiSummarizer(String model) {
+    this(model, System.getenv());
+  }
+
+  /**
+   * @param model the vendor's dated snapshot id, without the {@code openai:} prefix
+   * @param environment {@code OPENAI_API_KEY}, and {@code OPENAI_BASE_URL} when the API is not the
+   *     vendor's (#252)
+   */
+  public OpenAiSummarizer(String model, java.util.Map<String, String> environment) {
     com.integrallis.memory.server.HostedModels.constructing();
     this.model = ModelSnapshots.requireDated(model, "memory.server.summarizer.model");
-    this.key = System.getenv("OPENAI_API_KEY");
+    this.key = environment.get("OPENAI_API_KEY");
     if (key == null || key.isBlank()) {
       throw new IllegalStateException(
           "OPENAI_API_KEY is not set; consolidation with a hosted summarizer cannot run");
     }
+    this.endpoint =
+        com.integrallis.memory.server.HostedModels.chatCompletions(environment, "Summarizer");
   }
 
   /** The pinned snapshot id. */
@@ -111,7 +123,7 @@ public final class OpenAiSummarizer implements Summarizer {
 
     try {
       var request =
-          HttpRequest.newBuilder(URI.create("https://api.openai.com/v1/chat/completions"))
+          HttpRequest.newBuilder(endpoint)
               .header("Authorization", "Bearer " + key)
               .header("Content-Type", "application/json")
               .timeout(Duration.ofSeconds(180))

@@ -121,6 +121,11 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   stored rounded up; hydration's exact re-check removes the sub-millisecond over-inclusion.
   Collections written before the fix keep truncated bounds until rebuilt
   (`memory.server.vectors.rebuild`). `VectorIndexContract` holds both indexes to it.
+- The hosted summarizer and reranker (opted into with `openai:<id>`) now send their requests to
+  `OPENAI_BASE_URL` when it is set, as fact extraction already did (#252). Both hardcoded the
+  vendor's endpoint. As a result, an operator who pointed the base URL at a local OpenAI-compatible
+  server still had memory text and the key sent to the vendor by those two stages. All three stages
+  now resolve and validate the endpoint through one rule, `HostedModels.chatCompletions`.
 - An empty `MEMORY_BIND` (or `memory.server.bind=`) makes memory-server listen on `127.0.0.1`, and
   says so in a warning (#251). Before this, Boot left a blank `server.address` unset, so the server
   listened on every interface, and `/api/v1/config` reported `bind` as "all interfaces". That

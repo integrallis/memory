@@ -69,6 +69,41 @@ public interface HostedModels {
     };
   }
 
+  /** The vendor's API base, used when {@code OPENAI_BASE_URL} is unset. */
+  String DEFAULT_BASE_URL = "https://api.openai.com/v1";
+
+  /**
+   * The chat-completions endpoint under an OpenAI-compatible API base: one rule for every hosted
+   * stage (#252), so an operator who points {@code OPENAI_BASE_URL} at a local server is not sent
+   * to the vendor by the one stage that ignored it.
+   *
+   * @param base the API base, such as {@code https://api.openai.com/v1}
+   * @param what the stage, for the refusal message
+   * @return {@code <base>/chat/completions}
+   * @throws IllegalArgumentException when {@code base} is not a plain HTTP(S) API base: no
+   *     credentials, query or fragment
+   */
+  static java.net.URI chatCompletions(String base, String what) {
+    var uri = java.net.URI.create(base);
+    if (!("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
+        || uri.getHost() == null
+        || uri.getUserInfo() != null
+        || uri.getQuery() != null
+        || uri.getFragment() != null) {
+      throw new IllegalArgumentException(what + " base URL must be an HTTP(S) API base");
+    }
+    return java.net.URI.create(uri.toString().replaceAll("/+$", "") + "/chat/completions");
+  }
+
+  /**
+   * The chat-completions endpoint from {@code OPENAI_BASE_URL} in {@code environment}, else the
+   * vendor's.
+   */
+  static java.net.URI chatCompletions(java.util.Map<String, String> environment, String what) {
+    var base = environment.get("OPENAI_BASE_URL");
+    return chatCompletions(base == null || base.isBlank() ? DEFAULT_BASE_URL : base, what);
+  }
+
   /** How many hosted clients this process has tried to construct, from any code path. */
   static int constructed() {
     return Count.CONSTRUCTED.get();
