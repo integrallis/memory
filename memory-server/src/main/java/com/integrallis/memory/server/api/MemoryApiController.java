@@ -167,7 +167,7 @@ public class MemoryApiController {
     // or one naming no authority, costs nothing and is a 400.
     var authority = authorityOf(request);
     var tenant = namespaceOf(request.namespace());
-    var scope = scopeFor(tenant, request.userId(), request.agentId());
+    var scope = scopeFor(tenant, request.userId(), request.agentId(), request.sessionId());
 
     var metadata = new HashMap<String, String>();
     metadata.put(WriteAuthority.KEY, authority.name());
@@ -1130,10 +1130,18 @@ public class MemoryApiController {
         : Principal.agent(agentId, tenant, userId);
   }
 
-  /** The user's segment, narrowed to the writing agent when the request names one (#83). */
-  private static MemoryScope scopeFor(String tenant, String userId, String agentId) {
+  /**
+   * The user's segment, narrowed to the writing agent and to the session when the request names
+   * them (#83). The session is part of the scope, not only metadata, so a policy requiring one can
+   * be satisfied (#232); reads are unaffected, since a filter naming no session matches any.
+   */
+  private static MemoryScope scopeFor(
+      String tenant, String userId, String agentId, String sessionId) {
     var scope = MemoryScope.of(tenant, userId);
-    return agentId == null || agentId.isBlank() ? scope : scope.withAgent(agentId);
+    if (agentId != null && !agentId.isBlank()) {
+      scope = scope.withAgent(agentId);
+    }
+    return sessionId == null || sessionId.isBlank() ? scope : scope.withSession(sessionId);
   }
 
   private static String namespaceOf(String namespace) {
