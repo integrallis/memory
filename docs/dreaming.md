@@ -199,6 +199,63 @@ are writes, so a read-only attachment (#23) is also refused. These calls have ro
 The server uses a `Dream` bean when the application defines one. Otherwise it uses the identity
 stage, whose proposals change nothing. Auto-accept per profile (#36) is not implemented.
 
+## In the review queue (#84)
+
+Every proposal with changes is also a review item, so one queue (`Memory.reviewItems`,
+`GET /api/v1/review`) lists conflicts, inferred records and proposals. The queue is an index over
+the paths above, not another way to apply a proposal.
+
+**Why one item per proposal, not one per change.** A proposal is accepted whole, as one
+compare-and-set against the state hash it was computed from. After any one change landed, the
+segment would have moved and every other change of that proposal would be stale, so a per-change
+decision could not be honoured. INVALIDATE and VERIFY changes also have no candidate record for an
+item to name.
+
+**Opening.** When a run produces a proposal with changes, `DreamCadence` calls
+`MemoryStore.queueProposal` before it keeps the proposal. The item has:
+
+- kind `PROPOSAL`
+- `candidateId`: the proposal id
+- `derivedFrom`: the records the changes act on
+- `evidence`: the stages that ran, the count of each operation, and the basis state hash
+
+An identity proposal opens no item, because there is nothing to decide. Opening writes the item
+only: no record and no journal line. The state hash does not move, so queueing a proposal does not
+make it stale.
+
+**Resolving the item decides the proposal** (`Memory.resolve`, `POST /api/v1/review/{id}/resolve`):
+
+| action | what happens |
+|---|---|
+| ACCEPT_CANDIDATE | `ProposalReview.accept`: the same CAS, preflight refusals and journal lines; 409 when stale or refused, and the item stays open |
+| KEEP_INCUMBENT, DISMISS | `ProposalReview.reject`: nothing written, journal unchanged |
+| KEEP_BOTH | refused (400): it has no meaning for a proposal |
+
+Before routing, the resolver's authority is checked against the segment's write policy, as for any
+resolution (#164). It must be allowed to admit, and to supersede when the proposal closes a record.
+A conflict's refused resolution is journalled REFUSED. This refusal is not, because a journal line
+would move the state hash and make the proposal it refused stale.
+
+**Deciding on the proposal paths closes the item** with the decider's id and authority
+`CONSOLIDATION`. A partial acceptance closes it with the partial detail. Closing writes no record or
+journal line, so a rejection still leaves the journal byte-for-byte unchanged.
+
+**Items whose proposal is gone are closed** as DISMISS by `dreaming`, naming why. This covers a
+proposal dropped to stay within `DreamCadence.RETAINED`. It also covers every open proposal item
+when a cadence starts over a store: proposals are kept in memory only, so after a restart nobody
+holds them. An item that is resolved after its proposal was decided elsewhere is closed by
+KEEP_INCUMBENT or DISMISS, and ACCEPT_CANDIDATE answers 404.
+
+**Who may resolve.** The rules are those of the proposal paths. The caller must act for the
+segment, a read-only attachment is refused, and an agent is refused while agent memories are
+private. Such an agent is also not shown proposal items when it lists the queue, and the withholding
+is journalled as a read-side line. `MemoryStore.resolve` refuses a PROPOSAL item, so the engine
+cannot close one without deciding its proposal.
+
+**Dreamed records do not go through `queueInferred`.** That hook writes the record and a journal
+line when the item is opened. For a proposal, that would make it stale at once and would leave a
+retired record behind after a rejection. It stays the hook for inferences made outside a proposal.
+
 ## Triggers (#30)
 
 `DreamTriggers` sets when the job runs without being asked. `DreamCadence` runs it. Every trigger

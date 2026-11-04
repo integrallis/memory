@@ -2013,9 +2013,16 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * Holds a record this system inferred for review (#84) rather than admitting it: it is stored, so
-   * nothing is lost, but it is not recalled until a person accepts it. The hook a proposer
-   * (dreaming, #29) calls; it works whether or not the conflict queue is switched on, because the
-   * caller asked for review explicitly. Journalled as ADMITTED with the item named in the detail.
+   * nothing is lost, but it is not recalled until a person accepts it. The hook for an inference
+   * made outside a dreaming proposal; it works whether or not the conflict queue is switched on,
+   * because the caller asked for review explicitly. Journalled as ADMITTED with the item named in
+   * the detail.
+   *
+   * <p>Dreaming (#29) does not call this: a proposal's records are written only when the proposal
+   * is accepted, as one compare-and-set, and a rejected proposal leaves no trace. Holding each
+   * proposed record here would write it and a journal line at dream time, which moves the segment
+   * the proposal was computed against (making it stale) and leaves a retired record behind on
+   * rejection. A proposal is queued whole instead, by {@link #queueProposal}.
    *
    * @param candidate the inferred record; it must carry {@code derivedFrom}, within its segment
    * @return the open item
@@ -2072,6 +2079,120 @@ public final class MemoryStore implements AutoCloseable {
               now));
     }
     return item;
+  }
+
+  /**
+   * Opens a {@link com.integrallis.memory.api.review.ReviewItem.Kind#PROPOSAL PROPOSAL} review item
+   * for a dreamed proposal (#29, #84), so the review queue lists it beside conflicts and inferred
+   * records. The item is an index entry: its candidate id is the proposal id, and the proposal
+   * stays where dreaming keeps it.
+   *
+   * <p>Writes the item and nothing else: no record and no journal line, so the segment's state hash
+   * ({@code Generation#stateHash()}) does not move and the proposal is not made stale by being
+   * queued. Idempotent: a proposal that already has an open item gets that item back.
+   *
+   * @param segment the segment the proposal is for
+   * @param proposalId the proposal's id
+   * @param actsOn the records the proposal's changes target, in order, without repeats
+   * @param evidence what the proposal would do, for a reviewer scanning the queue
+   * @return the open item
+   */
+  public com.integrallis.memory.api.review.ReviewItem queueProposal(
+      MemoryScope segment, String proposalId, List<String> actsOn, String evidence, Instant now) {
+    Objects.requireNonNull(segment, "segment");
+    Objects.requireNonNull(proposalId, "proposalId");
+    Objects.requireNonNull(actsOn, "actsOn");
+    Objects.requireNonNull(now, "now");
+    synchronized (writeLock) {
+      var existing = openProposalItem(segment, proposalId);
+      if (existing.isPresent()) {
+        return existing.get();
+      }
+      var item =
+          new com.integrallis.memory.api.review.ReviewItem(
+              "review-" + java.util.UUID.randomUUID(),
+              segment.segment(),
+              com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL,
+              proposalId,
+              java.util.Optional.empty(),
+              actsOn,
+              evidence,
+              com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+              now,
+              java.util.Optional.empty());
+      documents.put(reviewKeyOf(segment, item.id()), ReviewItemCodec.encode(item));
+      return item;
+    }
+  }
+
+  /**
+   * Closes the open PROPOSAL item for a proposal that has been accepted or rejected (#29, #84), so
+   * the queue and the proposal listing cannot disagree. Like opening it, closing it writes no
+   * record and no journal line: acceptance has journalled its own lines, and rejection leaves the
+   * journal untouched by design.
+   *
+   * @return the closed item; empty when the proposal had no open item (an identity proposal, or one
+   *     already closed)
+   */
+  public java.util.Optional<com.integrallis.memory.api.review.ReviewItem> closeProposalReview(
+      MemoryScope scope,
+      String proposalId,
+      com.integrallis.memory.api.review.ReviewResolution how) {
+    Objects.requireNonNull(proposalId, "proposalId");
+    Objects.requireNonNull(how, "how");
+    synchronized (writeLock) {
+      var open = openProposalItem(scope, proposalId);
+      if (open.isEmpty()) {
+        return java.util.Optional.empty();
+      }
+      var resolved = open.get().resolvedBy(how);
+      documents.put(reviewKeyOf(scope, resolved.id()), ReviewItemCodec.encode(resolved));
+      return java.util.Optional.of(resolved);
+    }
+  }
+
+  /**
+   * Closes every open PROPOSAL item, in every segment, whose proposal {@code held} does not hold:
+   * what a dreaming cadence calls when it starts, because proposals are kept in memory and a store
+   * reopened by a new process has items pointing at proposals nobody holds any more. Writes no
+   * record and no journal line.
+   *
+   * @return how many items were closed
+   */
+  public int closeProposalReviewsNotHeld(
+      java.util.function.Predicate<String> held,
+      com.integrallis.memory.api.review.ReviewResolution how) {
+    Objects.requireNonNull(held, "held");
+    Objects.requireNonNull(how, "how");
+    var closed = 0;
+    synchronized (writeLock) {
+      for (var key : documents.keysWithPrefix(REVIEW_KEY_PREFIX)) {
+        var item = documents.get(key).map(ReviewItemCodec::decode);
+        if (item.isPresent()
+            && item.get().kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL
+            && item.get().status() == com.integrallis.memory.api.review.ReviewItem.Status.OPEN
+            && !held.test(item.get().candidateId())) {
+          documents.put(key, ReviewItemCodec.encode(item.get().resolvedBy(how)));
+          closed++;
+        }
+      }
+    }
+    return closed;
+  }
+
+  /** The review item with this id in the segment, open or resolved (#84). */
+  public java.util.Optional<com.integrallis.memory.api.review.ReviewItem> reviewItem(
+      MemoryScope scope, String itemId) {
+    Objects.requireNonNull(itemId, "itemId");
+    return documents.get(reviewKeyOf(scope, itemId)).map(ReviewItemCodec::decode);
+  }
+
+  private java.util.Optional<com.integrallis.memory.api.review.ReviewItem> openProposalItem(
+      MemoryScope scope, String proposalId) {
+    return reviewItems(scope, com.integrallis.memory.api.review.ReviewItem.Status.OPEN).stream()
+        .filter(i -> i.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL)
+        .filter(i -> i.candidateId().equals(proposalId))
+        .findFirst();
   }
 
   /** The review items in a segment with this status, oldest first (#84). */
@@ -2132,7 +2253,8 @@ public final class MemoryStore implements AutoCloseable {
    *     <p>An inferred item (no incumbent) accepted or kept is released (ADMITTED); dismissed,
    *     retired.
    * @throws java.util.NoSuchElementException if there is no open item with that id
-   * @throws IllegalArgumentException if the action is KEEP_INCUMBENT on an inferred item
+   * @throws IllegalArgumentException if the action is KEEP_INCUMBENT on an inferred item, or the
+   *     item is a PROPOSAL, which only {@code ProposalReview} settles
    * @throws com.integrallis.memory.api.review.ResolutionRefusedException if the scope's write
    *     policy refuses the resolver's authority for this action (journalled REFUSED; the item stays
    *     open)
@@ -2154,6 +2276,14 @@ public final class MemoryStore implements AutoCloseable {
               .filter(i -> i.status() == com.integrallis.memory.api.review.ReviewItem.Status.OPEN)
               .orElseThrow(
                   () -> new java.util.NoSuchElementException("no open review item " + itemId));
+      if (item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL) {
+        // A proposal is accepted as a compare-and-set over its basis, or rejected, by
+        // ProposalReview; settling the item here would close it without doing either.
+        throw new IllegalArgumentException(
+            "review "
+                + itemId
+                + " is a dreamed proposal: resolve it through ProposalReview (Memory.resolve)");
+      }
       var candidate =
           get(scope, item.candidateId())
               .orElseThrow(
