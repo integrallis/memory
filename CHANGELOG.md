@@ -121,6 +121,9 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   stored rounded up; hydration's exact re-check removes the sub-millisecond over-inclusion.
   Collections written before the fix keep truncated bounds until rebuilt
   (`memory.server.vectors.rebuild`). `VectorIndexContract` holds both indexes to it.
+- The workbench demo listens on `127.0.0.1` unless `WORKBENCH_BIND` names another address
+  (#250). It bound every interface with no authentication, so anyone on the network could reset
+  its store, accept proposals and drive the chat agent, whose tools delete memories outright.
 - A claim stated on `POST /api/v1/memories` (`subject`, `predicate`, #128) is keyed as fact
   extraction keys its own output (#193): the subject by `ClaimSubject.key` (trimmed, lowercased,
   whitespace to hyphens; the rule `LlmFactExtractor` applied, moved to memory-api so every writer
