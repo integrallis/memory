@@ -319,6 +319,7 @@ UNCOVERED_REASON = {
     "2026-11-02-w1.5-long-session": "not run; no raw results committed",
     "2026-11-03-local-extraction-s1": "local fact-extraction fidelity scored without a reader (#134 S1); not a reader-scored arm",
     "2026-11-03-okf-export": "export round-trip check, not an accuracy arm",
+    "2026-11-04-index-scale-impact": "offline replay of the #200 score-scale bug's effect on recorded arms (#210); not an accuracy arm",
     "2026-11-04-local-rerank-s3": "retrieval recall/MRR with and without local rerankers (#134 S3); not a reader-scored arm",
     "2026-11-04-w3.8-gold-survival": "lifecycle gold-survival check, not an accuracy arm",
 }
