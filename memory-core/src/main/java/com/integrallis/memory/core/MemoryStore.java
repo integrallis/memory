@@ -855,7 +855,9 @@ public final class MemoryStore implements AutoCloseable {
       var neighbours =
           index.search(embedding, 5, MemoryFilter.any().inScope(candidate.scope().segment()));
       for (var neighbour : neighbours) {
-        if (neighbour.score() < settings.nearDuplicateSimilarity()) {
+        // At the score's precision (#219): a pair exactly at 0.9 scores the float nearest 0.9,
+        // which is below the double 0.9, and "at or above" must include it.
+        if (neighbour.score() < (float) settings.nearDuplicateSimilarity()) {
           break;
         }
         var sameType =
