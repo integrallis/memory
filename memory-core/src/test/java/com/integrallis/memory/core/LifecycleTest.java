@@ -57,7 +57,9 @@ class LifecycleTest {
             new BruteForceVectorIndex(3),
             null,
             RetrievalSettings.defaults().semanticOnly());
-    registry = TypeRegistry.withBuiltIns();
+    // The built-ins decay nothing by default (E119). The mechanism is tested with the reference
+    // constants configured explicitly, as a deployment that wants decay would.
+    registry = TypeRegistry.withBuiltIns().withReferenceDecay();
     maintenance = new LifecycleMaintenance(registry, "maintenance");
   }
 
@@ -81,8 +83,50 @@ class LifecycleTest {
   // --- the ledgered built-in policies -----------------------------------
 
   @Test
-  void builtInPoliciesMatchTheReferenceSystemsConstants() {
-    // EpisodicMemoryModule.java:49-92, read 2026-09-03 and ledgered in PORTING.md.
+  void everyBuiltInIsTimelessByDefault() {
+    // E119: the reference decay retired gold evidence under every profile on LongMemEval-S and
+    // LoCoMo-10, and under #85's pre-registered rule it shipped off.
+    var defaults = TypeRegistry.withBuiltIns();
+    assertThat(defaults.all()).hasSize(7);
+    for (var spec : defaults.all()) {
+      assertThat(spec.ttl().defaultTtl()).as(spec.typeId()).isEmpty();
+      assertThat(spec.ttl().maxTtl()).as(spec.typeId()).isEmpty();
+      assertThat(spec.forgetting().enabled()).as(spec.typeId()).isFalse();
+      assertThat(spec.ttl().describe()).as(spec.typeId()).isEqualTo("none");
+      assertThat(spec.forgetting().describe()).as(spec.typeId()).isEqualTo("off");
+    }
+  }
+
+  @Test
+  void theDefaultLifecycleRetiresNoEpisodicOrWorkflowMemory() {
+    // Ties the default to the evidence (E119): with the built-ins, maintenance at any horizon
+    // leaves every episodic and workflow memory current, untouched or not.
+    var defaults = new LifecycleMaintenance(TypeRegistry.withBuiltIns(), "maintenance");
+    stored(memory("e1", "episodic", T0, Map.of()));
+    stored(memory("e2", "episodic", T0.plus(Duration.ofDays(20)), Map.of()));
+    stored(memory("w1", "workflow", T0, Map.of()));
+    for (var i = 0; i < 3; i++) {
+      stored(memory("bulk-e" + i, "episodic", T0.plus(Duration.ofHours(i)), Map.of()));
+    }
+
+    for (var days : new int[] {1, 3, 8, 31, 91, 366, 3650}) {
+      var now = T0.plus(Duration.ofDays(days));
+      var stats = defaults.maintain(store, SCOPE, now);
+      for (var type : new String[] {"episodic", "workflow"}) {
+        assertThat(stats.forType(type).expiredByTtl()).as("%s +%dd", type, days).isZero();
+        assertThat(stats.forType(type).evicted()).as("%s +%dd", type, days).isZero();
+        assertThat(stats.forType(type).belowThreshold()).as("%s +%dd", type, days).isZero();
+      }
+    }
+    for (var record : store.records(SCOPE)) {
+      assertThat(record.validity().isOpenValidity()).as(record.id()).isTrue();
+    }
+  }
+
+  @Test
+  void theReferenceConstantsAreStillAvailableWhenConfigured() {
+    // EpisodicMemoryModule.java:49-92, read 2026-09-03 and ledgered in PORTING.md. No longer the
+    // default; a deployment opts in with withReferenceDecay() or its own override.
     var episodic = registry.spec("episodic").orElseThrow();
     assertThat(episodic.ttl().defaultTtl()).contains(Duration.ofDays(7));
     assertThat(episodic.ttl().maxTtl()).contains(Duration.ofDays(30));
