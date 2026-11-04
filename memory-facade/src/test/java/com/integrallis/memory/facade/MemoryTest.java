@@ -233,7 +233,8 @@ class MemoryTest {
   }
 
   @Test
-  void lifecyclesRunThroughTheFacadeAndRetireByClaim() {
+  void byDefaultMaintenanceRetiresNoEpisodicMemory() {
+    // E119: the reference episodic decay shipped off, so the default facade keeps the memory.
     memory.remember(
         SELF,
         MemoryRecord.create(
@@ -247,10 +248,41 @@ class MemoryTest {
     clock.advance(Duration.ofDays(8));
     var stats = memory.maintain(JORDAN);
 
-    assertThat(stats.forType("episodic").expiredByTtl()).isEqualTo(1);
-    assertThat(memory.recall(SELF, JORDAN, "launch", 3)).isEmpty();
-    // Retired, not gone: the record still exists with its history.
-    assertThat(memory.get(SELF, JORDAN, "e1")).isPresent();
+    assertThat(stats.forType("episodic").expiredByTtl()).isZero();
+    assertThat(stats.forType("episodic").belowThreshold()).isZero();
+    assertThat(memory.recall(SELF, JORDAN, "launch", 3))
+        .extracting(MemoryRecord::id)
+        .containsExactly("e1");
+  }
+
+  @Test
+  void configuredLifecyclesRunThroughTheFacadeAndRetireByClaim() {
+    var clock = new MutableClock(T0);
+    try (var decaying =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .types(
+                com.integrallis.memory.core.types.TypeRegistry.withBuiltIns().withReferenceDecay())
+            .build()) {
+      decaying.remember(
+          SELF,
+          MemoryRecord.create(
+              "e1",
+              JORDAN,
+              "episodic",
+              "Attended the launch.",
+              Map.of("authority", "AGENT"),
+              clock.instant()));
+
+      clock.advance(Duration.ofDays(8));
+      var stats = decaying.maintain(JORDAN);
+
+      assertThat(stats.forType("episodic").expiredByTtl()).isEqualTo(1);
+      assertThat(decaying.recall(SELF, JORDAN, "launch", 3)).isEmpty();
+      // Retired, not gone: the record still exists with its history.
+      assertThat(decaying.get(SELF, JORDAN, "e1")).isPresent();
+    }
   }
 
   @Test
