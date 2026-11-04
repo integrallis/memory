@@ -56,8 +56,14 @@ val e2eTestTask =
                 .gradleProperty("e2e.datasetCache")
                 .orElse(providers.environmentVariable("MEMORY_E2E_DATASET_CACHE"))
                 .orElse(rootProject.layout.projectDirectory.dir("../memory-datasets/cache").asFile.absolutePath)
+        // A jar built elsewhere, e.g. from main, to show a new scenario failing there before the
+        // change that makes it pass: -Pe2e.bootJar=/path/to/memory-server.jar.
+        val otherJar = providers.gradleProperty("e2e.bootJar")
         doFirst {
-            systemProperty("memory.e2e.bootJar", jar.get().asFile.absolutePath)
+            systemProperty(
+                "memory.e2e.bootJar",
+                otherJar.map { File(it).absolutePath }.getOrElse(jar.get().asFile.absolutePath),
+            )
             systemProperty("memory.e2e.java", java.get())
             systemProperty("memory.e2e.workDir", workDir.get().asFile.absolutePath)
             systemProperty("memory.e2e.datasetCache", File(datasetCache.get()).absolutePath)
@@ -66,6 +72,10 @@ val e2eTestTask =
         providers.gradleProperty("e2e.scenario").orNull?.let {
             systemProperty("memory.e2e.scenario", it)
         }
+        // Scenarios marked `slow:` (real generation-model weights, minutes of inference) are
+        // reported as skipped unless -Pe2e.slow=true. CI's default run leaves them out, so a cold
+        // model cache does not turn the job into a multi-gigabyte download.
+        systemProperty("memory.e2e.slow", providers.gradleProperty("e2e.slow").getOrElse("false"))
         // The server's port, its data directory and its models are external state: never cached.
         outputs.upToDateWhen { false }
         testLogging {

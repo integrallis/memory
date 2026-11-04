@@ -7,7 +7,7 @@
       "MEMORY_FACTS": "true",
       "MEMORY_GRAPH_HOPS": "3",
       "MEMORY_EMBEDDER": "gemma",
-      "MEMORY_FACTS_MODEL": "gpt-4o-mini-2024-07-18"
+      "MEMORY_FACTS_MODEL": "openai:gpt-4o-mini-2024-07-18"
     },
     "jvm": ["-Xmx12g", "-Dvectors.gguf.threads=3"],
     "workers_by_box": {"ccx33": 2, "cpx62": 5, "cpx51": 5},
@@ -16,6 +16,7 @@
   "require": {
     "facts": "true",
     "factsModel": "gpt-4o-mini-2024-07-18",
+    "factsRoute": "hosted",
     "graphHops": "3",
     "supersede": "true"
   },

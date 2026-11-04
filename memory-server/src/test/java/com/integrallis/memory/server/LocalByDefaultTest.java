@@ -1,0 +1,234 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.inference.FactExtractor;
+import com.integrallis.memory.api.inference.PredicateResolver;
+import com.integrallis.memory.api.inference.Reranker;
+import com.integrallis.memory.api.inference.Summarizer;
+import com.integrallis.memory.inference.ChatModel;
+import com.integrallis.memory.server.consolidation.ConsolidationService;
+import com.integrallis.memory.server.consolidation.LocalSummarizer;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Local models are the default and hosted models an explicit opt-in (#201).
+ *
+ * <p>Every stage is switched on with no model setting, and each must open its local default through
+ * {@link LocalModels} (a stub here, so no weights load) and construct no hosted client. The guard
+ * is {@link HostedModels#constructed()}, counted by the hosted clients' own constructors, so a code
+ * path that bypassed the {@link HostedModels} seam and built a client directly still fails it. The
+ * application is booted by hand rather than through a cached test context, so the count before and
+ * after brackets exactly this boot.
+ */
+class LocalByDefaultTest {
+
+  static final List<String> OPENED = new CopyOnWriteArrayList<>();
+
+  /** A stub for every local model, and a hosted seam that fails the test if it is reached. */
+  @TestConfiguration
+  public static class LocalStubs {
+
+    @Bean
+    @Primary
+    LocalModels localStubModels() {
+      return stubLocalModels();
+    }
+
+    @Bean
+    @Primary
+    HostedModels failingHostedModels() {
+      return failingHosted();
+    }
+  }
+
+  static LocalModels stubLocalModels() {
+    return new LocalModels() {
+      @Override
+      public ChatModel chat(String configured) {
+        OPENED.add(configured);
+        return new ChatModel() {
+          @Override
+          public String id() {
+            return configured;
+          }
+
+          @Override
+          public String route() {
+            return "modeljars/stub template=stub";
+          }
+
+          @Override
+          public String complete(String system, String user, int maxTokens) {
+            return "Ada | employer | one | Initech | Ada works at Initech.";
+          }
+        };
+      }
+
+      @Override
+      public Reranker reranker(String configured) {
+        OPENED.add(configured);
+        return (query, documents) ->
+            java.util.stream.IntStream.range(0, documents.size()).boxed().toList();
+      }
+    };
+  }
+
+  static HostedModels failingHosted() {
+    return new HostedModels() {
+      @Override
+      public FactExtractor factExtractor(String model, PredicateResolver resolver) {
+        throw new AssertionError("a hosted extractor was requested for " + model);
+      }
+
+      @Override
+      public Summarizer summarizer(String model) {
+        throw new AssertionError("a hosted summarizer was requested for " + model);
+      }
+
+      @Override
+      public Reranker reranker(String model) {
+        throw new AssertionError("a hosted reranker was requested for " + model);
+      }
+    };
+  }
+
+  @BeforeEach
+  void reset() {
+    OPENED.clear();
+  }
+
+  private static ConfigurableApplicationContext boot(String... properties) {
+    var args = new java.util.ArrayList<>(List.of("--server.port=0", "--server.address=127.0.0.1"));
+    args.add("--memory.server.index=brute");
+    args.addAll(List.of(properties));
+    return new SpringApplicationBuilder(
+            MemoryServerApplication.class,
+            StructuredServerIntegrationTest.DeterministicInference.class,
+            LocalStubs.class)
+        .profiles("test")
+        .run(args.toArray(String[]::new));
+  }
+
+  private static HttpResponse<String> send(
+      ConfigurableApplicationContext context, String method, String path, String body)
+      throws Exception {
+    var port = context.getEnvironment().getProperty("local.server.port");
+    var request =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .header("Content-Type", "application/json")
+            .method(
+                method,
+                body == null
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(body))
+            .build();
+    try (var client = HttpClient.newHttpClient()) {
+      return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+  }
+
+  private static JsonNode config(ConfigurableApplicationContext context) throws Exception {
+    return new ObjectMapper()
+        .readTree(send(context, "GET", "/api/v1/config", null).body())
+        .path("data");
+  }
+
+  @Test
+  void factsSwitchedOnWithNoModelRunsTheLocalDefaultAndConstructsNoHostedClient() throws Exception {
+    var before = HostedModels.constructed();
+    try (var context = boot("--memory.server.facts.enabled=true")) {
+      assertThat(OPENED).containsExactly(StageModels.DEFAULT_FACTS);
+
+      var stored =
+          send(
+              context,
+              "POST",
+              "/api/v1/memories",
+              "{\"text\":\"Ada works at Initech.\",\"memoryType\":\"semantic\","
+                  + "\"userId\":\"u\",\"authority\":\"AGENT\"}");
+      assertThat(stored.statusCode()).isEqualTo(201);
+
+      var config = config(context);
+      assertThat(config.path("factsModel").asString()).isEqualTo(StageModels.DEFAULT_FACTS);
+      assertThat(config.path("factsModelResolved").asString()).isEqualTo(StageModels.DEFAULT_FACTS);
+      assertThat(config.path("factsRoute").asString()).isEqualTo("modeljars/stub template=stub");
+      assertThat(config.path("factsCalls").asString()).isEqualTo("1");
+      assertThat(config.path("factsEvidence").asString())
+          .isEqualTo("measured " + StageModels.FACTS_EVIDENCE);
+    }
+    assertThat(HostedModels.constructed())
+        .as("hosted clients constructed while facts ran on its default")
+        .isEqualTo(before);
+  }
+
+  @Test
+  void theDefaultConfigurationConstructsNoHostedClientOnAnyPath() throws Exception {
+    var before = HostedModels.constructed();
+    try (var context = boot()) {
+      var config = config(context);
+      assertThat(config.path("factsRoute").asString()).isEqualTo("modeljars (off)");
+      assertThat(config.path("summarizerRoute").asString()).isEqualTo("modeljars (off)");
+      assertThat(config.path("rerankRoute").asString()).isEqualTo("modeljars (off)");
+    }
+    // The summarizer and reranker beans are not built under the test profile, so their factory
+    // methods, and consolidation's fallback, are driven directly with the shipped defaults.
+    var defaults = StageModels.defaults();
+    var wiring = new MemoryServerConfig();
+    var local = stubLocalModels();
+    var hosted = failingHosted();
+    assertThat(wiring.summarizer(defaults, local, hosted)).isInstanceOf(LocalSummarizer.class);
+    wiring.reranker(defaults, local, hosted);
+    var none = new StaticListableBeanFactory();
+    var consolidation =
+        new ConsolidationService(
+            none.getBeanProvider(com.integrallis.memory.facade.Memory.class),
+            none.getBeanProvider(Summarizer.class),
+            true,
+            8,
+            6,
+            "",
+            defaults,
+            local,
+            hosted);
+    assertThat(consolidation.enabled()).isTrue();
+    assertThat(OPENED)
+        .containsExactly(
+            StageModels.DEFAULT_SUMMARIZER,
+            StageModels.DEFAULT_RERANK,
+            StageModels.DEFAULT_SUMMARIZER);
+    assertThat(HostedModels.constructed())
+        .as("hosted clients constructed under the default configuration")
+        .isEqualTo(before);
+  }
+}

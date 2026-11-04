@@ -62,7 +62,7 @@ For an offline backup, stop the server and copy the complete structured data dir
 
 ## Optional legacy extractor transport
 
-The separate freeform `/api/v1/memories` path can use `LlmFactExtractor` with an explicitly configured OpenAI-compatible transport. This does not connect prose extraction to the structured interface above. The existing model selection, `OPENAI_API_KEY`, extraction prompt, predicate handling, temperature 0, and 180-second request timeout remain in effect.
+The separate freeform `/api/v1/memories` path can use `LlmFactExtractor` with an explicitly configured OpenAI-compatible transport. This does not connect prose extraction to the structured interface above. The hosted extractor runs only when `memory.server.facts.model` names it with its provider prefix, for example `openai:gpt-4o-mini-2024-07-18`; the default is a local ModelJars model (#201). The existing `OPENAI_API_KEY`, extraction prompt, predicate handling, temperature 0, and 180-second request timeout remain in effect.
 
 | Setting | Meaning | Default |
 | --- | --- | --- |

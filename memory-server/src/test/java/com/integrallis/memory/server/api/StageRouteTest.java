@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.integrallis.memory.api.inference.PredicateResolver;
 import com.integrallis.memory.inference.ChatModel;
+import com.integrallis.memory.inference.ModelRef;
 import com.integrallis.memory.server.consolidation.LocalSummarizer;
 import com.integrallis.memory.server.extraction.LocalFactExtractor;
 import org.junit.jupiter.api.Test;
@@ -49,21 +50,30 @@ class StageRouteTest {
     };
   }
 
+  private static final ModelRef LOCAL = ModelRef.parse("s", "modeljars:org.example:stub:1");
+  private static final ModelRef HOSTED = ModelRef.parse("s", "openai:gpt-4o-mini-2024-07-18");
+
   @Test
-  void anOffStageHasNoRouteWhateverItsBean() {
-    assertThat(ConfigController.route(false, new LocalSummarizer(stub("modeljars/x")))).isEmpty();
-    assertThat(ConfigController.route(false, null)).isEmpty();
+  void anOffStageReportsTheRouteItsSettingSelectsMarkedOffWhateverItsBean() {
+    // #201: the default's locality is visible before anyone switches the stage on.
+    assertThat(ConfigController.route(false, LOCAL, new LocalSummarizer(stub("modeljars/x"))))
+        .isEqualTo("modeljars (off)");
+    assertThat(ConfigController.route(false, LOCAL, null)).isEqualTo("modeljars (off)");
+    assertThat(ConfigController.route(false, HOSTED, null)).isEqualTo("hosted (off)");
   }
 
   @Test
   void aLocalStageReportsItsModelsRoute() {
     assertThat(
             ConfigController.route(
-                true, new LocalSummarizer(stub("modeljars/rust-ffm template=chatml-no-think"))))
+                true,
+                LOCAL,
+                new LocalSummarizer(stub("modeljars/rust-ffm template=chatml-no-think"))))
         .isEqualTo("modeljars/rust-ffm template=chatml-no-think");
     assertThat(
             ConfigController.route(
                 true,
+                LOCAL,
                 new LocalFactExtractor(
                     stub("modeljars/java template=t"), PredicateResolver.morphologyOnly(), 0)))
         .isEqualTo("modeljars/java template=t");
@@ -71,8 +81,15 @@ class StageRouteTest {
 
   @Test
   void aStageThatIsOnWithoutABeanOrWithAnotherBeanSaysSo() {
-    assertThat(ConfigController.route(true, null)).isEqualTo("absent");
-    assertThat(ConfigController.route(true, "something else")).isEqualTo("custom java.lang.String");
+    assertThat(ConfigController.route(true, LOCAL, null)).isEqualTo("absent");
+    assertThat(ConfigController.route(true, LOCAL, "something else"))
+        .isEqualTo("custom java.lang.String");
+  }
+
+  @Test
+  void theModelKeyIsTheIdTheStagePins() {
+    assertThat(ConfigController.pinned(LOCAL)).isEqualTo("modeljars:org.example:stub:1");
+    assertThat(ConfigController.pinned(HOSTED)).isEqualTo("gpt-4o-mini-2024-07-18");
   }
 
   @Test

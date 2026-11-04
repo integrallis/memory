@@ -54,13 +54,31 @@ public class ConsolidationService {
       @Value("${memory.server.consolidation.enabled:false}") boolean enabled,
       @Value("${memory.server.consolidation.section-size:8}") int sectionSize,
       @Value("${memory.server.consolidation.arc-size:6}") int arcSize,
-      @Value("${memory.server.consolidation.model:gpt-4o-mini}") String model) {
+      @Value("${memory.server.consolidation.model:}") String removedModelSetting,
+      com.integrallis.memory.server.StageModels models,
+      com.integrallis.memory.server.LocalModels localModels,
+      com.integrallis.memory.server.HostedModels hostedModels) {
+    // This setting used to build a hosted summarizer, by alias, whenever consolidation ran without
+    // one (#201). Refused rather than ignored: a setting that silently stopped working reads as
+    // configured while the server does something else.
+    if (removedModelSetting != null && !removedModelSetting.isBlank()) {
+      throw new IllegalArgumentException(
+          "memory.server.consolidation.model was removed (#201); consolidation uses"
+              + " memory.server.summarizer.model, whose default is a local model. Name a hosted"
+              + " one there with its provider prefix, e.g. openai:gpt-4o-mini-2024-07-18.");
+    }
     this.memory = memory;
     this.enabled = enabled;
     this.sectionSize = sectionSize;
     this.arcSize = arcSize;
     var provided = summarizer.getIfAvailable();
-    this.summarizer = provided != null ? provided : (enabled ? new OpenAiSummarizer(model) : null);
+    this.summarizer =
+        provided != null
+            ? provided
+            : (enabled
+                ? com.integrallis.memory.server.MemoryServerConfig.summarizerFor(
+                    models.summarizer(), localModels, hostedModels)
+                : null);
     if (enabled) {
       System.out.println(
           "[memory-server] consolidation: ON section=" + sectionSize + " arc=" + arcSize);

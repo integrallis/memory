@@ -85,11 +85,50 @@ public class MemoryServerConfig {
 
   /**
    * Opens the local model a stage names with {@code modeljars:<coordinate>} (#134). Nothing is
-   * opened unless a stage is both enabled and configured that way; the defaults open none.
+   * opened unless a stage is switched on; every stage's default is a local model (#201).
    */
   @Bean
   public LocalModels localModels() {
     return LocalModels.modelJars();
+  }
+
+  /**
+   * Builds the hosted client a stage names with {@code openai:<id>} (#201). Never reached by a
+   * default: a hosted model is an explicit opt-in.
+   */
+  @Bean
+  public HostedModels hostedModels() {
+    return HostedModels.openAi();
+  }
+
+  /**
+   * Every stage's model, parsed once under one rule (#201): {@code modeljars:<coordinate>} or
+   * {@code openai:<id>}. Built in every profile and whether or not a stage is on, so a bare id is a
+   * startup refusal rather than a surprise on the day its stage is enabled.
+   */
+  @Bean
+  public StageModels stageModels(
+      @Value("${memory.server.facts.model:" + StageModels.DEFAULT_FACTS + "}") String facts,
+      @Value("${memory.server.summarizer.model:" + StageModels.DEFAULT_SUMMARIZER + "}")
+          String summarizer,
+      @Value("${memory.server.rerank.model:" + StageModels.DEFAULT_RERANK + "}") String rerank) {
+    var models = StageModels.parse(facts, summarizer, rerank);
+    System.out.println("[memory-server] models: " + models.describe());
+    return models;
+  }
+
+  /**
+   * The summarizer a setting names: local through {@code localModels}, hosted only for {@code
+   * openai:}. Shared by the summarizer bean and by consolidation's fallback, so both obey one rule.
+   */
+  public static com.integrallis.memory.api.inference.Summarizer summarizerFor(
+      com.integrallis.memory.inference.ModelRef model,
+      LocalModels localModels,
+      HostedModels hostedModels) {
+    return model.local()
+        ? new com.integrallis.memory.server.consolidation.LocalSummarizer(
+            localModels.chat(model.configured()))
+        : hostedModels.summarizer(model.id());
   }
 
   @Bean
@@ -109,20 +148,16 @@ public class MemoryServerConfig {
       name = "memory.server.summarizer.enabled",
       havingValue = "true")
   public com.integrallis.memory.api.inference.Summarizer summarizer(
-      @Value("${memory.server.summarizer.model:gpt-4o-mini-2024-07-18}") String model,
-      LocalModels localModels) {
-    System.out.println("[memory-server] summarizer: " + model);
-    if (com.integrallis.memory.inference.LocalChatModel.isLocal(model)) {
-      return new com.integrallis.memory.server.consolidation.LocalSummarizer(
-          localModels.chat(model));
-    }
-    return new com.integrallis.memory.server.consolidation.OpenAiSummarizer(model);
+      StageModels models, LocalModels localModels, HostedModels hostedModels) {
+    System.out.println("[memory-server] summarizer: " + models.summarizer().configured());
+    return summarizerFor(models.summarizer(), localModels, hostedModels);
   }
 
   /**
-   * The hosted listwise reranker, when the stage is on. Its own bean so that {@code /config} can
-   * ask it which model the vendor actually served; built inside the store it was unreachable, and a
-   * pinned id nobody can check against a response is a declaration, not a measurement.
+   * The reranker, when the stage is on: the local cross-encoder by default, a hosted listwise one
+   * only when named {@code openai:<id>} (#201). Its own bean so that {@code /config} can ask it
+   * which model actually served; built inside the store it was unreachable, and a pinned id nobody
+   * can check against a response is a declaration, not a measurement.
    */
   @Bean
   @Profile("!test")
@@ -130,12 +165,11 @@ public class MemoryServerConfig {
       name = "memory.server.rerank.enabled",
       havingValue = "true")
   public com.integrallis.memory.api.inference.Reranker reranker(
-      @Value("${memory.server.rerank.model:gpt-4o-mini-2024-07-18}") String model,
-      LocalModels localModels) {
-    if (com.integrallis.memory.inference.LocalChatModel.isLocal(model)) {
-      return localModels.reranker(model);
-    }
-    return new com.integrallis.memory.server.rerank.OpenAiReranker(model);
+      StageModels models, LocalModels localModels, HostedModels hostedModels) {
+    var model = models.rerank();
+    return model.local()
+        ? localModels.reranker(model.configured())
+        : hostedModels.reranker(model.id());
   }
 
   /**
@@ -189,27 +223,29 @@ public class MemoryServerConfig {
   @Bean
   public com.integrallis.memory.api.inference.FactExtractor factExtractor(
       @Value("${memory.server.facts.enabled:false}") boolean enabled,
-      @Value("${memory.server.facts.model:gpt-4o-mini-2024-07-18}") String model,
+      StageModels models,
       @Value("${memory.server.facts.vocabulary:}") String vocabularyFile,
       @Value("${memory.facts.max-output-tokens:0}") int maxOutputTokens,
       com.integrallis.memory.api.inference.PredicateResolver resolver,
-      LocalModels localModels) {
+      LocalModels localModels,
+      HostedModels hostedModels) {
     if (!enabled) {
       return com.integrallis.memory.api.inference.FactExtractor.none();
     }
+    var model = models.facts();
     System.out.println(
         "[memory-server] fact extraction: ON model="
-            + model
+            + model.configured()
             + " "
             + resolver.describe()
             + (vocabularyFile == null || vocabularyFile.isBlank()
                 ? " vocabulary=none"
                 : " vocabulary=" + vocabularyFile));
-    if (com.integrallis.memory.inference.LocalChatModel.isLocal(model)) {
+    if (model.local()) {
       return new com.integrallis.memory.server.extraction.LocalFactExtractor(
-          localModels.chat(model), resolver, maxOutputTokens);
+          localModels.chat(model.configured()), resolver, maxOutputTokens);
     }
-    return new com.integrallis.memory.server.extraction.LlmFactExtractor(model, resolver);
+    return hostedModels.factExtractor(model.id(), resolver);
   }
 
   /**
@@ -415,7 +451,7 @@ public class MemoryServerConfig {
       TypeRegistry types,
       RetrievalSettings retrieval,
       @Value("${memory.server.rerank.enabled:false}") boolean rerank,
-      @Value("${memory.server.rerank.model:gpt-4o-mini-2024-07-18}") String rerankModel,
+      StageModels models,
       @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.inference.Reranker>
@@ -506,6 +542,7 @@ public class MemoryServerConfig {
           throw new IllegalArgumentException(
               "unknown index '" + indexKind + "' — expected brute or vectors");
     }
+    var rerankModel = models.rerank().configured();
     if (rerank) {
       // The configuration is part of the evidence: a rerank arm and a plain arm must be
       // distinguishable from their boot logs alone.

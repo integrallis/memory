@@ -88,9 +88,11 @@ def main():
     # alias since 2026-10-31, so against a current build this cannot fail; against an older jar it
     # is exactly the check that says "this build measures under an alias" before the arm spends
     # anything. E110: the campaign's frozen build moved three points in seven weeks under one.
+    # Local stages (#201: the default, route modeljars/...) are pinned by marker coordinate, which
+    # has no alias to move, so the rule applies to hosted ones.
     for flag, key in (("facts", "factsModel"), ("rerank", "rerankModel"),
                       ("summarizer", "summarizerModel")):
-        if cfg.get(flag) == "true":
+        if cfg.get(flag) == "true" and not str(cfg.get(f"{flag}Route", "")).startswith("modeljars"):
             check(f"{key} is a dated snapshot", model_ids.is_dated(cfg.get(key)),
                   f"actual {cfg.get(key)!r}")
             check(f"{key}Resolved is reported", f"{key}Resolved" in cfg,
@@ -190,9 +192,12 @@ def main():
     if cfg.get("facts") == "true":
         check("extractor made calls that succeeded", cfg.get("factsCallFailures") == "0",
               f"factsCallFailures={cfg.get('factsCallFailures')!r}")
+        # A local extractor (#201) has no vendor response to disagree with its pin: what answered
+        # is the coordinate it was opened by, and no mismatch is counted.
+        local = str(cfg.get("factsRoute", "")).startswith("modeljars")
         check(f"extractor responses named the pinned {cfg.get('factsModel')}",
               cfg.get("factsModelResolved") == cfg.get("factsModel")
-              and cfg.get("factsResponseMismatches") == "0",
+              and (local or cfg.get("factsResponseMismatches") == "0"),
               f"factsModelResolved={cfg.get('factsModelResolved')!r} "
               f"mismatches={cfg.get('factsResponseMismatches')!r}")
     for req in args.require:

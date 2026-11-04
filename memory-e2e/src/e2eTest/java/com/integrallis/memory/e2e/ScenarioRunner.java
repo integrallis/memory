@@ -41,11 +41,11 @@ import java.util.regex.Pattern;
  * <p>{@code server.config} values are compared exactly, or as a prefix when they end in {@code *}.
  *
  * <p>Expectations: {@code status}; {@code fields} (path to value, {@code <absent>} for a missing
- * field); {@code contains} and {@code excludes} (substrings of the raw body); {@code count} (path
- * to an array's size); {@code top} ({@code text} found in the {@code text} or {@code content} of
- * one of the first {@code k} elements of {@code data}); {@code notTop} (the converse); {@code
- * headers} (name to {@code <present>} or a value). Paths are dot-separated, with numbers for array
- * indexes: {@code data.0.id}.
+ * field, {@code <present>} for any non-blank value); {@code contains} and {@code excludes}
+ * (substrings of the raw body); {@code count} (path to an array's size); {@code top} ({@code text}
+ * found in the {@code text} or {@code content} of one of the first {@code k} elements of {@code
+ * data}); {@code notTop} (the converse); {@code headers} (name to {@code <present>} or a value).
+ * Paths are dot-separated, with numbers for array indexes: {@code data.0.id}.
  */
 final class ScenarioRunner {
 
@@ -277,7 +277,10 @@ final class ScenarioRunner {
             e -> {
               var actual = at(response.body(), e.getKey());
               var shown = actual.isMissingNode() || actual.isNull() ? ABSENT : actual.asText();
-              if (!shown.equals(e.getValue().asText())) {
+              var wanted = e.getValue().asText();
+              if (wanted.equals(PRESENT)
+                  ? shown.equals(ABSENT) || shown.isBlank()
+                  : !shown.equals(wanted)) {
                 failures.add(
                     e.getKey() + " = '" + shown + "', expected '" + e.getValue().asText() + "'");
               }

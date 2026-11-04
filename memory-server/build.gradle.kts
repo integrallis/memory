@@ -25,6 +25,13 @@ dependencies {
     runtimeOnly(
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2"
     )
+    // The default local models of the model-backed stages (#201), markers only: the weights
+    // download on first use, and `memory up` pulls them up front. Extraction and the summarizer:
+    // Qwen3.5 4B (the #134 S1 winner). Rerank: MS MARCO MiniLM-L6 (#134 S3).
+    runtimeOnly("org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2")
+    runtimeOnly(
+        "org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2"
+    )
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")

@@ -24,7 +24,7 @@ sha256, the commit (`-dirty` when the tree had changes) and the branch; every re
 | key | meaning |
 |---|---|
 | `competency` | the MemoryAgentBench split |
-| `server.env` | environment for the server process (`MEMORY_FACTS`, `MEMORY_GRAPH_HOPS`, `MEMORY_FACTS_MODEL`, …) |
+| `server.env` | environment for the server process (`MEMORY_FACTS`, `MEMORY_GRAPH_HOPS`, `MEMORY_FACTS_MODEL`, …). Model settings default to local ModelJars models since #201; an arm that measures a hosted model names it with its provider prefix (`openai:gpt-4o-mini-2024-07-18`) and requires `factsRoute=hosted` |
 | `server.jvm` | JVM flags (`-Xmx12g`, `-Dvectors.gguf.threads=3`) |
 | `server.workers_by_box` | embedder workers per box type; workers × gguf threads must stay under the box's cores (E30) |
 | `require` | asserted against `/config` before every replicate, and passed as `--require k=v` to preflight and the harness |

@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.workbench;
 
+import com.integrallis.memory.inference.ModelRef;
 import com.integrallis.models.api.SamplingOptions;
 import com.integrallis.models.runtime.chat.ChatTemplate;
 import com.integrallis.models.spring.ai.ModelsSpringAiChatModel;
@@ -31,10 +32,13 @@ import org.springframework.context.annotation.Configuration;
 /**
  * The chat model behind the workbench, chosen by tier.
  *
- * <p>With an {@code OPENAI_API_KEY} in the environment, conversational quality and latency come
- * from OpenAI ({@code OPENAI_CHAT_MODEL}, defaulting to a small frontier model); without one, the
- * family's own {@code models-spring-ai} adapter serves the in-process model and the demo remains
- * fully self-contained — slower and blunter, but requiring nothing.
+ * <p>Local by default (#201): the family's own {@code models-spring-ai} adapter serves the
+ * in-process model and the demo is fully self-contained, slower and blunter but requiring nothing.
+ * A hosted model is an explicit opt-in, named with its provider prefix in {@code
+ * WORKBENCH_CHAT_MODEL} (for example {@code openai:gpt-5.4-mini}, which also needs {@code
+ * OPENAI_API_KEY}). A key in the environment no longer selects the hosted tier by itself, and a
+ * value without a provider prefix is refused at startup by the same rule the server applies ({@link
+ * ModelRef}).
  *
  * <p>Memory itself never leaves the process either way: embeddings, extraction and storage are
  * in-process regardless of which model talks. This split — cheap local capability for mechanical
@@ -45,19 +49,59 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class WorkbenchConfig {
 
+  /** The setting that opts the workbench's chat into a hosted model. */
+  static final String SETTING = "WORKBENCH_CHAT_MODEL";
+
   @Bean
   public ChatModel chatModel(MemoryRig rig) {
-    var apiKey = System.getenv("OPENAI_API_KEY");
-    if (apiKey != null && !apiKey.isBlank()) {
-      var model = System.getenv().getOrDefault("OPENAI_CHAT_MODEL", "gpt-5.4-mini");
+    var hosted = hostedChoice(System.getenv());
+    if (hosted.isPresent()) {
+      var model = hosted.get().id();
       System.out.println("[workbench] chat tier: OpenAI " + model + " (memory stays in-process)");
       return OpenAiChatModel.builder()
-          .openAiClient(OpenAIOkHttpClient.builder().apiKey(apiKey).build())
+          .openAiClient(
+              OpenAIOkHttpClient.builder().apiKey(System.getenv("OPENAI_API_KEY")).build())
           .options(OpenAiChatOptions.builder().model(model).temperature(0.2).build())
           .build();
     }
-    System.out.println("[workbench] chat tier: in-process (no OPENAI_API_KEY)");
+    System.out.println("[workbench] chat tier: in-process (" + SETTING + " names no hosted model)");
     return lazyInProcess(rig);
+  }
+
+  /**
+   * The hosted model the environment opts into, or empty for the in-process tier. Refuses a bare
+   * id, a local coordinate (the in-process model is fixed by the rig, so naming another would be a
+   * setting that silently does nothing), the retired {@code OPENAI_CHAT_MODEL}, and a hosted model
+   * without its key.
+   */
+  static java.util.Optional<ModelRef> hostedChoice(java.util.Map<String, String> environment) {
+    if (environment.containsKey("OPENAI_CHAT_MODEL")) {
+      throw new IllegalArgumentException(
+          "OPENAI_CHAT_MODEL is no longer read: the workbench is local by default (#201). To opt"
+              + " into a hosted model set "
+              + SETTING
+              + "=openai:"
+              + environment.get("OPENAI_CHAT_MODEL"));
+    }
+    var configured = environment.get(SETTING);
+    if (configured == null || configured.isBlank()) {
+      return java.util.Optional.empty();
+    }
+    var ref = ModelRef.parse(SETTING, configured);
+    if (ref.local()) {
+      throw new IllegalArgumentException(
+          SETTING
+              + " names a local model, but the workbench's in-process model is the rig's own;"
+              + " unset "
+              + SETTING
+              + " to use it");
+    }
+    var key = environment.get("OPENAI_API_KEY");
+    if (key == null || key.isBlank()) {
+      throw new IllegalStateException(
+          SETTING + "=" + configured + " needs OPENAI_API_KEY in the environment");
+    }
+    return java.util.Optional.of(ref);
   }
 
   /** The in-process fallback, resolved on first use so boot never blocks on model loading. */

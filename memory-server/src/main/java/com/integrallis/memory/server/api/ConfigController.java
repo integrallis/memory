@@ -74,14 +74,12 @@ public class ConfigController {
   private final boolean sessionAutoCompact;
   private final int embedderWorkers;
   private final boolean rerank;
-  private final String rerankModel;
+  private final com.integrallis.memory.server.StageModels models;
   private final int rerankOverFetch;
   private final boolean facts;
-  private final String factsModel;
   private final boolean canonicalPredicates;
   private final String vocabulary;
   private final boolean summarizer;
-  private final String summarizerModel;
   private final boolean consolidation;
   private final FactExtractor factExtractor;
   private final ObjectProvider<Summarizer> summarizers;
@@ -109,14 +107,12 @@ public class ConfigController {
       @Value("${memory.server.embedder:gemma}") String embedder,
       @Value("${memory.server.embedder-workers:0}") int embedderWorkers,
       @Value("${memory.server.rerank.enabled:false}") boolean rerank,
-      @Value("${memory.server.rerank.model:gpt-4o-mini-2024-07-18}") String rerankModel,
+      com.integrallis.memory.server.StageModels models,
       @Value("${memory.server.rerank.over-fetch:3}") int rerankOverFetch,
       @Value("${memory.server.facts.enabled:false}") boolean facts,
-      @Value("${memory.server.facts.model:gpt-4o-mini-2024-07-18}") String factsModel,
       @Value("${memory.server.facts.canonical-predicates:true}") boolean canonicalPredicates,
       @Value("${memory.server.facts.vocabulary:}") String vocabulary,
       @Value("${memory.server.summarizer.enabled:false}") boolean summarizer,
-      @Value("${memory.server.summarizer.model:gpt-4o-mini-2024-07-18}") String summarizerModel,
       @Value("${memory.server.consolidation.enabled:false}") boolean consolidation,
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.audit.journal:}") String journalFile,
@@ -142,14 +138,12 @@ public class ConfigController {
     this.sessionAutoCompact = sessionAutoCompact;
     this.embedderWorkers = embedderWorkers;
     this.rerank = rerank;
-    this.rerankModel = rerankModel;
+    this.models = models;
     this.rerankOverFetch = rerankOverFetch;
     this.facts = facts;
-    this.factsModel = factsModel;
     this.canonicalPredicates = canonicalPredicates;
     this.vocabulary = vocabulary;
     this.summarizer = summarizer;
-    this.summarizerModel = summarizerModel;
     this.consolidation = consolidation;
     this.factExtractor = factExtractor;
     this.summarizers = summarizers;
@@ -159,18 +153,22 @@ public class ConfigController {
   }
 
   /**
-   * Where a model-backed stage runs (#134), read off the bean that serves it: empty when the stage
-   * is off, {@code hosted} for the hosted client, the local model's own route ({@code
-   * modeljars/<backend> ...}) for a local one, {@code absent} when the stage is on and no bean
-   * serves it, and {@code custom <class>} for anything else a deployment installed.
+   * Where a model-backed stage runs (#134), read off the bean that serves it when the stage is on:
+   * {@code hosted} for the hosted client, the local model's own route ({@code modeljars/<backend>
+   * ...}) for a local one, {@code absent} when no bean serves it, and {@code custom <class>} for
+   * anything else a deployment installed. When the stage is off nothing serves it, and the route
+   * its setting selects is reported with {@code (off)}: {@code modeljars (off)} or {@code hosted
+   * (off)} (#201), so the default's locality is visible before anyone switches a stage on.
    *
    * @param on whether the stage is switched on
+   * @param configured the stage's model setting
    * @param stage the bean serving it, or {@code null}
    * @return the route as reported on {@code /api/v1/config}
    */
-  static String route(boolean on, Object stage) {
+  static String route(
+      boolean on, com.integrallis.memory.inference.ModelRef configured, Object stage) {
     if (!on) {
-      return "";
+      return configured.route() + " (off)";
     }
     return switch (stage) {
       case null -> "absent";
@@ -180,6 +178,11 @@ public class ConfigController {
       case LocalSummarizer local -> local.route();
       default -> "custom " + stage.getClass().getName();
     };
+  }
+
+  /** The id a stage's model answers to: the vendor's id when hosted, the coordinate when local. */
+  static String pinned(com.integrallis.memory.inference.ModelRef model) {
+    return model.local() ? model.configured() : model.id();
   }
 
   /**
@@ -222,11 +225,16 @@ public class ConfigController {
     config.put("longTextPolicy", longTexts.policy());
     config.put("longTextsSplit", String.valueOf(longTexts.splitTexts()));
     config.put("longTextMaxPieces", String.valueOf(longTexts.maxPieces()));
+    // Each stage's model is reported whether or not the stage is on (#201): local by default, so
+    // what switching a stage on would run -- and whether it would call a vendor -- is a fact on
+    // this page rather than an inference from a properties file. The id is the one the stage pins:
+    // a hosted model's vendor id without its openai: prefix (what its responses are compared
+    // against), a local model's modeljars: coordinate. The route says which of the two it is.
     config.put("rerank", String.valueOf(rerank));
-    config.put("rerankModel", rerank ? rerankModel : "");
+    config.put("rerankModel", pinned(models.rerank()));
     config.put("rerankOverFetch", rerank ? String.valueOf(rerankOverFetch) : "");
     config.put("facts", String.valueOf(facts));
-    config.put("factsModel", facts ? factsModel : "");
+    config.put("factsModel", pinned(models.facts()));
     // Every hosted model id above is a dated snapshot, because the stages refuse to construct on an
     // alias (ModelSnapshots). What the vendor actually served is a separate fact, and it is taken
     // from the responses: the id reported on the latest one, how many responses named a different
@@ -244,7 +252,8 @@ public class ConfigController {
         hostedExtractor != null
             ? hostedExtractor.resolvedModel()
             : localExtractor != null ? localExtractor.model() : "");
-    config.put("factsRoute", route(facts, factExtractor));
+    config.put("factsRoute", route(facts, models.facts(), factExtractor));
+    config.put("factsEvidence", models.factsEvidence());
     config.put(
         "factsResponseMismatches",
         hostedExtractor == null ? "" : String.valueOf(hostedExtractor.responseModelMismatches()));
@@ -267,7 +276,8 @@ public class ConfigController {
             : rerank && rerankers.getIfAvailable() instanceof LocalReranker local
                 ? local.id()
                 : "");
-    config.put("rerankRoute", route(rerank, rerankers.getIfAvailable()));
+    config.put("rerankRoute", route(rerank, models.rerank(), rerankers.getIfAvailable()));
+    config.put("rerankEvidence", models.rerankEvidence());
     config.put(
         "rerankResponseMismatches",
         hostedReranker == null ? "" : String.valueOf(hostedReranker.responseModelMismatches()));
@@ -275,7 +285,7 @@ public class ConfigController {
     config.put("canonicalPredicates", String.valueOf(canonicalPredicates));
     config.put("vocabulary", vocabulary == null || vocabulary.isBlank() ? "none" : vocabulary);
     config.put("summarizer", String.valueOf(summarizer));
-    config.put("summarizerModel", summarizer ? summarizerModel : "");
+    config.put("summarizerModel", pinned(models.summarizer()));
     var hostedSummarizer =
         summarizer && summarizers.getIfAvailable() instanceof OpenAiSummarizer o ? o : null;
     config.put(
@@ -285,13 +295,26 @@ public class ConfigController {
             : summarizer && summarizers.getIfAvailable() instanceof LocalSummarizer local
                 ? local.model()
                 : "");
-    config.put("summarizerRoute", route(summarizer, summarizers.getIfAvailable()));
+    config.put(
+        "summarizerRoute", route(summarizer, models.summarizer(), summarizers.getIfAvailable()));
+    config.put("summarizerEvidence", models.summarizerEvidence());
     config.put(
         "summarizerCalls",
         hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.calls()));
     config.put(
         "summarizerResponseMismatches",
         hostedSummarizer == null ? "" : String.valueOf(hostedSummarizer.responseModelMismatches()));
+    // The context bound local generation models open under (models#357, #201): its value and
+    // whether the server set it because the operator had not. Read off the JVM, which is where the
+    // runtime reads it.
+    var bound = com.integrallis.memory.server.LocalContextBound.current();
+    config.put("localMaxContextLength", bound.value());
+    config.put("localMaxContextLengthSource", bound.source());
+    // Hosted clients this process has constructed, counted by their own constructors (#201): 0
+    // proves no stage can call a vendor, whatever the properties say.
+    config.put(
+        "hostedClientsConstructed",
+        String.valueOf(com.integrallis.memory.server.HostedModels.constructed()));
     config.put("consolidation", String.valueOf(consolidation));
     // The dreaming job contract this build implements (#27), read off the core type, not a
     // property: a proposal written under another version is refused by this build.

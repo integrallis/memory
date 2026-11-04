@@ -19,6 +19,9 @@ serves the id is answered by the first response, whose ``model`` field the runne
 
 The server applies the same rule to ``memory.server.facts.model``, ``rerank.model`` and
 ``summarizer.model`` (``ModelSnapshots.java``) and reports the response-named ids on ``/config``.
+Since #201 those settings default to local ModelJars models, and a hosted one is named with its
+provider prefix (``openai:gpt-4o-mini-2024-07-18``); the server reports the unprefixed id as
+``factsModel`` and ``hosted`` as ``factsRoute``, and the rule here applies to hosted stages only.
 """
 
 import argparse
