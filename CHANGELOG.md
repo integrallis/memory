@@ -73,6 +73,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- `memory.facts.fail-on-error` applies to the local fact extractor, the default route, as it did
+  to the hosted one (#238). The local extractor swallowed every failed call and returned no facts,
+  so with the setting on a store whose extraction failed still answered 201 and stored the whole
+  text.
 - The memory tools (MCP, `POST /api/v1/memories/tools/{name}`) refuse what they cannot apply
   (#237): an argument a tool does not declare (e.g. `namespace`, whose tenant is fixed when the
   catalog is built), a `memoryType` the type registry does not know (stored before), a `role`
