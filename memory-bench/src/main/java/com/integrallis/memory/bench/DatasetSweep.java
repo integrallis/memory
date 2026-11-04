@@ -55,6 +55,8 @@ import java.util.Map;
  *   <li>{@code -Dmemory.bench.rerankOverFetch=3} — candidates per result handed to the reranker
  *   <li>{@code -Dmemory.bench.rerankPairs=pairs.jsonl} — also record every pair the reranking stage
  *       is handed, for {@link RerankWindowProbe}
+ *   <li>{@code -Dmemory.bench.prefixes=embeddinggemma2-retrieval} — a named set of query and
+ *       document prefixes the embedder is given; {@code none}, the default, embeds the raw text
  *   <li>{@code -Dmemory.bench.perQuery=out.tsv} — also write every query's outcome per
  *       configuration, so shards merge exactly rather than from rounded means
  * </ul>
@@ -79,7 +81,35 @@ public final class DatasetSweep {
           "gemma-300m",
               "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1",
           "qwen3-0.6b",
-              "org.modeljars.huggingface:qwen.qwen3-embedding-0.6b-gguf.q8_0:3.0.0-q8_0.2");
+              "org.modeljars.huggingface:qwen.qwen3-embedding-0.6b-gguf.q8_0:3.0.0-q8_0.2",
+          // #184 candidates: the qualified fast-path quantizations of the catalog entries.
+          "granite-107m-q8",
+              "org.modeljars.huggingface:bartowski.granite-embedding-107m-multilingual-gguf.q8_0:1.0.0-q8_0.2",
+          "minilm-l6-q5",
+              "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q5_0:2.0.0-q5_0.2",
+          "embeddinggemma2",
+              "org.modeljars.huggingface:ggml-org.embeddinggemma-2-gguf.q8_0:2.0.0-q8_0.1");
+
+  /**
+   * Text prepended to the embedder's input only, never to what the store or the lexical channel
+   * sees, by name. Each set is copied from the model's own {@code
+   * config_sentence_transformers.json} "prompts" (#184): EmbeddingGemma 2's {@code query} and
+   * {@code document}, and Qwen3-Embedding's {@code query} (its {@code document} prompt is empty).
+   */
+  private static final Map<String, EmbeddingPrefixes> PREFIXES =
+      Map.of(
+          "none", new EmbeddingPrefixes("none", "", ""),
+          "embeddinggemma2-retrieval",
+              new EmbeddingPrefixes(
+                  "embeddinggemma2-retrieval",
+                  "task: search result | query: ",
+                  "title: none | text: "),
+          "qwen3-web-search",
+              new EmbeddingPrefixes(
+                  "qwen3-web-search",
+                  "Instruct: Given a web search query, retrieve relevant passages that answer the"
+                      + " query\nQuery:",
+                  ""));
 
   /**
    * The catalog's qualified local rerankers (ModelJars {@code reranking-qualifications.json}), by
@@ -103,6 +133,13 @@ public final class DatasetSweep {
     var modelCoordinate = MODELS.getOrDefault(modelKey, modelKey);
     var limit = Integer.getInteger("memory.bench.limit", 200);
     var k = Integer.getInteger("memory.bench.k", 5);
+    var prefixesKey = System.getProperty("memory.bench.prefixes", "none");
+    var prefixes = PREFIXES.get(prefixesKey);
+    if (prefixes == null) {
+      System.out.println(
+          "Unknown memory.bench.prefixes '" + prefixesKey + "'; known: " + PREFIXES.keySet());
+      return;
+    }
 
     Map<String, List<Ablations.Case>> groups;
     EvalSet evalSet;
@@ -151,6 +188,9 @@ public final class DatasetSweep {
           timed == 0 ? " — recency and decay cannot be measured on this dataset" : "");
       System.out.printf(
           "Embedder: %s (%s), %d-d%n", modelKey, modelCoordinate, embedder.dimension());
+      // Stated with the result, escaped, so an arm's prefixes are read from its log rather than
+      // inferred from its command line.
+      System.out.println("Embedding prefixes: " + prefixes.describe());
 
       // Embedding dominates the run and does not depend on any setting, so it happens once and is
       // reused across every configuration. Re-encoding identical text per configuration would turn
@@ -158,19 +198,8 @@ public final class DatasetSweep {
       var started = Instant.now();
       // One batched call rather than one per text: the model's fixed cost is paid once, which is
       // the difference between a sweep that finishes and one that does not.
-      var texts = new ArrayList<String>();
       var keys = new ArrayList<String>();
-      for (var query : queries) {
-        keys.add(query.id());
-        texts.add(query.text());
-        query
-            .documents()
-            .forEach(
-                (id, text) -> {
-                  keys.add(keyOf(query, id));
-                  texts.add(text);
-                });
-      }
+      var texts = embeddingInputs(queries, prefixes, keys);
       var cache = EmbeddingCache.open(modelCoordinate, embedder.dimension());
       // Hits and misses are reported before any work, so a run meant to be all cache hits shows
       // at once whether it is about to spend hours embedding instead.
@@ -352,6 +381,48 @@ public final class DatasetSweep {
               limit);
       default -> throw new IllegalArgumentException("no loader for dataset '" + key + "' yet");
     };
+  }
+
+  /**
+   * Text prepended to a model's input for queries and for documents. Applied to what is embedded
+   * only: the store and the lexical channel keep the raw text, so the lexical line cannot move with
+   * a prefix set and stays a gate.
+   *
+   * @param name the short name a run selects with {@code -Dmemory.bench.prefixes}
+   * @param query prepended to every query
+   * @param document prepended to every candidate document
+   */
+  record EmbeddingPrefixes(String name, String query, String document) {
+
+    /** The name and both strings, with control characters escaped so one log line shows them. */
+    String describe() {
+      return name + " query=\"" + escape(query) + "\" document=\"" + escape(document) + "\"";
+    }
+
+    private static String escape(String text) {
+      return text.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t");
+    }
+  }
+
+  /**
+   * Every text the embedder is given, with its prefix, in the order its key is added to {@code
+   * keys}: each query (keyed by its id), then that query's documents (keyed by {@link #keyOf}).
+   */
+  static List<String> embeddingInputs(
+      List<EvalSet.Query> queries, EmbeddingPrefixes prefixes, List<String> keys) {
+    var texts = new ArrayList<String>();
+    for (var query : queries) {
+      keys.add(query.id());
+      texts.add(prefixes.query() + query.text());
+      query
+          .documents()
+          .forEach(
+              (id, text) -> {
+                keys.add(keyOf(query, id));
+                texts.add(prefixes.document() + text);
+              });
+    }
+    return texts;
   }
 
   /** Document ids repeat across queries, so the embedding cache is keyed by both. */
