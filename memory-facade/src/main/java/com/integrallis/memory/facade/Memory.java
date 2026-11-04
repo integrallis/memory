@@ -637,8 +637,10 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * The review items in the caller's segment with this status, oldest first (#84). A read: a
-   * read-only attachment lists.
+   * The review items in the caller's segment with this status, oldest first (#84): conflicts,
+   * inferred records and dreamed proposals (#29) in one list. A read: a read-only attachment lists.
+   * A proposal is segment-wide, so an agent while agent memories are private is not shown one, as
+   * it may not read one on the proposal paths; the withholding is journalled.
    */
   public List<com.integrallis.memory.api.review.ReviewItem> reviewItems(
       Principal who,
@@ -679,6 +681,11 @@ public final class Memory implements AutoCloseable {
    * that does not act for it is denied and a read-only attachment is refused, as on every other
    * write path; the segment's write policy then judges the authority (see {@link
    * MemoryStore#resolve}).
+   *
+   * <p>A {@link com.integrallis.memory.api.review.ReviewItem.Kind#PROPOSAL PROPOSAL} item is
+   * settled by deciding its proposal (#29): ACCEPT_CANDIDATE accepts it as a compare-and-set,
+   * KEEP_INCUMBENT and DISMISS reject it, KEEP_BOTH is refused; see {@link ProposalReview}. A stale
+   * or refused acceptance throws as {@link #acceptProposal} does and leaves the item open.
    */
   public com.integrallis.memory.api.review.ReviewItem resolve(
       Principal who,
@@ -694,6 +701,10 @@ public final class Memory implements AutoCloseable {
     }
     for (var item :
         engine.reviewItems(scope, com.integrallis.memory.api.review.ReviewItem.Status.OPEN)) {
+      if (item.id().equals(itemId)
+          && item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL) {
+        return review.resolve(who, scope, item, action, authority, reason);
+      }
       if (item.id().equals(itemId)) {
         for (var id : reviewedIds(item)) {
           var record = engine.get(scope, id);
@@ -709,6 +720,11 @@ public final class Memory implements AutoCloseable {
   /** Whether every memory a review item weighs is one the caller may reach (#83). */
   private boolean reviewable(
       Principal who, MemoryScope scope, com.integrallis.memory.api.review.ReviewItem item) {
+    if (item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL) {
+      // Segment-wide, like reading a proposal (ProposalReview's requireReader).
+      return !(secured.isolation().agentPrivate()
+          && who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT);
+    }
     for (var id : reviewedIds(item)) {
       var record = engine.get(scope, id);
       if (record.isPresent() && !secured.ownsOrShared(who, record.get().scope())) {

@@ -24,10 +24,18 @@ import java.util.Optional;
 /**
  * Something admission did not settle on its own and a person should (#84): a conflict left standing
  * — a claim not trusted enough, or not authorised, to supersede the one it contradicts — or an
- * inferred record awaiting approval. While an item is open its candidate is not recalled.
+ * inferred record awaiting approval — or a dreamed proposal awaiting acceptance (#29). While an
+ * item is open its candidate is not recalled.
  *
- * @param incumbentId the claim a conflict's candidate contradicts; empty for an inferred record
- * @param derivedFrom the records an inferred candidate was derived from; empty for a conflict
+ * <p>A {@link Kind#PROPOSAL} item is the queue's index entry for a proposal, not a copy of it: its
+ * {@code candidateId} is the proposal id, the proposal itself stays where dreaming keeps it, and
+ * resolving the item accepts or rejects that proposal on its own compare-and-set path.
+ *
+ * @param candidateId the record awaiting review; for a proposal, the proposal's id
+ * @param incumbentId the claim a conflict's candidate contradicts; empty for an inferred record and
+ *     for a proposal
+ * @param derivedFrom the records an inferred candidate was derived from, or the records a
+ *     proposal's changes act on; empty for a conflict
  * @param evidence why it was queued, in the detector's words
  */
 public record ReviewItem(
@@ -52,7 +60,14 @@ public record ReviewItem(
      * A record this system inferred from others (its {@code derivedFrom}), awaiting approval. It
      * has no incumbent, so it is accepted, kept or dismissed; KEEP_INCUMBENT does not apply.
      */
-    INFERRED
+    INFERRED,
+    /**
+     * A dreamed proposal (#29): a set of changes computed against one generation of the segment,
+     * accepted whole as a compare-and-set or rejected whole. ACCEPT_CANDIDATE accepts it;
+     * KEEP_INCUMBENT and DISMISS reject it, keeping the current generation; KEEP_BOTH does not
+     * apply.
+     */
+    PROPOSAL
   }
 
   /** Whether the item still awaits a decision. */
