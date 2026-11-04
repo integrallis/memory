@@ -40,10 +40,11 @@ default. The YAML files give the full reasoning.
 | assistant | none | the library defaults | default | none |
 
 `admission.supersede` is `true` in all four, which is the library default. It is the one setting
-here with a measured comparison behind it, and that comparison is for the enterprise row: +30.4 on
-MemoryAgentBench conflict resolution (E91, n=3; E110 holds the cell at 62.79 ± 2.25 on the current
-build). It also costs −2.60 [−4.41, −0.79] on Accurate_Retrieval, where conflicts are absent
-(E107). Per-type scoping is #39, which is open, so every profile carries the blanket setting and that
+here with a measured comparison behind it, and that comparison is for the enterprise row. It lifts
+MemoryAgentBench conflict resolution (E91; E110 holds the cell on the current build) and costs a
+little on Accurate_Retrieval, where conflicts are absent (E107). The numbers, with their intervals,
+are in `benchmark-results/EVIDENCE.md` and the generated `docs/evidence.md`; they are not repeated
+here by hand. Per-type scoping is #39, which is open, so every profile carries the blanket setting and that
 cost. For harness and assistant it is the setting E112 and E113 ran under, and they did not compare
 it against `false`.
 

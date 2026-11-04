@@ -15,11 +15,11 @@
 # condensation.
 name: enterprise
 admission:
-  # measured: adjudication is worth +30.4 on MemoryAgentBench conflict resolution (E91, n=3 per
-  #   arm, 63.79 +/- 0.69 against 33.38 +/- 0.38; restated in E92), and the current build holds
-  #   the cell at 62.79 +/- 2.25 with supersede=true asserted from /config
-  #   (E110, benchmark-results/2026-10-31-w0-rebaseline/). It costs -2.60 [-4.41, -0.79] on
-  #   Accurate_Retrieval, where conflicts are absent (E107); per-type scoping meant to avoid the
+  # measured: adjudication lifts MemoryAgentBench conflict resolution (E91, restated in E92), and
+  #   the current build holds the cell with supersede=true asserted from /config
+  #   (E110, benchmark-results/2026-10-31-w0-rebaseline/). It costs a little on
+  #   Accurate_Retrieval, where conflicts are absent (E107). The numbers, with their intervals, are
+  #   in benchmark-results/EVIDENCE.md, not repeated here by hand. Per-type scoping meant to avoid the
   #   cost is #39, open, so this profile carries the blanket setting with that known cost.
   supersede: true
   # default: every authority may admit. Agents' feedback is admitted as procedural memory

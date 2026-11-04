@@ -1,7 +1,7 @@
 # status: one setting moved off the library defaults (isolation.require-agent), and it is a
 #   judgement with no measurement behind it. The remaining settings are the library defaults that
 #   the segment's benchmark (LongMemEval, segment-directions section 6.3) ran under in E112, judged
-#   LongMemEval-S (68.07 +/- 0.42, n=3), whose server reported supersede=true before ingest
+#   LongMemEval-S (numbers in benchmark-results/EVIDENCE.md), whose server reported supersede=true before ingest
 #   (benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/r2-cpx62/config-before.json). E112
 #   was not run under this profile: its harness writes carry no agentId, which this profile refuses.
 #
@@ -16,7 +16,8 @@ name: harness
 admission:
   # default: the setting E112 ran under (config-before.json above reports supersede=true). It is
   #   not a measured choice: E112 did not compare it against supersede=false, and E107 measured its
-  #   cost off conflict-bearing data at -2.60 on Accurate_Retrieval. #39 (per-type scoping) is open.
+  #   cost off conflict-bearing data on Accurate_Retrieval (numbers in benchmark-results/EVIDENCE.md).
+  #   #39 (per-type scoping) is open.
   supersede: true
   # default: every authority may admit; in a harness the agent is the writer (segment-directions
   #   section 6.1). E112 predates the write policy (#22).
