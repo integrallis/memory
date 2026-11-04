@@ -33,7 +33,8 @@ import java.util.Objects;
  *
  * <p>{@link MemoryTypeProvider} already covers the Java path, and a jar is the wrong unit for
  * something an administrator edits: a Contract type is configuration, not code. This is the same
- * choice {@link PredicateVocabulary#fromTsv} already made, and for the same reason.
+ * choice {@link com.integrallis.memory.api.inference.PredicateVocabulary#fromTsv} already made, and
+ * for the same reason.
  *
  * <p>Tab-separated, one type per line. Blank lines and lines starting with {@code #} are ignored.
  *
