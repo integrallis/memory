@@ -33,6 +33,7 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
   private final ChatModel model;
   private final PredicateResolver predicates;
   private final int maxOutputTokens;
+  private final boolean failOnError;
   private final AtomicInteger calls = new AtomicInteger();
   private final AtomicInteger callFailures = new AtomicInteger();
 
@@ -40,9 +41,20 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
    * @param maxOutputTokens the output cap per document; zero or less means the model's default
    */
   public LocalFactExtractor(ChatModel model, PredicateResolver predicates, int maxOutputTokens) {
+    this(model, predicates, maxOutputTokens, false);
+  }
+
+  /**
+   * @param failOnError {@code memory.facts.fail-on-error}, as the hosted extractor reads it (#238):
+   *     a failed call throws instead of extracting nothing, so the caller does not store the whole
+   *     text as though extraction had found no facts
+   */
+  public LocalFactExtractor(
+      ChatModel model, PredicateResolver predicates, int maxOutputTokens, boolean failOnError) {
     this.model = Objects.requireNonNull(model, "model");
     this.predicates = Objects.requireNonNull(predicates, "predicates");
     this.maxOutputTokens = maxOutputTokens;
+    this.failOnError = failOnError;
   }
 
   /** What answers: {@code modeljars:<coordinate>}. */
@@ -100,6 +112,9 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
           model.complete(LlmFactExtractor.instruction(knownPredicates), text, maxOutputTokens);
     } catch (RuntimeException e) {
       callFailures.incrementAndGet();
+      if (failOnError) {
+        throw new IllegalStateException("Fact extraction failed: " + e.getMessage(), e);
+      }
       return List.of();
     }
     return LlmFactExtractor.parse(content, predicates);

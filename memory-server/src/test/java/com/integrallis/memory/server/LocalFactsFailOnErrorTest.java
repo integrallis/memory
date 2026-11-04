@@ -98,18 +98,34 @@ class LocalFactsFailOnErrorTest {
   @Autowired private MockMvc mvc;
   private final ObjectMapper json = new ObjectMapper();
 
+  /**
+   * The failure propagates, as the hosted extractor's does: a running server answers it with 500,
+   * and MockMvc rethrows it, so the test asserts the exception and that nothing was stored.
+   */
   @Test
   void aFailedExtractionIsAnErrorNotAWholeTextStore() throws Exception {
+    var store =
+        post("/api/v1/memories")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+                json.writeValueAsString(
+                    Map.of(
+                        "userId", "ff-ada",
+                        "memoryType", "semantic",
+                        "text", "Ada works at Initech.",
+                        "authority", "HUMAN")));
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> mvc.perform(store))
+        .hasRootCauseMessage("model failed to load");
+
     mvc.perform(
-            post("/api/v1/memories")
+            post("/api/v1/memories/search")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "userId", "ff-ada",
-                            "memoryType", "semantic",
-                            "text", "Ada works at Initech.",
-                            "authority", "HUMAN"))))
-        .andExpect(status().is5xxServerError());
+                        Map.of("userId", "ff-ada", "query", "Ada works at Initech.", "limit", 5))))
+        .andExpect(status().isOk())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                "$.data", org.hamcrest.Matchers.hasSize(0)));
   }
 }

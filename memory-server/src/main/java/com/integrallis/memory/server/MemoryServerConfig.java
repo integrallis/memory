@@ -226,6 +226,7 @@ public class MemoryServerConfig {
       StageModels models,
       @Value("${memory.server.facts.vocabulary:}") String vocabularyFile,
       @Value("${memory.facts.max-output-tokens:0}") int maxOutputTokens,
+      @Value("${memory.facts.fail-on-error:false}") boolean failOnError,
       com.integrallis.memory.api.inference.PredicateResolver resolver,
       LocalModels localModels,
       HostedModels hostedModels) {
@@ -243,7 +244,7 @@ public class MemoryServerConfig {
                 : " vocabulary=" + vocabularyFile));
     if (model.local()) {
       return new com.integrallis.memory.server.extraction.LocalFactExtractor(
-          localModels.chat(model.configured()), resolver, maxOutputTokens);
+          localModels.chat(model.configured()), resolver, maxOutputTokens, failOnError);
     }
     return hostedModels.factExtractor(model.id(), resolver);
   }
