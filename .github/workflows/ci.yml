@@ -36,7 +36,9 @@ jobs:
           mkdir -p build/ci
           { git rev-parse HEAD; uname -a; nproc; java -version; } > build/ci/host.txt 2>&1
       - name: Build
-        run: ./gradlew build --max-workers=4 --no-daemon
+        # `build` does not run javadoc; it is named here so a broken reference fails CI rather than
+        # the Central publish, where javadoc jars are required.
+        run: ./gradlew build javadoc --max-workers=4 --no-daemon
       - name: Count the test results
         if: always()
         run: |

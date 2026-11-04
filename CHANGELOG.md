@@ -5,6 +5,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 ### Fixed
+- `./gradlew javadoc` failed on main in memory-api (`VerticalTypes`: unresolved link to
+  `PredicateVocabulary#fromTsv`), memory-core (`MemoryStore.verify`: `@param` named a parameter
+  that does not exist) and the workbench (javadoc cannot see Lombok's generated builders). CI's
+  build job, named for javadoc, ran only `./gradlew build`, which does not include it. CI now runs
+  `build javadoc`. The two library modules are fixed. The workbench, a demo application, skips
+  javadoc, with the reason in its build file.
 - Concurrent ends of one session could end it without its session-end dreaming run.
   `DreamCadence.endSession` let a call that lost the claim discard the session at once, before
   the claimant had read whether the session was live, so the claimant saw it gone and did not fire.

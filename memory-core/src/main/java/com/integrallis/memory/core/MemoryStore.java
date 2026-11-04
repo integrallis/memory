@@ -2642,7 +2642,9 @@ public final class MemoryStore implements AutoCloseable {
    * catches the ordinary clock and backfill errors that otherwise turn an audit trail into a
    * confidently wrong one, and it costs one comparison.
    *
-   * @param at when the check happened, which may be earlier than now but not earlier than the
+   * @param scope the segment the memory lives in
+   * @param id the memory's id
+   * @param verification the check, whose time may be earlier than now but not earlier than the
    *     memory
    * @return the updated memory, or empty if there is none with that id
    * @throws IllegalArgumentException if the verification predates the memory it describes

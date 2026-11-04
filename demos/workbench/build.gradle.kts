@@ -62,3 +62,11 @@ tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun> {
     // template code — measured ~100x slower embedding through this task until disabled.
     optimizedLaunch = false
 }
+
+// The workbench is a demo application, not a library: nothing links to its javadoc, and javadoc
+// cannot see the builders Lombok generates (ScenarioStep.ScenarioStepBuilder), so it refuses the
+// sources that return them. Every library module is still checked by CI's javadoc task.
+tasks.javadoc {
+    enabled = false
+}
+
