@@ -15,36 +15,73 @@
  */
 package com.integrallis.memory.server;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
-import org.junit.jupiter.api.Disabled;
+import com.integrallis.memory.api.inference.Embedder;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * A deployment profile supplies every policy setting, and the individual properties are then not
- * read. A property set beside a profile is therefore a setting that does nothing; the server should
- * refuse the combination rather than start with the profile's value while the operator believes
- * theirs applies.
+ * #245, option B (owner decision 2026-11-04). A deployment profile supplies every policy setting,
+ * and the profile wins. A policy property set beside it to a different value is named in a WARN at
+ * start and in {@code profile.overridden} on {@code /api/v1/config}, so the discarded setting is
+ * visible where arms verify configuration.
  */
-@Disabled(
-    "#245: refusing or reporting a property set beside a profile changes start-up; owner decision")
+@ExtendWith(OutputCaptureExtension.class)
+@SpringBootTest(
+    properties = {
+      "memory.server.profile=harness",
+      "memory.server.review.enabled=true",
+      "memory.server.isolation.require-agent=true"
+    })
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
 class ProfileOverridesPropertiesTest {
 
+  @TestConfiguration
+  static class Toys {
+    @Bean
+    Embedder embedder() {
+      return new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          return new float[] {1, 0};
+        }
+
+        @Override
+        public int dimension() {
+          return 2;
+        }
+      };
+    }
+  }
+
+  @Autowired private MockMvc mvc;
+
   @Test
-  void aPolicyPropertySetBesideAProfileIsRefused() {
-    assertThatThrownBy(
-            () ->
-                new SpringApplicationBuilder(
-                        MemoryServerApplication.class,
-                        StructuredServerIntegrationTest.DeterministicInference.class)
-                    .profiles("test")
-                    .run(
-                        "--server.port=0",
-                        "--memory.server.index=brute",
-                        "--memory.server.profile=harness",
-                        "--memory.server.review.enabled=true")
-                    .close())
-        .hasStackTraceContaining("memory.server.review.enabled");
+  void aPropertyThatDiffersFromTheProfileIsWarnedAndReportedAndTheProfileWins(CapturedOutput output)
+      throws Exception {
+    // review.enabled differs from harness (false); require-agent equals it (true), so it is not
+    // named: only a property whose value the profile discards is an override.
+    mvc.perform(get("/api/v1/config"))
+        .andExpect(jsonPath("$.data['profile.overridden']", is("memory.server.review.enabled")))
+        .andExpect(jsonPath("$.data['profile.review.enabled']", is("false")))
+        .andExpect(jsonPath("$.data.reviewQueue", is("off")));
+    assertThat(output.getAll())
+        .contains("WARN")
+        .contains("memory.server.review.enabled")
+        .contains("harness");
   }
 }
