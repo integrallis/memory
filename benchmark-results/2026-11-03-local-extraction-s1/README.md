@@ -100,3 +100,19 @@ writes `<model>.jsonl` (per-chunk extracted facts and scores) and `<model>.summa
   S1 therefore runs at batch 1 for every candidate, on the first 20 chunks (reduced from 109 with
   the owner's approval), on the same box. The six candidates are A3's list without Qwen3 8B. S2 is
   re-scoped and re-budgeted after S1.
+- **A6, 2026-11-04.** The reduced S1 (`raw/s1-ccx33/`) finished four candidates. Both Qwen3.5
+  models failed to run, for one cause found in the log.
+  - **Qwen3.5 4B** failed at load with `OutOfMemoryError: Java heap space` in
+    `Qwen35ForwardPass$SessionState.<init>` under the probe's `-Xmx8g`.
+  - **Qwen3.5 2B** failed inside an extraction task. The probe lost that exception (fixed in
+    bbfed45: each chunk now records its error) and surfaced only a later `NullPointerException`.
+  - **Cause:** models 0.5.12 sizes a session's fp32 attention cache to the model's full native
+    context unless `models.purejava.maxContextLength` is set (`PureJavaBackend.runtimeContextLength`,
+    `PureJavaPlanConfiguration.MAX_CONTEXT_LENGTH_PROPERTY`). ModelJars 0.1.76's `ModelLoadOptions`
+    offers no bound (read with `javap`).
+  - **Re-run:** both Qwen3.5 candidates re-run on the same 20 chunks with `-PprobeMaxContext=8192`,
+    output in `raw/s1b-ccx33/`. A chunk is 1,000 tokens, the instruction is a few hundred and
+    the output cap 2,048, so 8,192 bounds memory without truncating any sequence.
+  - **Smoke check before the re-run:** Qwen3.5 2B on one chunk with the bound ran without error,
+    wrote 2,048 tokens and extracted 1 fact, none supported. That is the thinking-template pattern
+    A3 saw for Qwen3 8B.
