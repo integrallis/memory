@@ -822,7 +822,7 @@ def run(args):
     # ingestion, because the new stores are exact duplicates that change nothing — measured
     # 2026-09-04, when a sequential-ingestion arm silently reproduced a parallel one's result.
     from instruments import IngestMeter, cost_block, warn_unfilled  # local: instruments imports this module
-    ingest_meter = IngestMeter()
+    ingest_meter = IngestMeter(f"chunk ({args.chunker})")
     results["ingest"] = ingest_meter.as_dict()
     for idx, sample in enumerate(samples):
         user_id = f"bench_{args.competency}_{idx}_{run_tag}"

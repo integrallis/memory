@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Self-check for the cost and latency block (W1.8, #79) on every runner that writes one:
-run_longmemeval.py, run_locomo.py and run_memory_bench.py (MemoryAgentBench).
+run_longmemeval.py, run_locomo.py, run_memory_bench.py (MemoryAgentBench), run_beam.py (BEAM) and
+run_longsession.py (the long-session arm). A field a runner cannot fill must be excused by name with
+its reason; one left null without a reason fails.
 
 Each runner's own main() is driven end to end over a fake run: a fake memory server (store, search,
 /config with its hosted-call counters) answers the HTTP calls, a fake vendor answers the chat
@@ -30,11 +32,14 @@ import types
 
 os.environ.setdefault("OPENAI_API_KEY", "unused-by-the-checks")
 
+import openai  # noqa: E402
 import requests  # noqa: E402
 
 import instruments  # noqa: E402
+import run_beam  # noqa: E402
 import run_locomo  # noqa: E402
 import run_longmemeval as lme  # noqa: E402
+import run_longsession  # noqa: E402
 import run_memory_bench as bench  # noqa: E402
 
 READER = "gpt-4o-mini-2024-07-18"
@@ -52,13 +57,16 @@ class FakeServer:
     """The memory server's HTTP surface as the runners use it. A text containing REJECT is refused
     on every attempt, so a store rejection is part of every fake run."""
 
-    def __init__(self):
+    def __init__(self, auto_compact="true"):
         self.lock = threading.Lock()
         self.memories = {}
+        self.sessions = {}
         self.stores = 0
         self.rejected = 0
         self.searches = 0
+        self.appends = 0
         self.interrupt_at_search = None
+        self.auto_compact = auto_compact  # the long-session runner's arm, read from /config
 
     def response(self, status, data):
         resp = types.SimpleNamespace(status_code=status)
@@ -75,14 +83,35 @@ class FakeServer:
             return self.response(200, [])
         if url.endswith("/api/v1/config"):
             config = {"build": "fake", "facts": "false", "construction": "fakefingerprint",
-                      "construction.build.commit": "fake", **SERVER_COUNTERS}
-            if params:  # a scope's own construction (#55)
-                config["scopeConstruction"] = "fakefingerprint"
+                      "construction.build.commit": "fake", "sessionAutoCompact": self.auto_compact,
+                      "sessionMaxTokens": "4000", "sessionKeepRecent": "4", "sessionCompactions": str(self.appends),
+                      **SERVER_COUNTERS}
+            if params and "namespace" in params and "userId" in params and "/sessions/" not in url:
+                config["scopeConstruction"] = "fakefingerprint"  # a scope's own construction (#55)
             return self.response(200, config)
+        if "/api/v1/sessions/" in url:
+            session = url.rsplit("/", 1)[1]
+            return self.response(200, {"summary": "earlier turns folded", "messages": list(self.sessions.get(session, []))})
         raise AssertionError(f"unexpected GET {url}")
+
+    def delete(self, url, params=None, timeout=None, **_):
+        self.sessions.pop(url.rsplit("/", 1)[1], None)
+        return self.response(200, None)
 
     def post(self, url, json=None, timeout=None, **_):
         body = json or {}
+        if url.endswith("/messages"):  # the long-session runner's working-memory append
+            time.sleep(STORE_SECONDS)
+            session = url.split("/api/v1/sessions/")[1].split("/")[0]
+            with self.lock:
+                if "REJECT" in body["content"]:
+                    self.rejected += 1
+                    return self.response(500, None)
+                self.appends += 1
+                self.sessions.setdefault(session, []).append({"role": body["role"], "content": body["content"]})
+                self.memories.setdefault(body["userId"], []).append(
+                    {"id": f"s{self.appends}", "text": body["content"], "occurredAt": body.get("occurredAt")})
+            return self.response(200, {"compacted": 0, "promoted": 0})
         if url.endswith("/api/v1/memories"):
             time.sleep(STORE_SECONDS)
             with self.lock:
@@ -125,7 +154,8 @@ class FakeOpenAI:
 
 
 def install(server):
-    requests.get, requests.post = server.get, server.post
+    requests.get, requests.post, requests.delete = server.get, server.post, server.delete
+    openai.OpenAI = FakeOpenAI  # run_beam.py imports it inside its judge's constructor
     for module in (bench, lme, run_locomo, instruments):
         module.OpenAI = FakeOpenAI
     FakeOpenAI.calls = []
@@ -152,6 +182,9 @@ def assert_filled(cost, label):
     assert not missing, f"{label}: cost fields left unfilled {missing}: {json.dumps(cost, indent=1)}"
     assert cost["ingest_wall_s"] > 0, f"{label}: ingest wall time must be measured, got {cost['ingest_wall_s']}"
     assert cost.get("unfilled") == [], f"{label}: the runner must record its unfilled fields (none here), got {cost.get('unfilled')}"
+    assert cost.get("ingest_unit"), f"{label}: the block must name what one ingested unit is, got {cost.get('ingest_unit')!r}"
+    assert all(isinstance(r, str) and r for r in (cost.get("excused") or {}).values()), \
+        f"{label}: an excused field needs its reason: {cost.get('excused')}"
 
 
 # --- LongMemEval -------------------------------------------------------------------------------
@@ -239,7 +272,8 @@ def check_longmemeval():
         result = final_result(out)
     cost = result["cost"]
     assert server.stores == 0 and server.searches == 0
-    assert cost["unfilled"] == [] and cost["excused"] == sorted(instruments.SERVER_COST_FIELDS), cost
+    assert cost["unfilled"] == [] and set(cost["excused"]) == set(instruments.SERVER_COST_FIELDS), cost
+    assert all(isinstance(r, str) and r for r in cost["excused"].values()), f"every excused field carries its reason: {cost}"
     assert cost["hosted_calls_by_role"] == {"reader": 3, "judge": 3} and cost["reader_tokens_in_mean"] == PROMPT_TOKENS, cost
     print("  LongMemEval: whole, resumed and floor runs fill every cost field they can")
 
@@ -327,10 +361,98 @@ def check_guard():
     assert "server_hosted_calls" in instruments.unfilled_cost_fields(
         instruments.cost_block({}, {}, [], [], server_after={"build": "old-jar-without-counters"})), \
         "a server that reports no counters is unfilled, not an empty success"
-    # a floor arm never searches or ingests: those fields are excused by name, the rest still checked
-    floor = instruments.cost_block({"reader": usage}, {"reader": {READER: 1}}, [], [{"reader_tokens_in": 5}])
-    assert instruments.unfilled_cost_fields(floor, excused=instruments.SERVER_COST_FIELDS) == [], floor
-    print("  guard: null fields are named")
+    # a floor arm never searches or ingests: those fields are excused by name with a reason, the rest still checked
+    excused = instruments.runner_excused(no_server=True, no_reader=False)
+    floor = instruments.cost_block({"reader": usage}, {"reader": {READER: 1}}, [], [{"reader_tokens_in": 5}], excused=excused)
+    assert floor["unfilled"] == [] and floor["excused"] == excused, floor
+    for bare in (("search_ms",), {"search_ms": ""}, {"search_ms": None}):
+        try:
+            instruments.cost_block({}, {}, [], [], excused=bare)
+            raise AssertionError(f"an excuse without a reason must be refused: {bare!r}")
+        except ValueError:
+            pass
+    print("  guard: null fields are named, excuses carry reasons")
+
+
+# --- BEAM --------------------------------------------------------------------------------------
+
+def beam_conversation(i):
+    return {
+        "conversation_id": str(i),
+        "chat": [[{"role": "user", "content": f"u{i}a", "time_anchor": "March-15-2024"},
+                  {"role": "assistant", "content": f"a{i}a" + (" REJECT" if i == 0 else ""), "time_anchor": None},
+                  {"role": "user", "content": f"u{i}b", "time_anchor": None},
+                  {"role": "assistant", "content": f"a{i}b", "time_anchor": None}]],
+        "probing_questions": {"abstention": [{"question": f"q{i}?", "rubric": ["n1", "n2"], "difficulty": "easy"}],
+                              "information_extraction": [{"question": f"r{i}?", "rubric": ["n3"], "difficulty": "easy"}]},
+    }
+
+
+def check_beam():
+    conversations = [beam_conversation(i) for i in range(2)]
+    run_beam.load_split = lambda split, cache_dir: (conversations, {"repo": "fake/beam", "revision": "0" * 40})
+    server = FakeServer()
+    install(server)
+    with tempfile.TemporaryDirectory() as out:
+        run_main(run_beam.main, ["--output-dir", out, "--run-tag", "fake", "--retrieve-num", "5", "--cutoffs", "2,5",
+                                 "--store-workers", "2"])
+        result = final_result(out)
+    cost = result["cost"]
+    assert_filled(cost, "BEAM")
+    assert cost["ingest_unit"] == "pair", cost
+    assert cost["ingest_turns"] == 4, f"two pairs per conversation: {cost}"
+    assert cost["store_rejections"] == 1 == server.rejected, cost
+    assert cost["search_ms"]["n"] == 4 == server.searches, cost
+    # a reader call per question per cutoff (2), a judge call per rubric nugget per cutoff (3 nuggets per conversation)
+    assert cost["hosted_calls_by_role"] == {"reader": 8, "judge": 12}, cost
+    assert cost["reader_tokens_in_mean"] == PROMPT_TOKENS and cost["reader_tokens_in_n"] == 4, cost
+    assert cost["server_hosted_calls"] == SERVER_COUNTERS, cost
+    assert result["ingest"]["turns_sent"] == 4 and result["ingest"]["seconds"] == cost["ingest_wall_s"], result["ingest"]
+
+    server = FakeServer()
+    install(server)
+    with tempfile.TemporaryDirectory() as out:
+        run_main(run_beam.main, ["--output-dir", out, "--run-tag", "fake", "--floor"])
+        result = final_result(out)
+    cost = result["cost"]
+    assert server.stores == 0 and server.searches == 0
+    assert cost["unfilled"] == [] and set(cost["excused"]) == set(instruments.SERVER_COST_FIELDS), cost
+    print("  BEAM: judged and floor runs fill every cost field they can")
+
+
+# --- long session ------------------------------------------------------------------------------
+
+def check_longsession():
+    lme.load_dataset = lambda path, allow, spec=None: (LME_QUESTIONS, "0" * 64)
+    server = FakeServer(auto_compact="true")
+    install(server)
+    with tempfile.TemporaryDirectory() as out:
+        run_main(run_longsession.main, ["--dataset", "unused", "--output-dir", out, "--run-tag", "fake",
+                                        "--recall-k", "5", "--workers", "2", "--checkpoint-every", "1"])
+        result = final_result(out)
+    cost = result["cost"]
+    assert_filled(cost, "long session (compact)")
+    every_turn = sum(len(s) for e in LME_QUESTIONS for s in e["haystack_sessions"])
+    # question 0's REJECT turn is sent and refused, which ends its replay: the one turn after it is never sent
+    assert cost["ingest_unit"] == "session message", cost
+    assert cost["ingest_turns"] == every_turn - 1, f"turns sent, the rejected one included: {cost}"
+    assert cost["store_rejections"] == 1 == server.rejected, cost
+    assert cost["search_ms"]["n"] == 2 == server.searches, "the two questions that replayed whole recall once each"
+    assert cost["hosted_calls_by_role"] == {"reader": 2, "judge": 2}, cost
+    assert cost["server_hosted_calls"] == SERVER_COUNTERS, cost
+
+    # the raw arm reads the transcript tail and never searches: search latency is excused, with its reason
+    server = FakeServer(auto_compact="false")
+    install(server)
+    with tempfile.TemporaryDirectory() as out:
+        run_main(run_longsession.main, ["--dataset", "unused", "--output-dir", out, "--run-tag", "fake",
+                                        "--recall-k", "5", "--checkpoint-every", "1"])
+        result = final_result(out)
+    cost = result["cost"]
+    assert server.searches == 0
+    assert cost["unfilled"] == [] and list(cost["excused"]) == ["search_ms"], cost
+    assert cost["ingest_wall_s"] > 0 and cost["server_hosted_calls"] == SERVER_COUNTERS, cost
+    print("  long session: compact and raw runs fill every cost field they can")
 
 
 def main():
@@ -338,6 +460,8 @@ def main():
     check_longmemeval()
     check_locomo()
     check_memoryagentbench()
+    check_beam()
+    check_longsession()
     print("check_cost_block: ok")
     return 0
 

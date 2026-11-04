@@ -38,10 +38,8 @@ import requests
 import tiktoken
 
 import model_ids
-try:  # the cost and latency columns (W1.8, #79) ride on another branch; without them the fields are n/a
-    import instruments
-except ImportError:  # pragma: no cover
-    instruments = None
+# A hard import: when this was optional, a missing module silently dropped the cost block (#79).
+import instruments
 import run_longmemeval as lme
 import run_memory_bench as bench
 
@@ -125,7 +123,9 @@ def metrics(rows):
     return {
         "metric": "judged accuracy (LongMemEval judge) against turns since the last evidence turn",
         "overall": sum(labels) / len(labels) if labels else None, "n": len(labels),
-        "by_distance": {b: {"accuracy": sum(v) / len(v), "n": len(v)} for b, v in sorted(by_bin.items(), key=lambda kv: int(kv[0].split("-")[0]))},
+        # a question with no evidence turn is binned "none" and sorts last (it crashed the int() key)
+        "by_distance": {b: {"accuracy": sum(v) / len(v), "n": len(v)} for b, v in sorted(
+            by_bin.items(), key=lambda kv: (0, int(kv[0].split("-")[0])) if kv[0][0].isdigit() else (1, 0))},
         "per_type": {t: sum(v) / len(v) for t, v in sorted(by_type.items())},
         "compactions_total": sum(r.get("compactions") or 0 for r in done),
         "questions_with_compaction": sum(1 for r in done if (r.get("compactions") or 0) > 0),
@@ -223,12 +223,23 @@ def main():
         results["openai_retries"] = client.openai_retries
         results["judge_retries"] = judge.retries
         results["judged"] = metrics(results["rows"])
-        if instruments is not None and hasattr(client, "usage") and hasattr(judge, "usage"):
-            results["cost"] = instruments.cost_block({"reader": client.usage, "judge": judge.usage},
-                                                     {"reader": client.response_models, "judge": judge.response_models},
-                                                     client.search_ms, results["rows"], server_after=None)
+        # Search latency from the rows (one recall per question, compact arm only), reader tokens from
+        # the rows, ingestion from the meter (every turn appended to the working-memory session is
+        # what this arm stores), and the server's counters once read after the run (#79).
+        results["cost"] = instruments.cost_block(
+            {"reader": client.usage, "judge": judge.usage},
+            {"reader": client.response_models, "judge": judge.response_models},
+            [r["search_ms"] for r in results["rows"] if r.get("search_ms") is not None], results["rows"],
+            ingest=ingest_meter.as_dict(), server_after=results.get("server_config_after"), excused=excused)
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
+
+    ingest_meter = instruments.IngestMeter("session message")
+    results["ingest"] = ingest_meter.as_dict()
+    excused = {}
+    if arm != "compact" or args.recall_k <= 0:
+        excused["search_ms"] = ("this arm never searches: the raw arm reads the transcript tail, and --recall-k 0 "
+                                "recalls nothing")
 
     def one(index, entry):
         qid = entry["question_id"]
@@ -238,11 +249,14 @@ def main():
         row = {"question_id": qid, "question_type": entry["question_type"], "abstention": "_abs" in qid,
                "question": entry["question"], "answer": entry["answer"], "question_date": entry["question_date"],
                "turns_total": len(turns), "evidence_positions": evidence}
+        sent = 0
+        t0 = time.time()
+        replay_s = None
         try:
-            t0 = time.time()
             compactions = folded = promoted = 0
             for turn in turns:
                 when = lme.parse_date(turn["date"])
+                sent += 1
                 reply = sessions.append(session, user_id, turn["role"], turn["content"],
                                         when.isoformat().replace("+00:00", "Z") if when else None)
                 # per-session counts from the append's own reply (the global counters mix sessions
@@ -251,6 +265,7 @@ def main():
                 folded += reply.get("compacted") or 0
                 promoted += reply.get("promoted") or 0
             replay_s = time.time() - t0
+            ingest_meter.add(sent, replay_s)
             state = sessions.get(session, user_id)
             distance = (len(turns) - 1 - max(evidence)) if evidence else None
             blocks = []
@@ -265,6 +280,7 @@ def main():
             recalled = []
             if args.recall_k > 0 and arm == "compact":
                 recalled = client.search(entry["question"], user_id, Sessions.NAMESPACE)[: args.recall_k]
+                row["search_ms"] = client.last_search_ms
                 for hit in recalled:
                     blocks.append((hit.get("occurredAt") or hit.get("createdAt") or "", [{"role": "memory", "content": hit.get("text", "")}]))
             history = history_blocks(blocks, args.history_format)
@@ -277,14 +293,18 @@ def main():
                        compactions=compactions, messages_folded=folded, records_promoted=promoted,
                        raw_turns_kept=len(raw), summary_present=bool(state.get("summary")), recalled=len(recalled),
                        history_tokens=history_tokens, truncated=truncated,
-                       reader_tokens_in=(client.usage.last["prompt_tokens"] if hasattr(client, "usage") else None),
-                       search_ms=(getattr(client, "last_search_ms", None) if recalled else None),
+                       reader_tokens_in=client.usage.last["prompt_tokens"],
+                       reader_tokens_out=client.usage.last["completion_tokens"],
                        hypothesis=hypothesis, label=label, judge_response=judge_text)
             print(f"[{index + 1}/{len(questions)}] {qid} {entry['question_type']:26s} {'yes' if label else 'NO '}  "
                   f"turns={len(turns)} dist={distance} compactions={compactions} kept={len(raw)} recalled={len(recalled)} "
                   f"{replay_s:.0f}s", flush=True)
             sessions.delete(session, user_id)
         except Exception as exc:  # noqa: BLE001
+            if replay_s is None:
+                # the replay itself failed: the append that raised is a rejected store, and the
+                # turns sent before it still cost their wall time
+                ingest_meter.add(sent, time.time() - t0, 1 if sent else 0)
             row.update(failed=str(exc)[:300], label=None)
             print(f"[{index + 1}/{len(questions)}] {qid} FAILED: {str(exc)[:160]}", flush=True)
         return row
@@ -303,7 +323,6 @@ def main():
             if done % args.checkpoint_every == 0:
                 checkpoint()
     results["rows"].sort(key=lambda r: r["question_id"])
-    checkpoint()
     try:
         results["server_config_after"] = sessions.config()
         after = results["server_config_after"]
@@ -311,6 +330,10 @@ def main():
                                              for k in counters_before if str(counters_before[k]).lstrip("-").isdigit()}
     except Exception as exc:  # noqa: BLE001
         results["server_config_after"] = {"error": str(exc)}
+    # after the server's counters are read, so the results file's cost block carries them (#79: the
+    # block was computed first, with server_after=None, and the counters never reached it)
+    checkpoint()
+    instruments.warn_unfilled(results["cost"])
     out = os.path.join(args.output_dir, f"results_{COMPETENCY}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, default=str)

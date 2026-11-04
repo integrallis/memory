@@ -32,10 +32,8 @@ import tiktoken
 import beam_scoring
 import model_ids
 import run_memory_bench as bench
-try:
-    import instruments
-except ImportError:  # the cost columns ride on another branch
-    instruments = None
+# A hard import: when this was optional, a missing module silently dropped the cost block (#79).
+import instruments
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROTOCOL = json.load(open(os.path.join(HERE, "beam_protocol.json"), encoding="utf-8"))
@@ -169,7 +167,7 @@ class NuggetJudge:
         self.client = OpenAI(timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.response_models = collections.Counter()
         self.retries = 0
-        self.usage = instruments.Usage() if instruments else None
+        self.usage = instruments.Usage()
 
     def _json(self, prompt, system=None):
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
@@ -177,8 +175,7 @@ class NuggetJudge:
             try:
                 response = self.client.chat.completions.create(model=self.model, messages=messages, temperature=0, max_tokens=300)
                 self.response_models[getattr(response, "model", None) or "(unreported)"] += 1
-                if self.usage:
-                    self.usage.add(response)
+                self.usage.add(response)
                 text = (response.choices[0].message.content or "").strip()
                 m = re.search(r"\{.*\}|\[.*\]", text, re.S)
                 return json.loads(m.group(0)) if m else None, text
@@ -268,14 +265,18 @@ def main():
         results["openai_retries"] = client.openai_retries
         results["judge_retries"] = judge.retries
         results["metrics_by_cutoff"] = {f"top_{c}": beam_scoring.compute_overall_metrics(results["evaluations"], "question_type", cutoffs=[f"top_{c}"]) for c in cutoffs}
-        if instruments and hasattr(client, "usage"):
-            results["cost"] = instruments.cost_block({"reader": client.usage, "judge": judge.usage}, {"reader": client.response_models, "judge": judge.response_models},
-                                                     client.search_ms, [], ingest=results.get("ingest") or None)
+        # One search per question (client.search_ms), reader tokens from the evaluations at the arm's
+        # own k, the meter's ingestion, and the server's counters once read after the run (#79).
+        results["cost"] = instruments.cost_block(
+            {"reader": client.usage, "judge": judge.usage}, {"reader": client.response_models, "judge": judge.response_models},
+            client.search_ms, results["evaluations"], ingest=ingest_meter.as_dict(),
+            server_after=results.get("server_config_after"), excused=instruments.runner_excused(args.floor, False))
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 
-    total_units = total_seconds = 0.0
-    store_failures = 0
+    # BEAM stores units (an exchange pair, or one message with --unit turn), so that is the meter's unit.
+    ingest_meter = instruments.IngestMeter(args.unit)
+    results["ingest"] = ingest_meter.as_dict()
     for ci, conversation in enumerate(rows):
         cid = str(conversation.get("conversation_id", ci))
         user_id = f"{run_tag}-{args.split}-{cid}"
@@ -290,10 +291,11 @@ def main():
                 except Exception:  # noqa: BLE001
                     return 1
             with ThreadPoolExecutor(max_workers=args.store_workers) as pool:
-                store_failures += sum(pool.map(store, units))
-            total_seconds += time.time() - t0
-            total_units += len(units)
-            print(f"conversation {ci + 1}/{len(rows)} ({cid}): {len(units)} units stored in {time.time() - t0:.0f}s", flush=True)
+                failures = sum(pool.map(store, units))
+            ingest_meter.add(len(units), time.time() - t0, failures)
+            results["ingest"] = ingest_meter.as_dict()
+            print(f"conversation {ci + 1}/{len(rows)} ({cid}): {len(units) - failures}/{len(units)} units stored "
+                  f"in {time.time() - t0:.0f}s", flush=True)
         qs = questions_of(conversation)
         if args.max_questions:
             qs = qs[: args.max_questions]
@@ -306,6 +308,10 @@ def main():
                 memories = [{"memory": h.get("text", ""), "created_at": h.get("occurredAt") or h.get("createdAt") or ""} for h in hits]
                 for c in cutoffs:
                     answer = (client._complete([{"role": "user", "content": answer_prompt(q["question"], memories[:c])}]) or "").strip()
+                    if c == args.retrieve_num:
+                        # the arm's budget: the reader's prompt tokens at its own k
+                        ev["reader_tokens_in"] = client.usage.last["prompt_tokens"]
+                        ev["reader_tokens_out"] = client.usage.last["completion_tokens"]
                     if q["question_type"] == "event_ordering":
                         score, events, indices = judge.event_ordering(answer, q["rubric"])
                         ev["cutoff_results"][f"top_{c}"] = {"score": score, "generated_answer": answer, "events": events, "aligned": indices,
@@ -324,9 +330,14 @@ def main():
                 print(f"  {qid} FAILED: {str(exc)[:160]}", flush=True)
             results["evaluations"].append(ev)
         checkpoint()
-    results["ingest"] = {"units_stored": int(total_units), "seconds": round(total_seconds, 1), "store_failures": store_failures,
-                         "units_per_second": round(total_units / total_seconds, 2) if total_seconds else None}
+    if not args.floor:
+        try:
+            results["server_config_after"] = client.config()
+        except Exception as exc:  # noqa: BLE001 - the run is done; report, do not discard it
+            results["server_config_after"] = {"error": str(exc)}
+    # after the server's counters are read, so the results file's cost block carries them (#79)
     checkpoint()
+    instruments.warn_unfilled(results["cost"])
     out = os.path.join(args.output_dir, f"results_{COMPETENCY}_{args.split}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, default=str)
