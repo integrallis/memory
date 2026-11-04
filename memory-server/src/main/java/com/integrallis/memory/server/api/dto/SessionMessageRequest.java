@@ -25,10 +25,13 @@ import jakarta.validation.constraints.NotBlank;
  * @param role user, assistant, system or tool
  * @param content the turn's text
  * @param occurredAt when it was said, ISO-8601; the server clock when absent
+ * @param agentId the agent acting for the user, whose session this is (#83, #216); the user when
+ *     absent
  */
 public record SessionMessageRequest(
     @NotBlank(message = "User ID is required") String userId,
     String namespace,
     @NotBlank(message = "Role is required") String role,
     @NotBlank(message = "Content is required") String content,
-    String occurredAt) {}
+    String occurredAt,
+    String agentId) {}

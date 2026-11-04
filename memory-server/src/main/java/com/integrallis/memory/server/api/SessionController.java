@@ -22,6 +22,7 @@ import com.integrallis.memory.api.model.WorkingMemory;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.core.TurnExtractor;
 import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.server.api.dto.ApiResponse;
 import com.integrallis.memory.server.api.dto.SessionMessageRequest;
 import com.integrallis.memory.server.api.dto.SessionResponse;
@@ -56,8 +57,11 @@ import org.springframework.web.bind.annotation.RestController;
  * capture advisor would; every promotion and compaction is counted on {@code /config}, so a
  * measurement reads "compaction fired" from the server and never infers it from a log.
  *
- * <p>Unauthenticated like the rest of this surface: the caller-supplied {@code userId} is the
- * subject, and the principal acts for it.
+ * <p>Every route acts as the principal the request names, as the memory routes do: the user {@code
+ * userId}, or the agent {@code agentId} acting for that user, whose session is narrowed to the
+ * agent (#83). Reads, appends, compaction, promotion and clearing all go through the facade's
+ * principal-taking paths, so a read-only attachment, agent privacy and the isolation policy's
+ * required components hold here as on every other write; a refusal is a 403.
  */
 @RestController
 @RequestMapping("/api/v1/sessions")
@@ -92,12 +96,12 @@ public class SessionController {
   @PostMapping("/{sessionId}/messages")
   public ResponseEntity<ApiResponse<SessionResponse>> append(
       @PathVariable String sessionId, @Valid @RequestBody SessionMessageRequest request) {
-    var scope = scopeOf(request.userId(), request.namespace(), sessionId);
+    var caller = callerOf(request.userId(), request.namespace(), request.agentId(), sessionId);
     var role = roleOf(request.role());
     var at = occurredAt(request.occurredAt());
-    memory.append(scope, MemoryMessage.of(role, request.content(), at));
+    memory.append(caller.who(), caller.scope(), MemoryMessage.of(role, request.content(), at));
     counters.messagesAppended.incrementAndGet();
-    var session = memory.session(scope).orElseThrow();
+    var session = memory.session(caller.who(), caller.scope()).orElseThrow();
     if (session.maxTokens() != maxTokens) {
       // The server's budget, applied to a session the library created with its own default.
       session = session.withMaxTokens(maxTokens);
@@ -106,25 +110,26 @@ public class SessionController {
     var promoted = 0;
     var folded = 0;
     if (autoCompact && session.isOverBudget()) {
-      promoted = promote(scope, request.userId(), request.namespace());
-      folded = compact(scope);
+      promoted = promote(caller);
+      folded = compact(caller);
     }
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
-            ApiResponse.success(toResponse(sessionId, request.userId(), scope, folded, promoted)));
+            ApiResponse.success(toResponse(sessionId, request.userId(), caller, folded, promoted)));
   }
 
   @GetMapping("/{sessionId}")
   public ResponseEntity<ApiResponse<SessionResponse>> get(
       @PathVariable String sessionId,
       @RequestParam String userId,
-      @RequestParam(required = false) String namespace) {
-    var scope = scopeOf(userId, namespace, sessionId);
-    if (memory.session(scope).isEmpty()) {
+      @RequestParam(required = false) String namespace,
+      @RequestParam(required = false) String agentId) {
+    var caller = callerOf(userId, namespace, agentId, sessionId);
+    if (memory.session(caller.who(), caller.scope()).isEmpty()) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(ApiResponse.error("No session " + sessionId + " for " + userId));
     }
-    return ResponseEntity.ok(ApiResponse.success(toResponse(sessionId, userId, scope, 0, 0)));
+    return ResponseEntity.ok(ApiResponse.success(toResponse(sessionId, userId, caller, 0, 0)));
   }
 
   /** Extracts the unconsumed turns and promotes them into long-term memory through admission. */
@@ -132,15 +137,16 @@ public class SessionController {
   public ResponseEntity<ApiResponse<SessionResponse>> promote(
       @PathVariable String sessionId,
       @RequestParam String userId,
-      @RequestParam(required = false) String namespace) {
-    var scope = scopeOf(userId, namespace, sessionId);
-    if (memory.session(scope).isEmpty()) {
+      @RequestParam(required = false) String namespace,
+      @RequestParam(required = false) String agentId) {
+    var caller = callerOf(userId, namespace, agentId, sessionId);
+    if (memory.session(caller.who(), caller.scope()).isEmpty()) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(ApiResponse.error("No session " + sessionId + " for " + userId));
     }
-    var promoted = promote(scope, userId, namespace);
+    var promoted = promote(caller);
     return ResponseEntity.ok(
-        ApiResponse.success(toResponse(sessionId, userId, scope, 0, promoted)));
+        ApiResponse.success(toResponse(sessionId, userId, caller, 0, promoted)));
   }
 
   /**
@@ -150,9 +156,10 @@ public class SessionController {
   public ResponseEntity<ApiResponse<SessionResponse>> compact(
       @PathVariable String sessionId,
       @RequestParam String userId,
-      @RequestParam(required = false) String namespace) {
-    var scope = scopeOf(userId, namespace, sessionId);
-    if (memory.session(scope).isEmpty()) {
+      @RequestParam(required = false) String namespace,
+      @RequestParam(required = false) String agentId) {
+    var caller = callerOf(userId, namespace, agentId, sessionId);
+    if (memory.session(caller.who(), caller.scope()).isEmpty()) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(ApiResponse.error("No session " + sessionId + " for " + userId));
     }
@@ -163,33 +170,37 @@ public class SessionController {
                   "No summarizer is configured (memory.server.summarizer.enabled); compaction"
                       + " needs one"));
     }
-    var folded = compact(scope);
-    return ResponseEntity.ok(ApiResponse.success(toResponse(sessionId, userId, scope, folded, 0)));
+    var folded = compact(caller);
+    return ResponseEntity.ok(ApiResponse.success(toResponse(sessionId, userId, caller, folded, 0)));
   }
 
   @DeleteMapping("/{sessionId}")
   public ResponseEntity<ApiResponse<Void>> delete(
       @PathVariable String sessionId,
       @RequestParam String userId,
-      @RequestParam(required = false) String namespace) {
-    memory.clearSession(scopeOf(userId, namespace, sessionId));
+      @RequestParam(required = false) String namespace,
+      @RequestParam(required = false) String agentId) {
+    var caller = callerOf(userId, namespace, agentId, sessionId);
+    memory.clearSession(caller.who(), caller.scope());
     return ResponseEntity.ok(ApiResponse.success(null, "Session cleared; long-term memories kept"));
   }
 
-  private int promote(MemoryScope scope, String userId, String namespace) {
-    memory.extract(scope, turns);
-    var result = memory.promote(Principal.user(userId, namespaceOf(namespace)), scope);
+  private int promote(Caller caller) {
+    // Extraction marks turns consumed, so it is a write and is checked as one: a caller refused
+    // the promotion must not have changed the session on the way to the refusal.
+    memory.extract(caller.who(), caller.scope(), turns);
+    var result = memory.promote(caller.who(), caller.scope());
     counters.promotions.incrementAndGet();
     counters.recordsPromoted.addAndGet(result.admitted());
     return result.admitted();
   }
 
-  private int compact(MemoryScope scope) {
+  private int compact(Caller caller) {
     var summarizer = summarizers.getIfAvailable();
     if (summarizer == null) {
       return 0;
     }
-    var folded = memory.compactSession(scope, summarizer, keepRecent);
+    var folded = memory.compactSession(caller.who(), caller.scope(), summarizer, keepRecent);
     if (folded > 0) {
       counters.compactions.incrementAndGet();
       counters.messagesFolded.addAndGet(folded);
@@ -198,8 +209,8 @@ public class SessionController {
   }
 
   private SessionResponse toResponse(
-      String sessionId, String userId, MemoryScope scope, int folded, int promoted) {
-    WorkingMemory session = memory.session(scope).orElseThrow();
+      String sessionId, String userId, Caller caller, int folded, int promoted) {
+    WorkingMemory session = memory.session(caller.who(), caller.scope()).orElseThrow();
     List<SessionResponse.Turn> turns =
         session.messages().stream()
             .map(
@@ -224,11 +235,22 @@ public class SessionController {
         promoted);
   }
 
-  private static MemoryScope scopeOf(String userId, String namespace, String sessionId) {
+  /** Who a request acts as, and the session it names: narrowed to the agent when it names one. */
+  private record Caller(Principal who, MemoryScope scope) {}
+
+  private static Caller callerOf(
+      String userId, String namespace, String agentId, String sessionId) {
     if (userId == null || userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
     }
-    return MemoryScope.of(namespaceOf(namespace), userId).withSession(sessionId);
+    var tenant = namespaceOf(namespace);
+    var segment = MemoryScope.of(tenant, userId);
+    if (agentId == null || agentId.isBlank()) {
+      return new Caller(Principal.user(userId, tenant), segment.withSession(sessionId));
+    }
+    return new Caller(
+        Principal.agent(agentId, tenant, userId),
+        segment.withAgent(agentId).withSession(sessionId));
   }
 
   private static String namespaceOf(String namespace) {
@@ -257,5 +279,14 @@ public class SessionController {
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<ApiResponse<Void>> badRequest(IllegalArgumentException e) {
     return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+  }
+
+  /** A caller the session refuses: another agent's, or a scope attached read-only (#23, #83). */
+  @ExceptionHandler({
+    SecuredMemoryStore.AccessDeniedException.class,
+    SecuredMemoryStore.ReadOnlyAttachmentException.class
+  })
+  public ResponseEntity<ApiResponse<Void>> refused(RuntimeException e) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
   }
 }

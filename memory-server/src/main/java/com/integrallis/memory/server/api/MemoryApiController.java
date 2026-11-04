@@ -752,8 +752,10 @@ public class MemoryApiController {
     var tenant = namespaceOf((String) request.get("namespace"));
     var scope = MemoryScope.of(tenant, userId);
     var report = new java.util.LinkedHashMap<String, Object>();
+    // As the named user, so a read-only attachment refuses the pass: every stage below retires.
+    var who = principalOf(userId, tenant);
 
-    var lifecycle = memory.maintain(scope);
+    var lifecycle = memory.maintain(who, scope);
     var byType = new java.util.LinkedHashMap<String, Object>();
     lifecycle
         .byType()
@@ -773,7 +775,7 @@ public class MemoryApiController {
     if (Boolean.parseBoolean(String.valueOf(request.getOrDefault("deduplicate", "true")))) {
       var similarity =
           Double.parseDouble(String.valueOf(request.getOrDefault("similarity", "0.95")));
-      var deduped = memory.deduplicate(scope, similarity);
+      var deduped = memory.deduplicate(who, scope, similarity);
       report.put(
           "deduplication",
           Map.of("examined", deduped.examined(), "retired", deduped.deduplicated()));
@@ -791,7 +793,7 @@ public class MemoryApiController {
         var minimum = Integer.parseInt(String.valueOf(request.getOrDefault("minimumToFold", "3")));
         var folded =
             memory.consolidate(
-                scope, consolidateType, java.time.Duration.ofDays(days), minimum, summarizer);
+                who, scope, consolidateType, java.time.Duration.ofDays(days), minimum, summarizer);
         report.put(
             "consolidation",
             Map.of(

@@ -47,6 +47,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
     cannot ship unauthenticated.
 
 ### Fixed
+- The REST working-memory routes (`/api/v1/sessions/...`) and `POST /api/v1/memories/maintenance`
+  act as the principal the request names (#216). They called the `Memory` operator paths, which
+  take no principal. As a result, a read-only attachment did not stop an append, clear, compact or
+  maintenance pass, `isolation.require-agent` did not apply to session appends, and under
+  `agent-private` one agent could read another's session.
+  - The session routes accept an optional `agentId` (body field on append, query parameter
+    elsewhere). Naming one narrows the session to that agent, as the memory routes do.
+  - Refusals are 403.
+  - `Memory` gains principal-taking `compactSession`, `extract`, `maintain`, `deduplicate` and
+    `consolidate`, each with an isolation conformance cell.
 - A claim stated on `POST /api/v1/memories` (`subject`, `predicate`, #128) is keyed as fact
   extraction keys its own output (#193): the subject by `ClaimSubject.key` (trimmed, lowercased,
   whitespace to hyphens; the rule `LlmFactExtractor` applied, moved to memory-api so every writer

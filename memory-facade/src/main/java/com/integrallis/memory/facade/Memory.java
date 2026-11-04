@@ -438,6 +438,50 @@ public final class Memory implements AutoCloseable {
     return lifecycle.maintain(engine, scope, clock.instant());
   }
 
+  /**
+   * Deduplicates as the caller: refused unless the caller acts for the segment and may write it,
+   * and refused to an agent while agent memories are private, since curation retires across every
+   * agent's memories at once. The path a server request takes; the scope-only form is the
+   * operator's.
+   */
+  public Compaction.CompactionStats deduplicate(
+      Principal who, MemoryScope scope, double similarity) {
+    requireCurates(who, scope, "deduplicate");
+    return deduplicate(scope, similarity);
+  }
+
+  /**
+   * Consolidates as the caller, refused as {@link #deduplicate(Principal, MemoryScope, double)}.
+   */
+  public Compaction.CompactionStats consolidate(
+      Principal who,
+      MemoryScope scope,
+      String typeId,
+      java.time.Duration olderThan,
+      int minimumToFold,
+      com.integrallis.memory.api.inference.Summarizer summarizer) {
+    requireCurates(who, scope, "consolidate");
+    return consolidate(scope, typeId, olderThan, minimumToFold, summarizer);
+  }
+
+  /**
+   * Runs maintenance as the caller, refused as {@link #deduplicate(Principal, MemoryScope,
+   * double)}.
+   */
+  public LifecycleMaintenance.MaintenanceStats maintain(Principal who, MemoryScope scope) {
+    requireCurates(who, scope, "maintain");
+    return maintain(scope);
+  }
+
+  private void requireCurates(Principal who, MemoryScope scope, String what) {
+    requireActsFor(who, scope, what);
+    secured.requireNotIsolatedAgent(who, scope, what + " " + scope.segmentKey());
+    if (secured.attachments().modeFor(who, scope).orElse(null)
+        == com.integrallis.memory.api.security.AccessMode.READ_ONLY) {
+      throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, scope);
+    }
+  }
+
   // ------------------------------------------------------------------
   // Working memory
   // ------------------------------------------------------------------
@@ -488,6 +532,19 @@ public final class Memory implements AutoCloseable {
       com.integrallis.memory.api.inference.Summarizer summarizer,
       int keepRecent) {
     return sessions.compact(session, summarizer, keepRecent, clock.instant());
+  }
+
+  /**
+   * Compacts the session as the caller, refused as {@link #append(Principal, MemoryScope,
+   * MemoryMessage)} is: folding rewrites the transcript.
+   */
+  public int compactSession(
+      Principal who,
+      MemoryScope session,
+      com.integrallis.memory.api.inference.Summarizer summarizer,
+      int keepRecent) {
+    requireWritable(who, session, "compact session");
+    return compactSession(session, summarizer, keepRecent);
   }
 
   /**
@@ -1059,6 +1116,15 @@ public final class Memory implements AutoCloseable {
   /** Runs an extractor over the session's unconsumed turns and stages what it finds. */
   public List<MemoryRecord> extract(MemoryScope session, MemoryExtractor extractor) {
     return sessions.extractAndStage(session, extractor, clock.instant());
+  }
+
+  /**
+   * Extracts as the caller, refused as {@link #append(Principal, MemoryScope, MemoryMessage)} is:
+   * extraction marks turns consumed and stages memories, so it writes the session.
+   */
+  public List<MemoryRecord> extract(Principal who, MemoryScope session, MemoryExtractor extractor) {
+    requireWritable(who, session, "extract from session");
+    return extract(session, extractor);
   }
 
   /**
