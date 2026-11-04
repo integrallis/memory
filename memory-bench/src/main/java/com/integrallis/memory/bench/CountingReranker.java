@@ -35,6 +35,10 @@ final class CountingReranker implements Reranker {
   private long calls;
   private long documents;
   private long nanos;
+  private java.io.BufferedWriter pairs;
+  private String label = "";
+  private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
+      new com.fasterxml.jackson.databind.ObjectMapper();
 
   CountingReranker(String id, Reranker delegate) {
     this.id = Objects.requireNonNull(id, "id");
@@ -60,8 +64,51 @@ final class CountingReranker implements Reranker {
     return Duration.ofNanos(nanos);
   }
 
+  /**
+   * Also writes every (query, candidate) pair the stage is handed to {@code file}, one JSON object
+   * per line with the current {@linkplain #label label}, so the pairs can be tokenized afterwards
+   * by the model's own tokenizer ({@link RerankWindowProbe}).
+   */
+  synchronized void recordPairs(java.nio.file.Path file) {
+    try {
+      java.nio.file.Files.createDirectories(file.toAbsolutePath().getParent());
+      pairs = java.nio.file.Files.newBufferedWriter(file);
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException("cannot record rerank pairs to " + file, e);
+    }
+  }
+
+  /** Names the configuration the next calls belong to, for the recorded pairs. */
+  synchronized void label(String configuration) {
+    this.label = Objects.requireNonNull(configuration, "configuration");
+  }
+
+  /** Flushes and closes the pair record, if one is being written. */
+  synchronized void closePairs() {
+    if (pairs != null) {
+      try {
+        pairs.close();
+      } catch (java.io.IOException e) {
+        throw new java.io.UncheckedIOException("cannot close the rerank pair record", e);
+      }
+      pairs = null;
+    }
+  }
+
   @Override
   public synchronized List<Integer> rerank(String query, List<String> candidates) {
+    if (pairs != null) {
+      try {
+        for (var candidate : candidates) {
+          pairs.write(
+              JSON.writeValueAsString(
+                  java.util.Map.of("configuration", label, "query", query, "document", candidate)));
+          pairs.newLine();
+        }
+      } catch (java.io.IOException e) {
+        throw new java.io.UncheckedIOException("cannot record rerank pairs", e);
+      }
+    }
     var started = System.nanoTime();
     var order = delegate.rerank(query, candidates);
     nanos += System.nanoTime() - started;
