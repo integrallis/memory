@@ -47,7 +47,8 @@ public final class WorkingMemoryCodec {
     LengthPrefixed.append(out, memory.summary().orElse(""));
     LengthPrefixed.append(out, memory.summary().isPresent() ? "1" : "0");
     LengthPrefixed.append(out, Integer.toString(memory.maxTokens()));
-    LengthPrefixed.append(out, Long.toString(memory.ttl().toSeconds()));
+    // ISO-8601, at full precision (#224); whole seconds turned PT0.5S into PT0S.
+    LengthPrefixed.append(out, memory.ttl().toString());
     LengthPrefixed.append(out, memory.createdAt().toString());
     LengthPrefixed.append(out, memory.lastAccessedAt().toString());
 
@@ -91,7 +92,12 @@ public final class WorkingMemoryCodec {
     var summaryText = cursor.next();
     var hasSummary = "1".equals(cursor.next());
     var maxTokens = Integer.parseInt(cursor.next());
-    var ttl = Duration.ofSeconds(Long.parseLong(cursor.next()));
+    var ttlText = cursor.next();
+    // Logs written before #224 carry whole seconds; later ones an ISO-8601 duration.
+    var ttl =
+        ttlText.startsWith("P") || ttlText.startsWith("-P")
+            ? Duration.parse(ttlText)
+            : Duration.ofSeconds(Long.parseLong(ttlText));
     var createdAt = Instant.parse(cursor.next());
     var lastAccessedAt = Instant.parse(cursor.next());
 
