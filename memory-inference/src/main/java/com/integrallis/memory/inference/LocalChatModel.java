@@ -33,11 +33,27 @@ import org.modeljars.ModelJars;
  * the prompt is rendered with the chat template its qualification proved. Decoding is greedy
  * (temperature 0) so a memory extracted twice from the same text is the same memory. Calls are
  * serialized: one loaded model, one context, reset per call.
+ *
+ * <p><b>Context bound.</b> The pure-Java backend sizes a session's key and value cache to the
+ * model's native context unless {@value #MAX_CONTEXT_PROPERTY} is set ({@code
+ * PureJavaBackend.runtimeContextLength}, models 0.5.12). For Qwen3.5 that is 262,144 tokens, and
+ * opening the 4B model under an 8 GB heap fails with {@link OutOfMemoryError} (models#357).
+ * ModelJars 0.1.76 cannot bound it per runtime: {@code ModelLoadOptions} carries only {@code
+ * backend}, {@code offline} and {@code cacheDirectory}. Until it can, a deployment of such a model
+ * passes the JVM property, for example {@code -Dmodels.purejava.maxContextLength=8192}, which is
+ * what #134's S1 measurements ran under (amendment A6). An open or a session that runs out of heap
+ * is rethrown as an {@link IllegalStateException} naming that property.
  */
 public final class LocalChatModel implements ChatModel, AutoCloseable {
 
   /** The prefix a configured model id carries to select a local ModelJars model. */
   public static final String PREFIX = "modeljars:";
+
+  /**
+   * The JVM-global property that bounds a pure-Java session's context (models#357); there is no
+   * per-runtime equivalent in ModelJars 0.1.76.
+   */
+  public static final String MAX_CONTEXT_PROPERTY = "models.purejava.maxContextLength";
 
   // A reasoning model may emit its scratchpad even under a no-think template; it is not output.
   private static final Pattern THINKING = Pattern.compile("(?s)^\\s*<think>.*?</think>\\s*");
@@ -97,17 +113,50 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
     if (coordinate.isBlank()) {
       throw new IllegalArgumentException("a local model needs a ModelJars marker coordinate");
     }
-    var runtime =
-        batch == 1
-            ? ModelJars.openRuntime(coordinate)
-            : ModelJars.openRuntime(
-                org.modeljars.ModelJar.of(coordinate),
-                com.integrallis.models.runtime.ContinuousBatchingOptions.builder()
-                    .maximumBatchSize(batch)
-                    .maximumQueuedRequests(Math.max(64, batch * 4))
-                    .maximumPrefillChunkTokens(128)
-                    .build());
+    ModelJarRuntime runtime;
+    try {
+      runtime =
+          batch == 1
+              ? ModelJars.openRuntime(coordinate)
+              : ModelJars.openRuntime(
+                  org.modeljars.ModelJar.of(coordinate),
+                  com.integrallis.models.runtime.ContinuousBatchingOptions.builder()
+                      .maximumBatchSize(batch)
+                      .maximumQueuedRequests(Math.max(64, batch * 4))
+                      .maximumPrefillChunkTokens(128)
+                      .build());
+    } catch (OutOfMemoryError e) {
+      throw outOfHeap("opening", coordinate, e);
+    }
     return new LocalChatModel(coordinate, runtime, batch);
+  }
+
+  /**
+   * The failure a session sized to a long native context produces (models#357), turned into one
+   * that says what to set. Thrown rather than logged: a stage that cannot open must stop the
+   * server, not run without its model.
+   */
+  static IllegalStateException outOfHeap(String doing, String coordinate, OutOfMemoryError e) {
+    var configured = System.getProperty(MAX_CONTEXT_PROPERTY);
+    return new IllegalStateException(
+        "ran out of Java heap "
+            + doing
+            + " the local model "
+            + coordinate
+            + " (max heap "
+            + Runtime.getRuntime().maxMemory() / (1024 * 1024)
+            + " MiB, -D"
+            + MAX_CONTEXT_PROPERTY
+            + "="
+            + (configured == null ? "unset, so the model's full native context" : configured)
+            + "). A long-context model such as Qwen3.5 allocates its whole native context per"
+            + " session unless the JVM property -D"
+            + MAX_CONTEXT_PROPERTY
+            + " bounds it, e.g. -D"
+            + MAX_CONTEXT_PROPERTY
+            + "=8192 (models#357); ModelJars 0.1.76 has no per-runtime bound. Set it, or give"
+            + " the JVM more heap.",
+        e);
   }
 
   /** Whether a configured model id selects a local ModelJars model. */
@@ -118,6 +167,16 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
   @Override
   public String id() {
     return PREFIX + coordinate;
+  }
+
+  /**
+   * {@code modeljars/<backend> template=<chat template>}, both read from the qualification
+   * ModelJars selected the runtime by, not from configuration.
+   */
+  @Override
+  public String route() {
+    var qualification = runtime.executionQualification();
+    return "modeljars/" + qualification.backend() + " template=" + qualification.promptTemplate();
   }
 
   @Override
@@ -149,6 +208,8 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
               m.usage().completionTokens(),
               m.prefill().toMillis(),
               m.decode().toMillis());
+    } catch (OutOfMemoryError e) {
+      throw outOfHeap("running a session on", coordinate, e);
     }
     var thinking = THINKING.matcher(text);
     if (thinking.find()) {

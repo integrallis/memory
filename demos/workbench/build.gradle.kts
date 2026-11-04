@@ -43,12 +43,6 @@ dependencies {
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2"
     )
     runtimeOnly("org.modeljars.huggingface:huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1")
-    // Same local-dev shim as the console demo, same recorded packaging gap in models.
-    runtimeOnly(
-        files(
-            "${rootProject.projectDir}/../models/backend-native/build/generated/native-platform-resources"
-        )
-    )
 }
 
 java {

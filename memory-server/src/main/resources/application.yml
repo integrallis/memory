@@ -114,6 +114,16 @@ memory:
       # moved three points with nothing in it changed (E110). The same rule binds the summarizer
       # and the reranker below; /config reports the id each response actually named.
       model: ${MEMORY_FACTS_MODEL:gpt-4o-mini-2024-07-18}
+      # Local models (#134, opt-in): `modeljars:<marker coordinate>` here, in summarizer.model, or
+      # (a cross-encoder) in rerank.model runs the stage in-process on that ModelJars model instead
+      # of the hosted endpoint; the marker must be on the classpath. /api/v1/config reports the
+      # coordinate (factsModelResolved etc.) and the backend and chat template it runs on
+      # (factsRoute, rerankRoute, summarizerRoute). A long-context model such as Qwen3.5 sizes each
+      # session to its full native context unless the JVM property
+      # -Dmodels.purejava.maxContextLength bounds it (models#357); ModelJars 0.1.76 has no
+      # per-model setting, and opening without it on a small heap fails at startup with a message
+      # naming the property. The local extractor's output cap is the JVM property
+      # memory.facts.max-output-tokens, as for the hosted one.
       # Reduce a predicate to its contradiction key, so "married", "married-to" and "is-married-to"
       # cannot become three claims that never correct each other. Switchable so the stage can be
       # ablated rather than assumed.
