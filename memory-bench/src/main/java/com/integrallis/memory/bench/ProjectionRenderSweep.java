@@ -183,10 +183,10 @@ public final class ProjectionRenderSweep {
     }
   }
 
-  private record Turn(String id, String content, Instant at) {}
+  record Turn(String id, String content, Instant at) {}
 
   /** The first {@code limit} distinct turns in file order, with their session timestamps. */
-  private static List<Turn> turns(Path data, int limit) {
+  static List<Turn> turns(Path data, int limit) {
     var out = new LinkedHashMap<String, Turn>();
     var questions = 25;
     while (out.size() < limit) {

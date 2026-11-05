@@ -42,4 +42,13 @@ public interface ChatModel {
    * @param maxTokens the output cap; zero or less means the implementation's default
    */
   String complete(String system, String user, int maxTokens);
+
+  /**
+   * Counts tokens in {@code text} using this model's own tokenizer, for measurements that must
+   * agree with what the model counts (#21). A model that cannot tokenise returns zero so the
+   * measurement is visibly incomplete rather than silently wrong.
+   */
+  default int tokenCount(String text) {
+    return 0;
+  }
 }
