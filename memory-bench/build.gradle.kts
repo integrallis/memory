@@ -243,6 +243,14 @@ tasks.register<JavaExec>("projectionRenderSweep") {
     )
 }
 
+// #21: MEMORY.md token cost at 100 / 1,000 / 10,000 LongMemEval-S entries.
+tasks.register<JavaExec>("indexTokenCost") {
+    group = "application"
+    description = "Renders MEMORY.md at three sizes and counts its tokens with a local tokenizer."
+    mainClass.set("com.integrallis.memory.bench.IndexTokenCost")
+    classpath = sourceSets["main"].runtimeClasspath
+}
+
 // #20: an OKF export of a real scope (LongMemEval-S turns) held to the OKF validator port.
 tasks.register<JavaExec>("okfExportCheck") {
     group = "application"

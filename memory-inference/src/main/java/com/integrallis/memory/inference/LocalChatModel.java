@@ -246,4 +246,10 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
   public void close() {
     runtime.close();
   }
+
+  /** Counts tokens in {@code text} using the model's own tokenizer (#21). */
+  @Override
+  public int tokenCount(String text) {
+    return runtime.tokenizer().encode(java.util.Objects.requireNonNull(text, "text")).length;
+  }
 }
