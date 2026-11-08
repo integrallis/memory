@@ -136,7 +136,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
 
   @Override
   public void deleteMessages(Object memoryId) {
-    sessions.delete(scopes.resolve(memoryId));
+    sessions.delete(scopes.resolve(memoryId), clock.instant());
   }
 
   /** {@link #getMessages(Object)} on this store's executor (LangChain4j 1.20.0 async seam). */

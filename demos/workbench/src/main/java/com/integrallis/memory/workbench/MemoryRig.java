@@ -472,7 +472,7 @@ public class MemoryRig implements AutoCloseable {
 
   public void clearWorkingMemory(String sessionId, String userId) {
     ensureLoaded();
-    sessions.delete(scopeOf(userId).withSession(sessionId));
+    sessions.delete(scopeOf(userId).withSession(sessionId), Instant.now());
   }
 
   // ------------------------------------------------------------------

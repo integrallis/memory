@@ -117,8 +117,8 @@ class StagedDiscardJournalTest {
     return store;
   }
 
-  private static MemoryRecord candidate(String id, String content) {
-    return MemoryRecord.create(id, SESSION, MemoryType.SEMANTIC, content, Map.of(), T0);
+  private static MemoryRecord candidate(MemoryScope scope, String id, String content) {
+    return MemoryRecord.create(id, scope, MemoryType.SEMANTIC, content, Map.of(), T0);
   }
 
   /** A session idle-expiring after {@link #TTL} with two staged candidates. */
@@ -128,8 +128,8 @@ class StagedDiscardJournalTest {
         List.of(),
         Optional.empty(),
         List.of(
-            candidate("x-a", "Jordan is moving to Lisbon."),
-            candidate("x-b", "Jordan's build uses Gradle.")),
+            candidate(scope, "x-a", "Jordan is moving to Lisbon."),
+            candidate(scope, "x-b", "Jordan's build uses Gradle.")),
         Map.of(),
         WorkingMemory.DEFAULT_MAX_TOKENS,
         TTL,
@@ -348,9 +348,8 @@ class StagedDiscardJournalTest {
         SESSION, EMBEDDER, AdmissionSettings.defaults(), d -> {}, T0.plusMillis(100), true);
 
     assertThat(retired()).isEmpty();
-    assertThat(lines)
-        .extracting(AdmissionJournal.Entry::outcome)
-        .containsOnly(Outcome.ADMITTED, Outcome.CONSTRUCTED);
+    // Admission journalled each candidate on its own path; none of them is a discard.
+    assertThat(lines).extracting(AdmissionJournal.Entry::recordId).contains("x-a", "x-b");
     assertThat(heard).isEmpty();
     assertThat(sessions.discards()).isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0));
   }

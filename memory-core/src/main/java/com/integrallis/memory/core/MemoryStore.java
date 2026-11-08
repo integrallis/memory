@@ -2675,6 +2675,25 @@ public final class MemoryStore implements AutoCloseable {
     }
   }
 
+  /**
+   * Journals a staged memory that left working memory without being promoted (#294): one {@code
+   * RETIRED} line naming the candidate, its segment, and in {@code detail} the session and why. The
+   * candidate never reached this store, so nothing here changes; the line is what lets "never
+   * extracted" be told from "extracted, then dropped". A no-op when no journal is installed.
+   */
+  public void journalStagedDiscarded(MemoryRecord staged, String detail, Instant now) {
+    Objects.requireNonNull(staged, "staged");
+    Objects.requireNonNull(detail, "detail");
+    Objects.requireNonNull(now, "now");
+    synchronized (writeLock) {
+      var current = journal;
+      if (current == null) {
+        return;
+      }
+      current.record(entryFor(staged, AdmissionJournal.Outcome.RETIRED, null, detail, now));
+    }
+  }
+
   /** The record id of the journal line an accepted proposal writes (#29). */
   public static final String PROPOSAL_LINE = "(proposal)";
 

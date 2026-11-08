@@ -20,6 +20,7 @@ import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.extraction.MemoryExtractor;
 import com.integrallis.memory.api.extraction.WorkingMemoryListener;
+import com.integrallis.memory.api.extraction.WorkingMemoryListener.Discard;
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.inference.Summarizer;
 import com.integrallis.memory.api.model.MemoryMessage;
@@ -36,6 +37,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Sessions of working memory, and the promotion boundary into long-term memory.
@@ -46,9 +48,15 @@ import java.util.Optional;
  * promoted memory meets the same dedup and contradiction discipline as any other write, and the
  * result reports what actually happened to each one.
  *
- * <p>Sessions expire from inactivity in two layers: the document store's TTL where it supports one,
- * and an expiry check on read for stores that do not — an expired session reads as absent either
- * way.
+ * <p>Sessions expire from inactivity, and this class owns the expiry rather than the document
+ * store's TTL (#294). A store TTL hides the entry the moment it lapses, so its staged memories —
+ * candidates extracted but never promoted — vanished with no journal line, no event and no count,
+ * and "never extracted" could not be told from "extracted, then expired". Sessions are therefore
+ * written without a store TTL; an expired session is found on read, or by {@link #expireIdle} for
+ * one nobody reads again, and is removed through one chokepoint that journals each staged memory
+ * {@code RETIRED}, tells the listener and counts it. A clear and a save that replaces the staging
+ * area pass through the same chokepoint, so no path drops a staged memory unobserved; promotion
+ * empties it without, because admission journals each candidate itself.
  */
 public final class WorkingMemorySessions {
 
@@ -60,6 +68,30 @@ public final class WorkingMemorySessions {
   private final DocumentStore documents;
   private final MemoryStore longTerm;
   private final WorkingMemoryListener listener;
+
+  private final AtomicLong sessionsExpired = new AtomicLong();
+  private final AtomicLong stagedExpired = new AtomicLong();
+  private final AtomicLong stagedCleared = new AtomicLong();
+  private final AtomicLong stagedOverwritten = new AtomicLong();
+
+  /**
+   * What working memory has dropped without promoting since this instance started (#294).
+   *
+   * @param sessionsExpired sessions removed for inactivity, staged memories or not
+   * @param stagedExpired staged memories dropped with an expired session
+   * @param stagedCleared staged memories dropped with a session deleted while live
+   * @param stagedOverwritten staged memories dropped by a save that replaced the staging area
+   */
+  public record Discards(
+      long sessionsExpired, long stagedExpired, long stagedCleared, long stagedOverwritten) {}
+
+  /**
+   * What one {@link #expireIdle} pass removed.
+   *
+   * @param sessions expired sessions removed
+   * @param staged staged memories they held, each journalled
+   */
+  public record Sweep(int sessions, int staged) {}
 
   public WorkingMemorySessions(DocumentStore documents, MemoryStore longTerm) {
     this(documents, longTerm, WorkingMemoryListener.NONE);
@@ -83,7 +115,7 @@ public final class WorkingMemorySessions {
     Objects.requireNonNull(message, "message");
     var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
     var updated = current.append(message).touched(now);
-    save(updated);
+    write(updated);
     listener.messageAppended(session, message);
     return updated;
   }
@@ -143,7 +175,7 @@ public final class WorkingMemorySessions {
       // caller retry. Dropping turns here would trade a context problem for data loss.
       return 0;
     }
-    save(memory.compacted(folded, summary).touched(now));
+    write(memory.compacted(folded, summary).touched(now));
     return folded;
   }
 
@@ -152,29 +184,167 @@ public final class WorkingMemorySessions {
     documents.close();
   }
 
+  /**
+   * Stores the session, replacing whatever was stored at its scope. A staged memory the stored
+   * session held and this one does not is reported as {@link Discard#OVERWRITTEN} (#294), and a
+   * stored session that had already expired by this one's last activity as {@link Discard#EXPIRED}:
+   * a whole-session replacement, as a framework's history store writes one, must not drop a
+   * candidate unobserved.
+   */
   public void save(WorkingMemory memory) {
     Objects.requireNonNull(memory, "memory");
-    documents.put(keyOf(memory.scope()), WorkingMemoryCodec.encode(memory), memory.ttl());
+    var key = keyOf(memory.scope());
+    var previous = stored(key).orElse(null);
+    if (previous != null) {
+      var at = memory.lastAccessedAt();
+      if (previous.isExpiredAt(at)) {
+        expire(key, previous, at);
+      } else {
+        var kept = new java.util.HashSet<String>();
+        memory.staged().forEach(record -> kept.add(record.id()));
+        var dropped = previous.staged().stream().filter(r -> !kept.contains(r.id())).toList();
+        discard(previous.scope(), Discard.OVERWRITTEN, dropped, "overwritten by a save", at);
+      }
+    }
+    write(memory);
   }
 
-  /** The session at this scope, or empty if none exists or it has expired. */
+  /**
+   * The session at this scope, or empty if none exists or it has expired. Finding it expired
+   * removes it, reporting its staged memories as {@link Discard#EXPIRED}.
+   */
   public Optional<WorkingMemory> get(MemoryScope scope, Instant now) {
     Objects.requireNonNull(now, "now");
-    return documents
-        .get(keyOf(scope))
-        .map(WorkingMemoryCodec::decode)
-        .filter(memory -> !memory.isExpiredAt(now));
+    var key = keyOf(scope);
+    var memory = stored(key);
+    if (memory.isPresent() && memory.get().isExpiredAt(now)) {
+      expire(key, memory.get(), now);
+      return Optional.empty();
+    }
+    return memory;
   }
 
   public boolean exists(MemoryScope scope, Instant now) {
     return get(scope, now).isPresent();
   }
 
-  public void delete(MemoryScope scope) {
-    documents.delete(keyOf(scope));
+  /**
+   * Discards the session. Its staged memories are reported as {@link Discard#CLEARED}, or as {@link
+   * Discard#EXPIRED} when it had already expired at {@code now}.
+   */
+  public void delete(MemoryScope scope, Instant now) {
+    Objects.requireNonNull(now, "now");
+    var key = keyOf(scope);
+    var memory = stored(key).orElse(null);
+    if (memory == null) {
+      return;
+    }
+    if (memory.isExpiredAt(now)) {
+      expire(key, memory, now);
+    } else if (documents.delete(key)) {
+      discard(memory.scope(), Discard.CLEARED, memory.staged(), "cleared", now);
+    }
   }
 
-  /** The session ids present in {@code scope}'s segment. */
+  /**
+   * Removes every session in {@code scope}'s segment that has expired at {@code now}: the path for
+   * a session nobody reads again, such as an abandoned task's, whose staged memories would
+   * otherwise sit unreported until something happened to look.
+   */
+  public Sweep expireIdle(MemoryScope scope, Instant now) {
+    return sweep(segmentPrefix(scope), now);
+  }
+
+  /** As {@link #expireIdle(MemoryScope, Instant)}, over every segment in the store. */
+  public Sweep expireIdle(Instant now) {
+    return sweep(KEY_KIND + SEP, now);
+  }
+
+  /** What has been dropped without promotion since this instance started. */
+  public Discards discards() {
+    return new Discards(
+        sessionsExpired.get(), stagedExpired.get(), stagedCleared.get(), stagedOverwritten.get());
+  }
+
+  private Sweep sweep(String prefix, Instant now) {
+    Objects.requireNonNull(now, "now");
+    var sessionCount = 0;
+    var stagedCount = 0;
+    for (var key : documents.keysWithPrefix(prefix)) {
+      var memory = stored(key).orElse(null);
+      if (memory != null && memory.isExpiredAt(now) && expire(key, memory, now)) {
+        sessionCount++;
+        stagedCount += memory.staged().size();
+      }
+    }
+    return new Sweep(sessionCount, stagedCount);
+  }
+
+  /**
+   * The one way an expired session leaves: removed, counted, its staged memories reported. Only the
+   * caller whose delete removed the entry reports it, so two readers finding the same expired
+   * session report it once.
+   *
+   * @return whether this call removed it
+   */
+  private boolean expire(String key, WorkingMemory memory, Instant now) {
+    if (!documents.delete(key)) {
+      return false;
+    }
+    sessionsExpired.incrementAndGet();
+    discard(
+        memory.scope(),
+        Discard.EXPIRED,
+        memory.staged(),
+        "expired after " + memory.ttl() + " idle",
+        now);
+    return true;
+  }
+
+  /** Journals, counts and announces staged memories dropped unpromoted; nothing when none were. */
+  private void discard(
+      MemoryScope session, Discard reason, List<MemoryRecord> dropped, String why, Instant now) {
+    if (dropped.isEmpty()) {
+      return;
+    }
+    var detail =
+        "staged in session "
+            + session.sessionId().orElseThrow()
+            + ", dropped unpromoted: "
+            + why
+            + " ("
+            + dropped.size()
+            + " staged)";
+    for (var record : dropped) {
+      longTerm.journalStagedDiscarded(record, detail, now);
+    }
+    var counter =
+        switch (reason) {
+          case EXPIRED -> stagedExpired;
+          case CLEARED -> stagedCleared;
+          case OVERWRITTEN -> stagedOverwritten;
+        };
+    counter.addAndGet(dropped.size());
+    listener.stagedDiscarded(session, reason, List.copyOf(dropped));
+  }
+
+  /** The stored session, expired or not. */
+  private Optional<WorkingMemory> stored(String key) {
+    return documents.get(key).map(WorkingMemoryCodec::decode);
+  }
+
+  /**
+   * Writes the session with no store TTL: expiry is this class's, so that it is observed (#294).
+   * The internal paths use this directly; each either keeps the staging area or accounts for it.
+   */
+  private void write(WorkingMemory memory) {
+    documents.put(keyOf(memory.scope()), WorkingMemoryCodec.encode(memory));
+  }
+
+  /**
+   * The session ids stored in {@code scope}'s segment, including any that have expired and not yet
+   * been read or swept; {@link #get} answers whether one is live.
+   */
   public List<String> listSessions(MemoryScope scope) {
     var prefix = segmentPrefix(scope);
     var ids = new ArrayList<String>();
@@ -255,7 +425,8 @@ public final class WorkingMemorySessions {
     }
 
     if (clearStaged) {
-      save(memory.withoutStaged().touched(now));
+      // Not save(): every staged memory went through admission, which journalled it.
+      write(memory.withoutStaged().touched(now));
     }
     var result = new PromotionResult(admitted, duplicates, contradictions, nearDuplicates, byType);
     listener.sessionPromoted(scope, result);
@@ -310,7 +481,7 @@ public final class WorkingMemorySessions {
     for (var record : staged) {
       updated = updated.stage(record);
     }
-    save(updated.touched(now));
+    write(updated.touched(now));
     return List.copyOf(staged);
   }
 

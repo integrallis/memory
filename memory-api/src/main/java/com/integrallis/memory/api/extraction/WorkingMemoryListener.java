@@ -16,8 +16,10 @@
 package com.integrallis.memory.api.extraction;
 
 import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.PromotionResult;
+import java.util.List;
 
 /**
  * Observes the working-memory boundary — the seam where curation pipelines listen.
@@ -39,4 +41,24 @@ public interface WorkingMemoryListener {
 
   /** The session's staged memories went through admission into long-term storage. */
   default void sessionPromoted(MemoryScope session, PromotionResult result) {}
+
+  /**
+   * Staged memories left working memory without being promoted (#294): the session expired, was
+   * cleared, or was replaced by a save whose staging area no longer holds them. Called once per
+   * session and reason, only when at least one staged memory was dropped; each one also gets a
+   * {@code RETIRED} line in the admission journal when a journal is installed.
+   *
+   * @param discarded the staged memories dropped, in staging order
+   */
+  default void stagedDiscarded(MemoryScope session, Discard reason, List<MemoryRecord> discarded) {}
+
+  /** Why staged memories left working memory without being promoted. */
+  enum Discard {
+    /** The session passed its inactivity TTL. */
+    EXPIRED,
+    /** The session was deleted while live. */
+    CLEARED,
+    /** A save replaced the session with one whose staging area no longer holds them. */
+    OVERWRITTEN
+  }
 }
