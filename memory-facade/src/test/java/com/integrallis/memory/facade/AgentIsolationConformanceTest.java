@@ -395,6 +395,12 @@ class AgentIsolationConformanceTest {
         userCell(
             "Memory.maintain(Principal,MemoryScope)",
             (x, who) -> unlessDenied(() -> x.memory.maintain(who, JORDAN))));
+    // #294: removes the segment's expired sessions, journalling their staged memories; refused
+    // as maintenance is.
+    f.add(
+        userCell(
+            "Memory.expireSessions(Principal,MemoryScope)",
+            (x, who) -> unlessDenied(() -> x.memory.expireSessions(who, JORDAN))));
     f.add(
         userCell(
             "Memory.deduplicate(Principal,MemoryScope,double)",
@@ -684,7 +690,8 @@ class AgentIsolationConformanceTest {
           "Memory.extract(MemoryScope,MemoryExtractor)",
           "Memory.deduplicate(MemoryScope,double)",
           "Memory.consolidate(MemoryScope,String,Duration,int,Summarizer)",
-          "Memory.maintain(MemoryScope)");
+          "Memory.maintain(MemoryScope)",
+          "Memory.expireSessions(MemoryScope)");
 
   static String key(Method method) {
     return method.getDeclaringClass().getSimpleName()
