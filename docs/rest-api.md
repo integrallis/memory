@@ -38,7 +38,7 @@ parameter and status code.
 | `GET`, `PUT`, `DELETE /api/v1/memories/{type}/{id}` | Read one memory; supersede it (the old version is closed and the update admitted as a new record); retract it (closed, history kept). Never erasure. |
 | `GET /api/v1/memories/types` | The registered memory types. |
 | `POST /api/v1/memories/walk` | Walk the claim graph of the caller's segment and answer with paths and the memories behind them. |
-| `POST /api/v1/memories/maintenance` | Run the segment's lifecycle (expiry, forgetting) and curation (deduplication, consolidation when a summarizer is configured). |
+| `POST /api/v1/memories/maintenance` | Run the segment's lifecycle (expiry, forgetting), remove its expired working-memory sessions (#294), and curation (deduplication, consolidation when a summarizer is configured). |
 | `GET /api/v1/memories/tools`, `POST /api/v1/memories/tools/{name}` | The agent tool catalog of `memory-mcp`, over HTTP. |
 
 ### Records, history and the journal

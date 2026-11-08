@@ -73,6 +73,26 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- A staged memory no longer leaves working memory unobserved (#294). An expired session's staged
+  candidates vanished with no journal line, no listener event and no count, because the document
+  store's TTL hid the session before anything read it; a clear and a whole-session save dropped
+  them the same way.
+  - `WorkingMemorySessions` owns expiry: sessions are written without a store TTL, and an expired
+    session is removed when a read finds it or when `expireIdle` sweeps a segment (or the whole
+    store). Every path that drops a staged memory unpromoted (expiry, `delete`, a `save` whose
+    staging area no longer holds it) writes one `RETIRED` journal line per candidate naming the
+    session and why, calls `WorkingMemoryListener.stagedDiscarded` with `EXPIRED`, `CLEARED` or
+    `OVERWRITTEN`, and moves a counter (`discards()`). Promotion is unchanged: admission journals
+    each candidate.
+  - `WorkingMemorySessions.delete` takes the clock (`delete(scope, now)`).
+  - `Memory.expireSessions` (per segment, as the caller, or store-wide) and `Memory.sessionDiscards`;
+    the facade forwards `stagedDiscarded` to the configured session listener.
+  - `/api/v1/config` reports `sessionsExpired`, `sessionStagedExpired`, `sessionStagedCleared` and
+    `sessionStagedOverwritten`; `POST /api/v1/memories/maintenance` also removes the segment's
+    expired sessions and reports `sessions.expired` and `sessions.stagedDiscarded`.
+  - An expired session now stays stored until it is read or swept, where the store's TTL used to
+    hide it at once (and `FileDocumentStore` compaction dropped it). Sessions written by an earlier
+    build still carry a store TTL and expire unreported.
 - `memory --server` names the embedded store's policy variables (`MEMORY_ADMISSION_*`,
   `MEMORY_ISOLATION_*`) on stderr when they are set, instead of ignoring them silently: against a
   server they configure nothing, since the server applies its own policy (#242). They are not
