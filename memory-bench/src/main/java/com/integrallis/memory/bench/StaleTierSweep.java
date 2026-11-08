@@ -236,8 +236,15 @@ public final class StaleTierSweep {
     result.put("routing", "Consolidation.onAdmission");
     var tiers = tiers();
     var tierNotes = new LinkedHashMap<String, Object>();
+    // Ordered maps throughout: Map.of iterates in an order that changes between JVM runs, which
+    // made two runs with identical measurements differ in the order of these two keys.
     tiers.forEach(
-        (name, sizes) -> tierNotes.put(name, Map.of("section", sizes[0], "arc", sizes[1])));
+        (name, sizes) -> {
+          var sizesNote = new LinkedHashMap<String, Object>();
+          sizesNote.put("section", sizes[0]);
+          sizesNote.put("arc", sizes[1]);
+          tierNotes.put(name, sizesNote);
+        });
     result.put("tiers", tierNotes);
     var data = new LinkedHashMap<String, Object>();
     for (var dataset : datasets) {
