@@ -295,4 +295,34 @@ class EmbeddingSpaceIsolationTest {
     assertThat(plain.normalized()).isTrue();
     assertThat(plain.modelDigest()).isEmpty();
   }
+
+  @Test
+  @DisplayName("the recorded recipe, and so the dimension, is readable without opening (#199)")
+  void recordedRecipeIsReadableWithoutOpening(@TempDir Path dir) {
+    var root = dir.resolve("vectors");
+    assertThat(VectorCollectionIndex.holdsCollection(root)).isFalse();
+    assertThat(VectorCollectionIndex.recordedRecipe(root)).isEmpty();
+    try (var index = VectorCollectionIndex.persistentIn(root, A)) {
+      fill(index);
+    }
+
+    assertThat(VectorCollectionIndex.holdsCollection(root)).isTrue();
+    assertThat(VectorCollectionIndex.recordedRecipe(root))
+        .hasValueSatisfying(
+            recipe -> {
+              assertThat(recipe.recipeHash()).isEqualTo(A.recipeHash());
+              assertThat(recipe.dimension()).isEqualTo(3);
+            });
+  }
+
+  @Test
+  @DisplayName("a collection without a recipe reports none, and still counts as a collection")
+  void noRecipeReadsAsEmpty(@TempDir Path dir) {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      fill(index);
+    }
+    assertThat(VectorCollectionIndex.holdsCollection(root)).isTrue();
+    assertThat(VectorCollectionIndex.recordedRecipe(root)).isEmpty();
+  }
 }
