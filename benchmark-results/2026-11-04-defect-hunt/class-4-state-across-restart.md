@@ -5,6 +5,7 @@ corrupts? This covers state held only in memory, logs that a crash leaves torn, 
 counters that are not rebuilt when a store reopens.
 
 **Method.** Seven issues were filed from the survey (#217, #222, #227, #228, #229, #230, #234).
+All seven are fixed; #228 and #230 after an owner decision.
 Each got a test at the lowest layer that shows it:
 
 - the store or journal itself, for a torn tail;
@@ -45,15 +46,15 @@ Each got a red commit (the test alone), then a green commit (`Fixes #N`, with a 
 - A variant of e2e 17 without the `/config` steps failed at step 7. The first memory written after
   the tear was gone, with no error.
 
-## Confirmed, awaiting an owner decision
+## Fixed after an owner decision (2026-11-07)
 
-Each red test is committed `@Disabled("#N: ...")`. Each was run enabled on the branch and failed as
-described. The options and a recommendation are in a comment on the issue.
+These were first committed as red tests `@Disabled("#N: ...")`, with the options commented on the
+issue. The owner decided, the tests were enabled (red), and each was fixed in a `Fixes #N` commit.
 
-| # | Site | Defect | Why a decision |
-|---|---|---|---|
-| #228 | `Consolidation.java:118-123, 247-269` | A rebuilt tier forgets its pending sources and sections and the global id. With the #227 fix applied, the segment ends up with two current globals (`[sum-g1-2, sum-g2-4]`). | Every fix adds persisted tier state or a `Consolidation.Backend` method. The recommendation is to rebuild from the derivation trail, with an abstract `Backend` listing method. |
-| #230 | `memory-core/.../dreaming/DreamCadence.java:171-172, 245` | The schedule's next due time and the every-N counters reset on restart. A store restarted more often than its period never dreams on schedule. | What the triggers mean across a restart is user-visible (`docs/dreaming.md`, `/config`). The recommendation is to persist the schedule instant and document the counters as per process. |
+| # | Site | Defect | Decision and fix | Test |
+|---|---|---|---|---|
+| #228 | `Consolidation.java:118-123, 247-269` | A rebuilt tier forgot its pending sources and sections and the global id. With the #227 fix applied, the segment ended up with two current globals (`[sum-g1-2, sum-g2-4]`), and the pending source and section were never condensed. | Option 2. The tier rebuilds its state from the derivation trail at construction, through a new abstract `Consolidation.Backend.records()`. | `ConsolidationTest.aTierRebuiltOverAPersistedStoreSupersedesTheGlobalItFinds`, `...KeepsItsPendingSourcesAndSections` |
+| #230 | `memory-core/.../dreaming/DreamCadence.java:171-172, 245` | The schedule's next due time reset on restart, so a store restarted more often than its period never dreamed on schedule. The every-N counters also reset. | The schedule's next due instant is kept in the store (`dreaming:schedule:next-due`). The counters stay per process, as documented in `docs/dreaming.md`; `/config` adds `dreaming.countersSince` and `dreaming.nextDue`. | `MemoryDreamingRestartTest`, `DreamingTriggersHttpTest` |
 
 ## Observed while fixing, not filed
 
