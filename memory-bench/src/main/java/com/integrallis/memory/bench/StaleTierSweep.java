@@ -246,11 +246,24 @@ public final class StaleTierSweep {
           tierNotes.put(name, sizesNote);
         });
     result.put("tiers", tierNotes);
+    // A diagnostic subset: -Dmemory.bench.stale.only=<dataset> and -Dmemory.bench.stale.tiers=a,b.
+    // A run that sets either says so in its result, so a subset cannot pass as the full sweep.
+    var only = System.getProperty("memory.bench.stale.only", "");
+    var tierFilter = System.getProperty("memory.bench.stale.tiers", "");
+    if (!only.isEmpty() || !tierFilter.isEmpty()) {
+      result.put("subset", "only=" + only + " tiers=" + tierFilter);
+    }
     var data = new LinkedHashMap<String, Object>();
     for (var dataset : datasets) {
+      if (!only.isEmpty() && !only.equals(dataset.name())) {
+        continue;
+      }
       var row = new LinkedHashMap<String, Object>(dataset.notes());
       var cells = new LinkedHashMap<String, Object>();
       for (var tier : tiers.entrySet()) {
+        if (!tierFilter.isEmpty() && !List.of(tierFilter.split(",")).contains(tier.getKey())) {
+          continue;
+        }
         var started = System.nanoTime();
         var cell = measure(dataset, tier.getValue());
         System.out.printf(
@@ -439,7 +452,11 @@ public final class StaleTierSweep {
         if (dataset.name().equals("memoryagentbench-cr")) {
           for (var reading : readings.values()) {
             if (!reading.superseded.isEmpty()) {
-              keys.add(staleness(reading, summaries));
+              var staleness = staleness(reading, summaries);
+              keys.add(staleness);
+              if (DIAGNOSE && staleness.containsValue(true)) {
+                diagnose(segment.id(), reading, staleness, readings.values());
+              }
             }
           }
         }
@@ -562,6 +579,37 @@ public final class StaleTierSweep {
       out.put(level, stale);
     }
     return out;
+  }
+
+  /**
+   * {@code -Dmemory.bench.stale.diagnose=true}: one stderr line per stale key, naming its readings
+   * and every current claim of another key whose text contains a superseded reading, which is how a
+   * string match can count a key stale when no superseded record reached a summary.
+   */
+  static final boolean DIAGNOSE = Boolean.getBoolean("memory.bench.stale.diagnose");
+
+  private static void diagnose(
+      String segment,
+      Reading reading,
+      Map<String, Boolean> staleness,
+      java.util.Collection<Reading> all) {
+    var containers = new ArrayList<String>();
+    for (var other : all) {
+      if (other != reading
+          && other.current != null
+          && reading.superseded.stream().anyMatch(other.current::contains)) {
+        containers.add(other.current);
+      }
+    }
+    System.err.printf(
+        Locale.ROOT,
+        "STALE %s subject=%s current=%s superseded=%s levels=%s containedIn=%s%n",
+        segment,
+        reading.subject,
+        reading.current,
+        reading.superseded,
+        staleness,
+        containers);
   }
 
   private static String levelOf(String typeId) {
