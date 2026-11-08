@@ -83,6 +83,7 @@ public final class WorkingMemorySessions {
   private final AtomicLong stagedFailed = new AtomicLong();
   private final AtomicLong stagedAbandoned = new AtomicLong();
   private final AtomicLong stagedUnverified = new AtomicLong();
+  private final AtomicLong stagedErased = new AtomicLong();
 
   /**
    * What working memory has dropped without promoting since this instance started (#294).
@@ -95,6 +96,7 @@ public final class WorkingMemorySessions {
    * @param stagedAbandoned staged memories dropped by a task scope closed without an outcome
    * @param stagedUnverified staged memories dropped by a successful task scope the outcome gate
    *     refused to promote
+   * @param stagedErased staged memories dropped by a segment erasure (#300)
    */
   public record Discards(
       long sessionsExpired,
@@ -103,7 +105,8 @@ public final class WorkingMemorySessions {
       long stagedOverwritten,
       long stagedFailed,
       long stagedAbandoned,
-      long stagedUnverified) {}
+      long stagedUnverified,
+      long stagedErased) {}
 
   /**
    * What one {@link #expireIdle} pass removed.
@@ -448,7 +451,8 @@ public final class WorkingMemorySessions {
         stagedOverwritten.get(),
         stagedFailed.get(),
         stagedAbandoned.get(),
-        stagedUnverified.get());
+        stagedUnverified.get(),
+        stagedErased.get());
   }
 
   private Sweep sweep(String prefix, Instant now) {
@@ -511,6 +515,7 @@ public final class WorkingMemorySessions {
           case FAILED -> stagedFailed;
           case ABANDONED -> stagedAbandoned;
           case UNVERIFIED -> stagedUnverified;
+          case ERASED -> stagedErased;
         };
     counter.addAndGet(dropped.size());
     listener.stagedDiscarded(session, reason, List.copyOf(dropped));

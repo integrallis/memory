@@ -45,9 +45,10 @@ public interface WorkingMemoryListener {
   /**
    * Staged memories left working memory without being promoted (#294): the session expired, was
    * cleared, was replaced by a save whose staging area no longer holds them, or was a task scope
-   * that ended without promoting them (#292). Called once per session and reason, only when at
-   * least one staged memory was dropped; each one also gets a {@code RETIRED} line in the admission
-   * journal when a journal is installed.
+   * that ended without promoting them (#292), or the segment was erased (#300). Called once per
+   * session and reason, only when at least one staged memory was dropped; each one also gets a
+   * {@code RETIRED} line in the admission journal when a journal is installed, except on {@link
+   * Discard#ERASED}.
    *
    * @param discarded the staged memories dropped, in staging order
    */
@@ -69,6 +70,11 @@ public interface WorkingMemoryListener {
      * A task scope (#292) succeeded, but the outcome gate was on and the success carried no
      * verifier or hook authority, so it was not promoted.
      */
-    UNVERIFIED
+    UNVERIFIED,
+    /**
+     * The segment was erased (#300). No journal line is written for these: an erasure leaves only
+     * its content-free {@code EXCISED} line, and a {@code RETIRED} line would carry the claim.
+     */
+    ERASED
   }
 }
