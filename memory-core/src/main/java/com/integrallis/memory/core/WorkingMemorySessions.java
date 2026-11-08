@@ -293,8 +293,10 @@ public final class WorkingMemorySessions {
 
   /**
    * Appends one conversation turn to the session, creating the session if absent, and notifies the
-   * boundary listener. The one write path for conversational turns — callers who assemble and
-   * {@link #save} a session directly bypass observation on purpose (bulk import, replication).
+   * boundary listener. One of the two write paths for conversational turns, with {@link
+   * #replaceMessages} for a framework that saves its whole window; both announce each new turn.
+   * Callers who assemble and {@link #save} a session directly bypass observation on purpose (bulk
+   * import, replication).
    */
   public WorkingMemory append(MemoryScope session, MemoryMessage message, Instant now) {
     Objects.requireNonNull(session, "session");
@@ -476,6 +478,12 @@ public final class WorkingMemorySessions {
    * same candidate twice now that staged candidates survive the save. An expired stored session is
    * reported as {@link Discard#EXPIRED} and a fresh one started, as {@link #append} does.
    *
+   * <p>Each message matched to none of the stored ones is a new turn, and is announced to the
+   * listener as {@link #append} announces one (#306), in order, once: a message still in the window
+   * when it is saved again matches its stored copy and is not announced again. So a turn that
+   * arrives through a framework's history store counts toward dreaming's every-N-turns trigger as
+   * one appended through any other surface does.
+   *
    * @return the session as stored
    */
   public WorkingMemory replaceMessages(
@@ -491,12 +499,21 @@ public final class WorkingMemorySessions {
             stored.computeIfAbsent(identityOf(message), k -> new ArrayDeque<>()).add(message);
           }
           var next = new ArrayList<MemoryMessage>(incoming.size());
+          var fresh = new ArrayList<MemoryMessage>();
           for (var message : incoming) {
             var same = stored.get(identityOf(message));
-            next.add(same == null || same.isEmpty() ? message : same.poll());
+            if (same == null || same.isEmpty()) {
+              next.add(message);
+              fresh.add(message);
+            } else {
+              next.add(same.poll());
+            }
           }
           var updated = current.withMessages(next).touched(now);
           write(updated);
+          for (var message : fresh) {
+            announce(() -> listener.messageAppended(scope, message));
+          }
           return updated;
         });
   }
