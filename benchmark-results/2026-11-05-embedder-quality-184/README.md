@@ -211,3 +211,62 @@ The two checks now compare exact fractions against S3 A1's own `off.tsv`, and th
 rounding against the log. They pass. The first output is kept as `raw/gate-first-run.out`. The
 tier decision now also compares exact fractions with the thresholds, so float rounding cannot
 decide a tier. No threshold, data or run changed.
+
+The truncation column now reads `not counted (all from cache)` when a run embedded nothing. The
+harness counts truncation only for the texts it embeds in that run, so a printed `0` for a cached
+run was not a measurement. The 512-token models' truncation on LongMemEval-S is therefore **not
+known** from this record.
+
+## Run log, 2026-11-07/08 (UTC times from the logs)
+
+Machine: the i7-9750H laptop above, shared, load average 18–90 during the runs.
+
+- **Gates 1 and 2: passed.** Every configuration line and per-query row equals S3. Zero texts
+  were embedded; cache hits were 2,185 of 2,185 on HotpotQA and 33,047, 7,156 and 16,698 of the
+  same on the three LongMemEval-S shards. Gate 3 (lexical invariance) passed for every arm that
+  completed.
+- **granite-107m-q8 / none:** both datasets complete, all from cache (2,185 of 2,185; 33,047,
+  7,156 and 16,698 of the same). Zero embedded.
+- **minilm-l6-q5 / none:** both datasets complete, all from cache (the same counts). Zero embedded.
+- **embeddinggemma2 / none and / embeddinggemma2-retrieval, HotpotQA:** complete, all from cache
+  (2,185 of 2,185 each).
+- **embeddinggemma2 / none, LongMemEval-S: stopped, not measured.** The HotpotQA vectors were all
+  cached, so the run gave no rate, and the arm was started under the amendment: 0 of 33,047
+  shard-0 texts cached. The harness's own progress line read `embedded 512/33047 (2%), 39 min
+  elapsed, ~2479 min remaining`, which is 0.22 texts/s. That projects about 70 h for 54,845 texts,
+  far past 8 h, so the arm was stopped at 07:03Z. Its log carries a STOPPED line and no OK banner.
+  The cache keeps 512 vectors.
+- **embeddinggemma2 / embeddinggemma2-retrieval, LongMemEval-S: not started.** It is the same
+  model, and the prefix adds tokens to every input, so its per-text cost is not lower than the
+  raw-text arm's. This is inferred, not measured.
+- **qwen3-0.6b / none, HotpotQA:** complete, all from cache (2,185 of 2,185).
+- **qwen3-0.6b / qwen3-web-search, HotpotQA: stopped incomplete, not measured.** 512 of 2,185
+  were cached and 1,673 had to be embedded. The harness reported `embedded 512/1673 (31%), 85 min
+  elapsed, ~194 min remaining`, which is 0.100 texts/s. The tool that launched the run killed it
+  at its 2-hour background limit. No OK banner was written. The cache now holds 1,024 of 2,185
+  vectors, so a resume embeds the remaining 1,161.
+- **qwen3-0.6b, LongMemEval-S: not run** under the 8-hour rule. 0.100 texts/s on HotpotQA projects
+  54,845 texts at about 152 h, and that is a lower bound.
+- **What the gaps mean.** EmbeddingGemma 2 and Qwen3-0.6B have no LongMemEval-S number. Their
+  default and quality tiers are `not measured` wherever LongMemEval-S is needed. Qwen3's quality
+  tier is the exception: its HotpotQA miss (0.9100 < 0.923) already fails it. Measuring them needs
+  the dedicated box of ModelJars#275, or a quiet machine. That is "not done yet", not "cannot be
+  done".
+- **`checkpointDir`.** The stray `.claude/worktrees/memory-datasets/cache/` comes from the Gradle
+  property `memory.bench.checkpointDir`. Only `IndexRecallGate` reads it, and `DatasetSweep` does
+  not. It played no part in these runs.
+
+## Outcome
+
+The tables are in [`results.md`](results.md), which `summarize.py` generates from `raw/`.
+- **No measured candidate meets the default tier.** Granite-embedding 107M Q8_0 fails it on both
+  datasets. It is 0.054 below the bar on LongMemEval-S hybrid recall@5 even though its
+  semantic-only recall equals gemma-300m's. MiniLM Q5_0 fails it too.
+- **MiniLM Q5_0 misses the fast tier** on LongMemEval-S, 0.6681 against 0.674. The 0.674 rung was
+  the Q4_K_M artifact. This is one artifact against another on a single dataset, not a
+  quantization finding.
+- **EmbeddingGemma 2 is the only candidate above both HotpotQA thresholds**, with or without its
+  card prefixes. Its LongMemEval-S arm was stopped under the 8-hour rule, so its tiers are not
+  measured.
+- **The EmbeddingGemma 2 card prefixes are within noise on HotpotQA.** The Qwen3 prefix variant is
+  not measured.

@@ -20,3 +20,5 @@ Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu
 Embedder: embeddinggemma2 (org.modeljars.huggingface:ggml-org.embeddinggemma-2-gguf.q8_0:2.0.0-q8_0.1), 768-d
 Embedding prefixes: none query="" document=""
 Embedding cache <cache>/embeddinggemma2/none/longmemeval/b23198984b14ada8e18fe2c9ef4f42e6.vec: 0 of 33047 distinct texts cached, 33047 to embed
+  embedded 512/33047 (2%), 39 min elapsed, ~2479 min remaining
+=== 2026-11-08T07:03:06Z STOPPED under the 8-hour rule: 512 of 33,047 shard-0 texts embedded in 39 min (the harness's own progress line above projects ~2,479 min more for this shard alone); not a result. Cache keeps 512 vectors for a resume. ===
