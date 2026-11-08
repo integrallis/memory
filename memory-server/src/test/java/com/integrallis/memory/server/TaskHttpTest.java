@@ -39,10 +39,10 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * #292 over REST: {@code POST /api/v1/tasks}, {@code /tasks/{id}/notes} and {@code /tasks/{id}/end}
- * map one to one onto {@code Memory.openTask}, {@code TaskScope.note} and {@code
- * succeed}/{@code fail}/{@code close}. A failed task leaves search unchanged, a verified success is
- * searchable, a child's notes join its parent's, and every counter and switch is on {@code
- * /api/v1/config}. Agent privacy is on, so another agent's task is a 403.
+ * map one to one onto {@code Memory.openTask}, {@code TaskScope.note} and {@code succeed}/{@code
+ * fail}/{@code close}. A failed task leaves search unchanged, a verified success is searchable, a
+ * child's notes join its parent's, and every counter and switch is on {@code /api/v1/config}. Agent
+ * privacy is on, so another agent's task is a 403.
  */
 @SpringBootTest(
     properties = {
@@ -195,7 +195,7 @@ class TaskHttpTest {
             "/api/v1/tasks",
             body("userId", "task-ctx", "contextQuery", "ocelot deploys", "contextLimit", 3))
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.data.context[0].content").value("Ocelot deploys."));
+        .andExpect(jsonPath("$.data.context[0].text").value("Ocelot deploys."));
   }
 
   @Test
@@ -274,6 +274,9 @@ class TaskHttpTest {
   @Test
   void anUnknownRouteVerbIsNotMapped() throws Exception {
     mvc.perform(get("/api/v1/tasks/x")).andExpect(status().is4xxClientError());
-    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/tasks/x/promote")).andExpect(status().is4xxClientError());
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+                "/api/v1/tasks/x/promote"))
+        .andExpect(status().is4xxClientError());
   }
 }

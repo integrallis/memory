@@ -118,6 +118,12 @@ memory:
       max-tokens: ${MEMORY_SESSION_MAX_TOKENS:8000}
       keep-recent: ${MEMORY_SESSION_KEEP_RECENT:4}
       auto-compact: ${MEMORY_SESSION_AUTO_COMPACT:false}
+    tasks:
+      # Task scopes for coding agents (#292), /api/v1/tasks. With the outcome gate on, a task's
+      # notes are promoted only on a success reported by VERIFIER or HOOK; any other success, or an
+      # end with no outcome under onUnsettled=promote, is discarded as unverified and counted. Off by
+      # default: whether gating improves later tasks is unmeasured. /api/v1/config reports it.
+      outcome-gate: ${MEMORY_TASKS_OUTCOME_GATE:false}
     retrieval:
       mode: ${MEMORY_RETRIEVAL:hybrid} # hybrid | semantic | lexical
       # Expand each result along claim edges, adding the memories a walk crosses. 0 retrieves flat.
