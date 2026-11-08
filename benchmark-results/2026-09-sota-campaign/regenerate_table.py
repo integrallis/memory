@@ -329,6 +329,7 @@ UNCOVERED_REASON = {
     "2026-11-05-embedder-quality-184": "retrieval recall/MRR of candidate default embedders (#184 section 4.1); not a reader-scored arm",
     "2026-11-07-derived-leak": "derived-record leak rate after a sampled forget, per derived-source policy (#267); not a reader-scored arm",
     "2026-11-08-derived-leak-stage0": "#267 stage 0 (C8): leak and collateral loss after a sampled forget, per serving arm; not a reader-scored arm",
+    "2026-11-08-c3-c5-derivative-keys": "gold-evidence coverage and answer containment of published derivatives against raw turns at fixed token budgets (C3 #281, C5 #266); not a reader-scored arm",
 }
 
 
