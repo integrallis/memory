@@ -1260,6 +1260,16 @@ public final class Memory implements AutoCloseable {
               String id, com.integrallis.memory.api.temporal.InvalidationClaim claim) {
             secured.invalidate(who, scope, id, claim);
           }
+
+          @Override
+          public List<MemoryRecord> records() {
+            // Read when the tier is built, to rebuild its progress from the derivation trail
+            // (#228). Governance records (forge.*) are never offered to a tier (the server's
+            // ConsolidationService skips them), so they are never pending sources either.
+            return engine.records(scope).stream()
+                .filter(record -> !record.typeId().startsWith("forge."))
+                .toList();
+          }
         };
     return new com.integrallis.memory.core.consolidation.Consolidation(
         backend, summarizer, scope, sectionSize, arcSize, who.id());
