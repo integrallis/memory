@@ -337,6 +337,76 @@ class ConsolidationCorrectionTest {
     assertThat(calls.get()).isGreaterThan(before);
   }
 
+  /**
+   * A correction finds the section that condensed the superseded claim by index, not by reading
+   * every section's derivation trail: the scan made MemoryAgentBench's 262k context (2,300
+   * sections, 5,300 corrections) run past an hour (#276).
+   */
+  @Test
+  void aCorrectionReadsTheSectionsItChangesNotEverySection() {
+    var sectionReads = new AtomicInteger();
+    var counting =
+        new Consolidation.Backend() {
+          @Override
+          public java.util.Optional<MemoryRecord> get(String id) {
+            if (id.startsWith("sum-s")) {
+              sectionReads.incrementAndGet();
+            }
+            return store.get(SCOPE, id);
+          }
+
+          @Override
+          public String admit(MemoryRecord record) {
+            var decision = admit(record, EMBEDDER.embed(record.content()));
+            return decision instanceof AdmissionDecision.ExactDuplicate duplicate
+                ? duplicate.existingId()
+                : record.id();
+          }
+
+          private AdmissionDecision admit(MemoryRecord record, float[] embedding) {
+            return store.admit(
+                record,
+                embedding,
+                AdmissionSettings.defaults(),
+                MemoryGovernor.none(),
+                record.validity().recordedAt());
+          }
+
+          @Override
+          public void invalidate(
+              String id, com.integrallis.memory.api.temporal.InvalidationClaim claim) {
+            store.invalidate(SCOPE, id, claim);
+          }
+
+          @Override
+          public List<MemoryRecord> records() {
+            return store.records(SCOPE);
+          }
+        };
+    var indexed = new Consolidation(counting, verbatim, SCOPE, 2, 2, "consolidation");
+    indexed.onAdmission(
+        claim("c0", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    for (var i = 1; i < 200; i++) {
+      indexed.onAdmission(
+          claim(
+              "c" + i,
+              "person" + i,
+              "residence",
+              "Person " + i + " lives in town " + i + ".",
+              at(1 + i)),
+          at(1 + i));
+    }
+    sectionReads.set(0);
+    indexed.onAdmission(
+        claim("c999", "jordan", "employer", "Jordan works at Acme.", at(500)), at(500));
+
+    assertThat(sectionReads.get())
+        .as("section reads for one correction over 100 sections")
+        .isLessThan(20);
+    assertThat(currentSummaries())
+        .allSatisfy(summary -> assertThat(summary.content()).doesNotContain("Initech"));
+  }
+
   @Test
   void aDecisionThatChangesNothingCurrentCostsNoSummariserCall() {
     tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
