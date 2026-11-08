@@ -7,7 +7,7 @@ Input locomo.jsonl sha256 6733e0e36b81b1c67a16a7d746b71e58b929fc2bffdd025d932879
   channel hybrid: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
   channel lexical-only: lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
 Nov 08, 2026 11:08:41 AM org.modeljars.ModelJarInstaller reportProgress
-INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
 Nov 08, 2026 11:08:44 AM org.modeljars.ModelJarInstaller reportProgress
 INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
 Nov 08, 2026 11:08:45 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
@@ -15,7 +15,7 @@ INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
 Nov 08, 2026 11:08:45 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
 INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
 Nov 08, 2026 11:08:46 AM org.modeljars.ModelJarInstaller reportProgress
-INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
 Nov 08, 2026 11:08:50 AM org.modeljars.ModelJarInstaller reportProgress
 INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
 Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
