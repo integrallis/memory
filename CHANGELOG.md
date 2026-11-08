@@ -184,6 +184,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     source nor a replaced summary comes back.
   - Not covered here: `DELETE` and scoped forget retire sources too, and what derived records do
     then is #267's derived-record policy (PR #279, not merged).
+- A segment's consolidation tier no longer condenses its first record twice. The server builds the
+  tier on the first record offered to it; the rebuild from the store (#228) already found that
+  record pending, and the offer added it again, so the first section summarised one record twice.
+  An offer of an id that is already pending is now ignored. Found in #276's e2e run.
 - `memory --server` names the embedded store's policy variables (`MEMORY_ADMISSION_*`,
   `MEMORY_ISOLATION_*`) on stderr when they are set, instead of ignoring them silently: against a
   server they configure nothing, since the server applies its own policy (#242). They are not

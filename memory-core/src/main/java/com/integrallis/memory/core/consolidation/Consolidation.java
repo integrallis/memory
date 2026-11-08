@@ -492,6 +492,11 @@ public final class Consolidation {
    */
   public synchronized List<String> onSourceStored(String memoryId, Instant now) {
     Objects.requireNonNull(memoryId, "memoryId");
+    // Already pending: the record whose offer built this tier is in the store, so the rebuild
+    // found it pending before the offer arrived. Adding it again condensed it twice.
+    if (pendingSources.contains(memoryId)) {
+      return List.of();
+    }
     pendingSources.add(memoryId);
     if (pendingSources.size() < sectionSize) {
       return List.of();
