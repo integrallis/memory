@@ -1,0 +1,31 @@
+name: restart-keeps-read-only-attachment
+source: "#222 (class-4 defect hunt, 2026-11-04); attachments #23, AttachmentController.java"
+story: >-
+  A principal attached read-only to a scope stays read-only after the server restarts on the
+  same data directory: the restart does not widen the attachment, and the server still lists it.
+server:
+  config:
+    embedder: gemma
+    persistence: "${dataDir}"
+steps:
+  - request:
+      method: POST
+      path: /api/v1/attachments
+      body: {userId: att-reader, scope: att-reader, mode: READ_ONLY}
+    expect: {status: 200}
+  - remember: {userId: att-reader, authority: AGENT, text: "A note before the restart."}
+    expect: {status: 403}
+  - restart: {}
+  - note: the attachment is still listed after the restart
+    request: {method: GET, path: /api/v1/attachments}
+    expect:
+      status: 200
+      contains: ["default/att-reader -> default/att-reader: READ_ONLY"]
+  - remember: {userId: att-reader, authority: AGENT, text: "A note after the restart."}
+    expect: {status: 403}
+  - note: and asking to widen it is still refused
+    request:
+      method: POST
+      path: /api/v1/attachments
+      body: {userId: att-reader, scope: att-reader, mode: READ_WRITE}
+    expect: {status: 409}
