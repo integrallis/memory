@@ -91,7 +91,9 @@ public final class McpMemoryServerMain {
 
   /**
    * Opens the memory {@link #main} serves: in process, or persisted under the options' data
-   * directory.
+   * directory. A persisted memory is re-indexed before it is returned (#217): the logs replay the
+   * records, but search and duplicate and contradiction detection read indexes that only {@link
+   * Memory#reindexAll()} rebuilds, re-embedding every record as memory-server does at startup.
    *
    * @param options the parsed command line
    * @param embedder the embedder the memory embeds with
@@ -100,7 +102,14 @@ public final class McpMemoryServerMain {
   public static Memory open(Options options, Embedder embedder) {
     var builder = Memory.builder().embedder(embedder);
     options.dataDir().ifPresent(builder::persistentIn);
-    return builder.build();
+    var memory = builder.build();
+    if (options.dataDir().isPresent()) {
+      var restored = memory.reindexAll();
+      if (restored > 0) {
+        System.err.println("[memory-mcp-server] reindexed " + restored + " restored memories");
+      }
+    }
+    return memory;
   }
 
   /**

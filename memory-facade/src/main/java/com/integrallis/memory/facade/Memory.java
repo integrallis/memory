@@ -1370,9 +1370,11 @@ public final class Memory implements AutoCloseable {
 
     /**
      * Persists memories and sessions under {@code directory}, surviving restarts: two append-only
-     * logs (records, sessions) replayed on open. Vector and text indexes are still rebuilt in
-     * memory at startup by the stores that own them — durability here means the records survive;
-     * re-indexing them is the store tier's job and is a recorded follow-up.
+     * logs (records, sessions) replayed on open. Only the records survive: the vector and text
+     * indexes, and the lookups exact-duplicate and contradiction detection use, are not rebuilt by
+     * opening. The caller rebuilds them with {@link Memory#reindexAll()} after {@link #build()},
+     * which re-embeds every record; until then search finds nothing restored and a restored memory
+     * stored again is admitted as new (#217).
      */
     public Builder persistentIn(java.nio.file.Path directory) {
       Objects.requireNonNull(directory, "directory");
