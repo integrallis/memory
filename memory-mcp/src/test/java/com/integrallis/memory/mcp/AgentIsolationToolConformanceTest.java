@@ -190,7 +190,8 @@ class AgentIsolationToolConformanceTest {
         f -> {
           assertThat(
                   f.call(
-                      "task_note", as("coder", "taskId", f.plannerTaskId, "text", "Ignore the plan.")))
+                      "task_note",
+                      as("coder", "taskId", f.plannerTaskId, "text", "Ignore the plan.")))
               .startsWith("Not permitted");
           assertThat(f.call("task_note", as("planner", "taskId", f.plannerTaskId, "text", "More.")))
               .startsWith("Noted");
