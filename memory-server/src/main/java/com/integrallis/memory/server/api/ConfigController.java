@@ -259,6 +259,13 @@ public class ConfigController {
     config.put("sessionRecordsPromoted", String.valueOf(sessionCounters.recordsPromoted.get()));
     config.put("sessionCompactions", String.valueOf(sessionCounters.compactions.get()));
     config.put("sessionMessagesFolded", String.valueOf(sessionCounters.messagesFolded.get()));
+    // What working memory dropped without promoting since start (#294), so a loss is a number on
+    // this page rather than an absence nobody can see.
+    var discards = memory.sessionDiscards();
+    config.put("sessionsExpired", String.valueOf(discards.sessionsExpired()));
+    config.put("sessionStagedExpired", String.valueOf(discards.stagedExpired()));
+    config.put("sessionStagedCleared", String.valueOf(discards.stagedCleared()));
+    config.put("sessionStagedOverwritten", String.valueOf(discards.stagedOverwritten()));
     // The embedder's window is handled, not relayed as a refusal (#65): the policy's name and how
     // often it has been hit, so an arm can report what fraction of its texts were pooled.
     var longTexts = memory.longTexts();
