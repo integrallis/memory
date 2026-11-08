@@ -1,0 +1,102 @@
+{
+  "protocol" : "benchmark-results/2026-11-08-c10-stale-tier/README.md",
+  "summariser" : "verbatim (join with newline)",
+  "embedder" : "feature hashing, 256 dimensions",
+  "admission" : "AdmissionSettings.defaults()",
+  "routing" : "Consolidation.onAdmission",
+  "tiers" : {
+    "server" : {
+      "section" : 8,
+      "arc" : 6
+    },
+    "fine" : {
+      "section" : 2,
+      "arc" : 6
+    }
+  },
+  "subset" : "only=memoryagentbench-cr tiers=server",
+  "datasets" : {
+    "memoryagentbench-cr" : {
+      "file" : "mab-cr-claims.json",
+      "sha256" : "9ade82af975016088500f4123e3e778a34cfb2376cde956eb1c28f25372d6606",
+      "dataset" : "ai-hyz/MemoryAgentBench",
+      "revision" : "7ea066982b140a19337e17e60d45d4076e042faf",
+      "contexts" : [ {
+        "label" : "6k",
+        "contextSha256" : "e46cb14b53eedd71bf92762974a597d46b001157b6b769c03865dee9641818a1",
+        "statements" : 455,
+        "keyedStatements" : 374,
+        "unmatchedStatements" : 81,
+        "questions" : 200
+      }, {
+        "label" : "32k",
+        "contextSha256" : "2a44d6ad3264a775596fe6de01994d6b348280303fdd964f82288e2c476a7409",
+        "statements" : 2310,
+        "keyedStatements" : 1708,
+        "unmatchedStatements" : 602,
+        "questions" : 200
+      }, {
+        "label" : "64k",
+        "contextSha256" : "e2789821b46e66262caa5dd3bfb94d180576212e81819ec283a3e1dfdeabcf80",
+        "statements" : 4580,
+        "keyedStatements" : 3426,
+        "unmatchedStatements" : 1154,
+        "questions" : 200
+      }, {
+        "label" : "262k",
+        "contextSha256" : "9c8ce1ed911d25a3c9d52e5758d9a8d23fa769ded88c5e59dbc1e1a3f6eb1f10",
+        "statements" : 18332,
+        "keyedStatements" : 13542,
+        "unmatchedStatements" : 4790,
+        "questions" : 200
+      } ],
+      "cells" : {
+        "server" : {
+          "units" : {
+            "questions" : {
+              "scored" : 205,
+              "stale" : 0,
+              "staleRate" : 0.0,
+              "stale_section" : 0,
+              "staleRate_section" : 0.0,
+              "stale_arc" : 0,
+              "staleRate_arc" : 0.0,
+              "stale_global" : 0,
+              "staleRate_global" : 0.0
+            },
+            "keys" : {
+              "scored" : 7344,
+              "stale" : 4,
+              "staleRate" : 5.45E-4,
+              "stale_section" : 4,
+              "staleRate_section" : 5.45E-4,
+              "stale_arc" : 4,
+              "staleRate_arc" : 5.45E-4,
+              "stale_global" : 0,
+              "staleRate_global" : 0.0
+            }
+          },
+          "questionCounts" : {
+            "multi-hop scored" : 1,
+            "multi-hop unmapped" : 399,
+            "single-hop scored" : 204,
+            "single-hop unmapped" : 196
+          },
+          "written" : 25677,
+          "decisions" : {
+            "Admitted" : 14801,
+            "Contradicts" : 7345,
+            "ExactDuplicate" : 516,
+            "NearDuplicate" : 3015
+          },
+          "sourcesCondensedIntoASection" : 25157,
+          "currentSummaries" : 3672,
+          "currentSummariesDerivedFromASupersededSource" : 0,
+          "summariserCalls" : 26109,
+          "keysWhereStoreDisagreesWithExactParse" : 0,
+          "keysWithMoreThanOneOpenReading" : 0
+        }
+      }
+    }
+  }
+}

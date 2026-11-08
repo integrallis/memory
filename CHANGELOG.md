@@ -122,7 +122,7 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   near duplicate and an update (`PUT`) never reached it, and a summary that had condensed the
   superseded reading kept serving it after the store had moved on. Measured before and after on
   LongMemEval-S knowledge-update and MemoryAgentBench conflict resolution
-  (`benchmark-results/2026-11-08-c10-stale-tier`, E123).
+  (`benchmark-results/2026-11-08-c10-stale-tier`, E126).
   - `Consolidation.onAdmission` is now the one place that decides what reaches the tier; the
     server's single-store, fact and update paths all call it. A `Contradicts` decision first
     retires the reading it superseded from the tier, then offers the correction. `NearDuplicate`
