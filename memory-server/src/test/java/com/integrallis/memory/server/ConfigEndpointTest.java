@@ -79,6 +79,12 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.facts", is("false")))
         .andExpect(jsonPath("$.data.graphHops", is("3")))
         .andExpect(jsonPath("$.data.consolidation", is("false")))
+        .andExpect(
+            jsonPath(
+                "$.data.compaction",
+                is(
+                    "authority=CONSOLIDATION policy=may-supersede(consolidate:+may-admit)"
+                        + " trust=admission-gate pins=kept refusals=journalled")))
         // the dreaming job contract (#27): which proposal format this build reads and writes
         .andExpect(jsonPath("$.data.dreamContract", is("1")))
         // dreaming triggers (#30): every one off by default, nothing fired, no run yet

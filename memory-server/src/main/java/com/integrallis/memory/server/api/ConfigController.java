@@ -467,6 +467,8 @@ public class ConfigController {
     }
     // Who may admit and who may supersede, per scope (#22), read from the store that enforces it.
     config.put("admissionPolicy", memory.engine().writePolicies().describe());
+    // The gates compaction passes through (#268): the same policy, trust gate and pins.
+    config.put("compaction", com.integrallis.memory.core.Compaction.describeGates());
     // Which principals are attached to which scopes, and how (#23).
     config.put("attachments", memory.secured().attachments().describe());
     // Kept under the data directory (#222), or for the life of the process without one.
