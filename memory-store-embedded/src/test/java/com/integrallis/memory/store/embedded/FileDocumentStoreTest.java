@@ -94,6 +94,62 @@ class FileDocumentStoreTest {
   }
 
   @Test
+  void writesAfterATornTailSurviveTheNextReopen() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k1", "one");
+      store.put("k2", "two");
+    }
+    Files.writeString(
+        log(), "1:P 2:k3 0: 99:trunc", StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+
+    try (var reopened = new FileDocumentStore(log())) {
+      reopened.put("k4", "four");
+      reopened.put("k5", "five");
+    }
+
+    try (var again = new FileDocumentStore(log())) {
+      assertThat(again.get("k1")).contains("one");
+      assertThat(again.get("k2")).contains("two");
+      assertThat(again.get("k3")).isEmpty();
+      assertThat(again.get("k4")).contains("four");
+      assertThat(again.get("k5")).contains("five");
+    }
+  }
+
+  /**
+   * A crash can stop an append at any byte, including inside a multi-byte character and just
+   * before the terminating newline. Whatever the offset, the records before the tear survive, the
+   * torn one does not, and records written after the reopen survive the next reopen.
+   */
+  @Test
+  void aLogCutAtEveryByteOfItsLastRecordKeepsLaterWrites() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k1", "one");
+      store.put("k2", "two");
+    }
+    var intact = Files.readAllBytes(log());
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k3", "caf\u00e9 \u2014 line\nbreak \ud83d\ude00");
+    }
+    var full = Files.readAllBytes(log());
+    for (var cut = intact.length; cut < full.length; cut++) {
+      Files.write(log(), java.util.Arrays.copyOf(full, cut));
+      try (var reopened = new FileDocumentStore(log())) {
+        assertThat(reopened.get("k3")).as("cut at %d", cut).isEmpty();
+        reopened.put("k4", "four");
+        reopened.put("k5", "five");
+      }
+      try (var again = new FileDocumentStore(log())) {
+        assertThat(again.get("k1")).as("cut at %d", cut).contains("one");
+        assertThat(again.get("k2")).as("cut at %d", cut).contains("two");
+        assertThat(again.get("k3")).as("cut at %d", cut).isEmpty();
+        assertThat(again.get("k4")).as("cut at %d", cut).contains("four");
+        assertThat(again.get("k5")).as("cut at %d", cut).contains("five");
+      }
+    }
+  }
+
+  @Test
   void expiryIsRememberedAcrossAReopen() {
     var clock = new AtomicReference<>(Instant.parse("2026-03-01T00:00:00Z"));
     try (var store = new FileDocumentStore(log(), clock::get)) {
