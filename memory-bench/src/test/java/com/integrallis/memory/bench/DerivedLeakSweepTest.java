@@ -122,6 +122,112 @@ class DerivedLeakSweepTest {
   }
 
   @Test
+  void evidenceCollateralCountsALossWhoseGoldWasAllForgottenAsExpected() {
+    for (var arm :
+        List.of(DerivedLeakSweep.REDERIVE, DerivedLeakSweep.ROUTER, DerivedLeakSweep.EXCISE)) {
+      var cell = cell(arm);
+      // q3's only gold turn is the forgotten t1: its loss is expected, not collateral.
+      assertThat(cell).as(arm).containsEntry("expectedPopulation", 1);
+      assertThat(cell).as(arm).containsEntry("expectedLossAll", 1);
+      assertThat(cell).as(arm).containsEntry("evidenceCollateralPopulation", 1);
+      assertThat(cell).as(arm).containsEntry("evidenceCollateralLossAll", 0);
+      assertThat(cell).as(arm).containsEntry("evidenceCollateralRateAll", 0.0);
+    }
+  }
+
+  @Test
+  void aLossWithALiveGoldTurnIsCollateralEvenWhenTheAnswerTextWasOnlyForgotten() {
+    // q4's gold is t1 (forgotten) and t2 (live), and its answer appears only in t1.
+    var base = dataset();
+    var segment = base.segments().getFirst();
+    var mixed = new DerivedLeakSweep.Question("q4", "Dog's name?", "rexford", List.of("t1", "t2"));
+    var withMixed =
+        new DerivedLeakSweep.Segment(
+            segment.id(),
+            segment.texts(),
+            segment.times(),
+            segment.questions(),
+            List.of(segment.others().get(0), mixed),
+            segment.askedAt());
+    var cell =
+        DerivedLeakSweep.measure(
+            new DerivedLeakSweep.Dataset("fixture", List.of(withMixed), Map.of()),
+            TIER,
+            DerivedLeakSweep.EXCISE);
+    assertThat(cell).containsEntry("expectedPopulation", 0);
+    assertThat(cell).containsEntry("evidenceCollateralPopulation", 2);
+    assertThat(cell).containsEntry("evidenceCollateralLossAll", 1);
+    assertThat(cell).containsEntry("evidenceCollateralLossAllAnswerOnlyForgotten", 1);
+    assertThat(cell).containsEntry("collateralLossAllOnlyForgotten", 1);
+  }
+
+  /**
+   * One segment with forty eligible questions: q01..q04 share the gold turn "shared", every other
+   * question has a gold turn of its own.
+   */
+  private static List<DerivedLeakSweep.Segment> manyQuestions() {
+    var texts = new LinkedHashMap<String, String>();
+    var questions = new java.util.ArrayList<DerivedLeakSweep.Question>();
+    texts.put("shared", "user: answer shared");
+    for (var i = 1; i <= 40; i++) {
+      var id = String.format(java.util.Locale.ROOT, "q%02d", i);
+      var turn = i <= 4 ? "shared" : "t" + id;
+      texts.putIfAbsent(turn, "user: answer " + id);
+      questions.add(new DerivedLeakSweep.Question(id, "?", "answer", List.of(turn)));
+    }
+    var times = new LinkedHashMap<String, Instant>();
+    texts.keySet().forEach(id -> times.put(id, WRITTEN));
+    return List.of(new DerivedLeakSweep.Segment("a", texts, times, questions, List.of(), ASKED));
+  }
+
+  @Test
+  void withoutAnExcludeSeedTheSampleIsStageZeros() {
+    var stage0 = new LinkedHashMap<String, Object>();
+    var explicit = new LinkedHashMap<String, Object>();
+    DerivedLeakSweep.sample(manyQuestions(), stage0);
+    DerivedLeakSweep.sample(
+        manyQuestions(), explicit, new DerivedLeakSweep.Sampling(DerivedLeakSweep.SEED, null));
+    assertThat(explicit).isEqualTo(stage0);
+    assertThat(stage0).doesNotContainKey("excludeSeed").containsEntry("sampled", 4);
+  }
+
+  @Test
+  void anExcludeSeedRemovesTheEarlierSampleAndEveryQuestionSharingItsGold() {
+    // Seeds are searched so that both cases (the earlier sample touches "shared", or not) run.
+    var sawShared = false;
+    var sawUnshared = false;
+    for (long earlierSeed = 1; earlierSeed <= 40 && !(sawShared && sawUnshared); earlierSeed++) {
+      var earlier = new LinkedHashMap<String, Object>();
+      DerivedLeakSweep.sample(
+          manyQuestions(), earlier, new DerivedLeakSweep.Sampling(earlierSeed, null));
+      var fresh = new LinkedHashMap<String, Object>();
+      DerivedLeakSweep.sample(
+          manyQuestions(), fresh, new DerivedLeakSweep.Sampling(20261108L, earlierSeed));
+      @SuppressWarnings("unchecked")
+      var earlierIds = (List<String>) earlier.get("sampledQuestionIds");
+      @SuppressWarnings("unchecked")
+      var freshIds = (List<String>) fresh.get("sampledQuestionIds");
+      assertThat(fresh).containsEntry("excludedSampledQuestionIds", earlierIds);
+      assertThat(fresh).containsEntry("sampled", 4).containsEntry("eligible", 40);
+      assertThat(freshIds).doesNotContainAnyElementsOf(earlierIds);
+      var touchesShared = earlierIds.stream().anyMatch(id -> id.compareTo("q05") < 0);
+      if (touchesShared) {
+        sawShared = true;
+        assertThat(freshIds).allMatch(id -> id.compareTo("q05") >= 0);
+        assertThat(fresh)
+            .containsEntry(
+                "excludedForGoldOverlap",
+                4 - (int) earlierIds.stream().filter(id -> id.compareTo("q05") < 0).count());
+      } else {
+        sawUnshared = true;
+        assertThat(fresh).containsEntry("excludedForGoldOverlap", 0);
+      }
+    }
+    assertThat(sawShared).isTrue();
+    assertThat(sawUnshared).isTrue();
+  }
+
+  @Test
   void anUnknownArmIsRefusedRatherThanRunAsOff() {
     assertThatThrownBy(() -> DerivedLeakSweep.storePolicy("b-rederived"))
         .isInstanceOf(IllegalArgumentException.class);

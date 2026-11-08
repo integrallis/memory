@@ -340,6 +340,10 @@ tasks.register<JavaExec>("derivedLeakSweep") {
     val datasets =
         providers.gradleProperty("memoryDatasets").map { File(it) }
             .getOrElse(rootProject.projectDir.resolveSibling("memory-datasets"))
+    // #267 stage 0b: another sampling seed, and the seed whose forget set is excluded. Unset, the
+    // sample is stage 0's (seed 267, nothing excluded).
+    providers.gradleProperty("leakSeed").orNull?.let { systemProperty("leak.seed", it) }
+    providers.gradleProperty("leakExcludeSeed").orNull?.let { systemProperty("leak.excludeSeed", it) }
     args(
         rootProject.layout.projectDirectory
             .file("$outDir/result-$label.json").asFile.absolutePath,
