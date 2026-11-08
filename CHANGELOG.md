@@ -73,6 +73,12 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- A consolidation tier rebuilt after a restart no longer reuses summary ids and overwrites the
+  summaries stored under them (#227). Each tier numbered its sections and arcs from 1, and tiers
+  are built lazily per segment, so after a restart the first section was `sum-s1` again and its
+  admission replaced the stored `sum-s1`, text and `derivedFrom` trail included. The counters now
+  skip every id the store already holds; existing ids are unchanged. Only reached with
+  `memory.server.consolidation.enabled=true`. `ConsolidationTest` (memory-core).
 - memory-mcp-server serves what it persisted under `--data-dir` after a restart (#217).
   `McpMemoryServerMain.open` now calls `Memory.reindexAll()` when a data directory is given, as
   memory-server, the CLI and Spring AI already did. Before, the logs replayed the records but no
