@@ -328,6 +328,7 @@ UNCOVERED_REASON = {
     "2026-11-04-w3.8-gold-survival": "lifecycle gold-survival check, not an accuracy arm",
     "2026-11-05-embedder-quality-184": "retrieval recall/MRR of candidate default embedders (#184 section 4.1); not a reader-scored arm",
     "2026-11-07-derived-leak": "derived-record leak rate after a sampled forget, per derived-source policy (#267); not a reader-scored arm",
+    "2026-11-08-derived-leak-stage0": "#267 stage 0 (C8): leak and collateral loss after a sampled forget, per serving arm; not a reader-scored arm",
 }
 
 
