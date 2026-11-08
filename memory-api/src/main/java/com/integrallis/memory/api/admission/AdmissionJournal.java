@@ -158,7 +158,16 @@ public interface AdmissionJournal {
      * marked {@code staleSource} naming the source, and a {@code STALE_SOURCE} review item asks for
      * it to be re-derived or retired. The entry's {@code otherId} is the retired source.
      */
-    STALE_SOURCE
+    STALE_SOURCE,
+    /**
+     * A task scope was settled (#292). The entry's {@code recordId} is {@code (task)}, its {@code
+     * otherId} the task id, its authority the one the settlement carried, and its detail names the
+     * outcome, how the staged notes were settled (promoted, merged into the parent task, or
+     * discarded), the counts, and any evidence the success declared. Each promoted note also wrote
+     * its own admission line, and each discarded one its own RETIRED line; this one ties them
+     * together.
+     */
+    TASK_SETTLED
   }
 
   /**

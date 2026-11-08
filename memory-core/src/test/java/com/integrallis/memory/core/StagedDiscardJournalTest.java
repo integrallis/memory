@@ -351,6 +351,6 @@ class StagedDiscardJournalTest {
     // Admission journalled each candidate on its own path; none of them is a discard.
     assertThat(lines).extracting(AdmissionJournal.Entry::recordId).contains("x-a", "x-b");
     assertThat(heard).isEmpty();
-    assertThat(sessions.discards()).isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0));
+    assertThat(sessions.discards()).isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0, 0, 0, 0));
   }
 }
