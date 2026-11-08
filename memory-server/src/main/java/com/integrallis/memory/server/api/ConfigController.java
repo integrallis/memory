@@ -266,6 +266,11 @@ public class ConfigController {
     config.put("sessionStagedExpired", String.valueOf(discards.stagedExpired()));
     config.put("sessionStagedCleared", String.valueOf(discards.stagedCleared()));
     config.put("sessionStagedOverwritten", String.valueOf(discards.stagedOverwritten()));
+    // Task scopes (#292): the outcome gate, and the staged notes each kind of task end discarded.
+    config.put("taskOutcomeGate", String.valueOf(memory.taskOutcomeGate()));
+    config.put("sessionStagedFailed", String.valueOf(discards.stagedFailed()));
+    config.put("sessionStagedAbandoned", String.valueOf(discards.stagedAbandoned()));
+    config.put("sessionStagedUnverified", String.valueOf(discards.stagedUnverified()));
     // The embedder's window is handled, not relayed as a refusal (#65): the policy's name and how
     // often it has been hit, so an arm can report what fraction of its texts were pooled.
     var longTexts = memory.longTexts();

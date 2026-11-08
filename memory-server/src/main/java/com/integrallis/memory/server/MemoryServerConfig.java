@@ -509,6 +509,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
       @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
+      @Value("${memory.server.tasks.outcome-gate:false}") boolean taskOutcomeGate,
       com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary,
@@ -520,7 +521,10 @@ public class MemoryServerConfig {
             .embedder(embedder)
             .types(types)
             .retrieval(retrieval)
-            .dreaming(dreamTriggers);
+            .dreaming(dreamTriggers)
+            // Task scopes (#292): promote only a verified success when on. Off by default, so the
+            // scope ships as hygiene; /config reports it as taskOutcomeGate.
+            .taskOutcomeGate(taskOutcomeGate);
     // The dreaming job (#29): a Dream bean when the application defines one, otherwise the
     // identity stage alone. /config reports which ("dreaming.dream").
     dreams.ifAvailable(builder::dream);

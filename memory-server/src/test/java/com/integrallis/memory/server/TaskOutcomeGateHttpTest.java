@@ -116,8 +116,7 @@ class TaskOutcomeGateHttpTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
-                        Map.of(
-                            "userId", "gate", "outcome", "succeeded", "authority", "VERIFIER"))))
+                        Map.of("userId", "gate", "outcome", "succeeded", "authority", "VERIFIER"))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.settlement").value("PROMOTED"))
         .andExpect(jsonPath("$.data.gateRefused").value(false));
