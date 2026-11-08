@@ -18,7 +18,7 @@
   450/500  R@5 so far 0.9667
   475/500  R@5 so far 0.9663
   500/500  R@5 so far 0.9660
-R@5: 0.9660 over 500 questions -> /private/tmp/work-501/-Users-briansam-bodden-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/mempalace-calib/ours_raw_session_full500.jsonl
+R@5: 0.9660 over 500 questions -> /private/tmp/work-501/-Users-<user>-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/mempalace-calib/ours_raw_session_full500.jsonl
 exit=0
 compared 500 questions: identical top-5 sets 500, identical top-5 order 500
 R@5 ours 0.9660  theirs 0.9660  difference +0.00 points

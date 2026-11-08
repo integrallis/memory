@@ -9,7 +9,7 @@ WARNING: Using incubator modules: jdk.incubator.vector
 
  :: Spring Boot ::                (v4.1.0)
 
-2026-11-01T22:39:24.573-07:00  INFO 19288 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : Starting MemoryServerApplication v0.0.1-SNAPSHOT using Java 25.0.3 with PID 19288 (~/Code/java-ai/projects/memory-w1.4/memory-server/build/libs/memory-server-0.0.1-SNAPSHOT.jar started by briansam-bodden in ~/Code/java-ai/projects/memory-78)
+2026-11-01T22:39:24.573-07:00  INFO 19288 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : Starting MemoryServerApplication v0.0.1-SNAPSHOT using Java 25.0.3 with PID 19288 (~/Code/java-ai/projects/memory-w1.4/memory-server/build/libs/memory-server-0.0.1-SNAPSHOT.jar started by <user> in ~/Code/java-ai/projects/memory-78)
 2026-11-01T22:39:24.580-07:00  INFO 19288 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : No active profile set, falling back to 1 default profile: "default"
 2026-11-01T22:39:26.240-07:00  INFO 19288 --- [memory-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8768 (http)
 2026-11-01T22:39:26.260-07:00  INFO 19288 --- [memory-server] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
@@ -23,9 +23,9 @@ WARNING: Using incubator modules: jdk.incubator.vector
 2026-11-01T22:39:29.938-07:00  INFO 19288 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
 [memory-server] embedder tier: gemma x2 pooled (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1)
 [memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
-[memory-server] persistence: /private/tmp/work-501/-Users-briansam-bodden-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/run78-data
+[memory-server] persistence: /private/tmp/work-501/-Users-<user>-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/run78-data
 [memory-server] index: vectors dim=768 storage=mmap
-[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/private/tmp/work-501/-Users-briansam-bodden-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/run78-data index=vectors
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=/private/tmp/work-501/-Users-<user>-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/run78-data index=vectors
 [memory-server] erasure: endpoint=disabled, authority=none (deny)
 [memory-server] trust: uniform (everything REPORTED)
 [memory-server] trunks: strategy=fixed maxHops=3

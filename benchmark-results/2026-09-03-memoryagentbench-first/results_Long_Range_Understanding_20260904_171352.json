@@ -10,7 +10,7 @@
     "max_questions": null,
     "store_workers": 3,
     "lru_mode": "tier",
-    "output_dir": "/private/tmp/work-501/-Users-briansam-bodden-Code-java-ai/e140825f-5450-4195-9110-9c9032624956/scratchpad/mab-ours"
+    "output_dir": "/private/tmp/work-501/-Users-<user>-Code-java-ai/e140825f-5450-4195-9110-9c9032624956/scratchpad/mab-ours"
   },
   "total_samples": 10,
   "individual_results": [

@@ -21,7 +21,7 @@
     "trunk": false,
     "graph_walk": true,
     "lru_mode": "flat",
-    "output_dir": "/private/tmp/work-501/-Users-briansam-bodden-Code-java-ai/e140825f-5450-4195-9110-9c9032624956/scratchpad/results_bench"
+    "output_dir": "/private/tmp/work-501/-Users-<user>-Code-java-ai/e140825f-5450-4195-9110-9c9032624956/scratchpad/results_bench"
   },
   "run_tag": "bench_prompt",
   "server_config": {
