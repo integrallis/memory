@@ -36,7 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A torn tail repaired when the server opened its data directory is reported on {@code
- * /api/v1/config}, byte for byte (#229), and a clean log reports zero: the repair is never silent.
+ * /api/v1/config}, byte for byte (#229, #234), and a clean log reports zero: the repair is never
+ * silent.
  */
 class TornLogRecoveryReportedTest {
 
@@ -47,13 +48,14 @@ class TornLogRecoveryReportedTest {
 
   @TempDir Path temp;
 
-  private static ConfigurableApplicationContext boot(Path data) {
+  private static ConfigurableApplicationContext boot(Path data, String... more) {
     var all =
         new ArrayList<>(
             List.of(
                 "--server.port=0",
                 "--memory.server.index=brute",
                 "--memory.server.data-dir=" + data));
+    all.addAll(List.of(more));
     return new SpringApplicationBuilder(
             MemoryServerApplication.class,
             StructuredServerIntegrationTest.DeterministicInference.class)
@@ -98,6 +100,22 @@ class TornLogRecoveryReportedTest {
     }
     try (var app = boot(data)) {
       assertThat(config(app).get("recovery.memories.tornBytesDropped").asString()).isEqualTo("0");
+    }
+  }
+
+  @Test
+  void aTornJournalLineIsReportedOnConfig() throws Exception {
+    var data = temp.resolve("data");
+    var journal = temp.resolve("journal.ndjson");
+    var torn = "{\"v\":1,\"seq\":";
+    Files.writeString(journal, torn, StandardCharsets.UTF_8);
+    try (var app = boot(data, "--memory.server.audit.journal=" + journal)) {
+      assertThat(config(app).get("recovery.journal.tornBytesDropped").asString())
+          .isEqualTo(String.valueOf(torn.length()));
+    }
+    assertThat(Files.size(journal)).isZero();
+    try (var app = boot(data)) {
+      assertThat(config(app).get("recovery.journal.tornBytesDropped")).isNull();
     }
   }
 }

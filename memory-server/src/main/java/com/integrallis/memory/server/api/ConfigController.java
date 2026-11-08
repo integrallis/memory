@@ -459,6 +459,12 @@ public class ConfigController {
     config.put("trust", trustPolicy.describe());
     config.put("trunks", trunks.describe());
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
+    if (journalFile != null && !journalFile.isBlank()) {
+      // A torn final line cut off when the journal was opened (#234).
+      config.put(
+          "recovery.journal.tornBytesDropped",
+          String.valueOf(memory.engine().journalTornBytesDropped()));
+    }
     // Who may admit and who may supersede, per scope (#22), read from the store that enforces it.
     config.put("admissionPolicy", memory.engine().writePolicies().describe());
     // Which principals are attached to which scopes, and how (#23).

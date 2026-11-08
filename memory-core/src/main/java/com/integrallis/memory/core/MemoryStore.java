@@ -551,6 +551,15 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * How many bytes of a torn final line opening the admission journal cut off (#234), 0 when it was
+   * intact or no journal is installed.
+   */
+  public long journalTornBytesDropped() {
+    var current = journal;
+    return current == null ? 0 : current.tornBytesDropped();
+  }
+
+  /**
    * Where admission decisions are recorded, or null for nowhere.
    *
    * <p>Null rather than {@link AdmissionJournal#none()} so the hot path skips the call entirely
