@@ -15,7 +15,7 @@ cov@B = mean share of a question's gold turns inside the context served at a bud
 | merge:observation | 1535 | 0.725 | +111.9 | 0.321 | +39.0 | 0.833 | +69.2 | 0.363 | +19.0 | 0.966 | +7.0 | 0.395 | +2.0 | 0.696 | 373 | 0.555 |
 | only:summary | 1535 | 0.793 | +215.9 | 0.200 | -146.0 | 0.997 | +321.2 | 0.238 | -173.0 | 1.000 | +59.8 | 0.238 | -240.0 | 0.845 | 1290 | 0.637 |
 | fused:summary | 1535 | 0.733 | +123.5 | 0.314 | +29.0 | 0.841 | +81.1 | 0.373 | +34.0 | 0.967 | +9.5 | 0.431 | +57.0 | 0.701 | 464 | 0.507 |
-| expand:summary | not run | | | | | | | | | | | | | | | |
+| expand:summary | 1535 | 0.685 | +49.6 | 0.305 | +15.0 | 0.824 | +54.8 | 0.364 | +21.0 | 0.963 | +3.2 | 0.397 | +5.0 | 0.701 | 1134 | 0.507 |
 
 Mean tokens served at each budget, and queries whose ranking ran out first:
 
@@ -28,6 +28,7 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 | merge:observation | 980 | 0 | 3980 | 0 | 13537 | 81 |
 | only:summary | 931 | 0 | 3502 | 1383 | 3525 | 1535 |
 | fused:summary | 972 | 0 | 3970 | 0 | 13569 | 0 |
+| expand:summary | 979 | 0 | 3979 | 0 | 13536 | 81 |
 
 **locomo, lexical-only**
 
@@ -40,7 +41,7 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 | merge:observation | 1535 | 0.688 | +126.5 | 0.305 | +46.0 | 0.798 | +99.1 | 0.350 | +25.0 | 0.935 | +45.6 | 0.386 | +8.0 | 0.604 | 397 | 0.464 |
 | only:summary | 1535 | 0.724 | +181.1 | 0.182 | -143.0 | 0.990 | +393.7 | 0.237 | -149.0 | 0.991 | +131.9 | 0.237 | -220.0 | 0.780 | 1318 | 0.566 |
 | fused:summary | 1535 | 0.757 | +231.7 | 0.303 | +43.0 | 0.901 | +257.2 | 0.373 | +59.0 | 0.987 | +125.1 | 0.426 | +70.0 | 0.682 | 556 | 0.454 |
-| expand:summary | not run | | | | | | | | | | | | | | | |
+| expand:summary | 1535 | 0.628 | +33.5 | 0.293 | +27.0 | 0.809 | +115.8 | 0.356 | +33.0 | 0.937 | +48.6 | 0.396 | +24.0 | 0.682 | 1753 | 0.454 |
 
 Mean tokens served at each budget, and queries whose ranking ran out first:
 
@@ -53,6 +54,7 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 | merge:observation | 977 | 0 | 3972 | 8 | 13153 | 185 |
 | only:summary | 930 | 6 | 3442 | 1389 | 3463 | 1535 |
 | fused:summary | 960 | 0 | 3958 | 4 | 13305 | 97 |
+| expand:summary | 979 | 0 | 3978 | 1 | 13478 | 104 |
 
 **locomo, per category, hybrid: Δ vs raw in question-equivalents (coverage / containment)**
 
@@ -76,6 +78,9 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 | fused:summary | 1000 | +17.8 / +1.0 | +26.7 / +18.0 | +7.9 / -1.0 | +71.2 / +11.0 |
 | fused:summary | 4000 | +10.8 / +1.0 | +20.8 / +25.0 | +4.3 / +0.0 | +45.2 / +8.0 |
 | fused:summary | 13600 | +2.5 / +6.0 | +2.3 / +39.0 | +1.2 / +0.0 | +3.5 / +12.0 |
+| expand:summary | 1000 | +4.0 / +2.0 | +13.7 / -1.0 | +1.8 / -2.0 | +30.2 / +16.0 |
+| expand:summary | 4000 | +3.2 / +3.0 | +13.5 / +3.0 | +1.4 / +0.0 | +36.7 / +15.0 |
+| expand:summary | 13600 | +1.0 / +0.0 | +1.0 / +0.0 | -2.3 / +1.0 | +3.5 / +4.0 |
 
 ## longmemeval-s
 
@@ -143,9 +148,29 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 
 ### C3 (#281)
 
-C3: pending, arms not run: expand:summary
+- only:observation @ 1000: coverage +82.8 q-eq overall (i yes); categories multi-hop +75.4, temporal +21.1, open-domain +7.9, single-hop -21.5 (ii yes, iii no); containment +13.0 q-eq (iv yes) -> does not advance
+- only:observation @ 4000: coverage +17.0 q-eq overall (i yes); categories multi-hop +72.1, temporal +9.7, open-domain +17.6, single-hop -82.3 (ii yes, iii no); containment -39.0 q-eq (iv no) -> does not advance
+- only:observation @ 13600: coverage -235.6 q-eq overall (i no); categories multi-hop -26.0, temporal -32.2, open-domain -9.4, single-hop -168.0 (ii no, iii no); containment -104.0 q-eq (iv no) -> does not advance
+- fused:observation @ 1000: coverage +109.3 q-eq overall (i yes); categories multi-hop +29.7, temporal +24.7, open-domain +1.9, single-hop +53.0 (ii yes, iii yes); containment +81.0 q-eq (iv yes) -> ADVANCES
+- fused:observation @ 4000: coverage +44.3 q-eq overall (i yes); categories multi-hop +19.8, temporal +10.7, open-domain -0.2, single-hop +14.0 (ii yes, iii yes); containment +57.0 q-eq (iv yes) -> ADVANCES
+- fused:observation @ 13600: coverage -14.8 q-eq overall (i no); categories multi-hop -6.2, temporal +0.5, open-domain -4.1, single-hop -5.0 (ii no, iii no); containment +50.0 q-eq (iv yes) -> does not advance
+- expand:observation @ 1000: coverage +109.7 q-eq overall (i yes); categories multi-hop +28.1, temporal +24.7, open-domain +1.9, single-hop +55.0 (ii yes, iii yes); containment +28.0 q-eq (iv yes) -> ADVANCES
+- expand:observation @ 4000: coverage +60.0 q-eq overall (i yes); categories multi-hop +24.1, temporal +13.4, open-domain +2.5, single-hop +20.0 (ii yes, iii yes); containment +12.0 q-eq (iv yes) -> ADVANCES
+- expand:observation @ 13600: coverage +11.1 q-eq overall (i yes); categories multi-hop +6.1, temporal +2.8, open-domain -0.8, single-hop +3.0 (ii yes, iii yes); containment +1.0 q-eq (iv yes) -> ADVANCES
+- merge:observation @ 1000: coverage +111.9 q-eq overall (i yes); categories multi-hop +18.4, temporal +18.7, open-domain -0.1, single-hop +75.0 (ii yes, iii yes); containment +39.0 q-eq (iv yes) -> ADVANCES
+- merge:observation @ 4000: coverage +69.2 q-eq overall (i yes); categories multi-hop +16.4, temporal +12.4, open-domain +0.4, single-hop +40.0 (ii yes, iii yes); containment +19.0 q-eq (iv yes) -> ADVANCES
+- merge:observation @ 13600: coverage +7.0 q-eq overall (i yes); categories multi-hop +4.5, temporal +3.2, open-domain -1.8, single-hop +1.0 (ii yes, iii yes); containment +2.0 q-eq (iv yes) -> ADVANCES
+- only:summary @ 1000: coverage +215.9 q-eq overall (i yes); categories multi-hop +79.1, temporal +33.4, open-domain +21.2, single-hop +82.2 (ii yes, iii yes); containment -146.0 q-eq (iv no) -> does not advance
+- only:summary @ 4000: coverage +321.2 q-eq overall (i yes); categories multi-hop +129.6, temporal +53.2, open-domain +44.1, single-hop +94.2 (ii yes, iii yes); containment -173.0 q-eq (iv no) -> does not advance
+- only:summary @ 13600: coverage +59.8 q-eq overall (i yes); categories multi-hop +28.0, temporal +8.9, open-domain +14.4, single-hop +8.5 (ii yes, iii yes); containment -240.0 q-eq (iv no) -> does not advance
+- fused:summary @ 1000: coverage +123.5 q-eq overall (i yes); categories multi-hop +17.8, temporal +26.7, open-domain +7.9, single-hop +71.2 (ii yes, iii yes); containment +29.0 q-eq (iv yes) -> ADVANCES
+- fused:summary @ 4000: coverage +81.1 q-eq overall (i yes); categories multi-hop +10.8, temporal +20.8, open-domain +4.3, single-hop +45.2 (ii yes, iii yes); containment +34.0 q-eq (iv yes) -> ADVANCES
+- fused:summary @ 13600: coverage +9.5 q-eq overall (i yes); categories multi-hop +2.5, temporal +2.3, open-domain +1.2, single-hop +3.5 (ii yes, iii yes); containment +57.0 q-eq (iv yes) -> ADVANCES
+- expand:summary @ 1000: coverage +49.6 q-eq overall (i yes); categories multi-hop +4.0, temporal +13.7, open-domain +1.8, single-hop +30.2 (ii yes, iii yes); containment +15.0 q-eq (iv yes) -> ADVANCES
+- expand:summary @ 4000: coverage +54.8 q-eq overall (i yes); categories multi-hop +3.2, temporal +13.5, open-domain +1.4, single-hop +36.7 (ii yes, iii yes); containment +21.0 q-eq (iv yes) -> ADVANCES
+- expand:summary @ 13600: coverage +3.2 q-eq overall (i yes); categories multi-hop +1.0, temporal +1.0, open-domain -2.3, single-hop +3.5 (ii yes, iii no); containment +5.0 q-eq (iv yes) -> does not advance
 
-**C3 verdict: pending**
+**C3 verdict: advance: fused:observation@1000, fused:observation@4000, expand:observation@1000, expand:observation@4000, expand:observation@13600, merge:observation@1000, merge:observation@4000, merge:observation@13600, fused:summary@1000, fused:summary@4000, fused:summary@13600, expand:summary@1000, expand:summary@4000**
 
 ### C5 (#266)
 
