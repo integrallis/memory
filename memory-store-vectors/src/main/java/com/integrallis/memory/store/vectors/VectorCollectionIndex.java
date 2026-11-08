@@ -30,6 +30,7 @@ import com.integrallis.vectors.db.storage.FileFormat;
 import com.integrallis.vectors.db.storage.RecipeStore;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -293,6 +294,50 @@ public final class VectorCollectionIndex implements VectorIndex {
       builder.embeddingRecipe(recipe);
     }
     return builder.build();
+  }
+
+  /**
+   * Whether {@code storageRoot} holds a vectors collection: a directory with at least one
+   * generation in it. A missing or empty directory does not.
+   */
+  public static boolean holdsCollection(Path storageRoot) {
+    Objects.requireNonNull(storageRoot, "storageRoot");
+    if (!Files.isDirectory(storageRoot)) {
+      return false;
+    }
+    try (var entries = Files.list(storageRoot)) {
+      return entries.anyMatch(
+          p -> p.getFileName().toString().startsWith(FileFormat.GENERATION_DIR_PREFIX));
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot list " + storageRoot, e);
+    }
+  }
+
+  /**
+   * The recipe the collection under {@code storageRoot} records, read from its sidecar without
+   * opening the collection, or empty when there is no sidecar (#199).
+   *
+   * <p>This is how a caller learns the collection's dimension before it has an embedder to ask: a
+   * collection cannot be opened without its dimension, and asking a model for it means loading the
+   * model. The read is <em>not</em> a verification. The manifest's anchor is checked only when the
+   * collection is opened, so the result is for choosing the dimension and naming the model in a
+   * message; {@link #persistentIn(Path, EmbeddingRecipe)} is still what compares recipes and
+   * refuses a mismatch.
+   *
+   * @throws UncheckedIOException if the sidecar exists and cannot be read or decoded
+   */
+  public static Optional<EmbeddingRecipe> recordedRecipe(Path storageRoot) {
+    Objects.requireNonNull(storageRoot, "storageRoot");
+    var sidecar = storageRoot.resolve(FileFormat.RECIPE_FILE);
+    if (!Files.isRegularFile(sidecar)) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(
+          RecipeStore.codec().decode(Files.readString(sidecar, StandardCharsets.UTF_8)));
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot read the embedding recipe " + sidecar, e);
+    }
   }
 
   private static boolean looksLikeCollection(Path storageRoot) {
