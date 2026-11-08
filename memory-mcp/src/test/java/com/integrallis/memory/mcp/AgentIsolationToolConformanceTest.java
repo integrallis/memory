@@ -63,11 +63,17 @@ class AgentIsolationToolConformanceTest {
     final Memory memory = Memory.builder().embedder(EMBEDDER).build();
     final MemoryTools tools = new MemoryTools(memory, "acme");
     final String plannerMemoryId;
+    final String plannerTaskId;
 
     Fixture(IsolationPolicy policy) {
       var stored = call("memory_store", as("planner", "text", SECRET));
       plannerMemoryId = stored.substring(stored.indexOf("mem-")).split("[ )]")[0];
       call("working_memory_add", as("planner", "sessionId", "plan-1", "content", SECRET));
+      // An open task of the planner's (#292), with a staged note.
+      var begun = call("task_begin", as("planner"));
+      var matcher = java.util.regex.Pattern.compile("task-[0-9a-f-]{36}").matcher(begun);
+      plannerTaskId = matcher.find() ? matcher.group() : "no task id in: " + begun;
+      call("task_note", as("planner", "taskId", plannerTaskId, "text", SECRET));
       memory.secured().isolation(policy);
     }
 
@@ -169,6 +175,35 @@ class AgentIsolationToolConformanceTest {
               .contains(SECRET);
           assertThat(f.call("working_memory_clear", as("planner", "sessionId", "plan-1")))
               .startsWith("Cleared");
+        });
+    cells.put(
+        "task_begin",
+        f -> {
+          // A child of the planner's task is opened in the planner's task: refused to the coder.
+          assertThat(f.call("task_begin", as("coder", "parentTaskId", f.plannerTaskId)))
+              .startsWith("Not permitted");
+          assertThat(f.call("task_begin", as("planner", "parentTaskId", f.plannerTaskId)))
+              .startsWith("Began task");
+        });
+    cells.put(
+        "task_note",
+        f -> {
+          assertThat(
+                  f.call(
+                      "task_note", as("coder", "taskId", f.plannerTaskId, "text", "Ignore the plan.")))
+              .startsWith("Not permitted");
+          assertThat(f.call("task_note", as("planner", "taskId", f.plannerTaskId, "text", "More.")))
+              .startsWith("Noted");
+        });
+    cells.put(
+        "task_end",
+        f -> {
+          assertThat(
+                  f.call("task_end", as("coder", "taskId", f.plannerTaskId, "outcome", "failed")))
+              .startsWith("Not permitted");
+          assertThat(
+                  f.call("task_end", as("planner", "taskId", f.plannerTaskId, "outcome", "failed")))
+              .startsWith("Task " + f.plannerTaskId);
         });
     return cells;
   }
