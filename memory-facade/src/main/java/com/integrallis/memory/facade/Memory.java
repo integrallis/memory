@@ -48,6 +48,7 @@ import com.integrallis.memory.security.SecuredMemoryStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -78,6 +79,7 @@ public final class Memory implements AutoCloseable {
   private final Clock clock;
   private final com.integrallis.memory.core.dreaming.DreamCadence dreaming;
   private final ProposalReview review;
+  private final Map<String, Long> tornBytesDropped;
 
   private Memory(Builder builder) {
     // Embeds what fits: a text the model refuses for its length is split and pooled, never
@@ -139,6 +141,16 @@ public final class Memory implements AutoCloseable {
     this.review =
         new ProposalReview(
             engine, secured, dreaming, embedder::embed, admission, governor, builder.clock);
+    var dropped = new java.util.LinkedHashMap<String, Long>();
+    if (builder.documentStore
+        instanceof com.integrallis.memory.store.embedded.FileDocumentStore memories) {
+      dropped.put("memories", memories.tornBytesDropped());
+    }
+    if (builder.sessionStore
+        instanceof com.integrallis.memory.store.embedded.FileDocumentStore sessionLog) {
+      dropped.put("sessions", sessionLog.tornBytesDropped());
+    }
+    this.tornBytesDropped = Map.copyOf(dropped);
   }
 
   // ------------------------------------------------------------------
@@ -391,6 +403,15 @@ public final class Memory implements AutoCloseable {
   /** Segment erasure with a certificate — the one operation that removes bytes. */
   public ErasureCertificate erase(Principal who, MemoryScope scope, String requestId) {
     return secured.erase(who, scope, requestId, clock.instant());
+  }
+
+  /**
+   * What opening the durable logs had to repair (#229): for each file-backed store, {@code
+   * memories} and {@code sessions}, the bytes of a torn final record the open cut off, 0 when the
+   * log ended at a complete record. Empty when neither store is a file-backed log.
+   */
+  public Map<String, Long> tornBytesDropped() {
+    return tornBytesDropped;
   }
 
   /**

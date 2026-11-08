@@ -73,6 +73,18 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- A document log (`memories.log`, `sessions.log`) left with a torn final record by a crash
+  mid-append is cut back to its last complete record when it is opened, and the cut is forced to
+  the device before anything is appended (#229). Before, replay skipped the torn bytes and the
+  writer appended after them, so the next record was glued onto the tear: with one record after
+  it that write was lost silently, and with two the next open refused the log (`document log
+  corrupt at record N`), so memory-server, the CLI and the MCP server could not open their data
+  directory. Only a newline commits a record, so an unterminated tail is torn even when its fields
+  parse. Each repair is logged at WARNING with the bytes dropped, `FileDocumentStore.tornBytesDropped()`
+  and `Memory.tornBytesDropped()` report it, and `/api/v1/config` reports
+  `recovery.memories.tornBytesDropped` and `recovery.sessions.tornBytesDropped` (0 when the log
+  was intact). `FileDocumentStoreTest` cuts the last record at every byte offset, including inside
+  multi-byte characters.
 - A policy property set beside a deployment profile is no longer discarded silently (#245, owner
   decision option B). The profile still wins; each of the twelve admission, isolation,
   validation, events and review properties whose value differs from the profile's is named in a
