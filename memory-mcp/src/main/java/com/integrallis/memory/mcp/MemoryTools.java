@@ -36,10 +36,12 @@ import java.util.UUID;
 /**
  * The memory system as agent-callable tools.
  *
- * <p>This is the surface an agent host consumes — the same eight operations the reference system
- * exposed, over this library's secured facade. Every call carries a {@code userId} that becomes a
- * {@link Principal}, so tool calls are subject to exactly the access rules everything else is: a
- * tool is not a way around security, it is another caller.
+ * <p>This is the surface an agent host consumes — the eight operations the reference system
+ * exposed, plus the task verbs ({@code task_begin}, {@code task_note}, {@code task_end}, #292) over
+ * {@link com.integrallis.memory.facade.TaskScope}, all over this library's secured facade. Every
+ * call carries a {@code userId} that becomes a {@link Principal}, so tool calls are subject to
+ * exactly the access rules everything else is: a tool is not a way around security, it is another
+ * caller.
  *
  * <p>Results are concise text rather than a serialization format, for three reasons: it is what
  * models read best, it keeps the module free of a JSON dependency, and it lets an error say what
@@ -195,6 +197,62 @@ public final class MemoryTools {
                     "string",
                     "The agent making the call, when an agent acts for the user (#83)")),
             this::workingClear),
+        new MemoryToolSpec(
+            "task_begin",
+            "Begin a task (a fix, a feature, an investigation) before working on it. Returns a"
+                + " task id and what memory already holds that is relevant. Record what you learn"
+                + " with task_note, and finish with task_end: notes become long-term memory only"
+                + " if the task succeeds, and are discarded if it fails.",
+            List.of(
+                Parameter.required("userId", "string", "Whose memory the task works in"),
+                Parameter.optional(
+                    "contextQuery", "string", "What to recall for the task, once, now"),
+                Parameter.optional(
+                    "contextLimit", "integer", "How many memories to recall (default 10)"),
+                Parameter.optional(
+                    "parentTaskId",
+                    "string",
+                    "Begin a subtask of this open task: its notes join the parent's on success"),
+                Parameter.optional(
+                    "onUnsettled",
+                    "string",
+                    "discard (default) or promote: what task_end with no outcome does with the"
+                        + " notes"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
+            this::taskBegin),
+        new MemoryToolSpec(
+            "task_note",
+            "Note something learned during a task. The note is staged in the task, not stored in"
+                + " long-term memory: it is promoted only if task_end reports success.",
+            List.of(
+                Parameter.required("taskId", "string", "The task, from task_begin"),
+                Parameter.required("userId", "string", "Whose memory the task works in"),
+                Parameter.required("text", "string", "What was learned"),
+                Parameter.optional(
+                    "memoryType", "string", "semantic (default) or episodic, as promoted"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
+            this::taskNote),
+        new MemoryToolSpec(
+            "task_end",
+            "End a task with its outcome. succeeded promotes the task's notes into long-term"
+                + " memory through the usual checks (duplicates, contradictions, policy); failed"
+                + " discards them. Without an outcome, the task's onUnsettled rule applies.",
+            List.of(
+                Parameter.required("taskId", "string", "The task, from task_begin"),
+                Parameter.required("userId", "string", "Whose memory the task works in"),
+                Parameter.optional("outcome", "string", "succeeded or failed"),
+                Parameter.optional("reason", "string", "Why it failed"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
+            this::taskEnd),
         new MemoryToolSpec(
             "memory_types_list",
             "List the memory types this server knows and what each is for.",
@@ -421,6 +479,109 @@ public final class MemoryTools {
           memory.clearSession(who, scope);
           return "Cleared working memory.";
         });
+  }
+
+  private String taskBegin(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var options = com.integrallis.memory.facade.TaskOptions.defaults();
+          var query = text(args, "contextQuery", "");
+          if (!query.isEmpty()) {
+            options =
+                options.withContext(
+                    query,
+                    integer(
+                        args,
+                        "contextLimit",
+                        com.integrallis.memory.facade.TaskOptions.DEFAULT_CONTEXT_LIMIT));
+          }
+          var rule = text(args, "onUnsettled", "");
+          if (!rule.isEmpty()) {
+            options =
+                options.withOnUnsettled(
+                    com.integrallis.memory.facade.TaskOptions.OnUnsettled.parse(rule));
+          }
+          var parentId = text(args, "parentTaskId", "");
+          var task =
+              parentId.isEmpty()
+                  ? memory.openTask(principal(args), scopeOf(args), options)
+                  : openTask(args, parentId).child(options);
+          var out = new StringBuilder("Began task ").append(task.id());
+          task.parentId().ifPresent(parent -> out.append(" under task ").append(parent));
+          out.append(
+              ". Notes added with task_note stay out of long-term memory until task_end reports"
+                  + " success.");
+          if (!task.context().isEmpty()) {
+            out.append("\nRelevant memories:");
+            for (var record : task.context()) {
+              out.append("\n- [")
+                  .append(record.typeId())
+                  .append("] ")
+                  .append(record.content())
+                  .append(" (id ")
+                  .append(record.id())
+                  .append(")")
+                  .append(provenance(record));
+            }
+          }
+          return out.toString();
+        });
+  }
+
+  private String taskNote(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var task = openTask(args, text(args, "taskId", null));
+          var noted =
+              task.note(text(args, "text", null), knownType(text(args, "memoryType", "semantic")));
+          return "Noted in task "
+              + task.id()
+              + " as "
+              + noted.id()
+              + ". It is staged, not long-term memory, until the task succeeds.";
+        });
+  }
+
+  private String taskEnd(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var outcome = text(args, "outcome", "").toLowerCase(Locale.ROOT);
+          if (!outcome.isEmpty() && !outcome.equals("succeeded") && !outcome.equals("failed")) {
+            // Refused rather than read as no outcome (#237): settling a task the agent meant to
+            // pass as abandoned would discard what it learned.
+            throw new IllegalArgumentException(
+                "outcome must be succeeded or failed, or left out, not '" + outcome + "'");
+          }
+          var task = openTask(args, text(args, "taskId", null));
+          if (outcome.equals("succeeded")) {
+            // The MCP surface stamps its own authority (#22): a success reported here is the
+            // agent's own word, whatever the agent says, so the outcome gate never passes on it.
+            task.succeed(
+                com.integrallis.memory.facade.TaskEvidence.by(
+                    com.integrallis.memory.api.provenance.WriteAuthority.AGENT_TOOL));
+          } else if (outcome.equals("failed")) {
+            task.fail(text(args, "reason", "no reason given"));
+          }
+          task.close();
+          var result = task.result().orElseThrow();
+          return "Task "
+              + result.taskId()
+              + ": "
+              + result.settlement()
+              + ", staged "
+              + result.staged()
+              + ". "
+              + result.reason();
+        });
+  }
+
+  /**
+   * The open task the call names, as the caller; refused in the tool channel when there is none.
+   */
+  private com.integrallis.memory.facade.TaskScope openTask(Map<String, Object> args, String id) {
+    return memory
+        .task(principal(args), scopeOf(args), id)
+        .orElseThrow(() -> new IllegalArgumentException("no open task " + id + " for this user"));
   }
 
   private String listTypes(Map<String, Object> args) {

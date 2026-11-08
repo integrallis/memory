@@ -50,6 +50,9 @@ class McpMemoryServerTest {
           "working_memory_add",
           "working_memory_get",
           "working_memory_clear",
+          "task_begin",
+          "task_note",
+          "task_end",
           "memory_types_list");
 
   @Test
