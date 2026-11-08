@@ -13,8 +13,8 @@ auditor asks about are journalled too (`GRANT_USED`, `ACCESS_DENIED`, #83).
 | `seq` | yes | per-scope sequence, contiguous, monotonic across restarts over a file journal |
 | `at` | yes | when the decision was taken (ISO-8601) |
 | `scope` | yes | the segment key (tenant and scope joined by U+001F) |
-| `recordId` | yes | the record decided about; `(read)`, `(event)`, `(construction)`, `(proposal)` or `(forget)` for read, event, construction, accepted-proposal and scoped-forget lines |
-| `outcome` | yes | ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED, STALE_SOURCE |
+| `recordId` | yes | the record decided about; `(read)`, `(event)`, `(construction)`, `(proposal)`, `(forget)` or `(task)` for read, event, construction, accepted-proposal, scoped-forget and settled-task lines |
+| `outcome` | yes | ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED, STALE_SOURCE, TASK_SETTLED |
 | `authority` | yes | the write authority the decision carried (#22), `UNSPECIFIED` for internal writes |
 | `subject`, `predicate` | when a claim | the claim's subject and relation |
 | `otherId` | when there is one | the record duplicated, superseded, or replacing this one |
@@ -37,6 +37,15 @@ A `PROPOSAL_ACCEPTED` line (#29) follows the lines an accepted dreaming proposal
 their own paths. Its `recordId` is `(proposal)`, its `otherId` the proposal id, its authority
 `CONSOLIDATION`, and its detail names who accepted it, the state hash it was accepted at, and what
 each change did. A rejected proposal writes no line (`docs/dreaming.md`).
+
+A settled task scope (#292, [task-scopes.md](task-scopes.md)) writes one `TASK_SETTLED` line:
+`recordId` `(task)`, `otherId` the task id, the authority the settlement carried (the success's, or
+`AGENT` for an unsettled task promoted under `PROMOTE`; `UNSPECIFIED` for a failure or abandonment),
+and a detail naming the outcome, how the notes were settled (promoted, merged into the parent task,
+or discarded) and the counts, with any evidence the success declared. It follows the lines its notes
+wrote on their own paths: an admission line for each promoted note, and a `RETIRED` line for each
+discarded one, whose detail reads `staged in session <task id>, dropped unpromoted: <why> (<n>
+staged)`.
 
 A scoped forget (#85) writes these lines. Its dry run is a read-side `FORGET_PREVIEWED` line
 (`recordId` `(read)`). The detail names who previewed, the preview id, the selector, how many
