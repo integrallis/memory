@@ -65,10 +65,24 @@ public final class SecuredMemoryStore {
       MemoryAccessEvaluator evaluator,
       PiiProtector pii,
       PiiHandling piiHandling) {
+    this(store, evaluator, pii, piiHandling, new Attachments());
+  }
+
+  /**
+   * A secured store whose attachments are {@code attachments}: kept in a document store when they
+   * must survive a restart (#222).
+   */
+  public SecuredMemoryStore(
+      MemoryStore store,
+      MemoryAccessEvaluator evaluator,
+      PiiProtector pii,
+      PiiHandling piiHandling,
+      Attachments attachments) {
     this.store = Objects.requireNonNull(store, "store");
     this.evaluator = Objects.requireNonNull(evaluator, "evaluator");
     this.pii = Objects.requireNonNull(pii, "pii");
     this.piiHandling = Objects.requireNonNull(piiHandling, "piiHandling");
+    this.attachments = Objects.requireNonNull(attachments, "attachments");
   }
 
   /** The default policy evaluator and pattern-based PII protection, annotating findings. */
@@ -138,7 +152,7 @@ public final class SecuredMemoryStore {
     }
   }
 
-  private final Attachments attachments = new Attachments();
+  private final Attachments attachments;
 
   /** Thrown when a write's scope lacks a component the isolation policy requires (#83). */
   public static final class MissingScopeComponentException extends IllegalArgumentException {
