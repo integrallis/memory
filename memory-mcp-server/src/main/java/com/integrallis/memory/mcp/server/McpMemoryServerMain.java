@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.mcp.server;
 
+import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.inference.ModelJarsEmbedder;
 import com.integrallis.memory.mcp.MemoryToolSpec;
@@ -83,11 +84,32 @@ public final class McpMemoryServerMain {
       return;
     }
     var embedder = ModelJarsEmbedder.open(options.embedder());
+    var memory = open(options, embedder);
+    serve(options, memory, List.of(), System.in, protocolOut, embedder::close);
+    System.exit(0);
+  }
+
+  /**
+   * Opens the memory {@link #main} serves: in process, or persisted under the options' data
+   * directory. A persisted memory is re-indexed before it is returned (#217): the logs replay the
+   * records, but search and duplicate and contradiction detection read indexes that only {@link
+   * Memory#reindexAll()} rebuilds, re-embedding every record as memory-server does at startup.
+   *
+   * @param options the parsed command line
+   * @param embedder the embedder the memory embeds with
+   * @return the memory, ready to serve
+   */
+  public static Memory open(Options options, Embedder embedder) {
     var builder = Memory.builder().embedder(embedder);
     options.dataDir().ifPresent(builder::persistentIn);
     var memory = builder.build();
-    serve(options, memory, List.of(), System.in, protocolOut, embedder::close);
-    System.exit(0);
+    if (options.dataDir().isPresent()) {
+      var restored = memory.reindexAll();
+      if (restored > 0) {
+        System.err.println("[memory-mcp-server] reindexed " + restored + " restored memories");
+      }
+    }
+    return memory;
   }
 
   /**

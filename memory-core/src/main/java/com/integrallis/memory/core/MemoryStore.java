@@ -83,6 +83,12 @@ public final class MemoryStore implements AutoCloseable {
 
   private static final char KEY_SEPARATOR = (char) 0x1F;
 
+  /**
+   * When dreaming's schedule is next due (#230): one instant per store, under its own key, never
+   * "memory:".
+   */
+  private static final String DREAM_SCHEDULE_KEY = "dreaming:schedule:next-due";
+
   /** Construction revisions (#55), one key per revision under their own prefix, never "memory:". */
   private static final String CONSTRUCTION_KEY_PREFIX = "construction:";
 
@@ -551,6 +557,15 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * How many bytes of a torn final line opening the admission journal cut off (#234), 0 when it was
+   * intact or no journal is installed.
+   */
+  public long journalTornBytesDropped() {
+    var current = journal;
+    return current == null ? 0 : current.tornBytesDropped();
+  }
+
+  /**
    * Where admission decisions are recorded, or null for nowhere.
    *
    * <p>Null rather than {@link AdmissionJournal#none()} so the hot path skips the call entirely
@@ -999,6 +1014,22 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
     return rebuilt;
+  }
+
+  /**
+   * When dreaming's schedule is next due, as last written by {@link
+   * #dreamScheduleNextDue(Instant)}; empty when no schedule has run over this store (#230).
+   */
+  public Optional<Instant> dreamScheduleNextDue() {
+    return documents.get(DREAM_SCHEDULE_KEY).map(Instant::parse);
+  }
+
+  /**
+   * Records when dreaming's schedule is next due, so that a schedule whose period spans a restart
+   * still fires (#230).
+   */
+  public void dreamScheduleNextDue(Instant nextDue) {
+    documents.put(DREAM_SCHEDULE_KEY, Objects.requireNonNull(nextDue, "nextDue").toString());
   }
 
   /**

@@ -58,6 +58,7 @@
         <Or>
             <Method name="documentStore"/>
             <Method name="sessionStore"/>
+            <Method name="attachmentStore"/>
             <Method name="vectorIndex"/>
             <Method name="textIndex"/>
         </Or>

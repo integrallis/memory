@@ -242,7 +242,13 @@ public final class DreamCadence implements AutoCloseable {
         closedByDreaming("proposal no longer held: proposals are kept in memory only"));
     var period = triggers.schedule();
     if (period.isPresent()) {
-      this.nextDue = clock.instant().plus(period.get());
+      // The next due time survives a restart (#230): read it back, so a store restarted more
+      // often than its period still dreams. A stored time later than one period from now can only
+      // come from a longer period, and is brought forward to now plus this one.
+      var fresh = clock.instant().plus(period.get());
+      var stored = store.dreamScheduleNextDue().orElse(fresh);
+      this.nextDue = stored.isAfter(fresh) ? fresh : stored;
+      store.dreamScheduleNextDue(nextDue);
       var poll = period.get().compareTo(MAX_POLL) < 0 ? period.get() : MAX_POLL;
       this.ticking = ticker.every(poll, this::tickContained);
     } else {
@@ -356,6 +362,7 @@ public final class DreamCadence implements AutoCloseable {
       }
       var missed = Duration.between(nextDue, now).dividedBy(period.get());
       nextDue = nextDue.plus(period.get().multipliedBy(missed + 1));
+      store.dreamScheduleNextDue(nextDue);
     }
     var started = 0;
     for (var segment : store.segments()) {
@@ -405,6 +412,19 @@ public final class DreamCadence implements AutoCloseable {
    */
   public Optional<ProposedGeneration> discard(String id) {
     return Optional.ofNullable(proposals.remove(Objects.requireNonNull(id, "id")));
+  }
+
+  /**
+   * When the schedule is next due, empty when no schedule is set. Kept in the store, so it is the
+   * same after a restart (#230).
+   */
+  public Optional<java.time.Instant> nextDue() {
+    if (triggers.schedule().isEmpty()) {
+      return Optional.empty();
+    }
+    synchronized (scheduleLock) {
+      return Optional.of(nextDue);
+    }
   }
 
   /** The most recently completed run, if any. */

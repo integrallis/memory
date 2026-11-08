@@ -106,6 +106,13 @@ public final class Consolidation {
     String admit(MemoryRecord record);
 
     void invalidate(String id, InvalidationClaim claim);
+
+    /**
+     * Every record of the tier's segment, retired ones included. A tier is rebuilt from these when
+     * it is constructed (#228): the derivation trail says which global and arcs are current and
+     * which sources and sections no summary has condensed yet.
+     */
+    List<MemoryRecord> records();
   }
 
   private final Backend backend;
@@ -138,6 +145,102 @@ public final class Consolidation {
     this.sectionSize = sectionSize;
     this.arcSize = arcSize;
     this.writerId = Objects.requireNonNull(writerId, "writerId");
+    rebuildFromStore();
+  }
+
+  /**
+   * Restores the tier's progress from the derivation trail (#228). Tiers are built lazily per
+   * segment, so after a restart a tier starts over a store that already holds its summaries;
+   * without this it forgot the current global (and derived a second one beside it) and every source
+   * and section pending at shutdown.
+   *
+   * <ul>
+   *   <li>The global is the current {@code summary.global}: the newest when, from before this fix,
+   *       there are several.
+   *   <li>The arcs are every {@code summary.arc}, in the order the global names them, then any it
+   *       does not name.
+   *   <li>The pending sections are the {@code summary.section} records no arc names.
+   *   <li>The pending sources are the other records no section names. On a store that held memories
+   *       before consolidation was switched on, those memories are pending as well.
+   * </ul>
+   */
+  private synchronized void rebuildFromStore() {
+    var records = new ArrayList<>(backend.records());
+    records.sort(IN_ORDER);
+    var sections = new ArrayList<MemoryRecord>();
+    var arcs = new ArrayList<MemoryRecord>();
+    MemoryRecord global = null;
+    var sources = new ArrayList<MemoryRecord>();
+    for (var record : records) {
+      switch (record.typeId()) {
+        case SECTION_TYPE -> sections.add(record);
+        case ARC_TYPE -> arcs.add(record);
+        case GLOBAL_TYPE -> {
+          if (record.validity().invalidations().isEmpty()) {
+            global = record;
+          }
+        }
+        default -> {
+          if (!record.typeId().startsWith("summary.")) {
+            sources.add(record);
+          }
+        }
+      }
+    }
+    var condensedSources = namedBy(sections);
+    for (var source : sources) {
+      if (!condensedSources.contains(source.id())) {
+        pendingSources.add(source.id());
+      }
+    }
+    var arcedSections = namedBy(arcs);
+    for (var section : sections) {
+      if (!arcedSections.contains(section.id())) {
+        pendingSections.add(section.id());
+      }
+    }
+    if (global != null) {
+      globalId = global.id();
+      for (var arcId : derivedFrom(global)) {
+        if (arcs.stream().anyMatch(arc -> arc.id().equals(arcId))) {
+          arcIds.add(arcId);
+        }
+      }
+    }
+    for (var arc : arcs) {
+      if (!arcIds.contains(arc.id())) {
+        arcIds.add(arc.id());
+      }
+    }
+  }
+
+  /** Oldest first, then by id with its trailing number compared as a number. */
+  private static final java.util.Comparator<MemoryRecord> IN_ORDER =
+      java.util.Comparator.<MemoryRecord, Instant>comparing(r -> r.validity().recordedAt())
+          .thenComparing(MemoryRecord::id, Consolidation::compareIds);
+
+  private static int compareIds(String a, String b) {
+    var aStem = a.replaceFirst("\\d+$", "");
+    var bStem = b.replaceFirst("\\d+$", "");
+    if (aStem.equals(bStem) && aStem.length() < a.length() && bStem.length() < b.length()) {
+      var aNumber = new java.math.BigInteger(a.substring(aStem.length()));
+      var bNumber = new java.math.BigInteger(b.substring(bStem.length()));
+      return aNumber.compareTo(bNumber);
+    }
+    return a.compareTo(b);
+  }
+
+  private static java.util.Set<String> namedBy(List<MemoryRecord> summaries) {
+    var named = new java.util.HashSet<String>();
+    for (var summary : summaries) {
+      named.addAll(derivedFrom(summary));
+    }
+    return named;
+  }
+
+  private static List<String> derivedFrom(MemoryRecord summary) {
+    var csv = summary.metadata().get(DERIVED_FROM_KEY);
+    return csv == null || csv.isBlank() ? List.of() : List.of(csv.split(","));
   }
 
   /** The tier over the raw engine — library assembly, embedding done here with the embedder. */
@@ -175,6 +278,11 @@ public final class Consolidation {
           @Override
           public void invalidate(String id, InvalidationClaim claim) {
             store.invalidate(scope, id, claim);
+          }
+
+          @Override
+          public List<MemoryRecord> records() {
+            return store.records(scope);
           }
         };
     return new Consolidation(backend, summarizer, scope, sectionSize, arcSize, writerId);
@@ -226,7 +334,7 @@ public final class Consolidation {
   private String deriveSection(Instant now) {
     var id =
         write(
-            "sum-s" + (++sectionCount),
+            unusedId("sum-s", () -> ++sectionCount),
             SECTION_TYPE,
             "1",
             pendingSources,
@@ -238,10 +346,32 @@ public final class Consolidation {
   }
 
   private String deriveArc(Instant now) {
-    var id = write("sum-a" + (++arcCount), ARC_TYPE, "2", pendingSections, ARC_INSTRUCTION, now);
+    var id =
+        write(
+            unusedId("sum-a", () -> ++arcCount),
+            ARC_TYPE,
+            "2",
+            pendingSections,
+            ARC_INSTRUCTION,
+            now);
     arcIds.add(id);
     pendingSections.clear();
     return id;
+  }
+
+  /**
+   * The next counter-numbered id the store does not already hold (#227). A tier is rebuilt with its
+   * counters at 0 after a restart, over a store that already holds {@code sum-s1} and on; the
+   * counter skips past every id that exists, so a new summary never replaces an earlier one and its
+   * derivation trail. The global id is built from both counters, so it is new as well.
+   */
+  private String unusedId(String prefix, java.util.function.IntSupplier next) {
+    while (true) {
+      var id = prefix + next.getAsInt();
+      if (backend.get(id).isEmpty()) {
+        return id;
+      }
+    }
   }
 
   private String refreshGlobal(Instant now) {

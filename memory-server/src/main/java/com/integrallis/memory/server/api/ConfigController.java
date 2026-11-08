@@ -372,6 +372,12 @@ public class ConfigController {
         String.valueOf(com.integrallis.memory.core.dreaming.ProposedGeneration.FORMAT_VERSION));
     putDreaming(config, memory.dreaming());
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
+    // A torn tail cut off when a log was opened (#229): reported, never dropped silently.
+    memory
+        .tornBytesDropped()
+        .forEach(
+            (log, bytes) ->
+                config.put("recovery." + log + ".tornBytesDropped", String.valueOf(bytes)));
     // Which index served a result decides whether that result is exact. A benchmark arm that
     // cannot tell brute force from ANN is comparing two things it cannot name.
     // Read off the engine, never off the property. Flipping the default on 2026-09-08 (E86)
@@ -453,10 +459,18 @@ public class ConfigController {
     config.put("trust", trustPolicy.describe());
     config.put("trunks", trunks.describe());
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
+    if (journalFile != null && !journalFile.isBlank()) {
+      // A torn final line cut off when the journal was opened (#234).
+      config.put(
+          "recovery.journal.tornBytesDropped",
+          String.valueOf(memory.engine().journalTornBytesDropped()));
+    }
     // Who may admit and who may supersede, per scope (#22), read from the store that enforces it.
     config.put("admissionPolicy", memory.engine().writePolicies().describe());
     // Which principals are attached to which scopes, and how (#23).
     config.put("attachments", memory.secured().attachments().describe());
+    // Kept under the data directory (#222), or for the life of the process without one.
+    config.put("attachmentsPersisted", String.valueOf(memory.secured().attachments().persisted()));
     // Agents as principals (#83): what is required, whether agents are private, which grants exist.
     config.put("isolationPolicy", memory.secured().isolation().describe());
     // The authored lifecycle (#58): status is surfaced and not filtered, stale_after retires as
@@ -536,6 +550,10 @@ public class ConfigController {
         "dreaming.trigger.schedule",
         triggers.schedule().map(java.time.Duration::toString).orElse("off"));
     config.put("dreaming.dream", cadence.dreamDescription());
+    config.put("dreaming.nextDue", cadence.nextDue().map(java.time.Instant::toString).orElse(""));
+    // Per process (#230): a restart resets these, and the every-N counts start again.
+    config.put(
+        "dreaming.countersSince", "start (dreaming.fired.*, dreaming.runs, dreaming.lastRunAt)");
     for (var cause : com.integrallis.memory.core.dreaming.DreamCadence.Cause.values()) {
       config.put("dreaming.fired." + cause.label(), String.valueOf(cadence.fired(cause)));
     }

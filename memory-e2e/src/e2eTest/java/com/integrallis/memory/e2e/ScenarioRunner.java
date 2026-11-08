@@ -249,8 +249,10 @@ final class ScenarioRunner {
         OffLoopbackProbe.assertNotListening(server.port());
         yield null;
       }
+      // restart: {append: {memories.log: "..."}} appends each text, as UTF-8 with no newline, to
+      // that file of the data directory while the server is down: a write a crash cut short.
       case "restart" -> {
-        server.restart();
+        server.restart(dir -> appendWhileStopped(dir, args.path("append")));
         assertConfig();
         yield null;
       }
@@ -453,12 +455,40 @@ final class ScenarioRunner {
             });
   }
 
-  /** A dot path into a JSON tree; numeric segments index arrays. */
+  private static void appendWhileStopped(java.nio.file.Path dir, JsonNode files) {
+    files
+        .properties()
+        .forEach(
+            e -> {
+              try {
+                java.nio.file.Files.writeString(
+                    dir.resolve(e.getKey()),
+                    e.getValue().asText(),
+                    StandardCharsets.UTF_8,
+                    java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND);
+              } catch (java.io.IOException failed) {
+                throw new java.io.UncheckedIOException(failed);
+              }
+            });
+  }
+
+  /**
+   * A dot path into a JSON tree; numeric segments index arrays. A key that itself contains dots,
+   * such as {@code /config}'s {@code recovery.memories.tornBytesDropped}, is matched whole when the
+   * object has it: {@code data.recovery.memories.tornBytesDropped}.
+   */
   static JsonNode at(JsonNode root, String path) {
     var node = root;
-    for (var segment : path.split("\\.")) {
+    var segments = path.split("\\.");
+    for (var i = 0; i < segments.length; i++) {
+      var segment = segments[i];
       if (segment.isEmpty()) {
         continue;
+      }
+      var rest = String.join(".", java.util.Arrays.asList(segments).subList(i, segments.length));
+      if (node.isObject() && node.has(rest)) {
+        return node.get(rest);
       }
       node =
           node.isArray() && segment.chars().allMatch(Character::isDigit)

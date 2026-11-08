@@ -106,6 +106,80 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   `MEMORY_ISOLATION_*`) on stderr when they are set, instead of ignoring them silently: against a
   server they configure nothing, since the server applies its own policy (#242). They are not
   refused, because memory-server reads the same names and a shell that runs both is normal.
+- Dreaming's schedule survives a restart (#230, owner decision). The next due instant was set to
+  now plus the period at every start, so a store restarted more often than its period never dreamed
+  on schedule (`PT24H` with a daily deploy never fired).
+  - The instant is now kept in the store, under its own key (`dreaming:schedule:next-due`), written
+    when it changes and read when the cadence starts. A kept instant later than one period from
+    now (left by a longer period) is brought forward to now plus the current period.
+  - The every-N turn and admission counts stay per process: a restart starts them again, which
+    delays the next run by at most N-1 events. `docs/dreaming.md` says so.
+  - `/api/v1/config` adds `dreaming.countersSince` (which dreaming keys count since start) and
+    `dreaming.nextDue`.
+  - Tests: `MemoryDreamingRestartTest` (memory-facade) and `DreamingTriggersHttpTest`.
+- A consolidation tier rebuilt after a restart picks up where the last one stopped (#228, owner
+  decision option 2). The tier's progress (its pending sources and sections, its arcs and the
+  current global) was held only in memory. A rebuilt tier therefore derived a second current
+  global summary beside the old one, never summarised the sources pending at shutdown, and never
+  put the pending sections into an arc. The tier now rebuilds this progress from the store when
+  it is built, using the derivation trail:
+  - the current `summary.global`;
+  - every `summary.arc`;
+  - each section no arc names;
+  - each other record no section names.
+  `Consolidation.Backend` gains an abstract `records()`, implemented by `Consolidation.over` and
+  `Memory.consolidation` (which leaves out `forge.*` records, as the server never offers them).
+  On a store that held memories before consolidation was switched on, those memories are now
+  pending sources too. Only reached with `memory.server.consolidation.enabled=true`.
+  `ConsolidationTest` (memory-core).
+- A read-only attachment made on memory-server survives a restart on the same data directory
+  (#222, the issue's option 1). Attachments lived only in memory, so a restart silently widened a
+  read-only attachment and the principal could write again, against the documented rule that one
+  cannot be widened. With `memory.server.data-dir` set, the server keeps them in
+  `attachments.log` there, written before `POST /api/v1/attachments` answers and replayed at start;
+  without a data directory they last as long as the process. `/api/v1/config` reports
+  `attachmentsPersisted`, and `recovery.attachments.tornBytesDropped` for the log. In the library,
+  `Attachments(DocumentStore)`, `SecuredMemoryStore`'s five-argument constructor and
+  `Memory.Builder.attachmentStore` carry the store; `persistentIn` does not set one, so
+  memory-mcp-server keeps re-applying `--read-only` at every start, as before.
+  `AttachmentRestartHttpTest`, `AttachmentsPersistenceTest`, and the e2e scenario
+  `16-restart-keeps-read-only-attachment.yaml`.
+- A consolidation tier rebuilt after a restart no longer reuses summary ids and overwrites the
+  summaries stored under them (#227). Each tier numbered its sections and arcs from 1, and tiers
+  are built lazily per segment, so after a restart the first section was `sum-s1` again and its
+  admission replaced the stored `sum-s1`, text and `derivedFrom` trail included. The counters now
+  skip every id the store already holds; existing ids are unchanged. Only reached with
+  `memory.server.consolidation.enabled=true`. `ConsolidationTest` (memory-core).
+- memory-mcp-server serves what it persisted under `--data-dir` after a restart (#217).
+  `McpMemoryServerMain.open` now calls `Memory.reindexAll()` when a data directory is given, as
+  memory-server, the CLI and Spring AI already did. Before, the logs replayed the records but no
+  index was rebuilt: `memory_search` answered "No memories found." and storing a restored memory
+  again admitted a duplicate, because exact-duplicate and contradiction detection had nothing to
+  look up. The `Memory.Builder.persistentIn` javadoc, which said the indexes were rebuilt at
+  startup, now says the caller rebuilds them. `PersistedRestartTest` (memory-mcp-server).
+- An admission journal left with a torn final line by a crash mid-write no longer reads as empty
+  and restarts every sequence at 0 (#234). `AdmissionJournal.toFile` cuts an unterminated final
+  line when it opens, forcing the cut to the device before appending, so the next line is not
+  glued onto it; `read()` ignores a line another writer has not finished and still throws on a
+  committed line that does not parse. Before, `read()` threw on the torn line, `quiet()` (which
+  the server and the CLI use) turned that into "no journal", no scope's sequence was restored,
+  and `/api/v1/audit/journal`, `/api/v1/journal` and history read empty for the whole file. Each
+  repair is logged at WARNING; `AdmissionJournal.tornBytesDropped()` and
+  `MemoryStore.journalTornBytesDropped()` report it, and `/api/v1/config` reports
+  `recovery.journal.tornBytesDropped` when a journal is configured. `JournalCompletenessTest` cuts
+  the last line at every byte offset.
+- A document log (`memories.log`, `sessions.log`) left with a torn final record by a crash
+  mid-append is cut back to its last complete record when it is opened, and the cut is forced to
+  the device before anything is appended (#229). Before, replay skipped the torn bytes and the
+  writer appended after them, so the next record was glued onto the tear: with one record after
+  it that write was lost silently, and with two the next open refused the log (`document log
+  corrupt at record N`), so memory-server, the CLI and the MCP server could not open their data
+  directory. Only a newline commits a record, so an unterminated tail is torn even when its fields
+  parse. Each repair is logged at WARNING with the bytes dropped, `FileDocumentStore.tornBytesDropped()`
+  and `Memory.tornBytesDropped()` report it, and `/api/v1/config` reports
+  `recovery.memories.tornBytesDropped` and `recovery.sessions.tornBytesDropped` (0 when the log
+  was intact). `FileDocumentStoreTest` cuts the last record at every byte offset, including inside
+  multi-byte characters.
 - A policy property set beside a deployment profile is no longer discarded silently (#245, owner
   decision option B). The profile still wins; each of the twelve admission, isolation,
   validation, events and review properties whose value differs from the profile's is named in a

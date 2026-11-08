@@ -202,6 +202,94 @@ class ConsolidationTest {
     assertThat(derivedFrom).doesNotHaveDuplicates();
   }
 
+  /**
+   * #227: tiers are built lazily per segment, so after a restart a new tier works over a store that
+   * already holds summaries. Its first section must not reuse an id the store holds, or the earlier
+   * summary and its derivation trail are replaced.
+   */
+  @Test
+  void aTierRebuiltOverAPersistedStoreNeverOverwritesAnEarlierSummary() {
+    for (var i = 1; i <= 2; i++) {
+      storeChunk("c" + i, "chapter" + i + " before", T0);
+      tier.onSourceStored("c" + i, T0);
+    }
+    var first = store.get(SCOPE, "sum-s1").orElseThrow();
+
+    var rebuilt = Consolidation.over(store, SUMMARIZER, EMBEDDER, SCOPE, 2, 2, "consolidation");
+    String derived = null;
+    for (var i = 3; i <= 4; i++) {
+      storeChunk("c" + i, "chapter" + i + " after", T0);
+      var ids = rebuilt.onSourceStored("c" + i, T0);
+      if (!ids.isEmpty()) {
+        derived = ids.getFirst();
+      }
+    }
+
+    assertThat(derived).isNotNull().isNotEqualTo("sum-s1");
+    var kept = store.get(SCOPE, "sum-s1").orElseThrow();
+    assertThat(kept.content()).isEqualTo(first.content());
+    assertThat(kept.metadata().get(Consolidation.DERIVED_FROM_KEY)).isEqualTo("c1,c2");
+    assertThat(
+            store.records(SCOPE).stream()
+                .filter(r -> r.typeId().equals(Consolidation.SECTION_TYPE))
+                .count())
+        .isEqualTo(2);
+  }
+
+  /**
+   * #228: a tier rebuilt after a restart starts with no global id, so the first global it derives
+   * stands beside the one derived before the restart instead of superseding it.
+   */
+  @Test
+  void aTierRebuiltOverAPersistedStoreSupersedesTheGlobalItFinds() {
+    for (var i = 1; i <= 4; i++) {
+      storeChunk("c" + i, "chapter" + i + " before", T0);
+      tier.onSourceStored("c" + i, T0);
+    }
+    assertThat(tier.globalSummaryId()).isNotNull();
+
+    var rebuilt = Consolidation.over(store, SUMMARIZER, EMBEDDER, SCOPE, 2, 2, "consolidation");
+    for (var i = 5; i <= 8; i++) {
+      storeChunk("c" + i, "chapter" + i + " after", T0);
+      rebuilt.onSourceStored("c" + i, T0);
+    }
+
+    var later = Instant.parse("2026-04-01T00:00:00Z");
+    assertThat(
+            store.records(SCOPE).stream()
+                .filter(r -> r.typeId().equals(Consolidation.GLOBAL_TYPE))
+                .filter(r -> r.validity().isValidAt(later))
+                .map(MemoryRecord::id)
+                .toList())
+        .as("current global summaries after the restart")
+        .containsExactly(rebuilt.globalSummaryId());
+  }
+
+  /**
+   * #228: a source and a section pending when the process stopped are carried by the rebuilt tier:
+   * the next section condenses the pending source with the new one, and the next arc includes the
+   * pending section.
+   */
+  @Test
+  void aTierRebuiltOverAPersistedStoreKeepsItsPendingSourcesAndSections() {
+    for (var i = 1; i <= 3; i++) {
+      storeChunk("c" + i, "chapter" + i + " before", T0);
+      tier.onSourceStored("c" + i, T0);
+    }
+    // sum-s1 (c1, c2) waits for a second section; c3 waits for a second source.
+
+    var rebuilt = Consolidation.over(store, SUMMARIZER, EMBEDDER, SCOPE, 2, 2, "consolidation");
+    storeChunk("c4", "chapter4 after", T0);
+    var derived = rebuilt.onSourceStored("c4", T0);
+
+    assertThat(derived).hasSize(3);
+    assertThat(store.get(SCOPE, derived.get(0)).orElseThrow().metadata())
+        .containsEntry(Consolidation.DERIVED_FROM_KEY, "c3,c4");
+    assertThat(store.get(SCOPE, derived.get(1)).orElseThrow().metadata())
+        .containsEntry(Consolidation.DERIVED_FROM_KEY, "sum-s1," + derived.get(0));
+    assertThat(rebuilt.globalSummaryId()).isEqualTo(derived.get(2));
+  }
+
   @Test
   void summaryTypesAreDiscoveredOnTheClasspath() {
     var registry = com.integrallis.memory.core.types.TypeRegistry.discover();

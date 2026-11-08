@@ -48,6 +48,7 @@ import com.integrallis.memory.security.SecuredMemoryStore;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -78,6 +79,8 @@ public final class Memory implements AutoCloseable {
   private final Clock clock;
   private final com.integrallis.memory.core.dreaming.DreamCadence dreaming;
   private final ProposalReview review;
+  private final Map<String, Long> tornBytesDropped;
+  private final DocumentStore attachmentStore;
 
   private Memory(Builder builder) {
     // Embeds what fits: a text the model refuses for its length is split and pooled, never
@@ -91,8 +94,16 @@ public final class Memory implements AutoCloseable {
             builder.retrieval,
             builder.reranker,
             builder.rerankOverFetch);
+    this.attachmentStore = builder.attachmentStore;
     this.secured =
-        new SecuredMemoryStore(engine, builder.evaluator, builder.pii, builder.piiHandling);
+        new SecuredMemoryStore(
+            engine,
+            builder.evaluator,
+            builder.pii,
+            builder.piiHandling,
+            attachmentStore == null
+                ? new com.integrallis.memory.security.Attachments()
+                : new com.integrallis.memory.security.Attachments(attachmentStore));
     this.clock = builder.clock;
     // Dreaming's triggers (#30) are observed where the events happen: turns on the sessions
     // tier's one append path, admissions at the governor every admitting path reports to, session
@@ -139,6 +150,20 @@ public final class Memory implements AutoCloseable {
     this.review =
         new ProposalReview(
             engine, secured, dreaming, embedder::embed, admission, governor, builder.clock);
+    var dropped = new java.util.LinkedHashMap<String, Long>();
+    if (builder.documentStore
+        instanceof com.integrallis.memory.store.embedded.FileDocumentStore memories) {
+      dropped.put("memories", memories.tornBytesDropped());
+    }
+    if (builder.sessionStore
+        instanceof com.integrallis.memory.store.embedded.FileDocumentStore sessionLog) {
+      dropped.put("sessions", sessionLog.tornBytesDropped());
+    }
+    if (builder.attachmentStore
+        instanceof com.integrallis.memory.store.embedded.FileDocumentStore attachmentLog) {
+      dropped.put("attachments", attachmentLog.tornBytesDropped());
+    }
+    this.tornBytesDropped = Map.copyOf(dropped);
   }
 
   // ------------------------------------------------------------------
@@ -391,6 +416,16 @@ public final class Memory implements AutoCloseable {
   /** Segment erasure with a certificate — the one operation that removes bytes. */
   public ErasureCertificate erase(Principal who, MemoryScope scope, String requestId) {
     return secured.erase(who, scope, requestId, clock.instant());
+  }
+
+  /**
+   * What opening the durable logs had to repair (#229): for each file-backed store, {@code
+   * memories}, {@code sessions} and {@code attachments}, the bytes of a torn final record the open
+   * cut off, 0 when the log ended at a complete record. Empty when neither store is a file-backed
+   * log.
+   */
+  public Map<String, Long> tornBytesDropped() {
+    return tornBytesDropped;
   }
 
   /**
@@ -1225,6 +1260,16 @@ public final class Memory implements AutoCloseable {
               String id, com.integrallis.memory.api.temporal.InvalidationClaim claim) {
             secured.invalidate(who, scope, id, claim);
           }
+
+          @Override
+          public List<MemoryRecord> records() {
+            // Read when the tier is built, to rebuild its progress from the derivation trail
+            // (#228). Governance records (forge.*) are never offered to a tier (the server's
+            // ConsolidationService skips them), so they are never pending sources either.
+            return engine.records(scope).stream()
+                .filter(record -> !record.typeId().startsWith("forge."))
+                .toList();
+          }
         };
     return new com.integrallis.memory.core.consolidation.Consolidation(
         backend, summarizer, scope, sectionSize, arcSize, who.id());
@@ -1235,6 +1280,9 @@ public final class Memory implements AutoCloseable {
     dreaming.close();
     engine.close();
     sessions.close();
+    if (attachmentStore != null) {
+      attachmentStore.close();
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1248,6 +1296,7 @@ public final class Memory implements AutoCloseable {
     private Embedder embedder;
     private DocumentStore documentStore;
     private DocumentStore sessionStore;
+    private DocumentStore attachmentStore;
     private VectorIndex vectorIndex;
     private TextIndex textIndex;
     private RetrievalSettings retrieval = RetrievalSettings.defaults();
@@ -1281,6 +1330,15 @@ public final class Memory implements AutoCloseable {
 
     public Builder sessionStore(DocumentStore store) {
       this.sessionStore = store;
+      return this;
+    }
+
+    /**
+     * Where attachments (#23) are kept so that they survive a restart (#222); in memory, for the
+     * life of the instance, unless given. Closed with the memory.
+     */
+    public Builder attachmentStore(DocumentStore store) {
+      this.attachmentStore = store;
       return this;
     }
 
@@ -1349,12 +1407,15 @@ public final class Memory implements AutoCloseable {
 
     /**
      * Persists memories and sessions under {@code directory}, surviving restarts: two append-only
-     * logs (records, sessions) replayed on open. The default vector and text indexes live in memory
-     * and are rebuilt by {@link Memory#reindexAll()} — durability here means the records survive. A
-     * persistent vector index is a separate choice: memory-store-vectors' {@code
-     * VectorCollectionIndex.persistentIn}, given to {@link #vectorIndex}, as memory-server (with a
-     * data directory) and the CLI's embedded store (#199) do; reindexing then embeds only the
-     * records it lacks.
+     * logs (records, sessions) replayed on open. Only the records survive: the vector and text
+     * indexes, and the lookups exact-duplicate and contradiction detection use, are not rebuilt by
+     * opening. The caller rebuilds them with {@link Memory#reindexAll()} after {@link #build()},
+     * which re-embeds every record the vector index lacks; until then search finds nothing restored
+     * and a restored memory stored again is admitted as new (#217). With the default in-memory
+     * index that is every record. A persistent vector index is a separate choice: memory-store-
+     * vectors' {@code VectorCollectionIndex.persistentIn}, given to {@link #vectorIndex}, as
+     * memory-server (with a data directory) and the CLI's embedded store (#199) do; reindexing then
+     * embeds only the records it lacks.
      */
     public Builder persistentIn(java.nio.file.Path directory) {
       Objects.requireNonNull(directory, "directory");
