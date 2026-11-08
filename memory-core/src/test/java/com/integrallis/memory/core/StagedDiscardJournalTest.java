@@ -365,7 +365,8 @@ class StagedDiscardJournalTest {
     assertThat(sessions.get(SESSION, at)).contains(stored);
     assertThat(heard).isEmpty();
     assertThat(retired()).isEmpty();
-    assertThat(sessions.discards()).isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0));
+    assertThat(sessions.discards())
+        .isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0, 0, 0, 0));
   }
 
   @Test
