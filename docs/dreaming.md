@@ -287,7 +287,8 @@ Where each event is observed in the facade:
   - a write under `CONSOLIDATION` authority, so that a dream's accepted output does not schedule
     the next dream
 - **Session end.** `Memory.clearSession`. A session already gone, or one that expired by TTL, is
-  not observed ending.
+  not observed ending by this trigger; an expiry is reported to the session listener and the
+  journal instead (#294).
 - **Schedule.** A `DreamCadence.Ticker` calls `tick()` at most once a second (or once per period,
   if the period is shorter). `tick()` compares the facade's clock with the next due instant.
 
