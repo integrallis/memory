@@ -14,7 +14,7 @@ cov@B = mean share of a question's gold turns inside the context served at a bud
 | expand:observation | 1535 | 0.724 | +109.7 | 0.313 | +28.0 | 0.827 | +60.0 | 0.358 | +12.0 | 0.968 | +11.1 | 0.395 | +1.0 | 0.695 | 370 | 0.580 |
 | merge:observation | 1535 | 0.725 | +111.9 | 0.321 | +39.0 | 0.833 | +69.2 | 0.363 | +19.0 | 0.966 | +7.0 | 0.395 | +2.0 | 0.696 | 373 | 0.555 |
 | only:summary | 1535 | 0.793 | +215.9 | 0.200 | -146.0 | 0.997 | +321.2 | 0.238 | -173.0 | 1.000 | +59.8 | 0.238 | -240.0 | 0.845 | 1290 | 0.637 |
-| fused:summary | not run | | | | | | | | | | | | | | | |
+| fused:summary | 1535 | 0.733 | +123.5 | 0.314 | +29.0 | 0.841 | +81.1 | 0.373 | +34.0 | 0.967 | +9.5 | 0.431 | +57.0 | 0.701 | 464 | 0.507 |
 | expand:summary | not run | | | | | | | | | | | | | | | |
 
 Mean tokens served at each budget, and queries whose ranking ran out first:
@@ -27,6 +27,7 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 | expand:observation | 980 | 0 | 3979 | 0 | 13536 | 81 |
 | merge:observation | 980 | 0 | 3980 | 0 | 13537 | 81 |
 | only:summary | 931 | 0 | 3502 | 1383 | 3525 | 1535 |
+| fused:summary | 972 | 0 | 3970 | 0 | 13569 | 0 |
 
 **locomo, lexical-only**
 
@@ -38,7 +39,7 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 | expand:observation | 1535 | 0.685 | +120.8 | 0.306 | +47.0 | 0.792 | +90.9 | 0.349 | +23.0 | 0.936 | +47.5 | 0.384 | +6.0 | 0.588 | 365 | 0.452 |
 | merge:observation | 1535 | 0.688 | +126.5 | 0.305 | +46.0 | 0.798 | +99.1 | 0.350 | +25.0 | 0.935 | +45.6 | 0.386 | +8.0 | 0.604 | 397 | 0.464 |
 | only:summary | 1535 | 0.724 | +181.1 | 0.182 | -143.0 | 0.990 | +393.7 | 0.237 | -149.0 | 0.991 | +131.9 | 0.237 | -220.0 | 0.780 | 1318 | 0.566 |
-| fused:summary | not run | | | | | | | | | | | | | | | |
+| fused:summary | 1535 | 0.757 | +231.7 | 0.303 | +43.0 | 0.901 | +257.2 | 0.373 | +59.0 | 0.987 | +125.1 | 0.426 | +70.0 | 0.682 | 556 | 0.454 |
 | expand:summary | not run | | | | | | | | | | | | | | | |
 
 Mean tokens served at each budget, and queries whose ranking ran out first:
@@ -51,6 +52,7 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 | expand:observation | 977 | 0 | 3971 | 8 | 13152 | 185 |
 | merge:observation | 977 | 0 | 3972 | 8 | 13153 | 185 |
 | only:summary | 930 | 6 | 3442 | 1389 | 3463 | 1535 |
+| fused:summary | 960 | 0 | 3958 | 4 | 13305 | 97 |
 
 **locomo, per category, hybrid: Δ vs raw in question-equivalents (coverage / containment)**
 
@@ -71,6 +73,9 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 | only:summary | 1000 | +79.1 / -9.0 | +33.4 / +32.0 | +21.2 / -3.0 | +82.2 / -166.0 |
 | only:summary | 4000 | +129.6 / -4.0 | +53.2 / +47.0 | +44.1 / -8.0 | +94.2 / -208.0 |
 | only:summary | 13600 | +28.0 / -20.0 | +8.9 / +39.0 | +14.4 / -10.0 | +8.5 / -249.0 |
+| fused:summary | 1000 | +17.8 / +1.0 | +26.7 / +18.0 | +7.9 / -1.0 | +71.2 / +11.0 |
+| fused:summary | 4000 | +10.8 / +1.0 | +20.8 / +25.0 | +4.3 / +0.0 | +45.2 / +8.0 |
+| fused:summary | 13600 | +2.5 / +6.0 | +2.3 / +39.0 | +1.2 / +0.0 | +3.5 / +12.0 |
 
 ## longmemeval-s
 
@@ -138,7 +143,7 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 
 ### C3 (#281)
 
-C3: pending, arms not run: fused:summary, expand:summary
+C3: pending, arms not run: expand:summary
 
 **C3 verdict: pending**
 
