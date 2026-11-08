@@ -43,10 +43,13 @@ echo "=== $(date -u +%FT%TZ) START: $* ===" | relative | tee -a "$log"
 
 # stdbuf forces line buffering on the producer; grep --line-buffered on the filter. Both are
 # needed: fixing only one still buffers at the other end.
+#
+# The path filter runs first, and grep matches bytes as text (LC_ALL=C, -a): GNU grep otherwise
+# treats a line that is not valid UTF-8 as binary and drops it from the log (#197).
 set -o pipefail
 stdbuf -oL -eL "$@" 2>&1 \
-  | grep --line-buffered -viE "it/s\]|it/s," \
   | relative \
+  | LC_ALL=C grep -a --line-buffered -viE "it/s\]|it/s," \
   | tee -a "$log"
 status=${PIPESTATUS[0]}
 
