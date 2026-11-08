@@ -42,7 +42,7 @@ Derived haystack files (`memory-datasets/cache/c3c5-2026-11-08/`, written by
 | file | sha256 |
 |---|---|
 | `locomo.jsonl` | `6733e0e36b81b1c67a16a7d746b71e58b929fc2bffdd025d9328795f9803dc7b` |
-| `longmemeval-s.jsonl` | `3b2bb22e5d170fe64f5d8c9b8aa6c29b5ff0de81dc32973d0d27a43ed88b3346` |
+| `longmemeval-s.jsonl` | `df66d26280c39e61e9a471bc8c3ae48cd779805afa789c6979d830a570421f59` (amended 2026-11-08, see the log; first frozen as `3b2bb22e…`) |
 | `mab-cr.jsonl` | `71f3137c9e0957bc7b362aa857c2854dfa691efc6fd4a6dcf740d8f940f9b547` |
 
 The LongMemEval expansions were listed nowhere in this repository before; they are a public download
@@ -227,3 +227,17 @@ Secrets:                       none
 
 - 2026-11-08, before this commit: the three haystack files were derived once to fix their shas and
   counts (data properties, no retrieval). No arm has run.
+
+### Amendment, 2026-11-08, after the first gate attempt failed and before any number existed
+
+The first `run-c3c5.sh gate` stopped before retrieval: `DerivativeKeySweep` refused the LongMemEval-S
+`raw` arm because a record id repeated (`arm raw on 58bf7951 repeats record id 07b7a667_1#0`;
+`raw/gate-attempt1-failed.out`). Four of questions 0–124 list one session id twice, with different
+content or dates. `LongMemEvalEvalSet` builds documents in a `LinkedHashMap`, so the repeated id
+keeps its first position and takes the later text and time, and gold flags are unioned; #184's rows
+were measured on that. `derivative_keys.py` now builds the same ordered maps (42 repeated turn ids,
+counted in `raw/prepare.log`), which gives 58,843 turns, the sum of #184's three shard logs'
+"candidate documents" (34,527 + 7,230 + 17,086). The facts of a repeated turn are those of its last
+occurrence (LongMemEval keys facts by session and turn, so both occurrences look up the same entry).
+`longmemeval-s.jsonl` changed sha from `3b2bb22e…` to `df66d262…`; the other two files are unchanged.
+Nothing else in the protocol changes.
