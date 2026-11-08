@@ -960,14 +960,21 @@ public final class MemoryStore implements AutoCloseable {
    * step. Callers own the decision: re-indexing costs one embedding per record and belongs at
    * startup, not on a request path.
    *
+   * <p>The two indexes are checked separately (#199). A persistent vector index comes back from a
+   * restart holding every record while an in-memory text index comes back empty; filling the text
+   * index only for records missing from the vector index left the lexical half of hybrid recall
+   * empty after such a restart. A record the vector index holds is not re-embedded; a record the
+   * text index lacks is put back in it, which costs no embedding.
+   *
    * @param scopes the segments to rebuild; each is scanned once
-   * @return how many records were re-indexed
+   * @return how many records were re-embedded into the vector index
    */
   public int reindex(
       Iterable<MemoryScope> scopes, java.util.function.Function<String, float[]> embed) {
     Objects.requireNonNull(scopes, "scopes");
     Objects.requireNonNull(embed, "embed");
     var rebuilt = 0;
+    var relexed = 0;
     synchronized (writeLock) {
       for (var scope : scopes) {
         for (var record : segmentRecords(scope)) {
@@ -979,12 +986,15 @@ public final class MemoryStore implements AutoCloseable {
           reindexLookups(record);
           if (!index.contains(record.id())) {
             index.upsert(record, embed.apply(record.content()));
-            textIndex.ifPresent(text -> text.index(record));
             rebuilt++;
+          }
+          if (textIndex.isPresent() && !textIndex.get().contains(record.id())) {
+            textIndex.get().index(record);
+            relexed++;
           }
         }
       }
-      if (rebuilt > 0) {
+      if (rebuilt > 0 || relexed > 0) {
         commitIndexes();
       }
     }
