@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""No committed text names a local home directory (#197).
+"""No committed text names a local account (#197).
 
-Self-checks home_paths.py's rewrite on synthetic lines, then scans every tracked text file in the
-repository and fails on any `/Users/<name>` or `/home/<name>` path, the container image's system
-user excepted. No server, no model, no network.
+Self-checks home_paths.py's rewrite and scan on synthetic lines and a scratch repository, then scans
+every tracked text file in this repository and fails on a home directory (`/Users/<name>`,
+`/home/<name>`), its flattened form (`-Users-<name>-`), Spring's `started by <name> in <dir>`, or
+the bare name of a known account. Service accounts are allowed. No server, no model, no network.
 
     python3 check_home_paths.py
 """
@@ -16,9 +17,11 @@ import tempfile
 
 import home_paths as hp
 
-# Built from parts so this file does not itself hold a home path.
+# Built from parts so this file does not itself hold anything the scan rejects.
 MAC = "/" + "Users" + "/someone"
 LINUX = "/" + "home" + "/someone"
+FLAT = "-" + "Users" + "-"
+STARTED = "started" + " by "
 
 
 def self_checks():
@@ -32,9 +35,23 @@ def self_checks():
                  "Jean-Claude Juncker", "/" + "Users" + "/Shared/x"):
         assert hp.scrub(keep) == keep, keep
 
+    # account names: the flattened form, Spring's line and bare text, whole words only, any case
+    names = {"some-one"}
+    assert hp.scrub(f"/private/tmp/work-7/{FLAT}some-one-Code-java/x", names) == f"/private/tmp/work-7/{FLAT}<user>-Code-java/x"
+    assert hp.scrub(f"(x.jar {STARTED}some-one in ~/p)", names) == f"(x.jar {STARTED}<user> in ~/p)"
+    assert hp.scrub("owner: Some-One.", names) == "owner: <user>."
+    for keep in ("some-ones", "awesome-one", "some-one_x", "some"):
+        assert hp.scrub(keep, names) == keep, keep
+    # the running account is a person's only if it is not a service account
+    assert hp.runtime_accounts({"USER": "some-one", "LOGNAME": "root"}, home="/root") == {"some-one"}
+    assert hp.runtime_accounts({"USER": "runner"}, home="/" + "home/runner") == set()
+
     # a results file's recorded config: strings scrubbed at any depth, other values untouched
-    config = {"output_dir": f"{MAC}/r", "k": 10, "require": [f"data={LINUX}/d", "rerank=true"], "x": None}
-    assert hp.scrub_values(config) == {"output_dir": "~/r", "k": 10, "require": ["data=~/d", "rerank=true"], "x": None}
+    config = {"output_dir": f"{MAC}/r", "k": 10, "require": [f"data={LINUX}/d", "rerank=true"], "x": None,
+              "persistence": f"/tmp/w-1/{FLAT}some-one-Code/p"}
+    assert hp.scrub_values(config, names={"some-one"}) == {
+        "output_dir": "~/r", "k": 10, "require": ["data=~/d", "rerank=true"], "x": None,
+        "persistence": f"/tmp/w-1/{FLAT}<user>-Code/p"}
 
     # point of logging: the most specific named root wins
     env = {}
@@ -47,6 +64,7 @@ def self_checks():
         f"{MAC}/Code/elsewhere/locomo": "~/Code/elsewhere/locomo",
         f"{repo}-other/x": "~/Code/projects/memory-134-other/x",
         f"{LINUX}/x": "~/x",
+        f"s.jar {STARTED}someone in {repo})": f"s.jar {STARTED}<user> in <repo>)",
     }
     for given, want in cases.items():
         got = hp.display(given, env=env, home=home, repo=repo)
@@ -57,8 +75,43 @@ def self_checks():
     assert hp.display(f"{MAC}/elsewhere/memory-datasets/c", env={}, home=home, repo=repo) == "~/elsewhere/memory-datasets/c"
 
 
+def find_checks():
+    """The scan, on a scratch repository: every form is caught, names are learned from the patterns
+    and from the hash list, and service accounts and prose are not hits."""
+    with tempfile.TemporaryDirectory() as tmp:
+        files = {
+            "a.log": f"at {MAC}/.modeljars/x\n",                          # home path; teaches "someone"
+            "b.json": f'"p": "/private/tmp/w-1/{FLAT}other-x-Code/y"\n',  # flattened
+            "c.log": f"Starting S (s.jar {STARTED}third in ~/r)\n",       # Spring; teaches "third"
+            "d.txt": "written by someone\nand by third\n",                # bare names learned above
+            "e.txt": "hashed: Fourth-Person here\n",                      # bare, known only by hash
+            "ok.txt": (f"{STARTED}root in /x\n{STARTED}the time\n-u 10001 --home-dir /" + "home/memory\n"
+                       f"/tmp/w/{FLAT}<user>-Code\n" + "/" + "home/memory/.memory/token\n"
+                       "someones awesome fourth-personal\n"),
+        }
+        for name, text in files.items():
+            with open(os.path.join(tmp, name), "w") as f:
+                f.write(text)
+        subprocess.run(["git", "init", "-q", tmp], check=True)
+        subprocess.run(["git", "-C", tmp, "add", "."], check=True)
+        hits = hp.find(tmp, accounts=set(), hashes={hp.name_hash("fourth-person"): 2})
+        got = sorted((h[0], h[1], h[2]) for h in hits)
+        want = [("a.log", 1, "home directory"), ("b.json", 1, "flattened home directory"),
+                ("c.log", 1, "started by"), ("d.txt", 1, "account name"), ("d.txt", 2, "account name"),
+                ("e.txt", 1, "account name")]
+        assert got == want, got
+        # the report itself names no one it knows
+        assert all("someone" not in hp._redacted(h[3], {"someone", "third"}) for h in hits)
+        # the hash list holds hashes only, matched case-insensitively
+        path = os.path.join(tmp, "accounts.json")
+        with open(path, "w") as f:
+            f.write('{"accounts": [{"sha256": "%s", "parts": 2}]}' % hp.name_hash("Fourth-Person"))
+        assert hp.configured_hashes(path) == {hp.name_hash("fourth-person"): 2}
+
+
 def runarm_checks():
-    """vps/runarm.sh writes the log through the filter, and still reports the command's status."""
+    """vps/runarm.sh writes the log through the filter, keeps non-UTF-8 lines, still drops progress
+    lines, and still reports the command's status."""
     runarm = hp.REPO / "memory-bench" / "vps" / "runarm.sh"
     with tempfile.TemporaryDirectory() as tmp:
         log = os.path.join(tmp, "arm.log")
@@ -71,12 +124,17 @@ def runarm_checks():
                 f.write('#!/bin/sh\nwhile [ "${1#-}" != "$1" ]; do shift; done\nexec "$@"\n')
             os.chmod(shim, 0o755)
             env["PATH"] = tmp + os.pathsep + env.get("PATH", "")
-        script = f"printf '%s\\n' 'at {MAC}/.modeljars/cache/m.gguf' 'from {LINUX}/x'; exit 3"
+        script = (f"printf '%s\\n' 'at {MAC}/.modeljars/cache/m.gguf' 'from {LINUX}/x' 'run by someone'; "
+                  f"printf '\\377 10it/s, progress\\n\\377\\376 raw\\n'; exit 3")
         done = subprocess.run(["bash", str(runarm), log, "bash", "-c", script], env=env, capture_output=True)
         assert done.returncode == 3, (done.returncode, done.stderr)
         text = open(log, "rb").read()
         assert b"at <modeljars-cache>/m.gguf" in text, text
         assert b"from ~/x" in text, text
+        assert b"run by <user>\n" in text, text
+        assert b"\xff\xfe raw\n" in text, ("a non-UTF-8 line reaches the log", text)
+        output = [l for l in text.split(b"\n") if not l.startswith(b"===")]  # the banners echo the command
+        assert not any(b"it/s" in l for l in output), ("progress lines are still dropped", text)
         assert b"FAILED rc=3" in text and MAC.encode() not in text and LINUX.encode() not in text, text
 
 
@@ -93,16 +151,18 @@ def filter_checks():
 def main():
     self_checks()
     filter_checks()
+    find_checks()
     runarm_checks()
     hits = hp.find()
-    for path, number, text in hits:
-        print(f"{path}:{number}: {hp.scrub(text)[:200]}")
+    for path, number, reason, text in hits:
+        print(f"{path}:{number}: [{reason}] {hp._redacted(text, hp.runtime_accounts())}")
     if hits:
-        print(f"FAIL: {len(hits)} committed line(s) in {len({h[0] for h in hits})} file(s) name a local "
-              f"home directory (shown with it replaced by ~). Write paths relative to a named root "
-              f"(home_paths.display); rewrite an existing log with `python3 home_paths.py scrub <file>`.")
+        print(f"FAIL: {len(hits)} committed line(s) in {len({h[0] for h in hits})} file(s) name an account "
+              f"(shown as they would be after the scrub). Write paths relative to a named root "
+              f"(home_paths.display); rewrite an existing log with "
+              f"`python3 home_paths.py scrub [--account NAME] <file>`.")
         return 1
-    print("ok: no committed text names a local home directory")
+    print("ok: no committed text names a local account")
     return 0
 
 
