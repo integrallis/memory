@@ -202,6 +202,40 @@ class ConsolidationTest {
     assertThat(derivedFrom).doesNotHaveDuplicates();
   }
 
+  /**
+   * #227: tiers are built lazily per segment, so after a restart a new tier works over a store that
+   * already holds summaries. Its first section must not reuse an id the store holds, or the earlier
+   * summary and its derivation trail are replaced.
+   */
+  @Test
+  void aTierRebuiltOverAPersistedStoreNeverOverwritesAnEarlierSummary() {
+    for (var i = 1; i <= 2; i++) {
+      storeChunk("c" + i, "chapter" + i + " before", T0);
+      tier.onSourceStored("c" + i, T0);
+    }
+    var first = store.get(SCOPE, "sum-s1").orElseThrow();
+
+    var rebuilt = Consolidation.over(store, SUMMARIZER, EMBEDDER, SCOPE, 2, 2, "consolidation");
+    String derived = null;
+    for (var i = 3; i <= 4; i++) {
+      storeChunk("c" + i, "chapter" + i + " after", T0);
+      var ids = rebuilt.onSourceStored("c" + i, T0);
+      if (!ids.isEmpty()) {
+        derived = ids.getFirst();
+      }
+    }
+
+    assertThat(derived).isNotNull().isNotEqualTo("sum-s1");
+    var kept = store.get(SCOPE, "sum-s1").orElseThrow();
+    assertThat(kept.content()).isEqualTo(first.content());
+    assertThat(kept.metadata().get(Consolidation.DERIVED_FROM_KEY)).isEqualTo("c1,c2");
+    assertThat(
+            store.records(SCOPE).stream()
+                .filter(r -> r.typeId().equals(Consolidation.SECTION_TYPE))
+                .count())
+        .isEqualTo(2);
+  }
+
   @Test
   void summaryTypesAreDiscoveredOnTheClasspath() {
     var registry = com.integrallis.memory.core.types.TypeRegistry.discover();
