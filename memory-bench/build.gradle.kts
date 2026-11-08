@@ -363,7 +363,10 @@ tasks.register<JavaExec>("staleTierSweep") {
     description = "Measures how often a consolidation summary carries a superseded value."
     mainClass.set("com.integrallis.memory.bench.StaleTierSweep")
     classpath = sourceSets["main"].runtimeClasspath
-    maxHeapSize = "8g"
+    // The store keeps every summary version, and with the verbatim summariser a re-derived global
+    // is the whole context so far: after the fix the 262k context holds thousands of them, which
+    // ran out of an 8 GB heap. -PstaleHeap raises it.
+    maxHeapSize = providers.gradleProperty("staleHeap").getOrElse("8g")
     val label = providers.gradleProperty("staleLabel").getOrElse("main")
     val datasets =
         providers.gradleProperty("memoryDatasets").map { File(it) }
