@@ -129,7 +129,7 @@ class WorkingMemorySessionsTest {
   @Test
   void deleteRemovesTheSession() {
     sessions.save(WorkingMemory.create(SESSION, T0));
-    sessions.delete(SESSION);
+    sessions.delete(SESSION, T0);
     assertThat(sessions.get(SESSION, T0)).isEmpty();
   }
 

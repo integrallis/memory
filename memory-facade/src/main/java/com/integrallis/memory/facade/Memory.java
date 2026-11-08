@@ -134,6 +134,14 @@ public final class Memory implements AutoCloseable {
                   MemoryScope session, com.integrallis.memory.api.model.PromotionResult result) {
                 listener.sessionPromoted(session, result);
               }
+
+              @Override
+              public void stagedDiscarded(
+                  MemoryScope session,
+                  com.integrallis.memory.api.extraction.WorkingMemoryListener.Discard reason,
+                  List<MemoryRecord> discarded) {
+                listener.stagedDiscarded(session, reason, discarded);
+              }
             });
     this.lifecycle = new LifecycleMaintenance(builder.types, builder.maintenanceWriterId);
     this.curation = new Compaction(builder.maintenanceWriterId);
@@ -583,14 +591,49 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * Discards a session's working memory. Long-term memories are untouched.
+   * Removes every expired session in the segment (#294), journalling each staged memory it held as
+   * {@code RETIRED} and telling the session listener. A session is also removed when a read finds
+   * it expired; this is the path for one nobody reads again, such as an abandoned task's. Long-term
+   * memories are untouched.
+   */
+  public WorkingMemorySessions.Sweep expireSessions(MemoryScope scope) {
+    return sessions.expireIdle(scope, clock.instant());
+  }
+
+  /** Removes the segment's expired sessions as the caller, refused as maintenance is. */
+  public WorkingMemorySessions.Sweep expireSessions(Principal who, MemoryScope scope) {
+    requireCurates(who, scope, "expire sessions of");
+    return expireSessions(scope);
+  }
+
+  /**
+   * Removes every expired session in every segment: the operator's form of {@link
+   * #expireSessions(MemoryScope)}.
+   */
+  public WorkingMemorySessions.Sweep expireSessions() {
+    return sessions.expireIdle(clock.instant());
+  }
+
+  /**
+   * What working memory has dropped without promoting since start (#294): sessions expired, and
+   * staged memories lost to expiry, to a clear and to a save that replaced them.
+   */
+  public WorkingMemorySessions.Discards sessionDiscards() {
+    return sessions.discards();
+  }
+
+  /**
+   * Discards a session's working memory. Long-term memories are untouched; staged memories it held
+   * are journalled {@code RETIRED} and reported to the session listener (#294).
    *
    * <p>With the session-end dreaming trigger on (#30), a live session is dreamed over first, so the
    * run still reads its transcript; the proposal is kept, never applied.
    */
   public void clearSession(MemoryScope session) {
     dreaming.endSession(
-        session, () -> sessions.exists(session, clock.instant()), () -> sessions.delete(session));
+        session,
+        () -> sessions.exists(session, clock.instant()),
+        () -> sessions.delete(session, clock.instant()));
   }
 
   /**
