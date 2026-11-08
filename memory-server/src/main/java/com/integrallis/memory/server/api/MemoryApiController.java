@@ -591,6 +591,12 @@ public class MemoryApiController {
       return ResponseEntity.status(HttpStatus.FORBIDDEN)
           .body(ApiResponse.error("Not updated: " + refused.reason()));
     }
+    // An update changes what is current (#276): the tier drops the version it replaced, and is
+    // offered the replacement like any other admission. Unchanged text closes nothing, and the
+    // tier ignores a memory that is still current.
+    var now = Instant.now();
+    consolidation.onRetired(old.scope(), old.typeId(), old.id(), now);
+    consolidation.onAdmission(old.scope(), decision, now);
     return ResponseEntity.ok()
         .eTag(etagOf(stored.contentHash()))
         .header(DECISION_HEADER, decisionName(decision))

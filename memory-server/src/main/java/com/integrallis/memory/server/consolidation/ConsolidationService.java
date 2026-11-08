@@ -110,6 +110,17 @@ public class ConsolidationService {
     tier(scope).onAdmission(decision, now);
   }
 
+  /**
+   * Tells the segment's tier that a memory it may hold is no longer current, so a summary that
+   * condensed it is re-derived without it (#276): the version an update ({@code PUT}) replaced.
+   */
+  public void onRetired(MemoryScope scope, String typeId, String memoryId, Instant now) {
+    if (!enabled || !consolidates(typeId)) {
+      return;
+    }
+    tier(scope).onSourcesRetired(List.of(memoryId), now);
+  }
+
   private static boolean consolidates(String typeId) {
     return !typeId.startsWith("summary.") && !typeId.startsWith("forge.");
   }

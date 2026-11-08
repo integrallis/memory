@@ -87,6 +87,7 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-11-04-w3.8-gold-survival`: lifecycle gold-survival check, not an accuracy arm
 - `benchmark-results/2026-11-05-embedder-quality-184`: retrieval recall/MRR of candidate default embedders (#184 section 4.1); not a reader-scored arm
 - `benchmark-results/2026-11-07-derived-leak`: derived-record leak rate after a sampled forget, per derived-source policy (#267); not a reader-scored arm
+- `benchmark-results/2026-11-08-c10-stale-tier`: stale-value rate of consolidation summaries after corrections (#276, C10); not a reader-scored arm
 - `benchmark-results/2026-11-08-c3-c5-derivative-keys`: gold-evidence coverage and answer containment of published derivatives against raw turns at fixed token budgets (C3 #281, C5 #266); not a reader-scored arm
 - `benchmark-results/2026-11-08-derived-leak-stage0`: #267 stage 0 (C8): leak and collateral loss after a sampled forget, per serving arm; not a reader-scored arm
 - `benchmark-results/2026-11-08-derived-leak-stage0b`: #267 stage 0b: stage 0 arms under an evidence-based collateral rule on a disjoint forget set; not a reader-scored arm

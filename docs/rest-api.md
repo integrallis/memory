@@ -39,6 +39,7 @@ parameter and status code.
 | `GET /api/v1/memories/types` | The registered memory types. |
 | `POST /api/v1/memories/walk` | Walk the claim graph of the caller's segment and answer with paths and the memories behind them. |
 | `POST /api/v1/memories/maintenance` | Run the segment's lifecycle (expiry, forgetting), remove its expired working-memory sessions (#294), and curation (deduplication, consolidation when a summarizer is configured). |
+| `POST /api/v1/memories/consolidate` | Flush the segment's consolidation tier (on when `memory.server.consolidation.enabled`): the pending tail becomes a section, and the arc and global summaries refresh. The summaries are served by `search` with `memoryType` `summary.section`, `summary.arc` or `summary.global`. A correction, a near duplicate or an update reaches the tier when it is admitted, and a summary that condensed a superseded reading is re-derived without it (#276). |
 | `GET /api/v1/memories/tools`, `POST /api/v1/memories/tools/{name}` | The agent tool catalog of `memory-mcp`, over HTTP. |
 
 ### Records, history and the journal

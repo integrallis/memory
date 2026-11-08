@@ -163,6 +163,9 @@ public final class Consolidation {
    *   <li>The pending sources are the other records no section names. On a store that held memories
    *       before consolidation was switched on, those memories are pending as well.
    * </ul>
+   *
+   * <p>Only current records count (#276): a source a correction superseded is never pending again,
+   * and a summary re-derived without it is not restored beside its replacement.
    */
   private synchronized void rebuildFromStore() {
     var records = new ArrayList<>(backend.records());
@@ -172,14 +175,13 @@ public final class Consolidation {
     MemoryRecord global = null;
     var sources = new ArrayList<MemoryRecord>();
     for (var record : records) {
+      if (!isCurrent(record)) {
+        continue;
+      }
       switch (record.typeId()) {
         case SECTION_TYPE -> sections.add(record);
         case ARC_TYPE -> arcs.add(record);
-        case GLOBAL_TYPE -> {
-          if (record.validity().invalidations().isEmpty()) {
-            global = record;
-          }
-        }
+        case GLOBAL_TYPE -> global = record;
         default -> {
           if (!record.typeId().startsWith("summary.")) {
             sources.add(record);
@@ -291,15 +293,196 @@ public final class Consolidation {
   /**
    * Routes one admission decision to the tier: the single place that decides which writes reach it,
    * shared by the server and by any harness that measures the tier, so that a measurement takes the
-   * product's route. Only an {@link AdmissionDecision.Admitted} candidate is offered; every other
-   * decision is ignored. Returns the ids of any summaries derived by this call.
+   * product's route. Returns the ids of any summaries derived or re-derived by this call.
+   *
+   * <p>Every decision that changes what is current reaches the tier (#276):
+   *
+   * <ul>
+   *   <li>{@link AdmissionDecision.Contradicts} retired the reading it names. That reading is
+   *       retired from the tier first ({@link #onSourcesRetired}): dropped if still pending, and
+   *       every summary that condensed it re-derived without it.
+   *   <li>The candidate of {@link AdmissionDecision.Admitted}, {@link
+   *       AdmissionDecision.NearDuplicate} (written under its own id) and {@link
+   *       AdmissionDecision.Contradicts} is then offered as a source, if it is current. A claim
+   *       true from before the reading it contradicts is written already closed, as history, and is
+   *       not offered.
+   *   <li>{@link AdmissionDecision.ContradictsUntrusted} and {@link
+   *       AdmissionDecision.SupersessionDenied} change nothing current (the incumbent keeps its
+   *       validity), and {@link AdmissionDecision.ExactDuplicate} and {@link
+   *       AdmissionDecision.Refused} wrote nothing: none of them reaches the tier.
+   * </ul>
    */
   public synchronized List<String> onAdmission(AdmissionDecision decision, Instant now) {
     Objects.requireNonNull(decision, "decision");
-    if (decision instanceof AdmissionDecision.Admitted admitted) {
-      return onSourceStored(admitted.candidate().id(), now);
+    Objects.requireNonNull(now, "now");
+    var derived = new ArrayList<String>();
+    var offers =
+        switch (decision) {
+          case AdmissionDecision.Admitted admitted -> true;
+          case AdmissionDecision.NearDuplicate near -> true;
+          case AdmissionDecision.Contradicts contradicts -> {
+            derived.addAll(onSourcesRetired(List.of(contradicts.invalidatedId()), now));
+            yield true;
+          }
+          case AdmissionDecision.ContradictsUntrusted untrusted -> false;
+          case AdmissionDecision.SupersessionDenied denied -> false;
+          case AdmissionDecision.ExactDuplicate duplicate -> false;
+          case AdmissionDecision.Refused refused -> false;
+        };
+    var candidate = decision.candidate().id();
+    if (offers && isCurrent(candidate)) {
+      derived.addAll(onSourceStored(candidate, now));
     }
-    return List.of();
+    return List.copyOf(derived);
+  }
+
+  /**
+   * Retires sources from the tier (#276): memories that were current when offered and no longer
+   * are, such as a reading a correction superseded or a version an update replaced. A pending
+   * source is dropped. A section that condensed one is re-derived from its sources that are still
+   * current and the old section retires under a SUPERSEDED claim naming its replacement, or with no
+   * replacement when none is left; every arc over a re-derived section is re-derived the same way,
+   * and the global refreshes. Nothing is deleted: the retired summaries stay readable as they were.
+   *
+   * <p>Costs one summariser call per re-derived section and arc, and one for the global. Returns
+   * the ids of the summaries derived.
+   */
+  public synchronized List<String> onSourcesRetired(
+      java.util.Collection<String> memoryIds, Instant now) {
+    Objects.requireNonNull(memoryIds, "memoryIds");
+    Objects.requireNonNull(now, "now");
+    var retired = new java.util.HashSet<>(memoryIds);
+    // Only what is no longer current: a source still current is not retired by being named.
+    retired.removeIf(this::isCurrent);
+    pendingSources.removeAll(retired);
+    if (retired.isEmpty()) {
+      return List.of();
+    }
+    var derived = new ArrayList<String>();
+    // Every section the tier still holds: those waiting for an arc, then those under an arc.
+    var held = new ArrayList<>(pendingSections);
+    for (var arcId : arcIds) {
+      held.addAll(sourcesOf(arcId));
+    }
+    // Old section id -> its replacement, or null when nothing current is left to condense.
+    var replaced = new LinkedHashMap<String, String>();
+    for (var sectionId : held) {
+      var sources = sourcesOf(sectionId);
+      if (sources.stream().noneMatch(retired::contains)) {
+        continue;
+      }
+      var live = sources.stream().filter(this::isCurrent).toList();
+      var replacement =
+          live.isEmpty()
+              ? null
+              : write(
+                  unusedId("sum-s", () -> ++sectionCount),
+                  SECTION_TYPE,
+                  "1",
+                  live,
+                  SECTION_INSTRUCTION,
+                  now);
+      retire(sectionId, replacement, now);
+      replaced.put(sectionId, replacement);
+      if (replacement != null) {
+        derived.add(replacement);
+      }
+    }
+    if (replaced.isEmpty()) {
+      return List.copyOf(derived);
+    }
+    replaceAll(pendingSections, replaced);
+    var arcsReplaced = new LinkedHashMap<String, String>();
+    for (var arcId : arcIds) {
+      var sections = sourcesOf(arcId);
+      if (sections.stream().noneMatch(replaced::containsKey)) {
+        continue;
+      }
+      var rewritten = new ArrayList<>(sections);
+      replaceAll(rewritten, replaced);
+      var replacement =
+          rewritten.isEmpty()
+              ? null
+              : write(
+                  unusedId("sum-a", () -> ++arcCount),
+                  ARC_TYPE,
+                  "2",
+                  rewritten,
+                  ARC_INSTRUCTION,
+                  now);
+      retire(arcId, replacement, now);
+      arcsReplaced.put(arcId, replacement);
+      if (replacement != null) {
+        derived.add(replacement);
+      }
+    }
+    if (arcsReplaced.isEmpty()) {
+      return List.copyOf(derived);
+    }
+    replaceAll(arcIds, arcsReplaced);
+    if (arcIds.isEmpty()) {
+      if (globalId != null) {
+        retire(globalId, null, now);
+        globalId = null;
+      }
+    } else {
+      derived.add(refreshGlobal(now, freshGlobalId()));
+    }
+    return List.copyOf(derived);
+  }
+
+  /**
+   * The id the next global takes, one the store does not hold. Built from the counters as {@link
+   * #refreshGlobal(Instant)} builds it; when the arcs only shrank, no counter moved, so a suffix
+   * keeps the new revision from landing on the id of the one it supersedes.
+   */
+  private String freshGlobalId() {
+    var base = "sum-g" + arcCount + "-" + sectionCount;
+    if (backend.get(base).isEmpty()) {
+      return base;
+    }
+    var revision = new int[1];
+    return unusedId(base + "r", () -> ++revision[0]);
+  }
+
+  /** Replaces ids in place by the map, dropping those mapped to null; order is kept. */
+  private static void replaceAll(List<String> ids, Map<String, String> replacements) {
+    var out = new ArrayList<String>(ids.size());
+    for (var id : ids) {
+      if (!replacements.containsKey(id)) {
+        out.add(id);
+      } else if (replacements.get(id) != null) {
+        out.add(replacements.get(id));
+      }
+    }
+    ids.clear();
+    ids.addAll(out);
+  }
+
+  /** Closes a summary, naming its replacement when there is one; never deletes it. */
+  private void retire(String summaryId, String replacementId, Instant now) {
+    if (summaryId.equals(replacementId)) {
+      return;
+    }
+    var claim =
+        replacementId == null
+            ? InvalidationClaim.of(now, InvalidationReason.SUPERSEDED, writerId, now)
+                .withProvenance("every source it condensed was superseded (#276)")
+            : InvalidationClaim.causedBy(
+                now, InvalidationReason.SUPERSEDED, contentHashOf(replacementId), writerId, now);
+    backend.invalidate(summaryId, claim);
+  }
+
+  private List<String> sourcesOf(String summaryId) {
+    return backend.get(summaryId).map(Consolidation::derivedFrom).orElse(List.of());
+  }
+
+  private boolean isCurrent(String memoryId) {
+    return backend.get(memoryId).map(Consolidation::isCurrent).orElse(false);
+  }
+
+  private static boolean isCurrent(MemoryRecord record) {
+    return record.validity().isOpenValidity() && record.validity().isCurrentRecord();
   }
 
   /**
@@ -389,14 +572,11 @@ public final class Consolidation {
   }
 
   private String refreshGlobal(Instant now) {
-    var id =
-        write(
-            "sum-g" + (arcCount) + "-" + sectionCount,
-            GLOBAL_TYPE,
-            "3",
-            arcIds,
-            GLOBAL_INSTRUCTION,
-            now);
+    return refreshGlobal(now, "sum-g" + (arcCount) + "-" + sectionCount);
+  }
+
+  private String refreshGlobal(Instant now, String candidateId) {
+    var id = write(candidateId, GLOBAL_TYPE, "3", arcIds, GLOBAL_INSTRUCTION, now);
     if (id.equals(globalId)) {
       // The re-derived understanding is byte-identical to the current one: nothing to supersede.
       return id;
