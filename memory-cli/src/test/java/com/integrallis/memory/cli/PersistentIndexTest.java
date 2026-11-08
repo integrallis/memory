@@ -299,7 +299,7 @@ class PersistentIndexTest {
       first.remember(remember("the first writer holds the store"));
 
       var run = cli(source(embedder, new AtomicInteger()), "remember", "a second writer");
-      assertThat(run.exit()).isEqualTo(ExitCode.ERROR.code());
+      assertThat(run.exit()).isEqualTo(ExitCode.BUSY.code());
       assertThat(run.err()).contains("another memory process").contains(store().toString());
 
       // Reads take no lock: they only read the record log.

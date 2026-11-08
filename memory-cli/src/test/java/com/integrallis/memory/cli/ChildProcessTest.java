@@ -111,7 +111,7 @@ class ChildProcessTest {
               store.toString(),
               "remember",
               "x");
-      assertThat(refused.status()).as(refused.err()).isEqualTo(1);
+      assertThat(refused.status()).as(refused.err()).isEqualTo(ExitCode.BUSY.code());
       assertThat(refused.err())
           .contains("another memory process")
           .contains(store.resolve(StoreLock.FILE).toString());

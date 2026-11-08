@@ -66,7 +66,7 @@ final class StoreLock implements AutoCloseable {
    *
    * @param store the store directory, which must exist
    * @return the held lock; closing it releases the lock
-   * @throws CliException (exit 1) when another writer holds it
+   * @throws CliException ({@link ExitCode#BUSY}, exit 7) when another writer holds it
    */
   static StoreLock acquire(Path store) {
     var file = store.resolve(FILE).toAbsolutePath().normalize();
@@ -107,7 +107,7 @@ final class StoreLock implements AutoCloseable {
 
   private static CliException refusal(Path store, Path file) {
     return new CliException(
-        ExitCode.ERROR,
+        ExitCode.BUSY,
         "the store "
             + store
             + " is open for writing by another memory process (it holds the lock on "
