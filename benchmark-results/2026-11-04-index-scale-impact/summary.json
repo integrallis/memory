@@ -2,7 +2,7 @@
  "results": {
   "longmemeval-s": {
    "dataset": "longmemeval-s",
-   "file": "/Users/briansam-bodden/Code/java-ai/projects/memory-datasets/cache/longmemeval-s.json",
+   "file": "<datasets>/cache/longmemeval-s.json",
    "row": "E112",
    "questions": 500,
    "replayed": 119,
@@ -233,7 +233,7 @@
   },
   "longmemeval-oracle": {
    "dataset": "longmemeval-oracle",
-   "file": "/Users/briansam-bodden/Code/java-ai/projects/memory-research/reference_repos/graphiti/tests/evals/data/longmemeval_data/longmemeval_oracle.json",
+   "file": "<research>/reference_repos/graphiti/tests/evals/data/longmemeval_data/longmemeval_oracle.json",
    "row": "E115",
    "questions": 500,
    "replayed": 119,

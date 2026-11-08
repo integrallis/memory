@@ -25,6 +25,8 @@ import json
 import os
 import sys
 
+import home_paths
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 UPSTREAM = os.path.join(HERE, "locomo_upstream")
 OUT = os.path.join(HERE, "locomo_protocol.json")
@@ -142,7 +144,7 @@ def build(require_clone):
             "context_line_sep": "\n",
             "context_date_sep": ": ",
         }
-        protocol["source"]["locomo"]["extracted_from_clone_at"] = LOCOMO_REF
+        protocol["source"]["locomo"]["extracted_from_clone_at"] = home_paths.display(LOCOMO_REF)
     elif require_clone:
         raise SystemExit(f"LoCoMo clone not found or changed at {LOCOMO_REF}; set LOCOMO_REF or clone commit {LOCOMO_COMMIT[:12]}")
     return protocol, clone_ok
@@ -164,6 +166,10 @@ def main():
             print(f"warning: LoCoMo clone absent at {LOCOMO_REF}; checking the in-repository judge source only")
             current = {k: v for k, v in current.items() if k != "prompts"}
             current["source"]["locomo"].pop("extracted_from_clone_at", None)
+        # Where the clone sat is provenance, not content (the digests above pin the content), and
+        # it is shown relative to a named root that differs between checkouts (#197).
+        current["source"]["locomo"].pop("extracted_from_clone_at", None)
+        protocol["source"]["locomo"].pop("extracted_from_clone_at", None)
         if current != protocol:
             raise SystemExit("locomo_protocol.json does not match the sources; run `locomo_protocol.py build`")
         print("locomo_protocol.json matches " + ("the clone and " if clone_ok else "") + "locomo_upstream/mem0 at " + MEM0_COMMIT[:12])

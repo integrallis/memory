@@ -38,6 +38,15 @@ def rel(p):
     return os.path.relpath(p, REPO)
 
 
+def shown(p):
+    """A dataset path as recorded in summary.json: relative to its named root, never to a home
+    directory (#197), so the record is the same on every machine that regenerates it."""
+    for root, name in ((DATASETS, "<datasets>"), (RESEARCH, "<research>")):
+        if os.path.commonpath([os.path.abspath(p), os.path.abspath(root)]) == os.path.abspath(root):
+            return name + "/" + os.path.relpath(p, root)
+    return rel(p)
+
+
 def turn_of(memory_id):
     s, t = memory_id[1:].split("-")
     return int(s), int(t)
@@ -97,7 +106,7 @@ def dataset_summary(name, replay):
     reps = recorded_rows(files)
     questions = [q for q in replay if q["dataset"] == name]
     done = [q for q in questions if q["replayed"]]
-    out = {"dataset": name, "file": FILES[name], "row": row_id, "questions": len(questions),
+    out = {"dataset": name, "file": shown(FILES[name]), "row": row_id, "questions": len(questions),
            "replayed": len(done), "not_replayed": len(questions) - len(done),
            "recorded": [r["file"] for r in reps]}
     c = collections.Counter()
