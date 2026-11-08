@@ -40,6 +40,14 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     // The CLI's parity gate (#128): every command, embedded and against this server on a real port.
     testImplementation(project(":memory-cli"))
+    // The turn-cadence parity test (#306): every path that adds a turn, both framework adapters
+    // included, against this server's one Memory. Test scope only, at the adapters' baselines.
+    testImplementation(project(":memory-langchain4j"))
+    testImplementation(project(":memory-spring-ai"))
+    testImplementation("dev.langchain4j:langchain4j-core:${property("langchain4jVersion")}")
+    testImplementation("dev.langchain4j:langchain4j:${property("langchain4jVersion")}")
+    testImplementation("org.springframework.ai:spring-ai-client-chat:${property("springAiVersion")}")
+    testImplementation("org.springframework.ai:spring-ai-model:${property("springAiVersion")}")
 }
 
 java {
