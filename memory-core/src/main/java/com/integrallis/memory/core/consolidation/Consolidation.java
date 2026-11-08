@@ -289,6 +289,20 @@ public final class Consolidation {
   }
 
   /**
+   * Routes one admission decision to the tier: the single place that decides which writes reach it,
+   * shared by the server and by any harness that measures the tier, so that a measurement takes the
+   * product's route. Only an {@link AdmissionDecision.Admitted} candidate is offered; every other
+   * decision is ignored. Returns the ids of any summaries derived by this call.
+   */
+  public synchronized List<String> onAdmission(AdmissionDecision decision, Instant now) {
+    Objects.requireNonNull(decision, "decision");
+    if (decision instanceof AdmissionDecision.Admitted admitted) {
+      return onSourceStored(admitted.candidate().id(), now);
+    }
+    return List.of();
+  }
+
+  /**
    * Offers one newly stored source memory to the tier. When enough accumulate, a section summary is
    * derived; sections roll into arcs; arcs refresh the global summary. Returns the ids of any
    * summaries derived by this call, in derivation order.

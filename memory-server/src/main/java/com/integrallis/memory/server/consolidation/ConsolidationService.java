@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.server.consolidation;
 
+import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.inference.Summarizer;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.security.Principal;
@@ -98,12 +99,19 @@ public class ConsolidationService {
     return summarizer;
   }
 
-  /** Offers a stored source memory to its segment's tier. Summary/governance types are skipped. */
-  public void onStored(MemoryScope scope, String typeId, String memoryId, Instant now) {
-    if (!enabled || typeId.startsWith("summary.") || typeId.startsWith("forge.")) {
+  /**
+   * Hands an admission decision to its segment's tier, which decides what it offers ({@link
+   * Consolidation#onAdmission}). Summary and governance types are skipped.
+   */
+  public void onAdmission(MemoryScope scope, AdmissionDecision decision, Instant now) {
+    if (!enabled || !consolidates(decision.candidate().typeId())) {
       return;
     }
-    tier(scope).onSourceStored(memoryId, now);
+    tier(scope).onAdmission(decision, now);
+  }
+
+  private static boolean consolidates(String typeId) {
+    return !typeId.startsWith("summary.") && !typeId.startsWith("forge.");
   }
 
   /** Flushes a segment's pending tail so the global summary covers everything stored so far. */
