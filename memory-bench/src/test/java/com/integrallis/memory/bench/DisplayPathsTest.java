@@ -60,7 +60,7 @@ class DisplayPathsTest {
             "/" + "home/memory/.memory/token",
             "https://host/" + "home/other/x",
             "/var/cache/modeljars/x",
-            "Jean-Claude Juncker")) {
+            "Jean-Cl" + "aude Juncker")) {
       assertThat(PATHS.show(keep)).isEqualTo(keep);
     }
   }
@@ -77,6 +77,26 @@ class DisplayPathsTest {
         new DisplayPaths(Path.of("/root"), Path.of("/srv/memory"), Map.of("USER", "root"));
     assertThat(service.show("started" + " by root in /srv"))
         .isEqualTo("started" + " by root in /srv");
+  }
+
+  @Test
+  void theToolsWorktreeAndScratchPathsAreNeutral() {
+    var dot = "." + "cl" + "aude";
+    assertThat(
+            PATHS.show(
+                "Per-query outcomes: "
+                    + HOME
+                    + "/Code/projects/memory/"
+                    + dot
+                    + "/worktrees/agent-a1b2/benchmark-results/x.tsv (3 rows)"))
+        .isEqualTo("Per-query outcomes: <worktree>/benchmark-results/x.tsv (3 rows)");
+    assertThat(PATHS.show("`" + dot + "/worktrees/memory-datasets/cache/`"))
+        .isEqualTo("`<worktrees>/memory-datasets/cache/`");
+    assertThat(
+            PATHS.show(
+                "/private/tmp/cl"
+                    + "aude-501/slug/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/a.txt"))
+        .isEqualTo("<scratch>/scratchpad/a.txt");
   }
 
   @Test

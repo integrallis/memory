@@ -10,6 +10,7 @@ the bare name of a known account. Service accounts are allowed. No server, no mo
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -32,7 +33,7 @@ def self_checks():
     assert hp.scrub(f'"-Dx={LINUX}/data", "-Dy={MAC}"') == '"-Dx=~/data", "-Dy=~"'
     # not a home directory: the image's system user, a URL path, a nested segment, data text
     for keep in ("/" + "home/memory/.memory/token", "https://host/" + "home/someone/x", "a/" + "Users/b",
-                 "Jean-Claude Juncker", "/" + "Users" + "/Shared/x"):
+                 "Jean-" + hp.TOOL.capitalize() + " Juncker", "/" + "Users" + "/Shared/x"):
         assert hp.scrub(keep) == keep, keep
 
     # account names: the flattened form, Spring's line and bare text, whole words only, any case
@@ -75,6 +76,54 @@ def self_checks():
     assert hp.display(f"{MAC}/elsewhere/memory-datasets/c", env={}, home=home, repo=repo) == "~/elsewhere/memory-datasets/c"
 
 
+def tool_path_checks():
+    """The coding tool's worktree and scratch paths become neutral placeholders; the vendor word is
+    assembled from parts in home_paths.py and here, so neither file carries it."""
+    dot = "." + hp.TOOL
+    uuid = "7c13e3ee-69b1-4a17-9bc4-eb05afcb385c"
+    cases = {
+        f"Per-query outcomes: <projects>/memory/{dot}/worktrees/agent-a1b2c3/benchmark-results/x.tsv (3 rows)":
+            "Per-query outcomes: <worktree>/benchmark-results/x.tsv (3 rows)",
+        f"at {MAC}/Code/p/memory/{dot}/worktrees/fix-197/memory-bench/a.py":
+            "at <worktree>/memory-bench/a.py",
+        f"When the checkout is a worktree, `$repo/..` is `{dot}/worktrees/`.":
+            "When the checkout is a worktree, `$repo/..` is `<worktrees>/`.",
+        f"The stray `{dot}/worktrees/memory-datasets/cache/` comes from":
+            "The stray `<worktrees>/memory-datasets/cache/` comes from",
+        f"/private/tmp/{hp.TOOL}-501/{FLAT}x-Code/{uuid}/scratchpad/out.txt": "<scratch>/scratchpad/out.txt",
+        f"/tmp/{hp.TOOL}-1000/run.log": "<scratch>/run.log",
+    }
+    for given, want in cases.items():
+        got = hp.scrub(given)
+        assert got == want, (given, got, want)
+        assert hp.TOOL not in got.lower(), got
+    # dataset text that happens to contain the word is data, not a path
+    word = hp.TOOL.capitalize()
+    for keep in (f"Jean-{word} Juncker", f"{word} Frollo", f"marie-{hp.TOOL}"):
+        assert hp.scrub(keep) == keep, keep
+    # point of logging: a sibling worktree's path from inside another checkout
+    home, repo = MAC, MAC + "/Code/projects/memory"
+    other = f"{repo}/{dot}/worktrees/agent-ff00/benchmark-results/y.tsv"
+    assert hp.display(other, env={}, home=home, repo=repo) == "<worktree>/benchmark-results/y.tsv"
+
+    # mutation: with the rules switched off, the cases above and the scan must fail. A self-test
+    # that still passed would not be testing the rules.
+    saved = (hp.TOOL_WORKTREE, hp.TOOL_WORKTREES, hp.TOOL_SCRATCH, hp.TOOL_DIR)
+    never = re.compile(r"(?!x)x")
+    try:
+        hp.TOOL_WORKTREE = hp.TOOL_WORKTREES = hp.TOOL_SCRATCH = hp.TOOL_DIR = never
+        survived = [g for g, w in cases.items() if hp.scrub(g) == w]
+        assert not survived, ("cases pass without the rules", survived)
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "x.log"), "w") as f:
+                f.write(next(iter(cases)) + "\n")
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            subprocess.run(["git", "-C", tmp, "add", "."], check=True)
+            assert hp.find(tmp, accounts=set(), hashes={}) == [], "the scan finds nothing without the rules"
+    finally:
+        hp.TOOL_WORKTREE, hp.TOOL_WORKTREES, hp.TOOL_SCRATCH, hp.TOOL_DIR = saved
+
+
 def find_checks():
     """The scan, on a scratch repository: every form is caught, names are learned from the patterns
     and from the hash list, and service accounts and prose are not hits."""
@@ -85,6 +134,8 @@ def find_checks():
             "c.log": f"Starting S (s.jar {STARTED}third in ~/r)\n",       # Spring; teaches "third"
             "d.txt": "written by someone\nand by third\n",                # bare names learned above
             "e.txt": "hashed: Fourth-Person here\n",                      # bare, known only by hash
+            "f.log": f"out: <projects>/m/.{hp.TOOL}/worktrees/agent-9f/x.tsv\n",  # tool worktree
+            "g.log": f"wrote /private/tmp/{hp.TOOL}-501/s/u.txt\n",       # tool scratch
             "ok.txt": (f"{STARTED}root in /x\n{STARTED}the time\n-u 10001 --home-dir /" + "home/memory\n"
                        f"/tmp/w/{FLAT}<user>-Code\n" + "/" + "home/memory/.memory/token\n"
                        "someones awesome fourth-personal\n"),
@@ -98,7 +149,7 @@ def find_checks():
         got = sorted((h[0], h[1], h[2]) for h in hits)
         want = [("a.log", 1, "home directory"), ("b.json", 1, "flattened home directory"),
                 ("c.log", 1, "started by"), ("d.txt", 1, "account name"), ("d.txt", 2, "account name"),
-                ("e.txt", 1, "account name")]
+                ("e.txt", 1, "account name"), ("f.log", 1, "tool directory"), ("g.log", 1, "tool directory")]
         assert got == want, got
         # the report itself names no one it knows
         assert all("someone" not in hp._redacted(h[3], {"someone", "third"}) for h in hits)
@@ -124,7 +175,9 @@ def runarm_checks():
                 f.write('#!/bin/sh\nwhile [ "${1#-}" != "$1" ]; do shift; done\nexec "$@"\n')
             os.chmod(shim, 0o755)
             env["PATH"] = tmp + os.pathsep + env.get("PATH", "")
-        script = (f"printf '%s\\n' 'at {MAC}/.modeljars/cache/m.gguf' 'from {LINUX}/x' 'run by someone'; "
+        worktree_line = f"Per-query outcomes: /srv/p/.{hp.TOOL}/worktrees/agent-1a/r.tsv (1 rows)"
+        script = (f"printf '%s\\n' 'at {MAC}/.modeljars/cache/m.gguf' 'from {LINUX}/x' 'run by someone' "
+                  f"'{worktree_line}'; "
                   f"printf '\\377 10it/s, progress\\n\\377\\376 raw\\n'; exit 3")
         done = subprocess.run(["bash", str(runarm), log, "bash", "-c", script], env=env, capture_output=True)
         assert done.returncode == 3, (done.returncode, done.stderr)
@@ -132,6 +185,8 @@ def runarm_checks():
         assert b"at <modeljars-cache>/m.gguf" in text, text
         assert b"from ~/x" in text, text
         assert b"run by <user>\n" in text, text
+        assert b"Per-query outcomes: <worktree>/r.tsv (1 rows)\n" in text, text
+        assert hp.TOOL.encode() not in text.lower(), text
         assert b"\xff\xfe raw\n" in text, ("a non-UTF-8 line reaches the log", text)
         output = [l for l in text.split(b"\n") if not l.startswith(b"===")]  # the banners echo the command
         assert not any(b"it/s" in l for l in output), ("progress lines are still dropped", text)
@@ -151,6 +206,7 @@ def filter_checks():
 def main():
     self_checks()
     filter_checks()
+    tool_path_checks()
     find_checks()
     runarm_checks()
     hits = hp.find()

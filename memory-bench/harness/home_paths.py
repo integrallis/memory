@@ -21,6 +21,9 @@ runners that tee a command's output into a log (vps/runarm.sh).
   - its flattened form, as in temporary-directory names: `-Users-<name>-...`, `-home-<name>-...`
   - Spring Boot's startup line: `... started by <name> in <dir>`
   - the bare name of a known account, anywhere
+  - the coding tool's own directories, which carry a vendor name: a worktree it made (shown as
+    `<worktree>/…`, the remainder repository-relative), the folder holding those (`<worktrees>`),
+    and its session scratch space (`<scratch>`)
 
 Service accounts are not people and are allowed: the container image's system user (`memory`, see
 memory-server/docker/Dockerfile), `root`, CI's `runner`, `ubuntu` and macOS's `Shared`.
@@ -68,6 +71,28 @@ STARTED_BY = re.compile(r"\bstarted by ([A-Za-z0-9._-]+) in [/~<]")
 # Candidate words for the bare-name scan; a hyphenated name is matched as a run of parts.
 WORD = re.compile(r"[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*")
 
+# The coding tool's own directories, which name a vendor (#197). The word is assembled so this
+# file does not carry it. A checkout the tool made lives at `<anything>/.<tool>/worktrees/<name>`;
+# its session scratch space at `/private/tmp/<tool>-<uid>/<slug>/<session-uuid>`.
+TOOL = "cl" + "aude"
+_PREFIX = r"(?:<[a-z-]+>|~)?(?:[^\s\"'`()\[\]<>]*/)?"
+# a worktree root: the remainder after it is repository-relative. Directories beside the worktrees
+# that are not checkouts (the memory-* data folders a stray `$repo/..` lookup creates) are kept.
+TOOL_WORKTREE = re.compile(_PREFIX + r"\." + TOOL + r"/worktrees/(?!memory-)[A-Za-z0-9._-]+")
+# the directory that holds the worktrees, when a path names it rather than a checkout inside it
+TOOL_WORKTREES = re.compile(_PREFIX + r"\." + TOOL + r"/worktrees(?=/|`|\s|$)")
+TOOL_SCRATCH = re.compile(
+    r"(?:/private)?/tmp/" + TOOL + r"-\d+(?:/[^/\s\"'`]+/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?")
+# anything else under one of the tool's dot-directories is still a hit for the scan
+TOOL_DIR = re.compile(r"(?<![\w-])\." + TOOL + r"(?=/)")
+
+
+def scrub_tool_paths(text):
+    """The tool's worktree and scratch paths to `<worktree>`, `<worktrees>` and `<scratch>`."""
+    text = TOOL_WORKTREE.sub("<worktree>", text)
+    text = TOOL_WORKTREES.sub("<worktrees>", text)
+    return TOOL_SCRATCH.sub("<scratch>", text)
+
 
 def _is_person(name):
     return name not in ALLOWED_ACCOUNTS and name != USER
@@ -103,7 +128,9 @@ def _name_pattern(names):
 
 
 def scrub(text, names=()):
-    """Each home-directory prefix to `~`, then each named account to `<user>`; nothing else changes."""
+    """The tool's worktree and scratch paths to their placeholders, each home-directory prefix to
+    `~`, then each named account to `<user>`; nothing else changes."""
+    text = scrub_tool_paths(text)
     text = HOME_PATH.sub(lambda m: "~" if _is_person(m.group(2)) else m.group(0), text)
     pattern = _name_pattern(names)
     return pattern.sub(USER, text) if pattern else text
@@ -201,6 +228,8 @@ def find(root=None, accounts=None, hashes=None):
             started = [m.group(1) for m in STARTED_BY.finditer(line) if _is_person(m.group(1))]
             if started:
                 reasons.append("started by")
+            if TOOL_DIR.search(line) or TOOL_SCRATCH.search(line):
+                reasons.append("tool directory")
             for name in names + started:
                 known[name_hash(name)] = name.count("-") + 1
             if reasons:
