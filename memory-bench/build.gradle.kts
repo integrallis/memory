@@ -324,6 +324,7 @@ tasks.register<JavaExec>("derivedLeakSweep") {
     val policies = providers.gradleProperty("leakPolicies").getOrElse("off")
     // #267 stage 0 writes into its own record; the default keeps the 2026-11-07 record's command.
     val outDir = providers.gradleProperty("leakOut").getOrElse("benchmark-results/2026-11-07-derived-leak")
+    val protocol = providers.gradleProperty("leakProtocol").getOrElse("$outDir/README.md")
     val datasets =
         providers.gradleProperty("memoryDatasets").map { File(it) }
             .getOrElse(rootProject.projectDir.resolveSibling("memory-datasets"))
@@ -333,6 +334,7 @@ tasks.register<JavaExec>("derivedLeakSweep") {
         datasets.resolve("cache/longmemeval-s.json").absolutePath,
         datasets.resolve("cache/locomo10.json").absolutePath,
         policies,
+        protocol,
     )
 }
 
