@@ -269,6 +269,9 @@ class JournalCompletenessTest {
       java.nio.file.Files.write(file, java.util.Arrays.copyOf(full, cut));
       try (var second = fresh();
           var journal = AdmissionJournal.toFile(file)) {
+        // The tear is reported, byte for byte, and cut off before anything is appended.
+        assertThat(journal.tornBytesDropped()).as("cut at %d", cut).isEqualTo(cut - intact.length);
+        assertThat(java.nio.file.Files.size(file)).as("cut at %d", cut).isEqualTo(intact.length);
         assertThat(journal.read().orElseThrow())
             .as("cut at %d", cut)
             .extracting(AdmissionJournal.Entry::recordId)
@@ -277,6 +280,7 @@ class JournalCompletenessTest {
         second.remember(record("d", "Four."), new float[] {1, 1, 0});
       }
       try (var journal = AdmissionJournal.toFile(file)) {
+        assertThat(journal.tornBytesDropped()).as("cut at %d", cut).isZero();
         var entries = journal.read().orElseThrow();
         assertThat(entries)
             .as("cut at %d", cut)

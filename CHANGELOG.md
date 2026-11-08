@@ -73,6 +73,17 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- An admission journal left with a torn final line by a crash mid-write no longer reads as empty
+  and restarts every sequence at 0 (#234). `AdmissionJournal.toFile` cuts an unterminated final
+  line when it opens, forcing the cut to the device before appending, so the next line is not
+  glued onto it; `read()` ignores a line another writer has not finished and still throws on a
+  committed line that does not parse. Before, `read()` threw on the torn line, `quiet()` (which
+  the server and the CLI use) turned that into "no journal", no scope's sequence was restored,
+  and `/api/v1/audit/journal`, `/api/v1/journal` and history read empty for the whole file. Each
+  repair is logged at WARNING; `AdmissionJournal.tornBytesDropped()` and
+  `MemoryStore.journalTornBytesDropped()` report it, and `/api/v1/config` reports
+  `recovery.journal.tornBytesDropped` when a journal is configured. `JournalCompletenessTest` cuts
+  the last line at every byte offset.
 - A document log (`memories.log`, `sessions.log`) left with a torn final record by a crash
   mid-append is cut back to its last complete record when it is opened, and the cut is forced to
   the device before anything is appended (#229). Before, replay skipped the torn bytes and the
