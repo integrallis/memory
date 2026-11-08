@@ -68,6 +68,10 @@ dependencies {
     // publishes parses JSON.
     implementation("com.fasterxml.jackson.core:jackson-databind:2.21.4")
 
+    // Reader-token budgets (C3/C5, #281 #266) are counted in gpt-4o-mini's o200k_base encoding, the
+    // tokenizer E114's 13.6k budget was counted in. MIT; benchmark-only.
+    implementation("com.knuddels:jtokkit:1.1.0")
+
     // The embedder ladder under comparison (gate #2). ModelJars deliberately discovers model
     // descriptors from these marker jars; weights resolve on first use and cache under
     // ~/.modeljars. These stay on the general benchmark runtime, not the composition runtime.
@@ -117,6 +121,14 @@ tasks.register<JavaExec>("runDataset") {
     group = "application"
     description = "Runs retrieval ablations against a published evaluation dataset."
     mainClass.set("com.integrallis.memory.bench.DatasetSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+}
+
+// C3/C5 (#281, #266): published derivatives as keys or values over raw turns, budget-matched.
+tasks.register<JavaExec>("runDerivativeKeys") {
+    group = "application"
+    description = "Scores raw turns against published derivatives at fixed reader-token budgets."
+    mainClass.set("com.integrallis.memory.bench.DerivativeKeySweep")
     classpath = sourceSets["main"].runtimeClasspath
 }
 
