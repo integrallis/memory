@@ -236,6 +236,39 @@ class ConsolidationTest {
         .isEqualTo(2);
   }
 
+  /**
+   * #228: a tier rebuilt after a restart starts with no global id, so the first global it derives
+   * stands beside the one derived before the restart instead of superseding it.
+   */
+  @Test
+  @org.junit.jupiter.api.Disabled(
+      "#228: a rebuilt tier does not know the global, pending sources or pending sections from"
+          + " before the restart; the options (persist tier state, rebuild from the store, or"
+          + " supersede only the global) need the owner's decision")
+  void aTierRebuiltOverAPersistedStoreSupersedesTheGlobalItFinds() {
+    for (var i = 1; i <= 4; i++) {
+      storeChunk("c" + i, "chapter" + i + " before", T0);
+      tier.onSourceStored("c" + i, T0);
+    }
+    assertThat(tier.globalSummaryId()).isNotNull();
+
+    var rebuilt = Consolidation.over(store, SUMMARIZER, EMBEDDER, SCOPE, 2, 2, "consolidation");
+    for (var i = 5; i <= 8; i++) {
+      storeChunk("c" + i, "chapter" + i + " after", T0);
+      rebuilt.onSourceStored("c" + i, T0);
+    }
+
+    var later = Instant.parse("2026-04-01T00:00:00Z");
+    assertThat(
+            store.records(SCOPE).stream()
+                .filter(r -> r.typeId().equals(Consolidation.GLOBAL_TYPE))
+                .filter(r -> r.validity().isValidAt(later))
+                .map(MemoryRecord::id)
+                .toList())
+        .as("current global summaries after the restart")
+        .containsExactly(rebuilt.globalSummaryId());
+  }
+
   @Test
   void summaryTypesAreDiscoveredOnTheClasspath() {
     var registry = com.integrallis.memory.core.types.TypeRegistry.discover();
