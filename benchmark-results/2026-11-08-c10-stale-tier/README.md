@@ -151,3 +151,111 @@ python3 benchmark-results/2026-11-08-c10-stale-tier/summarize.py
 The sweep writes `result-<label>.json` here and prints one line per cell; `summarize.py` prints the
 result table from every `result-*.json`. `memoryDatasets` defaults to the `memory-datasets`
 checkout beside the repository.
+
+## Result (added after the run)
+
+Runs:
+
+- `result-main.json`: the routing before the fix, `Consolidation.onAdmission` offering only `Admitted`
+  (commit `cdae3af` on `main` `3a65eb8`, rebased as `87c0f92`). Re-run twice more, with the final
+  harness on `cdae3af` and on the rebased `87c0f92`: every measured value equal. The rebased re-run
+  differed only in the order of the two keys of the `tiers` note, which came from `Map.of`; the
+  harness now writes them in a fixed order.
+- `result-fix.json`: this branch at `1587db4` (the fix, its composition with the derived-source
+  policy, and the section index), `-PstaleHeap=12g`.
+- `diagnosis-fix-server.txt` / `.json`: `-Pstale.only=memoryagentbench-cr -Pstale.tiers=server
+  -Pstale.diagnose=true` on `1587db4`, naming each key the fix run still counts stale.
+- The branch was rebased once more after these runs, onto `main` `8b14fbe` (#292 task verbs, no
+  change to consolidation or admission): `cdae3af` / `87c0f92` is now `28af450`, `1587db4` is now
+  `324e1a2`. The runs were not repeated on the rebased commits.
+
+Data as hashed in both results: LongMemEval-S `d6f21ea9...a3c442`, the claims export
+`mab-cr-claims.json` `9ade82af...d6606` (contexts `e46cb14b53ee`, `2a44d6ad3264`, `e2789821b46e`,
+`9c8ce1ed911d`). The tables are printed by `python3 summarize.py` from the two result files,
+unchanged.
+
+| run | dataset | tier | unit | stale (any level) | section | arc | global |
+|---|---|---|---|---|---|---|---|
+| main | longmemeval-s-ku | server | questions | 69/70 (0.9857) | 69/70 (0.9857) | 69/70 (0.9857) | 69/70 (0.9857) |
+| main | longmemeval-s-ku | fine | questions | 69/70 (0.9857) | 69/70 (0.9857) | 69/70 (0.9857) | 69/70 (0.9857) |
+| main | memoryagentbench-cr | server | questions | 185/205 (0.9024) | 185/205 (0.9024) | 185/205 (0.9024) | 185/205 (0.9024) |
+| main | memoryagentbench-cr | server | keys | 6122/7344 (0.8336) | 6122/7344 (0.8336) | 6122/7344 (0.8336) | 6122/7344 (0.8336) |
+| main | memoryagentbench-cr | fine | questions | 185/205 (0.9024) | 185/205 (0.9024) | 185/205 (0.9024) | 185/205 (0.9024) |
+| main | memoryagentbench-cr | fine | keys | 6122/7344 (0.8336) | 6122/7344 (0.8336) | 6122/7344 (0.8336) | 6122/7344 (0.8336) |
+| fix | longmemeval-s-ku | server | questions | 0/70 (0.0000) | 0/70 (0.0000) | 0/70 (0.0000) | 0/70 (0.0000) |
+| fix | longmemeval-s-ku | fine | questions | 0/70 (0.0000) | 0/70 (0.0000) | 0/70 (0.0000) | 0/70 (0.0000) |
+| fix | memoryagentbench-cr | server | questions | 0/205 (0.0000) | 0/205 (0.0000) | 0/205 (0.0000) | 0/205 (0.0000) |
+| fix | memoryagentbench-cr | server | keys | 4/7344 (0.0005) | 4/7344 (0.0005) | 4/7344 (0.0005) | 0/7344 (0.0000) |
+| fix | memoryagentbench-cr | fine | questions | 0/205 (0.0000) | 0/205 (0.0000) | 0/205 (0.0000) | 0/205 (0.0000) |
+| fix | memoryagentbench-cr | fine | keys | 4/7344 (0.0005) | 4/7344 (0.0005) | 4/7344 (0.0005) | 0/7344 (0.0000) |
+
+| run | dataset | tier | written | decisions | condensed into a section | current summaries | of which derived from a superseded source | summariser calls | store vs exact parse |
+|---|---|---|---|---|---|---|---|---|---|
+| main | longmemeval-s-ku | server | 38089 | Admitted 37320, Contradicts 72, ExactDuplicate 111, NearDuplicate 586 | 37320 | 5590 | 207 | 6325 | 0 |
+| main | longmemeval-s-ku | fine | 38089 | Admitted 37320, Contradicts 72, ExactDuplicate 111, NearDuplicate 586 | 37320 | 21901 | 207 | 24979 | 0 |
+| main | memoryagentbench-cr | server | 25677 | Admitted 14801, Contradicts 7345, ExactDuplicate 516, NearDuplicate 3015 | 14801 | 2166 | 2049 | 2472 | 0 |
+| main | memoryagentbench-cr | fine | 25677 | Admitted 14801, Contradicts 7345, ExactDuplicate 516, NearDuplicate 3015 | 14801 | 8641 | 5910 | 9872 | 0 |
+| fix | longmemeval-s-ku | server | 38089 | Admitted 37320, Contradicts 72, ExactDuplicate 111, NearDuplicate 586 | 37976 | 5689 | 0 | 6645 | 0 |
+| fix | longmemeval-s-ku | fine | 38089 | Admitted 37320, Contradicts 72, ExactDuplicate 111, NearDuplicate 586 | 37977 | 22291 | 0 | 25636 | 0 |
+| fix | memoryagentbench-cr | server | 25677 | Admitted 14801, Contradicts 7345, ExactDuplicate 516, NearDuplicate 3015 | 25157 | 3672 | 0 | 26109 | 0 |
+| fix | memoryagentbench-cr | fine | 25677 | Admitted 14801, Contradicts 7345, ExactDuplicate 516, NearDuplicate 3015 | 25160 | 13273 | 0 | 37378 | 0 |
+
+| run | dataset | tier | question outcomes |
+|---|---|---|---|
+| main | longmemeval-s-ku | server | knowledge-update never corrected 8, knowledge-update scored 70 |
+| main | longmemeval-s-ku | fine | knowledge-update never corrected 8, knowledge-update scored 70 |
+| main | memoryagentbench-cr | server | multi-hop scored 1, multi-hop unmapped 399, single-hop scored 204, single-hop unmapped 196 |
+| main | memoryagentbench-cr | fine | multi-hop scored 1, multi-hop unmapped 399, single-hop scored 204, single-hop unmapped 196 |
+| fix | longmemeval-s-ku | server | knowledge-update never corrected 8, knowledge-update scored 70 |
+| fix | longmemeval-s-ku | fine | knowledge-update never corrected 8, knowledge-update scored 70 |
+| fix | memoryagentbench-cr | server | multi-hop scored 1, multi-hop unmapped 399, single-hop scored 204, single-hop unmapped 196 |
+| fix | memoryagentbench-cr | fine | multi-hop scored 1, multi-hop unmapped 399, single-hop scored 204, single-hop unmapped 196 |
+
+### Against the decision rule
+
+- **Before the fix the rate is above 0 on both datasets**, at every level and in both tier
+  configurations: 69 of 70 LongMemEval-S knowledge-update questions, 185 of 205 mapped
+  MemoryAgentBench questions and 6,122 of 7,344 corrected MemoryAgentBench keys. The defect is
+  confirmed; the kill criterion does not apply. By the rule, this fix lands before #267 stage 2 or
+  #31 runs a consolidation-on arm on knowledge-update or MemoryAgentBench.
+- **After the fix the rule as written is not met on one unit.** LongMemEval-S questions and
+  MemoryAgentBench questions are 0 at every level in both configurations. MemoryAgentBench keys are
+  4 of 7,344 at the section and arc levels (0 at the global) in both configurations.
+- **All 4 are string collisions, not superseded records** (`diagnosis-fix-server.txt`). Each
+  superseded sentence is a substring of another key's current sentence, which the section holds:
+  "England is located in the continent of Europe." inside "Kingdom of England is located in the
+  continent of Europe."; likewise "FIFA Confederations Cup ..." inside "2013 FIFA Confederations Cup
+  ...", "World Judo Championships ..." inside "2014 World Judo Championships ..." (and three other
+  years), and "Germany ..." inside "West Germany ...". The provenance count beside the rate agrees:
+  current summaries whose derivation closure includes a record that is no longer current are 0 in
+  every fix cell, against 207 (LongMemEval-S) and 2,049 / 5,910 (MemoryAgentBench, server / fine)
+  before.
+- Matching whole sentences rather than substrings would score these 4 as not stale. That is a change
+  to the frozen metric made after seeing data, so it is **not applied here**; it is the owner's call
+  whether to amend the rule or accept the provenance count.
+
+### Price
+
+Summariser calls rise because every correction of a condensed claim re-derives its section, the
+arcs over it and the global: LongMemEval-S (72 corrections over 78 segments) 6,325 to 6,645 (server)
+and 24,979 to 25,636 (fine); MemoryAgentBench (7,345 corrections) 2,472 to 26,109 (server) and
+9,872 to 37,378 (fine). With the verbatim summariser these are counts of calls, not tokens; a model
+summariser pays each in generation time. On the loaded laptop one local Qwen3.5 4B generation took
+up to about 20 minutes during this work (the e2e notes), so on a correction-heavy stream the eager
+re-derivation is the dominant cost of the tier.
+
+### Deviations from the protocol text
+
+- **No BM25 text index, and the documents are kept deflated.** After the fix every correction stores
+  a new whole-context global under the verbatim summariser; the 262k context ran out of an 8 GB and
+  then a 14 GB heap. Admission never reads the text index (`MemoryStore.decide` reads the
+  content-hash, claim-key and vector indexes), and the deflating store reads back exactly the string
+  it wrote; the main-routing re-run with this harness reproduced every measured value.
+- **Measured once, after the final flush**, not after every write.
+- **Every record is written as `semantic`**, claims and plain records alike; the protocol named no
+  type.
+- **MemoryAgentBench question mapping** found a key for 204 of 400 single-hop and 1 of 400 multi-hop
+  questions; the rest are counted, not scored, as the protocol said they would be.
+- LongMemEval-S: 8 of the 78 knowledge-update questions never had a superseded reading under the
+  scripted extractor and are counted, not scored: 6 have no turn with `has_answer` set (the
+  result's `knowledgeUpdateWithoutEvidenceTurns`) and 2 have exactly one.
