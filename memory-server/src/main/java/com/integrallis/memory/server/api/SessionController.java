@@ -110,9 +110,18 @@ public class SessionController {
     counters.messagesAppended.incrementAndGet();
     var session = memory.session(caller.who(), caller.scope()).orElseThrow();
     if (session.maxTokens() != maxTokens) {
-      // The server's budget, applied to a session the library created with its own default.
-      session = session.withMaxTokens(maxTokens);
-      memory.sessions().save(session);
+      // The server's budget, applied to a session the library created with its own default, as
+      // one step on the session (#305): a turn or a staged memory a concurrent request added
+      // between the read and the write is kept, where a read-then-save would erase it. Read at
+      // the session's own last activity, as the save this replaces checked expiry.
+      session =
+          memory
+              .sessions()
+              .update(
+                  caller.scope(),
+                  session.lastAccessedAt(),
+                  stored -> stored.withMaxTokens(maxTokens))
+              .orElse(session);
     }
     var promoted = 0;
     var folded = 0;

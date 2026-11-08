@@ -391,11 +391,20 @@ public final class TaskScope implements AutoCloseable {
     synchronized (memory.taskLock()) {
       requireNoOutcome("open a child of");
       var now = memory.now();
-      var stored = live().orElseThrow(() -> notLiveException("open a child of"));
+      live().orElseThrow(() -> notLiveException("open a child of"));
       var opened = open(memory, who, owner, options, Optional.of(id));
-      var listed = new ArrayList<>(ids(stored.data().get(CHILDREN_KEY)));
-      listed.add(opened.id());
-      memory.sessions().save(stored.withData(CHILDREN_KEY, String.join(",", listed)).touched(now));
+      // One step on the session (#305): a note staged meanwhile is kept, not overwritten.
+      memory
+          .sessions()
+          .update(
+              session,
+              now,
+              stored -> {
+                var listed = new ArrayList<>(ids(stored.data().get(CHILDREN_KEY)));
+                listed.add(opened.id());
+                return stored.withData(CHILDREN_KEY, String.join(",", listed)).touched(now);
+              })
+          .orElseThrow(() -> notLiveException("open a child of"));
       children.put(opened.id(), opened);
       return opened;
     }
@@ -442,7 +451,19 @@ public final class TaskScope implements AutoCloseable {
         handle.close();
       }
     }
-    stored = live();
+    // The commit is one step on the task's session, and its parent's when it merges (#305): the
+    // staged notes it settles are exactly those it read, and a note arriving concurrently through
+    // any path is either among them or refused because the session is gone, never dropped between
+    // the promotion and the removal.
+    var involved =
+        parentId.isPresent()
+            ? List.of(session, owner.withSession(parentId.get()))
+            : List.of(session);
+    return memory.sessions().serialized(involved, this::commit);
+  }
+
+  private TaskResult commit() {
+    var stored = live();
     if (stored.isEmpty()) {
       return notLive();
     }

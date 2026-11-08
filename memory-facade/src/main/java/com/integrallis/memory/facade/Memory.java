@@ -1244,15 +1244,21 @@ public final class Memory implements AutoCloseable {
       MemoryScope session,
       com.integrallis.memory.api.provenance.WriteAuthority unstated) {
     requireWritable(who, session, "promote session");
-    // Promotion admits through the engine, so the isolation policy is applied here to each staged
-    // memory (#83): its components, and whose it is.
-    for (var staged :
-        sessions.get(session, clock.instant()).map(WorkingMemory::staged).orElse(List.of())) {
-      secured.requireComponents(staged.scope(), staged.id());
-      secured.requireOwnsOrShared(who, staged.scope(), "promote memory " + staged.id());
-    }
-    return sessions.promote(
-        session, embedder, admission, governor, clock.instant(), true, unstated);
+    // The checks and the promotion are one step on the session (#305), so a memory staged after
+    // the checks cannot be promoted without them.
+    return sessions.serialized(
+        session,
+        () -> {
+          // Promotion admits through the engine, so the isolation policy is applied here to each
+          // staged memory (#83): its components, and whose it is.
+          for (var staged :
+              sessions.get(session, clock.instant()).map(WorkingMemory::staged).orElse(List.of())) {
+            secured.requireComponents(staged.scope(), staged.id());
+            secured.requireOwnsOrShared(who, staged.scope(), "promote memory " + staged.id());
+          }
+          return sessions.promote(
+              session, embedder, admission, governor, clock.instant(), true, unstated);
+        });
   }
 
   // ------------------------------------------------------------------
