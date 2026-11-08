@@ -168,7 +168,7 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   near duplicate and an update (`PUT`) never reached it, and a summary that had condensed the
   superseded reading kept serving it after the store had moved on. Measured before and after on
   LongMemEval-S knowledge-update and MemoryAgentBench conflict resolution
-  (`benchmark-results/2026-11-08-c10-stale-tier`, E122).
+  (`benchmark-results/2026-11-08-c10-stale-tier`, E123).
   - `Consolidation.onAdmission` is now the one place that decides what reaches the tier; the
     server's single-store, fact and update paths all call it. A `Contradicts` decision first
     retires the reading it superseded from the tier, then offers the correction. `NearDuplicate`
@@ -178,12 +178,18 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - `Consolidation.onSourcesRetired` drops a retired source that is still pending, re-derives each
     section that condensed one from its sources that are still current, re-derives each arc over a
     re-derived section, and refreshes the global. The replaced summaries close under a SUPERSEDED
-    claim naming their replacement; nothing is deleted. A correction of a condensed claim costs one
-    summariser call for the section, one per arc over it and one for the global.
+    claim naming their replacement, or under SOURCE_RETIRED when no source is left; nothing is
+    deleted. A correction of a condensed claim costs one summariser call for the section, one per
+    arc over it and one for the global.
+  - It composes with the derived-source policy (#267, `memory.server.derived.on-source-retired`),
+    which reacts first, inside the admission. Under `off` (the default) the tier's re-derivation is
+    the only reaction. Under `retire-exclusive` a summary the store already closed is dropped, not
+    closed again. Under `flag` the summary the store marked `staleSource` is the one the tier
+    replaces; the mark and its review item stay on the closed version.
   - A tier rebuilt after a restart (#228) counts only current records, so neither a superseded
     source nor a replaced summary comes back.
-  - Not covered here: `DELETE` and scoped forget retire sources too, and what derived records do
-    then is #267's derived-record policy (PR #279, not merged).
+  - Not covered here: `DELETE` and scoped forget retire sources too; what derived records do then
+    is the derived-source policy's, and the tier does not re-derive for them.
 - A segment's consolidation tier no longer condenses its first record twice. The server builds the
   tier on the first record offered to it; the rebuild from the store (#228) already found that
   record pending, and the offer added it again, so the first section summarised one record twice.
