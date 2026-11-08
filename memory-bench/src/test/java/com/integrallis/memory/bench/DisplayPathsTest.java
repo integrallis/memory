@@ -58,11 +58,25 @@ class DisplayPathsTest {
     for (String keep :
         List.of(
             "/" + "home/memory/.memory/token",
-            "https://host/" + "home/someone/x",
+            "https://host/" + "home/other/x",
             "/var/cache/modeljars/x",
             "Jean-Claude Juncker")) {
       assertThat(PATHS.show(keep)).isEqualTo(keep);
     }
+  }
+
+  @Test
+  void theRunningAccountsNameIsShownAsUser() {
+    var flat = "-" + "Users" + "-";
+    assertThat(PATHS.show("/private/tmp/w-1/" + flat + "someone-Code/x"))
+        .isEqualTo("/private/tmp/w-1/" + flat + "<user>-Code/x");
+    assertThat(PATHS.show("(s.jar started" + " by Someone in " + REPO + ")"))
+        .isEqualTo("(s.jar started" + " by <user> in <repo>)");
+    assertThat(PATHS.show("someones")).isEqualTo("someones");
+    var service =
+        new DisplayPaths(Path.of("/root"), Path.of("/srv/memory"), Map.of("USER", "root"));
+    assertThat(service.show("started" + " by root in /srv"))
+        .isEqualTo("started" + " by root in /srv");
   }
 
   @Test
