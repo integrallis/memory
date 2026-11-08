@@ -20,9 +20,14 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 projects=$(cd "$repo/.." && pwd)
-# The checkout may be a worktree, whose parent is not the projects directory; the shared data is
-# located by the conventional layout first, then by an explicit override.
-[[ -d $projects/memory-datasets ]] || projects=${PROJECTS_DIR:?set PROJECTS_DIR to the java-ai/projects directory}
+# The checkout may be a worktree, whose parent is not the projects directory. An explicit
+# PROJECTS_DIR wins; otherwise the conventional layout is used. A worktree's parent can hold a stray
+# memory-datasets/ (a dataset download only, no embedding caches), so the check is for the shared
+# reference repositories and the q184 cache root, not for memory-datasets alone: falling back
+# silently there re-embeds every text into an empty cache.
+projects=${PROJECTS_DIR:-$projects}
+[[ -d $projects/memory-research/reference_repos && -d $projects/memory-datasets/embeddings/q184-2026-11-05 ]] \
+  || { echo "no shared data under $projects: set PROJECTS_DIR to the java-ai/projects directory"; exit 2; }
 CACHE_ROOT=${CACHE_ROOT:-$projects/memory-datasets/embeddings/q184-2026-11-05}
 DATA=(-Dmemory.bench.referenceRepos="$projects/memory-research/reference_repos"
       -Dmemory.bench.datasetCache="$projects/memory-datasets/cache")

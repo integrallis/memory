@@ -10,10 +10,12 @@ reported incomplete. Means are exact, over every scored query's row; the LongMem
 merge of rounded per-shard means is printed for the gate only.
 """
 import csv
+import math
 import os
 import re
 import sys
 from collections import defaultdict
+from fractions import Fraction
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 S3 = os.path.join(HERE, "..", "2026-11-04-local-rerank-s3", "raw")
@@ -96,6 +98,19 @@ def means(rows):
     return sum(float(r["recall"]) for r in rows) / n, sum(float(r["reciprocalRank"]) for r in rows) / n
 
 
+def exact_means(rows):
+    """Recall and MRR means as exact fractions of the per-query values as written."""
+    n = len(rows)
+    return (sum(Fraction(r["recall"]) for r in rows) / n,
+            sum(Fraction(r["reciprocalRank"]) for r in rows) / n)
+
+
+def half_up(x, places=3):
+    """Round an exact fraction half-up, as java.util.Formatter does for %.3f."""
+    scaled = math.floor(x * 10 ** places + Fraction(1, 2))  # exact; x is non-negative
+    return f"{scaled // 10 ** places}.{scaled % 10 ** places:0{places}d}"
+
+
 def outcome(r):
     return (r["query"], r["found"], r["recall"], r["reciprocalRank"], r["returned"])
 
@@ -135,10 +150,18 @@ def gate(out):
         check("gemma-300m HotpotQA: per-query rows equal S3 A1 `off` (all configurations)",
               "identical", "identical" if theirs == ours else "differ")
         check("gemma-300m HotpotQA: texts embedded (all from cache)", 0, hot["facts"][0]["missed"])
-        h = means(hot["rows"]["hybrid"])
-        lx = means(hot["rows"]["lexical-only"])
-        check("gemma-300m HotpotQA hybrid R@5 / MRR", "0.913 / 0.936", f"{h[0]:.3f} / {h[1]:.3f}")
-        check("HotpotQA lexical-only R@5 / MRR (S3 A1 `off`)", "0.813 / 0.883", f"{lx[0]:.3f} / {lx[1]:.3f}")
+        # Amendment 2026-11-07: exact means as fractions, rounded half-up as the harness's Java
+        # printf does. Python's float formatting rounds the exact mean 73/80 = 0.9125 to "0.912",
+        # which made this check fail on per-query rows identical to S3 A1's.
+        a1_rows = defaultdict(list)
+        for r in tsv_rows(A1_OFF + ".tsv"):
+            a1_rows[r["configuration"]].append(r)
+        for cfg, printed in (("hybrid", "0.913 / 0.936"), ("lexical-only", "0.813 / 0.883")):
+            ex, theirs_ex = exact_means(hot["rows"][cfg]), exact_means(a1_rows[cfg])
+            check(f"gemma-300m HotpotQA {cfg} exact R@5 / MRR equal S3 A1 `off`",
+                  " / ".join(map(str, theirs_ex)), " / ".join(map(str, ex)))
+            check(f"gemma-300m HotpotQA {cfg} R@5 / MRR, half-up to 3 places (S3 A1 `off` log)",
+                  printed, " / ".join(half_up(x) for x in ex))
 
     lme, err = load(*BASELINE, "longmemeval")
     if err:
@@ -259,7 +282,10 @@ def main():
                 if h is None:
                     res.append(None)
                 else:
-                    res.append(h[0] >= r_min and (m_min is None or h[1] >= m_min))
+                    # Exact: the tier decision never depends on float rounding.
+                    ex = exact_means(data[(model, prefixes, ds)][0]["rows"]["hybrid"])
+                    res.append(ex[0] >= Fraction(str(r_min))
+                               and (m_min is None or ex[1] >= Fraction(str(m_min))))
             verdict[tier] = "FAIL" if False in res else ("not measured" if None in res else "pass")
         cell = lambda ds: (lambda h: "—" if h is None else f"{h[0]:.4f} / {h[1]:.4f}")(hybrid.get((model, prefixes, ds)))
         out.append(f"| {model} | {prefixes} | {cell('longmemeval')} | {cell('hotpotqa')} "

@@ -158,3 +158,56 @@ Secrets:                       none
   - A one-question HotpotQA load check of each candidate, into a throwaway cache, confirmed that
     all four markers resolve and open (384-, 384-, 768- and 1024-d). No number was taken from it.
   - `./gradlew build javadoc --max-workers=2` green on the harness change.
+
+## Amendment, 2026-11-07, before any result was read
+
+The first attempt was interrupted after committing this protocol. Its raw logs were lost with its
+worktree and none of its numbers were recorded anywhere, so no result had been read. Its embedding
+caches survive under `projects/memory-datasets/embeddings/q184-2026-11-05/`. Every arm below is run
+again from the start against those caches, and every log prints its cache hits and misses
+(`Embedding cache …: N of M distinct texts cached, K to embed`).
+
+- **Rebased onto main `a956376`.** Since the protocol commit, main changed `MemoryStore` (+203
+  lines) and other `memory-core` and `memory-api` code. Library pins are unchanged (vectors 0.1.32,
+  models 0.5.12, modeljars 0.1.76). Gates 1 and 2 decide whether the rebase moved any retrieval
+  result. Nothing is adjusted for it.
+- **Index route.** `DatasetSweep.evaluate` builds each query's store on `new
+  BruteForceVectorIndex(dimension)` (`memory-bench/.../DatasetSweep.java:498`), as W0.1 did. PR #215
+  (#200) changed hit scoring in `memory-store-vectors` `VectorCollectionIndex` and the server's
+  configuration. Neither is on this route.
+- **Catalog.** Re-read from ModelJars origin/main `1066343` (2026-11-05) through the GitHub API, in
+  place of the working-tree copy. All five `markerCoordinate`s and licenses are identical to the
+  table above. All four candidates are `qualified: true` in `embedding-qualifications.json`.
+- **`run-184.sh` data root.** When the checkout is a worktree, `$repo/..` is
+  `.claude/worktrees/`. That directory holds a stray `memory-datasets/` with only a dataset
+  download in it, so the old existence check accepted it. Runs would then have re-embedded
+  everything into an empty cache and failed to find HotpotQA. The script now prefers
+  `PROJECTS_DIR`, and it refuses to start unless both the reference repositories and the q184
+  cache root exist. The gate logs record commit `881c5fa`, with this script change uncommitted. No
+  harness code differs.
+- **8-hour rule.** If a candidate's HotpotQA vectors all come from the cache, its log embeds
+  nothing and gives no embedding rate. For such an arm, the projection uses the rate from that
+  model's own HotpotQA texts embedded in this rerun, if any were embedded. Otherwise the LongMemEval-S
+  arm is started. Its rate is read from the growth of its own persisted cache file, which grows by
+  a fixed number of bytes per vector, over at least 30 minutes of embedding. If that rate projects
+  the remaining texts past the 8-hour limit, the arm is stopped and its vectors are kept. The
+  8-hour wall-time stop applies in every case. The decision and its evidence are logged below, per
+  arm.
+
+### Amendment, 2026-11-07, after gate 1 ran: a rounding defect in `summarize.py`, not in the run
+
+`summarize.py --gate` first reported **FAILED**. Every check the protocol states passed:
+- each configuration line equalled S3 A1 `off`;
+- each per-query row equalled `off.tsv`;
+- no text was embedded;
+- all three LongMemEval-S shards matched exactly.
+
+Two extra checks in the script did not match. They formatted the exact HotpotQA means in Python
+and compared them with the log's strings. The hybrid recall mean is exactly 73/80 = 0.9125, and
+the lexical-only mean is exactly 13/16 = 0.8125, in both this run and S3 A1. Java's `%.3f` rounds
+half-up and prints `0.913` and `0.813`. Python's float formatting printed `0.912` and `0.812`.
+
+The two checks now compare exact fractions against S3 A1's own `off.tsv`, and then the half-up
+rounding against the log. They pass. The first output is kept as `raw/gate-first-run.out`. The
+tier decision now also compares exact fractions with the thresholds, so float rounding cannot
+decide a tier. No threshold, data or run changed.
