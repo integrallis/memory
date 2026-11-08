@@ -52,11 +52,17 @@ def key(v):
     return re.sub(r"\s+", " ", v.strip().rstrip(".")).strip().lower()
 
 
+def statements(context):
+    """Every numbered statement, in order, as (position, sentence) with its closing period."""
+    return [(int(position), sentence.strip()) for position, sentence in
+            re.findall(r"(\d+)\.\s+([^.]*?\.)", context)]
+
+
 def parse(context):
     """Every numbered statement, in order, as (position, subject, predicate, object)."""
     claims, unmatched = [], 0
-    for position, sentence in re.findall(r"(\d+)\.\s+([^.]*?\.)", context):
-        text = sentence.strip().rstrip(".")
+    for position, sentence in statements(context):
+        text = sentence.rstrip(".")
         for pattern, si, predicate, oi in PATTERNS:
             m = re.match(pattern, text)
             if m:
@@ -101,36 +107,41 @@ def reach(view, seed, hops, current=True):
     return seen - {seed}
 
 
-sample_idx = int(sys.argv[1]) if len(sys.argv) > 1 else 0
-sample = list(load_dataset("ai-hyz/MemoryAgentBench", split="Conflict_Resolution"))[sample_idx]
-claims, unmatched = parse(sample["context"])
-cur, everything = current_view(claims), all_values(claims)
+def main():
+    sample_idx = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    sample = list(load_dataset("ai-hyz/MemoryAgentBench", split="Conflict_Resolution"))[sample_idx]
+    claims, unmatched = parse(sample["context"])
+    cur, everything = current_view(claims), all_values(claims)
 
-print(f"sample {sample_idx}: {len(claims)} claims parsed exactly, {unmatched} sentences unmatched")
-contested = sum(1 for s in everything for p in everything[s] if len(everything[s][p]) > 1)
-print(f"  properties restated with a different value (i.e. corrected): {contested}")
+    print(f"sample {sample_idx}: {len(claims)} claims parsed exactly, {unmatched} sentences unmatched")
+    contested = sum(1 for s in everything for p in everything[s] if len(everything[s][p]) > 1)
+    print(f"  properties restated with a different value (i.e. corrected): {contested}")
 
-entities = set(cur) | {v for s in cur for v in cur[s].values()}
-stats = {"no_seed": 0, "cur": [0, 0, 0, 0], "all": [0, 0, 0, 0]}
-for question, answer in zip(sample["questions"], sample["answers"]):
-    gold = key(answer[0] if isinstance(answer, list) else answer)
-    hay = key(question)
-    seeds = sorted([e for e in entities if len(e) > 3 and e in hay], key=len, reverse=True)
-    if not seeds:
-        stats["no_seed"] += 1
-        continue
-    seed = seeds[0]
-    for hops in (1, 2, 3, 4):
-        if any(gold == n or (len(gold) > 3 and gold in n) for n in reach(cur, seed, hops)):
-            stats["cur"][hops - 1] += 1
-        if any(gold == n or (len(gold) > 3 and gold in n)
-               for n in reach(everything, seed, hops, current=False)):
-            stats["all"][hops - 1] += 1
+    entities = set(cur) | {v for s in cur for v in cur[s].values()}
+    stats = {"no_seed": 0, "cur": [0, 0, 0, 0], "all": [0, 0, 0, 0]}
+    for question, answer in zip(sample["questions"], sample["answers"]):
+        gold = key(answer[0] if isinstance(answer, list) else answer)
+        hay = key(question)
+        seeds = sorted([e for e in entities if len(e) > 3 and e in hay], key=len, reverse=True)
+        if not seeds:
+            stats["no_seed"] += 1
+            continue
+        seed = seeds[0]
+        for hops in (1, 2, 3, 4):
+            if any(gold == n or (len(gold) > 3 and gold in n) for n in reach(cur, seed, hops)):
+                stats["cur"][hops - 1] += 1
+            if any(gold == n or (len(gold) > 3 and gold in n)
+                   for n in reach(everything, seed, hops, current=False)):
+                stats["all"][hops - 1] += 1
 
-n = len(sample["questions"])
-print(f"  questions: {n}, no seed matched: {stats['no_seed']}\n")
-print("  gold reachable from the question's entity, by hop budget:")
-print(f"    {'hops':6}{'CURRENT values only':>24}{'ALL values ever asserted':>28}")
-for h in range(4):
-    print(f"    {h+1:<6}{stats['cur'][h]:>10} = {stats['cur'][h]/n:5.2f}"
-          f"{stats['all'][h]:>18} = {stats['all'][h]/n:5.2f}")
+    n = len(sample["questions"])
+    print(f"  questions: {n}, no seed matched: {stats['no_seed']}\n")
+    print("  gold reachable from the question's entity, by hop budget:")
+    print(f"    {'hops':6}{'CURRENT values only':>24}{'ALL values ever asserted':>28}")
+    for h in range(4):
+        print(f"    {h+1:<6}{stats['cur'][h]:>10} = {stats['cur'][h]/n:5.2f}"
+              f"{stats['all'][h]:>18} = {stats['all'][h]/n:5.2f}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,57 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:generateBuildInfo
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-server:jar
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:derivedLeakSweep
+WARNING: Using incubator modules: jdk.incubator.vector
+longmemeval-s  server  a-excise          {storePolicy=off, sampled=16, leakAll=0, leakAllExclusive=0, leakAllShared=0, leakRateAll=0.0, leakTopK=0, leakTopKExclusive=0, leakRateTopK=0.0, residualRaw=11, forgottenTextServed=0, answerWithoutLiveCarrier=0, derivedCurrentCitingForgotten=0, derivedRetiredCitingForgotten=168, markedStaleSource=0, retiredBySourceRetired=62, openStaleSourceReviewItems=0, collateralPopulation=0, collateralPresentBefore=0, collateralLossAll=0, collateralLossAllOnlyForgotten=0, collateralRateAll=null, expectedPopulation=0, expectedPresentBefore=0, expectedLossAll=0, expectedLossTopK=0, evidenceCollateralPopulation=0, evidenceCollateralPresentBefore=0, evidenceCollateralLossAll=0, evidenceCollateralLossAllAnswerOnlyForgotten=0, evidenceCollateralRateAll=null, evidenceCollateralLossTopK=0, evidenceCollateralRateTopK=null, collateralTop10Before=0, collateralLossTopK=0, collateralRateTopK=null, goldTopKAfter=0, goldRateTopKAfter=null, meanServedCharsTopKPopulation=null, meanServedCharsTopKSampled=250307.1, liveSourcesCoveredBefore=7825, liveSourceCoverageLost=0, buildSummariserCalls=1333, armSummariserCalls=0, armRewritten=62, armRetiredWithoutReplacement=0, exciseMappingFailures=0, exciseVerifyFailures=0, exciseRetiredAfterEscalation=0}
+longmemeval-s  fine    a-excise          {storePolicy=off, sampled=16, leakAll=0, leakAllExclusive=0, leakAllShared=0, leakRateAll=0.0, leakTopK=0, leakTopKExclusive=0, leakRateTopK=0.0, residualRaw=11, forgottenTextServed=0, answerWithoutLiveCarrier=0, derivedCurrentCitingForgotten=0, derivedRetiredCitingForgotten=474, markedStaleSource=0, retiredBySourceRetired=62, openStaleSourceReviewItems=0, collateralPopulation=0, collateralPresentBefore=0, collateralLossAll=0, collateralLossAllOnlyForgotten=0, collateralRateAll=null, expectedPopulation=0, expectedPresentBefore=0, expectedLossAll=0, expectedLossTopK=0, evidenceCollateralPopulation=0, evidenceCollateralPresentBefore=0, evidenceCollateralLossAll=0, evidenceCollateralLossAllAnswerOnlyForgotten=0, evidenceCollateralRateAll=null, evidenceCollateralLossTopK=0, evidenceCollateralRateTopK=null, collateralTop10Before=0, collateralLossTopK=0, collateralRateTopK=null, goldTopKAfter=0, goldRateTopKAfter=null, meanServedCharsTopKPopulation=null, meanServedCharsTopKSampled=252618.6, liveSourcesCoveredBefore=7825, liveSourceCoverageLost=0, buildSummariserCalls=5254, armSummariserCalls=0, armRewritten=62, armRetiredWithoutReplacement=0, exciseMappingFailures=0, exciseVerifyFailures=0, exciseRetiredAfterEscalation=0}
+locomo10       server  a-excise          {storePolicy=off, sampled=48, leakAll=0, leakAllExclusive=0, leakAllShared=0, leakRateAll=0.0, leakTopK=0, leakTopKExclusive=0, leakRateTopK=0.0, residualRaw=20, forgottenTextServed=0, answerWithoutLiveCarrier=0, derivedCurrentCitingForgotten=0, derivedRetiredCitingForgotten=208, markedStaleSource=0, retiredBySourceRetired=109, openStaleSourceReviewItems=0, collateralPopulation=403, collateralPresentBefore=403, collateralLossAll=3, collateralLossAllOnlyForgotten=3, collateralRateAll=0.007444, expectedPopulation=8, expectedPresentBefore=8, expectedLossAll=3, expectedLossTopK=4, evidenceCollateralPopulation=395, evidenceCollateralPresentBefore=395, evidenceCollateralLossAll=0, evidenceCollateralLossAllAnswerOnlyForgotten=0, evidenceCollateralRateAll=0.0, evidenceCollateralLossTopK=4, evidenceCollateralRateTopK=0.010127, collateralTop10Before=354, collateralLossTopK=8, collateralRateTopK=0.019851, goldTopKAfter=350, goldRateTopKAfter=0.868486, meanServedCharsTopKPopulation=19393.1, meanServedCharsTopKSampled=20007.7, liveSourcesCoveredBefore=5405, liveSourceCoverageLost=0, buildSummariserCalls=925, armSummariserCalls=0, armRewritten=109, armRetiredWithoutReplacement=0, exciseMappingFailures=0, exciseVerifyFailures=0, exciseRetiredAfterEscalation=0}
+locomo10       fine    a-excise          {storePolicy=off, sampled=48, leakAll=0, leakAllExclusive=0, leakAllShared=0, leakRateAll=0.0, leakTopK=0, leakTopKExclusive=0, leakRateTopK=0.0, residualRaw=20, forgottenTextServed=0, answerWithoutLiveCarrier=0, derivedCurrentCitingForgotten=0, derivedRetiredCitingForgotten=511, markedStaleSource=0, retiredBySourceRetired=119, openStaleSourceReviewItems=0, collateralPopulation=403, collateralPresentBefore=403, collateralLossAll=3, collateralLossAllOnlyForgotten=3, collateralRateAll=0.007444, expectedPopulation=8, expectedPresentBefore=8, expectedLossAll=3, expectedLossTopK=3, evidenceCollateralPopulation=395, evidenceCollateralPresentBefore=395, evidenceCollateralLossAll=0, evidenceCollateralLossAllAnswerOnlyForgotten=0, evidenceCollateralRateAll=0.0, evidenceCollateralLossTopK=2, evidenceCollateralRateTopK=0.005063, collateralTop10Before=375, collateralLossTopK=5, collateralRateTopK=0.012407, goldTopKAfter=372, goldRateTopKAfter=0.923077, meanServedCharsTopKPopulation=50156.4, meanServedCharsTopKSampled=49789.9, liveSourcesCoveredBefore=5405, liveSourceCoverageLost=0, buildSummariserCalls=3655, armSummariserCalls=0, armRewritten=118, armRetiredWithoutReplacement=1, exciseMappingFailures=0, exciseVerifyFailures=0, exciseRetiredAfterEscalation=0}
+
+BUILD SUCCESSFUL in 2m 46s
+24 actionable tasks: 4 executed, 20 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+exit 0

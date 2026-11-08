@@ -1,0 +1,34 @@
+=== 2026-11-08T15:43:14Z START: gate longmemeval-s raw k=5 ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=6b0d3b6 dirty=0
+seed cache sha256 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72 (q184 source)
+
+Input longmemeval-s.jsonl sha256 3b2bb22e5d170fe64f5d8c9b8aa6c29b5ff0de81dc32973d0d27a43ed88b3346
+119 haystacks, 119 queries, 58885 turns; arms [raw]; channels [hybrid, lexical-only]; budgets [1000, 4000, 13600]
+Exception in thread "main" java.lang.IllegalArgumentException: arm raw on 58bf7951 repeats record id 07b7a667_1#0
+	at com.integrallis.memory.bench.DerivativeKeySweep.entries(DerivativeKeySweep.java:220)
+	at com.integrallis.memory.bench.DerivativeKeySweep.lambda$main$4(DerivativeKeySweep.java:358)
+	at java.base/java.util.stream.ReferencePipeline$4$1.accept(ReferencePipeline.java:231)
+	at java.base/java.util.AbstractList$RandomAccessSpliterator.forEachRemaining(AbstractList.java:722)
+	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:570)
+	at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:560)
+	at java.base/java.util.stream.ReduceOps$ReduceOp.evaluateSequential(ReduceOps.java:921)
+	at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:265)
+	at java.base/java.util.stream.IntPipeline.reduce(IntPipeline.java:517)
+	at java.base/java.util.stream.IntPipeline.sum(IntPipeline.java:475)
+	at com.integrallis.memory.bench.DerivativeKeySweep.main(DerivativeKeySweep.java:358)
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':memory-bench:runDerivativeKeys'.
+> Process 'command '/Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 13s
+=== 2026-11-08T15:43:33Z FAILED rc=1 ===
+!!! ARM FAILED — any partial result in this log is NOT a result !!!
