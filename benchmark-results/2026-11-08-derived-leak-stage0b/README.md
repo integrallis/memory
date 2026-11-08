@@ -146,3 +146,62 @@ MEMORY_DATASETS=<dir holding cache/> benchmark-results/2026-11-08-derived-leak-s
 ...                                                                              run.sh controls|b|c|a
 python3 benchmark-results/2026-11-08-derived-leak-stage0b/summarize.py > results.md
 ```
+
+## Result (added after the run)
+
+Everything below repeats `results.md`, which `summarize.py` generates from `raw/`; nothing is typed
+from memory.
+
+**Reproduction gate: passed.** `raw/result-gate-off.json` (harness at commit `07a8642`, the commit
+that froze this protocol) equals every key stage 0 recorded for `off`, on both datasets and both
+tier configurations, and every dataset note (`summarize.py --gate`).
+
+**Sample checks: passed.** On both datasets the in-process stage 0 sample equals stage 0's committed
+`sampledQuestionIds`, and the stage 0b sample is disjoint from it, with the same size (16 and 48).
+LongMemEval-S: fresh pool 139 of 155 eligible (0 excluded for a shared gold turn). LoCoMo-10: fresh
+pool 417 of 479 (14 excluded for sharing a gold turn with stage 0's 51 forgotten turns).
+
+**Rule check (stage 0b rule, as frozen above): B, C and A-excise pass; `off`, `flag` and
+`retire-exclusive` fail.**
+
+| arm | leak k=all, both datasets, both tiers | LoCoMo-10 stage 0b collateral k=all minus off | expected loss k=all (LoCoMo-10, server / fine) | rule |
+|---|---|---|---|---|
+| off, flag, retire-exclusive | 16/16 and 48/48 | +0.00 pts (0 of 395) | 0 of 8 / 0 of 8 | fail (leak) |
+| B (`b-rederive`) | 0 | +0.00 pts (0 of 395) | 3 of 8 / 3 of 8 | pass |
+| C (`c-router`) | 0 | +0.00 pts (0 of 395) | 3 of 8 / 3 of 8 | pass |
+| A-excise (`a-excise`) | 0 | +0.00 pts (0 of 395) | 3 of 8 / 3 of 8 | pass |
+
+**What it says, and what it does not.**
+
+- On a forget set disjoint from stage 0's, the three designs again stop serving every forgotten
+  answer (leak 0 at k=all and k=10; forgotten text served 0; answer with no live carrier 0), and
+  none of them loses a single answer whose gold evidence still has a live turn: 0 of 395 at k=all in
+  both tier configurations. Every k=all loss (3 per cell) is of a question whose every gold turn was
+  forgotten. Live-source coverage loss is 0 everywhere.
+- **The correction did not decide this verdict.** On this sample the stage 0 definition (kept as a
+  secondary column) gives 3 of 403 = 0.74 % for B, C and A-excise against `off`'s 0.00 %, which is
+  also within `off` + 1 point. So the stage 0b sample would have passed these three arms under the
+  stage 0 rule as well. What the stage 0b definition adds is that the passing margin does not depend
+  on how many questions happen to rest entirely on the forgotten turns (here 8, giving 3 expected
+  losses; on its own sample stage 0 lost 7 answers whose only raw carriers were forgotten turns, which this record does not reclassify). Stage 0's verdict on stage 0's sample is
+  unchanged and is not re-scored.
+- **k=10 (reported, not in the rule).** Stage 0b collateral at k=10 on LoCoMo-10: B and A-excise
+  lose 4 of 395 (1.01 %, server) and 2 of 395 (0.51 %, fine); the router 1 (0.25 %) and 0. These are
+  losses from the top 10 with a live gold turn remaining; at a fixed 10-unit budget a re-derived
+  summary changes length and rank, so this is a retrieval-budget effect, not removed content
+  (coverage loss is 0). Stage 2 (token-matched) is where that question belongs.
+- **Costs are as in stage 0.** B makes one summariser call per affected summary (62 and 62 on
+  LongMemEval-S, 109 and 118 on LoCoMo-10, server and fine); A-excise makes 0, with 0 mapping or
+  verify failures, which is guaranteed with a verbatim summariser. One LoCoMo-10 fine summary had no
+  live input left and was retired with no replacement under B and A-excise.
+- **The router at a fixed budget** (not budget-matched): LoCoMo-10 gold in the top 10 after the
+  forget 60.55 % / 55.83 % against `off`'s 87.59 % / 93.30 % (server / fine), at about 1,300 against
+  18,400-50,200 mean served characters for the text-serving arms.
+- `retire-exclusive` retired 1 exclusive summary on LoCoMo-10 fine (its `exclusive` leak count is 0
+  against `off`'s 2); its leak stays 48/48 through shared summaries, as in the control.
+- LongMemEval-S has no collateral population (0 of 0): no data, as stated before the run.
+
+**Not run, or not measured here.** No reader, judge or accuracy. No model summariser (stage 1:
+citation accuracy, which A-excise depends on, and B's cost with a real model). No token-matched
+retrieval comparison (stage 2). LoCoMo-10's conversations are shared with stage 0. No production
+code or default changed; adopting a design is the owner's decision.
