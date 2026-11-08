@@ -58,7 +58,7 @@ class TaskCommandTest {
   }
 
   @Test
-  void aFailedTaskWritesNothingAndTheJournalSaysWhy() {
+  void aFailedTaskWritesNothingAndTheJournalSaysWhy() throws Exception {
     var task = begin();
     var noted = note(task, "The VPN needs MFA.");
     assertThat(noted.exit()).as(noted.err()).isZero();
@@ -72,9 +72,15 @@ class TaskCommandTest {
     assertThat(result.get("settlement").asString()).isEqualTo("DISCARDED");
     assertThat(result.get("discarded").asInt()).isEqualTo(1);
     assertThat(memory("list", "--all", "-o", "json").json().get("items").size()).isZero();
-    var log = memory("log", "-o", "json").json().get("items");
+    // Read from the store's journal file: `memory log` lists only lines about memories the
+    // principal can read, and a discarded note never became one (nor is "(task)" a memory id).
     var outcomes = new ArrayList<String>();
-    log.forEach(line -> outcomes.add(line.get("outcome").asString()));
+    for (var line :
+        java.nio.file.Files.readAllLines(
+            home.resolve("store").resolve(EmbeddedBackend.JOURNAL_FILE))) {
+      outcomes.add(
+          com.integrallis.memory.api.admission.AdmissionJournal.Entry.parse(line).outcome().name());
+    }
     assertThat(outcomes).containsExactly("RETIRED", "TASK_SETTLED");
   }
 
@@ -136,7 +142,8 @@ class TaskCommandTest {
     var child = begin("--parent", parent);
     note(child, "Argo syncs every three minutes.");
     var merged =
-        memory("task", "end", child, "--outcome", "succeeded", "--authority", "AGENT", "-o", "json");
+        memory(
+            "task", "end", child, "--outcome", "succeeded", "--authority", "AGENT", "-o", "json");
     assertThat(merged.json().get("result").get("settlement").asString())
         .isEqualTo("MERGED_INTO_PARENT");
 
@@ -166,7 +173,15 @@ class TaskCommandTest {
 
     var ended =
         memory(
-            gate, "task", "end", task, "--outcome", "succeeded", "--authority", "AGENT", "-o",
+            gate,
+            "task",
+            "end",
+            task,
+            "--outcome",
+            "succeeded",
+            "--authority",
+            "AGENT",
+            "-o",
             "json");
 
     assertThat(ended.json().get("result").get("gateRefused").asBoolean()).isTrue();

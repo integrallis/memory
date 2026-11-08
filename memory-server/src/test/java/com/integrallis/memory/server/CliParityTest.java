@@ -252,6 +252,90 @@ class CliParityTest {
             List.of("--agent", "coder", "retract", "{id}", "-o", "json"),
             List.of("--agent", "coder", "recall", "ship", "-o", "json"),
             List.of("blame", "mem-missing", "-o", "json")));
+    // Task scopes (#292). {task} is the last task a command in that mode opened.
+    cases.put("memory task", List.of(List.of("task", "-o", "json")));
+    cases.put(
+        "memory task begin",
+        List.of(
+            List.of("task", "begin", "-o", "json"),
+            List.of("task", "begin", "--context", "office", "--context-limit", "3", "-o", "json"),
+            List.of("task", "begin", "--parent", "{task}", "-o", "json"),
+            List.of("task", "begin", "--parent", "task-missing", "-o", "json"),
+            List.of("task", "begin", "--on-unsettled", "promote", "-o", "ndjson"),
+            List.of("task", "begin", "--on-unsettled", "sometimes", "-o", "json"),
+            List.of("task", "begin", "--context-limit", "0", "-o", "json")));
+    cases.put(
+        "memory task note",
+        List.of(
+            List.of("task", "begin", "-o", "json"),
+            List.of("task", "note", "{task}", "The VPN needs MFA.", "-o", "json"),
+            List.of(
+                "task",
+                "note",
+                "{task}",
+                "On Tuesday the VPN failed.",
+                "-t",
+                "episodic",
+                "-o",
+                "json"),
+            List.of("task", "note", "{task}", "x", "-t", "no-such-type", "-o", "json"),
+            List.of("task", "note", "task-missing", "x", "-o", "json"),
+            List.of("--agent", "planner", "task", "begin", "-o", "json"),
+            List.of("--agent", "coder", "task", "note", "{task}", "Injected.", "-o", "json")));
+    cases.put(
+        "memory task end",
+        List.of(
+            List.of("task", "begin", "-o", "json"),
+            List.of("task", "note", "{task}", "Builds need JDK 25.", "-o", "json"),
+            List.of("task", "end", "{task}", "--outcome", "succeeded", "-o", "json"),
+            List.of("task", "end", "{task}", "--outcome", "passed", "-o", "json"),
+            List.of(
+                "task",
+                "end",
+                "{task}",
+                "--outcome",
+                "succeeded",
+                "--authority",
+                "AGENT",
+                "-o",
+                "json"),
+            List.of("task", "end", "{task}", "--outcome", "failed", "-o", "json"),
+            List.of("task", "begin", "-o", "json"),
+            List.of("task", "note", "{task}", "Refused for its authority.", "-o", "json"),
+            List.of(
+                "task",
+                "end",
+                "{task}",
+                "--outcome",
+                "succeeded",
+                "--authority",
+                "VERIFIER",
+                "--command",
+                "./gradlew test",
+                "--exit-code",
+                "0",
+                "--report-hash",
+                "sha256:ab",
+                "-o",
+                "json"),
+            List.of("task", "begin", "-o", "json"),
+            List.of("task", "note", "{task}", "Dropped.", "-o", "json"),
+            List.of(
+                "task",
+                "end",
+                "{task}",
+                "--outcome",
+                "failed",
+                "--reason",
+                "tests red",
+                "-o",
+                "ndjson"),
+            List.of("task", "begin", "-o", "json"),
+            List.of("task", "end", "{task}", "-o", "json"),
+            List.of("--agent", "planner", "task", "begin", "-o", "json"),
+            List.of(
+                "--agent", "coder", "task", "end", "{task}", "--outcome", "failed", "-o", "json"),
+            List.of("--agent", "planner", "task", "end", "{task}", "-o", "json")));
     cases.put(
         "memory config",
         List.of(
@@ -361,6 +445,10 @@ class CliParityTest {
         || !run.out().strip().startsWith("{")
         || run.out().strip().contains("\n{")) {
       return;
+    }
+    var task = JSON.readTree(run.out()).path("task");
+    if (task.isObject() && task.has("id")) {
+      variables.put("task", task.get("id").asString());
     }
     var memory = JSON.readTree(run.out()).path("memory");
     if (memory.isObject()) {

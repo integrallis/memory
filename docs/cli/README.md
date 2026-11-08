@@ -106,7 +106,8 @@ index is rebuilt in memory on every open, from the records and without the model
 `retract`, `history`, `log` and `blame` never load the model. A command that only reads never
 creates the store: a directory that does not exist reads as an empty store.
 
-One process writes a store at a time. `remember`, `recall`, `update` and `retract` hold an
+One process writes a store at a time. `remember`, `recall`, `update`, `retract` and the `task`
+verbs hold an
 operating-system lock on `writer.lock` while they run, and a second such command is refused with
 exit 7 (`BUSY`) without doing anything, so a script can retry it; reads take no lock. For
 concurrent use, serve the store from memory-server.
@@ -124,6 +125,7 @@ nothing is isolated. `config` reports the effective `writePolicy` and `isolation
 | `MEMORY_ISOLATION_REQUIRE_SESSION` | `true`: a write without a session is refused (the CLI has none). |
 | `MEMORY_ISOLATION_AGENT_PRIVATE` | `true`: an agent's memories are hidden from other agents without a grant. |
 | `MEMORY_ISOLATION_GRANTS` | Grants, `reader>owner:cap` joined by `;`. |
+| `MEMORY_TASKS_OUTCOME_GATE` | `true`: `task end` promotes only a success reported by `HOOK` or `VERIFIER` (#292). |
 
 An invalid value is a usage error (exit 2).
 
@@ -278,6 +280,52 @@ No journal exits 1.
 the user it is about), its `agent` and `authority`, when it was recorded and true, the claim that
 ended it (`endedBy`: `at`, `reason`, `writerId`, `recordedAt`), `supersededBy`, its `contentHash`
 and `content`.
+
+### `memory task`
+
+A coding agent's task scope (#292; the library's `TaskScope`, the server's `/api/v1/tasks`). Notes
+staged during a task become long-term memory only if the task succeeds; a failed task's notes are
+discarded, each journalled `RETIRED`, and every settlement writes one `TASK_SETTLED` line. Each verb
+is one invocation, and the task lives in the store's `sessions.log` (or on the server) between them,
+so a hook script can `begin` before the agent runs and `end` with the outcome of its own test run.
+With no subcommand, a usage error.
+
+A task is a working-memory session, and expires like one after an hour without a command touching
+it; its notes are then journalled `RETIRED` as expired (#294). The principal-filtered journal that
+`memory log` reads lists only lines about memories the principal can read, so a discarded note's
+`RETIRED` line and the `TASK_SETTLED` line are in `journal.ndjson` (or the server's journal file)
+but not in `log`.
+
+### `memory task begin`
+
+`memory task begin` opens a task in the principal's own scope and prints its id. `--context QUERY`
+recalls up to `--context-limit` memories (default 10) once, now, without recording the reads, and
+prints them as the task's `context`. `--parent TASK` opens a child of an open task: its notes join
+the parent's when it succeeds, and the parent settles any child still open before itself. A parent
+that is not an open task exits 6. `--on-unsettled discard|promote` sets what `task end` with no
+`--outcome` does (default `discard`; `promote` promotes as `AGENT`).
+
+### `memory task note`
+
+`memory task note TASK TEXT` stages a note in the task, `semantic` unless `--type` says otherwise
+(promotion lands it episodic or semantic). It is not a memory yet: `recall` and `list` do not
+return it. Prints the note's id and how many notes the task holds. A task that is not open exits 6;
+another agent's task under agent privacy exits 3.
+
+### `memory task end`
+
+`memory task end TASK` reports the outcome and settles the task. `--outcome succeeded` promotes the
+notes through admission, as a promoted session's are (deduplicated, contradiction-checked, judged
+by the write policy, queued for review where the queue is on), carrying `--authority` (required with
+`succeeded`) on every note that declares none. `--outcome failed` discards them, with `--reason` in
+each journal line. No `--outcome` applies the task's `--on-unsettled` rule. `--command`,
+`--exit-code` and `--report-hash` are recorded in the `TASK_SETTLED` line as declared; nothing
+re-runs them. With `MEMORY_TASKS_OUTCOME_GATE=true` (or the server's `memory.server.tasks.outcome-gate`)
+only a success reported by `HOOK` or `VERIFIER` is promoted, and anything else is discarded as
+unverified. The `result` names the `outcome`, the `settlement` (`PROMOTED`, `MERGED_INTO_PARENT`,
+`DISCARDED`, `NOT_LIVE`), and how many notes were `staged`, `promoted`, `duplicates`, `refused`,
+`leftStanding`, `queuedForReview`, `merged` and `discarded`, with `authority`, `outcomeGate`,
+`gateRefused` and the `reason`. A task that is not open, including one already ended, exits 6.
 
 ### `memory config`
 
