@@ -127,6 +127,11 @@ public final class DatasetSweep {
 
   private DatasetSweep() {}
 
+  /** The modeljars coordinate a short model name stands for; any other value is used as given. */
+  static String modelCoordinate(String key) {
+    return MODELS.getOrDefault(key, key);
+  }
+
   public static void main(String[] args) {
     var datasetKey = System.getProperty("memory.bench.dataset", "musique");
     var modelKey = System.getProperty("memory.bench.model", DEFAULT_MODEL);
