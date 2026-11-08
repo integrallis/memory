@@ -33,7 +33,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -91,9 +90,6 @@ class MemoryDreamingRestartTest {
   }
 
   @Test
-  @Disabled(
-      "#230: the schedule's next due time is not persisted; persisting it, deriving it, or"
-          + " documenting per-process triggers needs the owner's decision")
   void aScheduleWhosePeriodSpansARestartStillFires() {
     var triggers = DreamTriggers.off().withSchedule(Duration.ofHours(1));
     try (var memory = open(triggers, new ArrayList<>())) {
@@ -111,11 +107,13 @@ class MemoryDreamingRestartTest {
     }
   }
 
+  /**
+   * The every-N counters count per process (owner decision on #230): a restart starts each count
+   * again, which delays the next run by at most N-1 events. {@code docs/dreaming.md} says so, and
+   * {@code /config} labels the counters as since start.
+   */
   @Test
-  @Disabled(
-      "#230: the every-N counters are per process; persisting them, deriving them from the"
-          + " journal and sessions, or documenting per-process counts needs the owner's decision")
-  void everyMAdmissionsCountsAdmissionsMadeBeforeARestart() {
+  void everyMAdmissionsCountsPerProcessSoARestartStartsTheCountAgain() {
     var triggers = DreamTriggers.off().withEveryAdmissions(3);
     try (var memory = open(triggers, new ArrayList<>())) {
       memory.remember(SELF, note("a"));
@@ -125,7 +123,12 @@ class MemoryDreamingRestartTest {
     try (var memory = open(triggers, new ArrayList<>())) {
       memory.remember(SELF, note("c"));
       assertThat(memory.dreaming().fired(Cause.ADMISSIONS))
-          .as("the third admission to the segment, the first after the restart")
+          .as("the first admission after the restart is the first this process counts")
+          .isZero();
+      memory.remember(SELF, note("d"));
+      memory.remember(SELF, note("e"));
+      assertThat(memory.dreaming().fired(Cause.ADMISSIONS))
+          .as("the third admission this process counted")
           .isEqualTo(1);
     }
   }
