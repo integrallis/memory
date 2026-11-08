@@ -126,7 +126,16 @@ final class RunningServer implements AutoCloseable {
 
   /** Stops the process and starts it again on the same data directory and environment. */
   void restart() {
+    restart(dir -> {});
+  }
+
+  /**
+   * Stops the process, lets {@code whileStopped} change the data directory, as a crash or an
+   * operator would, and starts it again on the same directory and environment.
+   */
+  void restart(java.util.function.Consumer<Path> whileStopped) {
     stop();
+    whileStopped.accept(dataDir);
     launch();
   }
 
