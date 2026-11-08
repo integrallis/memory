@@ -71,18 +71,28 @@ def runarm_checks():
                 f.write('#!/bin/sh\nwhile [ "${1#-}" != "$1" ]; do shift; done\nexec "$@"\n')
             os.chmod(shim, 0o755)
             env["PATH"] = tmp + os.pathsep + env.get("PATH", "")
-        script = f"printf '%s\\n' 'at {MAC}/.modeljars/cache/m.gguf' 'from {LINUX}/x'; printf '\\377\\n'; exit 3"
+        script = f"printf '%s\\n' 'at {MAC}/.modeljars/cache/m.gguf' 'from {LINUX}/x'; exit 3"
         done = subprocess.run(["bash", str(runarm), log, "bash", "-c", script], env=env, capture_output=True)
         assert done.returncode == 3, (done.returncode, done.stderr)
         text = open(log, "rb").read()
         assert b"at <modeljars-cache>/m.gguf" in text, text
         assert b"from ~/x" in text, text
-        assert b"\xff\n" in text, "a non-UTF-8 line passes through"
         assert b"FAILED rc=3" in text and MAC.encode() not in text and LINUX.encode() not in text, text
+
+
+def filter_checks():
+    """The filter itself, bytes in and bytes out: a line that is not UTF-8 passes through intact
+    rather than killing the filter (and with it the arm it is attached to)."""
+    given = f"a {MAC}/x\n".encode() + b"\xff\xfe raw\n" + f"b {LINUX}/y\n".encode()
+    done = subprocess.run([sys.executable, str(hp.HERE / "home_paths.py"), "filter"], input=given,
+                          env=dict(os.environ, HOME=MAC), capture_output=True)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == b"a ~/x\n\xff\xfe raw\nb ~/y\n", done.stdout
 
 
 def main():
     self_checks()
+    filter_checks()
     runarm_checks()
     hits = hp.find()
     for path, number, text in hits:
