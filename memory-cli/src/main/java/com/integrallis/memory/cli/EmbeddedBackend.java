@@ -96,7 +96,7 @@ final class EmbeddedBackend implements Backend {
     this.isolation = isolation(env.variables());
   }
 
-  private static Map<String, String> policyVariables() {
+  static Map<String, String> policyVariables() {
     var variables = new LinkedHashMap<String, String>();
     variables.put("MEMORY_ADMISSION_MAY_ADMIT", "embedded write policy: who may admit");
     variables.put("MEMORY_ADMISSION_MAY_SUPERSEDE", "embedded write policy: who may supersede");
