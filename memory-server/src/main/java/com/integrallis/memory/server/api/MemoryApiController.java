@@ -779,7 +779,12 @@ public class MemoryApiController {
       var deduped = memory.deduplicate(who, scope, similarity);
       report.put(
           "deduplication",
-          Map.of("examined", deduped.examined(), "retired", deduped.deduplicated()));
+          Map.of(
+              "examined", deduped.examined(),
+              "retired", deduped.deduplicated(),
+              "refusedByPolicy", deduped.refusedByPolicy(),
+              "keptPinned", deduped.keptPinned(),
+              "keptByTrust", deduped.keptByTrust()));
     }
 
     var consolidateType = (String) request.get("consolidateType");
@@ -800,7 +805,10 @@ public class MemoryApiController {
             Map.of(
                 "examined", folded.examined(),
                 "folded", folded.consolidated(),
-                "summaries", folded.summariesWritten()));
+                "summaries", folded.summariesWritten(),
+                "refusedByPolicy", folded.refusedByPolicy(),
+                "keptPinned", folded.keptPinned(),
+                "keptByTrust", folded.keptByTrust()));
       }
     }
     return ResponseEntity.ok(ApiResponse.success(report));

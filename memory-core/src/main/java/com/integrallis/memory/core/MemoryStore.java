@@ -767,6 +767,45 @@ public final class MemoryStore implements AutoCloseable {
             + ")";
   }
 
+  /**
+   * Why the policy refuses this authority retiring an existing memory here, or null: the one
+   * retirement check (#22) that supersession, a scoped forget (#85) and compaction (#268) all make,
+   * so a {@code may-supersede} setting means the same thing on every path that closes a memory. A
+   * retirement with no authority passes only a permissive policy.
+   *
+   * @param action what the authority would be doing, for the refusal's wording
+   */
+  static String retirementRefusal(
+      java.util.Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority,
+      com.integrallis.memory.api.admission.WritePolicy policy,
+      String action) {
+    if (authority.isEmpty()) {
+      return policy.isPermissive()
+          ? null
+          : "no write authority, and this scope's policy restricts writers";
+    }
+    return policy.maySupersede(authority.get())
+        ? null
+        : "authority "
+            + authority.get()
+            + " may not "
+            + action
+            + " in this scope ("
+            + policy.describe()
+            + ")";
+  }
+
+  /**
+   * Admission's trust gate (#268 reuses it for compaction): whether a writer at {@code retirer}
+   * trust may close a memory held at {@code incumbent} trust. Below the incumbent it may not; the
+   * incumbent keeps its validity.
+   */
+  static boolean trustAllowsRetiring(
+      com.integrallis.memory.api.provenance.Trust retirer,
+      com.integrallis.memory.api.provenance.Trust incumbent) {
+    return retirer.atLeast(incumbent);
+  }
+
   private AdmissionDecision decide(
       MemoryRecord candidate,
       float[] embedding,
@@ -885,7 +924,7 @@ public final class MemoryStore implements AutoCloseable {
           // Trust gates the supersession, not the admission. A claim that cannot be believed over
           // the incumbent is still written — discarding raw memory is something this store never
           // does — but it does not get to close the incumbent's validity.
-          if (!candidateTrust.atLeast(incumbentTrustLevel)) {
+          if (!trustAllowsRetiring(candidateTrust, incumbentTrustLevel)) {
             write(candidate, embedding);
             return new AdmissionDecision.ContradictsUntrusted(
                 candidate, incumbent.id(), candidateTrust, incumbentTrustLevel);
@@ -1640,13 +1679,8 @@ public final class MemoryStore implements AutoCloseable {
           com.integrallis.memory.api.provenance.WriteAuthority.of(replacement.metadata());
       var policy = writePolicies.forScope(replacement.scope());
       var refusal = refusalOf(authority, policy);
-      if (refusal == null && authority.isPresent() && !policy.maySupersede(authority.get())) {
-        refusal =
-            "authority "
-                + authority.get()
-                + " may not supersede in this scope ("
-                + policy.describe()
-                + ")";
+      if (refusal == null) {
+        refusal = retirementRefusal(authority, policy, "supersede");
       }
       if (refusal != null) {
         return decided(new AdmissionDecision.Refused(replacement, refusal), governor, now);
@@ -1933,6 +1967,124 @@ public final class MemoryStore implements AutoCloseable {
   /** The record id of the journal line a scoped forget's apply, or its refusal, writes (#85). */
   public static final String FORGET_LINE = "(forget)";
 
+  /** The record id of the journal line a compaction pass refused by policy writes (#268). */
+  public static final String COMPACTION_LINE = "(compaction)";
+
+  /**
+   * Refuses a compaction pass the scope's write policy does not allow (#268), with the same checks
+   * supersession and a scoped forget make: compaction retires memories, so {@code CONSOLIDATION}
+   * must be an authority that may supersede here; consolidation also writes a summary, so with
+   * {@code writes} it must also be one that may admit. Journals one REFUSED {@value
+   * #COMPACTION_LINE} line naming the operation when it refuses.
+   *
+   * @param operation the pass, for the journal line ({@code deduplicate}, {@code consolidate})
+   * @param writes whether the pass also writes a record
+   * @return the refusal, or null when the pass may run
+   */
+  public String compactionRefusal(
+      MemoryScope scope, String operation, boolean writes, Instant now) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(operation, "operation");
+    var authority =
+        java.util.Optional.of(com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION);
+    var policy = writePolicies.forScope(scope);
+    var refusal = writes ? refusalOf(authority, policy) : null;
+    if (refusal == null) {
+      refusal = retirementRefusal(authority, policy, "retire memories");
+    }
+    if (refusal != null) {
+      synchronized (writeLock) {
+        journalConsolidation(
+            scope,
+            COMPACTION_LINE,
+            null,
+            null,
+            AdmissionJournal.Outcome.REFUSED,
+            null,
+            operation + " refused: " + refusal,
+            authority.get(),
+            now);
+      }
+    }
+    return refusal;
+  }
+
+  /** What {@link #retireByCompaction} did with one record (#268). */
+  public enum CompactionRetirement {
+    /** Closed by the compaction's claim. */
+    RETIRED,
+    /** Kept: pinned, and a pin is a person's judgment the summariser does not outrank. */
+    KEPT_PINNED,
+    /** Kept: its trust is above the trust of what would replace it. */
+    KEPT_BY_TRUST,
+    /** Nothing to do: absent, or no longer current. */
+    NOT_CURRENT
+  }
+
+  /**
+   * Why compaction must keep this record when what replaces it carries {@code replacementTrust}, or
+   * null when it may be retired (#268). The same question {@link #retireByCompaction} asks, so a
+   * pass can choose what to fold before it writes anything.
+   */
+  public static CompactionRetirement compactionKeeps(
+      MemoryRecord record, com.integrallis.memory.api.provenance.Trust replacementTrust) {
+    if (LifecycleMaintenance.isPinned(record)) {
+      return CompactionRetirement.KEPT_PINNED;
+    }
+    if (!trustAllowsRetiring(
+        replacementTrust, com.integrallis.memory.api.provenance.Trust.of(record.metadata()))) {
+      return CompactionRetirement.KEPT_BY_TRUST;
+    }
+    return null;
+  }
+
+  /**
+   * Retires one record on a compaction pass's behalf (#268), unless it is pinned or its trust is
+   * above {@code replacementTrust} (admission's trust gate). A kept record is a REFUSED journal
+   * line naming the replacement and the reason, under {@code CONSOLIDATION}; a retired one is the
+   * RETIRED line {@link #invalidate(MemoryScope, String, InvalidationClaim)} writes. The caller has
+   * already passed {@link #compactionRefusal}.
+   *
+   * @param replacementId the survivor or summary, named in the refusal line
+   */
+  public CompactionRetirement retireByCompaction(
+      MemoryScope scope,
+      String id,
+      InvalidationClaim claim,
+      com.integrallis.memory.api.provenance.Trust replacementTrust,
+      String replacementId) {
+    Objects.requireNonNull(claim, "claim");
+    Objects.requireNonNull(replacementTrust, "replacementTrust");
+    synchronized (writeLock) {
+      var record = get(scope, id).orElse(null);
+      if (record == null
+          || !record.validity().isOpenValidity()
+          || !record.validity().isCurrentRecord()) {
+        return CompactionRetirement.NOT_CURRENT;
+      }
+      var kept = compactionKeeps(record, replacementTrust);
+      if (kept == null) {
+        invalidate(scope, id, claim);
+        return CompactionRetirement.RETIRED;
+      }
+      var reason =
+          kept == CompactionRetirement.KEPT_PINNED
+              ? "pinned"
+              : "its trust "
+                  + com.integrallis.memory.api.provenance.Trust.of(record.metadata())
+                  + " is above the replacement's "
+                  + replacementTrust;
+      journalConsolidation(
+          record,
+          AdmissionJournal.Outcome.REFUSED,
+          replacementId,
+          "compaction kept this memory: " + reason,
+          com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+          claim.recordedAt());
+      return kept;
+    }
+  }
+
   /**
    * Refuses a scoped forget the segment's write policy (#22) does not allow (#85): a forget closes
    * memories, so the authority must be one that may supersede here, and a forget with no authority
@@ -1947,20 +2099,11 @@ public final class MemoryStore implements AutoCloseable {
       com.integrallis.memory.api.provenance.WriteAuthority authority,
       String who,
       Instant now) {
-    var policy = writePolicies.forScope(scope);
-    String refusal = null;
-    if (authority == null) {
-      if (!policy.isPermissive()) {
-        refusal = "no write authority, and this scope's policy restricts writers";
-      }
-    } else if (!policy.maySupersede(authority)) {
-      refusal =
-          "authority "
-              + authority
-              + " may not retire memories in this scope ("
-              + policy.describe()
-              + ")";
-    }
+    var refusal =
+        retirementRefusal(
+            java.util.Optional.ofNullable(authority),
+            writePolicies.forScope(scope),
+            "retire memories");
     if (refusal != null) {
       journalForget(
           scope,

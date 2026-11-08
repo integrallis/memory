@@ -166,7 +166,15 @@ public final class LifecycleMaintenance {
   }
 
   private static boolean isPinned(MemoryTypeSpec spec, MemoryRecord record) {
-    return spec.ttl().pinnedBypassesTtl() && "true".equals(record.metadata().get(PINNED_KEY));
+    return spec.ttl().pinnedBypassesTtl() && isPinned(record);
+  }
+
+  /**
+   * Whether the record carries a pin ({@value #PINNED_KEY}{@code =true}): the one reading of the
+   * key, shared with compaction (#268), which keeps a pinned record whatever its type.
+   */
+  public static boolean isPinned(MemoryRecord record) {
+    return "true".equals(record.metadata().get(PINNED_KEY));
   }
 
   // --- TTL ---------------------------------------------------------------
