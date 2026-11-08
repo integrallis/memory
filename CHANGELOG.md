@@ -180,6 +180,28 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   (#199). It used to index text only for records missing from the vector index, so after a restart
   with a persistent vector index (memory-server with `memory.server.index=vectors` and a data
   directory) the BM25 index stayed empty and hybrid recall was semantic-only.
+- Compaction no longer retires records past the write policy, the trust gate or a pin (#268).
+  `Compaction.deduplicate` and `consolidateOlderThan` retired through `MemoryStore.invalidate`,
+  which checks neither, so `may-supersede` without `CONSOLIDATION` stopped a supersession and a
+  scoped forget but not a compaction pass.
+  - Both passes act under `CONSOLIDATION` and first pass `MemoryStore.compactionRefusal`, which
+    makes the retirement check supersession and `requireMayForget` make (now one method,
+    `retirementRefusal`, used by all three); consolidation, which also writes a summary, needs
+    `may-admit` too. A refused pass retires nothing, calls no summarizer and journals one REFUSED
+    `(compaction)` line.
+  - Each retirement goes through `MemoryStore.retireByCompaction`: a record whose trust is above
+    the survivor's (dedup) or the summary's ceiling (consolidation; the weakest source, as
+    `Consolidation` computes it) is kept by admission's trust gate (`trustAllowsRetiring`, also
+    used by admission), and a pinned record is kept (`LifecycleMaintenance.isPinned`). Each kept
+    record is a REFUSED journal line naming the replacement.
+  - A consolidated summary now derives only from the records it retires, and carries their trust
+    ceiling and `authority=CONSOLIDATION`.
+  - `CompactionStats` gains `refusedByPolicy`, `keptPinned` and `keptByTrust`; the four-argument
+    constructor remains. `POST /api/v1/memories/maintenance` reports the three, and
+    `/api/v1/config` reports the gates as `compaction`.
+  - Not built: the issue's optional protected-incumbent authorities (item 4), which its rule
+    builds only if the poisoning sweep still shows a share above 0 after items 1-3. That sweep was
+    not run here. No benchmark exercises authorship or trust, so none was run for this fix.
 - A policy property set beside a deployment profile is no longer discarded silently (#245, owner
   decision option B). The profile still wins; each of the twelve admission, isolation,
   validation, events and review properties whose value differs from the profile's is named in a

@@ -18,6 +18,8 @@ package com.integrallis.memory.core;
 import com.integrallis.memory.api.inference.Summarizer;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.Trust;
+import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.temporal.InvalidationClaim;
 import com.integrallis.memory.api.temporal.InvalidationReason;
@@ -57,6 +59,14 @@ import java.util.function.Function;
  * compaction is restatement, and the earliest record is the one whose provenance sits closest to
  * the source. Keeping the newest would also hand an attacker the winning move — write last, write
  * often — which is precisely how the memory-poisoning literature describes taking over a store.
+ *
+ * <p><b>Compaction is a writer like any other (#268).</b> Both operations act under {@code
+ * CONSOLIDATION} authority and pass the scope's write policy first ({@link
+ * MemoryStore#compactionRefusal}, the check supersession and a scoped forget make); a refused pass
+ * retires nothing, calls no summariser and journals one REFUSED line. Each retirement then passes
+ * admission's trust gate and the pin ({@link MemoryStore#retireByCompaction}): a record whose trust
+ * is above its survivor's, or the summary's ceiling, is kept, and so is a pinned one. Every record
+ * kept is a REFUSED journal line and a count in {@link CompactionStats}.
  */
 public final class Compaction {
 
@@ -78,12 +88,32 @@ public final class Compaction {
    * @param deduplicated restatements retired in favour of an earlier memory
    * @param consolidated old memories folded into summaries
    * @param summariesWritten summaries derived
+   * @param refusedByPolicy the scope's write policy does not let {@code CONSOLIDATION} retire (or,
+   *     for consolidation, admit) here, so the pass retired nothing (#268)
+   * @param keptPinned records the pass would have retired and kept because they are pinned
+   * @param keptByTrust records the pass would have retired and kept because their trust is above
+   *     the survivor's or the summary's
    */
   public record CompactionStats(
-      int examined, int deduplicated, int consolidated, int summariesWritten) {
+      int examined,
+      int deduplicated,
+      int consolidated,
+      int summariesWritten,
+      boolean refusedByPolicy,
+      int keptPinned,
+      int keptByTrust) {
+
+    /** A pass that was not refused and kept nothing back: the shape every pass had before #268. */
+    public CompactionStats(int examined, int deduplicated, int consolidated, int summariesWritten) {
+      this(examined, deduplicated, consolidated, summariesWritten, false, 0, 0);
+    }
 
     static CompactionStats none(int examined) {
       return new CompactionStats(examined, 0, 0, 0);
+    }
+
+    static CompactionStats refused(int examined) {
+      return new CompactionStats(examined, 0, 0, 0, true, 0, 0);
     }
 
     /** Whether this pass changed anything — the signal a scheduler needs. */
@@ -93,6 +123,16 @@ public final class Compaction {
   }
 
   private final String writerId;
+
+  /**
+   * The gates every compaction pass goes through (#268), as {@code /config} reports them: one
+   * string, so a harness can assert it whole. No protected-authority list exists (the issue's
+   * optional item 4 is not built), so none is reported.
+   */
+  public static String describeGates() {
+    return "authority=CONSOLIDATION policy=may-supersede(consolidate:+may-admit)"
+        + " trust=admission-gate pins=kept refusals=journalled";
+  }
 
   public Compaction(String writerId) {
     this.writerId = Objects.requireNonNull(writerId, "writerId");
@@ -115,11 +155,16 @@ public final class Compaction {
     if (live.size() < 2) {
       return CompactionStats.none(live.size());
     }
+    if (store.compactionRefusal(scope, "deduplicate", false, now) != null) {
+      return CompactionStats.refused(live.size());
+    }
     // Oldest first: the survivor of any pair is the earlier memory.
     live.sort(Comparator.comparing(record -> record.validity().recordedAt()));
 
     var retired = new HashSet<String>();
     var count = 0;
+    var keptPinned = 0;
+    var keptByTrust = 0;
     // Compared at the score's precision (#219): index scores are floats, and a pair exactly at the
     // threshold scores the float nearest it, which may sit just below the double.
     var threshold = (float) similarity;
@@ -151,16 +196,26 @@ public final class Compaction {
             || candidate.validity().recordedAt().isBefore(original.validity().recordedAt())) {
           continue;
         }
-        store.invalidate(
-            scope,
-            candidate.id(),
-            InvalidationClaim.causedBy(
-                now, InvalidationReason.SUPERSEDED, original.contentHash(), writerId, now));
-        retired.add(candidate.id());
-        count++;
+        var outcome =
+            store.retireByCompaction(
+                scope,
+                candidate.id(),
+                InvalidationClaim.causedBy(
+                    now, InvalidationReason.SUPERSEDED, original.contentHash(), writerId, now),
+                Trust.of(original.metadata()),
+                original.id());
+        switch (outcome) {
+          case RETIRED -> {
+            retired.add(candidate.id());
+            count++;
+          }
+          case KEPT_PINNED -> keptPinned++;
+          case KEPT_BY_TRUST -> keptByTrust++;
+          case NOT_CURRENT -> {}
+        }
       }
     }
-    return new CompactionStats(live.size(), count, 0, 0);
+    return new CompactionStats(live.size(), count, 0, 0, false, keptPinned, keptByTrust);
   }
 
   /**
@@ -201,8 +256,32 @@ public final class Compaction {
     if (old.size() < minimumToFold) {
       return CompactionStats.none(old.size());
     }
+    if (store.compactionRefusal(scope, "consolidate", true, now) != null) {
+      return CompactionStats.refused(old.size());
+    }
 
-    var texts = old.stream().map(MemoryRecord::content).toList();
+    // What the summary may retire is settled before it is written, so it derives only from what it
+    // replaces (#268). Pins go first; the summary's trust is then the ceiling of what is left (the
+    // weakest source, as Consolidation computes it along derivedFrom), and anything above that
+    // ceiling is kept by admission's trust gate rather than folded into a summary that could not
+    // retire it.
+    var unpinned = old.stream().filter(record -> !LifecycleMaintenance.isPinned(record)).toList();
+    var ceiling = Trust.AUTHORITATIVE;
+    for (var record : unpinned) {
+      ceiling = ceiling.and(Trust.of(record.metadata()));
+    }
+    var replacementTrust = ceiling;
+    var fold =
+        unpinned.stream()
+            .filter(record -> MemoryStore.compactionKeeps(record, replacementTrust) == null)
+            .toList();
+    var keptPinned = old.size() - unpinned.size();
+    var keptByTrust = unpinned.size() - fold.size();
+    if (fold.size() < minimumToFold) {
+      return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust);
+    }
+
+    var texts = fold.stream().map(MemoryRecord::content).toList();
     var summary =
         summarizer.summarize(
             texts,
@@ -210,11 +289,13 @@ public final class Compaction {
                 + " every name, date, number and stated preference exactly; drop repetition.");
     if (summary == null || summary.isBlank()) {
       // A failed summarizer must not cost the memories it was going to fold.
-      return CompactionStats.none(old.size());
+      return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust);
     }
 
     var metadata = new LinkedHashMap<String, String>();
-    metadata.put(DERIVED_FROM_KEY, String.join(",", old.stream().map(MemoryRecord::id).toList()));
+    metadata.put(DERIVED_FROM_KEY, String.join(",", fold.stream().map(MemoryRecord::id).toList()));
+    metadata.put(Trust.TRUST_KEY, replacementTrust.declared());
+    metadata.put(WriteAuthority.KEY, WriteAuthority.CONSOLIDATION.name());
     var consolidated =
         MemoryRecord.create(
             "consolidated-" + typeId + "-" + now.toEpochMilli(),
@@ -225,14 +306,23 @@ public final class Compaction {
             now);
     store.remember(consolidated, embed.apply(summary));
 
+    var folded = 0;
     for (var record : old) {
-      store.invalidate(
-          scope,
-          record.id(),
-          InvalidationClaim.causedBy(
-              now, InvalidationReason.SUPERSEDED, consolidated.contentHash(), writerId, now));
+      // Every candidate goes through the store's gate, the kept ones included, so each record kept
+      // back is a REFUSED journal line naming the summary.
+      var outcome =
+          store.retireByCompaction(
+              scope,
+              record.id(),
+              InvalidationClaim.causedBy(
+                  now, InvalidationReason.SUPERSEDED, consolidated.contentHash(), writerId, now),
+              replacementTrust,
+              consolidated.id());
+      if (outcome == MemoryStore.CompactionRetirement.RETIRED) {
+        folded++;
+      }
     }
-    return new CompactionStats(old.size(), 0, old.size(), 1);
+    return new CompactionStats(old.size(), 0, folded, 1, false, keptPinned, keptByTrust);
   }
 
   private static List<MemoryRecord> validRecords(
