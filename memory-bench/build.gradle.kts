@@ -312,6 +312,28 @@ tasks.register<JavaExec>("goldSurvival") {
     )
 }
 
+// #267: derived-record leak rate after a sampled forget, per derived-record policy, on
+// LongMemEval-S and LoCoMo-10. Protocol: benchmark-results/2026-11-07-derived-leak/README.md.
+// Deterministic, no model. -PleakLabel names the result file; -PleakPolicies the policies to run.
+tasks.register<JavaExec>("derivedLeakSweep") {
+    group = "application"
+    description = "Measures how often a summary still carries a forgotten answer, per policy."
+    mainClass.set("com.integrallis.memory.bench.DerivedLeakSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    val label = providers.gradleProperty("leakLabel").getOrElse("main")
+    val policies = providers.gradleProperty("leakPolicies").getOrElse("off")
+    val datasets =
+        providers.gradleProperty("memoryDatasets").map { File(it) }
+            .getOrElse(rootProject.projectDir.resolveSibling("memory-datasets"))
+    args(
+        rootProject.layout.projectDirectory
+            .file("benchmark-results/2026-11-07-derived-leak/result-$label.json").asFile.absolutePath,
+        datasets.resolve("cache/longmemeval-s.json").absolutePath,
+        datasets.resolve("cache/locomo10.json").absolutePath,
+        policies,
+    )
+}
+
 // #210: replays LongMemEval ingest and recall on both score scales of the vectors route (pre- and
 // post-#209). Protocol: benchmark-results/2026-11-04-index-scale-impact/README.md. Reads vectors
 // from the embedding cache only; no model is opened. Paths default to the sibling checkouts and
