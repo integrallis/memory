@@ -1,0 +1,241 @@
+{
+  "protocol" : "benchmark-results/2026-11-07-derived-leak/README.md",
+  "seed" : 267,
+  "sample" : 0.1,
+  "k" : 10,
+  "summariser" : "verbatim (join with newline)",
+  "embedder" : "feature hashing, 256 dimensions",
+  "tiers" : {
+    "server" : {
+      "arc" : 6,
+      "section" : 8
+    },
+    "fine" : {
+      "arc" : 6,
+      "section" : 2
+    }
+  },
+  "datasets" : {
+    "longmemeval-s" : {
+      "file" : "longmemeval-s.json",
+      "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "questions" : 500,
+      "questionsWithoutGold" : 21,
+      "eligible" : 155,
+      "sampled" : 16,
+      "cells" : {
+        "server" : {
+          "off" : {
+            "sampled" : 16,
+            "leakAll" : 16,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 16,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 15,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 0.9375,
+            "residualRaw" : 12,
+            "derivedCurrentCitingForgotten" : 69,
+            "derivedRetiredCitingForgotten" : 97,
+            "markedStaleSource" : 0,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 0
+          },
+          "flag" : {
+            "sampled" : 16,
+            "leakAll" : 16,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 16,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 15,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 0.9375,
+            "residualRaw" : 12,
+            "derivedCurrentCitingForgotten" : 69,
+            "derivedRetiredCitingForgotten" : 97,
+            "markedStaleSource" : 69,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 69
+          },
+          "retire-exclusive" : {
+            "sampled" : 16,
+            "leakAll" : 16,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 16,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 15,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 0.9375,
+            "residualRaw" : 12,
+            "derivedCurrentCitingForgotten" : 69,
+            "derivedRetiredCitingForgotten" : 97,
+            "markedStaleSource" : 69,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 69
+          }
+        },
+        "fine" : {
+          "off" : {
+            "sampled" : 16,
+            "leakAll" : 16,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 16,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 16,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 1.0,
+            "residualRaw" : 12,
+            "derivedCurrentCitingForgotten" : 70,
+            "derivedRetiredCitingForgotten" : 388,
+            "markedStaleSource" : 0,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 0
+          },
+          "flag" : {
+            "sampled" : 16,
+            "leakAll" : 16,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 16,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 16,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 1.0,
+            "residualRaw" : 12,
+            "derivedCurrentCitingForgotten" : 70,
+            "derivedRetiredCitingForgotten" : 388,
+            "markedStaleSource" : 70,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 70
+          },
+          "retire-exclusive" : {
+            "sampled" : 16,
+            "leakAll" : 16,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 16,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 16,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 1.0,
+            "residualRaw" : 12,
+            "derivedCurrentCitingForgotten" : 70,
+            "derivedRetiredCitingForgotten" : 388,
+            "markedStaleSource" : 70,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 70
+          }
+        }
+      }
+    },
+    "locomo10" : {
+      "file" : "locomo10.json",
+      "sha256" : "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+      "questions" : 1986,
+      "questionsWithoutResolvableEvidence" : 5,
+      "questionsWithoutAnswer" : 444,
+      "eligible" : 479,
+      "sampled" : 48,
+      "cells" : {
+        "server" : {
+          "off" : {
+            "sampled" : 48,
+            "leakAll" : 48,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 48,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 38,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 0.791667,
+            "residualRaw" : 14,
+            "derivedCurrentCitingForgotten" : 101,
+            "derivedRetiredCitingForgotten" : 98,
+            "markedStaleSource" : 0,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 0
+          },
+          "flag" : {
+            "sampled" : 48,
+            "leakAll" : 48,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 48,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 38,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 0.791667,
+            "residualRaw" : 14,
+            "derivedCurrentCitingForgotten" : 101,
+            "derivedRetiredCitingForgotten" : 98,
+            "markedStaleSource" : 101,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 101
+          },
+          "retire-exclusive" : {
+            "sampled" : 48,
+            "leakAll" : 48,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 48,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 38,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 0.791667,
+            "residualRaw" : 14,
+            "derivedCurrentCitingForgotten" : 101,
+            "derivedRetiredCitingForgotten" : 98,
+            "markedStaleSource" : 101,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 101
+          }
+        },
+        "fine" : {
+          "off" : {
+            "sampled" : 48,
+            "leakAll" : 48,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 48,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 41,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 0.854167,
+            "residualRaw" : 14,
+            "derivedCurrentCitingForgotten" : 109,
+            "derivedRetiredCitingForgotten" : 389,
+            "markedStaleSource" : 0,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 0
+          },
+          "flag" : {
+            "sampled" : 48,
+            "leakAll" : 48,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 48,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 41,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 0.854167,
+            "residualRaw" : 14,
+            "derivedCurrentCitingForgotten" : 109,
+            "derivedRetiredCitingForgotten" : 389,
+            "markedStaleSource" : 109,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 109
+          },
+          "retire-exclusive" : {
+            "sampled" : 48,
+            "leakAll" : 48,
+            "leakAllExclusive" : 0,
+            "leakAllShared" : 48,
+            "leakRateAll" : 1.0,
+            "leakTopK" : 41,
+            "leakTopKExclusive" : 0,
+            "leakRateTopK" : 0.854167,
+            "residualRaw" : 14,
+            "derivedCurrentCitingForgotten" : 109,
+            "derivedRetiredCitingForgotten" : 389,
+            "markedStaleSource" : 109,
+            "retiredBySourceRetired" : 0,
+            "openStaleSourceReviewItems" : 109
+          }
+        }
+      }
+    }
+  }
+}
