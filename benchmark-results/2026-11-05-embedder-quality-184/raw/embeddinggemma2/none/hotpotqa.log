@@ -1,0 +1,39 @@
+=== 2026-11-08T04:12:25Z START: retrievers fusion -Dmemory.bench.dataset=hotpotqa -Dmemory.bench.limit=200 -Dmemory.bench.embedWorkers=2 -Dmemory.bench.model=embeddinggemma2 -Dmemory.bench.prefixes=none -Dmemory.bench.embeddingCache=<cache>/embeddinggemma2/none/hotpotqa ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=09b5a72
+
+Nov 07, 2026 9:12:29 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_2_gguf_q8_0 (295.5 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/21/2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135/model.gguf
+Nov 07, 2026 9:12:31 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_2_gguf_q8_0
+Nov 07, 2026 9:12:31 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 07, 2026 9:12:31 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Nov 07, 2026 9:12:32 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_2_gguf_q8_0 (295.5 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/21/2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135/model.gguf
+Nov 07, 2026 9:12:33 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_2_gguf_q8_0
+hotpotqa[200] — 200 queries, 1990 candidate documents, k=5, model 768-d
+Source: HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: embeddinggemma2 (org.modeljars.huggingface:ggml-org.embeddinggemma-2-gguf.q8_0:2.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <cache>/embeddinggemma2/none/hotpotqa/b23198984b14ada8e18fe2c9ef4f42e6.vec: 2185 of 2185 distinct texts cached, 0 to embed
+Embedded 2190 texts in 0s (2185 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.950    0.953   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.813    0.883   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.938    0.956   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.938    0.956   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.925    0.957   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.918    0.954   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.918    0.954   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+Per-query outcomes: <projects>/memory/.claude/worktrees/agent-a7998a35393ea0564/benchmark-results/2026-11-05-embedder-quality-184/raw/embeddinggemma2/none/hotpotqa.tsv (1400 rows)
+=== 2026-11-08T04:12:39Z OK: retrievers fusion ===

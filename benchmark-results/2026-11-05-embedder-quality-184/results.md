@@ -29,6 +29,8 @@
 |---|---|---|---|
 | gemma-300m | none | longmemeval | yes |
 | gemma-300m | none | hotpotqa | yes |
+| embeddinggemma2 | embeddinggemma2-retrieval | hotpotqa | yes |
+| embeddinggemma2 | none | hotpotqa | yes |
 | granite-107m-q8 | none | longmemeval | yes |
 | granite-107m-q8 | none | hotpotqa | yes |
 | minilm-l6-q5 | none | longmemeval | yes |
@@ -40,6 +42,8 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | gemma-300m | none | longmemeval | 119 | 0.7438 / 0.7148 | 0.6230 / 0.6423 | 0.7744 / 0.7703 | +0.0000 / +0.0000 | +0.0000 | 0 / 0 / 119 | 0 / 56901 | not counted (all from cache) | 16 |
 | gemma-300m | none | hotpotqa | 200 | 0.9275 / 0.9385 | 0.8125 / 0.8831 | 0.9125 / 0.9360 | +0.0000 / +0.0000 | +0.0000 | 0 / 0 / 200 | 0 / 2185 | not counted (all from cache) | 0 |
+| embeddinggemma2 | embeddinggemma2-retrieval | hotpotqa | 200 | 0.9475 / 0.9604 | 0.8125 / 0.8831 | 0.9400 / 0.9587 | +0.0275 / +0.0228 | +0.0200 | 15 / 4 / 181 | 0 / 2185 | not counted (all from cache) | 0 |
+| embeddinggemma2 | none | hotpotqa | 200 | 0.9500 / 0.9533 | 0.8125 / 0.8831 | 0.9375 / 0.9556 | +0.0250 / +0.0196 | +0.0225 | 15 / 5 / 180 | 0 / 2185 | not counted (all from cache) | 0 |
 | granite-107m-q8 | none | longmemeval | 119 | 0.7459 / 0.6784 | 0.6230 / 0.6423 | 0.7209 / 0.7275 | -0.0535 / -0.0429 | +0.0021 | 6 / 17 / 96 | 0 / 56901 | not counted (all from cache) | 7 |
 | granite-107m-q8 | none | hotpotqa | 200 | 0.8625 / 0.9181 | 0.8125 / 0.8831 | 0.8950 / 0.9396 | -0.0175 / +0.0036 | -0.0650 | 3 / 9 / 188 | 0 / 2185 | not counted (all from cache) | 0 |
 | minilm-l6-q5 | none | longmemeval | 119 | 0.5549 / 0.4826 | 0.6230 / 0.6423 | 0.6681 / 0.6265 | -0.1063 / -0.1438 | -0.1889 | 2 / 29 / 88 | 0 / 56901 | not counted (all from cache) | 5 |
@@ -49,6 +53,8 @@ Embedding prefixes as each run printed them:
 
 - gemma-300m / longmemeval: `none query="" document=""`
 - gemma-300m / hotpotqa: `none query="" document=""`
+- embeddinggemma2 / hotpotqa: `embeddinggemma2-retrieval query="task: search result | query: " document="title: none | text: "`
+- embeddinggemma2 / hotpotqa: `none query="" document=""`
 - granite-107m-q8 / longmemeval: `none query="" document=""`
 - granite-107m-q8 / hotpotqa: `none query="" document=""`
 - minilm-l6-q5 / longmemeval: `none query="" document=""`
@@ -60,6 +66,8 @@ Thresholds: default LongMemEval-S ≥ 0.757 / ≥ 0.753 and HotpotQA ≥ 0.903 /
 
 | model | prefixes | LongMemEval-S hybrid | HotpotQA hybrid | default tier | quality tier | fast tier |
 |---|---|---|---|---|---|---|
+| embeddinggemma2 | embeddinggemma2-retrieval | — | 0.9400 / 0.9587 | not measured | not measured | not measured |
+| embeddinggemma2 | none | — | 0.9375 / 0.9556 | not measured | not measured | not measured |
 | granite-107m-q8 | none | 0.7209 / 0.7275 | 0.8950 / 0.9396 | FAIL | FAIL | pass |
 | minilm-l6-q5 | none | 0.6681 / 0.6265 | 0.8800 / 0.9012 | FAIL | FAIL | FAIL |
 
@@ -67,3 +75,4 @@ Thresholds: default LongMemEval-S ≥ 0.757 / ≥ 0.753 and HotpotQA ≥ 0.903 /
 
 | model | prefixes | dataset | Δ hybrid R@5 / MRR | Δ semantic R@5 / MRR | beyond noise (two questions) |
 |---|---|---|---|---|---|
+| embeddinggemma2 | embeddinggemma2-retrieval | hotpotqa | +0.0025 / +0.0032 | -0.0025 / +0.0071 | no |
