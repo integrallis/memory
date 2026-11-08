@@ -163,6 +163,27 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     `OVERWRITTEN`. The Spring AI adapter has no whole-session save (it only appends), and the
     server's budget save writes back the session it has just read, so neither dropped staged
     memories; a test now pins the Spring AI case.
+- Corrections reach the consolidation tier (#276, ledger C10 of #284). A stored record was offered
+  to the tier only when its admission decision was `Admitted`, so a correction (`Contradicts`), a
+  near duplicate and an update (`PUT`) never reached it, and a summary that had condensed the
+  superseded reading kept serving it after the store had moved on. Measured before and after on
+  LongMemEval-S knowledge-update and MemoryAgentBench conflict resolution
+  (`benchmark-results/2026-11-08-c10-stale-tier`, E122).
+  - `Consolidation.onAdmission` is now the one place that decides what reaches the tier; the
+    server's single-store, fact and update paths all call it. A `Contradicts` decision first
+    retires the reading it superseded from the tier, then offers the correction. `NearDuplicate`
+    candidates are offered, since they are written under their own id. A claim admission writes as
+    history (true from before the reading it contradicts) is not offered, and neither are
+    `ContradictsUntrusted` and `SupersessionDenied`, which leave the incumbent current.
+  - `Consolidation.onSourcesRetired` drops a retired source that is still pending, re-derives each
+    section that condensed one from its sources that are still current, re-derives each arc over a
+    re-derived section, and refreshes the global. The replaced summaries close under a SUPERSEDED
+    claim naming their replacement; nothing is deleted. A correction of a condensed claim costs one
+    summariser call for the section, one per arc over it and one for the global.
+  - A tier rebuilt after a restart (#228) counts only current records, so neither a superseded
+    source nor a replaced summary comes back.
+  - Not covered here: `DELETE` and scoped forget retire sources too, and what derived records do
+    then is #267's derived-record policy (PR #279, not merged).
 - `memory --server` names the embedded store's policy variables (`MEMORY_ADMISSION_*`,
   `MEMORY_ISOLATION_*`) on stderr when they are set, instead of ignoring them silently: against a
   server they configure nothing, since the server applies its own policy (#242). They are not
