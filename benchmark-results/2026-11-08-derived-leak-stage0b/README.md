@@ -156,6 +156,12 @@ from memory.
 that froze this protocol) equals every key stage 0 recorded for `off`, on both datasets and both
 tier configurations, and every dataset note (`summarize.py --gate`).
 
+**Commits.** The runs were made on the branch before it was rebased onto `main` for the pull
+request; the `raw/*.commit` files name the pre-rebase commits. The protocol commit `07a8642` became
+`97ea852` after the rebase. Between the two, `DerivedLeakSweep.java`, `memory-core`, `memory-api` and
+`memory-store-embedded` are byte-identical (the rebase brought in only other bench harnesses). The
+pre-rebase history is kept on the branch `bench/267-stage0b-prerebase` (tip `d7d8d8a`).
+
 **Sample checks: passed.** On both datasets the in-process stage 0 sample equals stage 0's committed
 `sampledQuestionIds`, and the stage 0b sample is disjoint from it, with the same size (16 and 48).
 LongMemEval-S: fresh pool 139 of 155 eligible (0 excluded for a shared gold turn). LoCoMo-10: fresh
