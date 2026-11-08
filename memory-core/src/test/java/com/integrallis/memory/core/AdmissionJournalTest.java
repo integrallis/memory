@@ -129,6 +129,8 @@ class AdmissionJournalTest {
       journal.record(entry(outcome, "d"));
     }
 
+    // The nineteenth is a settled task scope (#292): the line tying together the admission lines
+    // of its promoted notes, or the RETIRED lines of its discarded ones.
     // The eighteenth is a derived record left current after a source was retired (#267).
     // The sixteenth and seventeenth are a scoped forget (#85): its dry run, a read that does not
     // move the segment state it is bound to, and its apply, tying together the RETIRED lines.
@@ -149,8 +151,8 @@ class AdmissionJournalTest {
     // admission at all: the memory was already stored, and someone checked it. An outcome added
     // without a writer, or a decision added without an outcome, would leave an invisible hole in
     // the trail -- exactly the failure an audit log must not have.
-    assertThat(AdmissionJournal.Outcome.values()).hasSize(18);
-    assertThat(sink).hasSize(18);
+    assertThat(AdmissionJournal.Outcome.values()).hasSize(19);
+    assertThat(sink).hasSize(19);
   }
 
   private static AdmissionJournal.Entry forScope(long sequence, String scope, String subject) {

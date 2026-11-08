@@ -124,6 +124,7 @@ class TaskScopeTest {
       assertThat(expected).hasMessage("the agent crashed");
     }
 
+    var sessionName = "session " + opened.id();
     var result = opened.result().orElseThrow();
     assertThat(result.outcome()).isEqualTo(TaskOutcome.ABANDONED);
     assertThat(result.settlement()).isEqualTo(TaskResult.Settlement.DISCARDED);
@@ -138,9 +139,7 @@ class TaskScopeTest {
         .satisfies(
             line -> {
               assertThat(line.outcome()).isEqualTo(Outcome.RETIRED);
-              assertThat(line.detail())
-                  .contains("session " + opened.id())
-                  .contains("closed without an outcome");
+              assertThat(line.detail()).contains(sessionName).contains("closed without an outcome");
             });
     assertThat(settledLine(opened.id()).detail())
         .contains("closed without an outcome")
@@ -217,9 +216,7 @@ class TaskScopeTest {
   void anUnsettledTaskMayBeToldToPromoteAsTheAgent() {
     var task =
         memory.openTask(
-            SELF,
-            JORDAN,
-            TaskOptions.defaults().withOnUnsettled(TaskOptions.OnUnsettled.PROMOTE));
+            SELF, JORDAN, TaskOptions.defaults().withOnUnsettled(TaskOptions.OnUnsettled.PROMOTE));
     var noted = task.note("Use the staging bucket for fixtures.");
     task.close();
 
@@ -241,8 +238,7 @@ class TaskScopeTest {
             JORDAN,
             MemoryType.SEMANTIC.id(),
             "The build tool is Maven.",
-            Map.of(
-                "subject", "build", "predicate", "tool", WriteAuthority.KEY, "HUMAN"),
+            Map.of("subject", "build", "predicate", "tool", WriteAuthority.KEY, "HUMAN"),
             java.time.Instant.now()));
 
     var refusedTask = memory.openTask(SELF, JORDAN, TaskOptions.defaults());
@@ -394,8 +390,7 @@ class TaskScopeTest {
 
     assertThat(longTermContents()).isEmpty();
     // LIFO: the open child settled first, by its own rule (discard), then the parent.
-    assertThat(open.result().orElseThrow().settlement())
-        .isEqualTo(TaskResult.Settlement.DISCARDED);
+    assertThat(open.result().orElseThrow().settlement()).isEqualTo(TaskResult.Settlement.DISCARDED);
     assertThat(open.result().orElseThrow().outcome()).isEqualTo(TaskOutcome.ABANDONED);
     assertThat(parent.result().orElseThrow().discarded()).isEqualTo(1);
     var settledOrder =
@@ -444,8 +439,7 @@ class TaskScopeTest {
     task.close();
 
     assertThat(task.result().orElseThrow().outcomeGate()).isFalse();
-    assertThat(task.result().orElseThrow().settlement())
-        .isEqualTo(TaskResult.Settlement.PROMOTED);
+    assertThat(task.result().orElseThrow().settlement()).isEqualTo(TaskResult.Settlement.PROMOTED);
     assertThat(longTermContents()).containsExactly("Agent-reported success.");
   }
 
@@ -478,9 +472,7 @@ class TaskScopeTest {
 
     var unsettled =
         memory.openTask(
-            SELF,
-            JORDAN,
-            TaskOptions.defaults().withOnUnsettled(TaskOptions.OnUnsettled.PROMOTE));
+            SELF, JORDAN, TaskOptions.defaults().withOnUnsettled(TaskOptions.OnUnsettled.PROMOTE));
     unsettled.note("Never verified.");
     unsettled.close();
     assertThat(unsettled.result().orElseThrow().gateRefused()).isTrue();
@@ -512,8 +504,7 @@ class TaskScopeTest {
     assertThat(memory.task(SELF, JORDAN, task.id())).isEmpty();
     // The first handle finds the task already settled elsewhere and says so.
     task.close();
-    assertThat(task.result().orElseThrow().settlement())
-        .isEqualTo(TaskResult.Settlement.NOT_LIVE);
+    assertThat(task.result().orElseThrow().settlement()).isEqualTo(TaskResult.Settlement.NOT_LIVE);
   }
 
   @Test

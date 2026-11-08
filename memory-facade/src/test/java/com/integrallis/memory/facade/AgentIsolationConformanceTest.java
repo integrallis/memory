@@ -108,6 +108,7 @@ class AgentIsolationConformanceTest {
         Memory.builder().embedder(EMBEDDER).clock(Clock.fixed(T1, ZoneOffset.UTC)).build();
     final List<AdmissionJournal.Entry> lines = new ArrayList<>();
     String reviewItemId;
+    String plannerTaskId;
 
     Fixture(IsolationPolicy policy) {
       memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
@@ -127,6 +128,10 @@ class AgentIsolationConformanceTest {
       memory.extract(
           PLANNER_SESSION,
           (messages, now) -> List.of(ExtractedMemory.semantic("Staged by planner.")));
+      // An open task of the planner's (#292), with a staged note.
+      var task = memory.openTask(PLANNER, PLANNER_SCOPE, TaskOptions.defaults());
+      task.note("Planner's task note.");
+      plannerTaskId = task.id();
       memory.secured().isolation(policy);
       lines.clear();
     }
@@ -389,6 +394,22 @@ class AgentIsolationConformanceTest {
                     () ->
                         x.memory.extract(
                             who, JORDAN.withSession("plan-1"), (m, now) -> List.of()))));
+    // ---------------------------------------------------------------- Memory: task scopes (#292)
+    f.add(
+        cell(
+            "Memory.openTask(Principal,MemoryScope,TaskOptions)",
+            (x, who) ->
+                unlessDenied(
+                    () -> x.memory.openTask(who, PLANNER_SCOPE, TaskOptions.defaults()).close())));
+    f.add(
+        cell(
+            "Memory.task(Principal,MemoryScope,String)",
+            (x, who) ->
+                unlessDenied(
+                    () -> {
+                      var task = x.memory.task(who, PLANNER_SCOPE, x.plannerTaskId).orElseThrow();
+                      task.note("Noted into the planner's task.");
+                    })));
     // ---------------------------------------------------------------- Memory: curation as a
     // caller (segment-wide, so the user's while agent memories are private)
     f.add(

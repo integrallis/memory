@@ -81,6 +81,10 @@ public final class Memory implements AutoCloseable {
   private final ProposalReview review;
   private final Map<String, Long> tornBytesDropped;
   private final DocumentStore attachmentStore;
+  private final boolean taskOutcomeGate;
+
+  /** Serializes every task scope's reads and writes of its session (#292). */
+  private final Object taskLock = new Object();
 
   private Memory(Builder builder) {
     // Embeds what fits: a text the model refuses for its length is split and pooled, never
@@ -95,6 +99,7 @@ public final class Memory implements AutoCloseable {
             builder.reranker,
             builder.rerankOverFetch);
     this.attachmentStore = builder.attachmentStore;
+    this.taskOutcomeGate = builder.taskOutcomeGate;
     this.secured =
         new SecuredMemoryStore(
             engine,
@@ -1227,6 +1232,17 @@ public final class Memory implements AutoCloseable {
    * The caller must act for the session's subject — promotion writes on their behalf.
    */
   public PromotionResult promote(Principal who, MemoryScope session) {
+    return promote(who, session, com.integrallis.memory.api.provenance.WriteAuthority.AGENT);
+  }
+
+  /**
+   * Promotes as {@link #promote(Principal, MemoryScope)} does, stamping {@code unstated} on each
+   * staged memory that declares no authority (#292): a task scope's success commit.
+   */
+  PromotionResult promote(
+      Principal who,
+      MemoryScope session,
+      com.integrallis.memory.api.provenance.WriteAuthority unstated) {
     requireWritable(who, session, "promote session");
     // Promotion admits through the engine, so the isolation policy is applied here to each staged
     // memory (#83): its components, and whose it is.
@@ -1235,7 +1251,53 @@ public final class Memory implements AutoCloseable {
       secured.requireComponents(staged.scope(), staged.id());
       secured.requireOwnsOrShared(who, staged.scope(), "promote memory " + staged.id());
     }
-    return sessions.promote(session, embedder, admission, governor, clock.instant(), true);
+    return sessions.promote(
+        session, embedder, admission, governor, clock.instant(), true, unstated);
+  }
+
+  // ------------------------------------------------------------------
+  // Task scopes (#292)
+  // ------------------------------------------------------------------
+
+  /**
+   * Opens a task scope for a coding agent's task (#292): a working-memory session whose notes are
+   * staged until the task settles, promoted through admission on success and discarded, journalled,
+   * on failure or abandonment. Use it in try-with-resources; see {@link TaskScope}.
+   *
+   * @param scope where the task's notes belong: the caller's segment, narrowed to its agent when
+   *     the caller is one; without a session id, since the task is its own session
+   * @throws SecuredMemoryStore.AccessDeniedException when the caller may not write {@code scope}
+   */
+  public TaskScope openTask(Principal who, MemoryScope scope, TaskOptions options) {
+    return TaskScope.open(this, who, scope, options, Optional.empty());
+  }
+
+  /**
+   * A handle on the open task {@code taskId} in {@code scope}'s segment, as the caller (#292): how
+   * a surface that serves one call at a time (REST, MCP, the CLI) reaches a task opened by an
+   * earlier call. Empty when no open task has that id; a plain session is not a task.
+   *
+   * @throws SecuredMemoryStore.AccessDeniedException when the task is one the caller may not write,
+   *     such as another agent's under agent privacy
+   */
+  public Optional<TaskScope> task(Principal who, MemoryScope scope, String taskId) {
+    return TaskScope.resume(this, who, scope, taskId);
+  }
+
+  /**
+   * Whether the task outcome gate is on (#292): a root task then promotes only a success reported
+   * by a {@code VERIFIER} or {@code HOOK}. Off unless the builder turned it on.
+   */
+  public boolean taskOutcomeGate() {
+    return taskOutcomeGate;
+  }
+
+  Object taskLock() {
+    return taskLock;
+  }
+
+  java.time.Instant now() {
+    return clock.instant();
   }
 
   /**
@@ -1244,7 +1306,7 @@ public final class Memory implements AutoCloseable {
    * review resolution (#84) write through the engine rather than the secured store, so the check is
    * made here on each such path (#157).
    */
-  private void requireWritable(Principal who, MemoryScope session, String action) {
+  void requireWritable(Principal who, MemoryScope session, String action) {
     if (!who.tenantId().equals(session.tenantId()) || !who.canActFor(session.scopeId())) {
       throw new SecuredMemoryStore.AccessDeniedException(
           who, action + " " + session.sessionId().orElse(session.segmentKey()));
@@ -1377,6 +1439,7 @@ public final class Memory implements AutoCloseable {
     private com.integrallis.memory.core.dreaming.Dream dream;
     private com.integrallis.memory.core.dreaming.DreamCadence.Ticker dreamTicker =
         com.integrallis.memory.core.dreaming.DreamCadence.Ticker.daemon();
+    private boolean taskOutcomeGate;
 
     public Builder embedder(Embedder embedder) {
       this.embedder = embedder;
@@ -1514,6 +1577,17 @@ public final class Memory implements AutoCloseable {
      */
     public Builder dreamTicker(com.integrallis.memory.core.dreaming.DreamCadence.Ticker ticker) {
       this.dreamTicker = Objects.requireNonNull(ticker, "ticker");
+      return this;
+    }
+
+    /**
+     * Turns the task outcome gate on or off (#292); off unless given. With it on, a root {@link
+     * TaskScope} promotes only a success reported by a {@code VERIFIER} or {@code HOOK}, and
+     * discards any other would-be promotion as unverified. Off, every success promotes, which is
+     * the scope as hygiene; whether gating improves later tasks is unmeasured.
+     */
+    public Builder taskOutcomeGate(boolean on) {
+      this.taskOutcomeGate = on;
       return this;
     }
 
