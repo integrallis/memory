@@ -1,0 +1,46 @@
+name: correction-reaches-summaries
+source: "#276 corrections never reach the consolidation tier; claims on POST (#193); Consolidation.onAdmission, MemoryApiController store"
+story: >-
+  When consolidation is on and I correct a claim, the summaries the server builds tell me the
+  new value and no longer the old one, even when the old claim was already summarised before
+  the correction arrived.
+slow: >-
+  Consolidation runs the real local summariser (Qwen3.5 4B Q4_K_M, about 2.7 GB, downloaded on
+  first use), with several generations on CPU.
+server:
+  env:
+    MEMORY_SERVER_CONSOLIDATION_ENABLED: "true"
+    MEMORY_SERVER_CONSOLIDATION_SECTIONSIZE: "2"
+    MEMORY_SERVER_CONSOLIDATION_ARCSIZE: "2"
+  config:
+    consolidation: "true"
+    consolidationSummarizerRoute: "modeljars/*"
+    supersede: "true"
+    hostedClientsConstructed: "0"
+steps:
+  - remember: {userId: nadia, authority: HUMAN, text: "Jordan works at Initech.", subject: Jordan, predicate: employer, object: Initech}
+  - note: the second source completes a section, which now summarises the Initech claim
+    remember: {userId: nadia, authority: HUMAN, text: "Maria lives in Lisbon.", subject: Maria, predicate: residence, object: Lisbon}
+  - note: the correction supersedes the claim the section already holds
+    remember: {userId: nadia, authority: HUMAN, text: "Jordan works at Acme.", subject: Jordan, predicate: employer, object: Acme}
+    expect:
+      fields: {data.metadata.supersedes: <present>}
+  - request: {method: POST, path: /api/v1/memories/consolidate, body: {userId: nadia}}
+  - recall: {userId: nadia, query: "Where does Jordan work?", memoryType: summary.global, limit: 5}
+    expect:
+      count: {data: 1}
+      contains: ["Acme"]
+      excludes: ["Initech"]
+  - recall: {userId: nadia, query: "Where does Jordan work?", memoryType: summary.arc, limit: 5}
+    expect:
+      contains: ["Acme"]
+      excludes: ["Initech"]
+  - recall: {userId: nadia, query: "Where does Jordan work?", memoryType: summary.section, limit: 5}
+    expect:
+      contains: ["Acme"]
+      excludes: ["Initech"]
+  - note: the claim itself still answers as before, the correction on top
+    recall: {userId: nadia, query: "Where does Jordan work?", memoryType: semantic, limit: 5}
+    expect:
+      top: {k: 1, text: "Acme"}
+      excludes: ["Initech"]

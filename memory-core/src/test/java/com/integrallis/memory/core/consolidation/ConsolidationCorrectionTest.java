@@ -1,0 +1,278 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.consolidation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.inference.Summarizer;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.store.embedded.Bm25TextIndex;
+import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
+import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * #276: an admission that changes what is current reaches the consolidation tier. The correction is
+ * offered as a source, and a summary that condensed the reading it superseded is re-derived without
+ * it, so no current summary keeps a value the store no longer holds.
+ *
+ * <p>The summariser is verbatim, so whatever reached the tier is visible in the summary text.
+ */
+class ConsolidationCorrectionTest {
+
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "reader");
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+
+  /**
+   * Feature hashing over words, so that distinct sentences sit well below the near-duplicate
+   * threshold and only the near-duplicate test produces one (with a vector it supplies).
+   */
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[256];
+          for (var word : text.toLowerCase(java.util.Locale.ROOT).split("[^a-z0-9]+")) {
+            if (!word.isEmpty()) {
+              vector[Math.floorMod(word.hashCode(), 256)] += 1;
+            }
+          }
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 256;
+        }
+      };
+
+  private final AtomicInteger calls = new AtomicInteger();
+
+  private final Summarizer verbatim =
+      (texts, instruction) -> {
+        calls.incrementAndGet();
+        return String.join("\n", texts);
+      };
+
+  private final MemoryStore store =
+      new MemoryStore(
+          new InMemoryDocumentStore(),
+          new BruteForceVectorIndex(256),
+          new Bm25TextIndex(),
+          RetrievalSettings.defaults());
+
+  private final Consolidation tier = tier();
+
+  private Consolidation tier() {
+    return Consolidation.over(store, verbatim, EMBEDDER, SCOPE, 2, 2, "consolidation");
+  }
+
+  @AfterEach
+  void tearDown() {
+    store.close();
+  }
+
+  private AdmissionDecision claim(
+      String id, String subject, String predicate, String content, Instant at) {
+    return admit(
+        MemoryRecord.create(
+            id,
+            SCOPE,
+            MemoryType.SEMANTIC,
+            content,
+            Map.of("subject", subject, "predicate", predicate),
+            at),
+        EMBEDDER.embed(content),
+        at);
+  }
+
+  private AdmissionDecision admit(MemoryRecord record, float[] embedding, Instant at) {
+    return store.admit(record, embedding, AdmissionSettings.defaults(), MemoryGovernor.none(), at);
+  }
+
+  private List<MemoryRecord> currentSummaries() {
+    return store.records(SCOPE).stream()
+        .filter(r -> r.typeId().startsWith("summary."))
+        .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+        .toList();
+  }
+
+  private static Instant at(int seconds) {
+    return T0.plusSeconds(seconds);
+  }
+
+  @Test
+  void aCorrectionAfterTheClaimWasCondensedLeavesNoSummaryCarryingTheSupersededValue() {
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    tier.onAdmission(claim("c2", "maria", "residence", "Maria lives in Lisbon.", at(2)), at(2));
+    // sum-s1 condensed c1 and c2 and now says Jordan works at Initech.
+    var correction = claim("c3", "jordan", "employer", "Jordan works at Acme.", at(3));
+    assertThat(correction).isInstanceOf(AdmissionDecision.Contradicts.class);
+    tier.onAdmission(correction, at(3));
+    tier.flush(at(4));
+
+    var summaries = currentSummaries();
+    assertThat(summaries)
+        .extracting(MemoryRecord::typeId)
+        .contains(Consolidation.SECTION_TYPE, Consolidation.ARC_TYPE, Consolidation.GLOBAL_TYPE);
+    assertThat(summaries)
+        .as("current summaries after the correction")
+        .allSatisfy(summary -> assertThat(summary.content()).doesNotContain("Initech"));
+    var global = store.get(SCOPE, tier.globalSummaryId()).orElseThrow();
+    assertThat(global.content()).contains("Jordan works at Acme.", "Maria lives in Lisbon.");
+  }
+
+  @Test
+  void theSummaryThatCondensedTheSupersededClaimIsRetiredNotOverwritten() {
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    tier.onAdmission(claim("c2", "maria", "residence", "Maria lives in Lisbon.", at(2)), at(2));
+    var stale = store.get(SCOPE, "sum-s1").orElseThrow();
+    tier.onAdmission(claim("c3", "jordan", "employer", "Jordan works at Acme.", at(3)), at(3));
+
+    var retired = store.get(SCOPE, "sum-s1").orElseThrow();
+    assertThat(retired.content()).isEqualTo(stale.content());
+    assertThat(retired.validity().isOpenValidity()).isFalse();
+    var replacement =
+        currentSummaries().stream()
+            .filter(r -> r.typeId().equals(Consolidation.SECTION_TYPE))
+            .filter(r -> r.metadata().get(Consolidation.DERIVED_FROM_KEY).contains("c2"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(replacement.metadata()).containsEntry(Consolidation.DERIVED_FROM_KEY, "c2");
+  }
+
+  @Test
+  void aCorrectionOfAClaimStillPendingRemovesItBeforeAnySummaryIsWritten() {
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    tier.onAdmission(claim("c2", "jordan", "employer", "Jordan works at Acme.", at(2)), at(2));
+    tier.flush(at(3));
+
+    assertThat(currentSummaries())
+        .isNotEmpty()
+        .allSatisfy(summary -> assertThat(summary.content()).doesNotContain("Initech"));
+    assertThat(store.get(SCOPE, "sum-s1").orElseThrow().metadata())
+        .containsEntry(Consolidation.DERIVED_FROM_KEY, "c2");
+  }
+
+  @Test
+  void anEarlierClaimArrivingLateIsHistoryAndNeverReachesTheTier() {
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Acme.", at(10)), at(10));
+    // True from an earlier instant, so admission bounds it as history; Acme stays current.
+    var late = claim("c0", "jordan", "employer", "Jordan works at Initech.", at(1));
+    assertThat(late).isInstanceOf(AdmissionDecision.Contradicts.class);
+    tier.onAdmission(late, at(10));
+    tier.flush(at(11));
+
+    assertThat(currentSummaries())
+        .isNotEmpty()
+        .allSatisfy(
+            summary ->
+                assertThat(summary.content())
+                    .doesNotContain("Initech")
+                    .contains("Jordan works at Acme."));
+  }
+
+  @Test
+  void aNearDuplicateIsWrittenUnderItsOwnIdAndReachesTheTier() {
+    var vector = new float[256];
+    vector[3] = 1;
+    tier.onAdmission(
+        admit(
+            MemoryRecord.create(
+                "n1", SCOPE, MemoryType.SEMANTIC, "Sam likes green tea.", Map.of(), at(1)),
+            vector,
+            at(1)),
+        at(1));
+    var near =
+        admit(
+            MemoryRecord.create(
+                "n2", SCOPE, MemoryType.SEMANTIC, "Sam really likes green tea.", Map.of(), at(2)),
+            vector,
+            at(2));
+    assertThat(near).isInstanceOf(AdmissionDecision.NearDuplicate.class);
+    tier.onAdmission(near, at(2));
+
+    assertThat(store.get(SCOPE, "sum-s1").orElseThrow().metadata())
+        .containsEntry(Consolidation.DERIVED_FROM_KEY, "n1,n2");
+  }
+
+  @Test
+  void aCorrectionUnderAnArcReDerivesTheArcAndTheGlobal() {
+    // Four sources: two sections, one arc, one global, all condensing Initech.
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    tier.onAdmission(claim("c2", "maria", "residence", "Maria lives in Lisbon.", at(2)), at(2));
+    tier.onAdmission(claim("c3", "ana", "residence", "Ana lives in Porto.", at(3)), at(3));
+    tier.onAdmission(claim("c4", "rui", "residence", "Rui lives in Braga.", at(4)), at(4));
+    var staleGlobal = tier.globalSummaryId();
+    assertThat(store.get(SCOPE, staleGlobal).orElseThrow().content()).contains("Initech");
+
+    tier.onAdmission(claim("c5", "jordan", "employer", "Jordan works at Acme.", at(5)), at(5));
+
+    assertThat(tier.globalSummaryId()).isNotEqualTo(staleGlobal);
+    assertThat(store.get(SCOPE, staleGlobal).orElseThrow().validity().isOpenValidity()).isFalse();
+    assertThat(currentSummaries())
+        .allSatisfy(summary -> assertThat(summary.content()).doesNotContain("Initech"));
+    // The correction itself is pending, and reaches the summaries at the next boundary.
+    tier.flush(at(6));
+    assertThat(store.get(SCOPE, tier.globalSummaryId()).orElseThrow().content())
+        .contains("Jordan works at Acme.", "Maria lives in Lisbon.", "Rui lives in Braga.");
+  }
+
+  @Test
+  void aTierRebuiltAfterACorrectionDoesNotResurrectWhatTheCorrectionRetired() {
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    tier.onAdmission(claim("c2", "maria", "residence", "Maria lives in Lisbon.", at(2)), at(2));
+    tier.onAdmission(claim("c3", "jordan", "employer", "Jordan works at Acme.", at(3)), at(3));
+
+    var rebuilt = tier();
+    rebuilt.flush(at(4));
+
+    assertThat(currentSummaries())
+        .isNotEmpty()
+        .allSatisfy(summary -> assertThat(summary.content()).doesNotContain("Initech"));
+    var named = new HashMap<String, Integer>();
+    currentSummaries().stream()
+        .filter(r -> r.typeId().equals(Consolidation.SECTION_TYPE))
+        .flatMap(r -> List.of(r.metadata().get(Consolidation.DERIVED_FROM_KEY).split(",")).stream())
+        .forEach(id -> named.merge(id, 1, Integer::sum));
+    assertThat(named).containsOnlyKeys("c2", "c3").containsValues(1);
+  }
+
+  @Test
+  void aDecisionThatChangesNothingCurrentCostsNoSummariserCall() {
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    tier.onAdmission(claim("c2", "maria", "residence", "Maria lives in Lisbon.", at(2)), at(2));
+    var before = calls.get();
+    var duplicate = claim("c9", "jordan", "employer", "Jordan works at Initech.", at(3));
+    assertThat(duplicate).isInstanceOf(AdmissionDecision.ExactDuplicate.class);
+    assertThat(tier.onAdmission(duplicate, at(3))).isEmpty();
+    assertThat(calls.get()).isEqualTo(before);
+  }
+}
