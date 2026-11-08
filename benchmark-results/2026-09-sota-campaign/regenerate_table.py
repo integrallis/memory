@@ -326,6 +326,7 @@ UNCOVERED_REASON = {
     "2026-11-04-local-rerank-s3": "retrieval recall/MRR with and without local rerankers (#134 S3); not a reader-scored arm",
     "2026-11-04-defect-hunt": "defect-hunt findings by class (sites examined, bugs, issues); not a measurement",
     "2026-11-04-w3.8-gold-survival": "lifecycle gold-survival check, not an accuracy arm",
+    "2026-11-05-embedder-quality-184": "retrieval recall/MRR of candidate default embedders (#184 section 4.1); not a reader-scored arm",
 }
 
 
