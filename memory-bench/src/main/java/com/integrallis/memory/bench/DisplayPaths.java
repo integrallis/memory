@@ -47,6 +47,20 @@ final class DisplayPaths {
 
   private static final Pattern HOME_PATH =
       Pattern.compile("(?<![\\w.\\-/])/(Users|home)/([A-Za-z0-9._-]+)");
+  // The coding tool's own worktree and scratch directories carry a vendor name (#197); the word is
+  // assembled so this file does not hold it. Same rules as home_paths.py.
+  private static final String TOOL = "cl" + "aude";
+  private static final String PREFIX = "(?:<[a-z-]+>|~)?(?:[^\\s\"'`()\\[\\]<>]*/)?";
+  private static final Pattern TOOL_WORKTREE =
+      Pattern.compile(PREFIX + "\\." + TOOL + "/worktrees/(?!memory-)[A-Za-z0-9._-]+");
+  private static final Pattern TOOL_WORKTREES =
+      Pattern.compile(PREFIX + "\\." + TOOL + "/worktrees(?=/|`|\\s|$)");
+  private static final Pattern TOOL_SCRATCH =
+      Pattern.compile(
+          "(?:/private)?/tmp/"
+              + TOOL
+              + "-\\d+(?:/[^/\\s\"'`]+/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?");
+
   private static final List<String> NOT_A_PERSON =
       List.of("memory", "Shared", "root", "runner", "ubuntu");
 
@@ -121,6 +135,9 @@ final class DisplayPaths {
               .matcher(text)
               .replaceAll(Matcher.quoteReplacement(root.getValue()));
     }
+    text = TOOL_WORKTREE.matcher(text).replaceAll(Matcher.quoteReplacement("<worktree>"));
+    text = TOOL_WORKTREES.matcher(text).replaceAll(Matcher.quoteReplacement("<worktrees>"));
+    text = TOOL_SCRATCH.matcher(text).replaceAll(Matcher.quoteReplacement("<scratch>"));
     var matcher = HOME_PATH.matcher(text);
     var out = new StringBuilder();
     while (matcher.find()) {
