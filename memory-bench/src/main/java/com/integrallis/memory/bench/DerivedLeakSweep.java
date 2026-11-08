@@ -222,8 +222,11 @@ public final class DerivedLeakSweep {
               MemoryRecord.create(
                   turn.getKey(), scope, MemoryType.EPISODIC.id(), turn.getValue(), Map.of(), when),
               HASHING.embed(turn.getValue()));
-          tierWriter.onSourceStored(turn.getKey(), when);
-          last = when;
+          // The tier derives as of the latest instant it has seen. LongMemEval-S haystacks are not
+          // in date order, and Consolidation refuses (throws) when a global revision would be
+          // superseded before its own validFrom, so it is never offered an instant that goes back.
+          last = last == null || when.isAfter(last) ? when : last;
+          tierWriter.onSourceStored(turn.getKey(), last);
         }
         tierWriter.flush(last);
         var forgotten = new LinkedHashSet<String>();
