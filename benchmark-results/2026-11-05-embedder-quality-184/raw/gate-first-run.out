@@ -1,0 +1,182 @@
+=== 2026-11-08T03:58:53Z START: retrievers fusion -Dmemory.bench.dataset=hotpotqa -Dmemory.bench.limit=200 -Dmemory.bench.embedWorkers=2 -Dmemory.bench.model=gemma-300m -Dmemory.bench.prefixes=none -Dmemory.bench.embeddingCache=<cache>/gemma-300m/none/hotpotqa ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=881c5fa
+
+Nov 07, 2026 8:59:24 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 07, 2026 8:59:26 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 07, 2026 8:59:26 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 07, 2026 8:59:26 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Nov 07, 2026 8:59:27 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 07, 2026 8:59:31 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+hotpotqa[200] — 200 queries, 1990 candidate documents, k=5, model 768-d
+Source: HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <cache>/gemma-300m/none/hotpotqa/8abc2805873cd76c6771768874f08411.vec: 2185 of 2185 distinct texts cached, 0 to embed
+Embedded 2190 texts in 0s (2185 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.928    0.939   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.813    0.883   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.913    0.936   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.913    0.936   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.900    0.931   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.895    0.927   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.895    0.927   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+Per-query outcomes: <projects>/memory/.claude/worktrees/agent-a7998a35393ea0564/benchmark-results/2026-11-05-embedder-quality-184/raw/gemma-300m/none/hotpotqa.tsv (1400 rows)
+=== 2026-11-08T03:59:40Z OK: retrievers fusion ===
+=== 2026-11-08T03:59:40Z START: retrievers fusion -Dmemory.bench.dataset=longmemeval-s -Dmemory.bench.offset=0 -Dmemory.bench.limit=75 -Dmemory.bench.embedWorkers=2 -Dmemory.bench.model=gemma-300m -Dmemory.bench.prefixes=none -Dmemory.bench.embeddingCache=<cache>/gemma-300m/none/longmemeval ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=881c5fa
+
+LongMemEval: skipped 6 questions with no flagged answering turn
+Nov 07, 2026 8:59:54 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 07, 2026 8:59:57 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 07, 2026 8:59:58 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 07, 2026 8:59:58 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Nov 07, 2026 8:59:59 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 07, 2026 9:00:02 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[69] — 69 queries, 34527 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+69 of 69 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <cache>/gemma-300m/none/longmemeval/8abc2805873cd76c6771768874f08411.vec: 33047 of 33047 distinct texts cached, 0 to embed
+Embedded 34596 texts in 5s (54845 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.864    0.742   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.853    0.794   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.953    0.836   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.953    0.836   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.936    0.784   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.921    0.673   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.921    0.659   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+Per-query outcomes: <projects>/memory/.claude/worktrees/agent-a7998a35393ea0564/benchmark-results/2026-11-05-embedder-quality-184/raw/gemma-300m/none/longmemeval-0.tsv (483 rows)
+=== 2026-11-08T04:01:06Z OK: retrievers fusion ===
+=== 2026-11-08T04:01:06Z START: retrievers fusion -Dmemory.bench.dataset=longmemeval-s -Dmemory.bench.offset=75 -Dmemory.bench.limit=15 -Dmemory.bench.embedWorkers=2 -Dmemory.bench.model=gemma-300m -Dmemory.bench.prefixes=none -Dmemory.bench.embeddingCache=<cache>/gemma-300m/none/longmemeval ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=881c5fa
+
+Nov 07, 2026 9:01:16 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 07, 2026 9:01:20 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 07, 2026 9:01:20 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 07, 2026 9:01:20 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Nov 07, 2026 9:01:21 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 07, 2026 9:01:25 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[15@75] — 15 queries, 7230 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+15 of 15 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <cache>/gemma-300m/none/longmemeval/8abc2805873cd76c6771768874f08411.vec: 7156 of 7156 distinct texts cached, 0 to embed
+Embedded 7245 texts in 5s (54845 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.446    0.622   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.190    0.249   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.374    0.611   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.374    0.611   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.390    0.528   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.407    0.521   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.371    0.511   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+Per-query outcomes: <projects>/memory/.claude/worktrees/agent-a7998a35393ea0564/benchmark-results/2026-11-05-embedder-quality-184/raw/gemma-300m/none/longmemeval-75.tsv (105 rows)
+=== 2026-11-08T04:01:45Z OK: retrievers fusion ===
+=== 2026-11-08T04:01:45Z START: retrievers fusion -Dmemory.bench.dataset=longmemeval-s -Dmemory.bench.offset=90 -Dmemory.bench.limit=35 -Dmemory.bench.embedWorkers=2 -Dmemory.bench.model=gemma-300m -Dmemory.bench.prefixes=none -Dmemory.bench.embeddingCache=<cache>/gemma-300m/none/longmemeval ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=881c5fa
+
+Nov 07, 2026 9:01:59 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 07, 2026 9:02:05 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 07, 2026 9:02:05 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 07, 2026 9:02:05 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Nov 07, 2026 9:02:07 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 07, 2026 9:02:13 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[35@90] — 35 queries, 17086 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+35 of 35 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <cache>/gemma-300m/none/longmemeval/8abc2805873cd76c6771768874f08411.vec: 16698 of 16698 distinct texts cached, 0 to embed
+Embedded 17121 texts in 6s (54845 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.634    0.701   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.355    0.512   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.593    0.710   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+fusion
+  configuration          recall@k      MRR   settings
+  rrfK=1                    0.593    0.710   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  rrfK=10                   0.558    0.690   hybrid floor=0.00 overFetch=4 rrfK=10 recency=w=0.80 diversity=off
+  rrfK=60                   0.534    0.630   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
+  rrfK=200                  0.534    0.616   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
+
+Per-query outcomes: <projects>/memory/.claude/worktrees/agent-a7998a35393ea0564/benchmark-results/2026-11-05-embedder-quality-184/raw/gemma-300m/none/longmemeval-90.tsv (245 rows)
+=== 2026-11-08T04:03:18Z OK: retrievers fusion ===
+# #184 section 4.1 results (generated by summarize.py from raw/; do not edit by hand)
+
+## Reproduction gate
+
+| check | expected | measured | pass |
+|---|---|---|---|
+| gemma-300m HotpotQA: every configuration line equals S3 A1 `off` | [('semantic-only', '0.928', '0.939'), ('lexical-only', '0.813', '0.883'), ('hybrid', '0.913', '0.936'), ('rrfK=1', '0.913', '0.936'), ('rrfK=10', '0.900', '0.931'), ('rrfK=60', '0.895', '0.927'), ('rrfK=200', '0.895', '0.927')] | [('semantic-only', '0.928', '0.939'), ('lexical-only', '0.813', '0.883'), ('hybrid', '0.913', '0.936'), ('rrfK=1', '0.913', '0.936'), ('rrfK=10', '0.900', '0.931'), ('rrfK=60', '0.895', '0.927'), ('rrfK=200', '0.895', '0.927')] | yes |
+| gemma-300m HotpotQA: per-query rows equal S3 A1 `off` (all configurations) | identical | identical | yes |
+| gemma-300m HotpotQA: texts embedded (all from cache) | 0 | 0 | yes |
+| gemma-300m HotpotQA hybrid R@5 / MRR | 0.913 / 0.936 | 0.912 / 0.936 | NO |
+| HotpotQA lexical-only R@5 / MRR (S3 A1 `off`) | 0.813 / 0.883 | 0.812 / 0.883 | NO |
+| gemma-300m LongMemEval-S shard 0: configuration lines equal S3 `off` | [('semantic-only', '0.864', '0.742'), ('lexical-only', '0.853', '0.794'), ('hybrid', '0.953', '0.836'), ('rrfK=1', '0.953', '0.836'), ('rrfK=10', '0.936', '0.784'), ('rrfK=60', '0.921', '0.673'), ('rrfK=200', '0.921', '0.659')] | [('semantic-only', '0.864', '0.742'), ('lexical-only', '0.853', '0.794'), ('hybrid', '0.953', '0.836'), ('rrfK=1', '0.953', '0.836'), ('rrfK=10', '0.936', '0.784'), ('rrfK=60', '0.921', '0.673'), ('rrfK=200', '0.921', '0.659')] | yes |
+| gemma-300m LongMemEval-S shard 0: per-query rows equal S3 `off` | identical | identical | yes |
+| gemma-300m LongMemEval-S shard 75: configuration lines equal S3 `off` | [('semantic-only', '0.446', '0.622'), ('lexical-only', '0.190', '0.249'), ('hybrid', '0.374', '0.611'), ('rrfK=1', '0.374', '0.611'), ('rrfK=10', '0.390', '0.528'), ('rrfK=60', '0.407', '0.521'), ('rrfK=200', '0.371', '0.511')] | [('semantic-only', '0.446', '0.622'), ('lexical-only', '0.190', '0.249'), ('hybrid', '0.374', '0.611'), ('rrfK=1', '0.374', '0.611'), ('rrfK=10', '0.390', '0.528'), ('rrfK=60', '0.407', '0.521'), ('rrfK=200', '0.371', '0.511')] | yes |
+| gemma-300m LongMemEval-S shard 75: per-query rows equal S3 `off` | identical | identical | yes |
+| gemma-300m LongMemEval-S shard 90: configuration lines equal S3 `off` | [('semantic-only', '0.634', '0.701'), ('lexical-only', '0.355', '0.512'), ('hybrid', '0.593', '0.710'), ('rrfK=1', '0.593', '0.710'), ('rrfK=10', '0.558', '0.690'), ('rrfK=60', '0.534', '0.630'), ('rrfK=200', '0.534', '0.616')] | [('semantic-only', '0.634', '0.701'), ('lexical-only', '0.355', '0.512'), ('hybrid', '0.593', '0.710'), ('rrfK=1', '0.593', '0.710'), ('rrfK=10', '0.558', '0.690'), ('rrfK=60', '0.534', '0.630'), ('rrfK=200', '0.534', '0.616')] | yes |
+| gemma-300m LongMemEval-S shard 90: per-query rows equal S3 `off` | identical | identical | yes |
+| gemma-300m LongMemEval-S: texts embedded (all from cache) | 0 | 0 | yes |
+| LongMemEval-S hybrid, W0.1 merge of rounded shard means | 0.774 / 0.771 | 0.774 / 0.771 | yes |
+| LongMemEval-S lexical-only, W0.1 merge of rounded shard means | 0.623 / 0.642 | 0.623 / 0.642 | yes |
+
+**Gate: FAILED.**
+
+
+[exited with code 1]
