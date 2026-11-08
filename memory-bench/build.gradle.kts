@@ -354,6 +354,28 @@ tasks.register<JavaExec>("derivedLeakSweep") {
     )
 }
 
+// C10 (#276): how often the consolidation tier serves a superseded value, on LongMemEval-S
+// knowledge-update and MemoryAgentBench conflict resolution. Protocol:
+// benchmark-results/2026-11-08-c10-stale-tier/README.md. Deterministic, no model. The claims export
+// is written by memory-bench/harness/export_cr_claims.py.
+tasks.register<JavaExec>("staleTierSweep") {
+    group = "application"
+    description = "Measures how often a consolidation summary carries a superseded value."
+    mainClass.set("com.integrallis.memory.bench.StaleTierSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    maxHeapSize = "8g"
+    val label = providers.gradleProperty("staleLabel").getOrElse("main")
+    val datasets =
+        providers.gradleProperty("memoryDatasets").map { File(it) }
+            .getOrElse(rootProject.projectDir.resolveSibling("memory-datasets"))
+    args(
+        rootProject.layout.projectDirectory
+            .file("benchmark-results/2026-11-08-c10-stale-tier/result-$label.json").asFile.absolutePath,
+        datasets.resolve("cache/longmemeval-s.json").absolutePath,
+        datasets.resolve("cache/mab-cr-claims.json").absolutePath,
+    )
+}
+
 // #210: replays LongMemEval ingest and recall on both score scales of the vectors route (pre- and
 // post-#209). Protocol: benchmark-results/2026-11-04-index-scale-impact/README.md. Reads vectors
 // from the embedding cache only; no model is opened. Paths default to the sibling checkouts and

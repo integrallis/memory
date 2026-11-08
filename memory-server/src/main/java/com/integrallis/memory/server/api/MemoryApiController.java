@@ -272,12 +272,9 @@ public class MemoryApiController {
           case AdmissionDecision.Contradicts contradicts -> contradicts.candidate();
         };
 
-    // Offer the stored memory to the segment's consolidation tier (no-op when disabled). Only a
-    // genuinely new memory feeds the tier: a duplicate store re-offering its existing id would
-    // double-count sources in derivation trails on any harness re-run.
-    if (decision instanceof AdmissionDecision.Admitted) {
-      consolidation.onStored(scope, stored.typeId(), stored.id(), Instant.now());
-    }
+    // Hand the decision to the segment's consolidation tier (no-op when disabled), which decides
+    // what reaches it (Consolidation.onAdmission).
+    consolidation.onAdmission(scope, decision, Instant.now());
 
     // The message distinguishes "we believe this now" from "we recorded this but did not believe
     // it over what we had". A caller told only "created" would reasonably assume the former.
@@ -477,9 +474,7 @@ public class MemoryApiController {
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
               ? memory.get(who, scope, duplicate.existingId()).orElse(record)
               : record;
-      if (decision instanceof AdmissionDecision.Admitted) {
-        consolidation.onStored(scope, record.typeId(), record.id(), Instant.now());
-      }
+      consolidation.onAdmission(scope, decision, Instant.now());
       // A fact that contradicted something it was not trusted to overturn is written and does not
       // take effect. Reporting the batch as an ordinary store would let an ingestion believe it
       // had corrected the record -- and this is the path real ingestion uses, so it matters more
