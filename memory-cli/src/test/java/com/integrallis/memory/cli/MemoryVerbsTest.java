@@ -247,7 +247,10 @@ class MemoryVerbsTest {
     var files = new HashMap<String, String>();
     try (var paths = Files.walk(store())) {
       for (var path : paths.filter(Files::isRegularFile).toList()) {
-        files.put(store().relativize(path).toString(), Files.readString(path));
+        // Bytes, not text: the store now holds the vector index's binary files too (#199).
+        files.put(
+            store().relativize(path).toString(),
+            java.util.HexFormat.of().formatHex(Files.readAllBytes(path)));
       }
     }
     return files;
