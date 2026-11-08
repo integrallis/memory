@@ -1,0 +1,58 @@
+name: restart-after-a-torn-write
+source: "#229 and #234 (class-4 defect hunt, 2026-11-04); FileDocumentStore, AdmissionJournal.toFile"
+story: >-
+  A crash that cuts the last write to the memory log and to the audit journal short costs only
+  that write: the server reopens its data directory, says how many bytes it cut, keeps every
+  memory and journal line before the tear, continues the journal's sequence, and the writes made
+  after the restart survive the next one.
+server:
+  env:
+    MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
+  config:
+    embedder: gemma
+    persistence: "${dataDir}"
+steps:
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's locker at the pool is number 12."}
+    save: {locker: data.id}
+  - note: the server stops with a record and a journal line each cut short, as a crash leaves them
+    restart:
+      append:
+        memories.log: "1:P 2:k3 0: 99:trunc"
+        journal.ndjson: '{"v":1,"seq":'
+  - config: {}
+    expect:
+      fields:
+        data.recovery.memories.tornBytesDropped: "20"
+        data.recovery.journal.tornBytesDropped: "13"
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's bike is a green Brompton."}
+    save: {bike: data.id}
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's favourite tea is genmaicha."}
+    save: {tea: data.id}
+  - restart: {}
+  - note: the second start found nothing to cut
+    config: {}
+    expect:
+      fields:
+        data.recovery.memories.tornBytesDropped: "0"
+        data.recovery.journal.tornBytesDropped: "0"
+  - recall: {userId: hana, query: "Which locker does Hana use at the pool?", limit: 3}
+    expect:
+      top: {k: 1, text: "number 12"}
+  - recall: {userId: hana, query: "What bike does Hana ride?", limit: 3}
+    expect:
+      top: {k: 1, text: "green Brompton"}
+  - recall: {userId: hana, query: "What tea does Hana like?", limit: 3}
+    expect:
+      top: {k: 1, text: "genmaicha"}
+  - note: >-
+      the journal kept the lines before the tear and continued its sequence after them (seq 0 is
+      the scope's CONSTRUCTED line, written at its first admission)
+    journal: {userId: hana, id: "${locker}"}
+    expect:
+      contains: ["${locker}", '\"seq\":1,']
+  - journal: {userId: hana, id: "${bike}"}
+    expect:
+      contains: ["${bike}", '\"seq\":2,']
+  - journal: {userId: hana, id: "${tea}"}
+    expect:
+      contains: ["${tea}", '\"seq\":3,']
