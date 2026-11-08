@@ -283,7 +283,11 @@ final class EmbeddingCache {
     } catch (EOFException truncated) {
       System.out.printf("Embedding cache ends mid-record; keeping %d vectors%n", loaded);
     } catch (IOException e) {
-      System.out.println("Ignoring unreadable embedding cache at " + file + ": " + e.getMessage());
+      System.out.println(
+          "Ignoring unreadable embedding cache at "
+              + DisplayPaths.of(file)
+              + ": "
+              + DisplayPaths.of(e.getMessage()));
       vectors.clear();
       loaded = 0;
       good = 0;

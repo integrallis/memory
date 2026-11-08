@@ -72,7 +72,7 @@ public final class ProjectionRenderSweep {
             ? java.util.Arrays.stream(args[2].split(",")).mapToInt(Integer::parseInt).toArray()
             : DEFAULT_SIZES;
     var turns = turns(data, java.util.Arrays.stream(sizes).max().orElseThrow());
-    System.out.printf("loaded %d distinct turns from %s%n", turns.size(), data);
+    System.out.printf("loaded %d distinct turns from %s%n", turns.size(), DisplayPaths.of(data));
 
     for (var size : sizes) {
       var lines = Collections.synchronizedList(new ArrayList<AdmissionJournal.Entry>());
@@ -168,7 +168,7 @@ public final class ProjectionRenderSweep {
         result.put("warmNanos", warm);
         result.put("treeNanos", tree);
         result.put("warmups", WARMUPS);
-        result.put("data", data.toString());
+        result.put("data", DisplayPaths.of(data));
         result.put("javaVersion", System.getProperty("java.version"));
         result.put("os", System.getProperty("os.name") + " " + System.getProperty("os.version"));
         result.put("cpus", Runtime.getRuntime().availableProcessors());
