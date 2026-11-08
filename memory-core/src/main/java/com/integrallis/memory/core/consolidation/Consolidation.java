@@ -125,6 +125,16 @@ public final class Consolidation {
   private final List<String> pendingSources = new ArrayList<>();
   private final List<String> pendingSections = new ArrayList<>();
   private final List<String> arcIds = new ArrayList<>();
+
+  /**
+   * The current section that condensed each source, and the current arc over each section: what a
+   * retirement looks up (#276). Scanning every section's derivation trail per correction cost two
+   * store reads per section, which on MemoryAgentBench's 262k context (2,300 sections, 5,300
+   * corrections) did not finish in an hour.
+   */
+  private final Map<String, String> sectionOfSource = new java.util.HashMap<>();
+
+  private final Map<String, String> arcOfSection = new java.util.HashMap<>();
   private int sectionCount;
   private int arcCount;
   private String globalId;
@@ -213,6 +223,12 @@ public final class Consolidation {
       if (!arcIds.contains(arc.id())) {
         arcIds.add(arc.id());
       }
+    }
+    for (var section : sections) {
+      derivedFrom(section).forEach(source -> sectionOfSource.put(source, section.id()));
+    }
+    for (var arc : arcs) {
+      derivedFrom(arc).forEach(section -> arcOfSection.put(section, arc.id()));
     }
   }
 
@@ -358,7 +374,7 @@ public final class Consolidation {
       java.util.Collection<String> memoryIds, Instant now) {
     Objects.requireNonNull(memoryIds, "memoryIds");
     Objects.requireNonNull(now, "now");
-    var retired = new java.util.HashSet<>(memoryIds);
+    var retired = new java.util.LinkedHashSet<>(memoryIds);
     // Only what is no longer current: a source still current is not retired by being named.
     retired.removeIf(this::isCurrent);
     pendingSources.removeAll(retired);
@@ -366,19 +382,18 @@ public final class Consolidation {
       return List.of();
     }
     var derived = new ArrayList<String>();
-    // Every section the tier still holds: those waiting for an arc, then those under an arc.
-    var held = new ArrayList<>(pendingSections);
-    for (var arcId : arcIds) {
-      held.addAll(sourcesOf(arcId));
+    // The sections that condensed a retired source, in the order the sources were named.
+    var affected = new java.util.LinkedHashSet<String>();
+    for (var source : retired) {
+      var section = sectionOfSource.remove(source);
+      if (section != null) {
+        affected.add(section);
+      }
     }
     // Old section id -> its replacement, or null when nothing current is left to condense.
     var replaced = new LinkedHashMap<String, String>();
-    for (var sectionId : held) {
-      var sources = sourcesOf(sectionId);
-      if (sources.stream().noneMatch(retired::contains)) {
-        continue;
-      }
-      var live = sources.stream().filter(this::isCurrent).toList();
+    for (var sectionId : affected) {
+      var live = sourcesOf(sectionId).stream().filter(this::isCurrent).toList();
       var replacement =
           live.isEmpty()
               ? null
@@ -393,19 +408,27 @@ public final class Consolidation {
       replaced.put(sectionId, replacement);
       if (replacement != null) {
         derived.add(replacement);
+        live.forEach(source -> sectionOfSource.put(source, replacement));
       }
     }
     if (replaced.isEmpty()) {
       return List.copyOf(derived);
     }
     replaceAll(pendingSections, replaced);
+    // The arcs over a replaced section, in the order the global names them.
+    var arcsAffected = new java.util.HashSet<String>();
+    for (var sectionId : replaced.keySet()) {
+      var arc = arcOfSection.remove(sectionId);
+      if (arc != null) {
+        arcsAffected.add(arc);
+      }
+    }
     var arcsReplaced = new LinkedHashMap<String, String>();
     for (var arcId : arcIds) {
-      var sections = sourcesOf(arcId);
-      if (sections.stream().noneMatch(replaced::containsKey)) {
+      if (!arcsAffected.contains(arcId)) {
         continue;
       }
-      var rewritten = new ArrayList<>(sections);
+      var rewritten = new ArrayList<>(sourcesOf(arcId));
       replaceAll(rewritten, replaced);
       var replacement =
           rewritten.isEmpty()
@@ -421,6 +444,7 @@ public final class Consolidation {
       arcsReplaced.put(arcId, replacement);
       if (replacement != null) {
         derived.add(replacement);
+        rewritten.forEach(section -> arcOfSection.put(section, replacement));
       }
     }
     if (arcsReplaced.isEmpty()) {
@@ -555,6 +579,7 @@ public final class Consolidation {
             SECTION_INSTRUCTION,
             now);
     pendingSections.add(id);
+    pendingSources.forEach(source -> sectionOfSource.put(source, id));
     pendingSources.clear();
     return id;
   }
@@ -569,6 +594,7 @@ public final class Consolidation {
             ARC_INSTRUCTION,
             now);
     arcIds.add(id);
+    pendingSections.forEach(section -> arcOfSection.put(section, id));
     pendingSections.clear();
     return id;
   }
