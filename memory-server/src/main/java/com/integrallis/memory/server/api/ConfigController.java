@@ -469,6 +469,9 @@ public class ConfigController {
     config.put("admissionPolicy", memory.engine().writePolicies().describe());
     // The gates compaction passes through (#268): the same policy, trust gate and pins.
     config.put("compaction", com.integrallis.memory.core.Compaction.describeGates());
+    // What a derived memory does when a source is retired (#267), read from the store that acts.
+    config.put("derivedOnSourceRetired", memory.engine().derivedSourcePolicy().configName());
+    config.put("derivedCascade", com.integrallis.memory.core.MemoryStore.describeDerivedCascade());
     // Which principals are attached to which scopes, and how (#23).
     config.put("attachments", memory.secured().attachments().describe());
     // Kept under the data directory (#222), or for the life of the process without one.

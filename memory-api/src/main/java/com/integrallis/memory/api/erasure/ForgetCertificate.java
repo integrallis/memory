@@ -32,6 +32,8 @@ import java.util.Objects;
  *
  * @param reason why the issuer asked, as given; empty when none was
  * @param state the segment's state hash the apply was checked against, the preview's
+ * @param derived the derived memories the apply flagged or retired because they cite a forgotten
+ *     memory (#267); empty under the {@code off} policy
  */
 public record ForgetCertificate(
     String previewId,
@@ -42,7 +44,8 @@ public record ForgetCertificate(
     String reason,
     String state,
     List<String> forgotten,
-    Instant at) {
+    Instant at,
+    List<String> derived) {
 
   public ForgetCertificate {
     Objects.requireNonNull(previewId, "previewId");
@@ -54,5 +57,21 @@ public record ForgetCertificate(
     Objects.requireNonNull(state, "state");
     forgotten = List.copyOf(Objects.requireNonNull(forgotten, "forgotten"));
     Objects.requireNonNull(at, "at");
+    derived = List.copyOf(Objects.requireNonNull(derived, "derived"));
+  }
+
+  /** A certificate whose apply touched no derived memory. */
+  public ForgetCertificate(
+      String previewId,
+      MemoryScope segment,
+      String selector,
+      WriteAuthority authority,
+      String issuedBy,
+      String reason,
+      String state,
+      List<String> forgotten,
+      Instant at) {
+    this(
+        previewId, segment, selector, authority, issuedBy, reason, state, forgotten, at, List.of());
   }
 }

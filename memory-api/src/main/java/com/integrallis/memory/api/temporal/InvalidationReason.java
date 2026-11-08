@@ -55,5 +55,13 @@ public enum InvalidationReason {
    * that it stop being relied on. Not a statement that it became false or was never true; the
    * claim's provenance names the dry run, and erasure, not this, is what removes the bytes.
    */
-  FORGOTTEN
+  FORGOTTEN,
+
+  /**
+   * A derived memory (a summary, section, arc, global or trunk) whose sources have all been retired
+   * (#267): forgotten, retracted, superseded, contradicted, corrected, erased, or themselves
+   * retired this way. Its content restates what the store no longer believes. The claim's cause is
+   * the last source to go, and the journal line names it.
+   */
+  SOURCE_RETIRED
 }

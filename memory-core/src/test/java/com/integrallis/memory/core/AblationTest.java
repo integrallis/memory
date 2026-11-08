@@ -442,4 +442,54 @@ class AblationTest {
     assertThat(queuedOn).as("on: the challenger awaits review").containsExactly("challenger");
     assertThat(on).as("on: and is held out of recall").doesNotContain("challenger");
   }
+
+  /** Recall after forgetting the only source of a summary, under one derived-source policy. */
+  private List<String> recallAfterForgettingASummarisedSource(
+      com.integrallis.memory.api.model.DerivedSourcePolicy policy) {
+    try (var store = storeWith(RetrievalSettings.defaults().semanticOnly())) {
+      store.derivedSourcePolicy(policy);
+      store.remember(
+          MemoryRecord.create(
+              "source", SCOPE, MemoryType.EPISODIC.id(), "Badge 4417.", Map.of(), T0),
+          new float[] {1, 0, 0});
+      store.remember(
+          MemoryRecord.create(
+              "summary",
+              SCOPE,
+              MemoryType.EPISODIC.id(),
+              "Summary: badge 4417.",
+              Map.of(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, "source"),
+              T0),
+          new float[] {1, 0, 0});
+      store.retireSelected(
+          SCOPE,
+          "source",
+          com.integrallis.memory.api.temporal.InvalidationClaim.of(
+              NOW, com.integrallis.memory.api.temporal.InvalidationReason.FORGOTTEN, "jordan", NOW),
+          "forgotten",
+          com.integrallis.memory.api.provenance.WriteAuthority.HUMAN);
+      return store.recall(SCOPE, new float[] {1, 0, 0}, 5, MemoryFilter.any(), NOW).stream()
+          .map(MemoryRecord::id)
+          .toList();
+    }
+  }
+
+  @Test
+  void theDerivedSourcePolicyChangesWhetherASummaryOfAForgottenSourceIsRecalled() {
+    var off =
+        recallAfterForgettingASummarisedSource(
+            com.integrallis.memory.api.model.DerivedSourcePolicy.OFF);
+    var flag =
+        recallAfterForgettingASummarisedSource(
+            com.integrallis.memory.api.model.DerivedSourcePolicy.FLAG);
+    var retire =
+        recallAfterForgettingASummarisedSource(
+            com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+
+    assertThat(off).as("off: the summary still answers").contains("summary");
+    assertThat(flag).as("flag: still answers, marked for review").contains("summary");
+    assertThat(retire)
+        .as("retire-exclusive: retired with its only source")
+        .doesNotContain("summary", "source");
+  }
 }
