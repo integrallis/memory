@@ -9,6 +9,10 @@ story: >-
 # profile does not ship. Each claim here has its own subject, so each trunk derives from one claim
 # only: the exclusive case, which retire-exclusive retires. The policy is not the server default
 # (off); this scenario names it, and /config must report it before any step runs.
+# The code is "zqxv4471" because `excludes` matches substrings of the raw body: on CI a bare "4471"
+# matched the nanoseconds of the other claim's createdAt (15:08:24.951254471Z) after a correct
+# forget. z, q, x and v are not hex digits, so no id (UUIDs) or timestamp can contain "zqxv". The
+# forgotten claim's and trunk's ids are excluded too, so the check names the records, not only text.
 server:
   env:
     MEMORY_DERIVED_ON_SOURCE_RETIRED: retire-exclusive
@@ -19,7 +23,7 @@ server:
     derivedOnSourceRetired: retire-exclusive
     auditJournal: "${dataDir}/journal.ndjson"
 steps:
-  - remember: {userId: gale, authority: HUMAN, text: "Gale's locker code is 4471.", subject: Gale, predicate: locker-code, object: "4471"}
+  - remember: {userId: gale, authority: HUMAN, text: "Gale's locker code is zqxv4471.", subject: Gale, predicate: locker-code, object: "zqxv4471"}
     save: {code: data.id}
   - remember: {userId: gale, authority: HUMAN, text: "Riley drinks oolong tea every morning.", subject: Riley, predicate: drinks, object: oolong}
   - note: one trunk per subject, each derived from a single claim
@@ -28,7 +32,7 @@ steps:
       count: {data: 2}
   - recall: {userId: gale, query: "What is Gale's locker code?", limit: 5}
     expect:
-      contains: ["4471"]
+      contains: ["zqxv4471"]
   - note: the dry run lists the claim and the one trunk derived from it
     request: {method: POST, path: /api/v1/memories/forget/preview, body: {userId: gale, predicate: locker-code}}
     expect:
@@ -41,7 +45,7 @@ steps:
   - note: neither the claim nor the trunk that restated it answers any more
     recall: {userId: gale, query: "What is Gale's locker code?", limit: 5}
     expect:
-      excludes: ["4471"]
+      excludes: ["zqxv", "${code}", "${trunk}"]
   - note: the trunk is retired, not deleted, and its journal says why
     journal: {userId: gale, id: "${trunk}"}
     expect:
