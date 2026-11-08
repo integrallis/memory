@@ -32,12 +32,18 @@ import com.integrallis.memory.api.model.WorkingMemory;
 import com.integrallis.memory.api.store.DocumentStore;
 import com.integrallis.memory.core.codec.WorkingMemoryCodec;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * Sessions of working memory, and the promotion boundary into long-term memory.
@@ -57,6 +63,21 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@code RETIRED}, tells the listener and counts it. A clear and a save that replaces the staging
  * area pass through the same chokepoint, so no path drops a staged memory unobserved; promotion
  * empties it without, because admission journals each candidate itself.
+ *
+ * <p><b>Concurrent writers (#305).</b> Every read-modify-write of a session (append, stage,
+ * promote, {@link #replaceMessages}, {@link #update}, {@link #save}, a delete, a move, compaction,
+ * extraction and expiry) runs through one helper, {@link #serialized}, which holds a lock striped
+ * by session key for the read and the write together. Two writers on one session therefore apply
+ * one after the other, and neither erases what the other added. The private write and remove paths
+ * refuse to run without that lock, so a new method cannot skip it. Listener calls are held back
+ * until the calling thread holds no session lock, so a listener (dreaming's turn trigger, which
+ * reads other sessions) never runs inside one. Summarization and extraction call a model outside
+ * the lock and commit under it only what is still current.
+ *
+ * <p>The locks are in-process. They serialize every thread of one JVM using one instance over a
+ * store, which is how the server, the facade and the CLI open it; they do not serialize two
+ * processes writing one file store, nor two instances over one store in one process. The embedded
+ * CLI's store lock (#199) is what keeps a second process out of a file store.
  */
 public final class WorkingMemorySessions {
 
@@ -71,9 +92,21 @@ public final class WorkingMemorySessions {
    */
   private static final String MIGRATION_MARKER = "wm-migration" + SEP + "no-store-ttl";
 
+  /** How many locks the sessions share; two sessions on one stripe wait for each other. */
+  private static final int STRIPES = 64;
+
   private final DocumentStore documents;
   private final MemoryStore longTerm;
   private final WorkingMemoryListener listener;
+
+  private final ReentrantLock[] stripes = new ReentrantLock[STRIPES];
+
+  /** Listener calls made under a session lock, run once the thread holds none. */
+  private final ThreadLocal<ArrayDeque<Runnable>> heldBack =
+      ThreadLocal.withInitial(ArrayDeque::new);
+
+  /** How deeply the calling thread is nested in {@link #serialized}. */
+  private final ThreadLocal<int[]> depth = ThreadLocal.withInitial(() -> new int[1]);
 
   private final AtomicLong sessionsExpired = new AtomicLong();
   private final AtomicLong stagedExpired = new AtomicLong();
@@ -123,7 +156,139 @@ public final class WorkingMemorySessions {
     this.documents = Objects.requireNonNull(documents, "documents");
     this.longTerm = Objects.requireNonNull(longTerm, "longTerm");
     this.listener = Objects.requireNonNull(listener, "listener");
+    for (var i = 0; i < STRIPES; i++) {
+      stripes[i] = new ReentrantLock();
+    }
     this.storeTtlSessionsResaved = migrateStoreTtls();
+  }
+
+  /**
+   * Runs {@code body} holding {@code session}'s lock: the one helper every read-modify-write of a
+   * session goes through (#305). Calls on the same session from other threads wait; the lock is
+   * reentrant, so the methods of this class can be called inside {@code body}. Listener calls made
+   * inside are held back until the outermost call returns.
+   *
+   * <p>A caller uses it to make several calls one step, so that no other writer sees or changes the
+   * session between them: a task scope's settle promotes and removes its session this way, so a
+   * note arriving concurrently is either part of the commit or refused because the task is gone.
+   */
+  public <T> T serialized(MemoryScope session, Supplier<T> body) {
+    return serialized(List.of(session), body);
+  }
+
+  /**
+   * As {@link #serialized(MemoryScope, Supplier)}, holding every named session's lock. The locks
+   * are taken in one global order, so two such calls never deadlock.
+   *
+   * @throws IllegalStateException when the calling thread already holds a session lock that comes
+   *     after one this call needs: acquiring it would invert the order and could deadlock
+   */
+  public <T> T serialized(Collection<MemoryScope> sessions, Supplier<T> body) {
+    Objects.requireNonNull(body, "body");
+    var keys = sessions.stream().map(WorkingMemorySessions::keyOf).toList();
+    return locked(keys, true, body).orElseThrow().value();
+  }
+
+  /** What a body answered, which may be null; absent from {@link #locked} when it did not run. */
+  private record Ran<T>(T value) {}
+
+  /**
+   * The helper itself. With {@code wait} false it takes no lock it would have to wait for, and
+   * answers empty instead of running {@code body}; {@link #get} uses that so a read never blocks.
+   */
+  private <T> Optional<Ran<T>> locked(List<String> keys, boolean wait, Supplier<T> body) {
+    var needed =
+        keys.stream()
+            .map(WorkingMemorySessions::stripeIndexOf)
+            .distinct()
+            .sorted(Comparator.naturalOrder())
+            .toList();
+    var acquired = new ArrayList<ReentrantLock>(needed.size());
+    var highestHeld = -1;
+    for (var i = STRIPES - 1; i >= 0; i--) {
+      if (stripes[i].isHeldByCurrentThread()) {
+        highestHeld = i;
+        break;
+      }
+    }
+    try {
+      for (var index : needed) {
+        var lock = stripes[index];
+        if (lock.isHeldByCurrentThread()) {
+          continue;
+        }
+        if (!wait) {
+          if (!lock.tryLock()) {
+            return Optional.empty();
+          }
+        } else if (index < highestHeld) {
+          throw new IllegalStateException(
+              "session lock order: this thread holds stripe "
+                  + highestHeld
+                  + " and asked for stripe "
+                  + index
+                  + "; name every session in one serialized call instead");
+        } else {
+          lock.lock();
+        }
+        acquired.add(lock);
+      }
+      var nesting = depth.get();
+      nesting[0]++;
+      try {
+        return Optional.of(new Ran<>(body.get()));
+      } finally {
+        nesting[0]--;
+      }
+    } finally {
+      for (var i = acquired.size() - 1; i >= 0; i--) {
+        acquired.get(i).unlock();
+      }
+      if (depth.get()[0] == 0) {
+        releaseHeldBack();
+      }
+    }
+  }
+
+  /** Runs a listener call now, or once the calling thread leaves its outermost session lock. */
+  private void announce(Runnable call) {
+    if (depth.get()[0] > 0) {
+      heldBack.get().add(call);
+    } else {
+      call.run();
+    }
+  }
+
+  /** Runs the held-back listener calls, all of them; the first failure is rethrown after. */
+  private void releaseHeldBack() {
+    var queue = heldBack.get();
+    RuntimeException first = null;
+    while (!queue.isEmpty()) {
+      try {
+        queue.poll().run();
+      } catch (RuntimeException e) {
+        if (first == null) {
+          first = e;
+        } else {
+          first.addSuppressed(e);
+        }
+      }
+    }
+    if (first != null) {
+      throw first;
+    }
+  }
+
+  private static int stripeIndexOf(String key) {
+    return Math.floorMod(key.hashCode(), STRIPES);
+  }
+
+  /** Refuses a session write made without the session's lock: see {@link #serialized}. */
+  private void requireLocked(String key) {
+    if (!stripes[stripeIndexOf(key)].isHeldByCurrentThread()) {
+      throw new IllegalStateException(
+          "a session write outside serialized(): every read-modify-write takes the session lock");
+    }
   }
 
   /**
@@ -134,11 +299,15 @@ public final class WorkingMemorySessions {
   public WorkingMemory append(MemoryScope session, MemoryMessage message, Instant now) {
     Objects.requireNonNull(session, "session");
     Objects.requireNonNull(message, "message");
-    var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
-    var updated = current.append(message).touched(now);
-    write(updated);
-    listener.messageAppended(session, message);
-    return updated;
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
+          var updated = current.append(message).touched(now);
+          write(updated);
+          announce(() -> listener.messageAppended(session, message));
+          return updated;
+        });
   }
 
   /**
@@ -186,6 +355,7 @@ public final class WorkingMemorySessions {
       var message = messages.get(i);
       transcript.append(message.role()).append(": ").append(message.content()).append('\n');
     }
+    // The model is called outside the session lock (#305), so a slow summary holds up no writer.
     var summary =
         summarizer.summarize(
             List.of(transcript.toString()),
@@ -196,8 +366,24 @@ public final class WorkingMemorySessions {
       // caller retry. Dropping turns here would trade a context problem for data loss.
       return 0;
     }
-    write(memory.compacted(folded, summary).touched(now));
-    return folded;
+    var summarized = List.copyOf(messages.subList(0, folded));
+    var count = folded;
+    return serialized(
+        scope,
+        () -> {
+          // Committed only if what was summarized is still the head of the transcript and the
+          // summary it extended is still the summary: otherwise a concurrent writer moved the
+          // session on, and folding now would replace turns the summary never saw.
+          var current = get(scope, now).orElse(null);
+          if (current == null
+              || current.messages().size() < count
+              || !current.messages().subList(0, count).equals(summarized)
+              || !current.summary().equals(memory.summary())) {
+            return 0;
+          }
+          write(current.compacted(count, summary).touched(now));
+          return count;
+        });
   }
 
   /** Releases the session store — durable stores flush and fsync here. */
@@ -220,6 +406,46 @@ public final class WorkingMemorySessions {
    */
   public void save(WorkingMemory memory) {
     Objects.requireNonNull(memory, "memory");
+    serialized(
+        memory.scope(),
+        () -> {
+          replace(memory);
+          return null;
+        });
+  }
+
+  /**
+   * Changes the live session at {@code scope} in one step (#305): reads it, applies {@code change}
+   * and stores the result, holding the session's lock throughout, so no concurrent writer's turn or
+   * staged memory is lost between the read and the write. This is {@link #save} for a caller that
+   * changes one field, such as the server's per-session budget. A staged memory {@code change}
+   * removes is reported as {@link #save} reports it.
+   *
+   * @return the session as stored, or empty when no live session is stored at {@code scope}
+   * @throws IllegalArgumentException when {@code change} moves the session to another scope
+   */
+  public Optional<WorkingMemory> update(
+      MemoryScope scope, Instant now, UnaryOperator<WorkingMemory> change) {
+    Objects.requireNonNull(change, "change");
+    return serialized(
+        scope,
+        () -> {
+          var current = get(scope, now);
+          if (current.isEmpty()) {
+            return Optional.<WorkingMemory>empty();
+          }
+          var changed = Objects.requireNonNull(change.apply(current.get()), "changed session");
+          if (!keyOf(changed.scope()).equals(keyOf(scope))) {
+            throw new IllegalArgumentException(
+                "an update must keep the session's scope, not move it to " + changed.scope());
+          }
+          replace(changed);
+          return Optional.of(changed);
+        });
+  }
+
+  /** {@link #save}'s body, under the session lock. */
+  private void replace(WorkingMemory memory) {
     var key = keyOf(memory.scope());
     var previous = stored(key).orElse(null);
     if (previous != null) {
@@ -255,19 +481,24 @@ public final class WorkingMemorySessions {
   public WorkingMemory replaceMessages(
       MemoryScope scope, List<MemoryMessage> messages, Instant now) {
     Objects.requireNonNull(messages, "messages");
-    var current = get(scope, now).orElseGet(() -> WorkingMemory.create(scope, now));
-    var stored = new HashMap<String, java.util.ArrayDeque<MemoryMessage>>();
-    for (var message : current.messages()) {
-      stored.computeIfAbsent(identityOf(message), k -> new java.util.ArrayDeque<>()).add(message);
-    }
-    var next = new ArrayList<MemoryMessage>(messages.size());
-    for (var message : messages) {
-      var same = stored.get(identityOf(message));
-      next.add(same == null || same.isEmpty() ? message : same.poll());
-    }
-    var updated = current.withMessages(next).touched(now);
-    write(updated);
-    return updated;
+    var incoming = List.copyOf(messages);
+    return serialized(
+        scope,
+        () -> {
+          var current = get(scope, now).orElseGet(() -> WorkingMemory.create(scope, now));
+          var stored = new HashMap<String, ArrayDeque<MemoryMessage>>();
+          for (var message : current.messages()) {
+            stored.computeIfAbsent(identityOf(message), k -> new ArrayDeque<>()).add(message);
+          }
+          var next = new ArrayList<MemoryMessage>(incoming.size());
+          for (var message : incoming) {
+            var same = stored.get(identityOf(message));
+            next.add(same == null || same.isEmpty() ? message : same.poll());
+          }
+          var updated = current.withMessages(next).touched(now);
+          write(updated);
+          return updated;
+        });
   }
 
   private static String identityOf(MemoryMessage message) {
@@ -282,11 +513,26 @@ public final class WorkingMemorySessions {
     Objects.requireNonNull(now, "now");
     var key = keyOf(scope);
     var memory = stored(key);
-    if (memory.isPresent() && memory.get().isExpiredAt(now)) {
-      expire(key, memory.get(), now);
-      return Optional.empty();
+    if (memory.isEmpty() || !memory.get().isExpiredAt(now)) {
+      return memory;
     }
-    return memory;
+    // Removing an expired session is a write, so it takes the session's lock; but a read never
+    // waits for one (a listener reading other sessions must not block on a writer). When another
+    // thread holds the lock, the session is reported absent and left for that writer, the next
+    // read or the sweep to remove.
+    return locked(
+            List.of(key),
+            false,
+            () -> {
+              var current = stored(key);
+              if (current.isPresent() && current.get().isExpiredAt(now)) {
+                expire(key, current.get(), now);
+                return Optional.<WorkingMemory>empty();
+              }
+              return current;
+            })
+        .map(Ran::value)
+        .orElse(Optional.empty());
   }
 
   public boolean exists(MemoryScope scope, Instant now) {
@@ -320,15 +566,20 @@ public final class WorkingMemorySessions {
       throw new IllegalArgumentException(reason + " is reported by expiry or a save, not a delete");
     }
     var key = keyOf(scope);
-    var memory = stored(key).orElse(null);
-    if (memory == null) {
-      return;
-    }
-    if (memory.isExpiredAt(now)) {
-      expire(key, memory, now);
-    } else if (documents.delete(key)) {
-      discard(memory.scope(), reason, memory.staged(), why, now);
-    }
+    serialized(
+        scope,
+        () -> {
+          var memory = stored(key).orElse(null);
+          if (memory == null) {
+            return null;
+          }
+          if (memory.isExpiredAt(now)) {
+            expire(key, memory, now);
+          } else if (remove(key)) {
+            discard(memory.scope(), reason, memory.staged(), why, now);
+          }
+          return null;
+        });
   }
 
   /**
@@ -340,15 +591,21 @@ public final class WorkingMemorySessions {
    */
   public WorkingMemory stage(MemoryScope session, MemoryRecord record, Instant now) {
     Objects.requireNonNull(record, "record");
-    var memory =
-        get(session, now)
-            .orElseThrow(
-                () ->
-                    new IllegalStateException(
-                        "no live session " + session.sessionId().orElse("?") + " to stage into"));
-    var updated = memory.stage(record).touched(now);
-    write(updated);
-    return updated;
+    return serialized(
+        session,
+        () -> {
+          var memory =
+              get(session, now)
+                  .orElseThrow(
+                      () ->
+                          new IllegalStateException(
+                              "no live session "
+                                  + session.sessionId().orElse("?")
+                                  + " to stage into"));
+          var updated = memory.stage(record).touched(now);
+          write(updated);
+          return updated;
+        });
   }
 
   /**
@@ -360,25 +617,29 @@ public final class WorkingMemorySessions {
    * @throws IllegalStateException when either session is not live
    */
   public int moveStaged(MemoryScope from, MemoryScope to, Instant now) {
-    var source =
-        get(from, now)
-            .orElseThrow(
-                () ->
-                    new IllegalStateException(
-                        "no live session " + from.sessionId().orElse("?") + " to move from"));
-    var target =
-        get(to, now)
-            .orElseThrow(
-                () ->
-                    new IllegalStateException(
-                        "no live session " + to.sessionId().orElse("?") + " to move into"));
-    var updated = target;
-    for (var record : source.staged()) {
-      updated = updated.stage(record);
-    }
-    write(updated.touched(now));
-    documents.delete(keyOf(from));
-    return source.staged().size();
+    return serialized(
+        List.of(from, to),
+        () -> {
+          var source =
+              get(from, now)
+                  .orElseThrow(
+                      () ->
+                          new IllegalStateException(
+                              "no live session " + from.sessionId().orElse("?") + " to move from"));
+          var target =
+              get(to, now)
+                  .orElseThrow(
+                      () ->
+                          new IllegalStateException(
+                              "no live session " + to.sessionId().orElse("?") + " to move into"));
+          var updated = target;
+          for (var record : source.staged()) {
+            updated = updated.stage(record);
+          }
+          write(updated.touched(now));
+          remove(keyOf(from));
+          return source.staged().size();
+        });
   }
 
   /**
@@ -456,10 +717,21 @@ public final class WorkingMemorySessions {
     var sessionCount = 0;
     var stagedCount = 0;
     for (var key : documents.keysWithPrefix(prefix)) {
-      var memory = stored(key).orElse(null);
-      if (memory != null && memory.isExpiredAt(now) && expire(key, memory, now)) {
+      int expired =
+          locked(
+                  List.of(key),
+                  true,
+                  () -> {
+                    var memory = stored(key).orElse(null);
+                    return memory != null && memory.isExpiredAt(now) && expire(key, memory, now)
+                        ? memory.staged().size()
+                        : -1;
+                  })
+              .orElseThrow()
+              .value();
+      if (expired >= 0) {
         sessionCount++;
-        stagedCount += memory.staged().size();
+        stagedCount += expired;
       }
     }
     return new Sweep(sessionCount, stagedCount);
@@ -473,7 +745,7 @@ public final class WorkingMemorySessions {
    * @return whether this call removed it
    */
   private boolean expire(String key, WorkingMemory memory, Instant now) {
-    if (!documents.delete(key)) {
+    if (!remove(key)) {
       return false;
     }
     sessionsExpired.incrementAndGet();
@@ -513,7 +785,8 @@ public final class WorkingMemorySessions {
           case UNVERIFIED -> stagedUnverified;
         };
     counter.addAndGet(dropped.size());
-    listener.stagedDiscarded(session, reason, List.copyOf(dropped));
+    var announced = List.copyOf(dropped);
+    announce(() -> listener.stagedDiscarded(session, reason, announced));
   }
 
   /** The stored session, expired or not. */
@@ -526,7 +799,15 @@ public final class WorkingMemorySessions {
    * The internal paths use this directly; each either keeps the staging area or accounts for it.
    */
   private void write(WorkingMemory memory) {
-    documents.put(keyOf(memory.scope()), WorkingMemoryCodec.encode(memory));
+    var key = keyOf(memory.scope());
+    requireLocked(key);
+    documents.put(key, WorkingMemoryCodec.encode(memory));
+  }
+
+  /** Removes the session's entry, under its lock; whether a live entry was removed. */
+  private boolean remove(String key) {
+    requireLocked(key);
+    return documents.delete(key);
   }
 
   /**
@@ -585,6 +866,22 @@ public final class WorkingMemorySessions {
       com.integrallis.memory.api.provenance.WriteAuthority unstated) {
     Objects.requireNonNull(embedder, "embedder");
     Objects.requireNonNull(unstated, "unstated");
+    // Held across admission (#305): the staging area cleared at the end is exactly the one
+    // admitted,
+    // so a candidate staged meanwhile waits and is not erased by the clear.
+    return serialized(
+        scope,
+        () -> promoteLocked(scope, embedder, settings, governor, now, clearStaged, unstated));
+  }
+
+  private PromotionResult promoteLocked(
+      MemoryScope scope,
+      Embedder embedder,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      boolean clearStaged,
+      com.integrallis.memory.api.provenance.WriteAuthority unstated) {
     var memory = get(scope, now).orElse(null);
     if (memory == null || memory.staged().isEmpty()) {
       return new PromotionResult(0, 0, 0, 0, java.util.Map.of());
@@ -660,7 +957,7 @@ public final class WorkingMemorySessions {
             leftStanding,
             queued,
             byType);
-    listener.sessionPromoted(scope, result);
+    announce(() -> listener.sessionPromoted(scope, result));
     return result;
   }
 
@@ -708,12 +1005,35 @@ public final class WorkingMemorySessions {
               now));
     }
 
-    var updated = memory.withMessagesPersisted(now);
-    for (var record : staged) {
-      updated = updated.stage(record);
-    }
-    write(updated.touched(now));
-    return List.copyOf(staged);
+    // The extractor ran outside the session lock (#305). The commit marks consumed exactly the
+    // messages it was offered, one for one, so a turn appended meanwhile stays unconsumed for the
+    // next extraction rather than being marked as seen.
+    return serialized(
+        scope,
+        () -> {
+          var current = get(scope, now).orElse(null);
+          if (current == null) {
+            return List.<MemoryRecord>of();
+          }
+          var offered = new HashMap<MemoryMessage, Integer>();
+          unconsumed.forEach(message -> offered.merge(message, 1, Integer::sum));
+          var marked = new ArrayList<MemoryMessage>(current.messages().size());
+          for (var message : current.messages()) {
+            var left = offered.getOrDefault(message, 0);
+            if (left > 0) {
+              offered.put(message, left - 1);
+              marked.add(message.markPersisted(now));
+            } else {
+              marked.add(message);
+            }
+          }
+          var updated = current.withMessages(marked);
+          for (var record : staged) {
+            updated = updated.stage(record);
+          }
+          write(updated.touched(now));
+          return List.copyOf(staged);
+        });
   }
 
   /** The same grounded text under the same type in the same segment is the same memory. */

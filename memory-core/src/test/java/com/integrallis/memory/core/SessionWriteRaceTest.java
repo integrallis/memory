@@ -64,10 +64,10 @@ import org.junit.jupiter.api.Test;
  * </ul>
  *
  * <p>Afterwards every staged memory a call accepted must be either still staged or named by a
- * journal line (admitted, duplicate, or retired as a discard), the chat transcript must hold exactly
- * the turns appended, each once, the framework transcript must be exactly the last window written,
- * and the budget must be the last one saved. A failure is a write that one writer made and a
- * concurrent writer erased with no journal line, event or count.
+ * journal line (admitted, duplicate, or retired as a discard), the chat transcript must hold
+ * exactly the turns appended, each once, the framework transcript must be exactly the last window
+ * written, and the budget must be the last one saved. A failure is a write that one writer made and
+ * a concurrent writer erased with no journal line, event or count.
  */
 class SessionWriteRaceTest {
 
@@ -272,7 +272,7 @@ class SessionWriteRaceTest {
 
   /** The server's budget save ({@code SessionController.append}): the session with a new budget. */
   private static void budgetSave(WorkingMemorySessions sessions, MemoryScope scope, int budget) {
-    sessions.get(scope, NOW).ifPresent(session -> sessions.save(session.withMaxTokens(budget)));
+    sessions.update(scope, NOW, session -> session.withMaxTokens(budget));
   }
 
   private static List<String> problems(
