@@ -209,6 +209,87 @@ class JournalCompletenessTest {
     }
   }
 
+  private static MemoryStore fresh() {
+    return new MemoryStore(
+        new InMemoryDocumentStore(),
+        new BruteForceVectorIndex(3),
+        null,
+        com.integrallis.memory.api.query.RetrievalSettings.defaults().semanticOnly());
+  }
+
+  @Test
+  void aTornFinalJournalLineCostsOnlyThatLineAcrossARestart(@TempDir Path dir) throws Exception {
+    var file = dir.resolve("journal.ndjson");
+    try (var first = fresh();
+        var journal = AdmissionJournal.toFile(file)) {
+      first.admissionJournal(journal);
+      first.remember(record("a", "One."), new float[] {1, 0, 0});
+      first.remember(record("b", "Two."), new float[] {0, 1, 0});
+    }
+    java.nio.file.Files.writeString(
+        file, "{\"v\":1,\"seq\":", java.nio.file.StandardOpenOption.APPEND);
+
+    try (var second = fresh();
+        var journal = AdmissionJournal.toFile(file)) {
+      assertThat(journal.read().orElseThrow())
+          .extracting(AdmissionJournal.Entry::recordId)
+          .containsExactly("a", "b");
+      second.admissionJournal(journal);
+      second.remember(record("c", "Three."), new float[] {0, 0, 1});
+    }
+    try (var journal = AdmissionJournal.toFile(file)) {
+      assertThat(journal.read().orElseThrow())
+          .extracting(AdmissionJournal.Entry::sequence)
+          .containsExactly(0L, 1L, 2L);
+    }
+  }
+
+  /**
+   * A crash can stop a journal line at any byte, including just before its newline. Whatever the
+   * offset, the lines before it stand, the sequence continues after them, and lines written after
+   * the reopen are readable on the next one.
+   */
+  @Test
+  void aJournalCutAtEveryByteOfItsLastLineKeepsLaterLines(@TempDir Path dir) throws Exception {
+    var file = dir.resolve("journal.ndjson");
+    try (var first = fresh();
+        var journal = AdmissionJournal.toFile(file)) {
+      first.admissionJournal(journal);
+      first.remember(record("a", "One."), new float[] {1, 0, 0});
+      first.remember(record("b", "Two \u2014 caf\u00e9."), new float[] {0, 1, 0});
+    }
+    var intact = java.nio.file.Files.readAllBytes(file);
+    try (var first = fresh();
+        var journal = AdmissionJournal.toFile(file)) {
+      first.admissionJournal(journal);
+      first.remember(record("c", "Three \u2014 na\u00efve."), new float[] {0, 0, 1});
+    }
+    var full = java.nio.file.Files.readAllBytes(file);
+    for (var cut = intact.length; cut < full.length; cut++) {
+      java.nio.file.Files.write(file, java.util.Arrays.copyOf(full, cut));
+      try (var second = fresh();
+          var journal = AdmissionJournal.toFile(file)) {
+        assertThat(journal.read().orElseThrow())
+            .as("cut at %d", cut)
+            .extracting(AdmissionJournal.Entry::recordId)
+            .containsExactly("a", "b");
+        second.admissionJournal(journal);
+        second.remember(record("d", "Four."), new float[] {1, 1, 0});
+      }
+      try (var journal = AdmissionJournal.toFile(file)) {
+        var entries = journal.read().orElseThrow();
+        assertThat(entries)
+            .as("cut at %d", cut)
+            .extracting(AdmissionJournal.Entry::recordId)
+            .containsExactly("a", "b", "d");
+        assertThat(entries)
+            .as("cut at %d", cut)
+            .extracting(AdmissionJournal.Entry::sequence)
+            .containsExactly(0L, 1L, 2L);
+      }
+    }
+  }
+
   @Test
   void theLineFormatIsPinnedAtV1AndAV1ReaderRefusesOtherVersions() {
     store.remember(record("v", "Versioned."), new float[] {1, 0, 0});
