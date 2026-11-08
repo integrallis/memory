@@ -63,7 +63,8 @@ The schema (`ProfileLoader`) carries admission, isolation, validation, events an
 §6.1 columns are not profile fields yet, and the files list them as not set: the unit and surface
 (the file projection layout), retrieval defaults (BM25-only, the 3-hop walk, the recall budget),
 the consolidation cadence (`memory.server.dreaming.*`, #30), expiry and TTL, per-store mounts
-(attachments, #23), and supersession per type (#39).
+(attachments, #23), supersession per type (#39), and the derived-source policy
+(`memory.server.derived.on-source-retired`, #267; a server property, off by default).
 
 ## Tests
 

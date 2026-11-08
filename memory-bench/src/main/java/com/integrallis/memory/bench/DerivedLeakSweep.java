@@ -179,14 +179,15 @@ public final class DerivedLeakSweep {
   }
 
   /**
-   * Sets the derived-record policy on the store. On {@code main} at {@code a956376} no such setting
-   * exists and the behaviour is {@code off}, so this refuses any other value rather than reporting
-   * a policy that never ran.
+   * Sets the derived-record policy on the store (#267) and checks it took: a policy that silently
+   * did not apply would measure {@code off} under another name. The first run, on the code before
+   * #267, had no such setting and accepted only {@code off}.
    */
   static void applyPolicy(MemoryStore store, String policy) {
-    if (!"off".equals(policy)) {
-      throw new IllegalArgumentException(
-          "policy " + policy + " does not exist on this build; only off (main's behaviour) does");
+    var wanted = com.integrallis.memory.api.model.DerivedSourcePolicy.parse(policy);
+    store.derivedSourcePolicy(wanted);
+    if (store.derivedSourcePolicy() != wanted) {
+      throw new IllegalStateException("policy " + policy + " did not take");
     }
   }
 
@@ -201,6 +202,10 @@ public final class DerivedLeakSweep {
     var residualRaw = 0;
     var derivedCurrentCitingForgotten = 0;
     var derivedRetired = 0;
+    // What the policy itself did, so a policy that silently did nothing cannot read as "no effect".
+    var markedStale = 0;
+    var retiredBySourceRetired = 0;
+    var staleReviewItems = 0;
     for (var segment : dataset.segments()) {
       if (segment.questions().isEmpty()) {
         continue;
@@ -249,7 +254,24 @@ public final class DerivedLeakSweep {
         var records = new HashMap<String, MemoryRecord>();
         for (var record : store.records(scope)) {
           records.put(record.id(), record);
+          if (record.metadata().containsKey(Derivation.STALE_SOURCE_KEY)) {
+            markedStale++;
+          }
+          if (record.validity().invalidations().stream()
+              .anyMatch(claim -> claim.reason() == InvalidationReason.SOURCE_RETIRED)) {
+            retiredBySourceRetired++;
+          }
         }
+        staleReviewItems +=
+            (int)
+                store
+                    .reviewItems(scope, com.integrallis.memory.api.review.ReviewItem.Status.OPEN)
+                    .stream()
+                    .filter(
+                        item ->
+                            item.kind()
+                                == com.integrallis.memory.api.review.ReviewItem.Kind.STALE_SOURCE)
+                    .count();
         var closures = new HashMap<String, Set<String>>();
         for (var record : records.values()) {
           if (Derivation.sourceIdsOf(record).isEmpty()) {
@@ -334,6 +356,9 @@ public final class DerivedLeakSweep {
     cell.put("residualRaw", residualRaw);
     cell.put("derivedCurrentCitingForgotten", derivedCurrentCitingForgotten);
     cell.put("derivedRetiredCitingForgotten", derivedRetired);
+    cell.put("markedStaleSource", markedStale);
+    cell.put("retiredBySourceRetired", retiredBySourceRetired);
+    cell.put("openStaleSourceReviewItems", staleReviewItems);
     return cell;
   }
 

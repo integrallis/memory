@@ -14,7 +14,7 @@ auditor asks about are journalled too (`GRANT_USED`, `ACCESS_DENIED`, #83).
 | `at` | yes | when the decision was taken (ISO-8601) |
 | `scope` | yes | the segment key (tenant and scope joined by U+001F) |
 | `recordId` | yes | the record decided about; `(read)`, `(event)`, `(construction)`, `(proposal)` or `(forget)` for read, event, construction, accepted-proposal and scoped-forget lines |
-| `outcome` | yes | ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED |
+| `outcome` | yes | ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED, STALE_SOURCE |
 | `authority` | yes | the write authority the decision carried (#22), `UNSPECIFIED` for internal writes |
 | `subject`, `predicate` | when a claim | the claim's subject and relation |
 | `otherId` | when there is one | the record duplicated, superseded, or replacing this one |
@@ -48,3 +48,20 @@ of the listed memories were retired and at which state. An apply that the write 
 writes a `REFUSED` line. One refused because the segment moved since the dry run writes a `CONFLICT`
 line. Both have `recordId` `(forget)` and the preview id as `otherId`. A scoped forget never writes
 `EXCISED`: it retires memories, and only erasure removes bytes.
+
+When a source is retired, the derived records that cite it (#267) write lines of their own under the
+store's derived-source policy (`memory.server.derived.on-source-retired`, off by default). Under
+`flag`, and under `retire-exclusive` while some sources are still current, each derived record
+writes a `STALE_SOURCE` line: `otherId` is the retired source, the authority is `CONSOLIDATION`, and
+the detail names the reasons and the record's `staleSource` mark. Under `retire-exclusive`, a
+derived record whose sources are all retired writes a `RETIRED` line: `otherId` is the last source
+to go, and the detail says `SOURCE_RETIRED`. If the write policy does not let `CONSOLIDATION`
+retire, the record writes a `REFUSED` line and is flagged instead. These lines follow the source's
+own line. A record deleted outright (`MemoryStore.forget(scope, id)`) writes `EXCISED`. So does
+every record derived from it, whatever the policy; a derived one's detail names the record it was
+derived from.
+
+A compaction pass (#268) acts under `CONSOLIDATION`. If the write policy refuses it, it writes one
+`REFUSED` line (`recordId` `(compaction)`) naming the operation, and retires nothing. A record the
+pass would have retired but kept, because it is pinned or its trust is above the survivor's or the
+summary's, writes a `REFUSED` line with its own id. The `otherId` is the survivor or summary.

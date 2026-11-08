@@ -1,0 +1,48 @@
+name: forget-reaches-derived
+source: "#267; forget routes #85 (ForgetController.java:78, :99); trunks (MemoryApiController.java /trunks, TrunkService.rebuild writes derivedFrom); derived-source policy (MemoryStore.derivedSourcePolicy)"
+story: >-
+  When I forget a fact, what the server derived from it stops answering too: the dry run lists
+  the derived record the forget will reach, the certificate names it, and recall no longer serves
+  the forgotten value through it.
+# The derived record is a trunk, because /trunks derives one from REST-stated claims with no model.
+# Consolidation's summaries are derived the same way (derivedFrom) but need a summarizer, which this
+# profile does not ship. Each claim here has its own subject, so each trunk derives from one claim
+# only: the exclusive case, which retire-exclusive retires. The policy is not the server default
+# (off); this scenario names it, and /config must report it before any step runs.
+server:
+  env:
+    MEMORY_DERIVED_ON_SOURCE_RETIRED: retire-exclusive
+    MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
+  config:
+    embedder: gemma
+    facts: "false"
+    derivedOnSourceRetired: retire-exclusive
+    auditJournal: "${dataDir}/journal.ndjson"
+steps:
+  - remember: {userId: gale, authority: HUMAN, text: "Gale's locker code is 4471.", subject: Gale, predicate: locker-code, object: "4471"}
+    save: {code: data.id}
+  - remember: {userId: gale, authority: HUMAN, text: "Riley drinks oolong tea every morning.", subject: Riley, predicate: drinks, object: oolong}
+  - note: one trunk per subject, each derived from a single claim
+    request: {method: POST, path: /api/v1/memories/trunks, body: {userId: gale}}
+    expect:
+      count: {data: 2}
+  - recall: {userId: gale, query: "What is Gale's locker code?", limit: 5}
+    expect:
+      contains: ["4471"]
+  - note: the dry run lists the claim and the one trunk derived from it
+    request: {method: POST, path: /api/v1/memories/forget/preview, body: {userId: gale, predicate: locker-code}}
+    expect:
+      count: {data.ids: 1, data.derived: 1}
+      fields: {data.ids.0: "${code}"}
+    save: {preview: data.previewId, trunk: data.derived.0}
+  - request: {method: POST, path: /api/v1/memories/forget/apply, body: {userId: gale, previewId: "${preview}", authority: HUMAN, reason: "e2e: forget reaches derived"}}
+    expect:
+      fields: {data.forgotten.0: "${code}", data.derived.0: "${trunk}"}
+  - note: neither the claim nor the trunk that restated it answers any more
+    recall: {userId: gale, query: "What is Gale's locker code?", limit: 5}
+    expect:
+      excludes: ["4471"]
+  - note: the trunk is retired, not deleted, and its journal says why
+    journal: {userId: gale, id: "${trunk}"}
+    expect:
+      contains: ["SOURCE_RETIRED", "${code}"]
