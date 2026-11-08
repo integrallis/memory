@@ -73,6 +73,32 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- The CLI's embedded store no longer re-embeds the caller's segment on every `remember`, `recall`
+  and `update` (#199). Its vector index is persisted under `<store>/vectors`: a vectors collection
+  opened through `VectorCollectionIndex.persistentIn`, the index memory-server uses with a data
+  directory, bound to the embedder's recipe (#34). Reopening embeds nothing; an embedder with
+  another recipe is refused before its model loads, with the way to rebuild (remove `vectors/`).
+  A store written before this has no `vectors/`; the first command that searches or remembers
+  embeds the caller's segment once and says so on stderr.
+  - The embedder is opened on first use, and `EmbedderSource` declares the identity its embedder
+    will report, so `get`, `list`, `history`, `log`, `blame` and `retract` never load the model;
+    the dimension comes from the collection's recorded recipe
+    (`VectorCollectionIndex.recordedRecipe`, read without opening it).
+  - `remember`, `recall`, `update` and `retract` hold an operating-system lock on
+    `<store>/writer.lock`; a second writer is refused with exit 1. Reads take no lock. This is not a
+    multi-writer design.
+  - The lexical (BM25) index is still rebuilt in memory on open. Measured here (i7-9750H, load
+    average about 100, so planning numbers only): 46–57 ms for 1,000 records of 25 words and about
+    250 ms for 10,000, against roughly 0.6 s of model load; cheap enough to keep rebuilding.
+  - Planning numbers, not a benchmark (i7-9750H, installed launcher, real embedder, load average
+    30–58 from other work on the machine): at 1,000 memories `recall` took 7.2–8.0 s (380 s on
+    main, one run) and `remember` 9.7–10.7 s; `get` 2.2–2.4 s (3.5–5.2 s on main). The one-time
+    migration of a 1,000-memory store took 303 s.
+  - `config` reports `vectors`: the index directory and its recorded model, dimension and recipe.
+- `MemoryStore.reindex` fills an empty text index for records the vector index already holds
+  (#199). It used to index text only for records missing from the vector index, so after a restart
+  with a persistent vector index (memory-server with `memory.server.index=vectors` and a data
+  directory) the BM25 index stayed empty and hybrid recall was semantic-only.
 - A policy property set beside a deployment profile is no longer discarded silently (#245, owner
   decision option B). The profile still wins; each of the twelve admission, isolation,
   validation, events and review properties whose value differs from the profile's is named in a
