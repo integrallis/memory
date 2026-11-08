@@ -223,6 +223,7 @@ Without `MEMORY_SERVER` the same commands run embedded over a local store (`~/.m
 | Events | A deploy, merge or "fixed" event closes the claims it names | [events](docs/rest-api.md#review-events-forgetting-and-erasure) |
 | Forgetting and erasure | Previewed, scoped forgetting that retires with a certificate; irreversible segment erasure behind its own gate | [forgetting](docs/rest-api.md#review-events-forgetting-and-erasure) |
 | Agent isolation | Agents as principals, agent-private memory, capped grants, journalled denials | [agent isolation](docs/agent-isolation.md) |
+| Task scopes | A coding agent's task notes stay staged until it succeeds, and a failed task's are discarded, journalled; Java, REST, MCP and CLI | [task scopes](docs/task-scopes.md) |
 | Provenance | Write authority, validation on read, attested computations, and the construction each scope was built under | [attested computation](docs/attested-computation.md), [construction](docs/construction.md) |
 | Embedding-space isolation | An index records its embedder's recipe and refuses another model | [embedding recipe](docs/embedding-recipe.md) |
 | Profiles | Four shipped policy presets | [profiles](docs/profiles.md) |
@@ -348,7 +349,8 @@ judged ([profiles](docs/profiles.md)).
 
 - [REST API](docs/rest-api.md), [command line](docs/cli/README.md), [container image](docs/container-image.md)
 - [Profiles](docs/profiles.md), [framework compatibility](docs/framework-compatibility.md)
-- [Agent isolation](docs/agent-isolation.md), [attested computation](docs/attested-computation.md),
+- [Agent isolation](docs/agent-isolation.md), [task scopes](docs/task-scopes.md),
+  [attested computation](docs/attested-computation.md),
   [provenance of construction](docs/construction.md), [embedding recipe](docs/embedding-recipe.md)
 - [Dreaming](docs/dreaming.md), [journal format](docs/journal-format.md),
   [projection format](docs/projection-format.md), [OKF import and export](docs/okf-import.md)

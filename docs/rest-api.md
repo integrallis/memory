@@ -77,6 +77,21 @@ parameter and status code.
 | `POST /api/v1/sessions/{id}/promote` | Extract the unconsumed turns and promote them into long-term memory through admission. |
 | `POST /api/v1/sessions/{id}/compact` | Fold consumed turns into the summary; 409 without a summarizer. |
 
+### Task scopes
+
+A coding agent's task (#292): notes staged during it are promoted through admission only if it
+succeeds, and discarded, journalled, if it fails ([task-scopes.md](task-scopes.md)). Bodies are
+strict. `memory.server.tasks.outcome-gate` (`MEMORY_TASKS_OUTCOME_GATE`, off by default) promotes
+only a success reported by `VERIFIER` or `HOOK`; `/api/v1/config` reports it as `taskOutcomeGate`,
+and the notes each kind of end discarded as `sessionStagedFailed`, `sessionStagedAbandoned` and
+`sessionStagedUnverified`.
+
+| Route | What it does |
+|---|---|
+| `POST /api/v1/tasks` | Open a task, or a child of `parentTaskId`; answers the task id and the `context` recalled for `contextQuery`. |
+| `POST /api/v1/tasks/{taskId}/notes` | Stage a note in an open task; 404 when it is not open. |
+| `POST /api/v1/tasks/{taskId}/end` | Report `outcome` (`succeeded` with an `authority`, `failed`, or none) and settle; answers the task's result. 404 when it is not open, including after an earlier end. |
+
 ### Projection, attachments and configuration
 
 | Route | What it does |
