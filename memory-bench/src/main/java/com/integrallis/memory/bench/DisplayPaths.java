@@ -35,24 +35,29 @@ import java.util.regex.Pattern;
  *   <li>{@code <repo>}: this repository
  *   <li>{@code ~}: anything else under a home directory ({@code /Users/<name>}, {@code
  *       /home/<name>}), the container image's {@code memory} user excepted
+ *   <li>{@code <user>}: the running account's name anywhere else, such as a flattened path or
+ *       Spring Boot's "started by" line; service accounts ({@code root}, {@code runner}, ...) are
+ *       left as they are
  * </ul>
  *
  * The same rules as {@code memory-bench/harness/home_paths.py}, which CI uses to reject committed
- * text that still names a home directory.
+ * text that still names an account.
  */
 final class DisplayPaths {
 
   private static final Pattern HOME_PATH =
       Pattern.compile("(?<![\\w.\\-/])/(Users|home)/([A-Za-z0-9._-]+)");
-  private static final List<String> NOT_A_PERSON = List.of("memory", "Shared");
+  private static final List<String> NOT_A_PERSON =
+      List.of("memory", "Shared", "root", "runner", "ubuntu");
 
   private static final DisplayPaths CURRENT =
       new DisplayPaths(
           Path.of(System.getProperty("user.home")),
           repositoryRoot(Path.of(System.getProperty("user.dir"))),
-          System.getenv());
+          currentEnvironment());
 
   private final List<Map.Entry<String, String>> roots;
+  private final Pattern accounts;
 
   DisplayPaths(Path home, Path repo, Map<String, String> env) {
     var cache = env.get("MODELJARS_CACHE");
@@ -74,6 +79,28 @@ final class DisplayPaths {
     pairs.sort(
         Comparator.comparingInt((Map.Entry<String, String> e) -> e.getKey().length()).reversed());
     this.roots = List.copyOf(pairs);
+    var names =
+        java.util.stream.Stream.of(
+                env.get("USER"),
+                env.get("LOGNAME"),
+                home.getFileName() == null ? null : home.getFileName().toString())
+            .filter(n -> n != null && n.length() >= 3 && !NOT_A_PERSON.contains(n))
+            .distinct()
+            .sorted(Comparator.comparingInt(String::length).reversed())
+            .map(Pattern::quote)
+            .toList();
+    this.accounts =
+        names.isEmpty()
+            ? null
+            : Pattern.compile(
+                "(?<![A-Za-z0-9_])(" + String.join("|", names) + ")(?![A-Za-z0-9_])",
+                Pattern.CASE_INSENSITIVE);
+  }
+
+  private static Map<String, String> currentEnvironment() {
+    var env = new java.util.HashMap<>(System.getenv());
+    env.putIfAbsent("USER", System.getProperty("user.name", ""));
+    return env;
   }
 
   /** A path or a line of text as this process should print it. */
@@ -103,7 +130,9 @@ final class DisplayPaths {
               NOT_A_PERSON.contains(matcher.group(2)) ? matcher.group() : "~"));
     }
     matcher.appendTail(out);
-    return out.toString();
+    return accounts == null
+        ? out.toString()
+        : accounts.matcher(out).replaceAll(Matcher.quoteReplacement("<user>"));
   }
 
   List<String> showAll(List<String> texts) {
