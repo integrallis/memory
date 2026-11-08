@@ -1,0 +1,159 @@
+# #288 X1 step 1: oracle partition by source versus one global store, MemoryAgentBench ICL, BM25 only
+
+Protocol written and frozen in a commit before any data was collected. The result section is added
+after the run and does not change anything above it.
+
+Issue: integrallis/memory#288. Analysis: `memory-research/research/arxiv-2610.38796-2026-11-08.md`
+§4.1. Source paper: Philip et al., *Routed Continual Learning*, arXiv 2610.38796. The paper's numbers
+are read in a paper, not measured here, and none of them is compared with anything below.
+
+## Scope of this step
+
+The issue names the cheapest decisive step: **O versus G on family (A)**. "If the oracle partition
+does not beat the global store, no router can." This record runs only that step:
+
+- family (A) only: MemoryAgentBench `Test_Time_Learning`, the five ICL sources behind E51;
+- arms G and O only, plus one diagnostic arm D defined below that does not enter the verdict;
+- the lexical channel only (BM25), no embedder and no model calls.
+
+Not run here, and not claimed: family (B) (HotpotQA + MuSiQue + 2WikiMultihopQA), arms E, L and S,
+and the semantic-only and hybrid ablations. A family-(A) kill closes the idea under the issue's own
+kill rule without them. A family-(A) pass means step 2 (family B and the routers) is next; it is not a
+verdict on partition-aware recall.
+
+## Question
+
+When five unrelated classification sources share one lexical index, does splitting the index by
+source (the paper's ground-truth cluster assignment) raise best-in-record accuracy per source at a
+fixed context budget?
+
+## Hypothesis and prediction (copied from the issue, written before the run)
+
+- The paper's ReasoningBank result (claim 4) says a retrieval-based memory gains little from
+  partitioning. The paper's ICL result (claim 2) says partitioning helps a memory that shows its
+  whole history. Our recall is retrieval-based.
+- **Prediction:** O > G on (A) for banking77 and clinic150 only. banking77 and clinic150 overlap in
+  banking intents with different label spaces.
+
+## Data
+
+- `ai-hyz/MemoryAgentBench`, split `Test_Time_Learning`, revision
+  `7ea066982b140a19337e17e60d45d4076e042faf`, read from the local Hugging Face cache (parquet sha256
+  `5338753be48f925d03318eed66117286e3489025fabe050a547bd086cd7d79c0`). Published; nobody here
+  authored it. It is never copied into the repository.
+- The five samples whose `metadata.source` starts with `icl_`: `icl_banking77_5900shot_balance`,
+  `icl_clinic150_7050shot_balance`, `icl_nlu_8296shot_balance`, `icl_trec_coarse_6600shot_balance`,
+  `icl_trec_fine_6400shot_balance`. 100 questions each.
+- Loader and parser: the existing `memory-bench/harness/icl_granularity.py` (`load_dataset`,
+  `parse_examples`, `chunk_examples`, `Bm25`), imported, not copied. Unparsed blocks are counted and
+  reported.
+
+## Store construction
+
+- Each source's labelled examples are chunked **within that source**, in the dataset's order, with
+  `chunk_examples` (E51's chunker). A record never spans two sources. This matches the
+  MemoryAgentBench adapter, which chunks each ingested context separately
+  (`memory-bench/harness/run_memory_bench.py`, `chunk_text`), so the only thing the shared store
+  changes is what else is in the index.
+- Each record keeps its source as metadata. Labels are integers local to each source, so a label is
+  compared as the pair (source, label). An example from another source is wrong whatever its integer
+  label. Without this, banking77 label `3` would score as clinic150 label `3`.
+- **Interleaving.** For seed s in {1, 2, 3}, all records of all five sources are shuffled into one
+  stream with `random.Random(s)`, and all labelled examples (the reader's per-example index) are
+  shuffled with `random.Random(1000 + s)`. Index document order is stream order. BM25 is
+  order-independent except for ties, which `Bm25.search` breaks by document order, so for G and O the
+  seeds perturb only tie order. Order matters for the routers (E, L), which are not run here; the
+  seeds are kept so the step-2 numbers line up.
+
+## Arms
+
+- **G (global).** One BM25 record index over all five sources' records, and one per-example reader
+  index over all five sources' examples. Today's behaviour for a shared tenant-wide store (the
+  `harness` profile).
+- **O (oracle partition).** Five indexes, one per source, each with its own BM25 statistics (IDF,
+  average length). A question is answered only from its own source's partition. This is the paper's
+  ground-truth assignment.
+- **D (diagnostic, not in the verdict).** G's global index statistics, with candidates restricted to
+  the question's source: a source filter over a shared index. O − D isolates the IDF / length
+  normalisation effect of partitioning; D − G isolates the candidate-pool effect. This is the
+  separation the issue's ablation asks for, done inside the lexical channel.
+
+## Budget, reader and metric (E51's protocol)
+
+- Context budget 1,000 tokens (word counts, as E51). k = max(1, 1000 // record_size).
+- Record sizes 16, 64, 256 and 1,000 tokens per record, stride 0.9 × size (E51's sweep).
+  **The verdict is taken at 1,000 tokens per record (k = 1)**, the MemoryAgentBench adapter's ingest
+  (1,000-token windows), which is "as today". The 16-token row is a pre-declared secondary with its
+  own verdict line, labelled secondary; it is E51's best unit. 64 and 256 are reported for the curve
+  and carry no verdict.
+- Reader: **best-in-record**. Among the examples inside the k retrieved records, pick the one ranked
+  highest by the arm's own per-example BM25 (G: the global per-example index; O: the source's; D: the
+  global one). Correct iff that example's (source, label) equals (question's source, gold label).
+  E56 measured best-in-record to be a floor on a real reader, not a ceiling.
+- Question with no retrievable record (no query term in the index): scored wrong and counted.
+
+## Statistics
+
+- Per source, per arm: accuracy per seed, and the mean over the three seeds.
+- Paired bootstrap over questions, 95 %: for each question, d = mean over seeds of
+  (correct_O − correct_G). Resample the 100 questions with replacement 10,000 times
+  (`random.Random(288)`), take the 2.5th and 97.5th percentiles of mean(d).
+- **O beats G outside the interval** on a source iff the lower bound of that interval is > 0. O
+  loses to G outside the interval iff the upper bound is < 0. Otherwise the source is inside the
+  interval.
+
+## Decision rule and kill criterion (copied from the issue; step-1 reading stated before the run)
+
+From the issue, unchanged:
+
+> Partition-aware recall goes to a design spike only if both hold:
+> - O beats G outside the interval on ≥3 of 5 sources in (A) **and** on ≥2 of 3 sources in (B).
+> - E or L recovers ≥ half of O−G on both families.
+>
+> Kill:
+> - O−G inside the interval on either family: close. Record "retrieval-based recall does not
+>   benefit from partitioning on these data".
+> - O passes but neither E nor L recovers half the gap: record "oracle-only headroom" and close
+>   routing.
+
+How step 1 applies it, fixed before the run:
+
+- **Family (A) passes** iff O beats G outside the interval on ≥ 3 of the 5 sources at the
+  1,000-token primary row. Then step 2 (family B, arms E and L) runs; nothing is decided yet.
+- **Family (A) is "inside the interval"** iff it does not pass, i.e. O beats G outside the interval
+  on ≤ 2 of 5 sources. Then the kill applies: close #288 and record "retrieval-based recall does not
+  benefit from partitioning on these data", with the scope written beside it (lexical channel only,
+  family A only).
+- Sources where O is significantly *worse* than G are reported as such; they count as "not beats".
+- The 16-token secondary is reported with the same rule applied, labelled secondary. If it disagrees
+  with the primary, both are reported and the primary decides.
+
+## What the data cannot test (descriptive, computed by the same script)
+
+A source cannot exercise the effect if the global store retrieves the same records for it as its own
+partition does. Reported per source at each record size:
+
+- **intrusion**: fraction of G's retrieved records that come from another source, and fraction of
+  G's best-in picks that come from another source;
+- **text overlap**: number of the source's questions whose exact text (lower-cased, whitespace
+  collapsed) appears as a labelled example in another source, and number of labelled example texts
+  shared with another source. TREC coarse and TREC fine are believed (not yet checked) to share
+  utterances with different label granularity; this count checks it.
+
+A source whose G record intrusion is below 1 % at a given row is written down as "cannot exercise
+the effect on these data" (no data), not "no effect".
+
+## Not measured
+
+- Timing. The laptop is running another benchmark; this is an accuracy-only run and makes no timing
+  claim.
+- The semantic channel and hybrid fusion. Partitioning can act differently on dense retrieval.
+- Mixed-source chunks (records that span sources), which the adapter does not produce.
+
+## Files
+
+- `run_x1.py`: the experiment. Writes `raw/result.json` (per-question correctness per arm, seed and
+  record size, plus intrusion and overlap counts) and `raw/machine.txt`.
+- `summarize.py`: generates `summary.md` from `raw/result.json`. No number in `summary.md` or in the
+  result section is hand-typed.
+- `REPRODUCE.md`: commands.
