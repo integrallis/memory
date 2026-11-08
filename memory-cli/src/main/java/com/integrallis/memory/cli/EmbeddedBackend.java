@@ -18,7 +18,6 @@ package com.integrallis.memory.cli;
 import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.admission.WritePolicies;
-import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.Attestation;
@@ -26,11 +25,16 @@ import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.IsolationPolicy;
 import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.store.VectorIndex;
 import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.api.temporal.TemporalValidity;
 import com.integrallis.memory.core.LifecycleMaintenance;
 import com.integrallis.memory.core.WindowedEmbedder;
 import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.store.vectors.EmbeddingRecipes;
+import com.integrallis.memory.store.vectors.EmbeddingSpaceMismatchException;
+import com.integrallis.memory.store.vectors.VectorCollectionIndex;
+import com.integrallis.vectors.core.EmbeddingRecipe;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -44,6 +48,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -61,16 +66,29 @@ import java.util.UUID;
  * same meaning, as memory-server's ({@link #POLICY_VARIABLES}); unset, both are the library's
  * defaults (every authority admits and supersedes, no isolation).
  *
- * <p>Cost, recorded rather than hidden: the facade's indexes live in memory, so a command that
- * searches or admits (remember, recall, update) re-embeds the caller's segment on every invocation
- * before it runs. Reads by id, listings and the journal do not. Nothing is created by a read: a
- * store directory that does not exist reads as an empty store, and {@code config} only describes
- * it.
+ * <p>The vector index is persisted under {@value #VECTORS_DIR} (#199): the vectors library's
+ * collection, through the same {@code VectorCollectionIndex} memory-server uses with a data
+ * directory, bound to the embedder's recipe (#34). A command reopens it rather than re-embedding
+ * the segment, and an embedder with another recipe is refused. A store written before the index was
+ * persisted has none; the first command that searches or admits builds it once, embedding every
+ * record of the caller's segment, and says so on stderr. The lexical (BM25) index is still rebuilt
+ * in memory on open, from the records and without the model: measured at about 50 ms for 1,000
+ * memories, against the model's load (see the CHANGELOG entry for #199).
+ *
+ * <p>Commands that never embed ({@code get}, {@code list}, {@code history}, {@code log}, {@code
+ * blame}, {@code retract}) do not load the model: the embedder is opened on first use ({@link
+ * LazyEmbedder}), and the recipe check reads the identity the embedder source declares and the
+ * dimension the store recorded. Commands that write or index take the store's writer lock ({@link
+ * StoreLock}); a second writer is refused. Nothing is created by a read: a store directory that
+ * does not exist reads as an empty store, and {@code config} only describes it.
  */
 final class EmbeddedBackend implements Backend {
 
   /** The admission journal, newline-delimited JSON, inside the store directory. */
   static final String JOURNAL_FILE = "journal.ndjson";
+
+  /** The persisted vector index, a vectors collection, inside the store directory. */
+  static final String VECTORS_DIR = "vectors";
 
   /**
    * The store-policy variables and what each sets, the names memory-server's configuration reads
@@ -85,7 +103,9 @@ final class EmbeddedBackend implements Backend {
   private final IsolationPolicy isolation;
 
   private Memory memory;
-  private Embedder embedder;
+  private LazyEmbedder embedder;
+  private VectorIndex vectors;
+  private StoreLock lock;
   private boolean indexed;
 
   EmbeddedBackend(Settings settings, CliEnvironment env) {
@@ -158,9 +178,31 @@ final class EmbeddedBackend implements Backend {
     reported.put("storeExists", String.valueOf(Files.isDirectory(store)));
     reported.put("embedder", env.embedders().name());
     reported.put("journal", store.resolve(JOURNAL_FILE).toString());
+    reported.put("vectors", describeVectors(store.resolve(VECTORS_DIR)));
     reported.put("writePolicy", writePolicies.describe());
     reported.put("isolation", isolation.describe());
     return reported;
+  }
+
+  /** The persisted vector index as {@code config} reports it, read without opening it. */
+  private static String describeVectors(Path root) {
+    if (!VectorCollectionIndex.holdsCollection(root)) {
+      return root + " (not built yet)";
+    }
+    return VectorCollectionIndex.recordedRecipe(root)
+        .map(
+            recipe ->
+                root
+                    + " ("
+                    + recipe.modelId()
+                    + ' '
+                    + recipe.modelVersion()
+                    + ", "
+                    + recipe.dimension()
+                    + " dimensions, recipe "
+                    + recipe.recipeHash()
+                    + ')')
+        .orElse(root + " (no recorded recipe)");
   }
 
   // ------------------------------------------------------------------ the memory verbs
@@ -300,11 +342,13 @@ final class EmbeddedBackend implements Backend {
         memory.close();
       }
     } finally {
-      if (embedder instanceof AutoCloseable closeable && env.embedders().owned()) {
-        try {
-          closeable.close();
-        } catch (Exception e) {
-          env.err().println("memory: closing the embedder failed: " + e.getMessage());
+      try {
+        if (embedder != null) {
+          embedder.close();
+        }
+      } finally {
+        if (lock != null) {
+          lock.close();
         }
       }
     }
@@ -317,7 +361,8 @@ final class EmbeddedBackend implements Backend {
    *
    * @param write whether the command writes; a write creates the store directory, a read of a
    *     directory that does not exist opens an empty in-memory store instead
-   * @param index whether the command searches or admits, which needs the segment re-indexed
+   * @param index whether the command searches or admits, which needs the vector index open and the
+   *     segment's records in it
    */
   private Memory open(boolean write, boolean index) {
     if (memory == null) {
@@ -329,8 +374,12 @@ final class EmbeddedBackend implements Backend {
           throw new UncheckedIOException("cannot create the store directory " + store, e);
         }
       }
-      embedder = env.embedders().opener().get();
-      var builder = Memory.builder().embedder(embedder);
+      if (persisted && (write || index)) {
+        lock = StoreLock.acquire(store);
+      }
+      embedder = new LazyEmbedder(env.embedders(), env.err());
+      vectors = vectorIndex(persisted, write, index);
+      var builder = Memory.builder().embedder(embedder).vectorIndex(vectors);
       if (persisted) {
         builder.persistentIn(store);
       }
@@ -343,14 +392,105 @@ final class EmbeddedBackend implements Backend {
                   : AdmissionJournal.inMemory(Collections.synchronizedList(new ArrayList<>())));
       memory.engine().writePolicies(writePolicies);
       memory.secured().isolation(isolation);
+    } else if (index && vectors instanceof UnopenedVectorIndex) {
+      throw new IllegalStateException("the store was opened for a command that does not search");
     }
     if (index && !indexed) {
-      // Only the caller's segment: admission and recall are segment-local, and the store may hold
-      // other users' segments this invocation never reads.
-      memory.engine().reindex(List.of(segment()), WindowedEmbedder.over(embedder)::embed);
+      indexSegment();
       indexed = true;
     }
     return memory;
+  }
+
+  /**
+   * The vector index this command needs.
+   *
+   * <ul>
+   *   <li>No store directory (a read of a store that does not exist): in memory, and empty.
+   *   <li>A command that searches or admits: the persisted collection, created if the store has
+   *       none yet.
+   *   <li>A write that never embeds (retract), when the collection exists: the persisted one, so
+   *       the rewritten record's filter attributes are refreshed in it.
+   *   <li>Otherwise (reads by id, listings, the journal): an index that is never opened.
+   * </ul>
+   */
+  private VectorIndex vectorIndex(boolean persisted, boolean write, boolean index) {
+    var root = store.resolve(VECTORS_DIR);
+    if (!persisted) {
+      return index
+          ? VectorCollectionIndex.inMemory(embedder.dimension())
+          : new UnopenedVectorIndex(OptionalInt.empty());
+    }
+    if (index || (write && VectorCollectionIndex.holdsCollection(root))) {
+      return persistedIndex(root);
+    }
+    var recorded = VectorCollectionIndex.recordedRecipe(root);
+    return new UnopenedVectorIndex(
+        recorded.isPresent() ? OptionalInt.of(recorded.get().dimension()) : OptionalInt.empty());
+  }
+
+  /**
+   * The persisted collection under {@code root}, bound to the embedder's recipe.
+   *
+   * <p>The dimension comes from the recipe the collection records, so reopening needs no model;
+   * only a collection that records none (an embedder declaring no identity) or a store with no
+   * collection yet asks the embedder. The recipe compared is built from the identity the embedder
+   * source declares, and {@link VectorCollectionIndex#persistentIn(Path, EmbeddingRecipe)} refuses
+   * a collection recorded under another.
+   */
+  private VectorIndex persistedIndex(Path root) {
+    var recorded = VectorCollectionIndex.recordedRecipe(root);
+    var dimension = recorded.map(EmbeddingRecipe::dimension).orElseGet(embedder::dimension);
+    VectorCollectionIndex index;
+    try {
+      index =
+          embedder
+              .identity()
+              .map(
+                  id ->
+                      VectorCollectionIndex.persistentIn(root, EmbeddingRecipes.of(id, dimension)))
+              .orElseGet(() -> VectorCollectionIndex.persistentIn(root, dimension));
+    } catch (EmbeddingSpaceMismatchException refused) {
+      throw new CliException(
+          ExitCode.ERROR,
+          refused.getMessage()
+              + "\nIn the memory CLI: the records are in "
+              + store.resolve("memories.log")
+              + " and are not affected. To change models, remove "
+              + root
+              + "; the next command that searches or remembers rebuilds the index under the new"
+              + " embedder, embedding every memory once.",
+          refused);
+    }
+    embedder.expectDimension(dimension);
+    return index;
+  }
+
+  /**
+   * Puts the caller's segment in the indexes. Only that segment: admission and recall are
+   * segment-local, and the store may hold other users' segments this invocation never reads.
+   *
+   * <p>With the persisted vector index nothing is embedded unless a record is missing from it: a
+   * store written before the index was persisted (the migration), or a command that died between
+   * writing a record and committing the index. Either is said on stderr before the embedding
+   * starts, because with the real model it takes a while and must never happen silently.
+   */
+  private void indexSegment() {
+    var engine = memory.engine();
+    var missing =
+        engine.records(segment()).stream().filter(record -> !vectors.contains(record.id())).count();
+    if (missing > 0 && vectors instanceof VectorCollectionIndex) {
+      env.err()
+          .println(
+              "memory: embedding "
+                  + missing
+                  + " memories that the persisted vector index "
+                  + store.resolve(VECTORS_DIR)
+                  + " does not hold yet (a store written before the index was persisted, or a"
+                  + " command interrupted before it indexed). This happens once; later commands"
+                  + " reuse the index.");
+    }
+    engine.reindex(List.of(segment()), WindowedEmbedder.over(embedder)::embed);
   }
 
   private Principal principal() {

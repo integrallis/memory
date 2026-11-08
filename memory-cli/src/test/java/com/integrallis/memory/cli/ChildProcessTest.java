@@ -82,6 +82,52 @@ class ChildProcessTest {
         .isEqualTo("false");
   }
 
+  /**
+   * #199: the writer lock is the operating system's, so it holds across processes. This process
+   * takes it; a child that tries to write the same store is refused, and one that only reads is
+   * not. The children run with the launcher's flags because the persisted vector index searches
+   * with the Vector API.
+   */
+  @Test
+  void aSecondWriterProcessIsRefused() throws Exception {
+    var store = home.resolve("locked");
+    var first =
+        launch(
+            launcherFlags(),
+            StubEmbedderMain.class,
+            "--store",
+            store.toString(),
+            "remember",
+            "first");
+    assertThat(first.status()).as(first.err()).isZero();
+
+    var held = StoreLock.acquire(store);
+    try {
+      var refused =
+          launch(
+              launcherFlags(),
+              StubEmbedderMain.class,
+              "--store",
+              store.toString(),
+              "remember",
+              "x");
+      assertThat(refused.status()).as(refused.err()).isEqualTo(1);
+      assertThat(refused.err())
+          .contains("another memory process")
+          .contains(store.resolve(StoreLock.FILE).toString());
+
+      var read =
+          launch(launcherFlags(), StubEmbedderMain.class, "--store", store.toString(), "list");
+      assertThat(read.status()).as(read.err()).isZero();
+    } finally {
+      held.close();
+    }
+    var released =
+        launch(
+            launcherFlags(), StubEmbedderMain.class, "--store", store.toString(), "remember", "y");
+    assertThat(released.status()).as(released.err()).isZero();
+  }
+
   @Test
   void theEnvironmentIsRead() throws Exception {
     var exited = memory("config", "--show-source", "-o", "json");
