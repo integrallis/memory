@@ -257,6 +257,7 @@ jobs:
         working-directory: memory-bench/harness
         run: python lme_protocol.py check
       - name: Self-checks that need no server, model or external clone
+        # Includes check_home_paths.py (#197): no committed text may name a local home directory.
         working-directory: memory-bench/harness
         env:
           OPENAI_API_KEY: unused-by-the-checks
