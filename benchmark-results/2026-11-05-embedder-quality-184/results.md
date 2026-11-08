@@ -31,6 +31,8 @@
 | gemma-300m | none | hotpotqa | yes |
 | granite-107m-q8 | none | longmemeval | yes |
 | granite-107m-q8 | none | hotpotqa | yes |
+| minilm-l6-q5 | none | longmemeval | yes |
+| minilm-l6-q5 | none | hotpotqa | yes |
 
 ## Results (exact means over scored queries; k=5, no rerank)
 
@@ -40,6 +42,8 @@
 | gemma-300m | none | hotpotqa | 200 | 0.9275 / 0.9385 | 0.8125 / 0.8831 | 0.9125 / 0.9360 | +0.0000 / +0.0000 | +0.0000 | 0 / 0 / 200 | 0 / 2185 | not counted (all from cache) | 0 |
 | granite-107m-q8 | none | longmemeval | 119 | 0.7459 / 0.6784 | 0.6230 / 0.6423 | 0.7209 / 0.7275 | -0.0535 / -0.0429 | +0.0021 | 6 / 17 / 96 | 0 / 56901 | not counted (all from cache) | 7 |
 | granite-107m-q8 | none | hotpotqa | 200 | 0.8625 / 0.9181 | 0.8125 / 0.8831 | 0.8950 / 0.9396 | -0.0175 / +0.0036 | -0.0650 | 3 / 9 / 188 | 0 / 2185 | not counted (all from cache) | 0 |
+| minilm-l6-q5 | none | longmemeval | 119 | 0.5549 / 0.4826 | 0.6230 / 0.6423 | 0.6681 / 0.6265 | -0.1063 / -0.1438 | -0.1889 | 2 / 29 / 88 | 0 / 56901 | not counted (all from cache) | 5 |
+| minilm-l6-q5 | none | hotpotqa | 200 | 0.8375 / 0.8722 | 0.8125 / 0.8831 | 0.8800 / 0.9012 | -0.0325 / -0.0347 | -0.0900 | 3 / 15 / 182 | 0 / 2185 | not counted (all from cache) | 0 |
 
 Embedding prefixes as each run printed them:
 
@@ -47,6 +51,8 @@ Embedding prefixes as each run printed them:
 - gemma-300m / hotpotqa: `none query="" document=""`
 - granite-107m-q8 / longmemeval: `none query="" document=""`
 - granite-107m-q8 / hotpotqa: `none query="" document=""`
+- minilm-l6-q5 / longmemeval: `none query="" document=""`
+- minilm-l6-q5 / hotpotqa: `none query="" document=""`
 
 ## Tier targets (#184 section 2, hybrid line)
 
@@ -55,6 +61,7 @@ Thresholds: default LongMemEval-S ≥ 0.757 / ≥ 0.753 and HotpotQA ≥ 0.903 /
 | model | prefixes | LongMemEval-S hybrid | HotpotQA hybrid | default tier | quality tier | fast tier |
 |---|---|---|---|---|---|---|
 | granite-107m-q8 | none | 0.7209 / 0.7275 | 0.8950 / 0.9396 | FAIL | FAIL | pass |
+| minilm-l6-q5 | none | 0.6681 / 0.6265 | 0.8800 / 0.9012 | FAIL | FAIL | FAIL |
 
 ## Prefix variants (same model, prefixed against raw text)
 
