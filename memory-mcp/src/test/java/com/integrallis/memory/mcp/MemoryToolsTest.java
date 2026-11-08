@@ -61,7 +61,7 @@ class MemoryToolsTest {
   }
 
   @Test
-  void theEightToolsAreExposedWithUsableDescriptions() {
+  void theElevenToolsAreExposedWithUsableDescriptions() {
     assertThat(tools.specs())
         .extracting(MemoryToolSpec::name)
         .containsExactly(
@@ -72,6 +72,9 @@ class MemoryToolsTest {
             "working_memory_add",
             "working_memory_get",
             "working_memory_clear",
+            "task_begin",
+            "task_note",
+            "task_end",
             "memory_types_list");
     // A description is what a model reads when deciding to call: it must say when, not just what.
     assertThat(tools.specs())
