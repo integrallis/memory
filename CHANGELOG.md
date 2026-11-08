@@ -77,6 +77,42 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   `MEMORY_ISOLATION_*`) on stderr when they are set, instead of ignoring them silently: against a
   server they configure nothing, since the server applies its own policy (#242). They are not
   refused, because memory-server reads the same names and a shell that runs both is normal.
+- Derived records no longer have to stay current after their sources are retired (#267). A summary,
+  section, arc, global, compaction summary or trunk whose `derivedFrom` names a source that is
+  forgotten, retracted, superseded, contradicted, corrected or erased now follows the store's
+  derived-source policy: `MemoryStore.derivedSourcePolicy`, `memory.server.derived.on-source-retired`
+  (`MEMORY_DERIVED_ON_SOURCE_RETIRED`), reported as `derivedOnSourceRetired` and `derivedCascade` on
+  `/api/v1/config`.
+  - `off` (the default, and today's behaviour): nothing happens.
+  - `flag`: the derived record stays current and is marked `staleSource` with the retired source
+    (`Derivation.STALE_SOURCE_KEY`). It writes a `STALE_SOURCE` journal line (a new
+    `AdmissionJournal.Outcome`), and one `STALE_SOURCE` review item is raised per record (a new
+    `ReviewItem.Kind`). Accepting or keeping the item clears the mark; dismissing it retires the
+    record. Records derived from a flagged record are flagged in turn.
+  - `retire-exclusive`: a derived record whose sources are all retired is retired with
+    `InvalidationReason.SOURCE_RETIRED`, a new reason. The retirement passes the same check
+    supersession, forget and compaction use, under `CONSOLIDATION`; a refusal is journalled and the
+    record is flagged instead. Its open review item is closed. A record with live sources left is
+    flagged. Retirement climbs: an arc built only from retired sections is retired too.
+  - Expiry and authored staleness do not trigger it, because a consolidation exists to outlive the
+    episodes it condensed. A re-key does not either, and neither do the sources compaction folds
+    into the summary it writes.
+  - Dependants are found through a source-to-derived index, which is rebuilt with the other lookups
+    on `reindex`, not by a scan.
+  - **Erasure:** `MemoryStore.forget(scope, id)` (deletion outright) now deletes every record
+    derived from the deleted one, transitively and in every state, under every policy. Each
+    deletion writes an `EXCISED` line naming the record it was derived from. Segment erasure
+    already covered derived records, since they live in their sources' segment.
+  - A forget's dry run lists the derived records the apply would flag or retire
+    (`ForgetPreview.derived`), and the certificate names those it did (`ForgetCertificate.derived`).
+    The previous constructors remain.
+  - The default stays `off`. #267's rule moves the default only if the exclusive leak rate falls
+    to 0 **and** knowledge-update accuracy is not down; the accuracy arm needs a reader run and was
+    not run. Measured, no spend: `benchmark-results/2026-11-07-derived-leak` (protocol committed
+    before the run; verbatim summariser, hashing embedder). Under every policy a current derived
+    record still carried each forgotten answer (LongMemEval-S 16 of 16, LoCoMo-10 48 of 48). No
+    leaking derived record was exclusive, so `retire-exclusive` retired nothing, and the exclusive
+    criterion has no data. `flag` marked 69-109 records per cell.
 - Compaction no longer retires records past the write policy, the trust gate or a pin (#268).
   `Compaction.deduplicate` and `consolidateOlderThan` retired through `MemoryStore.invalidate`,
   which checks neither, so `may-supersede` without `CONSOLIDATION` stopped a supersession and a

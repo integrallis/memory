@@ -81,6 +81,19 @@ check costs one lookup per source rather than a scan. Applied on admission only 
 paths that bound validity or touch access times, where re-checking would just add a way for an
 unrelated erasure to break an unrelated write.
 
+**What the derived record becomes (#267, 2026-11-07).** The third row allows a derived record to
+be admitted when a source resolves nowhere. It did not say what an already-stored derived record
+becomes when a source is retired or deleted. Two answers shipped:
+
+- A record deleted outright (`MemoryStore.forget(scope, id)`) takes every record derived from it
+  with it, transitively and in every state, whatever the policy. Each deletion is an `EXCISED` line
+  naming the record it was derived from. This is the erasure property again: a summary must be no
+  harder to erase than its sources.
+- A source *retired* by a claim (forgotten, retracted, superseded, contradicted, corrected) leaves
+  its derived records to the derived-source policy: `off` (default), `flag` or `retire-exclusive`
+  (`DerivedSourcePolicy`). The leak this leaves under each policy is measured in
+  `benchmark-results/2026-11-07-derived-leak`.
+
 `Derivation` in `memory-api` now holds the one `derivedFrom` literal; `Compaction.DERIVED_FROM_KEY`
 and `Consolidation.DERIVED_FROM_KEY` are aliases of it, and a test asserts all three agree.
 
