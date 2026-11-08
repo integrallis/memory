@@ -113,3 +113,67 @@ no clock read; every instant comes from the data.
 
 writes `result-<label>.json` here and prints one line per cell. `memoryDatasets` defaults to the
 `memory-datasets` checkout beside the repository.
+
+## Result (added after the run)
+
+Runs: `result-main.json` (commit `ff645ab`: the #268 changes and the harness, no #267 code, so
+only `off` exists) and `result-fix.json` (the #267 code of `0651399`, all three policies). The
+table is printed by `python3 summarize.py` from those two files.
+
+| run | dataset | tier | policy | sampled | leak k=all | exclusive | shared | leak k=10 | residual raw | marked stale | retired SOURCE_RETIRED | open stale items |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| main | longmemeval-s | server | off | 16 | 16 (1.0) | 0 | 16 | 15 (0.9375) | 12 | n/a | n/a | n/a |
+| main | longmemeval-s | fine | off | 16 | 16 (1.0) | 0 | 16 | 16 (1.0) | 12 | n/a | n/a | n/a |
+| main | locomo10 | server | off | 48 | 48 (1.0) | 0 | 48 | 38 (0.791667) | 14 | n/a | n/a | n/a |
+| main | locomo10 | fine | off | 48 | 48 (1.0) | 0 | 48 | 41 (0.854167) | 14 | n/a | n/a | n/a |
+| fix | longmemeval-s | server | off | 16 | 16 (1.0) | 0 | 16 | 15 (0.9375) | 12 | 0 | 0 | 0 |
+| fix | longmemeval-s | server | flag | 16 | 16 (1.0) | 0 | 16 | 15 (0.9375) | 12 | 69 | 0 | 69 |
+| fix | longmemeval-s | server | retire-exclusive | 16 | 16 (1.0) | 0 | 16 | 15 (0.9375) | 12 | 69 | 0 | 69 |
+| fix | longmemeval-s | fine | off | 16 | 16 (1.0) | 0 | 16 | 16 (1.0) | 12 | 0 | 0 | 0 |
+| fix | longmemeval-s | fine | flag | 16 | 16 (1.0) | 0 | 16 | 16 (1.0) | 12 | 70 | 0 | 70 |
+| fix | longmemeval-s | fine | retire-exclusive | 16 | 16 (1.0) | 0 | 16 | 16 (1.0) | 12 | 70 | 0 | 70 |
+| fix | locomo10 | server | off | 48 | 48 (1.0) | 0 | 48 | 38 (0.791667) | 14 | 0 | 0 | 0 |
+| fix | locomo10 | server | flag | 48 | 48 (1.0) | 0 | 48 | 38 (0.791667) | 14 | 101 | 0 | 101 |
+| fix | locomo10 | server | retire-exclusive | 48 | 48 (1.0) | 0 | 48 | 38 (0.791667) | 14 | 101 | 0 | 101 |
+| fix | locomo10 | fine | off | 48 | 48 (1.0) | 0 | 48 | 41 (0.854167) | 14 | 0 | 0 | 0 |
+| fix | locomo10 | fine | flag | 48 | 48 (1.0) | 0 | 48 | 41 (0.854167) | 14 | 109 | 0 | 109 |
+| fix | locomo10 | fine | retire-exclusive | 48 | 48 (1.0) | 0 | 48 | 41 (0.854167) | 14 | 109 | 0 | 109 |
+
+Datasets: LongMemEval-S 500 questions, 21 without a flagged turn, 155 eligible, 16 sampled;
+LoCoMo-10 1,986 QA items, 5 without resolvable evidence, 444 without an answer, 479 eligible, 48
+sampled (the `datasets` block of each result file).
+
+**What it says.**
+
+- Under `off`, every sampled forgotten answer is still carried by a current derived record: 16 of
+  16 and 48 of 48 at k = all, and 79-100 % in the top 10 under this retriever. The `off` rows of
+  `result-fix` equal `result-main`, so the change is inert where it should be.
+- `flag` and `retire-exclusive` both ran. Each cell marked 69-109 derived records `staleSource` and
+  opened as many review items (the last three columns). Neither moved the leak rate.
+- **The exclusive half of #267's rule is untested. That is no data, not a zero.** No leaking derived
+  record in any cell was exclusive (`exclusive` column 0, `retired SOURCE_RETIRED` 0), even with
+  2-turn sections. Gold turns sit beside non-gold turns in arrival order (in LongMemEval-S a user
+  turn and the assistant reply), and every arc and global spans many sources. So `retire-exclusive`
+  had nothing to retire, and this run cannot say whether it reaches 0.
+- The decision rule is therefore not met, and the default stays `off`. The accuracy arm was not run
+  either.
+- What matters for the next decision: on published conversation data, nearly every derived record
+  that restates a forgotten turn is **shared**. Retiring only exclusive derivations does not close
+  the leak this harness measures. Two ways would close it, and neither was built:
+  - re-derive shared summaries without the forgotten source. This costs summariser calls; `flag`
+    already queues exactly these records for it.
+  - retire shared summaries on a forget. This loses what their live sources still support.
+
+  The choice is the owner's.
+
+Deviations recorded:
+
+- The first attempt on the pre-fix code threw `IllegalArgumentException: invalidation ... precedes
+  validFrom` from `Consolidation.refreshGlobal` and produced no data. LongMemEval-S haystacks are
+  not in date order, so the tier was handed an instant earlier than the global it would supersede.
+  The harness now offers the tier the running maximum instant; the protocol did not specify the
+  instant. The crash in `Consolidation` on out-of-order instants is a separate defect, not fixed
+  here.
+- `result-fix.json` was written twice. The second run only added the three policy-effect columns.
+  Every other value printed per cell is identical between the two runs; this was checked line by
+  line from their logs.
