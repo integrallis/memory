@@ -73,6 +73,21 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- A consolidation tier rebuilt after a restart picks up where the last one stopped (#228, owner
+  decision option 2). The tier's progress (its pending sources and sections, its arcs and the
+  current global) was held only in memory. A rebuilt tier therefore derived a second current
+  global summary beside the old one, never summarised the sources pending at shutdown, and never
+  put the pending sections into an arc. The tier now rebuilds this progress from the store when
+  it is built, using the derivation trail:
+  - the current `summary.global`;
+  - every `summary.arc`;
+  - each section no arc names;
+  - each other record no section names.
+  `Consolidation.Backend` gains an abstract `records()`, implemented by `Consolidation.over` and
+  `Memory.consolidation` (which leaves out `forge.*` records, as the server never offers them).
+  On a store that held memories before consolidation was switched on, those memories are now
+  pending sources too. Only reached with `memory.server.consolidation.enabled=true`.
+  `ConsolidationTest` (memory-core).
 - A read-only attachment made on memory-server survives a restart on the same data directory
   (#222, the issue's option 1). Attachments lived only in memory, so a restart silently widened a
   read-only attachment and the principal could write again, against the documented rule that one
