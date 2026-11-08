@@ -6,6 +6,7 @@ paths relative to a named root instead, at the point it is written:
 
   <modeljars-cache>   $MODELJARS_CACHE, else ~/.modeljars/cache
   <datasets>          the memory-datasets directory beside the repository
+  <research>          the memory-research directory beside the repository (reference clones)
   <repo>              this repository (the checkout or worktree the harness runs from)
   ~                   anything else under the home directory
 
@@ -58,6 +59,7 @@ def roots(env=None, home=None, repo=None):
     pairs = [
         (env.get("MODELJARS_CACHE") or os.path.join(home, ".modeljars", "cache"), "<modeljars-cache>"),
         (os.path.join(os.path.dirname(repo), "memory-datasets"), "<datasets>"),
+        (os.path.join(os.path.dirname(repo), "memory-research"), "<research>"),
         (repo, "<repo>"),
         (home, "~"),
     ]

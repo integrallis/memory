@@ -1,8 +1,9 @@
 """Merge A2 across shards AND repeats -> one score per (arm, run). Gated on completeness."""
 import json, glob, os, re, collections, math, statistics as st
 
-DIRS = ["/Users/briansam-bodden/Code/java-ai/projects/memory/memory-bench/harness/results/a2",
-        "/Users/briansam-bodden/Code/java-ai/projects/memory/memory-bench/harness/results/a2rep"]
+REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+DIRS = [os.path.join(REPO, "memory-bench", "harness", "results", "a2"),
+        os.path.join(REPO, "memory-bench", "harness", "results", "a2rep")]
 # tag forms: gen-{true|false}-s{i}o{n}          -> run 1
 #            gen-{true|false}-r{R}-s{i}o{n}     -> run R
 cells = collections.defaultdict(list)

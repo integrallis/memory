@@ -19,9 +19,14 @@
 
 set -euo pipefail
 
-# hcloud auth: token read locally from projects/.env, exported for this process only.
+# The checkout this script lives in (memory-bench/vps/bench-box.sh), and the operator's secrets
+# file beside it (projects/.env), overridable. No home-directory path is written here (#197).
+REPO=${0:A:h:h:h}
+ENV_FILE=${BENCH_ENV_FILE:-${REPO:h}/.env}
+
+# hcloud auth: token read locally from $ENV_FILE, exported for this process only.
 if [[ -z "${HCLOUD_TOKEN:-}" ]]; then
-  export HCLOUD_TOKEN=$(grep '^HETZNER_TOKEN=' /Users/briansam-bodden/Code/java-ai/projects/.env | cut -d= -f2-)
+  export HCLOUD_TOKEN=$(grep '^HETZNER_TOKEN=' "$ENV_FILE" | cut -d= -f2-)
 fi
 
 PROTECTED_ID=147840357
@@ -33,7 +38,6 @@ LABEL="purpose=memory-bench"
 TYPE=${BENCH_BOX_TYPE:-cpx51}
 LOCATION=${BENCH_BOX_LOCATION:-ash}
 IMAGE=ubuntu-24.04
-REPO=/Users/briansam-bodden/Code/java-ai/projects/memory
 
 die() { echo "ERROR: $1" >&2; exit 1; }
 
@@ -138,7 +142,7 @@ case "${1:-}" in
     name=${2:?usage: key <name>}
     guard "$name" >/dev/null
     ip=$(hcloud server ip "$name")
-    grep '^OPENAI_API_KEY=' /Users/briansam-bodden/Code/java-ai/projects/.env | cut -d= -f2- | \
+    grep '^OPENAI_API_KEY=' "$ENV_FILE" | cut -d= -f2- | \
       ssh root@"$ip" 'umask 077; cat > /root/.openai_key; chmod 600 /root/.openai_key; echo key installed'
     ;;
   delete)

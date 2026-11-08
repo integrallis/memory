@@ -35,7 +35,8 @@ def self_checks():
         f"{MAC}/.modeljars/cache/sha256/2e/m.gguf": "<modeljars-cache>/sha256/2e/m.gguf",
         f"{MAC}/Code/projects/memory-datasets/cache/longmemeval-s.json": "<datasets>/cache/longmemeval-s.json",
         f"Per-query outcomes: {repo}/benchmark-results/x.csv (3 rows)": "Per-query outcomes: <repo>/benchmark-results/x.csv (3 rows)",
-        f"{MAC}/Code/projects/memory-research/locomo": "~/Code/projects/memory-research/locomo",
+        f"{MAC}/Code/projects/memory-research/reference_repos/locomo": "<research>/reference_repos/locomo",
+        f"{MAC}/Code/elsewhere/locomo": "~/Code/elsewhere/locomo",
         f"{repo}-other/x": "~/Code/projects/memory-134-other/x",
         f"{LINUX}/x": "~/x",
     }
