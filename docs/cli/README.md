@@ -108,7 +108,8 @@ creates the store: a directory that does not exist reads as an empty store.
 
 One process writes a store at a time. `remember`, `recall`, `update` and `retract` hold an
 operating-system lock on `writer.lock` while they run, and a second such command is refused with
-exit 1; reads take no lock. For concurrent use, serve the store from memory-server.
+exit 7 (`BUSY`) without doing anything, so a script can retry it; reads take no lock. For
+concurrent use, serve the store from memory-server.
 
 The store's write policy and isolation come from the same environment variables, with the same
 meaning, as memory-server's configuration; unset, every authority may admit and supersede and
@@ -159,6 +160,7 @@ When a token is available, every request carries `Authorization: Bearer <token>`
 | 4 | `CONFLICT` | A stale content hash (a server's 409 or 412), or a target that already exists. |
 | 5 | `GATE_FAILED` | A quality gate failed. Reserved for the gate commands; nothing returns it yet. |
 | 6 | `NOT_FOUND` | No such memory, profile or resource. A server's 404. |
+| 7 | `BUSY` | The embedded store is locked by another writer (`writer.lock`). Nothing was done; retry when that command finishes. |
 
 ## Point in time
 

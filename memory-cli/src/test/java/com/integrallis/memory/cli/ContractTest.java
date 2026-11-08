@@ -35,10 +35,13 @@ class ContractTest {
 
   @Test
   void exitCodesAreTheDocumentedOnes() {
-    assertThat(ExitCode.values()).extracting(ExitCode::code).containsExactly(0, 1, 2, 3, 4, 5, 6);
+    assertThat(ExitCode.values())
+        .extracting(ExitCode::code)
+        .containsExactly(0, 1, 2, 3, 4, 5, 6, 7);
     assertThat(ExitCode.values())
         .extracting(ExitCode::name)
-        .containsExactly("OK", "ERROR", "USAGE", "REFUSED", "CONFLICT", "GATE_FAILED", "NOT_FOUND");
+        .containsExactly(
+            "OK", "ERROR", "USAGE", "REFUSED", "CONFLICT", "GATE_FAILED", "NOT_FOUND", "BUSY");
   }
 
   @Test
@@ -129,7 +132,7 @@ class ContractTest {
     assertThat(schema.get("kind").asString()).isEqualTo("schema");
     assertThat(schema.get("outputFormats").toString())
         .isEqualTo("[\"human\",\"json\",\"ndjson\",\"yaml\"]");
-    assertThat(schema.get("exitCodes")).hasSize(7);
+    assertThat(schema.get("exitCodes")).hasSize(8);
     assertThat(schema.get("exitCodes").get(6).get("code").asInt()).isEqualTo(6);
 
     var paths = new ArrayList<String>();

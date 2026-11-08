@@ -85,8 +85,11 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     the dimension comes from the collection's recorded recipe
     (`VectorCollectionIndex.recordedRecipe`, read without opening it).
   - `remember`, `recall`, `update` and `retract` hold an operating-system lock on
-    `<store>/writer.lock`; a second writer is refused with exit 1. Reads take no lock. This is not a
-    multi-writer design.
+    `<store>/writer.lock`; a second writer is refused, having done nothing, with a new exit code,
+    7 (`BUSY`, "the store is locked by another writer"), so a script can tell "busy, retry" from a
+    failure (owner decision on #272). The enum, the help footer, `docs/cli/schema.json` and the
+    reference's exit-code table are checked against each other by `SchemaDriftTest`. Reads take no
+    lock. This is not a multi-writer design.
   - The lexical (BM25) index is still rebuilt in memory on open. Measured here (i7-9750H, load
     average about 100, so planning numbers only): 46–57 ms for 1,000 records of 25 words and about
     250 ms for 10,000, against roughly 0.6 s of model load; cheap enough to keep rebuilding.

@@ -38,7 +38,13 @@ public enum ExitCode {
   /** A quality gate failed. Reserved for the gate commands; nothing returns it yet. */
   GATE_FAILED(5, "a quality gate failed (reserved; no command returns it yet)"),
   /** The named memory, profile or resource does not exist. */
-  NOT_FOUND(6, "not found: no such memory, profile or resource");
+  NOT_FOUND(6, "not found: no such memory, profile or resource"),
+  /**
+   * The embedded store is locked by another writer (#199). Nothing was done; the same command can
+   * be retried once that writer finishes. Distinct from {@link #ERROR} so a script can tell "busy,
+   * retry" from a failure.
+   */
+  BUSY(7, "busy: the store is locked by another writer; retry when it finishes");
 
   private final int code;
   private final String meaning;
