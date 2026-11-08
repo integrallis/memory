@@ -226,7 +226,7 @@ public final class Consolidation {
   private String deriveSection(Instant now) {
     var id =
         write(
-            "sum-s" + (++sectionCount),
+            unusedId("sum-s", () -> ++sectionCount),
             SECTION_TYPE,
             "1",
             pendingSources,
@@ -238,10 +238,32 @@ public final class Consolidation {
   }
 
   private String deriveArc(Instant now) {
-    var id = write("sum-a" + (++arcCount), ARC_TYPE, "2", pendingSections, ARC_INSTRUCTION, now);
+    var id =
+        write(
+            unusedId("sum-a", () -> ++arcCount),
+            ARC_TYPE,
+            "2",
+            pendingSections,
+            ARC_INSTRUCTION,
+            now);
     arcIds.add(id);
     pendingSections.clear();
     return id;
+  }
+
+  /**
+   * The next counter-numbered id the store does not already hold (#227). A tier is rebuilt with its
+   * counters at 0 after a restart, over a store that already holds {@code sum-s1} and on; the
+   * counter skips past every id that exists, so a new summary never replaces an earlier one and its
+   * derivation trail. The global id is built from both counters, so it is new as well.
+   */
+  private String unusedId(String prefix, java.util.function.IntSupplier next) {
+    while (true) {
+      var id = prefix + next.getAsInt();
+      if (backend.get(id).isEmpty()) {
+        return id;
+      }
+    }
   }
 
   private String refreshGlobal(Instant now) {
