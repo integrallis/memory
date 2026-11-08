@@ -72,8 +72,8 @@ class TaskCommandTest {
     assertThat(result.get("settlement").asString()).isEqualTo("DISCARDED");
     assertThat(result.get("discarded").asInt()).isEqualTo(1);
     assertThat(memory("list", "--all", "-o", "json").json().get("items").size()).isZero();
-    // Read from the store's journal file: `memory log` lists only lines about memories the
-    // principal can read, and a discarded note never became one (nor is "(task)" a memory id).
+    // Read from the store's journal file, which is what the store wrote; `memory log` reading the
+    // same lines is logListsAFailedTasksLinesToTheUserAndItsAgentOnly (#307).
     var outcomes = new ArrayList<String>();
     for (var line :
         java.nio.file.Files.readAllLines(
@@ -82,6 +82,50 @@ class TaskCommandTest {
           com.integrallis.memory.api.admission.AdmissionJournal.Entry.parse(line).outcome().name());
     }
     assertThat(outcomes).containsExactly("RETIRED", "TASK_SETTLED");
+  }
+
+  /**
+   * #307: {@code memory log} lists a failed task's discarded note and its {@code TASK_SETTLED} line
+   * to the user and to the agent that ran the task, and neither to another agent while agent
+   * memories are private.
+   */
+  @Test
+  void logListsAFailedTasksLinesToTheUserAndItsAgentOnly() {
+    var isolated = Map.of("MEMORY_ISOLATION_AGENT_PRIVATE", "true");
+    var begun = memory(isolated, "--agent", "planner", "task", "begin", "-o", "json");
+    assertThat(begun.exit()).as(begun.err()).isZero();
+    var task = begun.json().get("task").get("id").asString();
+    var noted =
+        memory(isolated, "--agent", "planner", "task", "note", task, "Vault key.", "-o", "json");
+    assertThat(noted.exit()).as(noted.err()).isZero();
+    var ended =
+        memory(
+            isolated,
+            "--agent",
+            "planner",
+            "task",
+            "end",
+            task,
+            "--outcome",
+            "failed",
+            "-o",
+            "json");
+    assertThat(ended.exit()).as(ended.err()).isZero();
+
+    assertThat(logOutcomes(isolated)).containsExactly("RETIRED", "TASK_SETTLED");
+    assertThat(logOutcomes(isolated, "--agent", "planner"))
+        .containsExactly("RETIRED", "TASK_SETTLED");
+    assertThat(logOutcomes(isolated, "--agent", "coder")).isEmpty();
+  }
+
+  private List<String> logOutcomes(Map<String, String> env, String... principal) {
+    var args = new ArrayList<String>(List.of(principal));
+    args.addAll(List.of("log", "-o", "json"));
+    var run = memory(env, args.toArray(String[]::new));
+    assertThat(run.exit()).as(run.err()).isZero();
+    var outcomes = new ArrayList<String>();
+    run.json().get("items").forEach(item -> outcomes.add(item.get("outcome").asString()));
+    return outcomes;
   }
 
   @Test

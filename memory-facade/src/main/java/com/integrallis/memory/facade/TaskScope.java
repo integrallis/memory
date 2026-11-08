@@ -658,7 +658,8 @@ public final class TaskScope implements AutoCloseable {
   }
 
   private void journal(String detail, WriteAuthority authority, java.time.Instant now) {
-    memory.engine().journalTaskSettled(owner.segment(), id, detail, authority, now);
+    // The owner scope, not its segment: its agent component names the line's agent (#307).
+    memory.engine().journalTaskSettled(owner, id, detail, authority, now);
   }
 
   private static String said(TaskOutcome outcome) {

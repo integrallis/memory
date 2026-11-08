@@ -48,7 +48,7 @@ parameter and status code.
 | `GET /api/v1/records/{id}` | One memory by id, any version, with its content hash as the ETag. |
 | `GET /api/v1/records/{id}/versions` | Every version of the memory an id belongs to, oldest first. |
 | `GET /api/v1/records` | The segment's memories, every version; `since`, or `validAt` and `knownAt` for the segment as of an instant. |
-| `GET /api/v1/journal` | The segment's admission journal as the caller may read it ([journal-format.md](journal-format.md)); 409 when the server keeps no journal. |
+| `GET /api/v1/journal` | The segment's admission journal as the caller may read it ([journal-format.md](journal-format.md)): lines about memories the caller can read, and lines naming no stored memory (discards, settled tasks, forgets, proposals, erasures) under the rule in [agent-isolation.md](agent-isolation.md#the-journal) (#307); 409 when the server keeps no journal. |
 | `GET /api/v1/audit/history`, `/audit/journal`, `/audit/verifications`, `/audit/since`; `POST /api/v1/audit/verify` | One claim's versions, one record's decisions, its verifications, everything changed since an instant; record a verification ([attested-computation.md](attested-computation.md)). |
 
 ### Review, events, forgetting and erasure

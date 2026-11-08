@@ -269,9 +269,11 @@ kept, which is not the same as none.
 ### `memory log`
 
 The admission journal as the principal may read it, in sequence order, as items of kind
-`decision`: every line about a memory the principal can read. Lines naming no readable memory
-(construction records, refused candidates never stored, another agent's private memories) are left
-out. `--since` TIME keeps decisions taken at or after TIME; `--outcome` OUTCOME keeps one outcome.
+`decision`. A line about a stored memory is listed when the principal can read that memory. A line
+naming no stored memory (a discarded staged memory, a settled task, a forget, an accepted proposal,
+an erasure, a refused candidate, the construction record) is listed to every principal acting for
+the segment, except that under agent privacy an agent sees only the lines it produced (#307; the
+rule is in [agent-isolation.md](../agent-isolation.md#the-journal)). `--since` TIME keeps decisions taken at or after TIME; `--outcome` OUTCOME keeps one outcome.
 No journal exits 1.
 
 ### `memory blame`
@@ -291,10 +293,8 @@ so a hook script can `begin` before the agent runs and `end` with the outcome of
 With no subcommand, a usage error.
 
 A task is a working-memory session, and expires like one after an hour without a command touching
-it; its notes are then journalled `RETIRED` as expired (#294). The principal-filtered journal that
-`memory log` reads lists only lines about memories the principal can read, so a discarded note's
-`RETIRED` line and the `TASK_SETTLED` line are in `journal.ndjson` (or the server's journal file)
-but not in `log`.
+it; its notes are then journalled `RETIRED` as expired (#294). `memory log` lists a task's `RETIRED`
+and `TASK_SETTLED` lines to the user and to the agent that ran the task (#307).
 
 ### `memory task begin`
 

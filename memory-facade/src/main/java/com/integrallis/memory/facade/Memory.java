@@ -311,23 +311,54 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * The segment's journal as the caller may read it (#128): every decision line about a memory the
-   * caller may read, in sequence order. Lines about memories the caller may not read, and lines
-   * naming no memory (construction records, refused candidates that were never stored), are left
-   * out, as the projection's log leaves them out (#17). Empty when no readable journal is
-   * installed, which a caller must report rather than render as "nothing happened".
+   * The segment's journal as the caller may read it (#128, #307), in sequence order.
+   *
+   * <p>The visibility rule, one line at a time:
+   *
+   * <ul>
+   *   <li>A line about a memory that is stored in the segment, current or closed, is visible
+   *       exactly when the caller may read that memory, as the projection's log shows it (#17).
+   *   <li>A line naming no stored memory (a staged memory discarded unpromoted, a settled task, a
+   *       forget, an accepted proposal, an erasure, a refused candidate, the construction record, a
+   *       read-side line) is visible to every principal that may act for the segment, except that
+   *       while agent memories are private an agent sees only the lines it produced: those whose
+   *       {@link com.integrallis.memory.api.admission.AdmissionJournal.Entry#agent() agent} is its
+   *       own id. Another agent's such lines, and lines no agent produced, are left out whole, so
+   *       an excluded agent learns neither a discarded memory's claim nor that it existed.
+   * </ul>
+   *
+   * <p>Empty when no readable journal is installed, which a caller must report rather than render
+   * as "nothing happened".
    */
   public Optional<List<com.integrallis.memory.api.admission.AdmissionJournal.Entry>> journal(
       Principal who, MemoryScope scope) {
     requireActsFor(who, scope, "read the journal of");
-    var entries = engine.journalEntries(scope);
-    if (entries.isEmpty()) {
-      return Optional.empty();
-    }
     var readable = new java.util.HashSet<String>();
     secured.since(who, scope, Instant.MIN).forEach(record -> readable.add(record.id()));
-    return Optional.of(
-        entries.get().stream().filter(entry -> readable.contains(entry.recordId())).toList());
+    return engine.journalEntries(scope).map(entries -> visibleLines(who, scope, entries, readable));
+  }
+
+  /**
+   * The journal lines {@code who} may read (#307), given the ids of the memories it may read: the
+   * rule {@link #journal} documents, shared with the projection's log so both say the same.
+   */
+  private List<com.integrallis.memory.api.admission.AdmissionJournal.Entry> visibleLines(
+      Principal who,
+      MemoryScope scope,
+      List<com.integrallis.memory.api.admission.AdmissionJournal.Entry> entries,
+      java.util.Set<String> readable) {
+    var stored = new java.util.HashSet<String>();
+    engine.records(scope.segment()).forEach(record -> stored.add(record.id()));
+    var isolatedAgent =
+        secured.isolation().agentPrivate()
+            && who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT;
+    return entries.stream()
+        .filter(
+            entry ->
+                stored.contains(entry.recordId())
+                    ? readable.contains(entry.recordId())
+                    : !isolatedAgent || entry.agent().filter(who.id()::equals).isPresent())
+        .toList();
   }
 
   /**
@@ -1143,8 +1174,9 @@ public final class Memory implements AutoCloseable {
 
   /**
    * The scope rendered as a projection (#14), as {@code who} may read it (#17): the records come
-   * through access control, and the log keeps only journal lines about those records, so a
-   * principal isolated from another agent's memories does not learn of them from the log either.
+   * through access control, and the log keeps the journal lines {@link #journal} would return
+   * (#307), so a principal isolated from another agent's memories does not learn of them from the
+   * log either.
    *
    * @return relative path to file content, in path order
    */
@@ -1154,11 +1186,7 @@ public final class Memory implements AutoCloseable {
     var readable = new java.util.HashSet<String>();
     records.forEach(record -> readable.add(record.id()));
     var journal =
-        engine
-            .journalEntries(scope)
-            .map(
-                entries ->
-                    entries.stream().filter(entry -> readable.contains(entry.recordId())).toList());
+        engine.journalEntries(scope).map(entries -> visibleLines(who, scope, entries, readable));
     return com.integrallis.memory.core.projection.Projection.renderTree(records, journal);
   }
 

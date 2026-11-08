@@ -19,6 +19,7 @@ auditor asks about are journalled too (`GRANT_USED`, `ACCESS_DENIED`, #83).
 | `subject`, `predicate` | when a claim | the claim's subject and relation |
 | `otherId` | when there is one | the record duplicated, superseded, or replacing this one |
 | `detail` | yes | a short human-readable reason |
+| `agent` | when there is one | the agent that produced the line (#307): the agent component of the scope the memory, staged memory or task was written under. Journal reads use it under agent privacy ([agent-isolation.md](agent-isolation.md#the-journal)); lines written before it existed carry none |
 
 Keys appear in the order above. A field that changes meaning bumps `v`; an added field does not, but
 the committed fixture (`memory-core/src/test/resources/journal/v1-fixture.ndjson`) must round-trip

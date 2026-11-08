@@ -556,7 +556,8 @@ public final class MemoryStore implements AutoCloseable {
         java.util.Optional.ofNullable(record.metadata().get("predicate")),
         java.util.Optional.ofNullable(otherId),
         detail,
-        authorityOf(record));
+        authorityOf(record),
+        record.scope().agentId());
   }
 
   /**
@@ -2699,7 +2700,9 @@ public final class MemoryStore implements AutoCloseable {
    * TASK_SETTLED}, the task id as {@code otherId}, the authority the settlement carried, and a
    * detail naming the outcome, how the staged notes were settled and the counts. Each note also
    * wrote its own line on its own path (an admission line when promoted, a {@code RETIRED} line
-   * when discarded); this one ties them together. A no-op when no journal is installed.
+   * when discarded); this one ties them together. The line names as its agent (#307) the agent
+   * component of {@code scope}, the task's own, so that under agent privacy the agent that ran the
+   * task reads its line. A no-op when no journal is installed.
    */
   public void journalTaskSettled(
       MemoryScope scope,
@@ -2727,7 +2730,8 @@ public final class MemoryStore implements AutoCloseable {
               java.util.Optional.empty(),
               java.util.Optional.of(taskId),
               detail,
-              java.util.Optional.ofNullable(authority)));
+              java.util.Optional.ofNullable(authority),
+              scope.agentId()));
     }
   }
 

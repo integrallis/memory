@@ -73,6 +73,20 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- Journal reads list the lines that name no stored memory (#307). `Memory.journal`, `GET
+  /api/v1/journal` and `memory log` listed only lines about memories the caller could read, so a
+  discarded staged memory's `RETIRED` line, a `TASK_SETTLED` line and the proposal and forget lines
+  were in the journal file and in no supported read.
+  - The rule ([agent-isolation.md](docs/agent-isolation.md#the-journal)): a line about a stored
+    memory is visible when the caller may read that memory, as before; a line naming no stored
+    memory is visible to every principal that may act for the segment, except that under agent
+    privacy an agent sees only the lines it produced. An excluded agent sees nothing of such a line.
+  - `AdmissionJournal.Entry` gains an `agent` component, written as an `agent` key on the line when
+    present: the agent component of the scope the memory, staged memory or task was written under.
+    The line format stays v1 (an added key). Lines written before carry none.
+  - The projection's `log.md` keeps the same lines a journal read returns.
+  - `JournalVisibilityTest` (facade, the conformance table), `JournalVisibilityHttpTest` and
+    `TaskCommandTest.logListsAFailedTasksLinesToTheUserAndItsAgentOnly`.
 - A staged memory no longer leaves working memory unobserved (#294). An expired session's staged
   candidates vanished with no journal line, no listener event and no count, because the document
   store's TTL hid the session before anything read it; a clear and a whole-session save dropped
