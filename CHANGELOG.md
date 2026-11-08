@@ -91,8 +91,16 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     `sessionStagedOverwritten`; `POST /api/v1/memories/maintenance` also removes the segment's
     expired sessions and reports `sessions.expired` and `sessions.stagedDiscarded`.
   - An expired session now stays stored until it is read or swept, where the store's TTL used to
-    hide it at once (and `FileDocumentStore` compaction dropped it). Sessions written by an earlier
-    build still carry a store TTL and expire unreported.
+    hide it at once (and `FileDocumentStore` compaction dropped it).
+  - Sessions an earlier build wrote with a store TTL are migrated (#294 follow-up, owner decision
+    2026-11-08). The first time a `WorkingMemorySessions` opens a session store, it re-saves every
+    live session's stored value unchanged without a TTL, so the store no longer hides it and its
+    expiry is reported like any other. A marker entry (`wm-migration` + U+001F + `no-store-ttl`,
+    outside the session key space) makes the pass run once per store; `storeTtlSessionsResaved()`
+    counts what it re-saved, and a non-zero count is logged at INFO. The `DocumentStore` interface
+    cannot report whether an entry carries a TTL, so every live session is re-saved, which is
+    correct with or without one. A session whose store TTL had already lapsed before the upgrade is
+    hidden by the store's `get` and `keysWithPrefix` and cannot be recovered or reported this way.
 - Staged memories survive a LangChain4j history-window slide (#294 follow-up, owner decision
   2026-11-08). `MemoryChatMemoryStore.updateMessages`, which LangChain4j calls with the whole
   window after every message, replaced the whole session, so each slide dropped every staged
