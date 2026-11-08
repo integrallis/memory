@@ -290,6 +290,25 @@ class ConsolidationTest {
     assertThat(rebuilt.globalSummaryId()).isEqualTo(derived.get(2));
   }
 
+  /**
+   * The server builds a segment's tier lazily, on the first record offered to it, and that record
+   * is already in the store. The rebuild (#228) finds it pending, and the offer that built the tier
+   * must not add it a second time: the first section condensed the same record twice and read "this
+   * one sentence repeated twice" (found in #276's e2e run).
+   */
+  @Test
+  void aRecordOfferedToTheTierItsStoreJustBuiltIsCondensedOnce() {
+    storeChunk("c1", "chapter1 opens", T0);
+    var lazy = Consolidation.over(store, SUMMARIZER, EMBEDDER, SCOPE, 2, 2, "consolidation");
+    lazy.onSourceStored("c1", T0);
+    storeChunk("c2", "chapter2 follows", T0);
+    var derived = lazy.onSourceStored("c2", T0);
+
+    assertThat(derived).hasSize(1);
+    assertThat(store.get(SCOPE, derived.getFirst()).orElseThrow().metadata())
+        .containsEntry(Consolidation.DERIVED_FROM_KEY, "c1,c2");
+  }
+
   @Test
   void summaryTypesAreDiscoveredOnTheClasspath() {
     var registry = com.integrallis.memory.core.types.TypeRegistry.discover();

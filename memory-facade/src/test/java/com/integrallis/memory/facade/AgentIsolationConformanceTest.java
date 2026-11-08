@@ -301,6 +301,10 @@ class AgentIsolationConformanceTest {
                           x.memory.consolidation(who, JORDAN, (texts, instruction) -> "sum", 2, 2);
                       tier.onSourceStored("p1", later());
                       tier.onSourceStored("p2", later());
+                      // The tier is built over a store that already holds p1 and p2, so they are
+                      // pending before they are offered and the offers derive nothing; the flush
+                      // is what makes this agent read and write through the tier.
+                      tier.flush(later());
                     })));
     // ---------------------------------------------------------------- Memory: long-term reads
     f.add(
