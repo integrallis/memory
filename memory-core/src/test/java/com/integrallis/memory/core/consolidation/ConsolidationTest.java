@@ -241,10 +241,6 @@ class ConsolidationTest {
    * stands beside the one derived before the restart instead of superseding it.
    */
   @Test
-  @org.junit.jupiter.api.Disabled(
-      "#228: a rebuilt tier does not know the global, pending sources or pending sections from"
-          + " before the restart; the options (persist tier state, rebuild from the store, or"
-          + " supersede only the global) need the owner's decision")
   void aTierRebuiltOverAPersistedStoreSupersedesTheGlobalItFinds() {
     for (var i = 1; i <= 4; i++) {
       storeChunk("c" + i, "chapter" + i + " before", T0);
@@ -267,6 +263,31 @@ class ConsolidationTest {
                 .toList())
         .as("current global summaries after the restart")
         .containsExactly(rebuilt.globalSummaryId());
+  }
+
+  /**
+   * #228: a source and a section pending when the process stopped are carried by the rebuilt tier:
+   * the next section condenses the pending source with the new one, and the next arc includes the
+   * pending section.
+   */
+  @Test
+  void aTierRebuiltOverAPersistedStoreKeepsItsPendingSourcesAndSections() {
+    for (var i = 1; i <= 3; i++) {
+      storeChunk("c" + i, "chapter" + i + " before", T0);
+      tier.onSourceStored("c" + i, T0);
+    }
+    // sum-s1 (c1, c2) waits for a second section; c3 waits for a second source.
+
+    var rebuilt = Consolidation.over(store, SUMMARIZER, EMBEDDER, SCOPE, 2, 2, "consolidation");
+    storeChunk("c4", "chapter4 after", T0);
+    var derived = rebuilt.onSourceStored("c4", T0);
+
+    assertThat(derived).hasSize(3);
+    assertThat(store.get(SCOPE, derived.get(0)).orElseThrow().metadata())
+        .containsEntry(Consolidation.DERIVED_FROM_KEY, "c3,c4");
+    assertThat(store.get(SCOPE, derived.get(1)).orElseThrow().metadata())
+        .containsEntry(Consolidation.DERIVED_FROM_KEY, "sum-s1," + derived.get(0));
+    assertThat(rebuilt.globalSummaryId()).isEqualTo(derived.get(2));
   }
 
   @Test
