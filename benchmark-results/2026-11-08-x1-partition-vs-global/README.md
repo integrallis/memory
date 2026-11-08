@@ -157,3 +157,12 @@ the effect on these data" (no data), not "no effect".
 - `summarize.py`: generates `summary.md` from `raw/result.json`. No number in `summary.md` or in the
   result section is hand-typed.
 - `REPRODUCE.md`: commands.
+
+## Amendment before data (committed with the scripts, before any run)
+
+The interleaving paragraph above says `Bm25.search` breaks ties by document order. Reading the code
+while writing the script showed it does not: it scores terms in `set` iteration order, so its tie
+order depends on Python's per-process string hashing. `run_x1.py` therefore scores with the same
+index internals (postings, lengths, average length, k1, b) and breaks ties explicitly by document
+position, which is the rule the paragraph intended, and the run pins `PYTHONHASHSEED=0`. Nothing
+else in the protocol changes.
