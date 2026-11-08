@@ -340,9 +340,16 @@ public final class Consolidation {
    * Retires sources from the tier (#276): memories that were current when offered and no longer
    * are, such as a reading a correction superseded or a version an update replaced. A pending
    * source is dropped. A section that condensed one is re-derived from its sources that are still
-   * current and the old section retires under a SUPERSEDED claim naming its replacement, or with no
-   * replacement when none is left; every arc over a re-derived section is re-derived the same way,
-   * and the global refreshes. Nothing is deleted: the retired summaries stay readable as they were.
+   * current and the old section retires under a SUPERSEDED claim naming its replacement, or under
+   * SOURCE_RETIRED when none is left; every arc over a re-derived section is re-derived the same
+   * way, and the global refreshes. Nothing is deleted: the retired summaries stay readable as they
+   * were.
+   *
+   * <p>This composes with the store's derived-source policy (#267, {@code DerivedSourcePolicy}),
+   * which reacts first, inside the admission that retired the source: under {@code
+   * retire-exclusive} a summary whose sources are all retired is already closed and is only dropped
+   * here; under {@code flag} a summary marked {@code staleSource} is the one replaced here, and the
+   * mark and its review item stay on the closed version.
    *
    * <p>Costs one summariser call per re-derived section and arc, and one for the global. Returns
    * the ids of the summaries derived.
@@ -459,15 +466,20 @@ public final class Consolidation {
     ids.addAll(out);
   }
 
-  /** Closes a summary, naming its replacement when there is one; never deletes it. */
+  /**
+   * Closes a summary the tier re-derived: SUPERSEDED naming its replacement, or SOURCE_RETIRED, the
+   * reason the store's own derived-source policy uses (#267), when no source it condensed is left.
+   * A summary the store already closed under that policy ({@code retire-exclusive}) is left as it
+   * is, so it does not carry a second claim for the same retirement.
+   */
   private void retire(String summaryId, String replacementId, Instant now) {
-    if (summaryId.equals(replacementId)) {
+    if (summaryId.equals(replacementId) || !isCurrent(summaryId)) {
       return;
     }
     var claim =
         replacementId == null
-            ? InvalidationClaim.of(now, InvalidationReason.SUPERSEDED, writerId, now)
-                .withProvenance("every source it condensed was superseded (#276)")
+            ? InvalidationClaim.of(now, InvalidationReason.SOURCE_RETIRED, writerId, now)
+                .withProvenance("every source it condensed is retired (#276)")
             : InvalidationClaim.causedBy(
                 now, InvalidationReason.SUPERSEDED, contentHashOf(replacementId), writerId, now);
     backend.invalidate(summaryId, claim);

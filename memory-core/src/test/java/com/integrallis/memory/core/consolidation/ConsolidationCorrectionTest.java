@@ -265,6 +265,78 @@ class ConsolidationCorrectionTest {
     assertThat(named).containsOnlyKeys("c2", "c3").containsValues(1);
   }
 
+  /**
+   * Under {@code flag} the store marks the section that condensed the superseded claim (#267); the
+   * tier then replaces it, so nothing current carries the value or the mark, and every open
+   * stale-source item names a version that is already closed.
+   */
+  @Test
+  void underTheFlagPolicyTheFlaggedSummaryIsTheOneReplaced() {
+    store.derivedSourcePolicy(com.integrallis.memory.api.model.DerivedSourcePolicy.FLAG);
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    tier.onAdmission(claim("c2", "maria", "residence", "Maria lives in Lisbon.", at(2)), at(2));
+    tier.onAdmission(claim("c3", "jordan", "employer", "Jordan works at Acme.", at(3)), at(3));
+    tier.flush(at(4));
+
+    assertThat(store.get(SCOPE, "sum-s1").orElseThrow().metadata())
+        .containsKey(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY);
+    assertThat(currentSummaries())
+        .isNotEmpty()
+        .allSatisfy(
+            summary -> {
+              assertThat(summary.content()).doesNotContain("Initech");
+              assertThat(summary.metadata())
+                  .doesNotContainKey(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY);
+            });
+    var current = currentSummaries().stream().map(MemoryRecord::id).toList();
+    assertThat(store.reviewItems(SCOPE, com.integrallis.memory.api.review.ReviewItem.Status.OPEN))
+        .extracting(com.integrallis.memory.api.review.ReviewItem::candidateId)
+        .doesNotContainAnyElementsOf(current);
+  }
+
+  /**
+   * Under {@code retire-exclusive} the store closes a summary whose sources are all retired, with
+   * SOURCE_RETIRED (#267); the tier drops it without a second claim, and re-derives nothing for it.
+   */
+  @Test
+  void underRetireExclusiveASummaryTheStoreRetiredIsDroppedNotRetiredAgain() {
+    store.derivedSourcePolicy(
+        com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    tier.onAdmission(claim("c2", "jordan", "residence", "Jordan lives in Lisbon.", at(2)), at(2));
+    var before = calls.get();
+    tier.onAdmission(claim("c3", "jordan", "employer", "Jordan works at Acme.", at(3)), at(3));
+    // sum-s1 was shared (c2 is live): re-derived from c2 alone.
+    var shared = store.get(SCOPE, "sum-s1").orElseThrow();
+    assertThat(shared.validity().isOpenValidity()).isFalse();
+    tier.onAdmission(claim("c4", "jordan", "residence", "Jordan lives in Porto.", at(4)), at(4));
+    tier.flush(at(5));
+
+    var replacement =
+        store.records(SCOPE).stream()
+            .filter(r -> r.typeId().equals(Consolidation.SECTION_TYPE))
+            .filter(r -> "c2".equals(r.metadata().get(Consolidation.DERIVED_FROM_KEY)))
+            .findFirst()
+            .orElseThrow();
+    // Exclusive once c2 was superseded too: closed by the store, once.
+    assertThat(replacement.validity().invalidations())
+        .singleElement()
+        .satisfies(
+            claim ->
+                assertThat(claim.reason())
+                    .isEqualTo(
+                        com.integrallis.memory.api.temporal.InvalidationReason.SOURCE_RETIRED));
+    assertThat(currentSummaries())
+        .isNotEmpty()
+        .allSatisfy(
+            summary ->
+                assertThat(summary.content())
+                    .doesNotContain("Initech")
+                    .doesNotContain("Lisbon")
+                    .contains("Jordan works at Acme.", "Jordan lives in Porto."));
+    assertThat(calls.get()).isGreaterThan(before);
+  }
+
   @Test
   void aDecisionThatChangesNothingCurrentCostsNoSummariserCall() {
     tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
