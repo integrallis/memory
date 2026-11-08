@@ -322,12 +322,14 @@ tasks.register<JavaExec>("derivedLeakSweep") {
     classpath = sourceSets["main"].runtimeClasspath
     val label = providers.gradleProperty("leakLabel").getOrElse("main")
     val policies = providers.gradleProperty("leakPolicies").getOrElse("off")
+    // #267 stage 0 writes into its own record; the default keeps the 2026-11-07 record's command.
+    val outDir = providers.gradleProperty("leakOut").getOrElse("benchmark-results/2026-11-07-derived-leak")
     val datasets =
         providers.gradleProperty("memoryDatasets").map { File(it) }
             .getOrElse(rootProject.projectDir.resolveSibling("memory-datasets"))
     args(
         rootProject.layout.projectDirectory
-            .file("benchmark-results/2026-11-07-derived-leak/result-$label.json").asFile.absolutePath,
+            .file("$outDir/result-$label.json").asFile.absolutePath,
         datasets.resolve("cache/longmemeval-s.json").absolutePath,
         datasets.resolve("cache/locomo10.json").absolutePath,
         policies,
