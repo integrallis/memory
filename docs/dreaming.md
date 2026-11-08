@@ -300,6 +300,14 @@ How a trigger fires once per condition:
 - A period is claimed by advancing the next due instant under a lock. A clock that jumped several
   periods fires once, not once per missed period.
 
+Across a restart (#230):
+
+- The schedule's next due instant is kept in the store, so a period that spans a restart still
+  fires. A kept instant later than one period from now (left by a longer period) is brought
+  forward to now plus the current period.
+- The turn and admission counts are per process. A restart starts them again, which delays the
+  next run by at most N-1 (or M-1) events.
+
 A run executes on the thread that met the condition. A job that throws is counted and recorded and
 does not propagate into the append, admission or session end that triggered it. `Memory.dream`
 (`POST /api/v1/dreaming/run`) runs the job now, whatever the triggers say, and returns its failure
@@ -311,9 +319,11 @@ segment only.
 
 - `dreaming.triggers` (active triggers, or `none`) and one `dreaming.trigger.*` line per setting
 - `dreaming.dream`
-- `dreaming.fired.{turns,admissions,session-end,schedule,manual}`: conditions met
+- `dreaming.fired.{turns,admissions,session-end,schedule,manual}`: conditions met since start
 - `dreaming.runs` and `dreaming.failures`: fired minus runs is the failures
-- `dreaming.lastProposal`, `dreaming.lastCause` and `dreaming.lastRunAt`
+- `dreaming.lastProposal`, `dreaming.lastCause` and `dreaming.lastRunAt`, since start
+- `dreaming.countersSince`: says which of these keys count since start
+- `dreaming.nextDue`: when the schedule is next due (empty without one)
 - `dreaming.proposalsHeld` and `dreaming.proposalsDropped`
 
 Tests drive the schedule with a clock they move and a ticker they call (`DreamCadenceTest`,
