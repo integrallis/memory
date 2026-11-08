@@ -80,6 +80,7 @@ public final class Memory implements AutoCloseable {
   private final com.integrallis.memory.core.dreaming.DreamCadence dreaming;
   private final ProposalReview review;
   private final Map<String, Long> tornBytesDropped;
+  private final DocumentStore attachmentStore;
 
   private Memory(Builder builder) {
     // Embeds what fits: a text the model refuses for its length is split and pooled, never
@@ -93,8 +94,16 @@ public final class Memory implements AutoCloseable {
             builder.retrieval,
             builder.reranker,
             builder.rerankOverFetch);
+    this.attachmentStore = builder.attachmentStore;
     this.secured =
-        new SecuredMemoryStore(engine, builder.evaluator, builder.pii, builder.piiHandling);
+        new SecuredMemoryStore(
+            engine,
+            builder.evaluator,
+            builder.pii,
+            builder.piiHandling,
+            attachmentStore == null
+                ? new com.integrallis.memory.security.Attachments()
+                : new com.integrallis.memory.security.Attachments(attachmentStore));
     this.clock = builder.clock;
     // Dreaming's triggers (#30) are observed where the events happen: turns on the sessions
     // tier's one append path, admissions at the governor every admitting path reports to, session
@@ -149,6 +158,10 @@ public final class Memory implements AutoCloseable {
     if (builder.sessionStore
         instanceof com.integrallis.memory.store.embedded.FileDocumentStore sessionLog) {
       dropped.put("sessions", sessionLog.tornBytesDropped());
+    }
+    if (builder.attachmentStore
+        instanceof com.integrallis.memory.store.embedded.FileDocumentStore attachmentLog) {
+      dropped.put("attachments", attachmentLog.tornBytesDropped());
     }
     this.tornBytesDropped = Map.copyOf(dropped);
   }
@@ -407,8 +420,9 @@ public final class Memory implements AutoCloseable {
 
   /**
    * What opening the durable logs had to repair (#229): for each file-backed store, {@code
-   * memories} and {@code sessions}, the bytes of a torn final record the open cut off, 0 when the
-   * log ended at a complete record. Empty when neither store is a file-backed log.
+   * memories}, {@code sessions} and {@code attachments}, the bytes of a torn final record the open
+   * cut off, 0 when the log ended at a complete record. Empty when neither store is a file-backed
+   * log.
    */
   public Map<String, Long> tornBytesDropped() {
     return tornBytesDropped;
@@ -1256,6 +1270,9 @@ public final class Memory implements AutoCloseable {
     dreaming.close();
     engine.close();
     sessions.close();
+    if (attachmentStore != null) {
+      attachmentStore.close();
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1269,6 +1286,7 @@ public final class Memory implements AutoCloseable {
     private Embedder embedder;
     private DocumentStore documentStore;
     private DocumentStore sessionStore;
+    private DocumentStore attachmentStore;
     private VectorIndex vectorIndex;
     private TextIndex textIndex;
     private RetrievalSettings retrieval = RetrievalSettings.defaults();
@@ -1302,6 +1320,15 @@ public final class Memory implements AutoCloseable {
 
     public Builder sessionStore(DocumentStore store) {
       this.sessionStore = store;
+      return this;
+    }
+
+    /**
+     * Where attachments (#23) are kept so that they survive a restart (#222); in memory, for the
+     * life of the instance, unless given. Closed with the memory.
+     */
+    public Builder attachmentStore(DocumentStore store) {
+      this.attachmentStore = store;
       return this;
     }
 

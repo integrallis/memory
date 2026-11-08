@@ -550,6 +550,10 @@ public class MemoryServerConfig {
       var directory = java.nio.file.Path.of(dataDir);
       System.out.println("[memory-server] persistence: " + directory.toAbsolutePath());
       builder.persistentIn(directory);
+      // A read-only attachment is an access-control decision; a restart must not widen it (#222).
+      builder.attachmentStore(
+          new com.integrallis.memory.store.embedded.FileDocumentStore(
+              directory.resolve("attachments.log")));
     } else {
       System.out.println("[memory-server] persistence: OFF (in-memory; restarts lose everything)");
     }

@@ -77,6 +77,18 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   `MEMORY_ISOLATION_*`) on stderr when they are set, instead of ignoring them silently: against a
   server they configure nothing, since the server applies its own policy (#242). They are not
   refused, because memory-server reads the same names and a shell that runs both is normal.
+- A read-only attachment made on memory-server survives a restart on the same data directory
+  (#222, the issue's option 1). Attachments lived only in memory, so a restart silently widened a
+  read-only attachment and the principal could write again, against the documented rule that one
+  cannot be widened. With `memory.server.data-dir` set, the server keeps them in
+  `attachments.log` there, written before `POST /api/v1/attachments` answers and replayed at start;
+  without a data directory they last as long as the process. `/api/v1/config` reports
+  `attachmentsPersisted`, and `recovery.attachments.tornBytesDropped` for the log. In the library,
+  `Attachments(DocumentStore)`, `SecuredMemoryStore`'s five-argument constructor and
+  `Memory.Builder.attachmentStore` carry the store; `persistentIn` does not set one, so
+  memory-mcp-server keeps re-applying `--read-only` at every start, as before.
+  `AttachmentRestartHttpTest`, `AttachmentsPersistenceTest`, and the e2e scenario
+  `16-restart-keeps-read-only-attachment.yaml`.
 - A consolidation tier rebuilt after a restart no longer reuses summary ids and overwrites the
   summaries stored under them (#227). Each tier numbered its sections and arcs from 1, and tiers
   are built lazily per segment, so after a restart the first section was `sum-s1` again and its
