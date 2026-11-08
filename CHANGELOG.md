@@ -77,6 +77,13 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   `MEMORY_ISOLATION_*`) on stderr when they are set, instead of ignoring them silently: against a
   server they configure nothing, since the server applies its own policy (#242). They are not
   refused, because memory-server reads the same names and a shell that runs both is normal.
+- memory-mcp-server serves what it persisted under `--data-dir` after a restart (#217).
+  `McpMemoryServerMain.open` now calls `Memory.reindexAll()` when a data directory is given, as
+  memory-server, the CLI and Spring AI already did. Before, the logs replayed the records but no
+  index was rebuilt: `memory_search` answered "No memories found." and storing a restored memory
+  again admitted a duplicate, because exact-duplicate and contradiction detection had nothing to
+  look up. The `Memory.Builder.persistentIn` javadoc, which said the indexes were rebuilt at
+  startup, now says the caller rebuilds them. `PersistedRestartTest` (memory-mcp-server).
 - An admission journal left with a torn final line by a crash mid-write no longer reads as empty
   and restarts every sequence at 0 (#234). `AdmissionJournal.toFile` cuts an unterminated final
   line when it opens, forcing the cut to the device before appending, so the next line is not
