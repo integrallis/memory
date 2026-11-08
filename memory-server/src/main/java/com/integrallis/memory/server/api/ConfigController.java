@@ -550,6 +550,10 @@ public class ConfigController {
         "dreaming.trigger.schedule",
         triggers.schedule().map(java.time.Duration::toString).orElse("off"));
     config.put("dreaming.dream", cadence.dreamDescription());
+    config.put("dreaming.nextDue", cadence.nextDue().map(java.time.Instant::toString).orElse(""));
+    // Per process (#230): a restart resets these, and the every-N counts start again.
+    config.put(
+        "dreaming.countersSince", "start (dreaming.fired.*, dreaming.runs, dreaming.lastRunAt)");
     for (var cause : com.integrallis.memory.core.dreaming.DreamCadence.Cause.values()) {
       config.put("dreaming.fired." + cause.label(), String.valueOf(cadence.fired(cause)));
     }

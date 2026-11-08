@@ -107,6 +107,41 @@ class MemoryDreamingRestartTest {
     }
   }
 
+  @Test
+  void aScheduleThatFiredBeforeARestartIsNotDueAgainUntilItsNextPeriod() {
+    var triggers = DreamTriggers.off().withSchedule(Duration.ofHours(1));
+    var ticks = new ArrayList<Runnable>();
+    try (var memory = open(triggers, ticks)) {
+      memory.remember(SELF, note("a"));
+      clock.advance(Duration.ofMinutes(61));
+      ticks.getFirst().run();
+      assertThat(memory.dreaming().fired(Cause.SCHEDULE)).isEqualTo(1);
+    }
+
+    var again = new ArrayList<Runnable>();
+    try (var memory = open(triggers, again)) {
+      assertThat(memory.dreaming().nextDue()).contains(T0.plus(Duration.ofHours(2)));
+      clock.advance(Duration.ofMinutes(50));
+      again.getFirst().run();
+      assertThat(memory.dreaming().fired(Cause.SCHEDULE)).isZero();
+      clock.advance(Duration.ofMinutes(10));
+      again.getFirst().run();
+      assertThat(memory.dreaming().fired(Cause.SCHEDULE)).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void aNextDueKeptByALongerPeriodIsBroughtForwardToTheCurrentOne() {
+    try (var memory =
+        open(DreamTriggers.off().withSchedule(Duration.ofHours(24)), new ArrayList<>())) {
+      assertThat(memory.dreaming().nextDue()).contains(T0.plus(Duration.ofHours(24)));
+    }
+    try (var memory =
+        open(DreamTriggers.off().withSchedule(Duration.ofHours(1)), new ArrayList<>())) {
+      assertThat(memory.dreaming().nextDue()).contains(T0.plus(Duration.ofHours(1)));
+    }
+  }
+
   /**
    * The every-N counters count per process (owner decision on #230): a restart starts each count
    * again, which delays the next run by at most N-1 events. {@code docs/dreaming.md} says so, and

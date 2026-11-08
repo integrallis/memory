@@ -73,6 +73,17 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- Dreaming's schedule survives a restart (#230, owner decision). The next due instant was set to
+  now plus the period at every start, so a store restarted more often than its period never dreamed
+  on schedule (`PT24H` with a daily deploy never fired).
+  - The instant is now kept in the store, under its own key (`dreaming:schedule:next-due`), written
+    when it changes and read when the cadence starts. A kept instant later than one period from
+    now (left by a longer period) is brought forward to now plus the current period.
+  - The every-N turn and admission counts stay per process: a restart starts them again, which
+    delays the next run by at most N-1 events. `docs/dreaming.md` says so.
+  - `/api/v1/config` adds `dreaming.countersSince` (which dreaming keys count since start) and
+    `dreaming.nextDue`.
+  - Tests: `MemoryDreamingRestartTest` (memory-facade) and `DreamingTriggersHttpTest`.
 - A consolidation tier rebuilt after a restart picks up where the last one stopped (#228, owner
   decision option 2). The tier's progress (its pending sources and sections, its arcs and the
   current global) was held only in memory. A rebuilt tier therefore derived a second current

@@ -91,6 +91,10 @@ class DreamingTriggersHttpTest {
     assertThat(config.get("dreaming.triggers"))
         .isEqualTo("every-turns=3 every-admissions=2 on-session-end schedule=PT1H");
     assertThat(config.get("dreaming.dream")).isEqualTo("identity (default)");
+    // #230: the schedule's next due instant is reported, and the counters say they are per process.
+    assertThat(java.time.Instant.parse(config.get("dreaming.nextDue"))).isNotNull();
+    assertThat(config.get("dreaming.countersSince"))
+        .isEqualTo("start (dreaming.fired.*, dreaming.runs, dreaming.lastRunAt)");
   }
 
   @Test
