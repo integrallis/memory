@@ -28,9 +28,9 @@
       "graphHops=0",
       "embedder=gemma"
     ],
-    "output_dir": "/Users/briansam-bodden/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac",
+    "output_dir": "~/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac",
     "checkpoint_every": 10,
-    "resume": "/Users/briansam-bodden/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac/partial_LongMemEval-S_lme-oracle-control-r1.json"
+    "resume": "~/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac/partial_LongMemEval-S_lme-oracle-control-r1.json"
   },
   "run_tag": "lme-oracle-control-r1",
   "server_config": {

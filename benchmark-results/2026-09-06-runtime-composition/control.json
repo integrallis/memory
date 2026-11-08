@@ -19,7 +19,7 @@
     "javaVersion" : "25.0.3",
     "javaVendor" : "Eclipse Adoptium",
     "vmName" : "OpenJDK 64-Bit Server VM",
-    "jvmArguments" : [ "-Dmemory.bench.composition.arm=control", "-Dmemory.bench.composition.maxTokens=64", "-Dmemory.bench.datasetCache=/Users/briansam-bodden/Code/java-ai/projects/memory-datasets/cache", "-Dmemory.bench.embeddingCache=/Users/briansam-bodden/Code/java-ai/projects/memory-datasets/embeddings", "-Dmemory.bench.referenceRepos=/Users/briansam-bodden/Code/java-ai/projects/memory-research/reference_repos", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-XX:NativeMemoryTracking=summary", "-Xmx8g", "-Dfile.encoding=UTF-8", "-Duser.country=US", "-Duser.language=en", "-Duser.variant" ],
+    "jvmArguments" : [ "-Dmemory.bench.composition.arm=control", "-Dmemory.bench.composition.maxTokens=64", "-Dmemory.bench.datasetCache=~/Code/java-ai/projects/memory-datasets/cache", "-Dmemory.bench.embeddingCache=~/Code/java-ai/projects/memory-datasets/embeddings", "-Dmemory.bench.referenceRepos=~/Code/java-ai/projects/memory-research/reference_repos", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED", "-XX:NativeMemoryTracking=summary", "-Xmx8g", "-Dfile.encoding=UTF-8", "-Duser.country=US", "-Duser.language=en", "-Duser.variant" ],
     "vectorRuntime" : {
       "providerName" : "PanamaVectorUtilSupport",
       "vectorApi" : true,
