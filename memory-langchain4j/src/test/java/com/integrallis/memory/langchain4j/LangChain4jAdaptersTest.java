@@ -113,6 +113,7 @@ class LangChain4jAdaptersTest {
           RetrievalSettings.defaults());
   private final SecuredMemoryStore secured = SecuredMemoryStore.withDefaults(engine);
   private final List<String> boundary = new CopyOnWriteArrayList<>();
+  private final List<WorkingMemoryListener.Discard> discards = new CopyOnWriteArrayList<>();
   private final WorkingMemorySessions sessions =
       new WorkingMemorySessions(
           new InMemoryDocumentStore(),
@@ -131,9 +132,22 @@ class LangChain4jAdaptersTest {
                       + " "
                       + message.content());
             }
+
+            @Override
+            public void stagedDiscarded(
+                MemoryScope session,
+                WorkingMemoryListener.Discard reason,
+                List<MemoryRecord> discarded) {
+              discards.add(reason);
+            }
           });
   private final MemoryChatMemoryStore store =
       new MemoryChatMemoryStore(sessions, MemoryChatMemoryStore.defaultScopes("acme", "jordan"));
+
+  /** On the test's clock, so reads at {@code T0} see what it wrote as live. */
+  private final MemoryChatMemoryStore clocked =
+      new MemoryChatMemoryStore(
+          sessions, MemoryChatMemoryStore.defaultScopes("acme", "jordan"), CLOCK);
 
   @AfterEach
   void tearDown() {
@@ -162,6 +176,74 @@ class LangChain4jAdaptersTest {
     store.updateMessages("chat-1", List.of(UserMessage.from("two")));
 
     assertThat(store.getMessages("chat-1")).hasSize(1);
+  }
+
+  @Test
+  void stagedMemoriesSurviveTheWindowSlidingPastTheTurnsThatProducedThem() {
+    // #294 follow-up: LangChain4j hands the whole window to updateMessages after every message.
+    // Replacing the session with it dropped every staged candidate on each slide.
+    var window =
+        MessageWindowChatMemory.builder()
+            .id("acme/jordan/s1")
+            .maxMessages(2)
+            .chatMemoryStore(clocked)
+            .build();
+    window.add(UserMessage.from("I prefer window seats."));
+    window.add(AiMessage.from("Noted."));
+    assertThat(sessions.extractAndStage(SESSION, PREFERENCES, T0)).hasSize(1);
+
+    window.add(UserMessage.from("Book me to Porto."));
+    window.add(AiMessage.from("Booked."));
+
+    // The slide happened: the turn the staged memory came from is out of the window.
+    assertThat(clocked.getMessages("acme/jordan/s1"))
+        .extracting(LangChain4jAdaptersTest::textOf)
+        .containsExactly("Book me to Porto.", "Booked.");
+    assertThat(sessions.get(SESSION, T0).orElseThrow().staged())
+        .extracting(MemoryRecord::content)
+        .containsExactly("I prefer window seats.");
+    assertThat(discards).isEmpty();
+    assertThat(sessions.discards().stagedOverwritten()).isZero();
+    var promoted =
+        sessions.promote(
+            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T0, true);
+    assertThat(promoted.admitted()).isEqualTo(1);
+  }
+
+  @Test
+  void aTurnExtractionConsumedIsNotStagedAgainWhenTheWindowIsSavedAgain() {
+    // Keeping the staging area makes re-extraction visible: a turn still in the window must stay
+    // consumed across updates, or every update would stage the same candidate again.
+    var window =
+        MessageWindowChatMemory.builder()
+            .id("acme/jordan/s1")
+            .maxMessages(4)
+            .chatMemoryStore(clocked)
+            .build();
+    window.add(UserMessage.from("I prefer window seats."));
+    window.add(AiMessage.from("Noted."));
+    assertThat(sessions.extractAndStage(SESSION, PREFERENCES, T0)).hasSize(1);
+
+    window.add(UserMessage.from("And I prefer aisle seats on trains."));
+    window.add(AiMessage.from("Noted too."));
+
+    assertThat(sessions.extractAndStage(SESSION, PREFERENCES, T0))
+        .extracting(MemoryRecord::content)
+        .containsExactly("And I prefer aisle seats on trains.");
+    assertThat(sessions.get(SESSION, T0).orElseThrow().staged())
+        .extracting(MemoryRecord::content)
+        .containsExactly("I prefer window seats.", "And I prefer aisle seats on trains.");
+  }
+
+  @Test
+  void deletingTheConversationStillClearsWhatWasStaged() {
+    clocked.updateMessages("acme/jordan/s1", List.of(UserMessage.from("I prefer window seats.")));
+    sessions.extractAndStage(SESSION, PREFERENCES, T0);
+
+    clocked.deleteMessages("acme/jordan/s1");
+
+    assertThat(sessions.get(SESSION, T0)).isEmpty();
+    assertThat(discards).containsExactly(WorkingMemoryListener.Discard.CLEARED);
   }
 
   @Test
@@ -778,6 +860,20 @@ class LangChain4jAdaptersTest {
 
     assertThat(onVirtual.get(10, TimeUnit.SECONDS)).isTrue();
     assertThat(observed.get(SESSION, T0).orElseThrow().messages()).hasSize(2);
+  }
+
+  private static final com.integrallis.memory.api.extraction.MemoryExtractor PREFERENCES =
+      (messages, now) ->
+          messages.stream()
+              .filter(m -> m.role() == MemoryMessage.Role.USER)
+              .filter(m -> m.content().contains("prefer"))
+              .map(m -> ExtractedMemory.semantic(m.content()))
+              .toList();
+
+  private static String textOf(ChatMessage message) {
+    return message instanceof UserMessage user
+        ? user.singleText()
+        : ((AiMessage) message).text();
   }
 
   private void remember(String id, String content) {
