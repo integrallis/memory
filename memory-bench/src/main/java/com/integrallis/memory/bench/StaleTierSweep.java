@@ -28,10 +28,11 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.api.store.DocumentStore;
 import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.core.codec.MemoryRecordCodec;
 import com.integrallis.memory.core.consolidation.Consolidation;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
-import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -100,7 +101,110 @@ public final class StaleTierSweep {
         }
       };
 
+  /** {@code MemoryStore}'s record key prefix ({@code RECORD_KEY_PREFIX}, private there). */
+  static final String RECORD_KEY_PREFIX = "memory:";
+
+  /** Stands in for a closed summary's text, which the measurement never reads. */
+  private static final String CLOSED_SUMMARY_TEXT = "(closed summary, text not kept)";
+
   private StaleTierSweep() {}
+
+  /**
+   * An in-memory document store that keeps each value deflated and inflates it on read, so the
+   * store reads back exactly the string it wrote. TTLs are refused rather than ignored: nothing
+   * this harness writes carries one, and silently dropping one would change what is stored.
+   */
+  static final class DeflatedDocumentStore implements DocumentStore {
+    private final java.util.concurrent.ConcurrentSkipListMap<String, byte[]> values =
+        new java.util.concurrent.ConcurrentSkipListMap<>();
+
+    @Override
+    public void put(String key, String value) {
+      values.put(key, deflate(value));
+    }
+
+    @Override
+    public void put(String key, String value, java.time.Duration ttl) {
+      throw new UnsupportedOperationException("no TTL in this harness: " + key);
+    }
+
+    @Override
+    public boolean putIfAbsent(String key, String value) {
+      return values.putIfAbsent(key, deflate(value)) == null;
+    }
+
+    @Override
+    public java.util.Optional<String> get(String key) {
+      return java.util.Optional.ofNullable(values.get(key)).map(DeflatedDocumentStore::inflate);
+    }
+
+    @Override
+    public boolean contains(String key) {
+      return values.containsKey(key);
+    }
+
+    @Override
+    public boolean delete(String key) {
+      return values.remove(key) != null;
+    }
+
+    @Override
+    public List<String> keysWithPrefix(String prefix) {
+      return List.copyOf(values.subMap(prefix, prefix + Character.MAX_VALUE).keySet());
+    }
+
+    @Override
+    public int size() {
+      return values.size();
+    }
+
+    @Override
+    public void clear() {
+      values.clear();
+    }
+
+    @Override
+    public void close() {
+      values.clear();
+    }
+
+    private static byte[] deflate(String value) {
+      var deflater = new java.util.zip.Deflater(java.util.zip.Deflater.BEST_SPEED);
+      try {
+        deflater.setInput(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        deflater.finish();
+        var out = new java.io.ByteArrayOutputStream();
+        var buffer = new byte[1 << 16];
+        while (!deflater.finished()) {
+          out.write(buffer, 0, deflater.deflate(buffer));
+        }
+        return out.toByteArray();
+      } finally {
+        deflater.end();
+      }
+    }
+
+    private static String inflate(byte[] value) {
+      var inflater = new java.util.zip.Inflater();
+      try {
+        inflater.setInput(value);
+        var out = new java.io.ByteArrayOutputStream();
+        var buffer = new byte[1 << 16];
+        while (!inflater.finished()) {
+          var read = inflater.inflate(buffer);
+          if (read == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+            throw new IllegalStateException("truncated deflate stream");
+          }
+          out.write(buffer, 0, read);
+        }
+        return out.toString(java.nio.charset.StandardCharsets.UTF_8);
+      } catch (java.util.zip.DataFormatException e) {
+        throw new IllegalStateException("corrupt deflate stream", e);
+      } finally {
+        inflater.end();
+      }
+    }
+  }
 
   /** One write: a record's id, content, claim key (or none) and valid-from instant. */
   record Write(String id, String content, Map<String, String> claim, Instant at) {}
@@ -223,11 +327,13 @@ public final class StaleTierSweep {
       var scope = MemoryScope.of("bench", segment.id());
       // No text index: admission never reads it (MemoryStore.decide reads the content-hash,
       // claim-key and vector indexes), and BM25 keeps a term-frequency map per stored version,
-      // which
-      // the verbatim summariser's re-derived globals (up to a whole context each) do not fit.
+      // which the verbatim summariser's re-derived globals (up to a whole context each) do not
+      // fit. The documents are kept deflated for the same reason; what the store reads back is
+      // byte for byte what it wrote.
+      var documents = new DeflatedDocumentStore();
       try (var store =
           new MemoryStore(
-              new InMemoryDocumentStore(),
+              documents,
               new BruteForceVectorIndex(DIMENSION),
               null,
               RetrievalSettings.defaults())) {
@@ -267,8 +373,30 @@ public final class StaleTierSweep {
             segment.writes().size(),
             calls.get());
 
+        // Read one record at a time, keeping a closed summary's metadata and validity but not its
+        // text, which the measurement never reads: after the fix the store holds thousands of
+        // whole-context globals, and MemoryStore.records materialises all of them at once.
         var records = new HashMap<String, MemoryRecord>();
-        store.records(scope).forEach(record -> records.put(record.id(), record));
+        for (var key : documents.keysWithPrefix(RECORD_KEY_PREFIX)) {
+          var record = MemoryRecordCodec.decode(documents.get(key).orElseThrow());
+          if (record.scope().segmentKey().equals(scope.segmentKey())) {
+            records.put(
+                record.id(),
+                levelOf(record.typeId()) != null && !current(record)
+                    ? record.withContent(CLOSED_SUMMARY_TEXT)
+                    : record);
+          }
+        }
+        if (records.size() != store.size()) {
+          throw new IllegalStateException(
+              "read "
+                  + records.size()
+                  + " records under '"
+                  + RECORD_KEY_PREFIX
+                  + "' but the store holds "
+                  + store.size()
+                  + ": MemoryStore's record key prefix has changed");
+        }
         var summaries = new LinkedHashMap<String, List<String>>();
         LEVELS.forEach(level -> summaries.put(level, new ArrayList<>()));
         var condensed = new LinkedHashSet<String>();
