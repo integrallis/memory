@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The published schema, the command reference and the completion script are all checked against the
@@ -76,6 +77,44 @@ class SchemaDriftTest {
     var mentioned = Pattern.compile("`(--[a-z][a-z-]*)").matcher(reference);
     while (mentioned.find()) {
       assertThat(defined).as("documented flag " + mentioned.group(1)).contains(mentioned.group(1));
+    }
+  }
+
+  /**
+   * The exit codes are published three times: the enum (and the help footer built from it), the
+   * schema, and the reference's table. All three must list the same codes under the same names, in
+   * the same order, so a script reading any one of them branches on what the CLI actually returns.
+   */
+  @Test
+  void theExitCodesAgreeAcrossTheEnumTheSchemaAndTheReference() throws Exception {
+    var expected = new ArrayList<String>();
+    for (var code : ExitCode.values()) {
+      expected.add(code.code() + " " + code.name());
+    }
+
+    var schema = new ArrayList<String>();
+    JsonMapper.builder()
+        .build()
+        .readTree(Files.readString(DOCS.resolve("schema.json")))
+        .get("exitCodes")
+        .forEach(c -> schema.add(c.get("code").asInt() + " " + c.get("name").asString()));
+    assertThat(schema).as("docs/cli/schema.json exitCodes").isEqualTo(expected);
+
+    var reference = Files.readString(DOCS.resolve("README.md"));
+    var start = reference.indexOf("\n## Exit codes\n");
+    assertThat(start).as("the reference has an Exit codes section").isNotNegative();
+    var end = reference.indexOf("\n## ", start + 1);
+    var section = reference.substring(start, end < 0 ? reference.length() : end);
+    var table = new ArrayList<String>();
+    var row = Pattern.compile("(?m)^\\| (\\d+) \\| `([A-Z_]+)` \\|").matcher(section);
+    while (row.find()) {
+      table.add(row.group(1) + " " + row.group(2));
+    }
+    assertThat(table).as("docs/cli/README.md exit-code table").isEqualTo(expected);
+
+    var help = CliRun.in(home, "--help").out();
+    for (var code : ExitCode.values()) {
+      assertThat(help).as("help footer").contains("  " + code.code() + "  " + code.meaning());
     }
   }
 

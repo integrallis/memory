@@ -30,6 +30,10 @@
     "code" : 6,
     "name" : "NOT_FOUND",
     "meaning" : "not found: no such memory, profile or resource"
+  }, {
+    "code" : 7,
+    "name" : "BUSY",
+    "meaning" : "busy: the store is locked by another writer; retry when it finishes"
   } ],
   "environment" : [ {
     "name" : "MEMORY_HOME",
