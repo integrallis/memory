@@ -10,7 +10,7 @@ input <projects>/memory-datasets/cache/longmemeval-index-expansion/merged_cache_
 counts {"facts": 68639, "gold_turns": 253, "gold_user_turns_with_facts": 251, "malformed_fact_entries": 0, "records_scanned": 125, "repeated_turn_ids": 42, "scored": 119, "skipped_no_flagged_turn": 6, "turns": 58843, "user_turns": 30734, "user_turns_with_facts": 17960}
 wrote <projects>/memory-datasets/cache/c3c5-2026-11-08/longmemeval-s.jsonl sha256 df66d26280c39e61e9a471bc8c3ae48cd779805afa789c6979d830a570421f59
 Using the latest cached version of the dataset since ai-hyz/MemoryAgentBench couldn't be found on the Hugging Face Hub (offline mode is enabled).
-Found the latest cached dataset configuration 'default' at /Users/briansam-bodden/.cache/huggingface/datasets/ai-hyz___memory_agent_bench/default/0.0.0/7ea066982b140a19337e17e60d45d4076e042faf (last modified on Wed Sep  2 21:12:59 2026).
+Found the latest cached dataset configuration 'default' at ~/.cache/huggingface/datasets/ai-hyz___memory_agent_bench/default/0.0.0/7ea066982b140a19337e17e60d45d4076e042faf (last modified on Wed Sep  2 21:12:59 2026).
   sample 0 factconsolidation_mh_6k: 5988 context tokens, 455 statements, 53 chunks, 100 questions
   sample 1 factconsolidation_mh_32k: 32330 context tokens, 2310 statements, 280 chunks, 100 questions
   sample 2 factconsolidation_mh_64k: 65462 context tokens, 4580 statements, 566 chunks, 100 questions
