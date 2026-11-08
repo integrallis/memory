@@ -38,7 +38,8 @@ import java.util.function.Supplier;
  * <p>Every mutation appends one line to the log and updates the index; reads never touch disk, so
  * retrieval keeps the in-memory store's characteristics. On open, the log replays into the index —
  * last write wins, deletions are tombstones — which is what makes a partially-written tail
- * harmless: a torn final line is dropped and everything before it stands.
+ * harmless: a torn final line is dropped, the log is cut back to the record before it, and
+ * everything before it stands. {@link #tornBytesDropped()} reports what was cut.
  *
  * <p>Records are length-prefixed exactly like the codecs, so no value — however adversarial,
  * including text containing newlines or mimicking the format — can be mistaken for a record
@@ -65,6 +66,7 @@ public final class FileDocumentStore implements DocumentStore {
   private BufferedWriter writer;
   private volatile boolean syncEveryWrite;
   private final boolean strictReplay;
+  private long tornBytesDropped;
 
   private record Entry(String value, Instant expiresAt) {
     boolean isExpiredAt(Instant now) {
@@ -104,6 +106,16 @@ public final class FileDocumentStore implements DocumentStore {
     } catch (IOException e) {
       throw new UncheckedIOException("cannot open document log at " + log, e);
     }
+  }
+
+  /**
+   * How many bytes of a torn final record opening this log cut off: 0 when the log ended at a
+   * complete record. A crash mid-append leaves such a tail; it is never applied, and the log is
+   * truncated to its last complete record (and the cut forced to the device) before anything is
+   * appended, so a later record cannot be glued onto it. Each repair is also logged at WARNING.
+   */
+  public long tornBytesDropped() {
+    return tornBytesDropped;
   }
 
   /** Whether every mutation forces the write to the device. Off by default; measure before on. */
@@ -376,45 +388,103 @@ public final class FileDocumentStore implements DocumentStore {
   }
 
   private void replay() throws IOException {
-    if (strictReplay && Files.size(log) > 0) {
-      try (var input = java.nio.channels.FileChannel.open(log, StandardOpenOption.READ)) {
-        var last = java.nio.ByteBuffer.allocate(1);
-        input.read(last, input.size() - 1);
-        if (last.array()[0] != '\n') {
-          throw new IllegalStateException("Structured document log has an unterminated record");
-        }
-      }
+    var bytes = Files.readAllBytes(log);
+    if (strictReplay && bytes.length > 0 && bytes[bytes.length - 1] != '\n') {
+      throw new IllegalStateException("Structured document log has an unterminated record");
     }
-    var lines = Files.readAllLines(log, StandardCharsets.UTF_8);
+    // Records are split on the newline byte, which never occurs inside a multi-byte UTF-8
+    // sequence, and each line is decoded strictly: a tear inside a character is an unreadable
+    // record, not a replacement character in a value.
+    var decoder = StandardCharsets.UTF_8.newDecoder();
     var replayed = 0;
-    for (var line : lines) {
-      if (line.isEmpty()) {
+    var start = 0;
+    while (start < bytes.length) {
+      var newline = indexOf(bytes, (byte) '\n', start);
+      var terminated = newline >= 0;
+      var end = terminated ? newline : bytes.length;
+      if (end == start) {
+        start = end + 1;
         continue;
       }
       try {
-        var cursor = new Cursor(line);
-        var kind = cursor.next();
-        var key = cursor.next();
-        var expiry = cursor.next();
-        var value = cursor.next();
-        if (strictReplay
-            && (!(PUT.equals(kind) || DELETE.equals(kind)) || cursor.at != line.length())) {
-          throw new IllegalArgumentException("Unknown operation or trailing record data");
+        if (!terminated) {
+          // Only the newline commits a record: an unterminated tail is torn even when its fields
+          // happen to parse, and a record appended after it would be glued onto it.
+          throw new IllegalArgumentException("unterminated final record");
         }
-        if (DELETE.equals(kind)) {
-          entries.remove(key);
-        } else {
-          entries.put(key, new Entry(value, expiry.isEmpty() ? null : Instant.parse(expiry)));
-        }
+        var line = decoder.decode(java.nio.ByteBuffer.wrap(bytes, start, end - start)).toString();
+        apply(line);
         replayed++;
-      } catch (RuntimeException torn) {
+      } catch (RuntimeException | java.nio.charset.CharacterCodingException torn) {
         // A crash can only tear the final record; anything earlier failing means real corruption.
-        if (strictReplay || replayed < lines.size() - 1) {
+        var last = !terminated || indexOfContent(bytes, end + 1) < 0;
+        if (strictReplay || !last) {
           throw new IllegalStateException(
               "document log corrupt at record " + (replayed + 1) + " of " + log, torn);
         }
+        repairTornTail(start, bytes.length - start, torn.getMessage());
+        return;
+      }
+      start = end + 1;
+    }
+  }
+
+  private void apply(String line) {
+    var cursor = new Cursor(line);
+    var kind = cursor.next();
+    var key = cursor.next();
+    var expiry = cursor.next();
+    var value = cursor.next();
+    if (strictReplay
+        && (!(PUT.equals(kind) || DELETE.equals(kind)) || cursor.at != line.length())) {
+      throw new IllegalArgumentException("Unknown operation or trailing record data");
+    }
+    if (DELETE.equals(kind)) {
+      entries.remove(key);
+    } else {
+      entries.put(key, new Entry(value, expiry.isEmpty() ? null : Instant.parse(expiry)));
+    }
+  }
+
+  /**
+   * Cuts the log back to the end of its last complete record and forces the cut to the device
+   * before anything is appended, so the next record starts on a line of its own (#229). Without the
+   * cut, the writer appended after the torn bytes and the next open refused the log.
+   */
+  private void repairTornTail(long goodLength, long dropped, String why) throws IOException {
+    try (var channel = java.nio.channels.FileChannel.open(log, StandardOpenOption.WRITE)) {
+      channel.truncate(goodLength);
+      channel.force(true);
+    }
+    this.tornBytesDropped = dropped;
+    System.getLogger(FileDocumentStore.class.getName())
+        .log(
+            System.Logger.Level.WARNING,
+            "document log {0}: dropped a torn final record of {1} bytes at offset {2} ({3});"
+                + " the log now ends at its last complete record",
+            log,
+            dropped,
+            goodLength,
+            why);
+  }
+
+  private static int indexOf(byte[] bytes, byte value, int from) {
+    for (var i = from; i < bytes.length; i++) {
+      if (bytes[i] == value) {
+        return i;
       }
     }
+    return -1;
+  }
+
+  /** The first byte at or after {@code from} that is not a newline, or -1 when there is none. */
+  private static int indexOfContent(byte[] bytes, int from) {
+    for (var i = from; i < bytes.length; i++) {
+      if (bytes[i] != '\n') {
+        return i;
+      }
+    }
+    return -1;
   }
 
   private Instant now() {
