@@ -69,7 +69,9 @@ import java.util.regex.Pattern;
  * benchmark-results/2026-11-07-derived-leak/README.md} (the {@code off}, {@code flag} and {@code
  * retire-exclusive} policies) and {@code
  * benchmark-results/2026-11-08-derived-leak-stage0/README.md} (stage 0: the serving arms B, C and
- * A-excise, collateral loss and gold at a fixed budget).
+ * A-excise, collateral loss and gold at a fixed budget) and {@code
+ * benchmark-results/2026-11-08-derived-leak-stage0b/README.md} (stage 0b: the same arms on a forget
+ * set disjoint from stage 0's, with collateral split by where the gold evidence lies).
  *
  * <p>The stage 0 arms are measurement arms that exist only here. They run over a store whose
  * production policy is {@code off} and act on it from outside: no production default or behaviour
@@ -77,7 +79,9 @@ import java.util.regex.Pattern;
  *
  * <p>Deterministic: a verbatim summariser, a feature-hashing embedder, no model, no network and no
  * clock read. Arguments: output JSON, LongMemEval-S file, LoCoMo-10 file, the arms to run
- * (comma-separated), and optionally the protocol path recorded in the output.
+ * (comma-separated), and optionally the protocol path recorded in the output. The system properties
+ * {@code leak.seed} and {@code leak.excludeSeed} select the sample (see {@link Sampling}); with
+ * neither set the sample is stage 0's.
  */
 public final class DerivedLeakSweep {
 
@@ -138,6 +142,21 @@ public final class DerivedLeakSweep {
 
   private DerivedLeakSweep() {}
 
+  /**
+   * Which questions are sampled. {@code seed} shuffles the eligible list; when {@code excludeSeed}
+   * is set, the sample that seed draws (stage 0's, for 267) is drawn first and removed from the
+   * pool together with every question whose gold shares a turn with it, so the new forget set is
+   * disjoint from the earlier one (stage 0b). The sample size stays 10 % (rounded up) of the whole
+   * eligible list either way.
+   */
+  record Sampling(long seed, Long excludeSeed) {
+    static final Sampling STAGE0 = new Sampling(SEED, null);
+
+    static Sampling fromSystemProperties() {
+      return new Sampling(Long.getLong("leak.seed", SEED), Long.getLong("leak.excludeSeed"));
+    }
+  }
+
   /** One question: its text, normalised answer and gold turn ids. */
   record Question(String id, String text, String answer, List<String> gold) {}
 
@@ -164,12 +183,17 @@ public final class DerivedLeakSweep {
     var out = Path.of(args[0]);
     var arms = List.of(args[3].split(","));
     arms.forEach(DerivedLeakSweep::storePolicy);
-    var datasets = List.of(longMemEval(Path.of(args[1])), locomo(Path.of(args[2])));
+    var sampling = Sampling.fromSystemProperties();
+    var datasets =
+        List.of(longMemEval(Path.of(args[1]), sampling), locomo(Path.of(args[2]), sampling));
     var result = new LinkedHashMap<String, Object>();
     result.put(
         "protocol",
         args.length == 5 ? args[4] : "benchmark-results/2026-11-07-derived-leak/README.md");
-    result.put("seed", SEED);
+    result.put("seed", sampling.seed());
+    if (sampling.excludeSeed() != null) {
+      result.put("excludeSeed", sampling.excludeSeed());
+    }
     result.put("sample", SAMPLE);
     result.put("k", K);
     result.put("summariser", "verbatim (join with newline)");
@@ -262,6 +286,15 @@ public final class DerivedLeakSweep {
     int presentBefore;
     int collateralAll;
     int collateralAllOnlyForgotten;
+    int expectedPopulation;
+    int expectedPresentBefore;
+    int expectedLossAll;
+    int expectedLossTopK;
+    int evidencePopulation;
+    int evidencePresentBefore;
+    int evidenceCollateralAll;
+    int evidenceCollateralAllAnswerOnlyForgotten;
+    int evidenceCollateralTopK;
     int top10Before;
     int collateralTopK;
     int goldTopKAfter;
@@ -304,6 +337,24 @@ public final class DerivedLeakSweep {
     cell.put("collateralLossAll", tally.collateralAll);
     cell.put("collateralLossAllOnlyForgotten", tally.collateralAllOnlyForgotten);
     cell.put("collateralRateAll", rate(tally.collateralAll, tally.population));
+    // Stage 0b: the same losses split by the question's gold evidence. "Expected" losses are of
+    // questions whose every gold turn was forgotten; collateral is every other loss, over the
+    // questions with at least one live gold turn.
+    cell.put("expectedPopulation", tally.expectedPopulation);
+    cell.put("expectedPresentBefore", tally.expectedPresentBefore);
+    cell.put("expectedLossAll", tally.expectedLossAll);
+    cell.put("expectedLossTopK", tally.expectedLossTopK);
+    cell.put("evidenceCollateralPopulation", tally.evidencePopulation);
+    cell.put("evidenceCollateralPresentBefore", tally.evidencePresentBefore);
+    cell.put("evidenceCollateralLossAll", tally.evidenceCollateralAll);
+    cell.put(
+        "evidenceCollateralLossAllAnswerOnlyForgotten",
+        tally.evidenceCollateralAllAnswerOnlyForgotten);
+    cell.put(
+        "evidenceCollateralRateAll", rate(tally.evidenceCollateralAll, tally.evidencePopulation));
+    cell.put("evidenceCollateralLossTopK", tally.evidenceCollateralTopK);
+    cell.put(
+        "evidenceCollateralRateTopK", rate(tally.evidenceCollateralTopK, tally.evidencePopulation));
     cell.put("collateralTop10Before", tally.top10Before);
     cell.put("collateralLossTopK", tally.collateralTopK);
     cell.put("collateralRateTopK", rate(tally.collateralTopK, tally.population));
@@ -502,8 +553,19 @@ public final class DerivedLeakSweep {
         tally.population++;
         var wasPresent = presentBefore.get(other.id());
         var wasTop = top10Before.get(other.id());
+        var goldOnlyForgotten = forgotten.containsAll(other.gold());
+        if (goldOnlyForgotten) {
+          tally.expectedPopulation++;
+        } else {
+          tally.evidencePopulation++;
+        }
         if (wasPresent) {
           tally.presentBefore++;
+          if (goldOnlyForgotten) {
+            tally.expectedPresentBefore++;
+          } else {
+            tally.evidencePresentBefore++;
+          }
         }
         if (wasTop) {
           tally.top10Before++;
@@ -517,8 +579,17 @@ public final class DerivedLeakSweep {
               carriers.add(record.id());
             }
           }
-          if (!carriers.isEmpty() && forgotten.containsAll(carriers)) {
+          var answerOnlyForgotten = !carriers.isEmpty() && forgotten.containsAll(carriers);
+          if (answerOnlyForgotten) {
             tally.collateralAllOnlyForgotten++;
+          }
+          if (goldOnlyForgotten) {
+            tally.expectedLossAll++;
+          } else {
+            tally.evidenceCollateralAll++;
+            if (answerOnlyForgotten) {
+              tally.evidenceCollateralAllAnswerOnlyForgotten++;
+            }
           }
         }
         var top = after.top(store, scope, other, segment.askedAt(), embeddings);
@@ -529,6 +600,11 @@ public final class DerivedLeakSweep {
         }
         if (wasTop && !nowTop) {
           tally.collateralTopK++;
+          if (goldOnlyForgotten) {
+            tally.expectedLossTopK++;
+          } else {
+            tally.evidenceCollateralTopK++;
+          }
         }
       }
 
@@ -875,15 +951,50 @@ public final class DerivedLeakSweep {
    * of stage 0. The sampled ids are listed in the notes so the forget set can be checked.
    */
   static List<Segment> sample(List<Segment> segments, Map<String, Object> notes) {
+    return sample(segments, notes, Sampling.STAGE0);
+  }
+
+  static List<Segment> sample(
+      List<Segment> segments, Map<String, Object> notes, Sampling sampling) {
     var eligible = new ArrayList<String>();
+    var goldTurns = new HashMap<String, List<String>>();
     for (var segment : segments) {
       for (var question : segment.questions()) {
-        eligible.add(segment.id() + "\u0000" + question.id());
+        var key = segment.id() + "\u0000" + question.id();
+        eligible.add(key);
+        goldTurns.put(
+            key, question.gold().stream().map(turn -> segment.id() + "\u0000" + turn).toList());
       }
     }
-    var shuffled = new ArrayList<>(eligible);
-    Collections.shuffle(shuffled, new Random(SEED));
-    var keep = new HashSet<>(shuffled.subList(0, (int) Math.ceil(eligible.size() * SAMPLE)));
+    var count = (int) Math.ceil(eligible.size() * SAMPLE);
+    var pool = eligible;
+    if (sampling.excludeSeed() != null) {
+      var earlier = draw(eligible, sampling.excludeSeed(), count);
+      var earlierTurns = new HashSet<String>();
+      earlier.forEach(key -> earlierTurns.addAll(goldTurns.get(key)));
+      var excludedIds = new ArrayList<String>();
+      var overlapping = 0;
+      pool = new ArrayList<>();
+      for (var key : eligible) {
+        if (earlier.contains(key)) {
+          excludedIds.add(key.substring(key.indexOf('\u0000') + 1));
+        } else if (goldTurns.get(key).stream().anyMatch(earlierTurns::contains)) {
+          overlapping++;
+        } else {
+          pool.add(key);
+        }
+      }
+      if (pool.size() < count) {
+        throw new IllegalStateException(
+            "fresh pool of " + pool.size() + " cannot supply a sample of " + count);
+      }
+      notes.put("excludeSeed", sampling.excludeSeed());
+      notes.put("excludedSampledQuestionIds", excludedIds);
+      notes.put("excludedForgottenTurns", earlierTurns.size());
+      notes.put("excludedForGoldOverlap", overlapping);
+      notes.put("freshPool", pool.size());
+    }
+    var keep = draw(pool, sampling.seed(), count);
     notes.put("eligible", eligible.size());
     notes.put("sampled", keep.size());
     var out = new ArrayList<Segment>();
@@ -914,9 +1025,20 @@ public final class DerivedLeakSweep {
     return out;
   }
 
+  /** The first {@code count} of {@code keys} after a shuffle seeded with {@code seed}. */
+  private static Set<String> draw(List<String> keys, long seed, int count) {
+    var shuffled = new ArrayList<>(keys);
+    Collections.shuffle(shuffled, new Random(seed));
+    return new HashSet<>(shuffled.subList(0, count));
+  }
+
   // --- datasets ------------------------------------------------------------
 
   static Dataset longMemEval(Path file) {
+    return longMemEval(file, Sampling.STAGE0);
+  }
+
+  static Dataset longMemEval(Path file, Sampling sampling) {
     var mapper = new ObjectMapper();
     var segments = new ArrayList<Segment>();
     var questions = 0;
@@ -978,11 +1100,15 @@ public final class DerivedLeakSweep {
     notes.put("sha256", sha256(file));
     notes.put("questions", questions);
     notes.put("questionsWithoutGold", noGold);
-    var sampled = sample(segments, notes);
+    var sampled = sample(segments, notes, sampling);
     return new Dataset("longmemeval-s", sampled, notes);
   }
 
   static Dataset locomo(Path file) {
+    return locomo(file, Sampling.STAGE0);
+  }
+
+  static Dataset locomo(Path file, Sampling sampling) {
     JsonNode root;
     try {
       root = new ObjectMapper().readTree(file.toFile());
@@ -1052,7 +1178,7 @@ public final class DerivedLeakSweep {
     notes.put("questions", items);
     notes.put("questionsWithoutResolvableEvidence", withoutEvidence);
     notes.put("questionsWithoutAnswer", withoutAnswer);
-    var sampled = sample(segments, notes);
+    var sampled = sample(segments, notes, sampling);
     return new Dataset("locomo10", sampled, notes);
   }
 
