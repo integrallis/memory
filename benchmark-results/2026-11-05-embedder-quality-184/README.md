@@ -179,7 +179,7 @@ again from the start against those caches, and every log prints its cache hits a
   place of the working-tree copy. All five `markerCoordinate`s and licenses are identical to the
   table above. All four candidates are `qualified: true` in `embedding-qualifications.json`.
 - **`run-184.sh` data root.** When the checkout is a worktree, `$repo/..` is
-  `.claude/worktrees/`. That directory holds a stray `memory-datasets/` with only a dataset
+  `<worktrees>/`. That directory holds a stray `memory-datasets/` with only a dataset
   download in it, so the old existence check accepted it. Runs would then have re-embedded
   everything into an empty cache and failed to find HotpotQA. The script now prefers
   `PROJECTS_DIR`, and it refuses to start unless both the reference repositories and the q184
@@ -252,7 +252,7 @@ Machine: the i7-9750H laptop above, shared, load average 18–90 during the runs
   tier is the exception: its HotpotQA miss (0.9100 < 0.923) already fails it. Measuring them needs
   the dedicated box of ModelJars#275, or a quiet machine. That is "not done yet", not "cannot be
   done".
-- **`checkpointDir`.** The stray `.claude/worktrees/memory-datasets/cache/` comes from the Gradle
+- **`checkpointDir`.** The stray `<worktrees>/memory-datasets/cache/` comes from the Gradle
   property `memory.bench.checkpointDir`. Only `IndexRecallGate` reads it, and `DatasetSweep` does
   not. It played no part in these runs.
 

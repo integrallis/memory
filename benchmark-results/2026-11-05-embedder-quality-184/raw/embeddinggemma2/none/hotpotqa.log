@@ -35,5 +35,5 @@ fusion
   rrfK=60                   0.918    0.954   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
   rrfK=200                  0.918    0.954   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
 
-Per-query outcomes: <projects>/memory/.claude/worktrees/agent-a7998a35393ea0564/benchmark-results/2026-11-05-embedder-quality-184/raw/embeddinggemma2/none/hotpotqa.tsv (1400 rows)
+Per-query outcomes: <worktree>/benchmark-results/2026-11-05-embedder-quality-184/raw/embeddinggemma2/none/hotpotqa.tsv (1400 rows)
 === 2026-11-08T04:12:39Z OK: retrievers fusion ===
