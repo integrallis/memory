@@ -410,7 +410,7 @@ questions: 500 of 500
 [probe] judge gpt-4o-2024-08-06 served under that name
 [config] build=0.0.1-SNAPSHOT  retrieval=hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off  graphHops=0  narrateExpansion=true  embedder=gemma  embedderWorkers=2  rerank=false  facts=false  canonicalPredicates=true  vocabulary=none  summarizer=false  consolidation=false  persistence=/private/tmp/work-501/-Users-briansam-bodden-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/run78-data  index=VectorCollectionIndex  admission=exactDedup=true contradictionDetection=true semanticDedup=true@0.9  supersede=true  lastWriteWins=false  trust=uniform(REPORTED)  trunks=strategy=fixed maxHops=3 maxClaims=40  auditJournal=off  erasure=disabled  erasureAuthority=none (every call refused)
 [config] verified: facts=false, graphHops=0, embedder=gemma
-[resume] 400 questions kept from /Users/briansam-bodden/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac/partial_LongMemEval-S_lme-oracle-control-r1.json; 100 to go
+[resume] 400 questions kept from ~/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac/partial_LongMemEval-S_lme-oracle-control-r1.json; 100 to go
 [401/500] eac54adc temporal-reasoning         yes  turns=12 rounds=12 16.6s
 [402/500] gpt4_7ddcf75f temporal-reasoning         yes  turns=6 rounds=6 5.3s
 [403/500] gpt4_a2d1d1f6 temporal-reasoning         yes  turns=6 rounds=6 4.6s
@@ -520,6 +520,6 @@ LongMemEval-S judged-oracle: judged accuracy 77.20  task-averaged 77.20  abstent
   single-session-user           97.14  (n=70)
   temporal-reasoning            75.19  (n=133)
 ingest: 1167 turns in 764.5s (1.53 turns/s)
-saved: /Users/briansam-bodden/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac/results_LongMemEval-S_20261102_080105.json
-hypotheses (benchmark jsonl): /Users/briansam-bodden/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac/hypotheses_lme-oracle-control-r1.jsonl
-judged (evaluate_qa.py format): /Users/briansam-bodden/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac/judged_lme-oracle-control-r1.jsonl
+saved: ~/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac/results_LongMemEval-S_20261102_080105.json
+hypotheses (benchmark jsonl): ~/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac/hypotheses_lme-oracle-control-r1.jsonl
+judged (evaluate_qa.py format): ~/Code/java-ai/projects/memory-78/benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac/judged_lme-oracle-control-r1.jsonl

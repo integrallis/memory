@@ -14,6 +14,6 @@ ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 root@"$ip" '
 scp -q "$jar" root@"$ip":/root/memory-server.jar
 rsync -az --exclude __pycache__ --exclude results "$harness"/ root@"$ip":/root/harness/
 scp -q "$(dirname "$harness")/vps/runarm.sh" root@"$ip":/root/harness/runarm.sh   # the observable, honest-exit wrapper
-grep '^OPENAI_API_KEY=' /Users/briansam-bodden/Code/java-ai/projects/.env | cut -d= -f2- | \
+grep '^OPENAI_API_KEY=' ~/Code/java-ai/projects/.env | cut -d= -f2- | \
   ssh root@"$ip" 'umask 077; cat > /root/.openai_key; chmod 600 /root/.openai_key'
 ssh root@"$ip" "printf '%s\n' 'sha256=$(shasum -a 256 "$jar" | cut -d" " -f1)' 'source=chore/deps-2026-10-31 on main 655462a + uncommitted gradle.properties bump' 'deployed=$(date -u +%FT%TZ)' > /root/deployed.txt; cat /root/deployed.txt"
