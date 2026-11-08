@@ -164,7 +164,7 @@ public final class Consolidation {
    *       before consolidation was switched on, those memories are pending as well.
    * </ul>
    */
-  private void rebuildFromStore() {
+  private synchronized void rebuildFromStore() {
     var records = new ArrayList<>(backend.records());
     records.sort(IN_ORDER);
     var sections = new ArrayList<MemoryRecord>();
