@@ -67,7 +67,13 @@ public record ReviewItem(
      * KEEP_INCUMBENT and DISMISS reject it, keeping the current generation; KEEP_BOTH does not
      * apply.
      */
-    PROPOSAL
+    PROPOSAL,
+    /**
+     * A derived record whose source was retired while it stayed current (#267). The candidate is
+     * the derived record, {@code derivedFrom} its sources; accepting or keeping it clears the mark,
+     * dismissing it retires it.
+     */
+    STALE_SOURCE
   }
 
   /** Whether the item still awaits a decision. */

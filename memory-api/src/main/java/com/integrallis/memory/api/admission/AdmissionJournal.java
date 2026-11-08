@@ -152,7 +152,13 @@ public interface AdmissionJournal {
      * who asked, why, the selector, the state hash and how many memories were retired. Each retired
      * memory also wrote its own RETIRED line; this one ties them together.
      */
-    FORGET_APPLIED
+    FORGET_APPLIED,
+    /**
+     * A source of this derived record was retired and the record was left current (#267): it is
+     * marked {@code staleSource} naming the source, and a {@code STALE_SOURCE} review item asks for
+     * it to be re-derived or retired. The entry's {@code otherId} is the retired source.
+     */
+    STALE_SOURCE
   }
 
   /**

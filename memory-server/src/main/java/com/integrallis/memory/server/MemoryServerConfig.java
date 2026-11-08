@@ -507,6 +507,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.index:vectors}") String indexKind,
       @Value("${memory.server.vectors.rebuild:false}") boolean rebuildVectors,
       @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
+      @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
       com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
@@ -606,6 +607,13 @@ public class MemoryServerConfig {
     // workload rather than the result: that corpus is single-valued almost everywhere, and on a
     // relation that genuinely holds many values last-write-wins destroys every value but the
     // newest. Declared cardinality remains the default authority for exactly that reason.
+    // What a summary or trunk does when a source it cites is retired (#267). Off by default: the
+    // issue's rule moves the default only on a zero exclusive leak rate AND an unchanged
+    // knowledge-update accuracy, and the accuracy arm has not been run.
+    memory
+        .engine()
+        .derivedSourcePolicy(
+            com.integrallis.memory.api.model.DerivedSourcePolicy.parse(derivedOnSourceRetired));
     if (lastWriteWins) {
       memory.engine().lastWriteWins(true);
       System.out.println(

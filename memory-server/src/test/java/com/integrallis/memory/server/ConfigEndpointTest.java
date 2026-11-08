@@ -79,6 +79,8 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.facts", is("false")))
         .andExpect(jsonPath("$.data.graphHops", is("3")))
         .andExpect(jsonPath("$.data.consolidation", is("false")))
+        .andExpect(jsonPath("$.data.derivedOnSourceRetired", is("off")))
+        .andExpect(jsonPath("$.data.derivedCascade").exists())
         .andExpect(
             jsonPath(
                 "$.data.compaction",

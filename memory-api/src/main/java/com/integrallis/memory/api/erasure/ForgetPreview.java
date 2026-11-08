@@ -32,6 +32,9 @@ import java.util.Objects;
  *
  * @param total how many memories matched, which may exceed the listed ids
  * @param state the segment's state hash the preview was taken at
+ * @param derived the current derived memories (summaries, trunks) the apply would flag or retire
+ *     because they cite a listed memory, under the store's derived-source policy (#267), so the
+ *     preview is the whole effect; empty under {@code off}
  */
 public record ForgetPreview(
     String previewId,
@@ -40,7 +43,8 @@ public record ForgetPreview(
     List<String> ids,
     int total,
     String state,
-    Instant at) {
+    Instant at,
+    List<String> derived) {
 
   public ForgetPreview {
     Objects.requireNonNull(previewId, "previewId");
@@ -49,5 +53,18 @@ public record ForgetPreview(
     ids = List.copyOf(Objects.requireNonNull(ids, "ids"));
     Objects.requireNonNull(state, "state");
     Objects.requireNonNull(at, "at");
+    derived = List.copyOf(Objects.requireNonNull(derived, "derived"));
+  }
+
+  /** A preview that touches no derived memory. */
+  public ForgetPreview(
+      String previewId,
+      MemoryScope scope,
+      String selector,
+      List<String> ids,
+      int total,
+      String state,
+      Instant at) {
+    this(previewId, scope, selector, ids, total, state, at, List.of());
   }
 }
