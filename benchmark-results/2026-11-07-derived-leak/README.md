@@ -116,8 +116,8 @@ writes `result-<label>.json` here and prints one line per cell. `memoryDatasets`
 
 ## Result (added after the run)
 
-Runs: `result-main.json` (commit `ff645ab`: the #268 changes and the harness, no #267 code, so
-only `off` exists) and `result-fix.json` (the #267 code of `0651399`, all three policies). The
+Runs: `result-main.json` (commit `126fa2b`: the #268 changes and the harness, no #267 code, so
+only `off` exists) and `result-fix.json` (the #267 code of `e678af3`, all three policies). The
 table is printed by `python3 summarize.py` from those two files.
 
 | run | dataset | tier | policy | sampled | leak k=all | exclusive | shared | leak k=10 | residual raw | marked stale | retired SOURCE_RETIRED | open stale items |
