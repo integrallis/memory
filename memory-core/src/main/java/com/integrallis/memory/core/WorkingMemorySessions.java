@@ -65,6 +65,12 @@ public final class WorkingMemorySessions {
 
   private static final char SEP = (char) 0x1F;
 
+  /**
+   * Present once a store's sessions have been re-saved without a store TTL. Outside the session key
+   * space ({@code "wm" + SEP}), so no session listing or sweep sees it.
+   */
+  private static final String MIGRATION_MARKER = "wm-migration" + SEP + "no-store-ttl";
+
   private final DocumentStore documents;
   private final MemoryStore longTerm;
   private final WorkingMemoryListener listener;
@@ -73,6 +79,7 @@ public final class WorkingMemorySessions {
   private final AtomicLong stagedExpired = new AtomicLong();
   private final AtomicLong stagedCleared = new AtomicLong();
   private final AtomicLong stagedOverwritten = new AtomicLong();
+  private final int storeTtlSessionsResaved;
 
   /**
    * What working memory has dropped without promoting since this instance started (#294).
@@ -103,6 +110,7 @@ public final class WorkingMemorySessions {
     this.documents = Objects.requireNonNull(documents, "documents");
     this.longTerm = Objects.requireNonNull(longTerm, "longTerm");
     this.listener = Objects.requireNonNull(listener, "listener");
+    this.storeTtlSessionsResaved = migrateStoreTtls();
   }
 
   /**
@@ -304,9 +312,48 @@ public final class WorkingMemorySessions {
     return sweep(KEY_KIND + SEP, now);
   }
 
-  /** Not yet implemented: always zero (red step of the store-TTL migration, #294 follow-up). */
+  /**
+   * How many live sessions this instance re-saved without a store TTL when it opened the store: an
+   * earlier build's sessions, migrated once (see {@link #migrateStoreTtls}). Zero once a store has
+   * been migrated.
+   */
   public int storeTtlSessionsResaved() {
-    return 0;
+    return storeTtlSessionsResaved;
+  }
+
+  /**
+   * Re-saves every live session without a store TTL, once per store (#294 follow-up). The build
+   * before #294 wrote each session with {@code documents.put(key, value, memory.ttl())}, so a
+   * session it left in a durable store would still be hidden by the store at that TTL, unreported.
+   *
+   * <p>The {@link DocumentStore} interface cannot say whether an entry carries a TTL; it can list
+   * the live keys and read their values, and {@code put(key, value)} replaces an entry with one
+   * that never expires. Re-saving the stored value unchanged is correct for every live session, TTL
+   * or not, so nothing is guessed; a marker entry makes it run once, so later opens append nothing.
+   * A session whose store TTL had already lapsed is hidden by the store and cannot be seen here.
+   */
+  private int migrateStoreTtls() {
+    if (documents.contains(MIGRATION_MARKER)) {
+      return 0;
+    }
+    var resaved = 0;
+    for (var key : documents.keysWithPrefix(KEY_KIND + SEP)) {
+      var value = documents.get(key);
+      if (value.isPresent()) {
+        documents.put(key, value.get());
+        resaved++;
+      }
+    }
+    documents.put(MIGRATION_MARKER, "resaved " + resaved + " live sessions without a store TTL");
+    if (resaved > 0) {
+      System.getLogger(WorkingMemorySessions.class.getName())
+          .log(
+              System.Logger.Level.INFO,
+              "re-saved {0} working-memory sessions an earlier build wrote with a store TTL, so"
+                  + " their expiry is observed (#294)",
+              resaved);
+    }
+    return resaved;
   }
 
   /** What has been dropped without promotion since this instance started. */
