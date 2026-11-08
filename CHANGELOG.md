@@ -102,6 +102,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   (#199). It used to index text only for records missing from the vector index, so after a restart
   with a persistent vector index (memory-server with `memory.server.index=vectors` and a data
   directory) the BM25 index stayed empty and hybrid recall was semantic-only.
+- `memory --server` names the embedded store's policy variables (`MEMORY_ADMISSION_*`,
+  `MEMORY_ISOLATION_*`) on stderr when they are set, instead of ignoring them silently: against a
+  server they configure nothing, since the server applies its own policy (#242). They are not
+  refused, because memory-server reads the same names and a shell that runs both is normal.
 - A policy property set beside a deployment profile is no longer discarded silently (#245, owner
   decision option B). The profile still wins; each of the twelve admission, isolation,
   validation, events and review properties whose value differs from the profile's is named in a

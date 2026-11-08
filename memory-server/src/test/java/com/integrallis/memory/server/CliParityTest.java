@@ -548,7 +548,12 @@ class CliParityTest {
     int exit;
     try (var outStream = new PrintStream(out, true, StandardCharsets.UTF_8);
         var errStream = new PrintStream(err, true, StandardCharsets.UTF_8)) {
-      var variables = new HashMap<>(STORE_POLICY);
+      // The store policy goes to embedded runs only: a remote run gets the same policy from the
+      // server it is booted with, and the CLI names embedded-only variables it ignores (#242).
+      var variables = new HashMap<String, String>();
+      if (!args.contains("--server")) {
+        variables.putAll(STORE_POLICY);
+      }
       variables.put("MEMORY_HOME", home.toString());
       // The server's API token (#187) in both modes: the embedded backend ignores it, and a
       // variable only one mode saw would make the two runs differ in more than their backend.

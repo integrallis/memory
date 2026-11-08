@@ -127,6 +127,11 @@ nothing is isolated. `config` reports the effective `writePolicy` and `isolation
 
 An invalid value is a usage error (exit 2).
 
+These variables govern only a store this process opens. With `--server` they configure nothing,
+since the server applies its own policy; when any is set, the CLI names it on stderr and carries
+on (memory-server reads the same names, so a shell that runs both is normal). Read the server's
+policy with `memory --server … config`.
+
 ### Remote mode
 
 Writes go through `/api/v1/memories` (`POST` to remember; `PUT` and `DELETE` on
