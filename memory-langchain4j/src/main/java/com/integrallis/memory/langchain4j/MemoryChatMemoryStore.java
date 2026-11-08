@@ -17,7 +17,6 @@ package com.integrallis.memory.langchain4j;
 
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
-import com.integrallis.memory.api.model.WorkingMemory;
 import com.integrallis.memory.core.WorkingMemorySessions;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
@@ -40,8 +39,9 @@ import java.util.concurrent.Executor;
  * which observes each AI Service invocation and leaves history with whatever store the application
  * already uses, the same layering the Spring AI adapter has. This store is for an application that
  * also wants the history window itself to live here. Do not combine the two on one session: this
- * store replaces the session with LangChain4j's window on every update, so it would overwrite what
- * the listener appended, and turns the window already holds would otherwise be written twice.
+ * store replaces the session's transcript with LangChain4j's window on every update, so it would
+ * overwrite what the listener appended, and turns the window already holds would otherwise be
+ * written twice.
  *
  * <p>Drop-in for any {@code MessageWindowChatMemory} or {@code TokenWindowChatMemory}: the
  * application keeps its own windowing policy and this becomes where the window lives — and, unlike
@@ -53,9 +53,12 @@ import java.util.concurrent.Executor;
  * ConversationScope}; the default parses {@code "tenant/subject/session"} and otherwise treats the
  * id as a session under a configured tenant and subject.
  *
- * <p>{@code updateMessages} replaces the stored conversation, because that is the contract
+ * <p>{@code updateMessages} replaces the stored transcript, because that is the contract
  * LangChain4j defines — it hands back the whole window after eviction. Replacement is the honest
  * implementation: appending would silently accumulate what the framework already decided to drop.
+ * Only the transcript is replaced ({@link WorkingMemorySessions#replaceMessages}): memories staged
+ * from turns that have since left the window stay staged until they are promoted, the session is
+ * cleared ({@code deleteMessages}), or it expires.
  *
  * <p>LangChain4j 1.20.0 added asynchronous counterparts ({@code getMessagesAsync}, {@code
  * updateMessagesAsync}, {@code deleteMessagesAsync}) whose defaults fail, and its asynchronous and
@@ -125,13 +128,14 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
   @Override
   public void updateMessages(Object memoryId, List<ChatMessage> messages) {
     Objects.requireNonNull(messages, "messages");
-    var scope = scopes.resolve(memoryId);
     var now = clock.instant();
-    var session = WorkingMemory.create(scope, now);
+    var window = new ArrayList<MemoryMessage>(messages.size());
     for (var message : messages) {
-      session = session.append(MemoryMessage.of(roleOf(message), textOf(message), now));
+      window.add(MemoryMessage.of(roleOf(message), textOf(message), now));
     }
-    sessions.save(session.touched(now));
+    // The transcript only (#294): the staging area, summary and data stay, so a window slide does
+    // not drop a staged candidate that was never promoted.
+    sessions.replaceMessages(scopes.resolve(memoryId), window, now);
   }
 
   @Override

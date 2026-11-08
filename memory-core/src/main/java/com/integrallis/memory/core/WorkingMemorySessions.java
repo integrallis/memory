@@ -188,8 +188,14 @@ public final class WorkingMemorySessions {
    * Stores the session, replacing whatever was stored at its scope. A staged memory the stored
    * session held and this one does not is reported as {@link Discard#OVERWRITTEN} (#294), and a
    * stored session that had already expired by this one's last activity as {@link Discard#EXPIRED}:
-   * a whole-session replacement, as a framework's history store writes one, must not drop a
-   * candidate unobserved.
+   * a whole-session replacement must not drop a candidate unobserved.
+   *
+   * <p>This is the explicit replace: the caller supplies the staging area too, as bulk import and
+   * replication do. A framework saving its history window means "save the messages", and uses
+   * {@link #replaceMessages}, which keeps the staging area; the adapters do. A read-modify-write
+   * through this method (read the session, change one field, save it back) keeps the staging area
+   * it read, so it reports {@link Discard#OVERWRITTEN} only for a candidate staged by a concurrent
+   * writer between its read and its save.
    */
   public void save(WorkingMemory memory) {
     Objects.requireNonNull(memory, "memory");
@@ -207,6 +213,44 @@ public final class WorkingMemorySessions {
       }
     }
     write(memory);
+  }
+
+  /**
+   * Replaces the session's transcript with {@code messages} and keeps everything else: the staging
+   * area, the summary, the data, the budget and the lifetime. This is what a framework's history
+   * store means by "save the messages" — LangChain4j's {@code ChatMemoryStore.updateMessages} hands
+   * back the whole window after every message — and it must not cost the staged memories: they
+   * leave working memory only through promotion, a clear, or expiry. Replacing the whole session
+   * instead dropped every staged candidate on each window slide.
+   *
+   * <p>A message equal in role and content to one the stored transcript holds is kept as stored,
+   * with its original timestamp and its consumed-by-extraction mark, matched one for one in order;
+   * so a turn still inside the window is not offered to extraction again, which would stage the
+   * same candidate twice now that staged candidates survive the save. An expired stored session is
+   * reported as {@link Discard#EXPIRED} and a fresh one started, as {@link #append} does.
+   *
+   * @return the session as stored
+   */
+  public WorkingMemory replaceMessages(
+      MemoryScope scope, List<MemoryMessage> messages, Instant now) {
+    Objects.requireNonNull(messages, "messages");
+    var current = get(scope, now).orElseGet(() -> WorkingMemory.create(scope, now));
+    var stored = new HashMap<String, java.util.ArrayDeque<MemoryMessage>>();
+    for (var message : current.messages()) {
+      stored.computeIfAbsent(identityOf(message), k -> new java.util.ArrayDeque<>()).add(message);
+    }
+    var next = new ArrayList<MemoryMessage>(messages.size());
+    for (var message : messages) {
+      var same = stored.get(identityOf(message));
+      next.add(same == null || same.isEmpty() ? message : same.poll());
+    }
+    var updated = current.withMessages(next).touched(now);
+    write(updated);
+    return updated;
+  }
+
+  private static String identityOf(MemoryMessage message) {
+    return message.role().name() + SEP + message.content();
   }
 
   /**

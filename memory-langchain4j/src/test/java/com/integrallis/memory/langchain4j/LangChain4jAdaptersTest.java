@@ -871,9 +871,7 @@ class LangChain4jAdaptersTest {
               .toList();
 
   private static String textOf(ChatMessage message) {
-    return message instanceof UserMessage user
-        ? user.singleText()
-        : ((AiMessage) message).text();
+    return message instanceof UserMessage user ? user.singleText() : ((AiMessage) message).text();
   }
 
   private void remember(String id, String content) {

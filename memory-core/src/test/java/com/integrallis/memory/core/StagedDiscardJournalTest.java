@@ -23,6 +23,7 @@ import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.extraction.WorkingMemoryListener;
 import com.integrallis.memory.api.extraction.WorkingMemoryListener.Discard;
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
@@ -336,6 +337,72 @@ class StagedDiscardJournalTest {
     assertThat(heard).extracting(Heard::reason).containsExactly(Discard.EXPIRED);
     assertThat(sessions.discards().sessionsExpired()).isEqualTo(1);
     assertThat(sessions.discards().stagedExpired()).isEqualTo(2);
+  }
+
+  // --- replacing the transcript keeps the staging area ----------------------------
+
+  @Test
+  void replacingTheMessagesKeepsTheStagingAreaSummaryAndDataAndDiscardsNothing() {
+    var at = T0.plusMillis(100);
+    sessions.save(
+        sessionWithTwoStaged(SESSION)
+            .append(MemoryMessage.user("I moved to Lisbon.", T0))
+            .withSummary("Jordan relocated.")
+            .withData("locale", "pt-PT"));
+
+    var stored =
+        sessions.replaceMessages(SESSION, List.of(MemoryMessage.user("Book me to Porto.", at)), at);
+
+    assertThat(stored.messages())
+        .extracting(MemoryMessage::content)
+        .containsExactly("Book me to Porto.");
+    assertThat(stored.staged()).extracting(MemoryRecord::id).containsExactly("x-a", "x-b");
+    assertThat(stored.summary()).contains("Jordan relocated.");
+    assertThat(stored.data()).containsEntry("locale", "pt-PT");
+    assertThat(stored.ttl()).isEqualTo(TTL);
+    assertThat(stored.createdAt()).isEqualTo(T0);
+    assertThat(stored.lastAccessedAt()).isEqualTo(at);
+    assertThat(sessions.get(SESSION, at)).contains(stored);
+    assertThat(heard).isEmpty();
+    assertThat(retired()).isEmpty();
+    assertThat(sessions.discards()).isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0));
+  }
+
+  @Test
+  void aMessageStillInTheWindowKeepsItsConsumedMarkAndTimestamp() {
+    var consumed = MemoryMessage.user("I moved to Lisbon.", T0).markPersisted(T0);
+    sessions.save(sessionWithTwoStaged(SESSION).append(consumed));
+    var at = T0.plusMillis(100);
+
+    var stored =
+        sessions.replaceMessages(
+            SESSION,
+            List.of(
+                MemoryMessage.user("I moved to Lisbon.", at),
+                MemoryMessage.user("I moved to Lisbon.", at)),
+            at);
+
+    // Matched one for one: the first copy is the stored, consumed turn; the second is new.
+    assertThat(stored.messages().get(0)).isEqualTo(consumed);
+    assertThat(stored.messages().get(1).isPersisted()).isFalse();
+    assertThat(stored.messages().get(1).createdAt()).isEqualTo(at);
+    assertThat(stored.unpersistedMessages()).hasSize(1);
+  }
+
+  @Test
+  void replacingTheMessagesOfAnExpiredSessionReportsItAsExpiredAndStartsAfresh() {
+    sessions.save(sessionWithTwoStaged(SESSION));
+    var later = T0.plusSeconds(1);
+    clock.set(later);
+
+    var stored =
+        sessions.replaceMessages(
+            SESSION, List.of(MemoryMessage.user("Hello again.", later)), later);
+
+    assertThat(stored.staged()).isEmpty();
+    assertThat(stored.createdAt()).isEqualTo(later);
+    assertThat(heard).extracting(Heard::reason).containsExactly(Discard.EXPIRED);
+    assertThat(sessions.discards().stagedOverwritten()).isZero();
   }
 
   // --- promotion is accounted for by admission -----------------------------------

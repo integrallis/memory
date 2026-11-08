@@ -105,6 +105,24 @@ public record WorkingMemory(
         scope, next, summary, staged, data, maxTokens, ttl, createdAt, lastAccessedAt);
   }
 
+  /**
+   * The same session with {@code newMessages} as its transcript: the summary, staging area, data,
+   * budget and lifetime are kept. The shape of a framework's history-window save, which hands back
+   * the whole window after evicting from it.
+   */
+  public WorkingMemory withMessages(List<MemoryMessage> newMessages) {
+    return new WorkingMemory(
+        scope,
+        Objects.requireNonNull(newMessages, "newMessages"),
+        summary,
+        staged,
+        data,
+        maxTokens,
+        ttl,
+        createdAt,
+        lastAccessedAt);
+  }
+
   /** Stages a candidate for later promotion; the transcript is untouched. */
   public WorkingMemory stage(MemoryRecord record) {
     var next = new ArrayList<>(staged);

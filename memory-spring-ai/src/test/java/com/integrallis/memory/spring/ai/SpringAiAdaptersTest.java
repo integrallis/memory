@@ -276,6 +276,80 @@ class SpringAiAdaptersTest {
     assertThat(promoted.admitted()).isEqualTo(1);
   }
 
+  /**
+   * #294 follow-up. Spring AI's history window lives in the application's own {@code
+   * ChatMemoryRepository}, and this adapter only appends turns; it has no whole-session save. So
+   * when Spring AI's window slides past the turns a staged memory came from, working memory is not
+   * touched, and the staged memory stays staged and promotable, with no discard reported. This pins
+   * that: a future repository adapter that replaced the session would fail it.
+   */
+  @Test
+  void stagedMemoriesSurviveSpringAisWindowSlidingPastTheTurnsThatProducedThem() {
+    var discards = new java.util.concurrent.CopyOnWriteArrayList<Object>();
+    var observed =
+        new WorkingMemorySessions(
+            new InMemoryDocumentStore(),
+            engine,
+            new com.integrallis.memory.api.extraction.WorkingMemoryListener() {
+              @Override
+              public void stagedDiscarded(
+                  MemoryScope session, Discard reason, List<MemoryRecord> discarded) {
+                discards.add(reason);
+              }
+            });
+    var capture =
+        ConversationCaptureAdvisor.builder()
+            .sessions(observed)
+            .session(SESSION)
+            .clock(CLOCK)
+            .build();
+    // The application's two-message history window, kept outside this library as Spring AI keeps
+    // it. Modelled here rather than with MessageWindowChatMemory, which Spring AI 2.1 marks for
+    // removal; what matters is that nothing in it reaches working memory.
+    var window = new java.util.ArrayDeque<String>();
+    var exchanges =
+        List.of(
+            List.of("I prefer window seats.", "Noted."), List.of("Book me to Porto.", "Booked."));
+    for (var i = 0; i < exchanges.size(); i++) {
+      var said = exchanges.get(i).get(0);
+      var answered = exchanges.get(i).get(1);
+      var advised = capture.before(requestSaying(said), null);
+      capture.after(answering(advised, answered), null);
+      window.addLast(said);
+      window.addLast(answered);
+      while (window.size() > 2) {
+        window.removeFirst();
+      }
+      if (i == 0) {
+        assertThat(
+                observed.extractAndStage(
+                    SESSION,
+                    (messages, now) ->
+                        messages.stream()
+                            .filter(m -> m.content().contains("prefer"))
+                            .map(
+                                m ->
+                                    com.integrallis.memory.api.extraction.ExtractedMemory.semantic(
+                                        m.content()))
+                            .toList(),
+                    T0))
+            .hasSize(1);
+      }
+    }
+
+    // The window slid past the turn the staged memory came from.
+    assertThat(window).containsExactly("Book me to Porto.", "Booked.");
+    assertThat(observed.get(SESSION, T0).orElseThrow().staged())
+        .extracting(MemoryRecord::content)
+        .containsExactly("I prefer window seats.");
+    assertThat(discards).isEmpty();
+    assertThat(observed.discards().stagedOverwritten()).isZero();
+    var promoted =
+        observed.promote(
+            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T0, true);
+    assertThat(promoted.admitted()).isEqualTo(1);
+  }
+
   // --- Recall --------------------------------------------------------------
 
   private void remember(String id, String content) {
