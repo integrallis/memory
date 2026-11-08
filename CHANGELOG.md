@@ -93,6 +93,22 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - An expired session now stays stored until it is read or swept, where the store's TTL used to
     hide it at once (and `FileDocumentStore` compaction dropped it). Sessions written by an earlier
     build still carry a store TTL and expire unreported.
+- Staged memories survive a LangChain4j history-window slide (#294 follow-up, owner decision
+  2026-11-08). `MemoryChatMemoryStore.updateMessages`, which LangChain4j calls with the whole
+  window after every message, replaced the whole session, so each slide dropped every staged
+  candidate (journalled `OVERWRITTEN` since #294, but still lost) along with the summary and the
+  session data.
+  - New `WorkingMemorySessions.replaceMessages(scope, messages, now)` replaces the transcript only
+    and keeps the staging area, summary, data, budget and lifetime; the LangChain4j store uses it.
+    Staged memories now leave working memory only through promotion, a clear or expiry.
+  - A message equal in role and content to a stored one keeps its stored timestamp and its
+    consumed-by-extraction mark (matched one for one, in order), so a turn still in the window is
+    not extracted and staged a second time.
+  - New `WorkingMemory.withMessages(List)`.
+  - `save` stays the explicit whole-session replace (bulk import, replication) and still reports
+    `OVERWRITTEN`. The Spring AI adapter has no whole-session save (it only appends), and the
+    server's budget save writes back the session it has just read, so neither dropped staged
+    memories; a test now pins the Spring AI case.
 - `memory --server` names the embedded store's policy variables (`MEMORY_ADMISSION_*`,
   `MEMORY_ISOLATION_*`) on stderr when they are set, instead of ignoring them silently: against a
   server they configure nothing, since the server applies its own policy (#242). They are not
