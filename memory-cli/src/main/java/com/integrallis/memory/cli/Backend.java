@@ -146,7 +146,11 @@ public interface Backend extends AutoCloseable {
    * @param parent the task it was opened under, if any
    * @param context what was recalled for it at open, best first
    */
-  record TaskBegun(String id, Optional<String> parent, List<CliRecord> context) {}
+  record TaskBegun(String id, Optional<String> parent, List<CliRecord> context) {
+    public TaskBegun {
+      context = List.copyOf(context);
+    }
+  }
 
   /**
    * A staged note.
