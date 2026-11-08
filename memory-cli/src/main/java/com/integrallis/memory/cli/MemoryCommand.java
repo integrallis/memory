@@ -42,6 +42,7 @@ import picocli.CommandLine.Spec;
       ReadCommands.History.class,
       ReadCommands.Log.class,
       ReadCommands.Blame.class,
+      TaskCommand.class,
       ConfigCommand.class,
       ProfileCommand.class,
       SchemaCommand.class,

@@ -98,6 +98,140 @@ public interface Backend extends AutoCloseable {
   /** The segment's journal as the principal may read it; empty when no journal is kept. */
   Optional<List<AdmissionJournal.Entry>> journal();
 
+  /**
+   * Opens a task scope (#292), or a child of {@code request.parent()}.
+   *
+   * @throws CliException not found (6) when the parent is not an open task
+   */
+  TaskBegun beginTask(TaskBegin request);
+
+  /**
+   * Stages a note in an open task.
+   *
+   * @throws CliException not found (6) when no open task has that id
+   */
+  TaskNoted noteTask(String taskId, String text, String type);
+
+  /**
+   * Reports a task's outcome and settles it.
+   *
+   * @throws CliException not found (6) when no open task has that id
+   */
+  TaskEnded endTask(TaskEnd request);
+
+  /**
+   * A task to open.
+   *
+   * @param parent the open task to nest it in, if any
+   * @param contextQuery what to recall once, at open, if anything
+   * @param contextLimit how many memories that recall returns at most
+   * @param onUnsettled {@code DISCARD} or {@code PROMOTE}, if not the default
+   */
+  record TaskBegin(
+      Optional<String> parent,
+      Optional<String> contextQuery,
+      int contextLimit,
+      Optional<String> onUnsettled) {
+    public TaskBegin {
+      Objects.requireNonNull(parent, "parent");
+      Objects.requireNonNull(contextQuery, "contextQuery");
+      Objects.requireNonNull(onUnsettled, "onUnsettled");
+    }
+  }
+
+  /**
+   * An opened task.
+   *
+   * @param id the task id
+   * @param parent the task it was opened under, if any
+   * @param context what was recalled for it at open, best first
+   */
+  record TaskBegun(String id, Optional<String> parent, List<CliRecord> context) {}
+
+  /**
+   * A staged note.
+   *
+   * @param taskId the task
+   * @param noteId the note's id
+   * @param staged how many notes the task now holds
+   */
+  record TaskNoted(String taskId, String noteId, int staged) {}
+
+  /**
+   * A task's end.
+   *
+   * @param taskId the task
+   * @param outcome {@code succeeded} or {@code failed}, or empty to settle with no outcome
+   * @param reason why it failed, if given
+   * @param authority who reported a success; present exactly when the outcome is succeeded
+   * @param command the check that was run, declared
+   * @param exitCode that check's exit code, declared
+   * @param reportHash a hash of the check's report, declared
+   */
+  record TaskEnd(
+      String taskId,
+      Optional<String> outcome,
+      Optional<String> reason,
+      Optional<WriteAuthority> authority,
+      Optional<String> command,
+      Optional<Integer> exitCode,
+      Optional<String> reportHash) {
+    public TaskEnd {
+      Objects.requireNonNull(taskId, "taskId");
+      Objects.requireNonNull(outcome, "outcome");
+      Objects.requireNonNull(reason, "reason");
+      Objects.requireNonNull(authority, "authority");
+      Objects.requireNonNull(command, "command");
+      Objects.requireNonNull(exitCode, "exitCode");
+      Objects.requireNonNull(reportHash, "reportHash");
+    }
+  }
+
+  /**
+   * What settling a task did, the fields of the library's {@code TaskResult} in both modes; absent
+   * values are null.
+   */
+  record TaskEnded(
+      String taskId,
+      String parentTaskId,
+      String outcome,
+      String settlement,
+      int staged,
+      int promoted,
+      int duplicates,
+      int refused,
+      int leftStanding,
+      int queuedForReview,
+      int merged,
+      int discarded,
+      String authority,
+      boolean outcomeGate,
+      boolean gateRefused,
+      String reason) {
+
+    /** The fields in order, as every output format writes them. */
+    java.util.Map<String, Object> fields() {
+      var map = new java.util.LinkedHashMap<String, Object>();
+      map.put("taskId", taskId);
+      map.put("parentTaskId", parentTaskId);
+      map.put("outcome", outcome);
+      map.put("settlement", settlement);
+      map.put("staged", staged);
+      map.put("promoted", promoted);
+      map.put("duplicates", duplicates);
+      map.put("refused", refused);
+      map.put("leftStanding", leftStanding);
+      map.put("queuedForReview", queuedForReview);
+      map.put("merged", merged);
+      map.put("discarded", discarded);
+      map.put("authority", authority);
+      map.put("outcomeGate", outcomeGate);
+      map.put("gateRefused", gateRefused);
+      map.put("reason", reason);
+      return map;
+    }
+  }
+
   @Override
   void close();
 
