@@ -254,14 +254,14 @@ class RemoteBackendTest {
 
   /**
    * The embedded store's policy variables configure a store this process opens; against a server
-   * they configure nothing, since the server applies its own policy. Refused rather than ignored,
-   * so a caller who set one does not believe it took effect.
+   * they configure nothing, since the server applies its own policy. Named on stderr rather than
+   * ignored silently, so a caller who set one does not believe it took effect, and not refused,
+   * because memory-server reads the same names and a shell running both is normal (#242).
    */
   @Test
-  @org.junit.jupiter.api.Disabled(
-      "#242: the server reads the same variable names, so refusing breaks a shell running both;"
-          + " refuse, warn or compare with the server's /config is an owner decision")
-  void anEmbeddedPolicyVariableIsRefusedAgainstAServer() {
+  void anEmbeddedPolicyVariableIsNamedAsIgnoredAgainstAServer() {
+    // #242: the server reads the same variable names, so a shell running both must keep working;
+    // the variable is not applied remotely, and the CLI now says so instead of staying silent.
     var run =
         CliRun.in(
             home,
@@ -271,8 +271,16 @@ class RemoteBackendTest {
             "config",
             "-o",
             "json");
-    assertThat(run.exit()).isEqualTo(ExitCode.USAGE.code());
-    assertThat(run.errorJson().get("message").asString())
-        .contains("MEMORY_ISOLATION_REQUIRE_AGENT");
+    assertThat(run.exit()).isEqualTo(ExitCode.OK.code());
+    assertThat(run.err())
+        .contains("MEMORY_ISOLATION_REQUIRE_AGENT")
+        .contains("server applies its own policy");
+  }
+
+  @Test
+  void noPolicyVariableMeansNoWarning() {
+    var run = CliRun.in(home, java.util.Map.of(), "--server", url(), "config", "-o", "json");
+    assertThat(run.exit()).isEqualTo(ExitCode.OK.code());
+    assertThat(run.err()).doesNotContain("server applies its own policy");
   }
 }
