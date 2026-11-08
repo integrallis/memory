@@ -173,19 +173,26 @@ def longmemeval(path, facts_path, out, limit=125):
     haystacks = []
     counts = dict(records_scanned=0, skipped_no_flagged_turn=0, scored=0, turns=0, user_turns=0,
                   user_turns_with_facts=0, facts=0, malformed_fact_entries=0, gold_turns=0,
-                  gold_user_turns_with_facts=0)
+                  gold_user_turns_with_facts=0, repeated_turn_ids=0)
     # LongMemEvalEvalSet.load(file, 0, limit, null): the limit bounds records scanned.
     for question in data[:limit]:
         counts["records_scanned"] += 1
-        turns, facts, gold = [], [], []
+        # Ordered maps keyed by id, as LongMemEvalEvalSet's LinkedHashMap: a session id repeated in
+        # one haystack (4 of questions 0-124) keeps its first position and takes the later text and
+        # time, and its gold flags are unioned. That is what #184's rows were measured on.
+        turns, facts, gold = {}, {}, {}
         for session_id, date, session in zip(question["haystack_session_ids"],
                                              question["haystack_dates"], question["haystack_sessions"]):
             when = lme_date(date)
             for t, turn in enumerate(session):
                 tid = f"{session_id}#{t}"
-                turns.append({"id": tid, "text": turn["role"] + ": " + turn["content"], "time": iso(when)})
+                if tid in turns:
+                    counts["repeated_turn_ids"] += 1
+                turns[tid] = {"id": tid, "text": turn["role"] + ": " + turn["content"], "time": iso(when)}
                 if turn.get("has_answer"):
-                    gold.append(tid)
+                    gold[tid] = True
+                for stale in [k for k in facts if k.startswith(tid + "~")]:
+                    del facts[stale]
                 if turn["role"] != "user":
                     continue  # LongMemEval expands user turns only (run_retrieval.py:261-266)
                 counts["user_turns"] += 1
@@ -196,7 +203,8 @@ def longmemeval(path, facts_path, out, limit=125):
                     if turn.get("has_answer"):
                         counts["gold_user_turns_with_facts"] += 1
                 for j, fact in enumerate(found):
-                    facts.append({"id": f"{tid}~f{j}", "text": fact, "sources": [tid], "time": iso(when)})
+                    facts[f"{tid}~f{j}"] = {"id": f"{tid}~f{j}", "text": fact, "sources": [tid], "time": iso(when)}
+        turns, facts, gold = list(turns.values()), list(facts.values()), list(gold)
         if not gold:
             counts["skipped_no_flagged_turn"] += 1
             continue

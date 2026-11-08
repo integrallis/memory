@@ -27,7 +27,7 @@ CHANNELS=hybrid,lexical-only
 expected() {
   case $1 in
     locomo) echo 6733e0e36b81b1c67a16a7d746b71e58b929fc2bffdd025d9328795f9803dc7b ;;
-    longmemeval-s) echo 3b2bb22e5d170fe64f5d8c9b8aa6c29b5ff0de81dc32973d0d27a43ed88b3346 ;;
+    longmemeval-s) echo df66d26280c39e61e9a471bc8c3ae48cd779805afa789c6979d830a570421f59 ;;
     mab-cr) echo 71f3137c9e0957bc7b362aa857c2854dfa691efc6fd4a6dcf740d8f940f9b547 ;;
   esac
 }

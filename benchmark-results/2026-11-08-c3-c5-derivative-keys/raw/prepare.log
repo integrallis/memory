@@ -1,0 +1,28 @@
+=== 2026-11-08T15:45:29Z START: prepare ===
+host=Brians-MacBook-Pro.local cpu=Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz commit=6b0d3b6 dirty=2
+input <projects>/memory-datasets/cache/locomo10.json sha256 79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4
+counts {"excluded_category5": 446, "gold_turn_union": 1430, "observations": 2541, "observations_without_source": 0, "questions": 1986, "scored": 1535, "summaries": 272, "turns": 5882, "without_resolvable_evidence": 5}
+unresolved evidence ids 5: ['conv-42/qa58/D10:19', 'conv-42/qa88/D', 'conv-43/qa18/D:11:26', 'conv-47/qa38/D4:36', 'conv-50/qa69/D30:05']
+unresolved observation source ids 0: []
+wrote <projects>/memory-datasets/cache/c3c5-2026-11-08/locomo.jsonl sha256 6733e0e36b81b1c67a16a7d746b71e58b929fc2bffdd025d9328795f9803dc7b
+input <projects>/memory-datasets/cache/longmemeval-s.json sha256 d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442
+input <projects>/memory-datasets/cache/longmemeval-index-expansion/merged_cache_turn-userfact_llama-3.1-8b-instruct_ICL.json sha256 0a98a789dd2dfe14a2768cee6dc0d9aa3ad0c86f45a2f7c62d0e91b42a92a4a6
+counts {"facts": 68639, "gold_turns": 253, "gold_user_turns_with_facts": 251, "malformed_fact_entries": 0, "records_scanned": 125, "repeated_turn_ids": 42, "scored": 119, "skipped_no_flagged_turn": 6, "turns": 58843, "user_turns": 30734, "user_turns_with_facts": 17960}
+wrote <projects>/memory-datasets/cache/c3c5-2026-11-08/longmemeval-s.jsonl sha256 df66d26280c39e61e9a471bc8c3ae48cd779805afa789c6979d830a570421f59
+Using the latest cached version of the dataset since ai-hyz/MemoryAgentBench couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'default' at /Users/briansam-bodden/.cache/huggingface/datasets/ai-hyz___memory_agent_bench/default/0.0.0/7ea066982b140a19337e17e60d45d4076e042faf (last modified on Wed Sep  2 21:12:59 2026).
+  sample 0 factconsolidation_mh_6k: 5988 context tokens, 455 statements, 53 chunks, 100 questions
+  sample 1 factconsolidation_mh_32k: 32330 context tokens, 2310 statements, 280 chunks, 100 questions
+  sample 2 factconsolidation_mh_64k: 65462 context tokens, 4580 statements, 566 chunks, 100 questions
+  sample 3 factconsolidation_mh_262k: 268023 context tokens, 18332 statements, 2311 chunks, 100 questions
+  sample 4 factconsolidation_sh_6k: 5988 context tokens, 455 statements, 53 chunks, 100 questions
+  sample 5 factconsolidation_sh_32k: 32330 context tokens, 2310 statements, 280 chunks, 100 questions
+  sample 6 factconsolidation_sh_64k: 65462 context tokens, 4580 statements, 566 chunks, 100 questions
+  sample 7 factconsolidation_sh_262k: 268023 context tokens, 18332 statements, 2311 chunks, 100 questions
+dataset ai-hyz/MemoryAgentBench revision 7ea066982b140a19337e17e60d45d4076e042faf
+counts {"chunks": 6420, "questions": 800, "samples": 8, "skipped_samples": [], "statements": 51354}
+wrote <projects>/memory-datasets/cache/c3c5-2026-11-08/mab-cr.jsonl sha256 71f3137c9e0957bc7b362aa857c2854dfa691efc6fd4a6dcf740d8f940f9b547
+sha ok locomo.jsonl 6733e0e36b81b1c67a16a7d746b71e58b929fc2bffdd025d9328795f9803dc7b
+sha ok longmemeval-s.jsonl df66d26280c39e61e9a471bc8c3ae48cd779805afa789c6979d830a570421f59
+sha ok mab-cr.jsonl 71f3137c9e0957bc7b362aa857c2854dfa691efc6fd4a6dcf740d8f940f9b547
+=== 2026-11-08T15:46:09Z OK: prepare ===
