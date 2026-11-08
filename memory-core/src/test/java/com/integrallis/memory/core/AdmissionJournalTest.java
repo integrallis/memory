@@ -129,6 +129,7 @@ class AdmissionJournalTest {
       journal.record(entry(outcome, "d"));
     }
 
+    // The eighteenth is a derived record left current after a source was retired (#267).
     // The sixteenth and seventeenth are a scoped forget (#85): its dry run, a read that does not
     // move the segment state it is bound to, and its apply, tying together the RETIRED lines.
     // The fifteenth is an accepted dreaming proposal (#29): the line tying together the lines its
@@ -148,8 +149,8 @@ class AdmissionJournalTest {
     // admission at all: the memory was already stored, and someone checked it. An outcome added
     // without a writer, or a decision added without an outcome, would leave an invisible hole in
     // the trail -- exactly the failure an audit log must not have.
-    assertThat(AdmissionJournal.Outcome.values()).hasSize(17);
-    assertThat(sink).hasSize(17);
+    assertThat(AdmissionJournal.Outcome.values()).hasSize(18);
+    assertThat(sink).hasSize(18);
   }
 
   private static AdmissionJournal.Entry forScope(long sequence, String scope, String subject) {

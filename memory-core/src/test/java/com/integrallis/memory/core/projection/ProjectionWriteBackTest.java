@@ -297,6 +297,32 @@ class ProjectionWriteBackTest {
   }
 
   @Test
+  void aDeletedFileRetiresTheSummaryDerivedOnlyFromItsRecord() throws IOException {
+    // #267: a retraction through a projected-file delete reaches what was derived from the record.
+    store.derivedSourcePolicy(
+        com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    store.remember(
+        com.integrallis.memory.api.model.MemoryRecord.create(
+            "build-summary",
+            ProjectionScenario.SCOPE,
+            com.integrallis.memory.api.model.MemoryType.PROCEDURAL,
+            "Summary: build before a pull request.",
+            Map.of("authority", "CONSOLIDATION", "derivedFrom", "build-before-pr"),
+            NOW.minusSeconds(60)),
+        new float[] {0, 0, 1});
+    Projection.render(store, ProjectionScenario.SCOPE, dir);
+    Files.delete(dir.resolve("build-before-pr.md"));
+
+    apply();
+
+    var summary = store.get(ProjectionScenario.SCOPE, "build-summary").orElseThrow();
+    assertThat(summary.validity().isOpenValidity()).isFalse();
+    assertThat(summary.validity().invalidations())
+        .singleElement()
+        .satisfies(c -> assertThat(c.reason().name()).isEqualTo("SOURCE_RETIRED"));
+  }
+
+  @Test
   void anEditUnderHistoryIsRefusedAndKept() throws IOException {
     edit("history/contact-preference-1.md", "prefers email", "prefers fax");
 
