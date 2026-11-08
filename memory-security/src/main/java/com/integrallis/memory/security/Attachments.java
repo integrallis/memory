@@ -18,6 +18,7 @@ package com.integrallis.memory.security;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.security.AccessMode;
 import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.store.DocumentStore;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -30,10 +31,55 @@ import java.util.concurrent.ConcurrentHashMap;
  * access policy exactly as before, and a read-only attachment refuses that principal's writes to
  * the scope. A read-only attachment cannot be widened by a later call — the point of fixing the
  * mode when a session starts is that nothing the session does afterwards can undo it.
+ *
+ * <p>Held in memory unless given a {@link DocumentStore}, in which case every attachment is written
+ * through to it and replayed when the next instance opens it, so a restart cannot widen a read-only
+ * attachment either (#222).
  */
 public final class Attachments {
 
+  /** The key prefix attachments are stored under in their document store. */
+  static final String KEY_PREFIX = "attachment:";
+
   private final Map<String, Map<String, AccessMode>> byPrincipal = new ConcurrentHashMap<>();
+  private final DocumentStore store;
+
+  /** Attachments held for the life of this instance only. */
+  public Attachments() {
+    this.store = null;
+  }
+
+  /**
+   * Attachments kept in {@code store}: those it already holds are in force now, and each new one is
+   * written to it before {@link #attach} returns.
+   *
+   * @throws IllegalStateException if the store holds an attachment this class cannot read
+   */
+  public Attachments(DocumentStore store) {
+    this.store = java.util.Objects.requireNonNull(store, "store");
+    for (var key : store.keysWithPrefix(KEY_PREFIX)) {
+      var mode = store.get(key).map(AccessMode::valueOf).orElse(null);
+      if (mode == null) {
+        continue;
+      }
+      var encoded = key.substring(KEY_PREFIX.length());
+      var colon = encoded.indexOf(':');
+      int length;
+      try {
+        length = Integer.parseInt(encoded.substring(0, Math.max(colon, 0)));
+      } catch (NumberFormatException e) {
+        throw new IllegalStateException("unreadable stored attachment " + key, e);
+      }
+      var principal = encoded.substring(colon + 1, colon + 1 + length);
+      var segment = encoded.substring(colon + 1 + length);
+      byPrincipal.computeIfAbsent(principal, k -> new ConcurrentHashMap<>()).put(segment, mode);
+    }
+  }
+
+  /** Whether attachments are written to a store and survive this instance. */
+  public boolean persisted() {
+    return store != null;
+  }
 
   /**
    * Attaches a principal to a scope.
@@ -48,6 +94,11 @@ public final class Attachments {
         (k, existing) -> {
           if (existing == AccessMode.READ_ONLY && mode == AccessMode.READ_WRITE) {
             throw new SecuredMemoryStore.AttachmentWideningException(principal, scope);
+          }
+          if (store != null && existing != mode) {
+            // Written while the entry is locked, so the stored order is the order applied.
+            var who = keyOf(principal);
+            store.put(KEY_PREFIX + who.length() + ":" + who + k, mode.name());
           }
           return mode;
         });

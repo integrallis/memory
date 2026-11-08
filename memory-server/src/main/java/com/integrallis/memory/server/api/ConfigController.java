@@ -469,6 +469,8 @@ public class ConfigController {
     config.put("admissionPolicy", memory.engine().writePolicies().describe());
     // Which principals are attached to which scopes, and how (#23).
     config.put("attachments", memory.secured().attachments().describe());
+    // Kept under the data directory (#222), or for the life of the process without one.
+    config.put("attachmentsPersisted", String.valueOf(memory.secured().attachments().persisted()));
     // Agents as principals (#83): what is required, whether agents are private, which grants exist.
     config.put("isolationPolicy", memory.secured().isolation().describe());
     // The authored lifecycle (#58): status is surfaced and not filtered, stale_after retires as

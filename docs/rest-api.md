@@ -82,7 +82,7 @@ parameter and status code.
 | Route | What it does |
 |---|---|
 | `GET /api/v1/projection`, `GET /api/v1/projection/{path}` | The caller's scope as Markdown files (`MEMORY.md`, one file per record, the journal log, closed readings): the list, and one file ([projection-format.md](projection-format.md)). |
-| `POST /api/v1/attachments` | Attach a principal to another scope, `READ_ONLY` or `READ_WRITE`. |
+| `POST /api/v1/attachments` | Attach a principal to another scope, `READ_ONLY` or `READ_WRITE`. A read-only attachment cannot be widened. With a data directory, attachments are kept in `attachments.log` there and survive a restart; without one they last as long as the process. `/api/v1/config` reports which (`attachmentsPersisted`). |
 | `GET /api/v1/config` | Every setting that changes what a result means: index, embedder, stage models and their routes, profile, bind address, authentication mode, counters. |
 
 ### Optional structured interfaces
