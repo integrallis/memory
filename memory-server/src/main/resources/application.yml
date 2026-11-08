@@ -191,6 +191,15 @@ memory:
       authoritative: ${MEMORY_TRUST_AUTHORITATIVE:}
       corroborated: ${MEMORY_TRUST_CORROBORATED:}
       untrusted: ${MEMORY_TRUST_UNTRUSTED:}
+    derived:
+      # What a derived memory (summary, section, arc, global, trunk) does when a source it cites is
+      # forgotten, retracted, superseded or contradicted (#267): off (nothing; the behaviour every
+      # measurement before #267 ran under), flag (stays current, marked staleSource, review item)
+      # or retire-exclusive (retired with SOURCE_RETIRED once every source is gone, flagged before
+      # that). Off by default: benchmark-results/2026-11-07-derived-leak measured the leak, and
+      # #267's rule also needs a knowledge-update accuracy arm that has not been run. Erasure
+      # deletes derived memories under every value.
+      on-source-retired: ${MEMORY_DERIVED_ON_SOURCE_RETIRED:off}
     summarizer:
       # Consolidation and old-memory folding need one; absent by default.
       enabled: ${MEMORY_SUMMARIZER:false}

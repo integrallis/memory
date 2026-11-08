@@ -775,6 +775,9 @@ public final class Memory implements AutoCloseable {
             0, Math.min(matched.size(), com.integrallis.memory.api.erasure.ForgetSelector.CAP));
     var previewId = "forget-" + java.util.UUID.randomUUID();
     var now = clock.instant();
+    // What the apply would also do to summaries and trunks citing the listed memories (#267), so
+    // the preview is the whole effect.
+    var derived = engine.derivedAffectedBy(segment, listed);
     pendingForgets.put(
         previewId,
         new PendingForget(
@@ -796,12 +799,21 @@ public final class Memory implements AutoCloseable {
             + matched.size()
             + " matched, "
             + listed.size()
-            + " listed, state "
+            + " listed, "
+            + derived.size()
+            + " derived affected, state "
             + read.state(),
         null,
         now);
     return new com.integrallis.memory.api.erasure.ForgetPreview(
-        previewId, segment, selector.describe(), listed, matched.size(), read.state(), now);
+        previewId,
+        segment,
+        selector.describe(),
+        listed,
+        matched.size(),
+        read.state(),
+        now,
+        derived);
   }
 
   /**
@@ -902,7 +914,8 @@ public final class Memory implements AutoCloseable {
                 throw new com.integrallis.memory.api.erasure.StaleForgetException(
                     previewId, pending.state(), current);
               }
-              return retireAll(segment, chosen, previewId, who, authority, detail, now);
+              return engine.collectingDerived(
+                  () -> retireAll(segment, chosen, previewId, who, authority, detail, now));
             });
     engine.journalForget(
         segment,
@@ -910,11 +923,14 @@ public final class Memory implements AutoCloseable {
         previewId,
         detail
             + "; retired "
-            + forgotten.size()
+            + forgotten.result().size()
             + " of "
             + pending.ids().size()
             + " listed at state "
-            + pending.state(),
+            + pending.state()
+            + (forgotten.derived().isEmpty()
+                ? ""
+                : "; derived flagged or retired " + forgotten.derived()),
         authority,
         now);
     return new com.integrallis.memory.api.erasure.ForgetCertificate(
@@ -925,8 +941,9 @@ public final class Memory implements AutoCloseable {
         who.id(),
         why,
         pending.state(),
-        forgotten,
-        now);
+        forgotten.result(),
+        now,
+        forgotten.derived());
   }
 
   /** Retires each id under a FORGOTTEN claim citing the dry run; called under the write lock. */

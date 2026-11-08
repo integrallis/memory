@@ -37,6 +37,12 @@ public final class Derivation {
   /** Metadata key naming the ids a derived memory was built from, comma-separated. */
   public static final String DERIVED_FROM_KEY = "derivedFrom";
 
+  /**
+   * Metadata key on a derived memory that is still current although some of its sources have been
+   * retired (#267): the retired source ids, comma-separated, in the order they went.
+   */
+  public static final String STALE_SOURCE_KEY = "staleSource";
+
   private Derivation() {}
 
   /** The ids this memory was derived from, or empty when it was not derived from anything. */

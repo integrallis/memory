@@ -48,6 +48,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * The memory engine: writes a memory and its embedding, retrieves memories semantically under a
@@ -120,6 +121,24 @@ public final class MemoryStore implements AutoCloseable {
   private final java.util.Map<String, java.util.Set<String>> idsByClaimKey =
       new java.util.concurrent.ConcurrentHashMap<>();
 
+  /**
+   * Source id to the ids of the records whose {@code derivedFrom} names it (#267), keyed by segment
+   * like the lookups above, so a retirement finds what was derived from it without a scan. Additive
+   * like them: a stale entry is checked against the decoded record.
+   */
+  private final java.util.Map<String, java.util.Set<String>> idsByDerivedSource =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** Sources closed since the last cascade ran (#267), in the order they closed. */
+  private final java.util.concurrent.ConcurrentLinkedQueue<MemoryRecord> retiredSources =
+      new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+  /** Whether a cascade is running on this store; read and written under {@link #writeLock}. */
+  private boolean cascading;
+
+  /** Collects the derived ids a cascade touches for {@link #collectingDerived}, per thread. */
+  private final ThreadLocal<java.util.LinkedHashSet<String>> cascadeSink = new ThreadLocal<>();
+
   private final DocumentStore documents;
   private final VectorIndex index;
   private final Optional<TextIndex> textIndex;
@@ -137,6 +156,9 @@ public final class MemoryStore implements AutoCloseable {
   private volatile PredicateEquivalence equivalence = PredicateEquivalence.none();
 
   private volatile AdmissionJournal journal;
+
+  private volatile com.integrallis.memory.api.model.DerivedSourcePolicy derivedSourcePolicy =
+      com.integrallis.memory.api.model.DerivedSourcePolicy.OFF;
 
   /** The construction in force (#55), or null for none; see {@link #construction(Construction)}. */
   private volatile Construction construction;
@@ -591,6 +613,367 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * What happens to a derived memory when one of its sources is retired (#267). {@code OFF} unless
+   * a deployment chooses otherwise, which is the behaviour every measurement before #267 ran under.
+   */
+  public void derivedSourcePolicy(com.integrallis.memory.api.model.DerivedSourcePolicy value) {
+    this.derivedSourcePolicy = Objects.requireNonNull(value, "value");
+  }
+
+  /** The derived-source policy in force (#267). */
+  public com.integrallis.memory.api.model.DerivedSourcePolicy derivedSourcePolicy() {
+    return derivedSourcePolicy;
+  }
+
+  /**
+   * The current derived memories a retirement of {@code sourceIds} would flag or retire under the
+   * policy in force (#267), following derivation upward (a section, then the arc built from it);
+   * empty under {@code OFF}. Read from the source-to-derived index, not a scan. What a forget's dry
+   * run lists so that the preview is the whole effect.
+   */
+  public List<String> derivedAffectedBy(MemoryScope scope, java.util.Collection<String> sourceIds) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(sourceIds, "sourceIds");
+    if (derivedSourcePolicy == com.integrallis.memory.api.model.DerivedSourcePolicy.OFF) {
+      return List.of();
+    }
+    var affected = new java.util.LinkedHashSet<String>();
+    var frontier = new java.util.ArrayDeque<String>(sourceIds);
+    while (!frontier.isEmpty()) {
+      for (var derived : currentDerivedOf(scope, frontier.poll())) {
+        if (affected.add(derived.id())) {
+          frontier.add(derived.id());
+        }
+      }
+    }
+    return List.copyOf(affected);
+  }
+
+  /**
+   * Runs {@code work} and answers with it and the ids of the derived memories it flagged or retired
+   * (#267), for a caller that certifies what an operation did, such as a scoped forget.
+   */
+  public <T> Cascaded<T> collectingDerived(java.util.function.Supplier<T> work) {
+    Objects.requireNonNull(work, "work");
+    var outer = cascadeSink.get();
+    var sink = outer != null ? outer : new java.util.LinkedHashSet<String>();
+    cascadeSink.set(sink);
+    try {
+      var result = work.get();
+      cascadeRetiredSources();
+      return new Cascaded<>(result, List.copyOf(sink));
+    } finally {
+      if (outer == null) {
+        cascadeSink.remove();
+      }
+    }
+  }
+
+  /**
+   * The derived-source cascade (#267) as {@code /config} reports it beside the policy: which
+   * retirements trigger it, which do not, and what erasure does.
+   */
+  public static String describeDerivedCascade() {
+    return "triggers="
+        + CASCADING_REASONS.stream().map(Enum::name).sorted().collect(Collectors.joining(","))
+        + " ignores=EXPIRED,STALE,re-key,folded-into-this-summary"
+        + " retireAuthority=CONSOLIDATION erasure=deletes-derived-under-every-policy";
+  }
+
+  /**
+   * The retirements that make a derived memory restate something the store no longer believes
+   * (#267). Expiry and authored staleness are left out: a consolidation exists to outlive the
+   * episodes it condensed, and decaying them must not decay it.
+   */
+  private static final java.util.Set<InvalidationReason> CASCADING_REASONS =
+      java.util.Collections.unmodifiableSet(
+          java.util.EnumSet.of(
+              InvalidationReason.SUPERSEDED,
+              InvalidationReason.CONTRADICTED,
+              InvalidationReason.RETRACTED,
+              InvalidationReason.CORRECTED,
+              InvalidationReason.ERASED,
+              InvalidationReason.FORGOTTEN,
+              InvalidationReason.SOURCE_RETIRED));
+
+  /** The writer named on a claim the derived-source cascade lands (#267). */
+  public static final String DERIVATION_WRITER = "derivation";
+
+  private static boolean isCurrent(MemoryRecord record) {
+    return record.validity().isOpenValidity() && record.validity().isCurrentRecord();
+  }
+
+  /** Every record in the segment whose {@code derivedFrom} names {@code sourceId}, any state. */
+  private List<MemoryRecord> derivedOf(MemoryScope scope, String sourceId) {
+    var ids = idsByDerivedSource.get(scope.segmentKey() + KEY_SEPARATOR + sourceId);
+    if (ids == null || ids.isEmpty()) {
+      return List.of();
+    }
+    var out = new ArrayList<MemoryRecord>(ids.size());
+    for (var id : ids) {
+      get(scope, id)
+          .filter(
+              record ->
+                  com.integrallis.memory.api.model.Derivation.sourceIdsOf(record)
+                      .contains(sourceId))
+          .ifPresent(out::add);
+    }
+    out.sort(Comparator.comparing(MemoryRecord::id));
+    return out;
+  }
+
+  private List<MemoryRecord> currentDerivedOf(MemoryScope scope, String sourceId) {
+    return derivedOf(scope, sourceId).stream().filter(MemoryStore::isCurrent).toList();
+  }
+
+  /**
+   * Runs the derived-source cascade (#267) for every source closed since it last ran. Called at the
+   * end of each operation that closes records, after that operation's own journal lines, so a
+   * derived record's line follows its source's. Re-entrant calls return at once: the running loop
+   * picks up whatever the cascade itself closes (a section retired, then the arc built only from
+   * it).
+   */
+  private void cascadeRetiredSources() {
+    if (retiredSources.isEmpty()) {
+      return;
+    }
+    synchronized (writeLock) {
+      if (cascading) {
+        return;
+      }
+      cascading = true;
+      try {
+        MemoryRecord source;
+        while ((source = retiredSources.poll()) != null) {
+          cascadeFrom(source);
+        }
+      } finally {
+        cascading = false;
+      }
+    }
+  }
+
+  private void cascadeFrom(MemoryRecord closed) {
+    var policy = derivedSourcePolicy;
+    if (policy == com.integrallis.memory.api.model.DerivedSourcePolicy.OFF) {
+      return;
+    }
+    // Re-read: the queued version may predate a claim landed by the same operation.
+    var source = get(closed.scope(), closed.id()).orElse(closed);
+    if (isCurrent(source)
+        || source
+            .metadata()
+            .containsKey(
+                com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_TO_KEY)) {
+      // A re-key moves the same content to a new version: nothing it supported changed.
+      return;
+    }
+    var triggering =
+        source.validity().invalidations().stream()
+            .filter(claim -> CASCADING_REASONS.contains(claim.reason()))
+            .toList();
+    if (triggering.isEmpty()) {
+      return;
+    }
+    var at =
+        triggering.stream()
+            .map(InvalidationClaim::recordedAt)
+            .max(Comparator.naturalOrder())
+            .orElseThrow();
+    var reasons =
+        triggering.stream()
+            .map(claim -> claim.reason().name())
+            .distinct()
+            .sorted()
+            .collect(Collectors.joining(","));
+    for (var derived : currentDerivedOf(source.scope(), source.id())) {
+      // A source folded INTO this record (compaction retires what it summarises, naming the
+      // summary as the cause) is not a retirement the summary should react to.
+      var foldedIntoIt =
+          triggering.stream()
+              .allMatch(
+                  claim -> claim.causeContentHash().equals(Optional.of(derived.contentHash())));
+      if (foldedIntoIt) {
+        continue;
+      }
+      if (policy == com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE
+          && allSourcesRetired(derived)) {
+        var refusal =
+            retirementRefusal(
+                Optional.of(com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION),
+                writePolicies.forScope(derived.scope()),
+                "retire derived memories");
+        if (refusal == null) {
+          retireDerived(derived, source, reasons, at);
+          continue;
+        }
+        journalConsolidation(
+            derived,
+            AdmissionJournal.Outcome.REFUSED,
+            source.id(),
+            "derived memory kept current although every source is retired: " + refusal,
+            com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+            at);
+      }
+      flagDerived(derived, source.id(), reasons, at, new java.util.HashSet<>());
+    }
+  }
+
+  private boolean allSourcesRetired(MemoryRecord derived) {
+    for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(derived)) {
+      var source = get(derived.scope(), sourceId);
+      if (source.isPresent() && isCurrent(source.get())) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Closes a derived record whose sources are all retired, journalled RETIRED naming the last. */
+  private void retireDerived(
+      MemoryRecord derived, MemoryRecord source, String reasons, Instant at) {
+    var from = derived.validity().validFrom();
+    var claim =
+        InvalidationClaim.causedBy(
+                at.isBefore(from) ? from : at,
+                InvalidationReason.SOURCE_RETIRED,
+                source.contentHash(),
+                DERIVATION_WRITER,
+                at)
+            .withProvenance(source.id());
+    writeWithExistingEmbedding(derived.withValidity(derived.validity().invalidate(claim)));
+    commitIndexes();
+    journalConsolidation(
+        derived,
+        AdmissionJournal.Outcome.RETIRED,
+        source.id(),
+        "retired by SOURCE_RETIRED: every source of "
+            + derived.id()
+            + " is retired (last "
+            + source.id()
+            + ", "
+            + reasons
+            + ")",
+        com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+        at);
+    closeStaleItems(derived, "every source retired; retired by SOURCE_RETIRED", at);
+    noteCascaded(derived.id());
+  }
+
+  /**
+   * Marks a still-current derived record {@code staleSource}, journals it, raises one review item
+   * per record, and marks what was derived from it in turn, naming the same retired source.
+   */
+  private void flagDerived(
+      MemoryRecord derived,
+      String sourceId,
+      String reasons,
+      Instant at,
+      java.util.Set<String> visited) {
+    if (!visited.add(derived.id())) {
+      return;
+    }
+    var existing =
+        com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+            derived.metadata().get(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY));
+    if (!existing.contains(sourceId)) {
+      var marked = new ArrayList<>(existing);
+      marked.add(sourceId);
+      var flagged =
+          derived.withMetadata(
+              com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY,
+              String.join(",", marked));
+      writeWithExistingEmbedding(flagged);
+      commitIndexes();
+      journalConsolidation(
+          flagged,
+          AdmissionJournal.Outcome.STALE_SOURCE,
+          sourceId,
+          "source "
+              + sourceId
+              + " retired ("
+              + reasons
+              + "); still current, marked staleSource="
+              + String.join(",", marked),
+          com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+          at);
+      raiseStaleItem(flagged, sourceId, reasons, at);
+      noteCascaded(derived.id());
+    }
+    for (var up : currentDerivedOf(derived.scope(), derived.id())) {
+      flagDerived(up, sourceId, reasons, at, visited);
+    }
+  }
+
+  private void raiseStaleItem(MemoryRecord derived, String sourceId, String reasons, Instant at) {
+    var open =
+        reviewItems(derived.scope(), com.integrallis.memory.api.review.ReviewItem.Status.OPEN)
+            .stream()
+            .anyMatch(
+                item ->
+                    item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.STALE_SOURCE
+                        && item.candidateId().equals(derived.id()));
+    if (open) {
+      return;
+    }
+    var item =
+        new com.integrallis.memory.api.review.ReviewItem(
+            "review-" + java.util.UUID.randomUUID(),
+            derived.scope().segment(),
+            com.integrallis.memory.api.review.ReviewItem.Kind.STALE_SOURCE,
+            derived.id(),
+            Optional.empty(),
+            com.integrallis.memory.api.model.Derivation.sourceIdsOf(derived),
+            "source "
+                + sourceId
+                + " retired ("
+                + reasons
+                + "): re-derive or retire "
+                + derived.id(),
+            com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+            at,
+            Optional.empty());
+    documents.put(reviewKeyOf(derived.scope(), item.id()), ReviewItemCodec.encode(item));
+  }
+
+  /** Resolves a retired derived record's open STALE_SOURCE item, so the queue does not keep it. */
+  private void closeStaleItems(MemoryRecord derived, String reason, Instant at) {
+    for (var item :
+        reviewItems(derived.scope(), com.integrallis.memory.api.review.ReviewItem.Status.OPEN)) {
+      if (item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.STALE_SOURCE
+          && item.candidateId().equals(derived.id())) {
+        var resolved =
+            item.resolvedBy(
+                new com.integrallis.memory.api.review.ReviewResolution(
+                    com.integrallis.memory.api.review.ReviewResolution.Action.DISMISS,
+                    DERIVATION_WRITER,
+                    com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+                    at,
+                    reason));
+        documents.put(reviewKeyOf(derived.scope(), item.id()), ReviewItemCodec.encode(resolved));
+      }
+    }
+  }
+
+  private void noteCascaded(String derivedId) {
+    var sink = cascadeSink.get();
+    if (sink != null) {
+      sink.add(derivedId);
+    }
+  }
+
+  /**
+   * An operation's result and the derived memories it flagged or retired (#267).
+   *
+   * @param derived ids, in the order they were touched, without repeats
+   */
+  public record Cascaded<T>(T result, List<String> derived) {
+    public Cascaded {
+      derived = List.copyOf(derived);
+    }
+  }
+
+  /**
    * Turns the review queue on or off (#84). On, a conflict admission leaves standing — a claim not
    * trusted enough, or not authorised, to supersede the one it contradicts — becomes an open review
    * item and its candidate is not recalled until the item is resolved. Off (the default, and every
@@ -709,6 +1092,7 @@ public final class MemoryStore implements AutoCloseable {
     // Journalled before the governor hears, so an observer that reads the segment (a dreaming
     // trigger, #30) sees the generation this decision completed, its journal line included.
     journalOf(decision, now, reasserted);
+    cascadeRetiredSources();
     governor.onAdmission(decision);
     return decision;
   }
@@ -1637,6 +2021,7 @@ public final class MemoryStore implements AutoCloseable {
                 "retired by " + claim.reason() + " (writer " + claim.writerId() + ")",
                 claim.recordedAt()));
       }
+      cascadeRetiredSources();
       return true;
     }
   }
@@ -1723,6 +2108,7 @@ public final class MemoryStore implements AutoCloseable {
                 "superseded by " + successorId + " (writer " + writerId + ")",
                 now));
       }
+      cascadeRetiredSources();
       if (openDuplicate != null) {
         // The new reading already exists as a current memory: the old version now points at it,
         // and no second copy is written.
@@ -1915,6 +2301,7 @@ public final class MemoryStore implements AutoCloseable {
                 java.util.Optional.of(event.authority())));
       }
     }
+    cascadeRetiredSources();
     return closed;
   }
 
@@ -1960,6 +2347,7 @@ public final class MemoryStore implements AutoCloseable {
                 detail,
                 java.util.Optional.ofNullable(authority)));
       }
+      cascadeRetiredSources();
       return true;
     }
   }
@@ -2621,7 +3009,16 @@ public final class MemoryStore implements AutoCloseable {
                   () ->
                       new java.util.NoSuchElementException(
                           "candidate gone: " + item.candidateId()));
-      var released = candidate.withoutMetadata(REVIEW_KEY);
+      var staleSource =
+          item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.STALE_SOURCE;
+      // A stale-source item's candidate is a current derived record, not a held one (#267): kept,
+      // the reviewer vouches for it and the mark goes; dismissed, it is retired.
+      var released =
+          staleSource
+              ? candidate
+                  .withoutMetadata(REVIEW_KEY)
+                  .withoutMetadata(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY)
+              : candidate.withoutMetadata(REVIEW_KEY);
       var cause =
           "review "
               + itemId
@@ -2630,7 +3027,8 @@ public final class MemoryStore implements AutoCloseable {
               + " by "
               + by
               + (reason == null || reason.isBlank() ? "" : ": " + reason);
-      var inferred = item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED;
+      var inferred =
+          item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED || staleSource;
       if (inferred
           && action == com.integrallis.memory.api.review.ReviewResolution.Action.KEEP_INCUMBENT) {
         throw new IllegalArgumentException(
@@ -2700,6 +3098,7 @@ public final class MemoryStore implements AutoCloseable {
                 cause,
                 java.util.Optional.of(authority)));
       }
+      cascadeRetiredSources();
       return resolved;
     }
   }
@@ -3294,6 +3693,22 @@ public final class MemoryStore implements AutoCloseable {
    * @return {@code true} if a memory was removed
    */
   public boolean forget(MemoryScope scope, String id) {
+    synchronized (writeLock) {
+      return excise(scope, id, "deleted outright", new java.util.HashSet<>());
+    }
+  }
+
+  /**
+   * Removes a record and, whatever the derived-source policy, every record derived from it (#267),
+   * transitively and in every state: a summary restates its sources, so content deleted outright
+   * must not survive in one, current or retired. Each removal is an EXCISED line; a derived one
+   * names the record it was derived from.
+   */
+  private boolean excise(MemoryScope scope, String id, String detail, java.util.Set<String> seen) {
+    if (!seen.add(id)) {
+      return false;
+    }
+    var derived = derivedOf(scope, id);
     var removed = remove(scope, id);
     var current = journal;
     if (removed && current != null) {
@@ -3307,8 +3722,13 @@ public final class MemoryStore implements AutoCloseable {
               java.util.Optional.empty(),
               java.util.Optional.empty(),
               java.util.Optional.empty(),
-              "deleted outright",
+              detail,
               java.util.Optional.empty()));
+    }
+    if (removed) {
+      for (var record : derived) {
+        excise(scope, record.id(), "deleted outright: derived from " + id, seen);
+      }
     }
     return removed;
   }
@@ -3400,6 +3820,7 @@ public final class MemoryStore implements AutoCloseable {
       var lookupPrefix = segmentKey + KEY_SEPARATOR;
       idsByClaimKey.keySet().removeIf(key -> key.startsWith(lookupPrefix));
       idsByContentHash.keySet().removeIf(key -> key.startsWith(lookupPrefix));
+      idsByDerivedSource.keySet().removeIf(key -> key.startsWith(lookupPrefix));
       // The sequence goes too, so the segment's trail restarts at 0 with the excision entry below.
       // Keeping it would let the count of a segment's prior decisions outlive the decisions
       // themselves, which is a weak disclosure and leaves a reused key inheriting a position
@@ -3499,6 +3920,16 @@ public final class MemoryStore implements AutoCloseable {
     reindexLookups(record);
     index.upsertRecord(record);
     textIndex.ifPresent(text -> text.index(record));
+    // Every path that closes a record rewrites it here, so this is where a closed source is noticed
+    // (#267); the cascade itself runs when the operation has journalled its own lines.
+    if (derivedSourcePolicy != com.integrallis.memory.api.model.DerivedSourcePolicy.OFF
+        && !isCurrent(record)) {
+      var derived =
+          idsByDerivedSource.get(record.scope().segmentKey() + KEY_SEPARATOR + record.id());
+      if (derived != null && !derived.isEmpty()) {
+        retiredSources.add(record);
+      }
+    }
   }
 
   private void write(MemoryRecord record, float[] embedding) {
@@ -3595,6 +4026,11 @@ public final class MemoryStore implements AutoCloseable {
     if (claimKey != null) {
       idsByClaimKey
           .computeIfAbsent(segment + KEY_SEPARATOR + claimKey, k -> newIdSet())
+          .add(record.id());
+    }
+    for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(record)) {
+      idsByDerivedSource
+          .computeIfAbsent(segment + KEY_SEPARATOR + sourceId, k -> newIdSet())
           .add(record.id());
     }
   }
