@@ -10,7 +10,7 @@ cov@B = mean share of a question's gold turns inside the context served at a bud
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | raw | 1535 | 0.653 | — | 0.295 | — | 0.788 | — | 0.350 | — | 0.961 | — | 0.394 | — | 0.613 | 357 | 0.451 |
 | only:observation | 1535 | 0.707 | +82.8 | 0.304 | +13.0 | 0.799 | +17.0 | 0.325 | -39.0 | 0.808 | -235.6 | 0.326 | -104.0 | 0.619 | 181 | 0.536 |
-| fused:observation | not run | | | | | | | | | | | | | | | |
+| fused:observation | 1535 | 0.724 | +109.3 | 0.348 | +81.0 | 0.817 | +44.3 | 0.388 | +57.0 | 0.951 | -14.8 | 0.427 | +50.0 | 0.695 | 257 | 0.580 |
 | expand:observation | not run | | | | | | | | | | | | | | | |
 | merge:observation | not run | | | | | | | | | | | | | | | |
 | only:summary | not run | | | | | | | | | | | | | | | |
@@ -23,6 +23,7 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 |---|---:|---:|---:|---:|---:|---:|
 | raw | 980 | 0 | 3979 | 0 | 13537 | 81 |
 | only:observation | 991 | 0 | 3885 | 231 | 4741 | 1535 |
+| fused:observation | 981 | 0 | 3982 | 0 | 13581 | 0 |
 
 **locomo, lexical-only**
 
@@ -30,7 +31,7 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | raw | 1535 | 0.606 | — | 0.275 | — | 0.733 | — | 0.334 | — | 0.906 | — | 0.380 | — | 0.515 | 376 | 0.358 |
 | only:observation | 1535 | 0.640 | +52.9 | 0.283 | +13.0 | 0.778 | +69.3 | 0.319 | -24.0 | 0.784 | -186.2 | 0.319 | -94.0 | 0.523 | 188 | 0.420 |
-| fused:observation | not run | | | | | | | | | | | | | | | |
+| fused:observation | 1535 | 0.704 | +151.1 | 0.339 | +99.0 | 0.806 | +111.5 | 0.381 | +72.0 | 0.933 | +41.9 | 0.420 | +60.0 | 0.588 | 277 | 0.452 |
 | expand:observation | not run | | | | | | | | | | | | | | | |
 | merge:observation | not run | | | | | | | | | | | | | | | |
 | only:summary | not run | | | | | | | | | | | | | | | |
@@ -43,6 +44,7 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 |---|---:|---:|---:|---:|---:|---:|
 | raw | 977 | 0 | 3967 | 14 | 13058 | 209 |
 | only:observation | 983 | 31 | 3345 | 948 | 3561 | 1535 |
+| fused:observation | 982 | 0 | 3973 | 10 | 13237 | 116 |
 
 **locomo, per category, hybrid: Δ vs raw in question-equivalents (coverage / containment)**
 
@@ -51,6 +53,9 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 | only:observation | 1000 | +75.4 / +10.0 | +21.1 / +4.0 | +7.9 / -2.0 | -21.5 / +1.0 |
 | only:observation | 4000 | +72.1 / +7.0 | +9.7 / +3.0 | +17.6 / -7.0 | -82.3 / -42.0 |
 | only:observation | 13600 | -26.0 / -7.0 | -32.2 / -5.0 | -9.4 / -9.0 | -168.0 / -83.0 |
+| fused:observation | 1000 | +29.7 / +10.0 | +24.7 / +1.0 | +1.9 / +0.0 | +53.0 / +70.0 |
+| fused:observation | 4000 | +19.8 / +6.0 | +10.7 / +1.0 | -0.2 / +0.0 | +14.0 / +50.0 |
+| fused:observation | 13600 | -6.2 / +3.0 | +0.5 / -1.0 | -4.1 / +0.0 | -5.0 / +48.0 |
 
 ## longmemeval-s
 
@@ -118,12 +123,12 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 
 ### C3 (#281)
 
-C3: pending, arms not run: fused:observation, expand:observation, merge:observation, only:summary, fused:summary, expand:summary
+C3: pending, arms not run: expand:observation, merge:observation, only:summary, fused:summary, expand:summary
 
 **C3 verdict: pending**
 
 ### C5 (#266)
 
-C5: pending, arms not run: locomo fused:observation, locomo merge:observation, locomo expand:observation, longmemeval-s raw, longmemeval-s only:userfact, longmemeval-s fused:userfact, longmemeval-s merge:userfact, longmemeval-s expand:userfact
+C5: pending, arms not run: locomo merge:observation, locomo expand:observation, longmemeval-s raw, longmemeval-s only:userfact, longmemeval-s fused:userfact, longmemeval-s merge:userfact, longmemeval-s expand:userfact
 
 **C5 verdict: pending**
