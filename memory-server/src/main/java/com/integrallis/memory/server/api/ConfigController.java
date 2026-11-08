@@ -372,6 +372,12 @@ public class ConfigController {
         String.valueOf(com.integrallis.memory.core.dreaming.ProposedGeneration.FORMAT_VERSION));
     putDreaming(config, memory.dreaming());
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
+    // A torn tail cut off when a log was opened (#229): reported, never dropped silently.
+    memory
+        .tornBytesDropped()
+        .forEach(
+            (log, bytes) ->
+                config.put("recovery." + log + ".tornBytesDropped", String.valueOf(bytes)));
     // Which index served a result decides whether that result is exact. A benchmark arm that
     // cannot tell brute force from ANN is comparing two things it cannot name.
     // Read off the engine, never off the property. Flipping the default on 2026-09-08 (E86)

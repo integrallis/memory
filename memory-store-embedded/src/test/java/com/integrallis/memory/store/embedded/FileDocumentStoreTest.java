@@ -108,6 +108,7 @@ class FileDocumentStoreTest {
     }
 
     try (var again = new FileDocumentStore(log())) {
+      assertThat(again.tornBytesDropped()).isZero();
       assertThat(again.get("k1")).contains("one");
       assertThat(again.get("k2")).contains("two");
       assertThat(again.get("k3")).isEmpty();
@@ -117,9 +118,9 @@ class FileDocumentStoreTest {
   }
 
   /**
-   * A crash can stop an append at any byte, including inside a multi-byte character and just
-   * before the terminating newline. Whatever the offset, the records before the tear survive, the
-   * torn one does not, and records written after the reopen survive the next reopen.
+   * A crash can stop an append at any byte, including inside a multi-byte character and just before
+   * the terminating newline. Whatever the offset, the records before the tear survive, the torn one
+   * does not, and records written after the reopen survive the next reopen.
    */
   @Test
   void aLogCutAtEveryByteOfItsLastRecordKeepsLaterWrites() throws Exception {
@@ -136,6 +137,9 @@ class FileDocumentStoreTest {
       Files.write(log(), java.util.Arrays.copyOf(full, cut));
       try (var reopened = new FileDocumentStore(log())) {
         assertThat(reopened.get("k3")).as("cut at %d", cut).isEmpty();
+        // The tear is reported, byte for byte, and cut off before anything is appended.
+        assertThat(reopened.tornBytesDropped()).as("cut at %d", cut).isEqualTo(cut - intact.length);
+        assertThat(Files.size(log())).as("cut at %d", cut).isEqualTo(intact.length);
         reopened.put("k4", "four");
         reopened.put("k5", "five");
       }
@@ -145,6 +149,7 @@ class FileDocumentStoreTest {
         assertThat(again.get("k3")).as("cut at %d", cut).isEmpty();
         assertThat(again.get("k4")).as("cut at %d", cut).contains("four");
         assertThat(again.get("k5")).as("cut at %d", cut).contains("five");
+        assertThat(again.tornBytesDropped()).as("cut at %d", cut).isZero();
       }
     }
   }
