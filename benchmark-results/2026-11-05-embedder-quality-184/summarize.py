@@ -188,11 +188,21 @@ def arms():
     root = os.path.join(HERE, "raw")
     found = []
     for model in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        if not os.path.isdir(os.path.join(root, model)):
+            continue  # e.g. raw/gate-first-run.out
         for prefixes in sorted(os.listdir(os.path.join(root, model))):
             if os.path.isdir(os.path.join(root, model, prefixes)):
                 found.append((model, prefixes))
     found.sort(key=lambda a: (a != BASELINE, a))
     return found
+
+
+def truncation(facts):
+    """The harness counts truncation only for texts it embeds in that run, never for cache hits."""
+    embedded = sum(x["missed"] for x in facts)
+    if embedded == 0:
+        return "not counted (all from cache)"
+    return f"{sum(x['truncated'] for x in facts)} of {embedded} embedded this run"
 
 
 def fmt(x):
@@ -231,7 +241,7 @@ def main():
     out.append("## Results (exact means over scored queries; k=5, no rerank)\n")
     out.append("| model | prefixes | dataset | queries | semantic R@5 / MRR | lexical R@5 / MRR | hybrid R@5 / MRR "
                "| Δ hybrid R@5 / MRR vs gemma-300m | Δ semantic R@5 vs gemma-300m | hybrid better / worse / same "
-               "| texts embedded / distinct | truncated to fit | embed wall s (planning) |")
+               "| texts embedded this run / distinct (summed over shards) | truncated to fit | embed wall s (planning) |")
     out.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     hybrid = {}
     for (model, prefixes, ds), (d, err) in data.items():
@@ -256,7 +266,7 @@ def main():
             f"| {fmt(m['lexical-only'][0])} / {fmt(m['lexical-only'][1])} | {fmt(m['hybrid'][0])} / {fmt(m['hybrid'][1])} "
             f"| {m['hybrid'][0] - bm['hybrid'][0]:+.4f} / {m['hybrid'][1] - bm['hybrid'][1]:+.4f} "
             f"| {m['semantic-only'][0] - bm['semantic-only'][0]:+.4f} | {better} / {worse} / {n - better - worse} "
-            f"| {sum(x['missed'] for x in f)} / {sum(x['distinct'] for x in f)} | {sum(x['truncated'] for x in f)} "
+            f"| {sum(x['missed'] for x in f)} / {sum(x['distinct'] for x in f)} | {truncation(f)} "
             f"| {sum(x['seconds'] for x in f)} |")
     out.append("")
     out.append("Embedding prefixes as each run printed them:\n")
