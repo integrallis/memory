@@ -88,6 +88,7 @@ def labelled_context(hits, mode):
 from openai import OpenAI
 
 import model_ids
+import home_paths
 import server_auth
 
 # A generation on a long context legitimately takes tens of seconds; ten minutes is far beyond
@@ -817,7 +818,7 @@ def run(args):
         "dataset": {"name": DATASET, "revision": args.dataset_revision},
         "hit_order": args.hit_order,
         "timestamp": datetime.now().isoformat(),
-        "config": vars(args),
+        "config": home_paths.scrub_values(vars(args)),
         "run_tag": run_tag,
         "server_config": server_config,
         # How the server builds scopes (#55), and the chunking this client applied before sending.
@@ -1099,7 +1100,7 @@ def run(args):
     with open(out, "w") as f:
         json.dump(results, f, indent=2, default=str)
     print(f"\n{args.competency}: SubEM {results['final_subem']:.2%}  "
-          f"F1 {results['final_f1']:.2%}  (n={n})\nsaved: {out}")
+          f"F1 {results['final_f1']:.2%}  (n={n})\nsaved: {home_paths.display(out)}")
 
 
 def main():

@@ -44,6 +44,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
 import requests
+import home_paths
 import server_auth
 from openai import OpenAI
 
@@ -357,7 +358,7 @@ def main():
 
     results = {
         "competency": COMPETENCY, "arm": arm, "timestamp": datetime.now(timezone.utc).isoformat(),
-        "config": vars(args), "run_tag": run_tag, "server_config": server_config,
+        "config": home_paths.scrub_values(vars(args)), "run_tag": run_tag, "server_config": server_config,
         "construction": bench.construction_record(server_config, {"unit": PROTOCOL["ingest"]["unit"]}),
         "protocol": {"source": PROTOCOL["source"], "topk": args.retrieve_num, "cutoffs": cutoffs, "judge_mode": args.judge_mode, "reader_completion": PROTOCOL["reading"]["completion"],
                      "judge": PROTOCOL["scoring"]["mem0_judge"], "locomo_f1": PROTOCOL["scoring"]["locomo_f1"]},
@@ -524,7 +525,7 @@ def main():
     for label, counter, pinned in (("READER", client.response_models, args.model), ("JUDGE", judge.response_models, args.judge_model)):
         if counter and set(counter) != {pinned}:
             print(f"\n*** {label} DRIFT: asked for {pinned}, responses named {dict(counter)}. ***")
-    print(f"saved: {out}\npredictions: {pred_path}")
+    print(f"saved: {home_paths.display(out)}\npredictions: {home_paths.display(pred_path)}")
 
 
 if __name__ == "__main__":

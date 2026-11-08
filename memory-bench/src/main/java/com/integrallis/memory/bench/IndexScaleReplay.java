@@ -232,7 +232,8 @@ public final class IndexScaleReplay {
     }
     System.setProperty("memory.bench.embeddingCache", cacheDir.toAbsolutePath().toString());
     var cache = EmbeddingCache.open(GEMMA, DIMENSION);
-    System.out.printf("[replay] cache %s holds %d vectors%n", target, cache.loadedCount());
+    System.out.printf(
+        "[replay] cache %s holds %d vectors%n", DisplayPaths.of(target), cache.loadedCount());
     return cache;
   }
 

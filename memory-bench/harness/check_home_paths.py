@@ -8,7 +8,11 @@ user excepted. No server, no model, no network.
     python3 check_home_paths.py
 """
 
+import os
+import shutil
+import subprocess
 import sys
+import tempfile
 
 import home_paths as hp
 
@@ -27,6 +31,10 @@ def self_checks():
     for keep in ("/" + "home/memory/.memory/token", "https://host/" + "home/someone/x", "a/" + "Users/b",
                  "Jean-Claude Juncker", "/" + "Users" + "/Shared/x"):
         assert hp.scrub(keep) == keep, keep
+
+    # a results file's recorded config: strings scrubbed at any depth, other values untouched
+    config = {"output_dir": f"{MAC}/r", "k": 10, "require": [f"data={LINUX}/d", "rerank=true"], "x": None}
+    assert hp.scrub_values(config) == {"output_dir": "~/r", "k": 10, "require": ["data=~/d", "rerank=true"], "x": None}
 
     # point of logging: the most specific named root wins
     env = {}
@@ -49,8 +57,33 @@ def self_checks():
     assert hp.display(f"{MAC}/elsewhere/memory-datasets/c", env={}, home=home, repo=repo) == "~/elsewhere/memory-datasets/c"
 
 
+def runarm_checks():
+    """vps/runarm.sh writes the log through the filter, and still reports the command's status."""
+    runarm = hp.REPO / "memory-bench" / "vps" / "runarm.sh"
+    with tempfile.TemporaryDirectory() as tmp:
+        log = os.path.join(tmp, "arm.log")
+        env = dict(os.environ, HOME=MAC)
+        if not shutil.which("stdbuf"):
+            # GNU coreutils' stdbuf is on the bench boxes and in CI; elsewhere, a pass-through
+            # stand-in so the wrapper's own logic is still exercised
+            shim = os.path.join(tmp, "stdbuf")
+            with open(shim, "w") as f:
+                f.write('#!/bin/sh\nwhile [ "${1#-}" != "$1" ]; do shift; done\nexec "$@"\n')
+            os.chmod(shim, 0o755)
+            env["PATH"] = tmp + os.pathsep + env.get("PATH", "")
+        script = f"printf '%s\\n' 'at {MAC}/.modeljars/cache/m.gguf' 'from {LINUX}/x'; printf '\\377\\n'; exit 3"
+        done = subprocess.run(["bash", str(runarm), log, "bash", "-c", script], env=env, capture_output=True)
+        assert done.returncode == 3, (done.returncode, done.stderr)
+        text = open(log, "rb").read()
+        assert b"at <modeljars-cache>/m.gguf" in text, text
+        assert b"from ~/x" in text, text
+        assert b"\xff\n" in text, "a non-UTF-8 line passes through"
+        assert b"FAILED rc=3" in text and MAC.encode() not in text and LINUX.encode() not in text, text
+
+
 def main():
     self_checks()
+    runarm_checks()
     hits = hp.find()
     for path, number, text in hits:
         print(f"{path}:{number}: {hp.scrub(text)[:200]}")

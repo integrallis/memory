@@ -378,7 +378,7 @@ public final class RuntimeCompositionSweep {
         System.getProperty("java.version"),
         System.getProperty("java.vendor"),
         System.getProperty("java.vm.name"),
-        ManagementFactory.getRuntimeMXBean().getInputArguments(),
+        DisplayPaths.ofAll(ManagementFactory.getRuntimeMXBean().getInputArguments()),
         VectorUtil.runtimeCapabilities(),
         vectorOverrides());
   }
@@ -491,7 +491,7 @@ public final class RuntimeCompositionSweep {
                     turn.metrics().cacheReadInputTokens(),
                     turn.metrics().cacheInputTokens(),
                     turn.taskComplete() ? "PASS" : "FAIL"));
-    System.out.println("Report: " + output.toAbsolutePath().normalize());
+    System.out.println("Report: " + DisplayPaths.of(output.toAbsolutePath().normalize()));
   }
 
   record MemorySnapshot(

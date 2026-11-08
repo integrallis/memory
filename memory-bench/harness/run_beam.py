@@ -27,6 +27,7 @@ import time
 from datetime import datetime, timezone
 
 import requests
+import home_paths
 import server_auth
 import tiktoken
 
@@ -252,7 +253,7 @@ def main():
     print(f"BEAM {args.split} {arm} arm — {len(rows)} conversations, unit {args.unit}, k {args.retrieve_num} (cutoffs {cutoffs}), "
           f"reader {args.model}, judge {args.judge_model}, tag {run_tag}", flush=True)
     results = {"competency": COMPETENCY, "arm": arm, "split": args.split, "timestamp": datetime.now(timezone.utc).isoformat(), "run_tag": run_tag,
-               "config": vars(args), "server_config": server, "protocol": {"source": PROTOCOL["source"], "unit": args.unit, "cutoffs": cutoffs,
+               "config": home_paths.scrub_values(vars(args)), "server_config": server, "protocol": {"source": PROTOCOL["source"], "unit": args.unit, "cutoffs": cutoffs,
                "deviation_from_vendor": "reader/judge are our pinned snapshots, not gpt-5; memory unit is this server's; no fact extraction unless the arm says so"},
                "dataset": {"split": args.split, "repo": spec["repo"], "revision": spec["revision"], "license": PROTOCOL["dataset"]["license"]},
                "reader_model": args.model, "judge_model": args.judge_model, "reader_models_resolved": {}, "judge_models_resolved": {},
@@ -345,7 +346,7 @@ def main():
     m = results["metrics_by_cutoff"][f"top_{cutoffs[-1]}"]["overall"]
     print(f"\nBEAM {args.split} {arm}: accuracy {m['accuracy']:.2f} (pass = score >= 0.5), avg score {m['avg_score']:.4f}, n={m['total']}, "
           f"failures {results['question_failures']}; ingest {results['ingest']}")
-    print(f"saved: {out}")
+    print(f"saved: {home_paths.display(out)}")
     return 0
 
 

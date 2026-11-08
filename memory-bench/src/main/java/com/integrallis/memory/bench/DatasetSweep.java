@@ -235,7 +235,8 @@ public final class DatasetSweep {
         var pairsFile = System.getProperty("memory.bench.rerankPairs");
         if (reranker != null && pairsFile != null && !pairsFile.isBlank()) {
           reranker.recordPairs(Path.of(pairsFile));
-          System.out.println("Recording rerank pairs to " + Path.of(pairsFile).toAbsolutePath());
+          System.out.println(
+              "Recording rerank pairs to " + DisplayPaths.of(Path.of(pairsFile).toAbsolutePath()));
         }
         System.out.println(
             reranker == null
@@ -299,7 +300,8 @@ public final class DatasetSweep {
       var path = Path.of(target).toAbsolutePath();
       java.nio.file.Files.createDirectories(path.getParent());
       java.nio.file.Files.write(path, rows);
-      System.out.println("Per-query outcomes: " + path + " (" + (rows.size() - 1) + " rows)");
+      System.out.println(
+          "Per-query outcomes: " + DisplayPaths.of(path) + " (" + (rows.size() - 1) + " rows)");
     } catch (java.io.IOException e) {
       throw new java.io.UncheckedIOException("cannot write per-query outcomes to " + target, e);
     }
