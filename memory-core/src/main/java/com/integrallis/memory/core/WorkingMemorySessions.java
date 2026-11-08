@@ -304,6 +304,11 @@ public final class WorkingMemorySessions {
     return sweep(KEY_KIND + SEP, now);
   }
 
+  /** Not yet implemented: always zero (red step of the store-TTL migration, #294 follow-up). */
+  public int storeTtlSessionsResaved() {
+    return 0;
+  }
+
   /** What has been dropped without promotion since this instance started. */
   public Discards discards() {
     return new Discards(
