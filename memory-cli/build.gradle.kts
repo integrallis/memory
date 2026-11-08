@@ -14,6 +14,9 @@ dependencies {
     implementation(project(":memory-facade"))
     // The embedded store's embedder: in process, no hosted API (#128 C1).
     implementation(project(":memory-inference"))
+    // The persisted vector index (#199): the same VectorCollectionIndex memory-server uses under a
+    // data directory, bound to the embedder's recipe.
+    implementation(project(":memory-store-vectors"))
     // The default embedder's marker, the same qualified model memory-mcp-server ships; weights are
     // fetched and verified on first use, and no test loads them (tests pass a stub embedder).
     runtimeOnly(
