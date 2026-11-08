@@ -732,6 +732,46 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- Task scopes for coding agents (#292), built on the session staging path rather than a new
+  transaction layer ([task-scopes.md](docs/task-scopes.md)). Nothing here is measured; the scope
+  ships as hygiene and the outcome gate is off.
+  - **Library:** `Memory.openTask(Principal, MemoryScope, TaskOptions)` returns an `AutoCloseable`
+    `TaskScope` over a working-memory session whose id is the task id. `context()` is recalled once
+    at open, as a pure read. `note(...)` stages; nothing reaches long-term memory before the task
+    settles. `succeed(TaskEvidence)` / `fail(reason)` report the outcome, and `close()` settles it:
+    a success promotes through `Memory.promote`'s path (admission, the write policy, the review
+    queue), with the success's authority on every note that declares none; a failure discards. A
+    close with no outcome (a body that threw or forgot) applies `TaskOptions.onUnsettled`, `DISCARD`
+    by default. `child(...)` opens a nested task whose success moves its notes into the parent's;
+    the parent settles open children first, newest first. `Memory.task(...)` rebuilds a handle by
+    id for the surfaces. `TaskResult` reports the outcome, the settlement and the counts
+    (`staged`, `promoted`, `duplicates`, `refused`, `leftStanding`, `queuedForReview`, `merged`,
+    `discarded`).
+  - **Discards and the journal:** a discard goes through #294's chokepoint with the new
+    `WorkingMemoryListener.Discard` reasons `FAILED`, `ABANDONED` and `UNVERIFIED`: one `RETIRED`
+    line per note, a listener event, and the new `Discards` counts `stagedFailed`,
+    `stagedAbandoned`, `stagedUnverified`. Every settlement writes one new `TASK_SETTLED` journal
+    line, `recordId` `(task)` and `otherId` the task id (`MemoryStore.journalTaskSettled`).
+  - **The outcome gate:** `Memory.Builder.taskOutcomeGate(boolean)`, off by default; with it on, a
+    root task promotes only a success reported by `VERIFIER` or `HOOK`. memory-server reads
+    `memory.server.tasks.outcome-gate` (`MEMORY_TASKS_OUTCOME_GATE`), and the embedded CLI the same
+    variable. `/api/v1/config` reports `taskOutcomeGate`, `sessionStagedFailed`,
+    `sessionStagedAbandoned` and `sessionStagedUnverified`; `memory config` reports
+    `taskOutcomeGate`.
+  - **Surfaces, one to one:** REST `POST /api/v1/tasks`, `POST /api/v1/tasks/{taskId}/notes`,
+    `POST /api/v1/tasks/{taskId}/end` (strict bodies; a success needs an `authority`); MCP
+    `task_begin`, `task_note`, `task_end` (a success is `AGENT_TOOL`, so it never passes the gate;
+    `memory_store` is unchanged); CLI `memory task begin|note|end` in both modes, in the parity
+    suite. Each new entry point has an agent-isolation conformance cell.
+  - **Session tier:** `WorkingMemorySessions.stage`, `moveStaged`, `delete(scope, reason, why,
+    now)` and a `promote` overload taking the authority to stamp. `PromotionResult` gains `refused`,
+    `leftStanding` and `queuedForReview` and a `written()` total; the five-argument constructor
+    stays.
+  - Not built: re-running the declared test command, exit code and report hash through the
+    attested-computation validator (they are recorded as declared), and the optional
+    compare-and-set commit. The principal-filtered journal reads (`memory log`, `GET
+    /api/v1/journal`) do not list a task's `RETIRED` or `TASK_SETTLED` lines, because they list only
+    lines about memories the caller can read.
 - REST for claims, as-of reads and the projection (#193). `POST /api/v1/memories` takes an
   optional `object` beside `subject` and `predicate`, kept as an extracted fact keeps it (the claim
   graph and the key-value validator read it); a stated claim runs the ordinary admission path, so
