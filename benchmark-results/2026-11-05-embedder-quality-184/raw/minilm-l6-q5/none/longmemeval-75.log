@@ -35,5 +35,5 @@ fusion
   rrfK=60                   0.221    0.293   hybrid floor=0.00 overFetch=4 rrfK=60 recency=w=0.80 diversity=off
   rrfK=200                  0.221    0.299   hybrid floor=0.00 overFetch=4 rrfK=200 recency=w=0.80 diversity=off
 
-Per-query outcomes: <projects>/memory/.claude/worktrees/agent-a7998a35393ea0564/benchmark-results/2026-11-05-embedder-quality-184/raw/minilm-l6-q5/none/longmemeval-75.tsv (105 rows)
+Per-query outcomes: <worktree>/benchmark-results/2026-11-05-embedder-quality-184/raw/minilm-l6-q5/none/longmemeval-75.tsv (105 rows)
 === 2026-11-08T04:11:22Z OK: retrievers fusion ===
