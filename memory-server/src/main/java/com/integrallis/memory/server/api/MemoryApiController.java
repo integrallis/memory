@@ -735,9 +735,10 @@ public class MemoryApiController {
   // ------------------------------------------------------------------
 
   /**
-   * Runs the segment's maintenance: type lifecycles (TTL expiry, forgetting), then curation
-   * (deduplication, and consolidation of old memories when a summarizer is configured). Every
-   * outcome is a claim — memories stop surfacing, none are destroyed.
+   * Runs the segment's maintenance: type lifecycles (TTL expiry, forgetting), expired
+   * working-memory sessions, then curation (deduplication, and consolidation of old memories when a
+   * summarizer is configured). Every outcome is a claim — memories stop surfacing, none are
+   * destroyed.
    *
    * <p>Explicitly triggered rather than scheduled: a background pass that silently rewrote a store
    * mid-benchmark would perturb what is being measured, and an operator deserves to choose when
@@ -772,6 +773,10 @@ public class MemoryApiController {
     report.put("lifecycle", byType);
     // Authored staleness (#58) is the author's, not a type's, so it is one count for the pass.
     report.put("stale", lifecycle.stale());
+    // Expired working-memory sessions (#294): removed here, each staged memory they held
+    // journalled RETIRED, so an abandoned session's candidates are counted rather than vanishing.
+    var swept = memory.expireSessions(who, scope);
+    report.put("sessions", Map.of("expired", swept.sessions(), "stagedDiscarded", swept.staged()));
 
     if (Boolean.parseBoolean(String.valueOf(request.getOrDefault("deduplicate", "true")))) {
       var similarity =

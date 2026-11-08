@@ -177,6 +177,38 @@ class SessionControllerTest {
         .andExpect(jsonPath("$.error", containsString("role must be")));
   }
 
+  @Autowired private com.integrallis.memory.facade.Memory memory;
+
+  /** #294: staged memories dropped unpromoted are a number on /config, not an absence. */
+  @Test
+  void stagedMemoriesDroppedByAClearAreCountedOnConfig() throws Exception {
+    var before = Long.parseLong(config().get("sessionStagedCleared"));
+    var session =
+        com.integrallis.memory.api.model.MemoryScope.of("acme", "cleared").withSession("s-gone");
+    var now = java.time.Instant.now();
+    memory.append(
+        session, com.integrallis.memory.api.model.MemoryMessage.user("I moved to Lisbon.", now));
+    memory.append(
+        session, com.integrallis.memory.api.model.MemoryMessage.user("I build with Gradle.", now));
+    memory.extract(
+        session,
+        (messages, at) ->
+            messages.stream()
+                .map(
+                    m ->
+                        com.integrallis.memory.api.extraction.ExtractedMemory.semantic(
+                            "User said: " + m.content()))
+                .toList());
+
+    memory.clearSession(session);
+
+    var after = config();
+    org.assertj.core.api.Assertions.assertThat(Long.parseLong(after.get("sessionStagedCleared")))
+        .isEqualTo(before + 2);
+    org.assertj.core.api.Assertions.assertThat(after)
+        .containsKeys("sessionsExpired", "sessionStagedExpired", "sessionStagedOverwritten");
+  }
+
   private Map<String, String> config() throws Exception {
     var body = mvc.perform(get("/api/v1/config")).andReturn().getResponse().getContentAsString();
     var data = json.readTree(body).path("data");

@@ -432,6 +432,9 @@ class MemoryApiControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.data.lifecycle").exists())
+        // #294: the pass also removes expired sessions and says how many staged memories went.
+        .andExpect(jsonPath("$.data.sessions.expired").value(0))
+        .andExpect(jsonPath("$.data.sessions.stagedDiscarded").value(0))
         .andExpect(jsonPath("$.data.deduplication.examined").exists());
   }
 
