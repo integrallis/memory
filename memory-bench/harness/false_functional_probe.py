@@ -60,6 +60,7 @@ from collections import Counter
 from pathlib import Path
 
 import requests
+import home_paths
 import server_auth
 from datasets import load_dataset
 
@@ -260,7 +261,7 @@ def main() -> int:
             "false_positives_tied": tied,
             "by_predicate": dict(by_predicate),
         }, indent=2))
-        print(f"\nsaved: {args.out}")
+        print(f"\nsaved: {home_paths.display(args.out)}")
     return 0
 
 

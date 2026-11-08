@@ -35,6 +35,7 @@ import time
 from datetime import datetime, timezone
 
 import requests
+import home_paths
 import server_auth
 import tiktoken
 
@@ -208,7 +209,7 @@ def main():
 
     results = {
         "competency": COMPETENCY, "arm": arm, "timestamp": datetime.now(timezone.utc).isoformat(), "run_tag": run_tag,
-        "config": vars(args), "server_config": server, "protocol": {"source": PROTOCOL["source"], "reading": args.reading,
+        "config": home_paths.scrub_values(vars(args)), "server_config": server, "protocol": {"source": PROTOCOL["source"], "reading": args.reading,
                                                                     "recall_k": args.recall_k, "bins": BINS},
         "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"], "split": "s"},
         "split": "s", "reader_model": args.model, "judge_model": args.judge_model,
@@ -342,7 +343,7 @@ def main():
     print(f"\n{COMPETENCY} {arm}: judged accuracy {100 * j['overall']:.2f} (n={j['n']}); by distance "
           + ", ".join(f"{b}: {100 * v['accuracy']:.1f} (n={v['n']})" for b, v in j["by_distance"].items())
           + f"; compactions {j['compactions_total']} in {j['questions_with_compaction']} questions")
-    print(f"saved: {out}")
+    print(f"saved: {home_paths.display(out)}")
     return 0
 
 

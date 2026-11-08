@@ -51,6 +51,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
 import requests
+import home_paths
 import server_auth
 import tiktoken
 from openai import OpenAI
@@ -527,7 +528,7 @@ def main():
 
     results = {
         "competency": COMPETENCY, "arm": arm, "timestamp": datetime.now(timezone.utc).isoformat(),
-        "config": vars(args), "run_tag": run_tag, "server_config": server_config,
+        "config": home_paths.scrub_values(vars(args)), "run_tag": run_tag, "server_config": server_config,
         "construction": bench.construction_record(server_config, {"index_unit": args.index_unit, "index_roles": args.index_roles}),
         "protocol": {"source": PROTOCOL["source"], "reading": args.reading, "history_format": args.history_format,
                      "topk": args.retrieve_num, "index_roles": args.index_roles, "index_unit": args.index_unit, "gen_length": gen_length,
@@ -573,7 +574,7 @@ def main():
         results["resumed_from"] = {"checkpoint": os.path.basename(args.resume), "rows": len(resumed), "prior_reader_models_resolved": prior.get("reader_models_resolved"),
                                    "prior_judge_models_resolved": prior.get("judge_models_resolved"), "prior_openai_retries": prior.get("openai_retries"),
                                    "prior_judge_retries": prior.get("judge_retries")}
-        print(f"[resume] {len(resumed)} questions kept from {args.resume}; {len(questions) - len(resumed)} to go", flush=True)
+        print(f"[resume] {len(resumed)} questions kept from {home_paths.display(args.resume)}; {len(questions) - len(resumed)} to go", flush=True)
     hyp_f = open(hyp_path, "a" if args.resume else "w", encoding="utf-8")
     judged_f = open(judged_path, "a" if args.resume else "w", encoding="utf-8")
 
@@ -728,7 +729,8 @@ def main():
     if results["ingest"].get("turns_per_second"):
         print(f"ingest: {results['ingest']['turns_stored']} turns in {results['ingest']['seconds']}s "
               f"({results['ingest']['turns_per_second']} turns/s)")
-    print(f"saved: {out}\nhypotheses (benchmark jsonl): {hyp_path}\njudged (evaluate_qa.py format): {judged_path}")
+    print(f"saved: {home_paths.display(out)}\nhypotheses (benchmark jsonl): {home_paths.display(hyp_path)}\n"
+          f"judged (evaluate_qa.py format): {home_paths.display(judged_path)}")
 
 
 if __name__ == "__main__":

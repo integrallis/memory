@@ -20,6 +20,7 @@ than silently truncated: a truncated haystack measures a different corpus.
 from __future__ import annotations
 
 import argparse
+import home_paths
 import json
 import os
 from datetime import datetime, timezone
@@ -138,7 +139,7 @@ def main():
     path = out / f"longcontext_{args.competency}_{tag}.json"
     path.write_text(json.dumps({
         "arm": "long-context-no-memory",
-        "config": vars(args),
+        "config": home_paths.scrub_values(vars(args)),
         "reader_model": args.model,
         "reader_models_resolved": dict(reader.response_models),
         "per_sample": per_sample,
@@ -146,7 +147,7 @@ def main():
         "overall": {"subem": overall, "f1": overall_f1, "n": total_n},
         "rows": rows,
     }, indent=2))
-    print(f"saved: {path}")
+    print(f"saved: {home_paths.display(path)}")
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ Usage: judge_lru.py --results results_Long_Range_Understanding_*.json
 """
 
 import argparse
+import home_paths
 import json
 import re
 
@@ -356,7 +357,7 @@ def main():
         open(out, "w"),
         indent=2,
     )
-    print("saved:", out)
+    print("saved:", home_paths.display(out))
 
 
 if __name__ == "__main__":

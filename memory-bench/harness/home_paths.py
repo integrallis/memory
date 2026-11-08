@@ -51,6 +51,19 @@ def scrub(text):
     return HOME_PATH.sub(lambda m: "~" if _is_person(m) else m.group(0), text)
 
 
+def scrub_values(value):
+    """`scrub` applied to every string inside a results file's recorded config (lists and dicts
+    included). Only the home prefix changes, so a recorded value that was not a home path still
+    compares equal to the arm that asked for it (vps/summarize_replicates.py)."""
+    if isinstance(value, str):
+        return scrub(value)
+    if isinstance(value, dict):
+        return {k: scrub_values(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [scrub_values(v) for v in value]
+    return value
+
+
 def roots(env=None, home=None, repo=None):
     """(prefix, name) pairs, longest prefix first, so the most specific root wins."""
     env = os.environ if env is None else env
@@ -68,8 +81,11 @@ def roots(env=None, home=None, repo=None):
 
 def display(text, env=None, home=None, repo=None):
     """A path or a line of text with each named root replaced, then any other home prefix."""
-    text = str(text)
-    for prefix, name in roots(env, home, repo):
+    return _apply(str(text), roots(env, home, repo))
+
+
+def _apply(text, prefixes):
+    for prefix, name in prefixes:
         text = re.sub(re.escape(prefix) + r"(?![\w.\-])", lambda _m, n=name: n, text)
     return scrub(text)
 
@@ -124,9 +140,13 @@ def main(argv):
         print(f"rewrote {len(changed)} of {len(rest)} file(s)")
         return 0
     if cmd == "filter":
-        for line in sys.stdin:
-            sys.stdout.write(display(line))
-            sys.stdout.flush()
+        # Bytes in, bytes out: a line that is not UTF-8 passes through unchanged rather than
+        # killing the filter, which would take the arm it is attached to down with it.
+        prefixes = roots()
+        for raw in sys.stdin.buffer:
+            line = raw.decode("utf-8", errors="surrogateescape")
+            sys.stdout.buffer.write(_apply(line, prefixes).encode("utf-8", errors="surrogateescape"))
+            sys.stdout.buffer.flush()
         return 0
     print(f"unknown command {cmd!r}\n{__doc__}", file=sys.stderr)
     return 2

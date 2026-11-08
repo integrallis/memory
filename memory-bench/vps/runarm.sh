@@ -18,6 +18,10 @@
 #
 # Every line is line-buffered and tee'd to the log. The exit status is the COMMAND's, never the
 # filter's. A non-zero status prints a banner, so a failure cannot be mistaken for a quiet run.
+#
+# Paths are written relative to a named root (<repo>, <datasets>, <modeljars-cache>, ~), never the
+# operator's home directory (#197): `home_paths.py filter` rewrites each line before it reaches the
+# log. It sits beside this script on a bench box (/root/harness) and in ../harness in the repository.
 
 set -uo pipefail
 
@@ -27,20 +31,29 @@ shift
 
 mkdir -p "$(dirname "$log")"
 
-echo "=== $(date -u +%FT%TZ) START: $* ===" | tee -a "$log"
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+paths=""
+for candidate in "$here/home_paths.py" "$here/../harness/home_paths.py"; do
+  if [[ -f "$candidate" ]]; then paths=$candidate; break; fi
+done
+[[ -n "$paths" ]] || { echo "runarm.sh: no home_paths.py beside $here or in ../harness" >&2; exit 2; }
+relative() { python3 -u "$paths" filter; }
+
+echo "=== $(date -u +%FT%TZ) START: $* ===" | relative | tee -a "$log"
 
 # stdbuf forces line buffering on the producer; grep --line-buffered on the filter. Both are
 # needed: fixing only one still buffers at the other end.
 set -o pipefail
 stdbuf -oL -eL "$@" 2>&1 \
   | grep --line-buffered -viE "it/s\]|it/s," \
+  | relative \
   | tee -a "$log"
 status=${PIPESTATUS[0]}
 
 if [[ $status -ne 0 ]]; then
-  echo "=== $(date -u +%FT%TZ) FAILED rc=$status: $* ===" | tee -a "$log"
+  echo "=== $(date -u +%FT%TZ) FAILED rc=$status: $* ===" | relative | tee -a "$log"
   echo "!!! ARM FAILED — any partial result in this log is NOT a result !!!" | tee -a "$log"
 else
-  echo "=== $(date -u +%FT%TZ) OK: $* ===" | tee -a "$log"
+  echo "=== $(date -u +%FT%TZ) OK: $* ===" | relative | tee -a "$log"
 fi
 exit $status
