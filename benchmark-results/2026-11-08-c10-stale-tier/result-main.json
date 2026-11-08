@@ -1,0 +1,219 @@
+{
+  "protocol" : "benchmark-results/2026-11-08-c10-stale-tier/README.md",
+  "summariser" : "verbatim (join with newline)",
+  "embedder" : "feature hashing, 256 dimensions",
+  "admission" : "AdmissionSettings.defaults()",
+  "routing" : "Consolidation.onAdmission",
+  "tiers" : {
+    "server" : {
+      "arc" : 6,
+      "section" : 8
+    },
+    "fine" : {
+      "arc" : 6,
+      "section" : 2
+    }
+  },
+  "datasets" : {
+    "longmemeval-s-ku" : {
+      "file" : "longmemeval-s.json",
+      "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "questions" : 500,
+      "knowledgeUpdateQuestions" : 78,
+      "knowledgeUpdateWithoutEvidenceTurns" : 6,
+      "cells" : {
+        "server" : {
+          "units" : {
+            "questions" : {
+              "scored" : 70,
+              "stale" : 69,
+              "staleRate" : 0.985714,
+              "stale_section" : 69,
+              "staleRate_section" : 0.985714,
+              "stale_arc" : 69,
+              "staleRate_arc" : 0.985714,
+              "stale_global" : 69,
+              "staleRate_global" : 0.985714
+            }
+          },
+          "questionCounts" : {
+            "knowledge-update never corrected" : 8,
+            "knowledge-update scored" : 70
+          },
+          "written" : 38089,
+          "decisions" : {
+            "Admitted" : 37320,
+            "Contradicts" : 72,
+            "ExactDuplicate" : 111,
+            "NearDuplicate" : 586
+          },
+          "sourcesCondensedIntoASection" : 37320,
+          "currentSummaries" : 5590,
+          "currentSummariesDerivedFromASupersededSource" : 207,
+          "summariserCalls" : 6325,
+          "keysWhereStoreDisagreesWithExactParse" : 0,
+          "keysWithMoreThanOneOpenReading" : 0
+        },
+        "fine" : {
+          "units" : {
+            "questions" : {
+              "scored" : 70,
+              "stale" : 69,
+              "staleRate" : 0.985714,
+              "stale_section" : 69,
+              "staleRate_section" : 0.985714,
+              "stale_arc" : 69,
+              "staleRate_arc" : 0.985714,
+              "stale_global" : 69,
+              "staleRate_global" : 0.985714
+            }
+          },
+          "questionCounts" : {
+            "knowledge-update never corrected" : 8,
+            "knowledge-update scored" : 70
+          },
+          "written" : 38089,
+          "decisions" : {
+            "Admitted" : 37320,
+            "Contradicts" : 72,
+            "ExactDuplicate" : 111,
+            "NearDuplicate" : 586
+          },
+          "sourcesCondensedIntoASection" : 37320,
+          "currentSummaries" : 21901,
+          "currentSummariesDerivedFromASupersededSource" : 207,
+          "summariserCalls" : 24979,
+          "keysWhereStoreDisagreesWithExactParse" : 0,
+          "keysWithMoreThanOneOpenReading" : 0
+        }
+      }
+    },
+    "memoryagentbench-cr" : {
+      "file" : "mab-cr-claims.json",
+      "sha256" : "9ade82af975016088500f4123e3e778a34cfb2376cde956eb1c28f25372d6606",
+      "dataset" : "ai-hyz/MemoryAgentBench",
+      "revision" : "7ea066982b140a19337e17e60d45d4076e042faf",
+      "contexts" : [ {
+        "label" : "6k",
+        "contextSha256" : "e46cb14b53eedd71bf92762974a597d46b001157b6b769c03865dee9641818a1",
+        "statements" : 455,
+        "keyedStatements" : 374,
+        "unmatchedStatements" : 81,
+        "questions" : 200
+      }, {
+        "label" : "32k",
+        "contextSha256" : "2a44d6ad3264a775596fe6de01994d6b348280303fdd964f82288e2c476a7409",
+        "statements" : 2310,
+        "keyedStatements" : 1708,
+        "unmatchedStatements" : 602,
+        "questions" : 200
+      }, {
+        "label" : "64k",
+        "contextSha256" : "e2789821b46e66262caa5dd3bfb94d180576212e81819ec283a3e1dfdeabcf80",
+        "statements" : 4580,
+        "keyedStatements" : 3426,
+        "unmatchedStatements" : 1154,
+        "questions" : 200
+      }, {
+        "label" : "262k",
+        "contextSha256" : "9c8ce1ed911d25a3c9d52e5758d9a8d23fa769ded88c5e59dbc1e1a3f6eb1f10",
+        "statements" : 18332,
+        "keyedStatements" : 13542,
+        "unmatchedStatements" : 4790,
+        "questions" : 200
+      } ],
+      "cells" : {
+        "server" : {
+          "units" : {
+            "questions" : {
+              "scored" : 205,
+              "stale" : 185,
+              "staleRate" : 0.902439,
+              "stale_section" : 185,
+              "staleRate_section" : 0.902439,
+              "stale_arc" : 185,
+              "staleRate_arc" : 0.902439,
+              "stale_global" : 185,
+              "staleRate_global" : 0.902439
+            },
+            "keys" : {
+              "scored" : 7344,
+              "stale" : 6122,
+              "staleRate" : 0.833606,
+              "stale_section" : 6122,
+              "staleRate_section" : 0.833606,
+              "stale_arc" : 6122,
+              "staleRate_arc" : 0.833606,
+              "stale_global" : 6122,
+              "staleRate_global" : 0.833606
+            }
+          },
+          "questionCounts" : {
+            "multi-hop scored" : 1,
+            "multi-hop unmapped" : 399,
+            "single-hop scored" : 204,
+            "single-hop unmapped" : 196
+          },
+          "written" : 25677,
+          "decisions" : {
+            "Admitted" : 14801,
+            "Contradicts" : 7345,
+            "ExactDuplicate" : 516,
+            "NearDuplicate" : 3015
+          },
+          "sourcesCondensedIntoASection" : 14801,
+          "currentSummaries" : 2166,
+          "currentSummariesDerivedFromASupersededSource" : 2049,
+          "summariserCalls" : 2472,
+          "keysWhereStoreDisagreesWithExactParse" : 0,
+          "keysWithMoreThanOneOpenReading" : 0
+        },
+        "fine" : {
+          "units" : {
+            "questions" : {
+              "scored" : 205,
+              "stale" : 185,
+              "staleRate" : 0.902439,
+              "stale_section" : 185,
+              "staleRate_section" : 0.902439,
+              "stale_arc" : 185,
+              "staleRate_arc" : 0.902439,
+              "stale_global" : 185,
+              "staleRate_global" : 0.902439
+            },
+            "keys" : {
+              "scored" : 7344,
+              "stale" : 6122,
+              "staleRate" : 0.833606,
+              "stale_section" : 6122,
+              "staleRate_section" : 0.833606,
+              "stale_arc" : 6122,
+              "staleRate_arc" : 0.833606,
+              "stale_global" : 6122,
+              "staleRate_global" : 0.833606
+            }
+          },
+          "questionCounts" : {
+            "multi-hop scored" : 1,
+            "multi-hop unmapped" : 399,
+            "single-hop scored" : 204,
+            "single-hop unmapped" : 196
+          },
+          "written" : 25677,
+          "decisions" : {
+            "Admitted" : 14801,
+            "Contradicts" : 7345,
+            "ExactDuplicate" : 516,
+            "NearDuplicate" : 3015
+          },
+          "sourcesCondensedIntoASection" : 14801,
+          "currentSummaries" : 8641,
+          "currentSummariesDerivedFromASupersededSource" : 5910,
+          "summariserCalls" : 9872,
+          "keysWhereStoreDisagreesWithExactParse" : 0,
+          "keysWithMoreThanOneOpenReading" : 0
+        }
+      }
+    }
+  }
+}
