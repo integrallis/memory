@@ -2694,6 +2694,46 @@ public final class MemoryStore implements AutoCloseable {
     }
   }
 
+  /**
+   * Journals one {@value #TASK_LINE} line for a settled task scope (#292): outcome {@code
+   * TASK_SETTLED}, the task id as {@code otherId}, the authority the settlement carried, and a
+   * detail naming the outcome, how the staged notes were settled and the counts. Each note also
+   * wrote its own line on its own path (an admission line when promoted, a {@code RETIRED} line
+   * when discarded); this one ties them together. A no-op when no journal is installed.
+   */
+  public void journalTaskSettled(
+      MemoryScope scope,
+      String taskId,
+      String detail,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(taskId, "taskId");
+    Objects.requireNonNull(detail, "detail");
+    Objects.requireNonNull(now, "now");
+    synchronized (writeLock) {
+      var current = journal;
+      if (current == null) {
+        return;
+      }
+      current.record(
+          new AdmissionJournal.Entry(
+              nextSequence(scope),
+              now,
+              scope.segmentKey(),
+              TASK_LINE,
+              AdmissionJournal.Outcome.TASK_SETTLED,
+              java.util.Optional.empty(),
+              java.util.Optional.empty(),
+              java.util.Optional.of(taskId),
+              detail,
+              java.util.Optional.ofNullable(authority)));
+    }
+  }
+
+  /** The record id of the journal line a settled task scope writes (#292). */
+  public static final String TASK_LINE = "(task)";
+
   /** The record id of the journal line an accepted proposal writes (#29). */
   public static final String PROPOSAL_LINE = "(proposal)";
 

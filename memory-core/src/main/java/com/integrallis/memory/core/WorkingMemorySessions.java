@@ -80,6 +80,9 @@ public final class WorkingMemorySessions {
   private final AtomicLong stagedCleared = new AtomicLong();
   private final AtomicLong stagedOverwritten = new AtomicLong();
   private final int storeTtlSessionsResaved;
+  private final AtomicLong stagedFailed = new AtomicLong();
+  private final AtomicLong stagedAbandoned = new AtomicLong();
+  private final AtomicLong stagedUnverified = new AtomicLong();
 
   /**
    * What working memory has dropped without promoting since this instance started (#294).
@@ -88,9 +91,19 @@ public final class WorkingMemorySessions {
    * @param stagedExpired staged memories dropped with an expired session
    * @param stagedCleared staged memories dropped with a session deleted while live
    * @param stagedOverwritten staged memories dropped by a save that replaced the staging area
+   * @param stagedFailed staged memories dropped by a task scope that failed (#292)
+   * @param stagedAbandoned staged memories dropped by a task scope closed without an outcome
+   * @param stagedUnverified staged memories dropped by a successful task scope the outcome gate
+   *     refused to promote
    */
   public record Discards(
-      long sessionsExpired, long stagedExpired, long stagedCleared, long stagedOverwritten) {}
+      long sessionsExpired,
+      long stagedExpired,
+      long stagedCleared,
+      long stagedOverwritten,
+      long stagedFailed,
+      long stagedAbandoned,
+      long stagedUnverified) {}
 
   /**
    * What one {@link #expireIdle} pass removed.
@@ -285,7 +298,27 @@ public final class WorkingMemorySessions {
    * Discard#EXPIRED} when it had already expired at {@code now}.
    */
   public void delete(MemoryScope scope, Instant now) {
+    delete(scope, Discard.CLEARED, "cleared", now);
+  }
+
+  /**
+   * Discards the session for a reason the caller names (#292): a task scope that failed, was
+   * abandoned, or was refused by the outcome gate. Its staged memories pass through the same
+   * chokepoint as a clear, journalled {@code RETIRED} with {@code why} in the detail, counted under
+   * {@code reason} and announced; an already-expired session is still reported as {@link
+   * Discard#EXPIRED}, since that is what happened to it first.
+   *
+   * @param reason why the staged memories are dropped; not {@link Discard#EXPIRED}, which only
+   *     expiry reports, nor {@link Discard#OVERWRITTEN}, which only a save reports
+   * @param why the human-readable reason, carried into each journal line
+   */
+  public void delete(MemoryScope scope, Discard reason, String why, Instant now) {
+    Objects.requireNonNull(reason, "reason");
+    Objects.requireNonNull(why, "why");
     Objects.requireNonNull(now, "now");
+    if (reason == Discard.EXPIRED || reason == Discard.OVERWRITTEN) {
+      throw new IllegalArgumentException(reason + " is reported by expiry or a save, not a delete");
+    }
     var key = keyOf(scope);
     var memory = stored(key).orElse(null);
     if (memory == null) {
@@ -294,8 +327,58 @@ public final class WorkingMemorySessions {
     if (memory.isExpiredAt(now)) {
       expire(key, memory, now);
     } else if (documents.delete(key)) {
-      discard(memory.scope(), Discard.CLEARED, memory.staged(), "cleared", now);
+      discard(memory.scope(), reason, memory.staged(), why, now);
     }
+  }
+
+  /**
+   * Adds one candidate to a live session's staging area (#292), the way extraction stages what it
+   * finds: nothing reaches long-term memory until a promotion admits it.
+   *
+   * @return the session as stored afterwards
+   * @throws IllegalStateException when no live session is stored at {@code session}
+   */
+  public WorkingMemory stage(MemoryScope session, MemoryRecord record, Instant now) {
+    Objects.requireNonNull(record, "record");
+    var memory =
+        get(session, now)
+            .orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "no live session " + session.sessionId().orElse("?") + " to stage into"));
+    var updated = memory.stage(record).touched(now);
+    write(updated);
+    return updated;
+  }
+
+  /**
+   * Moves every staged memory of {@code from} to the end of {@code to}'s staging area and removes
+   * {@code from} (#292): how a child task's notes join its parent's. Nothing is dropped, so no
+   * discard is reported; the memories are settled later with the parent.
+   *
+   * @return how many staged memories moved
+   * @throws IllegalStateException when either session is not live
+   */
+  public int moveStaged(MemoryScope from, MemoryScope to, Instant now) {
+    var source =
+        get(from, now)
+            .orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "no live session " + from.sessionId().orElse("?") + " to move from"));
+    var target =
+        get(to, now)
+            .orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "no live session " + to.sessionId().orElse("?") + " to move into"));
+    var updated = target;
+    for (var record : source.staged()) {
+      updated = updated.stage(record);
+    }
+    write(updated.touched(now));
+    documents.delete(keyOf(from));
+    return source.staged().size();
   }
 
   /**
@@ -359,7 +442,13 @@ public final class WorkingMemorySessions {
   /** What has been dropped without promotion since this instance started. */
   public Discards discards() {
     return new Discards(
-        sessionsExpired.get(), stagedExpired.get(), stagedCleared.get(), stagedOverwritten.get());
+        sessionsExpired.get(),
+        stagedExpired.get(),
+        stagedCleared.get(),
+        stagedOverwritten.get(),
+        stagedFailed.get(),
+        stagedAbandoned.get(),
+        stagedUnverified.get());
   }
 
   private Sweep sweep(String prefix, Instant now) {
@@ -419,6 +508,9 @@ public final class WorkingMemorySessions {
           case EXPIRED -> stagedExpired;
           case CLEARED -> stagedCleared;
           case OVERWRITTEN -> stagedOverwritten;
+          case FAILED -> stagedFailed;
+          case ABANDONED -> stagedAbandoned;
+          case UNVERIFIED -> stagedUnverified;
         };
     counter.addAndGet(dropped.size());
     listener.stagedDiscarded(session, reason, List.copyOf(dropped));
@@ -467,7 +559,32 @@ public final class WorkingMemorySessions {
       MemoryGovernor governor,
       Instant now,
       boolean clearStaged) {
+    return promote(
+        scope,
+        embedder,
+        settings,
+        governor,
+        now,
+        clearStaged,
+        com.integrallis.memory.api.provenance.WriteAuthority.AGENT);
+  }
+
+  /**
+   * As {@link #promote(MemoryScope, Embedder, AdmissionSettings, MemoryGovernor, Instant,
+   * boolean)}, stamping {@code unstated} on each staged memory that declares no authority of its
+   * own (#292): a task scope's success commit carries the authority of whoever reported the
+   * outcome, such as a verifier, where a plain promotion carries the agent's.
+   */
+  public PromotionResult promote(
+      MemoryScope scope,
+      Embedder embedder,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      boolean clearStaged,
+      com.integrallis.memory.api.provenance.WriteAuthority unstated) {
     Objects.requireNonNull(embedder, "embedder");
+    Objects.requireNonNull(unstated, "unstated");
     var memory = get(scope, now).orElse(null);
     if (memory == null || memory.staged().isEmpty()) {
       return new PromotionResult(0, 0, 0, 0, java.util.Map.of());
@@ -477,6 +594,8 @@ public final class WorkingMemorySessions {
     var duplicates = 0;
     var contradictions = 0;
     var nearDuplicates = 0;
+    var refused = 0;
+    var leftStanding = 0;
     var byType = new HashMap<String, Integer>();
 
     for (var staged : memory.staged()) {
@@ -484,11 +603,11 @@ public final class WorkingMemorySessions {
       if (promoted.metadata().get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)
           == null) {
         // Promotion is a surface (#22): a session's turns are the agent's conversation, so what is
-        // promoted from them carries the agent's authority unless the extractor declared another.
+        // promoted from them carries the agent's authority unless the extractor declared another,
+        // or the caller (a task's success commit, #292) names another.
         promoted =
             promoted.withMetadata(
-                com.integrallis.memory.api.provenance.WriteAuthority.KEY,
-                com.integrallis.memory.api.provenance.WriteAuthority.AGENT.name());
+                com.integrallis.memory.api.provenance.WriteAuthority.KEY, unstated.name());
       }
       var decision =
           longTerm.admit(promoted, embedder.embed(promoted.content()), settings, governor, now);
@@ -505,18 +624,22 @@ public final class WorkingMemorySessions {
         // Written, so it counts toward the type's total; it contradicted something it was not
         // trusted enough to retire, so it is not counted as a resolved contradiction. Folding the
         // two together would report a promotion that changed a belief when it did not.
-        case AdmissionDecision.ContradictsUntrusted ignored ->
-            byType.merge(promoted.typeId(), 1, Integer::sum);
+        case AdmissionDecision.ContradictsUntrusted ignored -> {
+          leftStanding++;
+          byType.merge(promoted.typeId(), 1, Integer::sum);
+        }
         case AdmissionDecision.NearDuplicate ignored -> {
           nearDuplicates++;
           byType.merge(promoted.typeId(), 1, Integer::sum);
         }
         // Written beside an incumbent the agent may not retire here (#22): counted like an
         // under-trusted contradiction, for the same reason.
-        case AdmissionDecision.SupersessionDenied ignored ->
-            byType.merge(promoted.typeId(), 1, Integer::sum);
-        // Not written: the scope's policy does not let the agent admit; counted nowhere.
-        case AdmissionDecision.Refused ignored -> {}
+        case AdmissionDecision.SupersessionDenied ignored -> {
+          leftStanding++;
+          byType.merge(promoted.typeId(), 1, Integer::sum);
+        }
+        // Not written: the scope's policy does not let this authority admit.
+        case AdmissionDecision.Refused ignored -> refused++;
       }
     }
 
@@ -524,7 +647,19 @@ public final class WorkingMemorySessions {
       // Not save(): every staged memory went through admission, which journalled it.
       write(memory.withoutStaged().touched(now));
     }
-    var result = new PromotionResult(admitted, duplicates, contradictions, nearDuplicates, byType);
+    // A left-standing memory is a review item exactly when the store's queue is on (#84): admit
+    // queues it under the write lock, so the count is what the queue now holds from this call.
+    var queued = longTerm.reviewQueueEnabled() ? leftStanding : 0;
+    var result =
+        new PromotionResult(
+            admitted,
+            duplicates,
+            contradictions,
+            nearDuplicates,
+            refused,
+            leftStanding,
+            queued,
+            byType);
     listener.sessionPromoted(scope, result);
     return result;
   }

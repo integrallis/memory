@@ -44,9 +44,10 @@ public interface WorkingMemoryListener {
 
   /**
    * Staged memories left working memory without being promoted (#294): the session expired, was
-   * cleared, or was replaced by a save whose staging area no longer holds them. Called once per
-   * session and reason, only when at least one staged memory was dropped; each one also gets a
-   * {@code RETIRED} line in the admission journal when a journal is installed.
+   * cleared, was replaced by a save whose staging area no longer holds them, or was a task scope
+   * that ended without promoting them (#292). Called once per session and reason, only when at
+   * least one staged memory was dropped; each one also gets a {@code RETIRED} line in the admission
+   * journal when a journal is installed.
    *
    * @param discarded the staged memories dropped, in staging order
    */
@@ -59,6 +60,15 @@ public interface WorkingMemoryListener {
     /** The session was deleted while live. */
     CLEARED,
     /** A save replaced the session with one whose staging area no longer holds them. */
-    OVERWRITTEN
+    OVERWRITTEN,
+    /** A task scope (#292) ended with a failure outcome. */
+    FAILED,
+    /** A task scope (#292) closed without an outcome, and its rule for that case discards. */
+    ABANDONED,
+    /**
+     * A task scope (#292) succeeded, but the outcome gate was on and the success carried no
+     * verifier or hook authority, so it was not promoted.
+     */
+    UNVERIFIED
   }
 }

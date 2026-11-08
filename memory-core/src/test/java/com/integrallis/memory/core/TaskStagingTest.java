@@ -209,9 +209,7 @@ class TaskStagingTest {
   void promotionStampsTheCallersAuthorityOnlyWhereNoneIsDeclared() {
     sessions.stage(PARENT, note(PARENT, "n-1", "Unstated."), T0);
     sessions.stage(
-        PARENT,
-        note(PARENT, "n-2", "Declared.").withMetadata(WriteAuthority.KEY, "HOOK"),
-        T0);
+        PARENT, note(PARENT, "n-2", "Declared.").withMetadata(WriteAuthority.KEY, "HOOK"), T0);
 
     var result = promote(PARENT, WriteAuthority.VERIFIER);
 
@@ -252,8 +250,7 @@ class TaskStagingTest {
     assertThat(result.leftStanding()).isEqualTo(1);
     assertThat(result.queuedForReview()).isEqualTo(1);
     assertThat(
-            longTerm.reviewItems(
-                SEGMENT, com.integrallis.memory.api.review.ReviewItem.Status.OPEN))
+            longTerm.reviewItems(SEGMENT, com.integrallis.memory.api.review.ReviewItem.Status.OPEN))
         .hasSize(1);
   }
 
