@@ -249,6 +249,75 @@ final class RemoteBackend implements Backend {
     return Optional.of(entries);
   }
 
+  // ------------------------------------------------------------------ task scopes (#292)
+
+  /** {@code POST /api/v1/tasks}. */
+  @Override
+  public TaskBegun beginTask(TaskBegin request) {
+    var body = principalBody();
+    request.parent().ifPresent(parent -> body.put("parentTaskId", parent));
+    request
+        .contextQuery()
+        .ifPresent(
+            query -> {
+              body.put("contextQuery", query);
+              body.put("contextLimit", request.contextLimit());
+            });
+    request.onUnsettled().ifPresent(rule -> body.put("onUnsettled", rule));
+    var data = send("POST", "/api/v1/tasks", body, Map.of()).data();
+    return new TaskBegun(
+        data.get("taskId").asString(),
+        optionalText(data, "parentTaskId"),
+        records(data.get("context")));
+  }
+
+  /** {@code POST /api/v1/tasks/{id}/notes}. */
+  @Override
+  public TaskNoted noteTask(String taskId, String text, String type) {
+    var body = principalBody();
+    body.put("text", text);
+    body.put("memoryType", type);
+    var data = send("POST", "/api/v1/tasks/" + encode(taskId) + "/notes", body, Map.of()).data();
+    return new TaskNoted(
+        data.get("taskId").asString(), data.get("noteId").asString(), data.get("staged").asInt());
+  }
+
+  /** {@code POST /api/v1/tasks/{id}/end}. */
+  @Override
+  public TaskEnded endTask(TaskEnd request) {
+    var body = principalBody();
+    request.outcome().ifPresent(outcome -> body.put("outcome", outcome));
+    request.reason().ifPresent(reason -> body.put("reason", reason));
+    request.authority().ifPresent(authority -> body.put("authority", authority.name()));
+    request.command().ifPresent(command -> body.put("command", command));
+    request.exitCode().ifPresent(code -> body.put("exitCode", code));
+    request.reportHash().ifPresent(hash -> body.put("reportHash", hash));
+    var data =
+        send("POST", "/api/v1/tasks/" + encode(request.taskId()) + "/end", body, Map.of()).data();
+    return new TaskEnded(
+        data.get("taskId").asString(),
+        optionalText(data, "parentTaskId").orElse(null),
+        data.get("outcome").asString(),
+        data.get("settlement").asString(),
+        data.get("staged").asInt(),
+        data.get("promoted").asInt(),
+        data.get("duplicates").asInt(),
+        data.get("refused").asInt(),
+        data.get("leftStanding").asInt(),
+        data.get("queuedForReview").asInt(),
+        data.get("merged").asInt(),
+        data.get("discarded").asInt(),
+        optionalText(data, "authority").orElse(null),
+        data.get("outcomeGate").asBoolean(),
+        data.get("gateRefused").asBoolean(),
+        data.get("reason").asString());
+  }
+
+  private static Optional<String> optionalText(JsonNode node, String field) {
+    var value = node.get(field);
+    return value == null || value.isNull() ? Optional.empty() : Optional.of(value.asString());
+  }
+
   @Override
   public void close() {
     http.close();

@@ -101,6 +101,7 @@ final class EmbeddedBackend implements Backend {
   private final CliEnvironment env;
   private final WritePolicies writePolicies;
   private final IsolationPolicy isolation;
+  private final boolean taskOutcomeGate;
 
   private Memory memory;
   private LazyEmbedder embedder;
@@ -114,6 +115,7 @@ final class EmbeddedBackend implements Backend {
     this.store = settings.store().orElseThrow();
     this.writePolicies = writePolicies(env.variables());
     this.isolation = isolation(env.variables());
+    this.taskOutcomeGate = flag(env.variables(), "MEMORY_TASKS_OUTCOME_GATE");
   }
 
   static Map<String, String> policyVariables() {
@@ -125,6 +127,8 @@ final class EmbeddedBackend implements Backend {
     variables.put("MEMORY_ISOLATION_REQUIRE_SESSION", "embedded isolation: writes need a session");
     variables.put("MEMORY_ISOLATION_AGENT_PRIVATE", "embedded isolation: agent memories private");
     variables.put("MEMORY_ISOLATION_GRANTS", "embedded isolation: reader>owner:cap grants");
+    variables.put(
+        "MEMORY_TASKS_OUTCOME_GATE", "embedded task scopes: promote only a verified success");
     return Collections.unmodifiableMap(variables);
   }
 
@@ -181,6 +185,7 @@ final class EmbeddedBackend implements Backend {
     reported.put("vectors", describeVectors(store.resolve(VECTORS_DIR)));
     reported.put("writePolicy", writePolicies.describe());
     reported.put("isolation", isolation.describe());
+    reported.put("taskOutcomeGate", String.valueOf(taskOutcomeGate));
     return reported;
   }
 
@@ -335,6 +340,105 @@ final class EmbeddedBackend implements Backend {
     return open(false, false).journal(principal(), segment());
   }
 
+  // ------------------------------------------------------------------ task scopes (#292)
+
+  /**
+   * As memory-server's {@code POST /api/v1/tasks}: a task in the principal's own scope, or a child
+   * of an open task. The task is a session in the store's {@code sessions.log}, so it outlives this
+   * invocation and the next command reaches it by id.
+   */
+  @Override
+  public TaskBegun beginTask(TaskBegin request) {
+    var memory = open(true, request.contextQuery().isPresent());
+    var options = com.integrallis.memory.facade.TaskOptions.defaults();
+    if (request.contextQuery().isPresent()) {
+      options = options.withContext(request.contextQuery().get(), request.contextLimit());
+    }
+    if (request.onUnsettled().isPresent()) {
+      options =
+          options.withOnUnsettled(
+              com.integrallis.memory.facade.TaskOptions.OnUnsettled.parse(
+                  request.onUnsettled().get()));
+    }
+    var chosen = options;
+    var task =
+        settling(
+            () ->
+                request.parent().isEmpty()
+                    ? memory.openTask(principal(), ownScope(), chosen)
+                    : openTask(memory, request.parent().get()).child(chosen));
+    return new TaskBegun(
+        task.id(), task.parentId(), task.context().stream().map(CliRecord::of).toList());
+  }
+
+  @Override
+  public TaskNoted noteTask(String taskId, String text, String type) {
+    var memory = open(true, false);
+    var task = openTask(memory, taskId);
+    var noted = settling(() -> task.note(text, type));
+    var staged =
+        memory.session(principal(), task.scope()).map(session -> session.staged().size()).orElse(0);
+    return new TaskNoted(taskId, noted.id(), staged);
+  }
+
+  /** As memory-server's {@code POST /api/v1/tasks/{id}/end}: report the outcome, then settle. */
+  @Override
+  public TaskEnded endTask(TaskEnd request) {
+    var memory = open(true, true);
+    var task = openTask(memory, request.taskId());
+    var result =
+        settling(
+            () -> {
+              if (request.outcome().filter("succeeded"::equals).isPresent()) {
+                task.succeed(
+                    new com.integrallis.memory.facade.TaskEvidence(
+                        request.authority().orElseThrow(),
+                        request.command(),
+                        request.exitCode(),
+                        request.reportHash()));
+              } else if (request.outcome().filter("failed"::equals).isPresent()) {
+                task.fail(request.reason().orElse(null));
+              }
+              task.close();
+              return task.result().orElseThrow();
+            });
+    return new TaskEnded(
+        result.taskId(),
+        result.parentTaskId().orElse(null),
+        result.outcome().name(),
+        result.settlement().name(),
+        result.staged(),
+        result.promoted(),
+        result.duplicates(),
+        result.refused(),
+        result.leftStanding(),
+        result.queuedForReview(),
+        result.merged(),
+        result.discarded(),
+        result.authority().map(Enum::name).orElse(null),
+        result.outcomeGate(),
+        result.gateRefused(),
+        result.reason());
+  }
+
+  private com.integrallis.memory.facade.TaskScope openTask(Memory memory, String taskId) {
+    return memory
+        .task(principal(), ownScope(), taskId)
+        .orElseThrow(() -> CliException.notFound("no open task " + taskId));
+  }
+
+  /**
+   * Runs a task operation, reporting a task that already has an outcome, or whose parent has
+   * settled, as the conflict memory-server answers with 409.
+   */
+  private static <T> T settling(java.util.function.Supplier<T> operation) {
+    try {
+      return operation.get();
+    } catch (IllegalStateException conflict) {
+      throw new CliException(ExitCode.CONFLICT, conflict.getMessage(), conflict);
+    }
+  }
+
   @Override
   public void close() {
     try {
@@ -379,7 +483,8 @@ final class EmbeddedBackend implements Backend {
       }
       embedder = new LazyEmbedder(env.embedders(), env.err());
       vectors = vectorIndex(persisted, write, index);
-      var builder = Memory.builder().embedder(embedder).vectorIndex(vectors);
+      var builder =
+          Memory.builder().embedder(embedder).vectorIndex(vectors).taskOutcomeGate(taskOutcomeGate);
       if (persisted) {
         builder.persistentIn(store);
       }

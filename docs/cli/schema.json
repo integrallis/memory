@@ -86,6 +86,9 @@
   }, {
     "name" : "MEMORY_ISOLATION_GRANTS",
     "sets" : "embedded isolation: reader>owner:cap grants"
+  }, {
+    "name" : "MEMORY_TASKS_OUTCOME_GATE",
+    "sets" : "embedded task scopes: promote only a verified success"
   } ],
   "commands" : [ {
     "path" : "memory",
@@ -145,7 +148,7 @@
       "description" : "Print version information and exit."
     } ],
     "parameters" : [ ],
-    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "config", "profile", "schema", "completion" ]
+    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "task", "config", "profile", "schema", "completion" ]
   }, {
     "path" : "memory remember",
     "description" : "Store a memory through admission: deduplicated, contradiction-checked, and judged by the write policy. Prints the admission decision and the memory it left in place. A refusal exits 3.",
@@ -421,8 +424,8 @@
       "global" : false,
       "takesValue" : true,
       "label" : "OUTCOME",
-      "values" : [ "ADMITTED", "EXACT_DUPLICATE", "NEAR_DUPLICATE", "SUPERSEDED", "SUPERSESSION_REFUSED", "RETIRED", "EXCISED", "VERIFIED", "REFUSED", "CONFLICT", "GRANT_USED", "ACCESS_DENIED", "EVENT_NO_MATCH", "CONSTRUCTED", "PROPOSAL_ACCEPTED", "FORGET_PREVIEWED", "FORGET_APPLIED", "STALE_SOURCE" ],
-      "description" : "Only decisions with this outcome: ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED, STALE_SOURCE."
+      "values" : [ "ADMITTED", "EXACT_DUPLICATE", "NEAR_DUPLICATE", "SUPERSEDED", "SUPERSESSION_REFUSED", "RETIRED", "EXCISED", "VERIFIED", "REFUSED", "CONFLICT", "GRANT_USED", "ACCESS_DENIED", "EVENT_NO_MATCH", "CONSTRUCTED", "PROPOSAL_ACCEPTED", "FORGET_PREVIEWED", "FORGET_APPLIED", "STALE_SOURCE", "TASK_SETTLED" ],
+      "description" : "Only decisions with this outcome: ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED, STALE_SOURCE, TASK_SETTLED."
     }, {
       "names" : [ "-h", "--help" ],
       "global" : false,
@@ -455,6 +458,154 @@
       "index" : "0",
       "required" : true,
       "description" : "Any version's id."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory task",
+    "description" : "A coding agent's task: notes staged during it become long-term memory only if it succeeds. begin prints the task id; note and end take it. Notes from a failed task are discarded, each journalled.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ "begin", "note", "end" ]
+  }, {
+    "path" : "memory task begin",
+    "description" : "Open a task and print its id, with what memory already holds for --context. With --parent the task is a child: its notes join the parent's on success. A parent that is not an open task exits 6.",
+    "options" : [ {
+      "names" : [ "--context" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "QUERY",
+      "description" : "Recall memories for QUERY once, now, as the task's context."
+    }, {
+      "names" : [ "--context-limit" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "N",
+      "description" : "How many memories --context recalls at most (default 10)."
+    }, {
+      "names" : [ "--parent" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TASK",
+      "description" : "Open the task as a child of the open task TASK."
+    }, {
+      "names" : [ "--on-unsettled" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "RULE",
+      "values" : [ "discard", "promote" ],
+      "description" : "What `task end` with no --outcome does with the notes: discard, promote (default discard)."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory task note",
+    "description" : "Stage a note in an open task. It is not long-term memory until the task succeeds. A task that is not open exits 6.",
+    "options" : [ {
+      "names" : [ "-t", "--type" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TYPE",
+      "description" : "The note's memory type (default semantic)."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "TASK",
+      "index" : "0",
+      "required" : true,
+      "description" : "The task, from `task begin`."
+    }, {
+      "label" : "TEXT",
+      "index" : "1",
+      "required" : true,
+      "description" : "What was learned."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory task end",
+    "description" : "Report a task's outcome and settle it: succeeded promotes its notes through admission under --authority, failed discards them, and no --outcome applies the task's --on-unsettled rule. --command, --exit-code and --report-hash are recorded in the journal as declared; they are not re-run. A task that is not open exits 6.",
+    "options" : [ {
+      "names" : [ "--outcome" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "OUTCOME",
+      "values" : [ "ADMITTED", "EXACT_DUPLICATE", "NEAR_DUPLICATE", "SUPERSEDED", "SUPERSESSION_REFUSED", "RETIRED", "EXCISED", "VERIFIED", "REFUSED", "CONFLICT", "GRANT_USED", "ACCESS_DENIED", "EVENT_NO_MATCH", "CONSTRUCTED", "PROPOSAL_ACCEPTED", "FORGET_PREVIEWED", "FORGET_APPLIED", "STALE_SOURCE", "TASK_SETTLED" ],
+      "description" : "How the task ended: ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED, STALE_SOURCE, TASK_SETTLED."
+    }, {
+      "names" : [ "--reason" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TEXT",
+      "description" : "Why it failed; recorded with each discarded note."
+    }, {
+      "names" : [ "--authority" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "AUTHORITY",
+      "values" : [ "HUMAN", "HOOK", "VERIFIER", "AGENT", "AGENT_TOOL", "FILE_EDIT", "PIPELINE", "IMPORT", "CONSOLIDATION" ],
+      "description" : "Who reported a success, required with --outcome succeeded: HOOK or VERIFIER for a check that ran, AGENT for the agent's own word."
+    }, {
+      "names" : [ "--command" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "COMMAND",
+      "description" : "The check that was run, such as the test command."
+    }, {
+      "names" : [ "--exit-code" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "N",
+      "description" : "That check's exit code."
+    }, {
+      "names" : [ "--report-hash" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "HASH",
+      "description" : "A hash of the check's report."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "TASK",
+      "index" : "0",
+      "required" : true,
+      "description" : "The task, from `task begin`."
     } ],
     "subcommands" : [ ]
   }, {
