@@ -1410,8 +1410,12 @@ public final class Memory implements AutoCloseable {
      * logs (records, sessions) replayed on open. Only the records survive: the vector and text
      * indexes, and the lookups exact-duplicate and contradiction detection use, are not rebuilt by
      * opening. The caller rebuilds them with {@link Memory#reindexAll()} after {@link #build()},
-     * which re-embeds every record; until then search finds nothing restored and a restored memory
-     * stored again is admitted as new (#217).
+     * which re-embeds every record the vector index lacks; until then search finds nothing restored
+     * and a restored memory stored again is admitted as new (#217). With the default in-memory
+     * index that is every record. A persistent vector index is a separate choice: memory-store-
+     * vectors' {@code VectorCollectionIndex.persistentIn}, given to {@link #vectorIndex}, as
+     * memory-server (with a data directory) and the CLI's embedded store (#199) do; reindexing then
+     * embeds only the records it lacks.
      */
     public Builder persistentIn(java.nio.file.Path directory) {
       Objects.requireNonNull(directory, "directory");
