@@ -368,6 +368,10 @@ tasks.register<JavaExec>("staleTierSweep") {
     // ran out of an 8 GB heap. -PstaleHeap raises it.
     maxHeapSize = providers.gradleProperty("staleHeap").getOrElse("8g")
     val label = providers.gradleProperty("staleLabel").getOrElse("main")
+    // Diagnostic subsets: -Pstale.only=<dataset>, -Pstale.tiers=server,fine, -Pstale.diagnose=true.
+    listOf("only", "tiers", "diagnose").forEach { key ->
+        providers.gradleProperty("stale.$key").orNull?.let { systemProperty("memory.bench.stale.$key", it) }
+    }
     val datasets =
         providers.gradleProperty("memoryDatasets").map { File(it) }
             .getOrElse(rootProject.projectDir.resolveSibling("memory-datasets"))
