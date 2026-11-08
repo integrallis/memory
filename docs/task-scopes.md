@@ -67,6 +67,9 @@ to report settles as `ABANDONED`. A task nobody closes at all, such as one whose
 killed, stays a working-memory session and expires after an hour of inactivity; #294 journals its
 notes `RETIRED` as expired.
 
+Erasing the segment (#300) removes an open task with its session: its notes are counted and
+announced as `ERASED`, never journalled, and a handle still open settles as `NOT_LIVE`.
+
 A task that another handle or its parent has already settled settles as `NOT_LIVE` on this handle:
 nothing is written and no journal line is added.
 

@@ -87,6 +87,23 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - The projection's `log.md` keeps the same lines a journal read returns.
   - `JournalVisibilityTest` (facade, the conformance table), `JournalVisibilityHttpTest` and
     `TaskCommandTest.logListsAFailedTasksLinesToTheUserAndItsAgentOnly`.
+- Segment erasure reaches working memory (#300). `Memory.erase` removed only long-term records,
+  their indexes, the review queue and the journal, so a live session's turns and staged memories,
+  and an open task's notes, survived the erasure and could still be promoted.
+  - `Memory.erase` checks the caller, then removes every session of the segment, live or expired
+    (`WorkingMemorySessions.erase`), and the dreaming proposals kept for it, then erases the
+    long-term tier as before. An open task's handle settles `NOT_LIVE` afterwards and writes
+    nothing.
+  - Erased staged memories get no journal line: an erasure leaves only its content-free `EXCISED`
+    line, and a `RETIRED` line carries the claim's subject and predicate. They are counted
+    (`Discards.stagedErased`, `sessionStagedErased` on `/api/v1/config`) and announced to the
+    session listener with the new `WorkingMemoryListener.Discard.ERASED`.
+  - `docs/rest-api.md` lists every per-segment store and whether erasure reaches it. Not reached:
+    construction records, dreaming cadence counters and attachments (no memory content), and, not
+    done yet, memory-server's consolidation tiers and the guarded and structured sessions.
+  - A promotion already admitting staged memories while the erasure runs can still land one after
+    the long-term erase; the erasure takes no lock across the two tiers.
+  - `MemoryErasureCoverageTest` (facade) and `ErasureEndpointTest.anErasureRemovesTheSegmentsOpenTasksAndCountsTheirStagedNotes`.
 - A staged memory no longer leaves working memory unobserved (#294). An expired session's staged
   candidates vanished with no journal line, no listener event and no count, because the document
   store's TTL hid the session before anything read it; a clear and a whole-session save dropped
