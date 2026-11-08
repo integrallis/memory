@@ -1349,9 +1349,12 @@ public final class Memory implements AutoCloseable {
 
     /**
      * Persists memories and sessions under {@code directory}, surviving restarts: two append-only
-     * logs (records, sessions) replayed on open. Vector and text indexes are still rebuilt in
-     * memory at startup by the stores that own them — durability here means the records survive;
-     * re-indexing them is the store tier's job and is a recorded follow-up.
+     * logs (records, sessions) replayed on open. The default vector and text indexes live in memory
+     * and are rebuilt by {@link Memory#reindexAll()} — durability here means the records survive. A
+     * persistent vector index is a separate choice: memory-store-vectors' {@code
+     * VectorCollectionIndex.persistentIn}, given to {@link #vectorIndex}, as memory-server (with a
+     * data directory) and the CLI's embedded store (#199) do; reindexing then embeds only the
+     * records it lacks.
      */
     public Builder persistentIn(java.nio.file.Path directory) {
       Objects.requireNonNull(directory, "directory");

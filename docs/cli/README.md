@@ -89,15 +89,26 @@ scoped to itself.
 ### Embedded mode
 
 The store directory holds `memories.log` and `sessions.log` (the facade's persistent document
-stores) and `journal.ndjson`, the admission journal, which `history` and `log` read. The embedder is
-the qualified all-MiniLM-L6-v2 (Q4_K_M) model memory-mcp-server also ships, loaded in process; no
-API key and no network once its weights are cached. Whether embedded recall quality matches the
-server's default embedder has not been measured.
+stores), `journal.ndjson`, the admission journal, which `history` and `log` read, `vectors/`, the
+vector index, and `writer.lock`. The embedder is the qualified all-MiniLM-L6-v2 (Q4_K_M) model
+memory-mcp-server also ships, loaded in process; no API key and no network once its weights are
+cached. Whether embedded recall quality matches the server's default embedder has not been
+measured.
 
-The facade's retrieval indexes live in memory, so `remember`, `recall` and `update` re-embed the
-caller's segment on every invocation before they run; `get`, `list`, `retract`, `history`, `log`
-and `blame` do not. A command that only reads never creates the store: a directory that does not
-exist reads as an empty store.
+The vector index is persisted (#199): `vectors/` is a vectors collection, the same index
+memory-server uses with a data directory, and it records the embedding recipe of the model that
+filled it. `remember`, `recall` and `update` reopen it and embed only their own text. An embedder
+with another recipe is refused, naming both; to change models, remove `vectors/` and the next
+command that searches or remembers re-embeds every memory under the new one (the records in
+`memories.log` are not touched). A store written before the index was persisted has no `vectors/`;
+the first such command embeds the caller's segment once and says so on stderr. The lexical (BM25)
+index is rebuilt in memory on every open, from the records and without the model. `get`, `list`,
+`retract`, `history`, `log` and `blame` never load the model. A command that only reads never
+creates the store: a directory that does not exist reads as an empty store.
+
+One process writes a store at a time. `remember`, `recall`, `update` and `retract` hold an
+operating-system lock on `writer.lock` while they run, and a second such command is refused with
+exit 1; reads take no lock. For concurrent use, serve the store from memory-server.
 
 The store's write policy and isolation come from the same environment variables, with the same
 meaning, as memory-server's configuration; unset, every authority may admit and supersede and
