@@ -58,7 +58,8 @@ def e51_values():
     row = next((ln for ln in text.splitlines() if ln.startswith("| E51 |")), "")
     out = {}
     for name in SHORT.values():
-        m = re.search(re.escape(name) + r" ([0-9.]+) / ([0-9.]+) / ([0-9.]+) / \**([0-9.]+)", row)
+        num = r"([0-9]+\.[0-9]+)"
+        m = re.search(re.escape(name) + rf" {num} / {num} / {num} / \**{num}", row)
         if m:
             out[name] = dict(zip([16, 64, 256, 1000], (float(g) for g in m.groups())))
     return out
