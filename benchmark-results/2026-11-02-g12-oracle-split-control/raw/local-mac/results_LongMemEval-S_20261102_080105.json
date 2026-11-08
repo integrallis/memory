@@ -4,7 +4,7 @@
   "timestamp": "2026-11-02T07:40:37.505876+00:00",
   "config": {
     "base_url": "http://localhost:8768",
-    "dataset": "/private/tmp/work-501/-Users-briansam-bodden-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/longmemeval_oracle.json",
+    "dataset": "/private/tmp/work-501/-Users-<user>-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/longmemeval_oracle.json",
     "download": false,
     "model": "gpt-4o-mini-2024-07-18",
     "judge_model": "gpt-4o-2024-08-06",
@@ -57,7 +57,7 @@
     "summarizerModelResolved": "",
     "summarizerResponseMismatches": "",
     "consolidation": "false",
-    "persistence": "/private/tmp/work-501/-Users-briansam-bodden-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/run78-data",
+    "persistence": "/private/tmp/work-501/-Users-<user>-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/run78-data",
     "index": "VectorCollectionIndex",
     "admission": "exactDedup=true contradictionDetection=true semanticDedup=true@0.9",
     "supersede": "true",
@@ -107,7 +107,7 @@
     }
   },
   "dataset": {
-    "path": "/private/tmp/work-501/-Users-briansam-bodden-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/longmemeval_oracle.json",
+    "path": "/private/tmp/work-501/-Users-<user>-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/longmemeval_oracle.json",
     "sha256": "821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c",
     "file": "longmemeval_oracle.json",
     "split": "oracle",
@@ -36513,7 +36513,7 @@
     "summarizerModelResolved": "",
     "summarizerResponseMismatches": "",
     "consolidation": "false",
-    "persistence": "/private/tmp/work-501/-Users-briansam-bodden-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/run78-data",
+    "persistence": "/private/tmp/work-501/-Users-<user>-Code-java-ai/7c13e3ee-69b1-4a17-9bc4-eb05afcb385c/scratchpad/run78-data",
     "index": "VectorCollectionIndex",
     "admission": "exactDedup=true contradictionDetection=true semanticDedup=true@0.9",
     "supersede": "true",
