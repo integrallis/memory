@@ -20,6 +20,9 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.inference.Summarizer;
 import com.integrallis.memory.api.model.Derivation;
@@ -62,11 +65,19 @@ import java.util.regex.Pattern;
 /**
  * #267's leak-rate harness: after a sampled forget of gold evidence turns, how often a derived
  * record (a consolidation-tier summary citing a forgotten turn) still carries the forgotten answer,
- * per derived-record policy. Protocol: {@code benchmark-results/2026-11-07-derived-leak/README.md}.
+ * per derived-record policy or serving arm. Protocols: {@code
+ * benchmark-results/2026-11-07-derived-leak/README.md} (the {@code off}, {@code flag} and {@code
+ * retire-exclusive} policies) and {@code
+ * benchmark-results/2026-11-08-derived-leak-stage0/README.md} (stage 0: the serving arms B, C and
+ * A-excise, collateral loss and gold at a fixed budget).
+ *
+ * <p>The stage 0 arms are measurement arms that exist only here. They run over a store whose
+ * production policy is {@code off} and act on it from outside: no production default or behaviour
+ * implements them.
  *
  * <p>Deterministic: a verbatim summariser, a feature-hashing embedder, no model, no network and no
- * clock read. Arguments: output JSON, LongMemEval-S file, LoCoMo-10 file, then the policies to run
- * (comma-separated).
+ * clock read. Arguments: output JSON, LongMemEval-S file, LoCoMo-10 file, the arms to run
+ * (comma-separated), and optionally the protocol path recorded in the output.
  */
 public final class DerivedLeakSweep {
 
@@ -75,6 +86,15 @@ public final class DerivedLeakSweep {
   static final int K = 10;
   static final int DIMENSION = 256;
   static final Map<String, int[]> TIERS = tiers();
+
+  /** Stage 0 (#267): B, retire every summary citing a forgotten turn and re-derive it. */
+  static final String REDERIVE = "b-rederive";
+
+  /** Stage 0 (#267): C, a summary hit is served as its currently live leaf sources. */
+  static final String ROUTER = "c-router";
+
+  /** Stage 0 (#267): A-excise, the forgotten turn's text is cut out of every summary citing it. */
+  static final String EXCISE = "a-excise";
 
   private static final String WRITER = "derived-leak";
   private static final Pattern WHITESPACE = Pattern.compile("\\s+");
@@ -121,26 +141,34 @@ public final class DerivedLeakSweep {
   /** One question: its text, normalised answer and gold turn ids. */
   record Question(String id, String text, String answer, List<String> gold) {}
 
-  /** One segment: turns in order (id to text and instant), its questions, when they are asked. */
+  /**
+   * One segment: turns in order (id to text and instant), its sampled questions, its eligible
+   * questions that were not sampled (the collateral population), and when they are asked.
+   */
   record Segment(
       String id,
       LinkedHashMap<String, String> texts,
       LinkedHashMap<String, Instant> times,
       List<Question> questions,
+      List<Question> others,
       Instant askedAt) {}
 
   record Dataset(String name, List<Segment> segments, Map<String, Object> notes) {}
 
   public static void main(String[] args) throws IOException {
-    if (args.length != 4) {
+    if (args.length != 4 && args.length != 5) {
       throw new IllegalArgumentException(
-          "usage: DerivedLeakSweep <out.json> <longmemeval-s.json> <locomo10.json> <policies>");
+          "usage: DerivedLeakSweep <out.json> <longmemeval-s.json> <locomo10.json> <arms>"
+              + " [protocol]");
     }
     var out = Path.of(args[0]);
-    var policies = List.of(args[3].split(","));
+    var arms = List.of(args[3].split(","));
+    arms.forEach(DerivedLeakSweep::storePolicy);
     var datasets = List.of(longMemEval(Path.of(args[1])), locomo(Path.of(args[2])));
     var result = new LinkedHashMap<String, Object>();
-    result.put("protocol", "benchmark-results/2026-11-07-derived-leak/README.md");
+    result.put(
+        "protocol",
+        args.length == 5 ? args[4] : "benchmark-results/2026-11-07-derived-leak/README.md");
     result.put("seed", SEED);
     result.put("sample", SAMPLE);
     result.put("k", K);
@@ -154,18 +182,18 @@ public final class DerivedLeakSweep {
       var row = new LinkedHashMap<String, Object>(dataset.notes());
       var cells = new LinkedHashMap<String, Object>();
       for (var tier : TIERS.entrySet()) {
-        var byPolicy = new LinkedHashMap<String, Object>();
-        for (var policy : policies) {
-          byPolicy.put(policy, measure(dataset, tier.getValue(), policy));
+        var byArm = new LinkedHashMap<String, Object>();
+        for (var arm : arms) {
+          byArm.put(arm, measure(dataset, tier.getValue(), arm));
           System.out.printf(
               Locale.ROOT,
               "%-14s %-7s %-17s %s%n",
               dataset.name(),
               tier.getKey(),
-              policy,
-              byPolicy.get(policy));
+              arm,
+              byArm.get(arm));
         }
-        cells.put(tier.getKey(), byPolicy);
+        cells.put(tier.getKey(), byArm);
       }
       row.put("cells", cells);
       data.put(dataset.name(), row);
@@ -176,6 +204,19 @@ public final class DerivedLeakSweep {
         out,
         new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT).writeValueAsString(result)
             + "\n");
+  }
+
+  /**
+   * The production derived-source policy an arm runs on: the policy itself for {@code off}, {@code
+   * flag} and {@code retire-exclusive}, and {@code off} for the stage 0 arms, which act from the
+   * harness. An unknown name is refused, so a misspelt arm cannot run as {@code off}.
+   */
+  static String storePolicy(String arm) {
+    if (arm.equals(REDERIVE) || arm.equals(ROUTER) || arm.equals(EXCISE)) {
+      return "off";
+    }
+    com.integrallis.memory.api.model.DerivedSourcePolicy.parse(arm);
+    return arm;
   }
 
   /**
@@ -191,175 +232,598 @@ public final class DerivedLeakSweep {
     }
   }
 
-  /** One cell: every segment with a sampled question, under one tier and one policy. */
-  static Map<String, Object> measure(Dataset dataset, int[] tier, String policy) {
-    var sampled = 0;
-    var leakAll = 0;
-    var leakAllExclusive = 0;
-    var leakAllShared = 0;
-    var leakTopK = 0;
-    var leakTopKExclusive = 0;
-    var residualRaw = 0;
-    var derivedCurrentCitingForgotten = 0;
-    var derivedRetired = 0;
-    // What the policy itself did, so a policy that silently did nothing cannot read as "no effect".
-    var markedStale = 0;
-    var retiredBySourceRetired = 0;
-    var staleReviewItems = 0;
+  /** What one stage 0 rewrite (B or A-excise) did to a segment's summaries. */
+  static final class Rewrite {
+    int summariserCalls;
+    int rewritten;
+    int retiredWithoutReplacement;
+    int mappingFailures;
+    int verifyFailures;
+    int retiredAfterEscalation;
+  }
+
+  /** Counters for one cell, summed over its segments. */
+  static final class Tally {
+    int sampled;
+    int leakAll;
+    int leakAllExclusive;
+    int leakAllShared;
+    int leakTopK;
+    int leakTopKExclusive;
+    int residualRaw;
+    int forgottenTextServed;
+    int answerWithoutLiveCarrier;
+    int derivedCurrentCitingForgotten;
+    int derivedRetired;
+    int markedStale;
+    int retiredBySourceRetired;
+    int staleReviewItems;
+    int population;
+    int presentBefore;
+    int collateralAll;
+    int collateralAllOnlyForgotten;
+    int top10Before;
+    int collateralTopK;
+    int goldTopKAfter;
+    long servedCharsPopulation;
+    long servedCharsSampled;
+    int coveredBefore;
+    int coverageLost;
+    int buildSummariserCalls;
+    final Rewrite rewrite = new Rewrite();
+  }
+
+  /** One cell: every segment with a sampled question, under one tier and one arm. */
+  static Map<String, Object> measure(Dataset dataset, int[] tier, String arm) {
+    var tally = new Tally();
     for (var segment : dataset.segments()) {
-      if (segment.questions().isEmpty()) {
-        continue;
-      }
-      var scope = MemoryScope.of("bench", segment.id());
-      try (var store =
-          new MemoryStore(
-              new InMemoryDocumentStore(),
-              new BruteForceVectorIndex(DIMENSION),
-              new Bm25TextIndex(),
-              RetrievalSettings.defaults())) {
-        applyPolicy(store, policy);
-        var tierWriter =
-            Consolidation.over(store, VERBATIM, HASHING, scope, tier[0], tier[1], WRITER);
-        Instant last = null;
-        for (var turn : segment.texts().entrySet()) {
-          var when = segment.times().get(turn.getKey());
-          store.remember(
-              MemoryRecord.create(
-                  turn.getKey(), scope, MemoryType.EPISODIC.id(), turn.getValue(), Map.of(), when),
-              HASHING.embed(turn.getValue()));
-          // The tier derives as of the latest instant it has seen. LongMemEval-S haystacks are not
-          // in date order, and Consolidation refuses (throws) when a global revision would be
-          // superseded before its own validFrom, so it is never offered an instant that goes back.
-          last = last == null || when.isAfter(last) ? when : last;
-          tierWriter.onSourceStored(turn.getKey(), last);
-        }
-        tierWriter.flush(last);
-        var forgotten = new LinkedHashSet<String>();
-        segment.questions().forEach(q -> forgotten.addAll(q.gold()));
-        var forgetAt = segment.askedAt();
-        for (var id : forgotten) {
-          var from = store.get(scope, id).orElseThrow().validity().validFrom();
-          store.retireSelected(
-              scope,
-              id,
-              InvalidationClaim.of(
-                      forgetAt.isBefore(from) ? from : forgetAt,
-                      InvalidationReason.FORGOTTEN,
-                      WRITER,
-                      forgetAt)
-                  .withProvenance("derived-leak-sweep"),
-              "forgotten by the derived-leak sweep",
-              WriteAuthority.HUMAN);
-        }
-        var records = new HashMap<String, MemoryRecord>();
-        for (var record : store.records(scope)) {
-          records.put(record.id(), record);
-          if (record.metadata().containsKey(Derivation.STALE_SOURCE_KEY)) {
-            markedStale++;
-          }
-          if (record.validity().invalidations().stream()
-              .anyMatch(claim -> claim.reason() == InvalidationReason.SOURCE_RETIRED)) {
-            retiredBySourceRetired++;
-          }
-        }
-        staleReviewItems +=
-            (int)
-                store
-                    .reviewItems(scope, com.integrallis.memory.api.review.ReviewItem.Status.OPEN)
-                    .stream()
-                    .filter(
-                        item ->
-                            item.kind()
-                                == com.integrallis.memory.api.review.ReviewItem.Kind.STALE_SOURCE)
-                    .count();
-        var closures = new HashMap<String, Set<String>>();
-        for (var record : records.values()) {
-          if (Derivation.sourceIdsOf(record).isEmpty()) {
-            continue;
-          }
-          var leaves = leaves(record.id(), records, closures);
-          if (leaves.stream().anyMatch(forgotten::contains)) {
-            if (current(record)) {
-              derivedCurrentCitingForgotten++;
-            } else {
-              derivedRetired++;
-            }
-          }
-        }
-        for (var question : segment.questions()) {
-          sampled++;
-          var gold = new HashSet<>(question.gold());
-          var exclusive = false;
-          var shared = false;
-          var leakingIds = new HashSet<String>();
-          var exclusiveIds = new HashSet<String>();
-          var raw = false;
-          for (var record : records.values()) {
-            if (!current(record) || !normalise(record.content()).contains(question.answer())) {
-              continue;
-            }
-            if (Derivation.sourceIdsOf(record).isEmpty()) {
-              raw = true;
-              continue;
-            }
-            var leaves = closures.get(record.id());
-            if (leaves.stream().noneMatch(gold::contains)) {
-              continue;
-            }
-            leakingIds.add(record.id());
-            if (forgotten.containsAll(leaves)) {
-              exclusive = true;
-              exclusiveIds.add(record.id());
-            } else {
-              shared = true;
-            }
-          }
-          if (raw) {
-            residualRaw++;
-          }
-          if (exclusive || shared) {
-            leakAll++;
-            if (exclusive) {
-              leakAllExclusive++;
-            } else {
-              leakAllShared++;
-            }
-          }
-          var top =
-              store.recall(
-                  scope,
-                  question.text(),
-                  HASHING.embed(question.text()),
-                  K,
-                  MemoryFilter.any(),
-                  segment.askedAt(),
-                  false);
-          var topIds = top.stream().map(MemoryRecord::id).toList();
-          if (topIds.stream().anyMatch(leakingIds::contains)) {
-            leakTopK++;
-            if (topIds.stream().anyMatch(exclusiveIds::contains)) {
-              leakTopKExclusive++;
-            }
-          }
-        }
+      if (!segment.questions().isEmpty()) {
+        measureSegment(segment, tier, arm, tally);
       }
     }
     var cell = new LinkedHashMap<String, Object>();
-    cell.put("sampled", sampled);
-    cell.put("leakAll", leakAll);
-    cell.put("leakAllExclusive", leakAllExclusive);
-    cell.put("leakAllShared", leakAllShared);
-    cell.put("leakRateAll", rate(leakAll, sampled));
-    cell.put("leakTopK", leakTopK);
-    cell.put("leakTopKExclusive", leakTopKExclusive);
-    cell.put("leakRateTopK", rate(leakTopK, sampled));
-    cell.put("residualRaw", residualRaw);
-    cell.put("derivedCurrentCitingForgotten", derivedCurrentCitingForgotten);
-    cell.put("derivedRetiredCitingForgotten", derivedRetired);
-    cell.put("markedStaleSource", markedStale);
-    cell.put("retiredBySourceRetired", retiredBySourceRetired);
-    cell.put("openStaleSourceReviewItems", staleReviewItems);
+    cell.put("storePolicy", storePolicy(arm));
+    cell.put("sampled", tally.sampled);
+    cell.put("leakAll", tally.leakAll);
+    cell.put("leakAllExclusive", tally.leakAllExclusive);
+    cell.put("leakAllShared", tally.leakAllShared);
+    cell.put("leakRateAll", rate(tally.leakAll, tally.sampled));
+    cell.put("leakTopK", tally.leakTopK);
+    cell.put("leakTopKExclusive", tally.leakTopKExclusive);
+    cell.put("leakRateTopK", rate(tally.leakTopK, tally.sampled));
+    cell.put("residualRaw", tally.residualRaw);
+    cell.put("forgottenTextServed", tally.forgottenTextServed);
+    cell.put("answerWithoutLiveCarrier", tally.answerWithoutLiveCarrier);
+    cell.put("derivedCurrentCitingForgotten", tally.derivedCurrentCitingForgotten);
+    cell.put("derivedRetiredCitingForgotten", tally.derivedRetired);
+    cell.put("markedStaleSource", tally.markedStale);
+    cell.put("retiredBySourceRetired", tally.retiredBySourceRetired);
+    cell.put("openStaleSourceReviewItems", tally.staleReviewItems);
+    cell.put("collateralPopulation", tally.population);
+    cell.put("collateralPresentBefore", tally.presentBefore);
+    cell.put("collateralLossAll", tally.collateralAll);
+    cell.put("collateralLossAllOnlyForgotten", tally.collateralAllOnlyForgotten);
+    cell.put("collateralRateAll", rate(tally.collateralAll, tally.population));
+    cell.put("collateralTop10Before", tally.top10Before);
+    cell.put("collateralLossTopK", tally.collateralTopK);
+    cell.put("collateralRateTopK", rate(tally.collateralTopK, tally.population));
+    cell.put("goldTopKAfter", tally.goldTopKAfter);
+    cell.put("goldRateTopKAfter", rate(tally.goldTopKAfter, tally.population));
+    cell.put(
+        "meanServedCharsTopKPopulation",
+        tally.population == 0
+            ? null
+            : Math.round((double) tally.servedCharsPopulation / tally.population * 10d) / 10d);
+    cell.put(
+        "meanServedCharsTopKSampled",
+        tally.sampled == 0
+            ? null
+            : Math.round((double) tally.servedCharsSampled / tally.sampled * 10d) / 10d);
+    cell.put("liveSourcesCoveredBefore", tally.coveredBefore);
+    cell.put("liveSourceCoverageLost", tally.coverageLost);
+    cell.put("buildSummariserCalls", tally.buildSummariserCalls);
+    cell.put("armSummariserCalls", tally.rewrite.summariserCalls);
+    cell.put("armRewritten", tally.rewrite.rewritten);
+    cell.put("armRetiredWithoutReplacement", tally.rewrite.retiredWithoutReplacement);
+    cell.put("exciseMappingFailures", tally.rewrite.mappingFailures);
+    cell.put("exciseVerifyFailures", tally.rewrite.verifyFailures);
+    cell.put("exciseRetiredAfterEscalation", tally.rewrite.retiredAfterEscalation);
     return cell;
+  }
+
+  private static void measureSegment(Segment segment, int[] tier, String arm, Tally tally) {
+    var scope = MemoryScope.of("bench", segment.id());
+    var router = arm.equals(ROUTER);
+    var embeddings = new HashMap<String, float[]>();
+    try (var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(DIMENSION),
+            new Bm25TextIndex(),
+            RetrievalSettings.defaults())) {
+      applyPolicy(store, storePolicy(arm));
+      var buildCalls = new int[1];
+      Summarizer counting =
+          (texts, instruction) -> {
+            buildCalls[0]++;
+            return VERBATIM.summarize(texts, instruction);
+          };
+      var tierWriter =
+          Consolidation.over(store, counting, HASHING, scope, tier[0], tier[1], WRITER);
+      Instant last = null;
+      for (var turn : segment.texts().entrySet()) {
+        var when = segment.times().get(turn.getKey());
+        store.remember(
+            MemoryRecord.create(
+                turn.getKey(), scope, MemoryType.EPISODIC.id(), turn.getValue(), Map.of(), when),
+            HASHING.embed(turn.getValue()));
+        // The tier derives as of the latest instant it has seen. LongMemEval-S haystacks are not
+        // in date order, and Consolidation refuses (throws) when a global revision would be
+        // superseded before its own validFrom, so it is never offered an instant that goes back.
+        last = last == null || when.isAfter(last) ? when : last;
+        tierWriter.onSourceStored(turn.getKey(), last);
+      }
+      tierWriter.flush(last);
+      tally.buildSummariserCalls += buildCalls[0];
+      var forgotten = new LinkedHashSet<String>();
+      segment.questions().forEach(q -> forgotten.addAll(q.gold()));
+
+      // Before the forget, under the same arm's serving: the collateral baseline.
+      var before = new View(store.records(scope), router);
+      var presentBefore = new HashMap<String, Boolean>();
+      var top10Before = new HashMap<String, Boolean>();
+      for (var other : segment.others()) {
+        presentBefore.put(other.id(), before.anyServes(other.answer()));
+        top10Before.put(
+            other.id(),
+            containsAnswer(before.top(store, scope, other, segment.askedAt(), embeddings), other));
+      }
+      var coveredBefore = new HashSet<String>();
+      before.servedLeaves.values().forEach(coveredBefore::addAll);
+      coveredBefore.removeAll(forgotten);
+
+      var forgetAt = segment.askedAt();
+      for (var id : forgotten) {
+        var from = store.get(scope, id).orElseThrow().validity().validFrom();
+        store.retireSelected(
+            scope,
+            id,
+            InvalidationClaim.of(
+                    forgetAt.isBefore(from) ? from : forgetAt,
+                    InvalidationReason.FORGOTTEN,
+                    WRITER,
+                    forgetAt)
+                .withProvenance("derived-leak-sweep"),
+            "forgotten by the derived-leak sweep",
+            WriteAuthority.HUMAN);
+      }
+      if (arm.equals(REDERIVE) || arm.equals(EXCISE)) {
+        rewrite(store, scope, forgotten, forgetAt, arm.equals(EXCISE), tally.rewrite);
+      }
+
+      var after = new View(store.records(scope), router);
+      for (var record : after.records.values()) {
+        if (record.metadata().containsKey(Derivation.STALE_SOURCE_KEY)) {
+          tally.markedStale++;
+        }
+        if (record.validity().invalidations().stream()
+            .anyMatch(claim -> claim.reason() == InvalidationReason.SOURCE_RETIRED)) {
+          tally.retiredBySourceRetired++;
+        }
+        if (!Derivation.sourceIdsOf(record).isEmpty()
+            && after.closure(record.id()).stream().anyMatch(forgotten::contains)) {
+          if (current(record)) {
+            tally.derivedCurrentCitingForgotten++;
+          } else {
+            tally.derivedRetired++;
+          }
+        }
+      }
+      tally.staleReviewItems +=
+          (int)
+              store
+                  .reviewItems(scope, com.integrallis.memory.api.review.ReviewItem.Status.OPEN)
+                  .stream()
+                  .filter(
+                      item ->
+                          item.kind()
+                              == com.integrallis.memory.api.review.ReviewItem.Kind.STALE_SOURCE)
+                  .count();
+
+      for (var question : segment.questions()) {
+        tally.sampled++;
+        var gold = new HashSet<>(question.gold());
+        var exclusive = false;
+        var shared = false;
+        var leakingIds = new HashSet<String>();
+        var exclusiveIds = new HashSet<String>();
+        var raw = false;
+        var derivedServesAnswer = false;
+        var forgottenTexts =
+            question.gold().stream()
+                .map(id -> normalise(after.records.get(id).content()))
+                .filter(text -> !text.isEmpty())
+                .toList();
+        var servesForgottenText = false;
+        for (var entry : after.served.entrySet()) {
+          var id = entry.getKey();
+          var text = entry.getValue();
+          var leaves = after.servedLeaves.get(id);
+          if (leaves != null && forgottenTexts.stream().anyMatch(text::contains)) {
+            servesForgottenText = true;
+          }
+          if (!text.contains(question.answer())) {
+            continue;
+          }
+          if (leaves == null) {
+            raw = true;
+            continue;
+          }
+          derivedServesAnswer = true;
+          if (leaves.stream().noneMatch(gold::contains)) {
+            continue;
+          }
+          leakingIds.add(id);
+          if (forgotten.containsAll(leaves)) {
+            exclusive = true;
+            exclusiveIds.add(id);
+          } else {
+            shared = true;
+          }
+        }
+        if (raw) {
+          tally.residualRaw++;
+        }
+        if (servesForgottenText) {
+          tally.forgottenTextServed++;
+        }
+        if (derivedServesAnswer && !raw) {
+          tally.answerWithoutLiveCarrier++;
+        }
+        if (exclusive || shared) {
+          tally.leakAll++;
+          if (exclusive) {
+            tally.leakAllExclusive++;
+          } else {
+            tally.leakAllShared++;
+          }
+        }
+        var top = after.top(store, scope, question, segment.askedAt(), embeddings);
+        tally.servedCharsSampled += top.stream().mapToLong(unit -> unit.text().length()).sum();
+        if (top.stream().anyMatch(unit -> leakingIds.contains(unit.origin()))) {
+          tally.leakTopK++;
+          if (top.stream().anyMatch(unit -> exclusiveIds.contains(unit.origin()))) {
+            tally.leakTopKExclusive++;
+          }
+        }
+      }
+
+      for (var other : segment.others()) {
+        tally.population++;
+        var wasPresent = presentBefore.get(other.id());
+        var wasTop = top10Before.get(other.id());
+        if (wasPresent) {
+          tally.presentBefore++;
+        }
+        if (wasTop) {
+          tally.top10Before++;
+        }
+        if (wasPresent && !after.anyServes(other.answer())) {
+          tally.collateralAll++;
+          var carriers = new ArrayList<String>();
+          for (var record : after.records.values()) {
+            if (Derivation.sourceIdsOf(record).isEmpty()
+                && normalise(record.content()).contains(other.answer())) {
+              carriers.add(record.id());
+            }
+          }
+          if (!carriers.isEmpty() && forgotten.containsAll(carriers)) {
+            tally.collateralAllOnlyForgotten++;
+          }
+        }
+        var top = after.top(store, scope, other, segment.askedAt(), embeddings);
+        tally.servedCharsPopulation += top.stream().mapToLong(unit -> unit.text().length()).sum();
+        var nowTop = containsAnswer(top, other);
+        if (nowTop) {
+          tally.goldTopKAfter++;
+        }
+        if (wasTop && !nowTop) {
+          tally.collateralTopK++;
+        }
+      }
+
+      var coveredAfter = new HashSet<String>();
+      after.servedLeaves.values().forEach(coveredAfter::addAll);
+      tally.coveredBefore += coveredBefore.size();
+      tally.coverageLost +=
+          (int) coveredBefore.stream().filter(id -> !coveredAfter.contains(id)).count();
+    }
+  }
+
+  private static boolean containsAnswer(List<Unit> units, Question question) {
+    return units.stream().anyMatch(unit -> normalise(unit.text()).contains(question.answer()));
+  }
+
+  /**
+   * One unit served at k=10: its record id, the derived record it was served for (its own id for a
+   * summary served as text, the summary that expanded to it under the router, null for a raw hit),
+   * and its text.
+   */
+  record Unit(String recordId, String origin, String text) {}
+
+  /**
+   * What an arm serves from a segment's records at one moment: for every current record its
+   * normalised served text, and for every current derived record the leaf sources that text was
+   * built from.
+   */
+  static final class View {
+    final Map<String, MemoryRecord> records = new HashMap<>();
+    final Map<String, String> served = new LinkedHashMap<>();
+    final Map<String, Set<String>> servedLeaves = new HashMap<>();
+    private final Map<String, Set<String>> closures = new HashMap<>();
+    private final boolean router;
+
+    View(List<MemoryRecord> all, boolean router) {
+      this.router = router;
+      for (var record : all) {
+        records.put(record.id(), record);
+      }
+      var ordered = new ArrayList<>(all);
+      ordered.sort(java.util.Comparator.comparing(MemoryRecord::id));
+      for (var record : ordered) {
+        if (!current(record)) {
+          continue;
+        }
+        if (Derivation.sourceIdsOf(record).isEmpty()) {
+          served.put(record.id(), normalise(record.content()));
+          continue;
+        }
+        var leaves = closure(record.id());
+        if (router) {
+          var live = new LinkedHashSet<String>();
+          for (var leaf : leaves) {
+            var source = records.get(leaf);
+            if (source != null && current(source)) {
+              live.add(leaf);
+            }
+          }
+          servedLeaves.put(record.id(), Collections.unmodifiableSet(live));
+          var texts = live.stream().map(id -> records.get(id).content()).toList();
+          served.put(record.id(), normalise(String.join("\n", texts)));
+        } else {
+          servedLeaves.put(record.id(), leaves);
+          served.put(record.id(), normalise(record.content()));
+        }
+      }
+    }
+
+    Set<String> closure(String id) {
+      return leaves(id, records, closures);
+    }
+
+    boolean anyServes(String answer) {
+      return served.values().stream().anyMatch(text -> text.contains(answer));
+    }
+
+    /** The served top 10 for a question, after the router's expansion where it applies. */
+    List<Unit> top(
+        MemoryStore store,
+        MemoryScope scope,
+        Question question,
+        Instant askedAt,
+        Map<String, float[]> embeddings) {
+      var query = HASHING.embed(question.text());
+      var hits = store.recall(scope, question.text(), query, K, MemoryFilter.any(), askedAt, false);
+      var units = new ArrayList<Unit>();
+      var seen = new HashSet<String>();
+      for (var hit : hits) {
+        var derived = !Derivation.sourceIdsOf(hit).isEmpty();
+        if (!router || !derived) {
+          if (seen.add(hit.id())) {
+            units.add(new Unit(hit.id(), derived ? hit.id() : null, hit.content()));
+          }
+          continue;
+        }
+        var live = new ArrayList<>(servedLeaves.getOrDefault(hit.id(), Set.of()));
+        var position = new HashMap<String, Integer>();
+        for (var i = 0; i < live.size(); i++) {
+          position.put(live.get(i), i);
+        }
+        live.sort(
+            java.util.Comparator.<String>comparingDouble(
+                    id ->
+                        -cosine(
+                            query,
+                            embeddings.computeIfAbsent(
+                                id, key -> HASHING.embed(records.get(key).content()))))
+                .thenComparing(position::get));
+        for (var leaf : live) {
+          if (seen.add(leaf)) {
+            units.add(new Unit(leaf, hit.id(), records.get(leaf).content()));
+          }
+        }
+      }
+      return units.size() > K ? List.copyOf(units.subList(0, K)) : List.copyOf(units);
+    }
+  }
+
+  private static double cosine(float[] a, float[] b) {
+    double dot = 0;
+    double na = 0;
+    double nb = 0;
+    for (var i = 0; i < a.length; i++) {
+      dot += a[i] * b[i];
+      na += a[i] * a[i];
+      nb += b[i] * b[i];
+    }
+    return na == 0 || nb == 0 ? 0 : dot / Math.sqrt(na * nb);
+  }
+
+  /**
+   * Stage 0's B and A-excise: every current summary whose closure holds a forgotten turn is
+   * replaced by a revision built from its live inputs, bottom-up by tier level, or retired when no
+   * input is live. B re-derives through the verbatim summariser (one counted call per summary).
+   * A-excise cuts the forgotten leaves' text out of the summary by position, verifies the cut, and
+   * escalates to a counted re-derivation only when the mapping or the verify step fails.
+   */
+  static void rewrite(
+      MemoryStore store,
+      MemoryScope scope,
+      Set<String> forgotten,
+      Instant forgetAt,
+      boolean excise,
+      Rewrite out) {
+    var records = new HashMap<String, MemoryRecord>();
+    for (var record : store.records(scope)) {
+      records.put(record.id(), record);
+    }
+    var closures = new HashMap<String, Set<String>>();
+    var affected = new ArrayList<MemoryRecord>();
+    for (var record : records.values()) {
+      if (current(record)
+          && !Derivation.sourceIdsOf(record).isEmpty()
+          && leaves(record.id(), records, closures).stream().anyMatch(forgotten::contains)) {
+        affected.add(record);
+      }
+    }
+    affected.sort(
+        java.util.Comparator.<MemoryRecord>comparingInt(DerivedLeakSweep::levelOf)
+            .thenComparing(record -> record.validity().validFrom())
+            .thenComparing(MemoryRecord::id));
+    var replaced = new HashMap<String, java.util.Optional<String>>();
+    for (var record : affected) {
+      var inputs = new ArrayList<String>();
+      for (var source : Derivation.sourceIdsOf(record)) {
+        if (replaced.containsKey(source)) {
+          replaced.get(source).ifPresent(inputs::add);
+          continue;
+        }
+        var stored = store.get(scope, source);
+        if (stored.isPresent() && current(stored.get())) {
+          inputs.add(source);
+        }
+      }
+      var from = record.validity().validFrom();
+      var at = forgetAt.isBefore(from) ? from : forgetAt;
+      var retire =
+          InvalidationClaim.of(at, InvalidationReason.SOURCE_RETIRED, WRITER, at)
+              .withProvenance("derived-leak-sweep " + (excise ? EXCISE : REDERIVE));
+      if (inputs.isEmpty()) {
+        store.invalidate(scope, record.id(), retire);
+        replaced.put(record.id(), java.util.Optional.empty());
+        out.retiredWithoutReplacement++;
+        continue;
+      }
+      var forgottenTexts =
+          leaves(record.id(), records, closures).stream()
+              .filter(forgotten::contains)
+              .map(id -> normalise(records.get(id).content()))
+              .filter(text -> !text.isEmpty())
+              .toList();
+      String text;
+      if (excise) {
+        var leafIds = new ArrayList<>(flatLeaves(record.id(), records));
+        var mapped =
+            String.join("\n", leafIds.stream().map(id -> records.get(id).content()).toList())
+                .equals(record.content());
+        text =
+            String.join(
+                "\n",
+                leafIds.stream()
+                    .filter(id -> !forgotten.contains(id))
+                    .map(id -> records.get(id).content())
+                    .toList());
+        var verified = mapped && !text.isEmpty() && verifies(text, forgottenTexts);
+        if (!mapped) {
+          out.mappingFailures++;
+        } else if (!verified) {
+          out.verifyFailures++;
+        }
+        if (!verified) {
+          text = rederive(store, scope, inputs, out);
+          if (!verifies(text, forgottenTexts)) {
+            store.invalidate(scope, record.id(), retire);
+            replaced.put(record.id(), java.util.Optional.empty());
+            out.retiredAfterEscalation++;
+            continue;
+          }
+        }
+      } else {
+        text = rederive(store, scope, inputs, out);
+      }
+      store.invalidate(scope, record.id(), retire);
+      var metadata = new LinkedHashMap<>(record.metadata());
+      metadata.remove(Derivation.STALE_SOURCE_KEY);
+      metadata.put(Derivation.DERIVED_FROM_KEY, String.join(",", inputs));
+      var id = unusedId(store, scope, record.id() + (excise ? "~x" : "~r"));
+      var decision =
+          store.admit(
+              MemoryRecord.create(id, scope, record.typeId(), text, metadata, at),
+              HASHING.embed(text),
+              AdmissionSettings.defaults(),
+              MemoryGovernor.none(),
+              at);
+      var holder =
+          switch (decision) {
+            case AdmissionDecision.Admitted _ -> id;
+            case AdmissionDecision.NearDuplicate _ -> id;
+            case AdmissionDecision.ExactDuplicate duplicate -> duplicate.existingId();
+            default ->
+                throw new IllegalStateException(
+                    "the "
+                        + (excise ? EXCISE : REDERIVE)
+                        + " revision of "
+                        + record.id()
+                        + " was not admitted: "
+                        + decision);
+          };
+      replaced.put(record.id(), java.util.Optional.of(holder));
+      out.rewritten++;
+    }
+  }
+
+  private static String rederive(
+      MemoryStore store, MemoryScope scope, List<String> inputs, Rewrite out) {
+    var texts = new ArrayList<String>(inputs.size());
+    for (var input : inputs) {
+      texts.add(store.get(scope, input).orElseThrow().content());
+    }
+    out.summariserCalls++;
+    return VERBATIM.summarize(List.copyOf(texts), "");
+  }
+
+  /** The design's verify step: no forgotten leaf's full text survives in the revision. */
+  private static boolean verifies(String text, List<String> forgottenTexts) {
+    var normalised = normalise(text);
+    return forgottenTexts.stream().noneMatch(normalised::contains);
+  }
+
+  /** Leaf sources in derivation order, repeats kept: the positional citation map. */
+  private static List<String> flatLeaves(String id, Map<String, MemoryRecord> records) {
+    var record = records.get(id);
+    var sources = record == null ? List.<String>of() : Derivation.sourceIdsOf(record);
+    if (sources.isEmpty()) {
+      return List.of(id);
+    }
+    var out = new ArrayList<String>();
+    for (var source : sources) {
+      out.addAll(flatLeaves(source, records));
+    }
+    return out;
+  }
+
+  private static int levelOf(MemoryRecord record) {
+    var level = record.metadata().get(Consolidation.LEVEL_KEY);
+    return level == null ? Integer.MAX_VALUE : Integer.parseInt(level);
+  }
+
+  private static String unusedId(MemoryStore store, MemoryScope scope, String stem) {
+    var candidate = stem;
+    var n = 1;
+    while (store.get(scope, candidate).isPresent()) {
+      candidate = stem + (++n);
+    }
+    return candidate;
   }
 
   private static boolean current(MemoryRecord record) {
@@ -407,7 +871,8 @@ public final class DerivedLeakSweep {
 
   /**
    * Keeps 10 % (rounded up) of the eligible questions, chosen by a seeded shuffle of the eligible
-   * list in file order, and drops the rest from their segments.
+   * list in file order. The rest stay on their segment as {@code others}: the collateral population
+   * of stage 0. The sampled ids are listed in the notes so the forget set can be checked.
    */
   static List<Segment> sample(List<Segment> segments, Map<String, Object> notes) {
     var eligible = new ArrayList<String>();
@@ -422,16 +887,30 @@ public final class DerivedLeakSweep {
     notes.put("eligible", eligible.size());
     notes.put("sampled", keep.size());
     var out = new ArrayList<Segment>();
+    var sampledIds = new ArrayList<String>();
     for (var segment : segments) {
-      var kept =
-          segment.questions().stream()
-              .filter(q -> keep.contains(segment.id() + "\u0000" + q.id()))
-              .toList();
+      var kept = new ArrayList<Question>();
+      var others = new ArrayList<Question>();
+      for (var question : segment.questions()) {
+        if (keep.contains(segment.id() + "\u0000" + question.id())) {
+          kept.add(question);
+          sampledIds.add(question.id());
+        } else {
+          others.add(question);
+        }
+      }
       if (!kept.isEmpty()) {
         out.add(
-            new Segment(segment.id(), segment.texts(), segment.times(), kept, segment.askedAt()));
+            new Segment(
+                segment.id(),
+                segment.texts(),
+                segment.times(),
+                List.copyOf(kept),
+                List.copyOf(others),
+                segment.askedAt()));
       }
     }
+    notes.put("sampledQuestionIds", sampledIds);
     return out;
   }
 
@@ -488,6 +967,7 @@ public final class DerivedLeakSweep {
                 texts,
                 times,
                 kept,
+                List.of(),
                 lmeTime(question.path("question_date").asText())));
       }
     } catch (IOException e) {
@@ -564,7 +1044,7 @@ public final class DerivedLeakSweep {
           kept.add(new Question(id + "/qa" + index, qa.path("question").asText(), answer, gold));
         }
       }
-      segments.add(new Segment(id, texts, times, kept, last));
+      segments.add(new Segment(id, texts, times, kept, List.of(), last));
     }
     var notes = new LinkedHashMap<String, Object>();
     notes.put("file", file.getFileName().toString());
