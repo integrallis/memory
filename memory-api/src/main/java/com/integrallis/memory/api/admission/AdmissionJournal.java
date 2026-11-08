@@ -374,6 +374,15 @@ public interface AdmissionJournal {
   }
 
   /**
+   * How many bytes of a torn final line opening this journal cut off (#234): 0 when it ended at a
+   * complete line, and 0 for a journal that holds nothing on disk. A crash mid-write leaves such a
+   * line; a file journal truncates it before appending, so the next line cannot be glued onto it.
+   */
+  default long tornBytesDropped() {
+    return 0;
+  }
+
+  /**
    * A record's decision history from journal entries alone (#50): every entry naming it, and,
    * following each supersession forward, every entry naming what replaced it — the record's
    * validity timeline without consulting the store. Ordered by sequence.
@@ -496,6 +505,8 @@ public interface AdmissionJournal {
 
     private Writer writer;
 
+    private final long tornBytesDropped;
+
     FileJournal(Path file) {
       this.file = Objects.requireNonNull(file, "file");
       try {
@@ -503,10 +514,60 @@ public interface AdmissionJournal {
         if (parent != null) {
           Files.createDirectories(parent);
         }
+        this.tornBytesDropped = cutTornTail(file);
         this.writer = open(file);
       } catch (IOException e) {
         throw new UncheckedIOException("cannot open admission journal: " + file, e);
       }
+    }
+
+    /**
+     * Truncates an unterminated final line, which only a crash mid-write leaves, and forces the cut
+     * to the device before anything is appended (#234). Only the newline commits a line, so the
+     * tail is cut even when it happens to parse. Before this, the writer appended after the torn
+     * bytes, the next line was glued onto them, and every read of the file failed.
+     *
+     * @return the bytes cut off, 0 when the file ended at a complete line or does not exist
+     */
+    private static long cutTornTail(Path file) throws IOException {
+      if (!Files.exists(file)) {
+        return 0;
+      }
+      try (var channel =
+          java.nio.channels.FileChannel.open(
+              file, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+        var size = channel.size();
+        var end = size;
+        var one = java.nio.ByteBuffer.allocate(1);
+        while (end > 0) {
+          one.clear();
+          channel.read(one, end - 1);
+          if (one.get(0) == '\n') {
+            break;
+          }
+          end--;
+        }
+        var dropped = size - end;
+        if (dropped == 0) {
+          return 0;
+        }
+        channel.truncate(end);
+        channel.force(true);
+        System.getLogger(AdmissionJournal.class.getName())
+            .log(
+                System.Logger.Level.WARNING,
+                "admission journal {0}: dropped a torn final line of {1} bytes at offset {2}; the"
+                    + " journal now ends at its last complete line",
+                file,
+                dropped,
+                end);
+        return dropped;
+      }
+    }
+
+    @Override
+    public long tornBytesDropped() {
+      return tornBytesDropped;
     }
 
     private static Writer open(Path file) throws IOException {
@@ -537,8 +598,16 @@ public interface AdmissionJournal {
       synchronized (lock) {
         try {
           writer.flush();
+          var bytes = Files.readAllBytes(file);
+          var end = bytes.length;
+          while (end > 0 && bytes[end - 1] != '\n') {
+            end--;
+          }
+          // A line is committed by its newline. Another writer's line still being written is not
+          // an entry yet; any committed line that does not parse is corruption, and throws.
+          var committed = new String(bytes, 0, end, StandardCharsets.UTF_8);
           var out = new ArrayList<Entry>();
-          for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+          for (var line : committed.split("\\R")) {
             if (!line.isBlank()) {
               out.add(Entry.parse(line));
             }
@@ -691,6 +760,11 @@ public interface AdmissionJournal {
         } catch (RuntimeException e) {
           return Optional.empty();
         }
+      }
+
+      @Override
+      public long tornBytesDropped() {
+        return delegate.tornBytesDropped();
       }
 
       /**
