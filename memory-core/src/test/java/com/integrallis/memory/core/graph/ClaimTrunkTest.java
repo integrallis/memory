@@ -315,6 +315,70 @@ class ClaimTrunkTest {
         .doesNotContain("Nadia", "[until");
   }
 
+  /**
+   * A trunk whose claim limit took the earlier value but not its replacement does not cite the
+   * replacement, yet dates the earlier value by it. Removing the replacement must re-write that
+   * trunk too, without the date.
+   */
+  @Test
+  void aTrunkThatDatedAClaimByTheRemovedReplacementIsWrittenAgainWithoutTheDate() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim(
+        "c2",
+        "igor-of-kiev",
+        "spouse",
+        "Nadia of Kiev",
+        "Igor married Nadia.",
+        T0.plus(Duration.ofDays(60)));
+    var dated =
+        "igor of kiev — spouse; mentions Olga of Kiev\n"
+            + "  spouse: Olga of Kiev [until 2026-03-02T00:00:00Z]";
+    var metadata = new LinkedHashMap<String, String>();
+    metadata.put(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, "c1");
+    metadata.put(ClaimTrunk.ANCHOR_KEY, "igor-of-kiev");
+    store.admit(
+        MemoryRecord.create("t1", SCOPE, ClaimTrunk.TRUNK_TYPE, dated, metadata, T0),
+        new float[16],
+        AdmissionSettings.defaults().withoutSemanticDedup(),
+        MemoryGovernor.none(),
+        T0);
+    remove("c2", InvalidationReason.RETRACTED);
+    var at = NOW.minus(Duration.ofDays(1));
+
+    var done =
+        ClaimTrunk.rederiveCiting(
+            store,
+            SCOPE,
+            java.util.List.of("c2"),
+            at,
+            "test",
+            record ->
+                store.admit(
+                    record,
+                    new float[16],
+                    AdmissionSettings.defaults().withoutSemanticDedup(),
+                    MemoryGovernor.none(),
+                    at));
+
+    assertThat(done.retired()).containsExactly("t1");
+    assertThat(done.retiredForEndTime()).isEqualTo(1);
+    var current =
+        store.records(SCOPE).stream()
+            .filter(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+            .filter(r -> r.validity().isValidAt(NOW))
+            .toList();
+    assertThat(current)
+        .singleElement()
+        .satisfies(
+            trunk -> {
+              assertThat(com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk))
+                  .containsExactly("c1");
+              assertThat(trunk.content())
+                  .contains("spouse: Olga of Kiev [not current]")
+                  .doesNotContain("[until", "Nadia");
+            });
+  }
+
   private void remove(String id, InvalidationReason reason) {
     var at = NOW.minus(Duration.ofDays(1));
     assertThat(store.invalidate(SCOPE, id, InvalidationClaim.of(at, reason, "test", at))).isTrue();
