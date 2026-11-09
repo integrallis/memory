@@ -13,14 +13,14 @@ Versions were read from Maven Central's `maven-metadata.xml` for
 2026-11-03. Each Spring Boot version is the one that Spring AI release's own published POMs
 depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-client`), not a guess.
 
-| Adapter              | Framework line           | Version tested | Spring Boot | Local result, 2026-11-09 (#296) |
+| Adapter              | Framework line           | Version tested | Spring Boot | Local result, 2026-11-09 (Spring AI: #296; LangChain4j: #349) |
 |----------------------|--------------------------|----------------|-------------|------------------------------|
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 32 tests (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 32 tests (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 49 tests (both capture modes) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 49 tests (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 49 tests (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 79 tests (both capture modes) |
 
 The build job additionally tests the `gradle.properties` baseline (Spring AI 2.0.0 with Spring Boot
 4.1.0, LangChain4j 1.23.0).
@@ -84,6 +84,51 @@ Every write goes through `WorkingMemorySessions.serialized`, and the application
 exception unchanged. Text a stream produced before it failed is not stored. A Spring AI stream the
 caller cancels before it completes is treated like a failure, as is LangChain4j 1.23.0's
 cancellation event in summary mode.
+
+## LangChain4j history in `MemoryChatMemoryStore` (#349)
+
+The table above says LangChain4j's own history keeps the unanswered question. When that history is
+`MemoryChatMemoryStore`, the question lands in working memory. The fix pairs the store with the
+capture listener (owner decision 2026-11-09):
+
+```java
+var store = new MemoryChatMemoryStore(sessions, MemoryChatMemoryStore.defaultScopes("acme", "jordan"));
+var capture = ConversationCaptureListener.builder().pairedWith(store).build();
+AiServices.builder(Assistant.class)
+    .chatModel(model)
+    .chatMemoryProvider(id -> MessageWindowChatMemory.builder().id(id).maxMessages(20).chatMemoryStore(store).build())
+    .registerListeners(capture.listeners())
+    .build();
+```
+
+How the pieces were chosen, read from the sources jars of 1.6.0, 1.17.2 and 1.23.0:
+
+| Question | What the source says | Consequence |
+|---|---|---|
+| Can the store see the AI Service's listeners? | `ChatMemoryStore` receives only `(memoryId, messages)` on every line (`getMessages`, `updateMessages`, `deleteMessages`; 1.23.0 adds `*Async` variants with the same arguments). `LangChain4jManaged.CURRENT` is a thread-local marked `@Internal`, since 1.8.0, so absent from 1.6.0. | No. Pairing is explicit: `ConversationCaptureListener.builder().pairedWith(store)`. |
+| Does the listener hear of an invocation before the store writes its question? | `AiServiceStartedEvent` fires before `chatMemory.add(userMessage)`: `DefaultAiServices.java` 1.6.0 `:250`/`:311`, 1.17.2 `:209`/`:267`, 1.23.0 `:408`/`:1026` (and `:545` before the asynchronous `addAsync` at `:1176`). `DefaultAiServiceListenerRegistrar` calls each listener in turn on the firing thread. | The listener announces the invocation with its question (`AiServiceStartedEvent.userMessage()`, `AiServiceStartedEvent.java:26` on all three lines). The store gives a new user turn to the running invocation whose question it is, so invocations that overlap on one conversation cannot take each other's turn. The store warns once when it saves a new user turn no announced invocation asked. |
+| What does the store receive? | `MessageWindowChatMemory.add` reads the store, appends, and saves the whole window (1.6.0 `:53-67`, 1.23.0 `:69-74`); `messages()` re-reads the store each time. 1.6.0 builds the request from `chatMemory.messages()` after adding (`DefaultAiServices.java:311-312`). | The window never holds a failed turn, so `replaceMessages` must not match one (it did, and on 1.6.0 that emptied the request). A window is the stored conversation's tail plus what was added, so it is aligned with that tail by position: a trailing "continue" is a new turn even when an older "continue" is stored (the #351 review found the older copy taken for it, and marked failed). |
+| Where does the system message go? | 1.6.0 replaces a changed system message at the end of the window. From 1.17.2, `alwaysKeepSystemMessageFirst` puts it first (1.17.2 `MessageWindowChatMemory.java:83`, 1.23.0 `:110`), and eviction skips a leading system message on every line (1.6.0 `:82`, 1.17.2 `:127`, 1.23.0 `:179`). | Saving a changed system message kept first can end the window with another invocation's question. Only a save that adds a new trailing user turn is a question. System messages are matched by text, apart from the alignment. A failed turn goes back after the nearest earlier turn the window still holds, so it stays after a system message kept first. |
+| Is the stored text the listener's text? | 1.6.0 stores the augmented message; 1.17.2 and 1.23.0 store the original or the augmented one by `storeRetrievedContentInChatMemory`. | A turn belongs to the invocation whose question it equals, or else contains (augmentation and output-format instructions are added around the question). |
+
+What a paired listener does: on a failure it marks the turn the store saved for that invocation
+(`WorkingMemorySessions.markTurnFailed`), synchronously on the thread that reports the failure.
+LangChain4j fires the error event before the failure reaches the application (blocking: 1.6.0
+`DefaultAiServices.java:229`, then rethrow; streaming: before the application's error handler,
+1.6.0 `AiServiceStreamingResponseHandler.java:368`, 1.17.2 `:534`, 1.23.0 `:591`), so the next
+request's history no longer carries the question. On a completion it does nothing, because
+LangChain4j adds the answer through the store. It writes no turn the store writes. An invocation
+that never reached the store is written as an unpaired listener writes it.
+
+What the pairing holds is bounded: at most 16 unsettled invocations per conversation and 4096 in
+all, the oldest forgotten first. A forgotten invocation's failure is not marked, and nothing is
+written in its place. Settling an invocation as soon as the next one on its conversation starts
+would bound it tighter, but would forget one still running beside it.
+
+Not covered: below 1.23.0 a stream started with `ignoreErrors()` reports no failure to any
+listener (the table above), and paired, that turn stays unmarked. Unpaired capture writes the turn
+marked failed when it starts; paired, the store's copy is the one LangChain4j reads back as the
+request's history, so it cannot start marked. `PairedChatMemoryStoreTest` pins this per line.
 
 ## Reproducing a cell
 

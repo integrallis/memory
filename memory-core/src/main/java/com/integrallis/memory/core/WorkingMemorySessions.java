@@ -766,17 +766,32 @@ public final class WorkingMemorySessions {
    * leave working memory only through promotion, a clear, or expiry. Replacing the whole session
    * instead dropped every staged candidate on each window slide.
    *
-   * <p>A message equal in role and content to one the stored transcript holds is kept as stored,
-   * with its original timestamp and its consumed-by-extraction mark, matched one for one in order;
-   * so a turn still inside the window is not offered to extraction again, which would stage the
-   * same candidate twice now that staged candidates survive the save. An expired stored session is
-   * reported as {@link Discard#EXPIRED} and a fresh one started, as {@link #append} does.
+   * <p>A framework's window is the tail of the conversation it last saved, after it dropped the
+   * oldest turns, followed by what it added. So the window is aligned with the stored conversation
+   * by position (#349): its longest leading run that equals, in role and content, a run ending at
+   * the stored conversation's last turn is that run, kept as stored with its original timestamp and
+   * its consumed-by-extraction mark. A turn still inside the window is therefore not offered to
+   * extraction again, which would stage the same candidate twice now that staged candidates survive
+   * the save. Every message after that run is a new turn, even when an older stored turn has the
+   * same words: "continue" asked a third time is a third turn, not the second one found again. For
+   * the alignment a tool turn equals an assistant turn with the same text, because a stored tool
+   * turn is handed back to the framework as an assistant message. System messages take no part in
+   * the alignment, because frameworks move them (LangChain4j keeps one first, or replaces it at the
+   * end); each is kept as stored when a stored system message has its text, and is new otherwise.
    *
-   * <p>Each message matched to none of the stored ones is a new turn, and is announced to the
-   * listener as {@link #append} announces one (#306), in order, once: a message still in the window
-   * when it is saved again matches its stored copy and is not announced again. So a turn that
-   * arrives through a framework's history store counts toward dreaming's every-N-turns trigger as
-   * one appended through any other surface does.
+   * <p>A stored turn marked failed (#296) is never matched: the window was read from {@link
+   * WorkingMemory#contextMessages()}, which leaves failed turns out, so a message with a failed
+   * turn's words is that question asked again. Failed turns are put back where they were: each
+   * after the nearest earlier stored turn the window still holds, in their own order when several
+   * follow the same one, or first when the window holds none of the turns before them. An expired
+   * stored session is reported as {@link Discard#EXPIRED} and a fresh one started, as {@link
+   * #append} does.
+   *
+   * <p>Each new turn is stored as the very message instance passed in, so a caller can tell which
+   * of its messages were new, and is announced to the listener as {@link #append} announces one
+   * (#306), in order, once: a message still in the window when it is saved again matches its stored
+   * copy and is not announced again. So a turn that arrives through a framework's history store
+   * counts toward dreaming's every-N-turns trigger as one appended through any other surface does.
    *
    * @return the session as stored
    */
@@ -788,29 +803,44 @@ public final class WorkingMemorySessions {
         scope,
         () -> {
           var current = get(scope, now).orElseGet(() -> WorkingMemory.create(scope, now));
-          var stored = new HashMap<String, ArrayDeque<MemoryMessage>>();
-          for (var message : current.messages()) {
-            stored.computeIfAbsent(identityOf(message), k -> new ArrayDeque<>()).add(message);
+          // Failed turns (#296) are never matched; they are put back by withFailedTurns.
+          var transcript = current.messages();
+          var history = new ArrayList<MemoryMessage>();
+          var systems = new HashMap<String, ArrayDeque<MemoryMessage>>();
+          for (var message : transcript) {
+            if (message.isFailed()) {
+              continue;
+            }
+            if (message.role() == MemoryMessage.Role.SYSTEM) {
+              systems.computeIfAbsent(message.content(), k -> new ArrayDeque<>()).add(message);
+            } else {
+              history.add(message);
+            }
           }
+          var turns = incoming.stream().filter(m -> m.role() != MemoryMessage.Role.SYSTEM).toList();
+          var overlap = overlap(history, turns);
           var next = new ArrayList<MemoryMessage>(incoming.size());
           var fresh = new ArrayList<MemoryMessage>();
-          var kept = Collections.newSetFromMap(new IdentityHashMap<MemoryMessage, Boolean>());
+          var turn = 0;
           for (var message : incoming) {
-            var same = stored.get(identityOf(message));
-            if (same == null || same.isEmpty()) {
+            MemoryMessage kept = null;
+            if (message.role() == MemoryMessage.Role.SYSTEM) {
+              var same = systems.get(message.content());
+              kept = same == null ? null : same.poll();
+            } else {
+              if (turn < overlap) {
+                kept = history.get(history.size() - overlap + turn);
+              }
+              turn++;
+            }
+            if (kept == null) {
               next.add(message);
               fresh.add(message);
             } else {
-              var match = same.poll();
-              kept.add(match);
-              next.add(match);
+              next.add(kept);
             }
           }
-          var failed =
-              current.messages().stream()
-                  .filter(message -> message.isFailed() && !kept.contains(message))
-                  .toList();
-          var updated = current.withMessages(withFailedTurns(next, failed)).touched(now);
+          var updated = current.withMessages(withFailedTurns(next, transcript)).touched(now);
           write(updated);
           for (var message : fresh) {
             announce(() -> listener.messageAppended(scope, message));
@@ -820,31 +850,67 @@ public final class WorkingMemorySessions {
   }
 
   /**
-   * {@code window} with the stored failed turns (#296) it does not carry put back in time order. A
-   * framework's history window never holds them, because the adapters hand only {@link
-   * WorkingMemory#contextMessages()} back to it; saving that window must not erase them.
+   * The length of the longest leading run of {@code window} that equals, turn for turn, the same
+   * number of turns ending at the end of {@code history}.
    */
-  private static List<MemoryMessage> withFailedTurns(
-      List<MemoryMessage> window, List<MemoryMessage> failed) {
-    if (failed.isEmpty()) {
-      return window;
-    }
-    var merged = new ArrayList<MemoryMessage>(window.size() + failed.size());
-    var f = 0;
-    for (var message : window) {
-      while (f < failed.size() && failed.get(f).createdAt().isBefore(message.createdAt())) {
-        merged.add(failed.get(f++));
+  private static int overlap(List<MemoryMessage> history, List<MemoryMessage> window) {
+    for (var length = Math.min(history.size(), window.size()); length > 0; length--) {
+      var from = history.size() - length;
+      var equal = true;
+      for (var i = 0; i < length && equal; i++) {
+        equal = alignmentKey(history.get(from + i)).equals(alignmentKey(window.get(i)));
       }
-      merged.add(message);
+      if (equal) {
+        return length;
+      }
     }
-    while (f < failed.size()) {
-      merged.add(failed.get(f++));
-    }
-    return merged;
+    return 0;
   }
 
-  private static String identityOf(MemoryMessage message) {
-    return message.role().name() + SEP + message.content();
+  /** Role and words, a tool turn counting as an assistant turn (it is handed back as one). */
+  private static String alignmentKey(MemoryMessage message) {
+    var role =
+        message.role() == MemoryMessage.Role.TOOL ? MemoryMessage.Role.ASSISTANT : message.role();
+    return role.name() + SEP + message.content();
+  }
+
+  /**
+   * {@code window} with the stored failed turns (#296) put back where they were in {@code
+   * transcript}: each after the nearest earlier stored turn the window still holds, in transcript
+   * order, or first when the window holds none of the turns before it. A framework's history window
+   * never holds failed turns, because the adapters hand only {@link
+   * WorkingMemory#contextMessages()} back to it; saving that window must not erase them. Position,
+   * not time, places them: turns written in one instant would otherwise be ordered arbitrarily, and
+   * a system message kept first stays ahead of them.
+   */
+  private static List<MemoryMessage> withFailedTurns(
+      List<MemoryMessage> window, List<MemoryMessage> transcript) {
+    var inWindow = Collections.newSetFromMap(new IdentityHashMap<MemoryMessage, Boolean>());
+    inWindow.addAll(window);
+    var leading = new ArrayList<MemoryMessage>();
+    var following = new IdentityHashMap<MemoryMessage, List<MemoryMessage>>();
+    MemoryMessage anchor = null;
+    for (var message : transcript) {
+      if (message.isFailed()) {
+        if (anchor == null) {
+          leading.add(message);
+        } else {
+          following.computeIfAbsent(anchor, k -> new ArrayList<>()).add(message);
+        }
+      } else if (inWindow.contains(message)) {
+        anchor = message;
+      }
+    }
+    if (leading.isEmpty() && following.isEmpty()) {
+      return window;
+    }
+    var merged = new ArrayList<MemoryMessage>(window.size() + transcript.size());
+    merged.addAll(leading);
+    for (var message : window) {
+      merged.add(message);
+      merged.addAll(following.getOrDefault(message, List.of()));
+    }
+    return merged;
   }
 
   /**
