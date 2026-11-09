@@ -60,6 +60,10 @@ public class StructuredServerConfiguration {
     var sessions = new StructuredSessions(settings, embedder);
     // structured.log is rewritten in the erasure purge pass, with the other stores (#317).
     memory.erasurePurge().addStep("structured.log", sessions::purge);
+    memory
+        .erasurePurge()
+        .addRestoreGuard(
+            erasure -> sessions.eraseRestored(erasure.segment(), erasure.segmentEpoch()));
     return sessions;
   }
 }

@@ -16,6 +16,7 @@
 package com.integrallis.memory.facade;
 
 import com.integrallis.memory.api.erasure.ErasureCertificate;
+import com.integrallis.memory.api.erasure.PurgeStatus;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.WorkingMemorySessions;
 import java.time.Clock;
@@ -26,41 +27,55 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Supplier;
 
 /**
  * The second step of an erasure (#317): one batched pass that physically removes every pending
- * erasure's bytes from every file-backed store, by its deadline.
+ * erasure's bytes from every file-backed store holding memory content, by its deadline.
  *
  * <p>An erasure hides its segment at once and records itself in the {@link
  * com.integrallis.memory.api.erasure.ErasureLedger ledger} as pending, with a {@code purgeDeadline}
  * of {@code erasedAt} plus the purge window. A pass rewrites each store once, however many erasures
- * are pending: the long-term document log and vector index and the journal ({@link
+ * are pending: the long-term document log, vector index and journal ({@link
  * MemoryStore#purgeErasedBytes}), the session log, and every {@linkplain #addStep step} a
  * deployment registered (memory-server registers {@code structured.log}). Each rewrite is
- * crash-safe (temporary file forced to the device, atomic rename, directory forced). Only when
- * every one has succeeded are the pending entries recorded {@code PURGED}, with {@code purgedAt}; a
- * pass that fails leaves them pending and is retried.
+ * crash-safe and copy-on-write, so writes keep flowing. Every store is attempted even when one
+ * fails; only when every one has succeeded are the pending entries recorded {@code PURGED}, and a
+ * pass that failed is retried with exponential backoff.
  *
  * <p><b>When a pass runs.</b> When the oldest pending deadline is {@code margin} away, or at once
  * when {@code batch} erasures are pending, on a daemon thread; or when {@link #runNow()} is called.
  * After a restart {@link #resume()} purges at once anything whose deadline passed while the process
  * was down, and logs it as late.
  *
- * <p><b>Restore guard.</b> {@link #resume()} also re-erases any data a ledger entry's segment holds
- * from before that erasure, which only a restored backup can hold, and records the entry pending
- * again.
+ * <p><b>Restore guard.</b> {@link #resume()} also erases again whatever a store holds for a ledger
+ * segment from before that erasure, which only a restored backup (or a crash between the erasure's
+ * write-ahead entry and its deletions) can leave: records, review items and sessions stamped below
+ * the erasure's epoch, journal lines before its {@code EXCISED} line, and every {@linkplain
+ * #addRestoreGuard registered} store (memory-server registers {@code structured.log} and the CANTOR
+ * receipts). Such an entry is pending again, so it is not certified purged until a pass has run.
+ *
+ * <p><b>Lock order.</b> The purge lock, then a segment's session exclusion, then the store's write
+ * lock: everywhere. An erasure takes the read side (through {@link Memory#erase}), a pass the write
+ * side. Calling {@code Memory.erase} while holding a segment's exclusion is refused, since it would
+ * reverse that order.
  */
 public final class ErasurePurge implements AutoCloseable {
 
   private static final System.Logger LOG = System.getLogger(ErasurePurge.class.getName());
 
-  /** Wait after a failed pass before the next attempt, so a failing store is not hammered. */
-  private static final Duration RETRY_AFTER_FAILURE = Duration.ofMinutes(1);
+  /** The first wait after a failed pass; doubled after each further failure. */
+  private static final Duration FIRST_RETRY = Duration.ofMinutes(1);
+
+  /** The longest wait between retries of a failing pass. */
+  private static final Duration LONGEST_RETRY = Duration.ofMinutes(30);
+
+  /** How long {@link #close()} waits for a running pass before giving up on it. */
+  static final Duration CLOSE_WAIT = Duration.ofSeconds(30);
 
   /** A store rewrite a deployment adds to every pass. */
   public record Step(String name, Runnable compaction) {
@@ -68,6 +83,18 @@ public final class ErasurePurge implements AutoCloseable {
       Objects.requireNonNull(name, "name");
       Objects.requireNonNull(compaction, "compaction");
     }
+  }
+
+  /**
+   * A store's half of the restore guard: erases again whatever the store holds for the erasure's
+   * segment from before that erasure, and says how much it found.
+   */
+  @FunctionalInterface
+  public interface RestoreGuard {
+    /**
+     * @return how many entries it erased again; 0 when the store was not rolled back
+     */
+    int eraseRestored(ErasureCertificate erasure);
   }
 
   /** What {@link #resume()} found and did. */
@@ -79,18 +106,20 @@ public final class ErasurePurge implements AutoCloseable {
   private final Duration margin;
   private final int batch;
   private final List<Step> steps = new CopyOnWriteArrayList<>();
+  private final List<RestoreGuard> guards = new CopyOnWriteArrayList<>();
 
   /**
-   * Erasures hold the read side, a pass the write side: a pass never runs between an erasure's
-   * redaction of the journal and its ledger entry, so it cannot record an erasure purged whose
-   * bytes it did not see.
+   * Erasures and resumes hold the read side, a pass the write side: a pass never runs between an
+   * erasure's write-ahead entry and its deletions, so it cannot certify an erasure whose bytes it
+   * did not see deleted.
    */
-  final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
+  private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
   private final ScheduledExecutorService scheduler;
   private ScheduledFuture<?> next;
   private Instant nextDue;
   private long passes;
+  private int consecutiveFailures;
 
   ErasurePurge(
       MemoryStore engine,
@@ -110,29 +139,41 @@ public final class ErasurePurge implements AutoCloseable {
       throw new IllegalArgumentException("the purge batch must be at least 1: " + batch);
     }
     this.batch = batch;
-    this.scheduler =
-        scheduled
-            ? Executors.newSingleThreadScheduledExecutor(
-                runnable -> {
-                  var thread = new Thread(runnable, "memory-erasure-purge");
-                  thread.setDaemon(true);
-                  return thread;
-                })
-            : null;
+    if (scheduled) {
+      var executor =
+          new java.util.concurrent.ScheduledThreadPoolExecutor(
+              1,
+              runnable -> {
+                var thread = new Thread(runnable, "memory-erasure-purge");
+                thread.setDaemon(true);
+                return thread;
+              });
+      // A pass scheduled for later is dropped on close; one already running is waited for.
+      executor.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+      executor.setRemoveOnCancelPolicy(true);
+      this.scheduler = executor;
+    } else {
+      this.scheduler = null;
+    }
   }
 
   /**
    * Adds a store rewrite to every pass, after the built-in ones. It must remove what erasures
    * deleted from its store, crash-safely, and throw if it cannot; the pass then records nothing
-   * purged.
+   * purged and retries.
    */
   public void addStep(String name, Runnable compaction) {
     steps.add(new Step(name, compaction));
   }
 
-  /** The latest state of the erasure fulfilling {@code requestId}, if any. */
-  public Optional<ErasureCertificate> status(String requestId) {
-    return engine.erasureLedger().find(requestId);
+  /** Adds a store's half of the restore guard, run for every ledger entry on {@link #resume()}. */
+  public void addRestoreGuard(RestoreGuard guard) {
+    guards.add(Objects.requireNonNull(guard, "guard"));
+  }
+
+  /** The latest state of the erasure tenant {@code tenantId} made under {@code requestId}. */
+  public Optional<ErasureCertificate> status(String tenantId, String requestId) {
+    return engine.erasureLedger().find(tenantId, requestId);
   }
 
   /** Every erasure the ledger holds, oldest first. */
@@ -150,11 +191,22 @@ public final class ErasurePurge implements AutoCloseable {
     return passes;
   }
 
+  /** Runs {@code body} on the read side of the purge lock: how every erasure runs. */
+  <T> T erasing(Supplier<T> body) {
+    lock.readLock().lock();
+    try {
+      return body.get();
+    } finally {
+      lock.readLock().unlock();
+    }
+  }
+
   /**
    * Runs a pass now: rewrites every store once and records every pending erasure purged.
    *
    * @return the certificates the pass purged, now {@code PURGED}; empty when none was pending
-   * @throws RuntimeException from a store that could not be rewritten; nothing is recorded purged
+   * @throws RuntimeException from a store that could not be rewritten, with the other stores'
+   *     failures suppressed on it; nothing is recorded purged, and every other store was rewritten
    */
   public List<ErasureCertificate> runNow() {
     try {
@@ -172,10 +224,16 @@ public final class ErasurePurge implements AutoCloseable {
       if (pending.isEmpty()) {
         return List.of();
       }
-      engine.purgeErasedBytes();
-      sessions.compactStore();
+      var failures = new ArrayList<RuntimeException>();
+      attempt("long-term store, vector index and journal", engine::purgeErasedBytes, failures);
+      attempt("sessions", sessions::compactStore, failures);
       for (var step : steps) {
-        step.compaction().run();
+        attempt(step.name(), step.compaction(), failures);
+      }
+      if (!failures.isEmpty()) {
+        var first = failures.getFirst();
+        failures.subList(1, failures.size()).forEach(first::addSuppressed);
+        throw first;
       }
       var at = clock.instant();
       var purged = new ArrayList<ErasureCertificate>(pending.size());
@@ -203,45 +261,26 @@ public final class ErasurePurge implements AutoCloseable {
     }
   }
 
+  private static void attempt(String store, Runnable rewrite, List<RuntimeException> failures) {
+    try {
+      rewrite.run();
+    } catch (RuntimeException failure) {
+      LOG.log(
+          System.Logger.Level.ERROR,
+          "erasure purge: " + store + " could not be rewritten; its previous file is intact",
+          failure);
+      failures.add(failure);
+    }
+  }
+
   /**
-   * Brings the erasures back after a start: re-erases what a restored backup brought back, then
-   * purges at once if any deadline has passed, and schedules the rest.
+   * Brings the erasures back after a start: the restore guard erases again what a restored backup
+   * brought back, then anything past its deadline is purged at once, and the rest is scheduled.
    */
   public Resume resume() {
+    var restored = erasing(this::guard);
     var ledger = engine.erasureLedger();
     var now = clock.instant();
-    var restored = 0;
-    for (var entry : ledger.entries()) {
-      var segment = entry.segment();
-      var found =
-          engine.eraseRestored(segment, entry.erasedAt())
-              + sessions.eraseRestored(segment, entry.erasedAt());
-      if (found > 0) {
-        restored++;
-        LOG.log(
-            System.Logger.Level.WARNING,
-            "erasure {0}: segment {1}/{2} held {3} records or sessions from before its erasure at"
-                + " {4}, as a restored backup would; erased them again",
-            entry.requestId(),
-            segment.tenantId(),
-            segment.scopeId(),
-            found,
-            entry.erasedAt());
-        var deadline = now.plus(engine.purgeWindow());
-        ledger.record(
-            new ErasureCertificate(
-                segment,
-                entry.requestId(),
-                entry.erasedAt(),
-                entry.recordsErased(),
-                entry.method(),
-                entry.issuedBy(),
-                entry.journalEntriesRedacted(),
-                com.integrallis.memory.api.erasure.PurgeStatus.PENDING,
-                deadline,
-                Optional.empty()));
-      }
-    }
     var late = 0;
     for (var entry : ledger.pending()) {
       if (!entry.purgeDeadline().isAfter(now)) {
@@ -253,10 +292,67 @@ public final class ErasurePurge implements AutoCloseable {
           System.Logger.Level.WARNING,
           "{0} erasures passed their purge deadline while the process was down; purging now",
           late);
-      pass();
+      try {
+        pass();
+      } catch (RuntimeException failure) {
+        LOG.log(
+            System.Logger.Level.ERROR,
+            "the late purge on start failed; the erasures stay pending and the pass is retried",
+            failure);
+      }
     }
     reschedule();
     return new Resume(restored, late, ledger.pending().size());
+  }
+
+  private int guard() {
+    var ledger = engine.erasureLedger();
+    var now = clock.instant();
+    var restored = 0;
+    for (var entry : ledger.entries()) {
+      var segment = entry.segment();
+      var epoch = entry.segmentEpoch();
+      var found =
+          engine.eraseRestored(segment, epoch)
+              + sessions.eraseRestored(segment, epoch)
+              + engine.reRedactJournal(entry, now);
+      for (var store : guards) {
+        found += store.eraseRestored(entry);
+      }
+      if (found == 0) {
+        continue;
+      }
+      restored++;
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "erasure {0}: segment {1}/{2} held {3} entries from before its erasure (epoch {4}), as a"
+              + " restored backup or a crash before its deletions would; erased them again",
+          entry.requestId(),
+          segment.tenantId(),
+          segment.scopeId(),
+          found,
+          epoch);
+      // Pending again: the bytes the guard just deleted are on disk until the next pass. A
+      // pending entry keeps its deadline; a purged one gets a fresh window from now.
+      var deadline =
+          entry.purgeStatus() == PurgeStatus.PENDING
+              ? entry.purgeDeadline()
+              : now.plus(engine.purgeWindow());
+      ledger.record(
+          new ErasureCertificate(
+              segment,
+              entry.requestId(),
+              entry.erasedAt(),
+              entry.recordsErased(),
+              entry.method(),
+              entry.issuedBy(),
+              entry.journalEntriesRedacted(),
+              PurgeStatus.PENDING,
+              deadline.isBefore(entry.erasedAt()) ? entry.erasedAt() : deadline,
+              Optional.empty(),
+              epoch));
+    }
+    return restored;
   }
 
   /** Called after each erasure: a pass may now be due sooner. */
@@ -278,6 +374,9 @@ public final class ErasurePurge implements AutoCloseable {
   }
 
   private synchronized void schedule(Instant due) {
+    if (scheduler == null || scheduler.isShutdown()) {
+      return;
+    }
     if (next != null && !next.isDone() && nextDue != null && !nextDue.isAfter(due)) {
       return;
     }
@@ -295,20 +394,57 @@ public final class ErasurePurge implements AutoCloseable {
     }
     try {
       pass();
+      synchronized (this) {
+        consecutiveFailures = 0;
+      }
       reschedule();
     } catch (RuntimeException failure) {
+      Duration wait;
+      synchronized (this) {
+        consecutiveFailures++;
+        var factor = 1L << Math.min(consecutiveFailures - 1, 10);
+        wait = FIRST_RETRY.multipliedBy(factor);
+        if (wait.compareTo(LONGEST_RETRY) > 0) {
+          wait = LONGEST_RETRY;
+        }
+      }
       LOG.log(
           System.Logger.Level.ERROR,
-          "erasure purge pass failed; the erasures stay pending and the pass is retried",
+          "erasure purge pass failed; the erasures stay pending and the pass is retried in " + wait,
           failure);
-      schedule(clock.instant().plus(RETRY_AFTER_FAILURE));
+      schedule(clock.instant().plus(wait));
     }
   }
 
+  /**
+   * Stops scheduling passes and waits, up to 30 seconds, for a pass that is running to finish, so
+   * the stores are not closed under it. A pass still running after that is abandoned; its rewrites
+   * are crash-safe and its erasures stay pending.
+   */
   @Override
-  public synchronized void close() {
-    if (scheduler != null) {
-      scheduler.shutdownNow();
+  public void close() {
+    synchronized (this) {
+      if (scheduler != null) {
+        scheduler.shutdown();
+      }
+    }
+    try {
+      if (scheduler != null) {
+        scheduler.awaitTermination(CLOSE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+      }
+      if (lock.writeLock().tryLock(CLOSE_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+        lock.writeLock().unlock();
+      } else {
+        LOG.log(
+            System.Logger.Level.WARNING,
+            "closing while an erasure purge pass is still running; its erasures stay pending");
+      }
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+    } finally {
+      if (scheduler != null) {
+        scheduler.shutdownNow();
+      }
     }
   }
 }

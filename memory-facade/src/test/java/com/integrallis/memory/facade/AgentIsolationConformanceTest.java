@@ -292,6 +292,10 @@ class AgentIsolationConformanceTest {
             "Memory.erase(Principal,MemoryScope,String)",
             (x, who) -> unlessDenied(() -> x.memory.erase(who, JORDAN, "erase-1"))));
     f.add(
+        userCell(
+            "Memory.erase(Principal,MemoryScope,String,Consumer)",
+            (x, who) -> unlessDenied(() -> x.memory.erase(who, JORDAN, "erase-1b", begun -> {}))));
+    f.add(
         cell(
             "Memory.consolidation(Principal,MemoryScope,Summarizer,int,int)",
             (x, who) ->

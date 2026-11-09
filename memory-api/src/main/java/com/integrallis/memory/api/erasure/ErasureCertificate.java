@@ -49,6 +49,9 @@ import java.util.OptionalInt;
  *     the configured purge window. Backups and copies outside the data directory are not covered
  * @param purgedAt when the purge pass that removed them completed; present exactly when {@code
  *     purgeStatus} is {@link PurgeStatus#PURGED}
+ * @param segmentEpoch the segment's erasure epoch this erasure opened (#317): everything the store
+ *     wrote to the segment before it is stamped with a lower epoch, which is how the restore guard
+ *     recognises data a restored backup brought back without trusting any clock
  */
 public record ErasureCertificate(
     MemoryScope segment,
@@ -60,7 +63,8 @@ public record ErasureCertificate(
     OptionalInt journalEntriesRedacted,
     PurgeStatus purgeStatus,
     Instant purgeDeadline,
-    Optional<Instant> purgedAt) {
+    Optional<Instant> purgedAt,
+    long segmentEpoch) {
 
   /**
    * A certificate whose bytes are still on primary storage, due to leave it by {@code deadline}.
@@ -73,7 +77,8 @@ public record ErasureCertificate(
       ErasureMethod method,
       String issuedBy,
       OptionalInt journalEntriesRedacted,
-      Instant deadline) {
+      Instant deadline,
+      long segmentEpoch) {
     return new ErasureCertificate(
         segment,
         requestId,
@@ -84,7 +89,8 @@ public record ErasureCertificate(
         journalEntriesRedacted,
         PurgeStatus.PENDING,
         deadline,
-        Optional.empty());
+        Optional.empty(),
+        segmentEpoch);
   }
 
   /** This certificate after the purge pass that completed at {@code at}. */
@@ -100,7 +106,8 @@ public record ErasureCertificate(
         journalEntriesRedacted,
         PurgeStatus.PURGED,
         purgeDeadline,
-        Optional.of(at));
+        Optional.of(at),
+        segmentEpoch);
   }
 
   /** Whether the purge completed after its deadline, as after a restart past it. */
@@ -121,6 +128,9 @@ public record ErasureCertificate(
     Objects.requireNonNull(purgeStatus, "purgeStatus");
     Objects.requireNonNull(purgeDeadline, "purgeDeadline");
     Objects.requireNonNull(purgedAt, "purgedAt");
+    if (segmentEpoch < 1L) {
+      throw new IllegalArgumentException("segmentEpoch must be positive: " + segmentEpoch);
+    }
     if (purgeDeadline.isBefore(erasedAt)) {
       throw new IllegalArgumentException(
           "purgeDeadline " + purgeDeadline + " is before erasedAt " + erasedAt);

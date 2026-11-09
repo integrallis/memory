@@ -233,7 +233,7 @@ class FileDocumentStoreTest {
       store.delete("erased");
       var writer = Executors.newSingleThreadExecutor();
       try {
-        store.afterSnapshot(
+        store.compactionHooks(
             () -> {
               // On another thread, while the compaction holds no lock: these must complete now.
               var done =
@@ -248,7 +248,8 @@ class FileDocumentStoreTest {
               } catch (Exception e) {
                 throw new AssertionError("a write waited for the compaction", e);
               }
-            });
+            },
+            () -> {});
 
         store.compact();
       } finally {

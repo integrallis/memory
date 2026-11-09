@@ -61,12 +61,17 @@ public interface ErasureLedger extends AutoCloseable {
         .toList();
   }
 
-  /** The most recent erasure fulfilling {@code requestId}, if any. */
-  default Optional<ErasureCertificate> find(String requestId) {
+  /**
+   * The most recent erasure tenant {@code tenantId} made under {@code requestId}, if any. Scoped by
+   * tenant: request ids are unique within a tenant, not across tenants, so a lookup by request id
+   * alone could answer with another tenant's erasure.
+   */
+  default Optional<ErasureCertificate> find(String tenantId, String requestId) {
+    Objects.requireNonNull(tenantId, "tenantId");
     Objects.requireNonNull(requestId, "requestId");
     ErasureCertificate found = null;
     for (var entry : entries()) {
-      if (entry.requestId().equals(requestId)) {
+      if (entry.segment().tenantId().equals(tenantId) && entry.requestId().equals(requestId)) {
         found = entry;
       }
     }

@@ -46,4 +46,25 @@ public interface CantorModel {
   default int erase(MemoryScope scope) {
     return 0;
   }
+
+  /**
+   * Erases as {@link #erase(MemoryScope)} does, and records that the segment is erased up to {@code
+   * epoch}, the erasure epoch the erasure opened, for the restore guard (#317).
+   *
+   * @return the number of recorded calls deleted
+   */
+  default int erase(MemoryScope scope, long epoch) {
+    return erase(scope);
+  }
+
+  /**
+   * The restore guard (#317): erases again whatever this model keeps for the segment when what it
+   * keeps was restored from before the erasure at {@code epoch}. A model that keeps nothing has
+   * nothing to erase.
+   *
+   * @return the number of recorded calls erased again
+   */
+  default int eraseRestored(MemoryScope scope, long epoch) {
+    return 0;
+  }
 }

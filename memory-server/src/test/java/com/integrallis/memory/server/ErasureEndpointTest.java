@@ -77,9 +77,9 @@ class ErasureEndpointTest {
 
   private static String body(String tenant, String subject, String confirm, boolean dryRun) {
     return """
-        {"tenantId":"%s","subjectId":"%s","requestId":"DSAR-9","issuedBy":"dpo@acme",\
+        {"tenantId":"%s","subjectId":"%s","requestId":"DSAR-9-%s","issuedBy":"dpo@acme",\
         "confirmSegment":"%s","dryRun":%s}"""
-        .formatted(tenant, subject, confirm, dryRun);
+        .formatted(tenant, subject, subject, confirm, dryRun);
   }
 
   /**
@@ -173,11 +173,70 @@ class ErasureEndpointTest {
         // including `complete`, which is false when the records went but the trail could not be
         // reached. A caller must be able to tell those apart without reading the server's logs.
         .andExpect(jsonPath("$.data.segment", is(seg)))
-        .andExpect(jsonPath("$.data.requestId", is("DSAR-9")))
+        .andExpect(jsonPath("$.data.requestId", is("DSAR-9-erasable")))
         .andExpect(jsonPath("$.data.method", is("PHYSICAL_DELETE")))
         .andExpect(jsonPath("$.data.approvedBy", is("dpo@acme")))
         .andExpect(jsonPath("$.data.complete").exists())
         .andExpect(jsonPath("$.data.erasedAt").exists());
+  }
+
+  /**
+   * #317: a request id is unique within a tenant (409 for another segment), and the status route
+   * asks the authority before it looks anything up, answering 404 alike for a refused caller, an
+   * unknown request and another segment's request.
+   */
+  @Test
+  void requestIdsAreUniquePerTenantAndTheStatusRouteRevealsNothingToARefusedCaller()
+      throws Exception {
+    var first =
+        """
+        {"tenantId":"acme","subjectId":"dup-one","requestId":"DSAR-DUP","issuedBy":"dpo@acme",\
+        "confirmSegment":"acme/dup-one","dryRun":false}""";
+    var second =
+        """
+        {"tenantId":"acme","subjectId":"dup-two","requestId":"DSAR-DUP","issuedBy":"dpo@acme",\
+        "confirmSegment":"acme/dup-two","dryRun":false}""";
+    mvc.perform(
+            post("/api/v1/admin/erasure")
+                .header("X-Erasure-Credential", "correct-horse")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(first))
+        .andExpect(status().isOk());
+    mvc.perform(
+            post("/api/v1/admin/erasure")
+                .header("X-Erasure-Credential", "correct-horse")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(second))
+        .andExpect(status().isConflict());
+
+    var status = "/api/v1/admin/erasure/DSAR-DUP";
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(status)
+                .param("tenantId", "acme")
+                .param("subjectId", "dup-one")
+                .header("X-Erasure-Credential", "correct-horse"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.purgeStatus", is("PENDING")));
+    // Refused, another segment, unknown: the same 404.
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(status)
+                .param("tenantId", "acme")
+                .param("subjectId", "dup-one")
+                .header("X-Erasure-Credential", "wrong"))
+        .andExpect(status().isNotFound());
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(status)
+                .param("tenantId", "acme")
+                .param("subjectId", "dup-two")
+                .header("X-Erasure-Credential", "correct-horse"))
+        .andExpect(status().isNotFound());
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                    "/api/v1/admin/erasure/DSAR-NONE")
+                .param("tenantId", "acme")
+                .param("subjectId", "dup-one")
+                .header("X-Erasure-Credential", "correct-horse"))
+        .andExpect(status().isNotFound());
   }
 
   /**
