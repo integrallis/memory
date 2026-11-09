@@ -150,6 +150,12 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     and the route answered with the retired ids. Run against main at `76e8a92e`: 0 current trunks
     after the second rebuild, where 2 were expected. `Memory.rebuildTrunks` retires them at the
     rebuild's own instant.
+  - **Measured on the production path** (E128 amendment of 2026-11-09, `results-production.md`):
+    after a delete or a forget, and after a later rebuild, no current trunk cites or narrates a
+    removed claim. Every still-current claim stays covered, and no trunk dates a claim by its
+    removed replacement. This holds on MemoryAgentBench and LongMemEval-S. Cost on
+    MemoryAgentBench: 4.72 trunks written per `DELETE` and 986.0 per forget, against 5,326.59 and
+    2,519.25 for a full rebuild per event.
   - **Library changes.** `ClaimTrunk.narrateClaims(store, anchor, claims, asOf)` replaces
     `narrateClaims(anchor, claims, asOf)`. New: `ClaimTrunk.notRemoved`, `shownEnd`,
     `rederiveCiting` (with `ClaimTrunk.Rederived`), `toRecord`; `MemoryStore.withContentHash`,

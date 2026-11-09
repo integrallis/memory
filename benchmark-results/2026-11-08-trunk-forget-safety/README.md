@@ -386,3 +386,43 @@ its own run and raw files.
 - (d)'s `removalTracesDated` at R is above 0 wherever a trunk dated a trace without citing the
   removed claim. That is exactly what the end-time addition exists for. At L it is 0.
 - (a) and (b) at R date their traces wherever a trunk built before the removal still stands.
+
+### Amendment result (added after the run)
+
+Every number below is in `results-production.md`, which `summarize_production.py` generates from
+`raw/result-production-*.json` and the committed `raw/result-arms-*.json`.
+
+Provenance: the run used `e0e0397b` (`raw/production-*.commit`). That commit holds the production
+change, the harness and this amendment, and it was pushed as `bench/trunk-forget-safety-amendment`
+before the run. The production PR carries the same content rebased onto main. Machine and JVM are
+as in step 2. The run is deterministic: no model, no network, no spend.
+
+**All three rules pass.**
+
+1. **Reproduction gate.** Every quantity shared with E127 equals E127's committed value on the new
+   files. That includes the three `narratedE127` values at L, which read narration text.
+2. **Production reproduces (d).**
+   - On both datasets and both removal kinds, production equals committed (d) on leak, strict and
+     survival at R and at L: all 0.
+   - On LongMemEval-S every cost quantity is equal too.
+   - On MemoryAgentBench the end-time addition retired 10 more trunks over the 1,172 deletes and 2
+     more over the 4 forgets. Trunks written: 5,529 against 5,519 (4.72 against 4.71 per
+     `DELETE`), and 3,944 against 3,942 (986.0 against 985.5 per forget). Claim records read:
+     127,471 against 127,081 and 83,356 against 83,276. The later rebuild wrote 10,077 trunks in
+     both, and no trunk was refused.
+   - Both costs stay far under the ceiling of a full rebuild per event (5,326.59 and 2,519.25).
+   - (d) re-run with the production narrator gives committed (d)'s numbers exactly.
+3. **End-time rule.** Production's `removalTracesDated` is 0 at R and at L everywhere.
+   - Re-run (d) leaves 3 (delete) and 2 (forget) MemoryAgentBench traces dated at R. These are
+     trunks that cite the earlier value but not its removed replacement, the case the addition
+     exists for.
+   - (a) at R dates every trace (724 MemoryAgentBench, 69 LongMemEval-S), because its trunks were
+     built while the replacement stood.
+   - After a rebuild no arm dates any trace.
+
+Prediction check:
+- Rules 1 to 3 held, as predicted.
+- (d)'s dated count at R was above 0 only on MemoryAgentBench.
+- One case was not predicted: (b) and (c) at R also date 2 MemoryAgentBench traces. Those are
+  trunks that cite the earlier value and not the removed replacement, which (b) and (c) leave in
+  place.
