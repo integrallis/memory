@@ -1,11 +1,11 @@
 WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
 WARNING: Using incubator modules: jdk.incubator.vector
 Nov 09, 2026 9:32:58 AM org.modeljars.ModelJarInstaller reportProgress
-INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
+INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at ~/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
 Nov 09, 2026 9:32:58 AM org.modeljars.ModelJarInstaller reportProgress
 INFO: Model cache verified: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
 Nov 09, 2026 9:32:59 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
@@ -13,15 +13,15 @@ INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
 Nov 09, 2026 9:32:59 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
 INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
 Nov 09, 2026 9:32:59 AM org.modeljars.ModelJarInstaller reportProgress
-INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
+INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at ~/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
 Nov 09, 2026 9:32:59 AM org.modeljars.ModelJarInstaller reportProgress
 INFO: Model cache verified: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
 Nov 09, 2026 9:32:59 AM org.modeljars.ModelJarInstaller reportProgress
-INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
+INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at ~/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
 Nov 09, 2026 9:32:59 AM org.modeljars.ModelJarInstaller reportProgress
 INFO: Model cache verified: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
 Nov 09, 2026 9:32:59 AM org.modeljars.ModelJarInstaller reportProgress
-INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
+INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at ~/.modeljars/cache/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
 Nov 09, 2026 9:32:59 AM org.modeljars.ModelJarInstaller reportProgress
 INFO: Model cache verified: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
 before longmemeval-s n=1000 recall: generations 17 (writes) + 184 (recalls), settled 203 dirs / 785911977 bytes

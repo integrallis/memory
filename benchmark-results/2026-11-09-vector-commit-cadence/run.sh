@@ -74,6 +74,8 @@ run_arm() {
       -Dmemory.bench.cadence.out="$out" \
       -Dmemory.bench.cadence.work="$WORK/$arm-$(cell_dir "$cell")") > "$out/stdout.log" 2>&1 \
       || { echo "FAILED: $arm $cell (see $out/stdout.log)" >&2; exit 1; }
+    # The log names model and Gradle caches under the home directory; committed text may not.
+    python3 "$repo/memory-bench/harness/home_paths.py" scrub "$out/stdout.log" > /dev/null
     tail -1 "$out/stdout.log"
   done
 }
