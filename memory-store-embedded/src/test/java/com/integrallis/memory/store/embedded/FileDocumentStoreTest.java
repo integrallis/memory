@@ -192,6 +192,78 @@ class FileDocumentStoreTest {
     }
   }
 
+  /** #317: a deleted value's bytes stay in the log until a compaction, and none remain after it. */
+  @Test
+  void aDeletedValueLeavesTheFileOnlyWhenCompactedAndWritesContinueAfterward() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("erased", "Quillfeather7Z9");
+      store.put("kept", "Brightwater22");
+      store.delete("erased");
+      assertThat(Files.readString(log())).contains("Quillfeather7Z9");
+
+      store.compact();
+
+      assertThat(Files.readString(log()))
+          .doesNotContain("Quillfeather7Z9")
+          .contains("Brightwater22");
+      assertThat(Files.exists(directory.resolve("documents.log.compact"))).isFalse();
+      store.put("after", "written after the compaction");
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("kept")).contains("Brightwater22");
+      assertThat(reopened.get("after")).contains("written after the compaction");
+      assertThat(reopened.get("erased")).isEmpty();
+    }
+  }
+
+  /**
+   * #317: a compaction that fails before its rename, the way a crash mid-rewrite would stop it,
+   * leaves the previous log byte for byte, and the store keeps writing to it.
+   */
+  @Test
+  void aCompactionThatFailsBeforeItsRenameLeavesThePreviousLogWhole() throws Exception {
+    var blocker = directory.resolve("documents.log.compact");
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k", "v1");
+      store.put("k", "v2");
+      var before = Files.readAllBytes(log());
+      // The temporary file cannot be created: a non-empty directory stands where it would go.
+      Files.createDirectories(blocker);
+      Files.writeString(blocker.resolve("occupied"), "x");
+
+      org.assertj.core.api.Assertions.assertThatThrownBy(store::compact)
+          .isInstanceOf(java.io.UncheckedIOException.class);
+
+      assertThat(Files.readAllBytes(log())).isEqualTo(before);
+      store.put("k", "v3");
+      assertThat(store.get("k")).contains("v3");
+    }
+    Files.delete(blocker.resolve("occupied"));
+    Files.delete(blocker);
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k")).contains("v3");
+    }
+  }
+
+  /**
+   * #317: a crash after the temporary file was written and before the rename leaves the previous
+   * log in place and the temporary copy beside it. Opening ignores the copy and deletes it, since
+   * it holds entries a later erasure's compaction would never reach.
+   */
+  @Test
+  void aCrashBeforeTheRenameLeavesThePreviousLogAndOpeningDeletesTheStaleCopy() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k", "from the log");
+    }
+    var stale = directory.resolve("documents.log.compact");
+    Files.writeString(stale, "1:P 1:k 0: 14:from the copy\n");
+
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k")).contains("from the log");
+      assertThat(Files.exists(stale)).isFalse();
+    }
+  }
+
   @Test
   void putIfAbsentHoldsAcrossRestarts() {
     try (var store = new FileDocumentStore(log())) {

@@ -98,6 +98,39 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     with `--insecure-token`; and a 307 to another origin, which that origin never receives.
 
 ### Fixed
+- Segment erasure removes the erased content from the disk, not only from reads (#317). With a
+  data directory, `MemoryStore.erase` deleted the segment's keys by appending deletion records to
+  `memories.log` and `sessions.log`, and deleted its vectors by tombstoning them in the vector
+  collection, which keeps each record's text and keeps every earlier generation directory on disk.
+  Nothing compacted any of them, so the erased memories, turns and staged memories stayed in the
+  files while the certificate said `PHYSICAL_DELETE`. Shown by a test before the fix: after an
+  erasure the memory's text was still in `memories.log` and in `vectors/gen-*/metadata.bin` (three
+  generations), and the session turn in `sessions.log`.
+  - `DocumentStore.compact()` and `VectorIndex.compact()` are new abstract SPI methods: physically
+    remove what deletions left behind. Abstract so a store with a durable medium cannot inherit a
+    no-op; the in-memory stores and indexes implement them as no-ops.
+  - `MemoryStore.erase` calls both after its deletions, still under the store's write lock and
+    inside the erasure's exclusive section; `WorkingMemorySessions.erase` compacts the session
+    store inside the segment's exclusion.
+  - `FileDocumentStore.compact` writes the live entries to `<log>.compact`, forces it to the
+    device, renames it over the log atomically and forces the directory, whether or not the store
+    syncs every write. A failed rewrite leaves the previous log byte for byte and the store keeps
+    appending to it; opening a store deletes a stale `<log>.compact` left by a crash before the
+    rename.
+  - `VectorCollectionIndex.compact` commits, compacts the collection (a new generation of the live
+    documents, written durably by vectors), then deletes every generation directory but the
+    current one and forces the storage root. The cost of that: the vector collection can no longer
+    walk back to an earlier generation if the current one is corrupt; the remedy is
+    `memory.server.vectors.rebuild=true`, which re-embeds from the document store.
+  - The audit journal's redaction (`AdmissionJournal.toFile`) forces the rewritten file before the
+    rename and the directory after it, and opening the journal deletes a stale `.redacting` copy.
+  - Cost: every erasure rewrites the whole of `memories.log`, `sessions.log` and, when a deletion
+    left tombstones, the vector collection, under the store's write lock, so writes wait for it.
+    It grows with the size of the store, not of the segment. Not measured.
+  - `ErasureLeavesNoBytesOnDiskTest` (server: every file under the data directory, scanned as raw
+    bytes in UTF-8, UTF-16 in both byte orders, Base64 and inside gzip or zip, before and after the
+    erasure and after a restart), `PersistentErasureTest` (facade), and three `FileDocumentStoreTest`
+    cases (compaction, a failed rewrite, a stale temporary file).
 - Deletions and forgets reach the consolidation tier (#267). With consolidation on, only a store,
   an extracted fact and a `PUT` reached the tier (#276), so under the default
   `memory.server.derived.on-source-retired=off` a section, arc or global summary kept a memory

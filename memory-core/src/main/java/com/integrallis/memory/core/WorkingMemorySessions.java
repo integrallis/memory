@@ -851,6 +851,10 @@ public final class WorkingMemorySessions {
             var sessionKey = segmentPrefix(segment) + key.substring(settledPrefix.length());
             locked(List.of(sessionKey), true, () -> documents.delete(key));
           }
+          // The deletions only make the keys unreadable; a file log keeps the turns and staged
+          // memories behind them until it is rewritten (#317). Still inside the segment's
+          // exclusion, so no session of the segment is written between the deletions and this.
+          documents.compact();
           return new Sweep(sessionCount, stagedCount);
         });
   }

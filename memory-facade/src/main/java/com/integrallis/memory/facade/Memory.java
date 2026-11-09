@@ -516,6 +516,11 @@ public final class Memory implements AutoCloseable {
    * <p>It runs with the segment's sessions excluded (#305): a promotion from one of them either
    * finishes before the erasure, which then removes what it wrote, or starts after it and finds no
    * session. The caller is checked before anything is touched.
+   *
+   * <p>With file-backed stores ({@link Builder#persistentIn}, a persistent vector index) the
+   * deletions are compacted out of the files before the certificate is issued (#317): the whole
+   * memories log, the whole sessions log and the vector collection are rewritten, so an erasure
+   * costs time in proportion to the store, not the segment.
    */
   public ErasureCertificate erase(Principal who, MemoryScope scope, String requestId) {
     requireActsFor(who, scope, "erase segment");

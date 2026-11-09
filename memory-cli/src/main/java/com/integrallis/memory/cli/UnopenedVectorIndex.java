@@ -99,6 +99,10 @@ final class UnopenedVectorIndex implements VectorIndex {
     return new CommitResult(0);
   }
 
+  /** Nothing was opened, so nothing was written to remove; a delete would already have thrown. */
+  @Override
+  public void compact() {}
+
   @Override
   public void clear() {
     throw unopened("clear an index");

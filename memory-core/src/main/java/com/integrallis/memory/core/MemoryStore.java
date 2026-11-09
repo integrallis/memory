@@ -3907,6 +3907,14 @@ public final class MemoryStore implements AutoCloseable {
       // nothing ever wrote.
       sequences.remove(segmentKey);
       commitIndexes();
+      // A delete only makes a key unreadable: a file log keeps the value behind a deletion record,
+      // and a vector collection keeps the text in tombstoned slots and earlier generations. The
+      // certificate says PHYSICAL_DELETE, so the bytes leave the disk here, before it is issued and
+      // still under the write lock, so nothing is written between the deletions and the rewrite
+      // (#317). Each call rewrites the whole store: the cost of an erasure grows with the store,
+      // not with the segment.
+      documents.compact();
+      index.compact();
     }
 
     var redacted = redactJournal(segmentKey);

@@ -66,7 +66,7 @@ has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is name
 
 | per-segment store | covered | how |
 |---|---|---|
-| long-term records, both indexes, the claim, content-hash and derivation lookups | yes | physically deleted (`MemoryStore.erase`; `ExcisionResidueTest`) |
+| long-term records, both indexes, the claim, content-hash and derivation lookups | yes | physically deleted (`MemoryStore.erase`; `ExcisionResidueTest`). With a data directory the deletions are then compacted out of the disk, see below (#317) |
 | admission journal | yes | the segment's lines redacted, then one `EXCISED` line with no subject or predicate (`ExcisionResidueTest`) |
 | review queue | yes | the segment's items deleted with it (also `ReviewQueueTest`) |
 | working-memory sessions: turns, staged memories, task state, settled-task status records | yes | every session of the segment deleted, live or expired, and the status records settled tasks left; each staged memory counted (`sessionStagedErased` on `/api/v1/config`) and announced to the session listener as `ERASED`, with no journal line, since only the content-free `EXCISED` line may survive. An open task's handle then settles `NOT_LIVE`, promoting and journalling nothing |
@@ -82,10 +82,42 @@ has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is name
 The erasure runs with the segment's sessions excluded (#305), so a promotion from one of them
 finishes before it or starts after it and finds no session (`EraseVersusPromoteTest`).
 
-Only the guarded and structured journal is compacted by an erasure. The long-term store's own
-file log (`FileDocumentStore`, used with a data directory) records an erasure's deletions and keeps
-the deleted values' bytes in the file until it is compacted; nothing compacts it automatically
-(read at source, not yet shown by a test: #317).
+**What an erasure removes from the disk** (with a data directory; #317). A deletion only makes a
+key unreadable: a file log keeps the value behind a deletion record, and the vector collection keeps
+a deleted record's text in a tombstoned slot and in every earlier generation directory. So the
+erasure compacts each file-backed store after its deletions, before the certificate is issued.
+`ErasureLeavesNoBytesOnDiskTest` (memory-server) writes distinctive content for one subject and
+another, erases one, and scans every file under the data directory as raw bytes (UTF-8, UTF-16 in
+both byte orders, Base64, and inside any gzip or zip file): the erased content is in none of them,
+the other subject's is still there, and the server reopens with it. `PersistentErasureTest` does the
+same for a library `Memory` built `persistentIn` a directory.
+
+| file under the data directory | erased content removed | how |
+|---|---|---|
+| `memories.log` (long-term records, review items) | yes | `FileDocumentStore.compact` inside `MemoryStore.erase`, under the store's write lock |
+| `sessions.log` (turns, staged memories, task status) | yes | `FileDocumentStore.compact` inside `WorkingMemorySessions.erase`, under the segment's exclusion |
+| `vectors/` (memory-mapped collection: vectors, ids, attributes and each record's text) | yes | `VectorCollectionIndex.compact`: the collection is compacted into a new generation of the live documents, then every other generation directory is deleted. The collection can no longer walk back to an earlier generation if the current one is corrupt; `memory.server.vectors.rebuild=true` re-embeds from `memories.log` |
+| `structured.log` (guarded and structured sessions) | yes | rewritten by the route's erasure of those sessions (#309, above) |
+| audit journal (`memory.server.audit.journal`, wherever it is) | yes | the segment's lines redacted by a rewrite (`ExcisionResidueTest`), then one content-free `EXCISED` line. The scan places the journal in the data directory; its lines carry no record text, so it held none of the scanned strings before the erasure either |
+| `attachments.log` | not applicable | access grants of principals to segments; holds no memory content, and the grants are not erased (above) |
+| `token` | not applicable | the API token; no memory content |
+| `<log>.compact`, `<journal>.redacting` | yes | the temporary files of a rewrite: deleted when the rewrite fails, and on the next open after a crash left one |
+
+Every rewrite is crash-safe the same way: the new content goes to a temporary file, which is forced
+to the device, renamed over the old file atomically, and the directory is forced; the vector
+collection's generations are written the same way by vectors. A crash before the rename leaves the
+old file whole, and the erasure did not return a certificate; the deletion records were already
+appended, so running the erasure again finds nothing to delete and compacts (read at source, not
+tested).
+
+Cost: each erasure rewrites the whole of `memories.log` and `sessions.log`, and the whole vector
+collection when a deletion left tombstones, under the store's write lock, so writes wait for it.
+It grows with the size of the store, not of the segment, and is not measured. Not reached: copies
+outside the data directory (backups, an object-store backend given to `VectorCollectionIndex.over`,
+the CANTOR receipts directory `memory.server.cantor.receipts`, which records model requests and
+responses), and blocks a file system or SSD keeps after a file is replaced. Per-segment files or
+per-segment encryption keys destroyed on erasure would bound both the cost and the remanence; neither
+is built.
 
 ### Dreaming
 

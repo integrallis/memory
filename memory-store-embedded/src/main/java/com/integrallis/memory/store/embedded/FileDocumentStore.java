@@ -51,8 +51,10 @@ import java.util.function.Supplier;
  * is available via {@link #syncEveryWrite(boolean)} at roughly an order of magnitude in cost;
  * measure before choosing it.
  *
- * <p>Compaction is manual ({@link #compact()}): the log grows with overwrites and deletions, and a
- * store that silently rewrote itself during a benchmark would perturb what is being measured.
+ * <p>Compaction ({@link #compact()}) runs only when called: the log grows with overwrites and
+ * deletions, and a store that silently rewrote itself during a benchmark would perturb what is
+ * being measured. Segment erasure calls it, because a deleted value stays in the file until then
+ * (#317).
  */
 public final class FileDocumentStore implements DocumentStore {
 
@@ -97,6 +99,10 @@ public final class FileDocumentStore implements DocumentStore {
       if (parent != null) {
         Files.createDirectories(parent);
       }
+      // A compaction that crashed before its rename left the previous log whole and this file
+      // beside it. It is never read, but it holds a copy of the entries live at that moment, which
+      // a later erasure's compaction would not reach (#317).
+      Files.deleteIfExists(compactionTemp());
       if (Files.exists(log)) {
         replay();
       }
@@ -200,21 +206,37 @@ public final class FileDocumentStore implements DocumentStore {
 
   /**
    * Rewrites the log to hold only what the index currently believes, dropping the history of
-   * overwrites, deletions and expiries. The old log is replaced atomically, so a crash mid-compact
-   * leaves the previous log intact. Under {@link #syncEveryWrite(boolean)} the new log is forced to
-   * the device before it replaces the old one. A deleted value's bytes leave the file only here.
+   * overwrites, deletions and expiries: a deleted value's bytes leave the file only here (#317).
+   *
+   * <p>Crash-safe by write-then-rename: the live entries are written to {@code <log>.compact} and
+   * forced to the device, the temporary file is renamed over the log atomically, and the directory
+   * is forced so the rename itself is durable. A crash before the rename leaves the previous log
+   * whole (and the next open deletes the stale temporary file); a crash after it leaves the new
+   * one. The log is never edited in place, so a compaction cannot tear it. Forced whether or not
+   * {@link #syncEveryWrite(boolean)} is on, because erasure certifies a physical deletion on the
+   * strength of this call.
+   *
+   * <p>Cost: one sequential write of every live entry and two device syncs, under the write lock,
+   * so every mutation of this store waits for it.
+   *
+   * @throws UncheckedIOException if the rewrite fails; the previous log is then left in place and
+   *     the store keeps appending to it
    */
+  @Override
   public void compact() {
     synchronized (writeLock) {
       var asOf = now();
-      var temp = log.resolveSibling(log.getFileName() + ".compact");
+      var temp = compactionTemp();
       try {
-        try (var out =
-            Files.newBufferedWriter(
-                temp,
-                StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING)) {
+        try (var channel =
+                java.nio.channels.FileChannel.open(
+                    temp,
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE);
+            var out =
+                new BufferedWriter(
+                    java.nio.channels.Channels.newWriter(channel, StandardCharsets.UTF_8))) {
           for (var entry : entries.entrySet()) {
             if (!entry.getValue().isExpiredAt(asOf)) {
               out.write(
@@ -222,26 +244,67 @@ public final class FileDocumentStore implements DocumentStore {
                       PUT, entry.getKey(), entry.getValue().value(), entry.getValue().expiresAt()));
             }
           }
+          out.flush();
+          channel.force(true);
         }
-        if (syncEveryWrite) {
-          // A store that forces every write must not swap in a log whose bytes are still only in
-          // the page cache: erasure compacts the guarded journal this way (#309).
-          try (var channel = java.nio.channels.FileChannel.open(temp, StandardOpenOption.WRITE)) {
-            channel.force(true);
-          }
-        }
+      } catch (IOException e) {
+        deleteQuietly(temp);
+        throw new UncheckedIOException("cannot compact document log at " + log, e);
+      }
+      try {
+        // Closed before the rename, so a platform that cannot replace an open file can too.
         writer.close();
-        Files.move(
-            temp,
-            log,
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-            java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        writer =
-            Files.newBufferedWriter(
-                log, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        try {
+          Files.move(
+              temp,
+              log,
+              java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+              java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+          deleteQuietly(temp);
+          throw e;
+        } finally {
+          // On the new log after a rename, on the previous one, intact, after a failed one.
+          writer =
+              Files.newBufferedWriter(
+                  log,
+                  StandardCharsets.UTF_8,
+                  StandardOpenOption.CREATE,
+                  StandardOpenOption.APPEND);
+        }
+        forceDirectory(log);
       } catch (IOException e) {
         throw new UncheckedIOException("cannot compact document log at " + log, e);
       }
+    }
+  }
+
+  private Path compactionTemp() {
+    return log.resolveSibling(log.getFileName() + ".compact");
+  }
+
+  /**
+   * Forces {@code file}'s directory to the device, so a rename into it survives power loss. A
+   * platform that cannot open a directory for this (Windows) leaves the rename to its file system's
+   * own journal.
+   */
+  private static void forceDirectory(Path file) throws IOException {
+    var parent = file.toAbsolutePath().getParent();
+    if (parent == null) {
+      return;
+    }
+    try (var channel = java.nio.channels.FileChannel.open(parent, StandardOpenOption.READ)) {
+      channel.force(true);
+    } catch (java.nio.file.AccessDeniedException unsupported) {
+      // Windows refuses to open a directory as a channel; NTFS journals the rename itself.
+    }
+  }
+
+  private static void deleteQuietly(Path path) {
+    try {
+      Files.deleteIfExists(path);
+    } catch (IOException ignored) {
+      // The caller is already reporting the failure that left it.
     }
   }
 

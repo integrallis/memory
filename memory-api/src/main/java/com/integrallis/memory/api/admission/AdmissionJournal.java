@@ -564,6 +564,9 @@ public interface AdmissionJournal {
         if (parent != null) {
           Files.createDirectories(parent);
         }
+        // A redaction that crashed before its rename left the journal whole and this copy beside
+        // it, which is never read and which a later redaction would not reach (#317).
+        Files.deleteIfExists(file.resolveSibling(file.getFileName() + ".redacting"));
         this.tornBytesDropped = cutTornTail(file);
         this.writer = open(file);
       } catch (IOException e) {
@@ -690,13 +693,15 @@ public interface AdmissionJournal {
         try {
           writer.flush();
           var removed = 0;
-          try (var out =
-              Files.newBufferedWriter(
-                  temp,
-                  StandardCharsets.UTF_8,
-                  StandardOpenOption.CREATE,
-                  StandardOpenOption.TRUNCATE_EXISTING,
-                  StandardOpenOption.WRITE)) {
+          try (var channel =
+                  java.nio.channels.FileChannel.open(
+                      temp,
+                      StandardOpenOption.CREATE,
+                      StandardOpenOption.TRUNCATE_EXISTING,
+                      StandardOpenOption.WRITE);
+              var out =
+                  new java.io.BufferedWriter(
+                      java.nio.channels.Channels.newWriter(channel, StandardCharsets.UTF_8))) {
             for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
               if (line.contains(marker)) {
                 removed++;
@@ -705,10 +710,18 @@ public interface AdmissionJournal {
               out.write(line);
               out.write(System.lineSeparator());
             }
+            // On the device before it replaces the journal (#317): a rename published ahead of
+            // its data can leave an empty or short file after a power loss.
+            out.flush();
+            channel.force(true);
           }
-          replace(temp, file);
           writer.close();
-          writer = open(file);
+          try {
+            replace(temp, file);
+          } finally {
+            writer = open(file);
+          }
+          forceDirectory(file);
           return OptionalInt.of(removed);
         } catch (IOException e) {
           // Reported, never thrown: the caller has to be able to say "the records are gone but the
@@ -725,6 +738,22 @@ public interface AdmissionJournal {
         Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
       } catch (AtomicMoveNotSupportedException e) {
         Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+      }
+    }
+
+    /**
+     * Forces {@code file}'s directory to the device, so the rename into it survives power loss. A
+     * platform that cannot open a directory for this (Windows) leaves it to its file system.
+     */
+    private static void forceDirectory(Path file) throws IOException {
+      var parent = file.toAbsolutePath().getParent();
+      if (parent == null) {
+        return;
+      }
+      try (var channel = java.nio.channels.FileChannel.open(parent, StandardOpenOption.READ)) {
+        channel.force(true);
+      } catch (java.nio.file.AccessDeniedException unsupported) {
+        // Windows refuses to open a directory as a channel; NTFS journals the rename itself.
       }
     }
 
