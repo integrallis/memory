@@ -114,9 +114,14 @@ def main():
     # erasure is projected as the baseline's (a key destroyed plus one small rewrite), its fixture
     # as a second fixture build (an encrypted store cannot share the plaintext fixture).
     part2 = {}
-    for tier, cell in (("small", "10000x100"), ("mid", "100000x100"), ("large", "1000000x100")):
-        p = project_cell(cell, ERASURES[tier], QUIET_PROBES[tier], refs["1000x100"])
-        part2[tier] = (2 * p["fixture_s"] + 2 * p["baseline_s"] + p["rewrite_s"]) / 3600
+    keys_tiers = {"keys-small": ("small", ["10000x100"]), "keys-mid": ("mid", ["100000x10", "100000x100"]),
+                  "keys-large": ("large", ["1000000x100"])}
+    for keys_tier, (tier, cells) in keys_tiers.items():
+        part2[keys_tier] = 0.0
+        for cell in cells:
+            r = int(cell.split("x")[1])
+            p = project_cell(cell, ERASURES[tier], QUIET_PROBES[tier], refs[reference(r)])
+            part2[keys_tier] += (2 * p["fixture_s"] + 2 * p["baseline_s"] + p["rewrite_s"]) / 3600
 
     price = {t: float(v[0]["price_hourly"]["net"]) for t, v in pricing["server_types"].items()}
     oh = ASSUMPTIONS["session_overhead_h"]
@@ -151,7 +156,7 @@ def main():
     lines.append(f"| small + mid (one session) | {both:.2f} | {2 * both:.2f} | {2 * both + oh:.2f} | {money(2 * both + oh)} |")
     lines += [
         "",
-        "## Part 2, #328 overhead (three arms, R=100 column)",
+        "## Part 2, #328 overhead (three arms; tiers keys-small, keys-mid, keys-large of run.sh)",
         "",
         "Blocked until a per-segment-keys prototype exists; projected with the same model, the keys",
         "arm's erasure taken as the baseline's and its fixture built separately.",

@@ -1,0 +1,10 @@
+{
+  "confirmed": false,
+  "note": "PROPOSED in README.md (Decision rule). The owner sets confirmed to true, or changes the values, in a commit before the first measured run.",
+  "cell": "100000x100",
+  "ingest_p95_ratio_max": 1.25,
+  "recall_p95_ratio_max": 1.25,
+  "store_bytes_ratio_max": 1.6,
+  "open_ratio_max": 2.0,
+  "erasure_p95_ratio_max": 0.2
+}
