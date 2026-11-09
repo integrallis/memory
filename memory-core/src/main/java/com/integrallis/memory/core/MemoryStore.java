@@ -298,6 +298,15 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * What the installed vector index found and did on its storage (#339), read off the index itself:
+   * for the persistent vectors collection, damage recoveries, generations quarantined and
+   * generations pruned at open. Empty for an index with nothing on disk.
+   */
+  public java.util.Map<String, String> indexDiagnostics() {
+    return index.diagnostics();
+  }
+
+  /**
    * Installs the construction in force (#55): what every scope admitted to from now on is built
    * under. Null, the default, records nothing, so a store nobody configured behaves exactly as it
    * did before construction records existed.

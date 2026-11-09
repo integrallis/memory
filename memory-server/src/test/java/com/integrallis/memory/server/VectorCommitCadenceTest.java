@@ -17,14 +17,15 @@ package com.integrallis.memory.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
+import com.integrallis.memory.store.embedded.FileDocumentStore;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
-import com.integrallis.memory.store.vectors.VectorCollectionIndex;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -36,18 +37,34 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * #339 on the composition the server runs: {@link MemoryStore} over the persistent vectors
- * collection.
+ * #339 on the vector index the server opens: {@link MemoryServerConfig#vectorsIndex} over a data
+ * directory, the persistent vectors collection, under a {@link MemoryStore}.
  *
  * <p>Every commit with staged work writes a whole new generation of the collection, and on main
  * every touching recall had staged work: the touch re-published each returned record, unchanged, to
  * the vector index. A recall now writes no generation; a write still writes exactly one, before it
- * returns, so nothing about write durability changed.
+ * returns, so nothing about write durability changed. And a collection whose retained generations
+ * are all damaged is quarantined and rebuilt from the document store rather than opening silently
+ * empty.
  */
 class VectorCommitCadenceTest {
 
   private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+
+  /** Two-dimensional, declaring no identity: the server opens such a collection by dimension. */
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          return new float[] {1, text.length()};
+        }
+
+        @Override
+        public int dimension() {
+          return 2;
+        }
+      };
 
   private static long newestGeneration(Path root) {
     try (var entries = Files.list(root)) {
@@ -57,6 +74,14 @@ class VectorCommitCadenceTest {
           .mapToLong(name -> Long.parseLong(name.substring("gen-".length())))
           .max()
           .orElse(-1L);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  private static long generationCount(Path root) {
+    try (var entries = Files.list(root)) {
+      return entries.filter(p -> p.getFileName().toString().startsWith("gen-")).count();
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
@@ -73,7 +98,7 @@ class VectorCommitCadenceTest {
     try (var store =
         new MemoryStore(
             new InMemoryDocumentStore(),
-            VectorCollectionIndex.persistentIn(root, 2),
+            MemoryServerConfig.vectorsIndex(EMBEDDER, 2, dir.toString(), false),
             new Bm25TextIndex())) {
       store.remember(record("a", "jordan lives in berlin"), new float[] {1, 0});
       store.remember(record("b", "jordan works at acme"), new float[] {0, 1});
@@ -92,6 +117,53 @@ class VectorCommitCadenceTest {
 
       store.remember(record("c", "jordan has a dog"), new float[] {1, 1});
       assertThat(newestGeneration(root)).isEqualTo(afterWrites + 1);
+    }
+  }
+
+  @Test
+  @DisplayName("damaged retained generations: quarantined, rebuilt from the records, writes go on")
+  void damagedGenerationsRebuildFromTheDocumentStore(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    var log = dir.resolve("memories.log");
+    try (var store =
+        new MemoryStore(
+            new FileDocumentStore(log),
+            MemoryServerConfig.vectorsIndex(EMBEDDER, 2, dir.toString(), false),
+            new Bm25TextIndex())) {
+      for (var i = 0; i < 6; i++) {
+        store.remember(record("m" + i, "memory number " + i), EMBEDDER.embed("memory number " + i));
+      }
+    }
+    // Closing after those writes pruned to the retained generations, the state the review
+    // reproduced: gen-0
+    // gone, so vectors' recovery has nothing to fail on and bootstraps an empty collection.
+    try (var reopened = MemoryServerConfig.vectorsIndex(EMBEDDER, 2, dir.toString(), false)) {
+      assertThat(generationCount(root)).isLessThanOrEqualTo(2);
+    }
+    try (var generations = Files.list(root)) {
+      for (var generation : generations.toList()) {
+        if (generation.getFileName().toString().startsWith("gen-")) {
+          Files.write(generation.resolve("manifest.bin"), new byte[64]);
+        }
+      }
+    }
+
+    var index = MemoryServerConfig.vectorsIndex(EMBEDDER, 2, dir.toString(), false);
+    try (var store = new MemoryStore(new FileDocumentStore(log), index, new Bm25TextIndex())) {
+      assertThat(index.diagnostics()).containsEntry("damageRecoveries", "1");
+      assertThat(Files.isDirectory(dir.resolve("vectors-quarantine"))).isTrue();
+      // What the server's boot does (MemoryServerConfig: reindexAll when there is a data
+      // directory): every record the document store holds goes back into the rebuilt index.
+      assertThat(store.reindex(store.segments(), EMBEDDER::embed)).isEqualTo(6);
+      assertThat(index.size()).isEqualTo(6);
+      assertThat(store.recall(SCOPE, EMBEDDER.embed("memory number 3"), 6, MemoryFilter.any(), T0))
+          .extracting(MemoryRecord::id)
+          .containsExactlyInAnyOrder("m0", "m1", "m2", "m3", "m4", "m5");
+      // Past every generation number the damaged collection used.
+      for (var i = 0; i < 10; i++) {
+        store.remember(record("n" + i, "later " + i), EMBEDDER.embed("later " + i));
+      }
+      assertThat(index.size()).isEqualTo(16);
     }
   }
 }

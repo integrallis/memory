@@ -113,10 +113,25 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     it.
   - **Old generations are deleted.** `VectorCollectionIndex` opens persistent collections with
     vectors' background pruner (`backgroundCompaction`, every second), keeping the current
-    generation and one predecessor, which is vectors' recovery walk-back window. On open it also
-    reclaims what earlier runs left behind. A burst of commits between ticks can briefly hold more.
-    With both retained generations damaged the collection does not open; the records are rebuilt
-    from the document store.
+    generation and one predecessor, which is vectors' recovery walk-back window. A burst of commits
+    between ticks can briefly hold more. An index that published a generation also prunes once
+    when it closes, by the same rule, because the daemon's first tick is a second after open and
+    `close()` cancels it: before this, 20 CLI commands that each opened, committed and closed left
+    21 directories; now 2. Only after a write, never at open, so a read-only CLI recall still
+    leaves every file byte-identical. That prune deletes generations itself and so assumes no
+    other process has the collection open, which memory-server (sole process on its data
+    directory) and the CLI (`StoreLock`) guarantee.
+  - **Damaged generations are quarantined, not served silently empty.** When no retained
+    generation can be read, vectors 0.1.32 bootstraps an empty `gen-0`. Before the pruner that
+    failed loudly because `gen-0` existed; with it pruned the collection opened empty and later
+    commits failed when they reached a damaged directory's number. Opening now treats any
+    generation directory above the recovered one as damage: it moves every generation directory
+    and `CURRENT` to `vectors-quarantine/<UTC time>/` beside the collection, logs a WARNING,
+    reopens the collection empty, and reports it on `/config` (`vectors.damageRecoveries`,
+    `vectors.generationsQuarantined`, `vectors.quarantineDirectory`). The server's boot `reindexAll`, and the CLI's segment
+    reindex, then re-embed every record from the document store. A walked-back generation is
+    quarantined too, because it is behind the document store and can still hold forgotten or
+    erased records. The quarantine directory is kept for diagnosis and is not cleaned up.
   - **Measured** on LongMemEval-S and HotpotQA, write-heavy and recall-heavy: recalls create 0
     generations, 2 directories remain (99% fewer bytes), and all 816 recall rankings are
     byte-identical to main. Writes are unchanged: each still commits one whole generation before it

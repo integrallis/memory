@@ -39,10 +39,11 @@ import org.junit.jupiter.api.io.TempDir;
  * #339 and #329: what the persistent collection leaves on disk.
  *
  * <p>Every commit with staged work writes a whole new generation directory. Before this, nothing
- * ever deleted one, so a long-lived store kept every generation it had written (304 directories,
- * 1.47 GB, at 10^3 records in the #325 pilot). The collection now runs vectors' own pruner, which
- * keeps the current generation and {@code RETAINED_GENERATIONS - 1} predecessors and never deletes
- * one a reader still holds.
+ * ever deleted one: after 200 operations at 10^3 records a store held 202 or 203 generation
+ * directories (E129). The collection now runs vectors' own pruner, which keeps the current
+ * generation and {@code RETAINED_GENERATIONS - 1} predecessors and never deletes one a reader still
+ * holds, prunes once more when a writer closes it, and quarantines generations it cannot read
+ * rather than opening silently empty under them.
  */
 class GenerationRetentionTest {
 
@@ -139,5 +140,126 @@ class GenerationRetentionTest {
     assertThat(MemoryFilters.metadataOf(touched)).isEqualTo(MemoryFilters.metadataOf(original));
     assertThat(touched.content()).isEqualTo(original.content());
     assertThat(touched.id()).isEqualTo(original.id());
+  }
+
+  @Test
+  @DisplayName("short-lived processes that close before the first pruner tick stay bounded")
+  void shortLivedOpensStayBounded(@TempDir Path dir) {
+    // The daemon's first tick is PRUNE_INTERVAL after open and close() cancels it, so a CLI command
+    // that opens, commits once and exits never ran it: 20 such commands left 21 directories.
+    var root = dir.resolve("vectors");
+    for (var run = 0; run < 20; run++) {
+      try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+        index.upsert(record("m" + run), new float[] {1, run});
+        index.commit();
+      }
+    }
+    // Each writer prunes as it closes, to RETAINED_GENERATIONS.
+    assertThat(generations(root))
+        .isLessThanOrEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS + 1);
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(reopened.size()).isEqualTo(20);
+    }
+  }
+
+  /** Overwrites every generation's manifest, so none of them passes vectors' checksum. */
+  private static void damageEveryGeneration(Path root) throws IOException {
+    try (var entries = Files.list(root)) {
+      for (var generation : entries.toList()) {
+        if (generation.getFileName().toString().startsWith(FileFormat.GENERATION_DIR_PREFIX)) {
+          Files.write(generation.resolve(FileFormat.MANIFEST_FILE), new byte[64]);
+        }
+      }
+    }
+  }
+
+  @Test
+  @DisplayName("damaged generations are quarantined, reported, and writes continue past them")
+  void damagedGenerationsAreQuarantined(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+      for (var i = 0; i < 6; i++) {
+        index.upsert(record("m" + i), new float[] {1, i});
+        index.commit();
+      }
+      // The state the review reproduced: only the retained generations left, gen-0 among the
+      // pruned.
+      assertThat(awaitAtMost(root, VectorCollectionIndex.RETAINED_GENERATIONS))
+          .isLessThanOrEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS);
+    }
+    damageEveryGeneration(root);
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      // vectors finds no readable generation and bootstraps an empty gen-0 under the two damaged
+      // ones. That is not silent here: all three are moved aside and the opening says so.
+      var report = reopened.diagnostics();
+      assertThat(report).containsEntry("damageRecoveries", "1");
+      assertThat(report).containsEntry("generationsQuarantined", "3");
+      var quarantine = Path.of(report.get("quarantineDirectory"));
+      assertThat(quarantine).startsWith(dir.resolve("vectors-quarantine"));
+      try (var moved = Files.list(quarantine)) {
+        assertThat(moved.map(p -> p.getFileName().toString()))
+            .filteredOn(name -> name.startsWith(FileFormat.GENERATION_DIR_PREFIX))
+            .hasSize(3)
+            .contains(FileFormat.generationDirName(0));
+      }
+      // Empty, and known to be: the caller rebuilds it from its system of record.
+      assertThat(reopened.size()).isZero();
+      // The repro failed at its fourth commit, colliding with a damaged directory; these go past
+      // every number the damaged collection had used.
+      for (var i = 0; i < 10; i++) {
+        reopened.upsert(record("n" + i), new float[] {1, i});
+        reopened.commit();
+      }
+      assertThat(reopened.size()).isEqualTo(10);
+    }
+    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(again.size()).isEqualTo(10);
+      assertThat(again.diagnostics()).containsEntry("damageRecoveries", "0");
+    }
+  }
+
+  @Test
+  @DisplayName("searches running while generations are pruned stay correct")
+  void searchesDuringPruningStayCorrect(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+      index.upsert(record("anchor"), new float[] {1, 0});
+      index.commit();
+      var failures = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+      var searches = new java.util.concurrent.atomic.AtomicInteger();
+      var stop = new java.util.concurrent.atomic.AtomicBoolean();
+      var reader =
+          Thread.ofPlatform()
+              .start(
+                  () -> {
+                    while (!stop.get() && failures.get() == null) {
+                      try {
+                        var top = index.search(new float[] {1, 0}, 1, MemoryFilter.any());
+                        if (top.isEmpty() || !"anchor".equals(top.getFirst().id())) {
+                          failures.set(new AssertionError("search returned " + top));
+                        }
+                        searches.incrementAndGet();
+                      } catch (Throwable t) {
+                        failures.set(t);
+                      }
+                    }
+                  });
+      // Commits across several pruner ticks, so generations the reader may hold are reclaimed
+      // while it reads.
+      var until = System.currentTimeMillis() + 4 * VectorCollectionIndex.PRUNE_INTERVAL.toMillis();
+      var i = 0;
+      while (System.currentTimeMillis() < until) {
+        index.upsert(record("m" + i), new float[] {0, 1 + i});
+        index.commit();
+        i++;
+      }
+      stop.set(true);
+      reader.join();
+      assertThat(failures.get()).isNull();
+      assertThat(searches.get()).isPositive();
+      assertThat(awaitAtMost(root, VectorCollectionIndex.RETAINED_GENERATIONS))
+          .isLessThanOrEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS);
+    }
   }
 }
