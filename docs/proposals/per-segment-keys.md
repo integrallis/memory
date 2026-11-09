@@ -195,7 +195,7 @@ dominant write cost at scale on `main` already. Its risk is heap: the decrypted 
 serves at once must fit, and a segment much larger than the median makes one recall expensive.
 
 **Recommendation:** V2, prototyped behind the existing `VectorIndex` SPI, measured by the overhead
-protocol against #325's V0. If V2 is not taken, V1 is still worth doing alone, and the certificate
+protocol against the asynchronous purge (V0's compaction run as a background pass). If V2 is not taken, V1 is still worth doing alone, and the certificate
 must not claim crypto-shredding for vectors.
 
 ## 6. The text index
@@ -255,6 +255,6 @@ as the directory sync after it. It is V2's layout without V2's encryption, so V2
 ## 11. What will be measured before anything is decided
 
 `benchmark-results/2026-11-09-per-segment-keys-overhead/README.md`: ingest, recall and erasure
-latency, store bytes and open time, for `main`, #325's rewrite, and the per-segment-keys prototype,
+latency, store bytes and open time, for `main`, the asynchronous purge (owner decision 2026-11-09: the erasure comparator), and the per-segment-keys prototype,
 on the same box and fixtures as the erasure-cost run. Until that runs, every cost statement above
 is a code reading, not a measurement.
