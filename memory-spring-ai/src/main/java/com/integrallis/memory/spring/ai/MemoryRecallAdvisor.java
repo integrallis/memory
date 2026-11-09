@@ -28,8 +28,11 @@ import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.api.AdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
+import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.prompt.Prompt;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 /**
  * Puts what the system remembers about this user in front of the model, before it answers.
@@ -133,6 +136,22 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     // Reading is this advisor's whole job: what is worth remembering goes through admission, on
     // purpose, not through a silent write on every turn.
     return response;
+  }
+
+  /**
+   * {@link BaseAdvisor#adviseStream} without its error wrapping. The inherited method turns any
+   * error from further down the chain into {@code IllegalStateException("Stream processing
+   * failed")} (read in the bytecode of Spring AI 1.1.8, 2.0.2 and 2.1.0-RC1), so a model's own
+   * exception never reached the application when this advisor was in the chain (#296). Recall runs
+   * on the same scheduler, and {@code after} is skipped because it does nothing here.
+   */
+  @Override
+  public Flux<ChatClientResponse> adviseStream(
+      ChatClientRequest request, StreamAdvisorChain chain) {
+    return Mono.just(request)
+        .publishOn(getScheduler())
+        .map(advised -> before(advised, chain))
+        .flatMapMany(chain::nextStream);
   }
 
   @Override

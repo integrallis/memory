@@ -100,7 +100,7 @@ the deleted values' bytes in the file until it is compacted; nothing compacts it
 | Route | What it does |
 |---|---|
 | `POST /api/v1/sessions/{id}/messages` | Append a turn. |
-| `GET /api/v1/sessions/{id}`, `DELETE /api/v1/sessions/{id}` | Read the session (summary, turns, budget); clear it. |
+| `GET /api/v1/sessions/{id}`, `DELETE /api/v1/sessions/{id}` | Read the session (summary, turns, budget); clear it. Each turn carries `persisted` (extraction consumed it) and `failed` (its model call failed and an adapter kept it marked, #296). |
 | `POST /api/v1/sessions/{id}/promote` | Extract the unconsumed turns and promote them into long-term memory through admission. |
 | `POST /api/v1/sessions/{id}/compact` | Fold consumed turns into the summary; 409 without a summarizer. |
 

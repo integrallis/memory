@@ -98,6 +98,45 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     with `--insecure-token`; and a 307 to another origin, which that origin never receives.
 
 ### Fixed
+- A failed model call no longer leaves the user's turn in working memory as a question nobody
+  answered (#296). Spring AI's `ConversationCaptureAdvisor` recorded the turn in `before`, and
+  `BaseAdvisor.adviseCall` has no exception handler, so a throwing model skipped `after`. Its
+  streaming aggregation hands over a response only on completion. The LangChain4j listener wrote
+  the turn on the started event and ignored the error event. Extraction was then offered the turn,
+  and the next turn recalled it as context. What each framework does on a failure was read from
+  the bytecode of all six matrix versions; `docs/framework-compatibility.md` has the table.
+  - One switch, `FailedTurnPolicy.DEFAULT` (memory-core), chooses for both adapters: `ROLL_BACK`,
+    the default, removes the turn (Spring AI) or never writes it (LangChain4j); `MARK_FAILED` keeps
+    it marked failed. Every write goes through `WorkingMemorySessions.serialized`, and the
+    application gets the model's exception unchanged. The choice is pending owner review on the
+    pull request.
+  - Spring AI: `ConversationCaptureAdvisor` overrides `adviseCall` and settles the turn when the
+    model call throws; its `adviseStream` settles it when the stream errors or is cancelled before
+    it completes. `before` and `after` are unchanged.
+  - LangChain4j: `ConversationCaptureListener` writes an exchange when the invocation ends, the
+    user turn and the answer together in one `serialized` step. A failure (an error event, or from
+    1.23.0 a cancellation) writes nothing, or the user turn marked failed. Below 1.23.0 a streaming
+    invocation started with `ignoreErrors()` fires no error event, so its turn is held and never
+    written.
+  - A stream that fails after some tokens stores none of the partial text under either policy.
+  - `MemoryRecallAdvisor.adviseStream` no longer wraps a streaming error. The inherited method
+    replaced it with `IllegalStateException("Stream processing failed")`, so with the recall
+    advisor in the chain the application never saw the model's own exception.
+  - `MemoryMessage` gains a `failed` component, `markFailed()`, `isFailed()` and `isSameTurnAs`. The
+    four-argument constructor remains. `WorkingMemory.contextMessages()` is the transcript without
+    failed turns, and `unpersistedMessages()` leaves them out. `WorkingMemorySessions` gains
+    `settleFailedTurn`. Compaction folds a failed turn without summarizing it. `replaceMessages`
+    keeps the failed turns a framework's window does not carry. Dreaming transcripts, the MCP
+    `working_memory_get` tool and `MemoryChatMemoryStore.getMessages` read `contextMessages()`.
+    memory-server's session turns report `failed`.
+  - `WorkingMemoryCodec` writes format `v2`, which adds the flag per message, only for a session
+    that holds a failed turn. Every other session is encoded as `v1`, byte for byte as before.
+  - `FailedModelCallTest` (both adapters: call, stream failing before and after tokens, the next
+    turn's recall through a real `ChatClient` or `AiServices`), `FailedTurnPolicyTest` (both
+    adapters, both policies) and `FailedTurnTest` (memory-core). Each `FailedModelCallTest` failed
+    on every matrix cell before the fix. The two tests that pinned the old behaviour
+    (`theUsersTurnIsKeptEvenWhenTheModelNeverAnswers`) were removed; the Spring AI one is now
+    `theUsersTurnIsRecordedBeforeTheModelIsCalled`.
 - Deletions and forgets reach the consolidation tier (#267). With consolidation on, only a store,
   an extracted fact and a `PUT` reached the tier (#276), so under the default
   `memory.server.derived.on-source-retired=off` a section, arc or global summary kept a memory

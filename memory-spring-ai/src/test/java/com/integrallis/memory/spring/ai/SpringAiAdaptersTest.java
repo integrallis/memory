@@ -190,12 +190,16 @@ class SpringAiAdaptersTest {
     assertThat(advised.prompt().getInstructions().get(0).getText()).isEqualTo("I moved to Lisbon.");
   }
 
+  /**
+   * {@code before} records the user's turn before the model is called. What happens to it when the
+   * call then fails (#296) is {@code FailedModelCallTest}'s and {@code FailedTurnPolicyTest}'s: the
+   * advisor's own call and stream paths settle it, which calling {@code before} alone cannot show.
+   */
   @Test
-  void theUsersTurnIsKeptEvenWhenTheModelNeverAnswers() {
+  void theUsersTurnIsRecordedBeforeTheModelIsCalled() {
     var capture = captureInto(SESSION);
 
     capture.before(requestSaying("I moved to Lisbon."), null);
-    // The chain fails after this point; no after() ever runs.
 
     assertThat(captured(SESSION))
         .singleElement()

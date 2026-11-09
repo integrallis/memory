@@ -118,8 +118,11 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     if (session.isEmpty()) {
       return List.of();
     }
-    var messages = new ArrayList<ChatMessage>(session.get().messages().size());
-    for (var message : session.get().messages()) {
+    // The history window the model is given: a turn whose model call failed (#296) is left out,
+    // and replaceMessages keeps it in the transcript when this window is saved back.
+    var turns = session.get().contextMessages();
+    var messages = new ArrayList<ChatMessage>(turns.size());
+    for (var message : turns) {
       messages.add(toLangChain4j(message));
     }
     return List.copyOf(messages);

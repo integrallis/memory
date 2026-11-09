@@ -31,7 +31,9 @@ journal lines whose `recordId` is `(read)` are skipped. It moves when something 
 lock and not when something is read. Acceptance compares it.
 
 **Transcripts** (`dreaming.Transcript`) are a session id and its messages. A transcript's hash
-covers role, time and text of each message; `persistedAt` is processing state and is excluded.
+covers role, time and text of each message; `persistedAt` is processing state and is excluded. A
+turn whose model call failed (#296, `MemoryMessage.isFailed()`) is not in a transcript: the facade
+builds transcripts from `WorkingMemory.contextMessages()`.
 
 Both are immutable values, and a job is given no store. That is how "the input is never modified"
 is enforced: the job has nothing it could write to. `DreamContractTest` checks it over 40 seeded
