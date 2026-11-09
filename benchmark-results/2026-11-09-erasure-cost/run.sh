@@ -158,6 +158,9 @@ stage_runs() {
   local tier=$1
   require_tier_prerequisite "$tier"
   local i=0
+  # 5 erasures per arm at large bound its cost; with 5 samples the p95 is the max.
+  local erasures=20
+  if [ "$tier" = large ]; then erasures=5; fi
   for cell in $(cells "$tier"); do
     local dir="$WORK/fixtures/$cell"
     [ -s "$dir/fixture.json" ] || die "no fixture for $cell: run the fixtures stage"
@@ -176,7 +179,7 @@ stage_runs() {
       mkdir -p "$(dirname "$out")"
       # The runner's own exit status, not tee's: a failed arm must not read as a finished one.
       set +e
-      java_for "$arm" run "$copy" --out "$out" --content "$CONTENT" --erasures 20 \
+      java_for "$arm" run "$copy" --out "$out" --content "$CONTENT" --erasures "$erasures" \
         --writer-hz 10 --session-hz 10 --reader-hz 10 --quiet-s 10 --gap-s 1 --seed "$SEED" \
         2>&1 | tee "$out.log"
       local status=${PIPESTATUS[0]}
