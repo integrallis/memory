@@ -115,8 +115,8 @@ public interface VectorIndex extends AutoCloseable {
   }
 
   /**
-   * What opening and maintaining this index's storage found and did, as flat strings: counts of
-   * damaged generations quarantined, generations pruned, and the like (#339). Reported on the
+   * What opening this index's storage found and did, as flat strings: for example, how many times
+   * damaged storage was discarded and where its non-content report is (#339). Reported on the
    * server's {@code /config} so that an index recovered from damage, and rebuilt from the document
    * store, is visible rather than silent. Empty for an index with nothing on disk.
    */

@@ -299,8 +299,8 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * What the installed vector index found and did on its storage (#339), read off the index itself:
-   * for the persistent vectors collection, damage recoveries, generations quarantined and
-   * generations pruned at open. Empty for an index with nothing on disk.
+   * for the persistent vectors collection, damage recoveries, generations discarded, the damage
+   * report's path and unpublished generations adopted. Empty for an index with nothing on disk.
    */
   public java.util.Map<String, String> indexDiagnostics() {
     return index.diagnostics();

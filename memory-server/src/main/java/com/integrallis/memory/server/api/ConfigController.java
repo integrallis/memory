@@ -411,7 +411,7 @@ public class ConfigController {
         space.isEmpty() ? "none" : space.get("model") + " " + space.get("version"));
     space.forEach((key, value) -> config.put("embeddingRecipe." + key, value));
     // What the vector index found on its storage when it opened (#339): a collection whose retained
-    // generations could not be read is quarantined and rebuilt from the document store, and that
+    // generations could not be read is discarded and rebuilt from the document store, and that
     // must be visible here rather than only in a log line. Keys appear only for an index with
     // storage; "vectors.damageRecoveries" above 0 means the index was rebuilt on this boot.
     memory.engine().indexDiagnostics().forEach((key, value) -> config.put("vectors." + key, value));
