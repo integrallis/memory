@@ -330,6 +330,31 @@ class TrunkForgetSafetyHttpTest {
         .noneMatch(text -> text.contains("Novgorod"));
   }
 
+  /**
+   * A rebuild over claims that did not change leaves its trunks current. The previous generation is
+   * retired at the instant the new one starts; retired any later, it is still valid at the new
+   * trunks' start, so each new trunk is its exact duplicate and nothing is admitted.
+   */
+  @Test
+  void aRebuildOverUnchangedClaimsLeavesTheTrunksCurrent() throws Exception {
+    var user = "trunk-rebuild-twice";
+    var ids = family(user);
+    rebuild(user);
+    var first = currentTrunks(user);
+    assertThat(first).isNotEmpty();
+
+    rebuild(user);
+
+    var second = currentTrunks(user);
+    assertThat(second).hasSameSizeAs(first);
+    assertThat(second)
+        .extracting(trunk -> trunk.path("id").asString())
+        .doesNotContainAnyElementsOf(first.stream().map(t -> t.path("id").asString()).toList());
+    var cited = new HashSet<String>();
+    second.forEach(trunk -> cited.addAll(derivedFrom(trunk)));
+    assertThat(cited).contains(ids[0], ids[1]);
+  }
+
   /** E128's strict check: a property line with this subject and predicate carries the object. */
   static boolean states(
       String narrative, String anchor, String subject, String predicate, String object) {
