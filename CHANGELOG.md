@@ -114,7 +114,9 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     before.
   - **On a rebuild.** `POST /trunks` compacts under the same filter, `ClaimTrunk.notRemoved`, so a
     rebuild never brings a removed claim back. The rebuild moved from `TrunkService` into the
-    facade, `Memory.rebuildTrunks`, which `TrunkService.rebuild` calls. `ClaimTrunk.toRecord` is the
+    facade, `Memory.rebuildTrunks`, which `TrunkService.rebuild` calls. Like curation, it is refused
+    to an agent while agent memories are private; `POST /trunks` runs as the user, so the route is
+    unchanged. `ClaimTrunk.toRecord` is the
     one place a trunk record and its metadata are built, for both paths. The shorter
     `ClaimTrunk.compact` overloads now leave removed claims out; the overload taking a predicate
     filters by that predicate only.
