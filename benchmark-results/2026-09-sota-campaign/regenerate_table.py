@@ -333,6 +333,7 @@ UNCOVERED_REASON = {
     "2026-11-08-c3-c5-derivative-keys": "gold-evidence coverage and answer containment of published derivatives against raw turns at fixed token budgets (C3 #281, C5 #266); not a reader-scored arm",
     "2026-11-08-x1-partition-vs-global": "#288 X1 step 1: best-in-record retrieval accuracy, oracle partition vs global BM25 store; no reader model",
     "2026-11-08-c10-stale-tier": "stale-value rate of consolidation summaries after corrections (#276, C10); not a reader-scored arm",
+    "2026-11-08-removal-reaches-tier": "tier leak after delete and forget before and after routing them to the tier, and trunk option costs (#267, #309, E127); not a reader-scored arm",
 }
 
 

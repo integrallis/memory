@@ -75,6 +75,12 @@ public final class TrunkRemovalSweep {
 
   private TrunkRemovalSweep() {}
 
+  /**
+   * Runs both datasets and writes the result JSON.
+   *
+   * @param args output JSON, LongMemEval-S file, MemoryAgentBench claims export
+   * @throws IOException when a file cannot be read or written
+   */
   public static void main(String[] args) throws IOException {
     if (args.length != 3) {
       throw new IllegalArgumentException(
