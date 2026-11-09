@@ -107,6 +107,61 @@ public final class ClaimTrunk {
   private ClaimTrunk() {}
 
   /**
+   * The reasons that remove a claim rather than move it into history (E127): a deletion ({@code
+   * RETRACTED}), a forget ({@code FORGOTTEN}) or an erasure ({@code ERASED}). A superseded or
+   * contradicted claim is history and a trunk narrates it; a removed one is not.
+   */
+  public static final Set<com.integrallis.memory.api.temporal.InvalidationReason> REMOVING_REASONS =
+      java.util.Collections.unmodifiableSet(
+          java.util.EnumSet.of(
+              com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED,
+              com.integrallis.memory.api.temporal.InvalidationReason.FORGOTTEN,
+              com.integrallis.memory.api.temporal.InvalidationReason.ERASED));
+
+  /** Whether a claim was removed (closed under one of {@link #REMOVING_REASONS}). */
+  public static boolean removed(MemoryRecord record) {
+    return record.validity().invalidations().stream()
+        .anyMatch(claim -> REMOVING_REASONS.contains(claim.reason()));
+  }
+
+  /**
+   * Retires every current trunk of the segment whose {@code derivedFrom} names one of {@code
+   * removedIds}, under a {@code SOURCE_RETIRED} claim (E127), whatever the store's derived-source
+   * policy; nothing is deleted. Found through the source-to-derived index, not a scan. Returns the
+   * ids retired, in the order found.
+   */
+  public static List<String> retireCiting(
+      MemoryStore store,
+      MemoryScope scope,
+      java.util.Collection<String> removedIds,
+      Instant at,
+      String writerId) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(at, "at");
+    var retired = new LinkedHashSet<String>();
+    for (var source : removedIds) {
+      for (var derived : store.currentDerivedOf(scope, source)) {
+        if (!TRUNK_TYPE.equals(derived.typeId()) || retired.contains(derived.id())) {
+          continue;
+        }
+        var from = derived.validity().validFrom();
+        var claim =
+            com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                    at.isBefore(from) ? from : at,
+                    com.integrallis.memory.api.temporal.InvalidationReason.SOURCE_RETIRED,
+                    writerId,
+                    at)
+                .withProvenance("compacted claim " + source + " was removed");
+        if (store.invalidate(derived.scope(), derived.id(), claim)) {
+          retired.add(derived.id());
+        }
+      }
+    }
+    return List.copyOf(retired);
+  }
+
+  /**
    * One entity's neighbourhood: the claims that belong to it, and their narration.
    *
    * @param anchor the entity this trunk is about, as a normalised key

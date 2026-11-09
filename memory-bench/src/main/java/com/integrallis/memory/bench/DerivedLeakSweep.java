@@ -100,6 +100,30 @@ public final class DerivedLeakSweep {
   /** Stage 0 (#267): A-excise, the forgotten turn's text is cut out of every summary citing it. */
   static final String EXCISE = "a-excise";
 
+  /**
+   * E127 (#267): an arm named {@code <policy>+tier} runs the store under that derived-source policy
+   * and, after the removal, tells the tier through {@link Consolidation#onSourcesRetired}, the
+   * method the facade calls on a delete or a forget.
+   */
+  static final String TIER_SUFFIX = "+tier";
+
+  /**
+   * How the sampled gold turns are removed (E127): {@code forget} ({@code retireSelected} with a
+   * FORGOTTEN claim, stage 0 and 0b's) or {@code delete} ({@code invalidate} with a RETRACTED
+   * claim, what {@code DELETE /{type}/{id}} lands). System property {@code leak.removal}.
+   */
+  static String removal() {
+    var removal = System.getProperty("leak.removal", "forget");
+    if (!removal.equals("forget") && !removal.equals("delete")) {
+      throw new IllegalArgumentException("leak.removal must be forget or delete: " + removal);
+    }
+    return removal;
+  }
+
+  static boolean tellsTier(String arm) {
+    return arm.endsWith(TIER_SUFFIX);
+  }
+
   private static final String WRITER = "derived-leak";
   private static final Pattern WHITESPACE = Pattern.compile("\\s+");
   private static final Pattern TOKEN = Pattern.compile("[\\p{L}\\p{N}]+");
@@ -198,6 +222,7 @@ public final class DerivedLeakSweep {
     result.put("k", K);
     result.put("summariser", "verbatim (join with newline)");
     result.put("embedder", "feature hashing, " + DIMENSION + " dimensions");
+    result.put("removal", removal());
     var tiers = new LinkedHashMap<String, Object>();
     TIERS.forEach((name, sizes) -> tiers.put(name, Map.of("section", sizes[0], "arc", sizes[1])));
     result.put("tiers", tiers);
@@ -238,6 +263,11 @@ public final class DerivedLeakSweep {
   static String storePolicy(String arm) {
     if (arm.equals(REDERIVE) || arm.equals(ROUTER) || arm.equals(EXCISE)) {
       return "off";
+    }
+    if (tellsTier(arm)) {
+      var policy = arm.substring(0, arm.length() - TIER_SUFFIX.length());
+      com.integrallis.memory.api.model.DerivedSourcePolicy.parse(policy);
+      return policy;
     }
     com.integrallis.memory.api.model.DerivedSourcePolicy.parse(arm);
     return arm;
@@ -434,22 +464,39 @@ public final class DerivedLeakSweep {
       coveredBefore.removeAll(forgotten);
 
       var forgetAt = segment.askedAt();
+      var deleting = removal().equals("delete");
       for (var id : forgotten) {
         var from = store.get(scope, id).orElseThrow().validity().validFrom();
-        store.retireSelected(
-            scope,
-            id,
-            InvalidationClaim.of(
-                    forgetAt.isBefore(from) ? from : forgetAt,
-                    InvalidationReason.FORGOTTEN,
-                    WRITER,
-                    forgetAt)
-                .withProvenance("derived-leak-sweep"),
-            "forgotten by the derived-leak sweep",
-            WriteAuthority.HUMAN);
+        var at = forgetAt.isBefore(from) ? from : forgetAt;
+        if (deleting) {
+          // What DELETE /{type}/{id} lands through Memory.invalidate: a RETRACTED claim.
+          store.invalidate(
+              scope,
+              id,
+              InvalidationClaim.of(at, InvalidationReason.RETRACTED, WRITER, forgetAt)
+                  .withProvenance("derived-leak-sweep delete"));
+        } else {
+          store.retireSelected(
+              scope,
+              id,
+              InvalidationClaim.of(at, InvalidationReason.FORGOTTEN, WRITER, forgetAt)
+                  .withProvenance("derived-leak-sweep"),
+              "forgotten by the derived-leak sweep",
+              WriteAuthority.HUMAN);
+        }
       }
       if (arm.equals(REDERIVE) || arm.equals(EXCISE)) {
         rewrite(store, scope, forgotten, forgetAt, arm.equals(EXCISE), tally.rewrite);
+      }
+      if (tellsTier(arm)) {
+        // The product route (E127): the tier is told every removed id once, as the facade tells it
+        // after one forget, at an instant no earlier than the last it derived at. No flush: only
+        // what the removal itself triggers is measured.
+        var callsBefore = buildCalls[0];
+        var derived =
+            tierWriter.onSourcesRetired(forgotten, forgetAt.isBefore(last) ? last : forgetAt);
+        tally.rewrite.summariserCalls += buildCalls[0] - callsBefore;
+        tally.rewrite.rewritten += derived.size();
       }
 
       var after = new View(store.records(scope), router);

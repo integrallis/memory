@@ -723,7 +723,12 @@ public final class MemoryStore implements AutoCloseable {
     return out;
   }
 
-  private List<MemoryRecord> currentDerivedOf(MemoryScope scope, String sourceId) {
+  /**
+   * The current records of the segment whose {@code derivedFrom} names {@code sourceId}, read from
+   * the source-to-derived index rather than a scan, whatever the derived-source policy. What a
+   * removal looks up to retire the trunks built over a claim (E127).
+   */
+  public List<MemoryRecord> currentDerivedOf(MemoryScope scope, String sourceId) {
     return derivedOf(scope, sourceId).stream().filter(MemoryStore::isCurrent).toList();
   }
 
