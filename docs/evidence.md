@@ -91,4 +91,5 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-11-08-c3-c5-derivative-keys`: gold-evidence coverage and answer containment of published derivatives against raw turns at fixed token budgets (C3 #281, C5 #266); not a reader-scored arm
 - `benchmark-results/2026-11-08-derived-leak-stage0`: #267 stage 0 (C8): leak and collateral loss after a sampled forget, per serving arm; not a reader-scored arm
 - `benchmark-results/2026-11-08-derived-leak-stage0b`: #267 stage 0b: stage 0 arms under an evidence-based collateral rule on a disjoint forget set; not a reader-scored arm
+- `benchmark-results/2026-11-08-removal-reaches-tier`: tier leak after delete and forget before and after routing them to the tier, and trunk option costs (#267, #309, E127); not a reader-scored arm
 - `benchmark-results/2026-11-08-x1-partition-vs-global`: #288 X1 step 1: best-in-record retrieval accuracy, oracle partition vs global BM25 store; no reader model

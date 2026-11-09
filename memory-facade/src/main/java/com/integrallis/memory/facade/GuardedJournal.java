@@ -126,6 +126,7 @@ public final class GuardedJournal {
    * owns physical removal from durable storage (a file-backed store keeps deleted values in its log
    * until it is compacted).
    *
+   * @param scope the tenant/subject to erase; any agent or session narrowing is ignored
    * @return the number of stored entries deleted
    */
   public synchronized int erase(MemoryScope scope) {

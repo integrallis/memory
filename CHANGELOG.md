@@ -111,7 +111,15 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     global that condensed one; the replaced versions close (SUPERSEDED, or SOURCE_RETIRED when
     nothing is left) and are not deleted. memory-server's tiers are built this way, so no server
     route changed.
-  - Trunks: not changed yet; the option is decided by E127 part B (half-finished at this commit).
+  - Trunks are not covered, as measured (E127 part B): under `off` a trunk keeps a deleted or
+    forgotten claim, and `POST /trunks` narrates it again, because compaction reads closed claims
+    as history. No option met the frozen rule. Retiring the trunks that cite a removed claim reached
+    leak 0 but failed the rule's string check and is undone by the next rebuild unless compaction
+    skips removed claims. `RemovalReachesTierHttpTest.aDeletedClaimStaysInItsTrunkAndARebuildNarratesItAgain`
+    pins the limitation. `ClaimTrunk.retireCiting`, `ClaimTrunk.removed` and a public
+    `MemoryStore.currentDerivedOf` were added for the measurement; no production path calls them.
+  - Cost: one summariser call per summary re-derived, eagerly on the removal: 62 per LongMemEval-S
+    cell and 109 / 118 per LoCoMo-10 cell in E127, where there were 0 before.
   - `RemovalReachesTierTest` (facade: delete and forget under each of the three policies, a deleted
     pending source, erasure) and `RemovalReachesTierHttpTest` (server: `DELETE`, forget, a trunk,
     erasure through the route).
