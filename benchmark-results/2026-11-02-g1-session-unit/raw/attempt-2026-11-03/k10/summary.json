@@ -8,6 +8,7 @@
   "aggregate": {
     "requested": 3,
     "completed": 0,
+    "judge_deviation": false,
     "metric": null,
     "secondary_metric": null,
     "cost": {
