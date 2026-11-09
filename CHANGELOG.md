@@ -71,6 +71,31 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - **Tests:** a route-coverage test calls every handler mapped in the default, structured and
     guarded-plus-CANTOR deployments without a credential and with a wrong one, so a new controller
     cannot ship unauthenticated.
+- The CLI no longer sends a local server's token to another server (#253). Before this, the token
+  found in `$MEMORY_HOME/token` or `~/.memory/token` went as `Authorization: Bearer` to whatever
+  `--server`, `MEMORY_SERVER` or a profile named, including plain `http://` to another host.
+  - One method, `ServerToken.authorizationFor`, decides the header for every remote request from
+    that request's URI.
+  - **Found token files** (`$MEMORY_HOME/token`, `~/.memory/token`) go only to a loopback server:
+    `localhost`, `127.0.0.0/8` or `[::1]`, judged from the URL without a DNS lookup. To any other
+    server the request goes without the header; a 401 from it now says the file was not sent and
+    why.
+  - **Named tokens** (`MEMORY_TOKEN`, `MEMORY_TOKEN_FILE`) go to the server named, as before.
+  - **Plain http:** a token that would go over `http://` to a non-loopback host is refused before
+    anything is sent, with the new exit code 8 (`INSECURE_TRANSPORT`). The new root flag
+    `--insecure-token` sends it anyway. It is a flag only: neither a profile nor an environment
+    variable can set it.
+  - **Redirects:** the client is set to follow none, which is also the JDK client's default, so a
+    server cannot forward the request and its header to another origin. A 3xx answer is now an
+    error naming the `Location` it pointed to, instead of "a body that is not a memory-server
+    response".
+  - **Behaviour change:** a remote server's token kept in `~/.memory/token` or
+    `$MEMORY_HOME/token` is no longer sent to that server. Name it with `MEMORY_TOKEN_FILE`.
+  - **Tests:** `RemoteTokenScopeTest`, previously `@Disabled`, checks the `Authorization` header
+    stand-in servers actually received: the found file sent to a loopback server, and withheld from
+    one of the machine's non-loopback addresses over http and over https (a keytool-generated
+    certificate); a named token sent over https, refused over http (no request arrives) and sent
+    with `--insecure-token`; and a 307 to another origin, which that origin never receives.
 
 ### Fixed
 - Journal reads list the lines that name no stored memory (#307). `Memory.journal`, `GET

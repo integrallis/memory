@@ -48,6 +48,7 @@ These are accepted before or after any command (`memory -o json config` and
 | `--tenant` TENANT | `MEMORY_TENANT` | `default` | The tenant; the server calls it the namespace. |
 | `--user` USER | `MEMORY_USER` | the OS user | The user the command acts for. |
 | `--agent` AGENT | `MEMORY_AGENT` | none | Act as this agent on the user's behalf. |
+| `--insecure-token` | | off | Send a named token over plain http to a non-loopback server (see below). |
 | `-h`, `--help` | | | Print help for the command and exit 0. |
 | `-V`, `--version` | | | Print the version and exit 0. |
 
@@ -69,6 +70,19 @@ A token file that exists but is empty or unreadable is an error (exit 1), never 
 of them the request goes without the header. The token is not a setting: profiles do not store it,
 and `memory config` never prints it. A server that answers 401 is reported as exit 1 (`ERROR`), with
 where the CLI looked for the token.
+
+Where the token may go (#253):
+
+- 1 and 2 are named by the caller and go to the server named.
+- 3 and 4 are found, not named: they hold a server's credential on this machine, so they go only to
+  a loopback server (`localhost`, `127.0.0.0/8` or `[::1]`, judged from the URL without a DNS
+  lookup). Any other server gets no `Authorization` header, and its 401 says the file was not sent
+  and why. To use a remote server's token kept in a file, name the file with `MEMORY_TOKEN_FILE`.
+- No token goes over plain `http://` to a host that is not loopback. The command is refused before
+  anything is sent, with exit 8 (`INSECURE_TRANSPORT`). `--insecure-token` sends it anyway; it is a
+  flag only, so neither a profile nor an environment variable can turn it on.
+- Redirects are not followed, so a server cannot forward the request and its token to another
+  origin. A 3xx answer is exit 1, naming where it pointed.
 
 ### Precedence
 
@@ -168,6 +182,7 @@ When a token is available, every request carries `Authorization: Bearer <token>`
 | 5 | `GATE_FAILED` | A quality gate failed. Reserved for the gate commands; nothing returns it yet. |
 | 6 | `NOT_FOUND` | No such memory, profile or resource. A server's 404. |
 | 7 | `BUSY` | The embedded store is locked by another writer (`writer.lock`). Nothing was done; retry when that command finishes. |
+| 8 | `INSECURE_TRANSPORT` | The API token would have gone over plain http to a non-loopback server. Nothing was sent; use the server's https URL, or `--insecure-token`. |
 
 ## Point in time
 

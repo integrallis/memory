@@ -80,7 +80,7 @@ final class SchemaCommand extends SubCommand {
                 + ServerToken.FILE_NAME
                 + ", ~/.memory/"
                 + ServerToken.FILE_NAME
-                + ")"));
+                + ", the last two to a loopback server only)"));
     environment.add(
         variable(
             ServerToken.FILE_VARIABLE,
