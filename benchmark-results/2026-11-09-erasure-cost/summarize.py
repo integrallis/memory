@@ -13,11 +13,13 @@ so a proposed threshold cannot be applied to data as if the owner had agreed to 
 import csv
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ARMS = ("baseline", "rewrite")
+ARMS = tuple(os.environ.get("ARMS", "baseline rewrite").split())
+KEYS_PROTOCOL = HERE.parent / "2026-11-09-per-segment-keys-overhead"
 WRITERS = ("memory_write", "session_write")
 PROBES = ("probe_memory_write", "probe_session_write", "probe_recall")
 WARMUP_NS = 2_000_000_000  # the first 2 s of load are excluded from the quiet windows
@@ -150,6 +152,8 @@ def summarize_arm(run, ops):
         for key in ("memories_log", "sessions_log", "vectors", "total", "vector_generations")
     }
     out["residue_occurrences"] = run["residue"]["occurrences"]
+    out["kept_plaintext_occurrences"] = run["kept_plaintext"]["occurrences"]
+    out["encrypting_document_store"] = run["arm"].get("encrypting_document_store", False)
     out["residue_files"] = run["residue"]["files"]
     out["open_ms"] = run["open_ms"]
     out["open_reembedded"] = run["open_reembedded"]
@@ -200,6 +204,46 @@ def evaluate(summary, thresholds):
     }
 
 
+def evaluate_keys(summary, thresholds):
+    """Applies #328's confirmed rule; see ../2026-11-09-per-segment-keys-overhead/README.md."""
+    cell = summary["cells"].get(thresholds["cell"])
+    if cell is None:
+        return {"applied": False, "reason": f"cell {thresholds['cell']} not in this tier"}
+    k, rw, bl = cell["keys"], cell["rewrite"], cell["baseline"]
+
+    def p95(arm, kind):
+        return arm["probe_ms"][kind]["quiet"]["p95"]
+
+    checks = {
+        "ingest_p95_ratio_vs_baseline": (p95(k, "probe_memory_write") / p95(bl, "probe_memory_write"), thresholds["ingest_p95_ratio_max"]),
+        "recall_p95_ratio_vs_baseline": (p95(k, "probe_recall") / p95(bl, "probe_recall"), thresholds["recall_p95_ratio_max"]),
+        "erasure_p95_ratio_vs_rewrite": (k["erasure_ms"]["p95"] / rw["erasure_ms"]["p95"], thresholds["erasure_p95_ratio_max"]),
+        "writer_stall_p95_ratio_vs_rewrite": (
+            k["probe_ms"]["probe_memory_write"]["during"]["p95"] / rw["probe_ms"]["probe_memory_write"]["during"]["p95"],
+            thresholds["erasure_p95_ratio_max"],
+        ),
+        "store_bytes_ratio_vs_baseline": (cell["fixture_keys"]["disk"]["total"] / cell["fixture"]["disk"]["total"], thresholds["store_bytes_ratio_max"]),
+        "open_ratio_vs_baseline": (k["open_ms"] / max(1, bl["open_ms"]), thresholds["open_ratio_max"]),
+    }
+    gates = {
+        "keys_jar_has_encrypting_store": k["encrypting_document_store"],
+        "keys_writes_no_plaintext": k["kept_plaintext_occurrences"] == 0,
+        "baseline_writes_plaintext": bl["kept_plaintext_occurrences"] > 0,
+        "keys_leaves_no_residue": k["residue_occurrences"] == 0,
+        "no_failed_erasures_or_ops": all(a["erasures_failed"] == 0 and all(v == 0 for v in a["ops_failed"].values()) for a in (k, rw, bl)),
+    }
+    passed = all(v <= lim for v, lim in checks.values())
+    return {
+        "applied": True,
+        "checks": {name: {"measured": round(v, 4), "limit": lim, "pass": v <= lim} for name, (v, lim) in checks.items()},
+        "validity_gates": gates,
+        "verdict": (
+            "INVALID RUN (a validity gate failed)" if not all(gates.values())
+            else "KEYS ACCEPTABLE" if passed else "KEYS FAIL THE OVERHEAD RULE"
+        ),
+    }
+
+
 def main():
     results, tier, cells = Path(sys.argv[1]), sys.argv[2], sys.argv[3:]
     summary = {"tier": tier, "machine": (results / "machine.txt").read_text() if (results / "machine.txt").exists() else None, "cells": {}}
@@ -208,15 +252,17 @@ def main():
         for arm in ARMS:
             run, ops = load(results / cell / arm)
             summary["cells"][cell][arm] = summarize_arm(run, ops)
-            summary["cells"][cell]["fixture"] = {
+            key = "fixture_keys" if arm == "keys" else "fixture"
+            summary["cells"][cell][key] = {
                 k: run["fixture"][k] for k in ("records", "per_segment", "segments", "turns_per_session", "dim")
             } | {"timings": run["fixture"]["timings"], "disk": run["fixture"]["disk"]}
-    thresholds_file = HERE / "thresholds.json"
+    keys_tier = tier.startswith("keys-")
+    thresholds_file = (KEYS_PROTOCOL if keys_tier else HERE) / "thresholds.json"
     thresholds = json.loads(thresholds_file.read_text()) if thresholds_file.exists() else {}
     if thresholds.get("confirmed"):
-        summary["decision"] = evaluate(summary, thresholds)
+        summary["decision"] = (evaluate_keys if keys_tier else evaluate)(summary, thresholds)
     else:
-        summary["decision"] = {"applied": False, "reason": "thresholds.json is not confirmed by the owner"}
+        summary["decision"] = {"applied": False, "reason": f"{thresholds_file.name} is not confirmed by the owner"}
     (results / f"summary-{tier}.json").write_text(json.dumps(summary, indent=2) + "\n")
 
     lines = [f"# Erasure cost, tier `{tier}`", "", "Generated by summarize.py from run.json and ops.csv. Do not edit.", ""]
@@ -225,7 +271,8 @@ def main():
         " | recall probe p95 ms (quiet) | memories.log bytes before / after | vectors bytes before / after"
         " | generations before / after | residue |"
     )
-    lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
+    lines[-1] += " kept plaintext |"
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
     for cell in cells:
         for arm in ARMS:
             a = summary["cells"][cell][arm]
@@ -241,7 +288,7 @@ def main():
                 f"{d['memories_log']['before']} / {d['memories_log']['after']} | "
                 f"{d['vectors']['before']} / {d['vectors']['after']} | "
                 f"{d['vector_generations']['before']} / {d['vector_generations']['after']} | "
-                f"{a['residue_occurrences']} |"
+                f"{a['residue_occurrences']} | {a['kept_plaintext_occurrences']} |"
             )
     lines += ["", "Decision: " + json.dumps(summary["decision"]), ""]
     (results / f"summary-{tier}.md").write_text("\n".join(lines))
