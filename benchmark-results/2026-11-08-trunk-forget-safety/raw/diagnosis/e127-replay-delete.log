@@ -1,0 +1,131 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:generateBuildInfo UP-TO-DATE
+> Task :memory-server:processResources UP-TO-DATE
+> Task :memory-server:classes UP-TO-DATE
+> Task :memory-server:jar UP-TO-DATE
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:trunkRemovalSweep
+WARNING: Using incubator modules: jdk.incubator.vector
+  longmemeval-s-ku 6a1eabeb: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 6aeb4375: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 830ce83f: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 852ce960: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 945e3d21: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku d7c942c3: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 71315a70: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 89941a93: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku ce6d2d27: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 9ea5eabc: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 07741c44: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku a1eacc2a: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 184da446: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 031748ae: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 4d6b87c8: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 0f05491a: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 08e075c7: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku f9e8c073: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 41698283: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 2698e78f: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku b6019101: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 45dc21b6: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 5a4f22c0: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 6071bd76: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku e493bb7c: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 618f13b2: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 72e3ee87: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku c4ea545c: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 01493427: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 6a27ffc2: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 2133c1b5: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 18bc8abd: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku db467c8c: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 7a87bd0c: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku e61a7584: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 1cea1afa: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku ed4ddc30: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 8fb83627: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku b01defab: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 22d2cb42: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 0e4e4c46: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 4b24c848: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 7e974930: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 603deb26: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 59524333: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 5831f84d: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku eace081b: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku affe2881: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 50635ada: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku e66b632c: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 0ddfec37: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku f685340e: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku cc5ded98: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku dfde3500: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 69fee5aa: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 7401057b: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku cf22b7bf: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku a2f3aa27: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku c7dc5443: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 06db6396: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 3ba21379: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 9bbe84a2: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 10e09553: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku dad224aa: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku ba61f0b9: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 42ec0761: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 5c40ec5b: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku c6853660: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 26bdc477: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 0977f2af: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 89941a94: 1 claims, 1 removed, 1 trunks, 1 retired
+  longmemeval-s-ku 07741c45: 1 claims, 1 removed, 1 trunks, 1 retired
+longmemeval-s-ku     done (26.6 s)
+  memoryagentbench-cr mab-6k: 239 claims, 24 removed, 226 trunks, 112 retired
+  memoryagentbench-cr mab-32k: 1092 claims, 110 removed, 1023 trunks, 307 retired
+  memoryagentbench-cr mab-64k: 2155 claims, 216 removed, 2004 trunks, 412 retired
+  memoryagentbench-cr mab-262k: 8219 claims, 822 removed, 7182 trunks, 3214 retired
+memoryagentbench-cr  done (188.8 s)
+
+BUILD SUCCESSFUL in 3m 42s
+24 actionable tasks: 1 executed, 23 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+exit 0
