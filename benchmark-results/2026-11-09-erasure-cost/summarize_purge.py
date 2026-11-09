@@ -96,36 +96,42 @@ def worst_p95(arm, kind):
 
 def evaluate(summary, t):
     """README.md, "Decision rule"."""
+    # The stall rule lives in the tier holding the stall cell (purge-mid); each purge bound in the
+    # tier holding its cell (purge-batch, purge-large). A tier evaluates what it holds.
+    checks = {}
     cell = summary["cells"].get(t["stall_cell"])
-    if cell is None:
-        return {"applied": False, "reason": f"cell {t['stall_cell']} not in this tier"}
-    c, b = cell["candidate"], cell["baseline"]
-    checks = {
-        "erase_call_p95_s": (c["erase_call_ms"]["all"]["p95"] / 1000, t["erase_call_p95_s"]),
-        "write_stall_p95_s_worst_P": (worst_p95(c, "probe_memory_write") / 1000, t["writer_stall_p95_s"]),
-        "session_stall_p95_s_worst_P": (worst_p95(c, "probe_session_write") / 1000, t["writer_stall_p95_s"]),
-    }
+    if cell is not None:
+        c = cell["candidate"]
+        checks["erase_call_p95_s"] = (c["erase_call_ms"]["all"]["p95"] / 1000, t["erase_call_p95_s"])
+        checks["write_stall_p95_s_worst_P"] = (worst_p95(c, "probe_memory_write") / 1000, t["writer_stall_p95_s"])
+        checks["session_stall_p95_s_worst_P"] = (worst_p95(c, "probe_session_write") / 1000, t["writer_stall_p95_s"])
     for key in ("purge_bound_mid", "purge_bound_large"):
         bound = t[key]
         bcell = summary["cells"].get(bound["cell"])
         if bcell is not None and str(bound["pending"]) in bcell["candidate"]["purge_ms"]:
             checks[f"{key}_max_s"] = (bcell["candidate"]["purge_ms"][str(bound["pending"])]["max"] / 1000, bound["max_s"])
-    gates = {
-        "candidate_purges_without_failure": c["purge_failures"] == 0,
-        "candidate_leaves_no_residue": c["residue_occurrences"] == 0,
-        "baseline_leaves_residue": b["residue_occurrences"] > 0,
-        "kept_segments_survive": c["kept_plaintext_occurrences"] > 0 and b["kept_plaintext_occurrences"] > 0,
-        "hidden_immediately": all(a["hidden_immediately"] == a["hides"] for a in (c, b)),
-        "no_failed_calls_or_ops": all(a["hide_failures"] == 0 and all(v == 0 for v in a["ops_failed"].values()) for a in (c, b)),
-        "no_disk_abort": c["aborted"] is None and b["aborted"] is None,
-        "fixture_vectors_used": c["open_reembedded"] == 0 and b["open_reembedded"] == 0,
-    }
+    if not checks:
+        return {"applied": False, "reason": "no thresholded cell in this tier"}
+    gates = {}
+    for name, cl in summary["cells"].items():
+        c, b = cl["candidate"], cl["baseline"]
+        gates[name] = {
+            "candidate_purges_without_failure": c["purge_failures"] == 0,
+            "candidate_leaves_no_residue": c["residue_occurrences"] == 0,
+            "baseline_leaves_residue": b["residue_occurrences"] > 0,
+            "kept_segments_survive": c["kept_plaintext_occurrences"] > 0 and b["kept_plaintext_occurrences"] > 0,
+            "hidden_immediately": all(a["hidden_immediately"] == a["hides"] for a in (c, b)),
+            "no_failed_calls_or_ops": all(a["hide_failures"] == 0 and all(v == 0 for v in a["ops_failed"].values()) for a in (c, b)),
+            "no_disk_abort": c["aborted"] is None and b["aborted"] is None,
+            "fixture_vectors_used": c["open_reembedded"] == 0 and b["open_reembedded"] == 0,
+        }
+    valid = all(all(g.values()) for g in gates.values())
     passed = all(v <= lim for v, lim in checks.values())
     return {
         "applied": True,
         "checks": {k: {"measured": round(v, 3), "limit": lim, "pass": v <= lim} for k, (v, lim) in checks.items()},
         "validity_gates": gates,
-        "verdict": "INVALID RUN (a validity gate failed)" if not all(gates.values()) else "MERGE" if passed else "DO NOT MERGE AS IS",
+        "verdict": "INVALID RUN (a validity gate failed)" if not valid else "PASS (this tier's checks)" if passed else "FAIL (this tier's checks)",
     }
 
 

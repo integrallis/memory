@@ -15,15 +15,15 @@
     "mean_bytes" : 248.1233884447094
   },
   "timings" : {
-    "records_ms" : 1296,
-    "sessions_ms" : 1581,
-    "vectors_ms" : 1035
+    "records_ms" : 427,
+    "sessions_ms" : 773,
+    "vectors_ms" : 1203
   },
   "disk" : {
     "memories_log" : 521018,
-    "sessions_log" : 1916712,
+    "sessions_log" : 1916706,
     "vectors" : 3532701,
-    "total" : 5970431,
+    "total" : 5970425,
     "vector_generations" : 2
   },
   "runtime" : {
