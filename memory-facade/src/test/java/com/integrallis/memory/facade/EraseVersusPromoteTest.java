@@ -38,6 +38,10 @@ import org.junit.jupiter.api.Test;
  * removed the first and left the rest, so memories promoted from the erased subject's session
  * landed after the erasure that was meant to remove them. Either the erasure runs first and the
  * promotion lands whole after it, or the promotion lands whole and the erasure removes it.
+ *
+ * <p>Since #300 the erasure also removes the segment's sessions, so a promotion that comes second
+ * finds nothing to promote: either way nothing is left, in long-term memory or in working memory,
+ * and an open task in the segment is gone with its note.
  */
 class EraseVersusPromoteTest {
 
@@ -70,8 +74,8 @@ class EraseVersusPromoteTest {
     try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
       for (var i = 0; i < ITERATIONS; i++) {
         var left = runOnce(pool, i);
-        if (left != 0 && left != STAGED) {
-          failed.add("iteration " + i + ": " + left + " of " + STAGED + " promoted memories left");
+        if (!left.isEmpty()) {
+          failed.add("iteration " + i + ": " + left);
         }
       }
     }
@@ -86,8 +90,8 @@ class EraseVersusPromoteTest {
         .isEmpty();
   }
 
-  /** How many of the promoted memories are in long-term memory once both have run. */
-  private static int runOnce(ExecutorService pool, int iteration) throws Exception {
+  /** What is left of the segment once both have run; empty when the erasure removed it all. */
+  private static String runOnce(ExecutorService pool, int iteration) throws Exception {
     try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
       var session = JORDAN.withSession("s");
       var staged = WorkingMemory.create(session, memory.now());
@@ -103,6 +107,8 @@ class EraseVersusPromoteTest {
                     memory.now()));
       }
       memory.sessions().save(staged);
+      var task = memory.openTask(SELF, JORDAN, TaskOptions.defaults());
+      task.note("An open task's note about the release.");
       var start = new CountDownLatch(1);
       var promote =
           pool.submit(
@@ -120,7 +126,18 @@ class EraseVersusPromoteTest {
       start.countDown();
       promote.get(60, TimeUnit.SECONDS);
       erase.get(60, TimeUnit.SECONDS);
-      return memory.engine().records(JORDAN).size();
+      var left = new ArrayList<String>();
+      var records = memory.engine().records(JORDAN).size();
+      if (records != 0) {
+        left.add(records + " of " + STAGED + " promoted memories");
+      }
+      if (!memory.sessions().listSessions(JORDAN).isEmpty()) {
+        left.add("sessions " + memory.sessions().listSessions(JORDAN));
+      }
+      if (memory.task(SELF, JORDAN, task.id()).isPresent()) {
+        left.add("open task " + task.id());
+      }
+      return String.join(", ", left);
     }
   }
 }

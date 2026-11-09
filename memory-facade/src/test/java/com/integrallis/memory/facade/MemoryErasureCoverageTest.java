@@ -179,6 +179,24 @@ class MemoryErasureCoverageTest {
             });
   }
 
+  /** #305's status record of a settled task names the task and its outcome: it goes too. */
+  @Test
+  void erasureRemovesTheStatusRecordsOfSettledTasks() {
+    var mine = memory.openTask(SELF, JORDAN, TaskOptions.defaults());
+    mine.note("Jordan's note.");
+    mine.fail("tests red");
+    mine.close();
+    var theirs = memory.openTask(RILEY_SELF, RILEY, TaskOptions.defaults());
+    theirs.fail("tests red");
+    theirs.close();
+    assertThat(memory.taskStatus(SELF, JORDAN, mine.id())).isPresent();
+
+    memory.erase(SELF, JORDAN, "req-7");
+
+    assertThat(memory.taskStatus(SELF, JORDAN, mine.id())).isEmpty();
+    assertThat(memory.taskStatus(RILEY_SELF, RILEY, theirs.id())).isPresent();
+  }
+
   @Test
   void erasureDropsTheSegmentsDreamingProposals() {
     memory.remember(
