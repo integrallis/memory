@@ -1,0 +1,308 @@
+{
+  "protocol" : "benchmark-results/2026-11-08-trunk-forget-safety/README.md",
+  "removal" : "delete",
+  "seed" : 20261108,
+  "sample" : 0.1,
+  "trunks" : "strategy=fixed maxHops=3 maxClaims=40",
+  "storePolicy" : "off",
+  "embedder" : "feature hashing, 256 dimensions",
+  "admission" : "AdmissionSettings.defaults()",
+  "datasets" : {
+    "longmemeval-s-ku" : {
+      "file" : "longmemeval-s.json",
+      "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "questions" : 500,
+      "knowledgeUpdateQuestions" : 78,
+      "knowledgeUpdateWithoutEvidenceTurns" : 6,
+      "arms" : {
+        "segments" : 78,
+        "currentClaimsBeforeRemoval" : 72,
+        "removedClaims" : 72,
+        "removalEvents" : 72,
+        "trunksBuilt" : 72,
+        "reference-full-forget-aware-rebuild-per-event" : {
+          "trunksWritten" : 70,
+          "trunksWrittenPerEvent" : 0.97
+        },
+        "a-as-today" : {
+          "afterRemoval" : {
+            "leak" : 72,
+            "narratedStrict" : 72,
+            "narratedOneLine" : 72,
+            "narratedE127" : 72,
+            "survivalLost" : 0,
+            "removalTraces" : 69,
+            "currentTrunks" : 72
+          },
+          "afterLaterRebuild" : {
+            "leak" : 72,
+            "narratedStrict" : 72,
+            "narratedOneLine" : 72,
+            "narratedE127" : 72,
+            "survivalLost" : 0,
+            "removalTraces" : 69,
+            "currentTrunks" : 72
+          },
+          "trunksWrittenAtRemoval" : 0,
+          "trunksRetiredAtRemoval" : 0,
+          "claimRecordsReadAtRemoval" : 0,
+          "rederivationsNotAdmitted" : 0,
+          "trunksWrittenPerEvent" : 0.0,
+          "trunksRetiredPerEvent" : 0.0,
+          "claimRecordsReadPerEvent" : 0.0,
+          "laterRebuildTrunksWritten" : 72,
+          "removalMillisIndicative" : 0
+        },
+        "b-retire" : {
+          "afterRemoval" : {
+            "leak" : 0,
+            "narratedStrict" : 0,
+            "narratedOneLine" : 0,
+            "narratedE127" : 0,
+            "survivalLost" : 0,
+            "removalTraces" : 0,
+            "currentTrunks" : 0
+          },
+          "afterLaterRebuild" : {
+            "leak" : 72,
+            "narratedStrict" : 72,
+            "narratedOneLine" : 72,
+            "narratedE127" : 72,
+            "survivalLost" : 0,
+            "removalTraces" : 69,
+            "currentTrunks" : 72
+          },
+          "trunksWrittenAtRemoval" : 0,
+          "trunksRetiredAtRemoval" : 72,
+          "claimRecordsReadAtRemoval" : 0,
+          "rederivationsNotAdmitted" : 0,
+          "trunksWrittenPerEvent" : 0.0,
+          "trunksRetiredPerEvent" : 1.0,
+          "claimRecordsReadPerEvent" : 0.0,
+          "laterRebuildTrunksWritten" : 72,
+          "removalMillisIndicative" : 44
+        },
+        "c-retire-then-forget-aware-rebuild" : {
+          "afterRemoval" : {
+            "leak" : 0,
+            "narratedStrict" : 0,
+            "narratedOneLine" : 0,
+            "narratedE127" : 0,
+            "survivalLost" : 0,
+            "removalTraces" : 0,
+            "currentTrunks" : 0
+          },
+          "afterLaterRebuild" : {
+            "leak" : 0,
+            "narratedStrict" : 0,
+            "narratedOneLine" : 0,
+            "narratedE127" : 0,
+            "survivalLost" : 0,
+            "removalTraces" : 69,
+            "currentTrunks" : 70
+          },
+          "trunksWrittenAtRemoval" : 0,
+          "trunksRetiredAtRemoval" : 72,
+          "claimRecordsReadAtRemoval" : 0,
+          "rederivationsNotAdmitted" : 0,
+          "trunksWrittenPerEvent" : 0.0,
+          "trunksRetiredPerEvent" : 1.0,
+          "claimRecordsReadPerEvent" : 0.0,
+          "laterRebuildTrunksWritten" : 70,
+          "removalMillisIndicative" : 44
+        },
+        "d-rederive-forget-aware" : {
+          "afterRemoval" : {
+            "leak" : 0,
+            "narratedStrict" : 0,
+            "narratedOneLine" : 0,
+            "narratedE127" : 0,
+            "survivalLost" : 0,
+            "removalTraces" : 69,
+            "currentTrunks" : 70
+          },
+          "afterLaterRebuild" : {
+            "leak" : 0,
+            "narratedStrict" : 0,
+            "narratedOneLine" : 0,
+            "narratedE127" : 0,
+            "survivalLost" : 0,
+            "removalTraces" : 69,
+            "currentTrunks" : 70
+          },
+          "trunksWrittenAtRemoval" : 70,
+          "trunksRetiredAtRemoval" : 72,
+          "claimRecordsReadAtRemoval" : 144,
+          "rederivationsNotAdmitted" : 0,
+          "trunksWrittenPerEvent" : 0.97,
+          "trunksRetiredPerEvent" : 1.0,
+          "claimRecordsReadPerEvent" : 2.0,
+          "laterRebuildTrunksWritten" : 70,
+          "removalMillisIndicative" : 105
+        }
+      }
+    },
+    "memoryagentbench-cr" : {
+      "file" : "mab-cr-claims.json",
+      "sha256" : "9ade82af975016088500f4123e3e778a34cfb2376cde956eb1c28f25372d6606",
+      "dataset" : "ai-hyz/MemoryAgentBench",
+      "revision" : "7ea066982b140a19337e17e60d45d4076e042faf",
+      "contexts" : [ {
+        "label" : "6k",
+        "contextSha256" : "e46cb14b53eedd71bf92762974a597d46b001157b6b769c03865dee9641818a1",
+        "statements" : 455,
+        "keyedStatements" : 374,
+        "unmatchedStatements" : 81,
+        "questions" : 200
+      }, {
+        "label" : "32k",
+        "contextSha256" : "2a44d6ad3264a775596fe6de01994d6b348280303fdd964f82288e2c476a7409",
+        "statements" : 2310,
+        "keyedStatements" : 1708,
+        "unmatchedStatements" : 602,
+        "questions" : 200
+      }, {
+        "label" : "64k",
+        "contextSha256" : "e2789821b46e66262caa5dd3bfb94d180576212e81819ec283a3e1dfdeabcf80",
+        "statements" : 4580,
+        "keyedStatements" : 3426,
+        "unmatchedStatements" : 1154,
+        "questions" : 200
+      }, {
+        "label" : "262k",
+        "contextSha256" : "9c8ce1ed911d25a3c9d52e5758d9a8d23fa769ded88c5e59dbc1e1a3f6eb1f10",
+        "statements" : 18332,
+        "keyedStatements" : 13542,
+        "unmatchedStatements" : 4790,
+        "questions" : 200
+      } ],
+      "arms" : {
+        "segments" : 4,
+        "currentClaimsBeforeRemoval" : 11705,
+        "removedClaims" : 1172,
+        "removalEvents" : 1172,
+        "trunksBuilt" : 10435,
+        "reference-full-forget-aware-rebuild-per-event" : {
+          "trunksWritten" : 6242758,
+          "trunksWrittenPerEvent" : 5326.59
+        },
+        "a-as-today" : {
+          "afterRemoval" : {
+            "leak" : 1172,
+            "narratedStrict" : 1172,
+            "narratedOneLine" : 1170,
+            "narratedE127" : 1171,
+            "survivalLost" : 0,
+            "removalTraces" : 724,
+            "currentTrunks" : 10435
+          },
+          "afterLaterRebuild" : {
+            "leak" : 1172,
+            "narratedStrict" : 1172,
+            "narratedOneLine" : 1170,
+            "narratedE127" : 1171,
+            "survivalLost" : 0,
+            "removalTraces" : 724,
+            "currentTrunks" : 10435
+          },
+          "trunksWrittenAtRemoval" : 0,
+          "trunksRetiredAtRemoval" : 0,
+          "claimRecordsReadAtRemoval" : 0,
+          "rederivationsNotAdmitted" : 0,
+          "trunksWrittenPerEvent" : 0.0,
+          "trunksRetiredPerEvent" : 0.0,
+          "claimRecordsReadPerEvent" : 0.0,
+          "laterRebuildTrunksWritten" : 10435,
+          "removalMillisIndicative" : 0
+        },
+        "b-retire" : {
+          "afterRemoval" : {
+            "leak" : 0,
+            "narratedStrict" : 0,
+            "narratedOneLine" : 0,
+            "narratedE127" : 854,
+            "survivalLost" : 3356,
+            "removalTraces" : 2,
+            "currentTrunks" : 6390
+          },
+          "afterLaterRebuild" : {
+            "leak" : 1172,
+            "narratedStrict" : 1172,
+            "narratedOneLine" : 1170,
+            "narratedE127" : 1171,
+            "survivalLost" : 0,
+            "removalTraces" : 724,
+            "currentTrunks" : 10435
+          },
+          "trunksWrittenAtRemoval" : 0,
+          "trunksRetiredAtRemoval" : 4045,
+          "claimRecordsReadAtRemoval" : 0,
+          "rederivationsNotAdmitted" : 0,
+          "trunksWrittenPerEvent" : 0.0,
+          "trunksRetiredPerEvent" : 3.45,
+          "claimRecordsReadPerEvent" : 0.0,
+          "laterRebuildTrunksWritten" : 10435,
+          "removalMillisIndicative" : 850
+        },
+        "c-retire-then-forget-aware-rebuild" : {
+          "afterRemoval" : {
+            "leak" : 0,
+            "narratedStrict" : 0,
+            "narratedOneLine" : 0,
+            "narratedE127" : 854,
+            "survivalLost" : 3356,
+            "removalTraces" : 2,
+            "currentTrunks" : 6390
+          },
+          "afterLaterRebuild" : {
+            "leak" : 0,
+            "narratedStrict" : 0,
+            "narratedOneLine" : 4,
+            "narratedE127" : 1024,
+            "survivalLost" : 0,
+            "removalTraces" : 724,
+            "currentTrunks" : 10077
+          },
+          "trunksWrittenAtRemoval" : 0,
+          "trunksRetiredAtRemoval" : 4045,
+          "claimRecordsReadAtRemoval" : 0,
+          "rederivationsNotAdmitted" : 0,
+          "trunksWrittenPerEvent" : 0.0,
+          "trunksRetiredPerEvent" : 3.45,
+          "claimRecordsReadPerEvent" : 0.0,
+          "laterRebuildTrunksWritten" : 10077,
+          "removalMillisIndicative" : 850
+        },
+        "d-rederive-forget-aware" : {
+          "afterRemoval" : {
+            "leak" : 0,
+            "narratedStrict" : 0,
+            "narratedOneLine" : 4,
+            "narratedE127" : 1027,
+            "survivalLost" : 0,
+            "removalTraces" : 724,
+            "currentTrunks" : 10332
+          },
+          "afterLaterRebuild" : {
+            "leak" : 0,
+            "narratedStrict" : 0,
+            "narratedOneLine" : 4,
+            "narratedE127" : 1024,
+            "survivalLost" : 0,
+            "removalTraces" : 724,
+            "currentTrunks" : 10077
+          },
+          "trunksWrittenAtRemoval" : 5519,
+          "trunksRetiredAtRemoval" : 5622,
+          "claimRecordsReadAtRemoval" : 127081,
+          "rederivationsNotAdmitted" : 0,
+          "trunksWrittenPerEvent" : 4.71,
+          "trunksRetiredPerEvent" : 4.8,
+          "claimRecordsReadPerEvent" : 108.43,
+          "laterRebuildTrunksWritten" : 10077,
+          "removalMillisIndicative" : 6146
+        }
+      }
+    }
+  }
+}
