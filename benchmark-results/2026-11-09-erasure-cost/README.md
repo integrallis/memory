@@ -118,7 +118,8 @@ before calling `Memory.erase`; each waits 50 ms and then issues one operation:
 
 A probe that arrives while the erasure holds a lock it needs waits for it, so its latency is the
 stall an operation arriving at that moment sees. Ten probe rounds one second apart before the
-first erasure, and ten after the last, give each probe's quiet latency on the same store.
+first erasure, and ten after the last (three each at `large`, where a quiet write is projected to
+take minutes), give each probe's quiet latency on the same store.
 
 **Background load (realism, not the decision).** Paced closed-loop threads run throughout: a
 memory writer at 0.5 operations per second, a session writer at 5 per second and a touching reader

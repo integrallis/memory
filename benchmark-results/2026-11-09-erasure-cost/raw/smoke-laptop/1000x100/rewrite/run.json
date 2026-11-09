@@ -1,0 +1,287 @@
+{
+  "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+  "arm" : {
+    "document_store_compact_spi" : true,
+    "kind" : "rewrite (#325)",
+    "memory_core" : "memory-core-0.0.1-SNAPSHOT.jar"
+  },
+  "fixture" : {
+    "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+    "records" : 1000,
+    "per_segment" : 100,
+    "segments" : 10,
+    "turns_per_session" : 10,
+    "dim" : 768,
+    "seed" : 1,
+    "embedder" : "synthetic: sha256(text)-seeded Gaussian unit vector, 768 dims",
+    "content" : {
+      "source" : "LongMemEval-S user turns, unique, file order, cycled",
+      "file" : "longmemeval-s.json",
+      "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "unique_turns" : 93931,
+      "mean_bytes" : 248.1233884447094
+    },
+    "timings" : {
+      "records_ms" : 412,
+      "sessions_ms" : 264,
+      "vectors_ms" : 1380
+    },
+    "disk" : {
+      "memories_log" : 521018,
+      "sessions_log" : 170082,
+      "vectors" : 3532701,
+      "total" : 4223801,
+      "vector_generations" : 2
+    },
+    "runtime" : {
+      "java_version" : "25.0.3",
+      "java_vm" : "OpenJDK 64-Bit Server VM",
+      "os" : "Mac OS X 26.6.2",
+      "arch" : "x86_64",
+      "available_processors" : 12,
+      "max_heap_bytes" : 4294967296,
+      "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+    }
+  },
+  "config" : {
+    "erasures_requested" : 20,
+    "erasures" : 8,
+    "kept_segments" : 2,
+    "writer_hz" : 0.5,
+    "session_hz" : 5.0,
+    "reader_hz" : 0.5,
+    "reader_touch" : true,
+    "load" : "paced closed loop; latency = end - start; a rate of 0 starts no thread",
+    "probe_delay_ms" : 50,
+    "quiet_probes" : 10,
+    "quiet_s" : 10.0,
+    "gap_s" : 1.0,
+    "min_free_bytes" : 20000000000,
+    "seed" : 1
+  },
+  "runtime" : {
+    "java_version" : "25.0.3",
+    "java_vm" : "OpenJDK 64-Bit Server VM",
+    "os" : "Mac OS X 26.6.2",
+    "arch" : "x86_64",
+    "available_processors" : 12,
+    "max_heap_bytes" : 4294967296,
+    "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+  },
+  "open_ms" : 522,
+  "open_reembedded" : 0,
+  "disk_before" : {
+    "memories_log" : 521018,
+    "sessions_log" : 170082,
+    "vectors" : 3532701,
+    "total" : 4224927,
+    "vector_generations" : 2
+  },
+  "erasure_events" : [ {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 21250812369,
+    "t1_ns" : 24166918792,
+    "segment" : 6,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 655896,
+      "sessions_log" : 1476865,
+      "vectors" : 165720530,
+      "total" : 167854417,
+      "vector_generations" : 43
+    },
+    "disk_after" : {
+      "memories_log" : 488539,
+      "sessions_log" : 214369,
+      "vectors" : 6552131,
+      "total" : 7257416,
+      "vector_generations" : 2
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 25198979753,
+    "t1_ns" : 27127633154,
+    "segment" : 9,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 497073,
+      "sessions_log" : 221915,
+      "vectors" : 16489732,
+      "total" : 17209846,
+      "vector_generations" : 5
+    },
+    "disk_after" : {
+      "memories_log" : 447248,
+      "sessions_log" : 171592,
+      "vectors" : 5882720,
+      "total" : 9463152,
+      "vector_generations" : 2
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 28213088291,
+    "t1_ns" : 30347401334,
+    "segment" : 8,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 447842,
+      "sessions_log" : 188152,
+      "vectors" : 11816088,
+      "total" : 12453208,
+      "vector_generations" : 4
+    },
+    "disk_after" : {
+      "memories_log" : 386665,
+      "sessions_log" : 201205,
+      "vectors" : 2574252,
+      "total" : 3163248,
+      "vector_generations" : 1
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 31357037501,
+    "t1_ns" : 33131347281,
+    "segment" : 5,
+    "gc_count" : 1,
+    "gc_ms" : 17,
+    "disk_before" : {
+      "memories_log" : 392904,
+      "sessions_log" : 220299,
+      "vectors" : 10357617,
+      "total" : 10977551,
+      "vector_generations" : 4
+    },
+    "disk_after" : {
+      "memories_log" : 342015,
+      "sessions_log" : 185950,
+      "vectors" : 4499408,
+      "total" : 5029148,
+      "vector_generations" : 2
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 34136862548,
+    "t1_ns" : 36324204104,
+    "segment" : 4,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 342664,
+      "sessions_log" : 189745,
+      "vectors" : 6770531,
+      "total" : 7304066,
+      "vector_generations" : 3
+    },
+    "disk_after" : {
+      "memories_log" : 284958,
+      "sessions_log" : 176677,
+      "vectors" : 3777677,
+      "total" : 4240438,
+      "vector_generations" : 2
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 37331017125,
+    "t1_ns" : 39269046223,
+    "segment" : 3,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 292912,
+      "sessions_log" : 189550,
+      "vectors" : 9546699,
+      "total" : 10030287,
+      "vector_generations" : 5
+    },
+    "disk_after" : {
+      "memories_log" : 242799,
+      "sessions_log" : 195154,
+      "vectors" : 3126991,
+      "total" : 3566070,
+      "vector_generations" : 2
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 40273684514,
+    "t1_ns" : 42366217089,
+    "segment" : 2,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 243389,
+      "sessions_log" : 217726,
+      "vectors" : 4711500,
+      "total" : 5173741,
+      "vector_generations" : 3
+    },
+    "disk_after" : {
+      "memories_log" : 189489,
+      "sessions_log" : 175451,
+      "vectors" : 1202271,
+      "total" : 1568337,
+      "vector_generations" : 1
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 43372997873,
+    "t1_ns" : 45175809964,
+    "segment" : 7,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 195552,
+      "sessions_log" : 186840,
+      "vectors" : 4868745,
+      "total" : 5252263,
+      "vector_generations" : 4
+    },
+    "disk_after" : {
+      "memories_log" : 131337,
+      "sessions_log" : 188694,
+      "vectors" : 1728748,
+      "total" : 2049905,
+      "vector_generations" : 2
+    }
+  } ],
+  "aborted" : null,
+  "disk_after" : {
+    "memories_log" : 269741,
+    "sessions_log" : 503598,
+    "vectors" : 57580896,
+    "total" : 58355361,
+    "vector_generations" : 45
+  },
+  "ops_failed" : {
+    "memory_write" : 0,
+    "session_write" : 0,
+    "recall" : 0,
+    "probe_memory_write" : 0,
+    "probe_session_write" : 0,
+    "probe_recall" : 0
+  },
+  "residue" : {
+    "markers" : 880,
+    "occurrences" : 0,
+    "files" : { }
+  },
+  "wall_ms" : 67599
+}
