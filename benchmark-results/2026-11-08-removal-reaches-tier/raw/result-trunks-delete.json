@@ -1,0 +1,224 @@
+{
+  "protocol" : "benchmark-results/2026-11-08-removal-reaches-tier/README.md",
+  "removal" : "delete",
+  "seed" : 20261108,
+  "sample" : 0.1,
+  "trunks" : "strategy=fixed maxHops=3 maxClaims=40",
+  "storePolicy" : "off",
+  "embedder" : "feature hashing, 256 dimensions",
+  "admission" : "AdmissionSettings.defaults()",
+  "datasets" : {
+    "longmemeval-s-ku" : {
+      "file" : "longmemeval-s.json",
+      "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "questions" : 500,
+      "knowledgeUpdateQuestions" : 78,
+      "knowledgeUpdateWithoutEvidenceTurns" : 6,
+      "options" : {
+        "segments" : 78,
+        "currentClaimsBeforeRemoval" : 72,
+        "removedClaims" : 72,
+        "removalEvents" : 72,
+        "trunksBuilt" : 72,
+        "none" : {
+          "leak" : 72,
+          "narrated" : 72,
+          "trunksWritten" : 0,
+          "trunksRetired" : 0,
+          "claimRecordsRead" : 0,
+          "claimsNarrated" : 0,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 0.0,
+          "trunksRetiredPerEvent" : 0.0,
+          "claimRecordsReadPerEvent" : 0.0,
+          "compactMillisIndicative" : 0
+        },
+        "retire" : {
+          "leak" : 0,
+          "narrated" : 0,
+          "trunksWritten" : 0,
+          "trunksRetired" : 72,
+          "claimRecordsRead" : 0,
+          "claimsNarrated" : 0,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 0.0,
+          "trunksRetiredPerEvent" : 1.0,
+          "claimRecordsReadPerEvent" : 0.0,
+          "compactMillisIndicative" : 0
+        },
+        "rebuild" : {
+          "leak" : 72,
+          "narrated" : 72,
+          "trunksWritten" : 72,
+          "trunksRetired" : 72,
+          "claimRecordsRead" : 144,
+          "claimsNarrated" : 144,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 1.0,
+          "trunksRetiredPerEvent" : 1.0,
+          "claimRecordsReadPerEvent" : 2.0,
+          "compactMillisIndicative" : 1293
+        },
+        "rebuild-excluding-removed" : {
+          "leak" : 0,
+          "narrated" : 0,
+          "trunksWritten" : 70,
+          "trunksRetired" : 72,
+          "claimRecordsRead" : 144,
+          "claimsNarrated" : 72,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 0.97,
+          "trunksRetiredPerEvent" : 1.0,
+          "claimRecordsReadPerEvent" : 2.0,
+          "compactMillisIndicative" : 1335
+        },
+        "retire-then-rebuild" : {
+          "leak" : 72,
+          "narrated" : 72,
+          "trunksWritten" : 72,
+          "trunksRetired" : 72,
+          "claimRecordsRead" : 144,
+          "claimsNarrated" : 144,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 1.0,
+          "trunksRetiredPerEvent" : 1.0,
+          "claimRecordsReadPerEvent" : 2.0,
+          "compactMillisIndicative" : 1237
+        },
+        "retire-then-rebuild-excluding-removed" : {
+          "leak" : 0,
+          "narrated" : 0,
+          "trunksWritten" : 70,
+          "trunksRetired" : 72,
+          "claimRecordsRead" : 144,
+          "claimsNarrated" : 72,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 0.97,
+          "trunksRetiredPerEvent" : 1.0,
+          "claimRecordsReadPerEvent" : 2.0,
+          "compactMillisIndicative" : 1262
+        }
+      }
+    },
+    "memoryagentbench-cr" : {
+      "file" : "mab-cr-claims.json",
+      "sha256" : "9ade82af975016088500f4123e3e778a34cfb2376cde956eb1c28f25372d6606",
+      "dataset" : "ai-hyz/MemoryAgentBench",
+      "revision" : "7ea066982b140a19337e17e60d45d4076e042faf",
+      "contexts" : [ {
+        "label" : "6k",
+        "contextSha256" : "e46cb14b53eedd71bf92762974a597d46b001157b6b769c03865dee9641818a1",
+        "statements" : 455,
+        "keyedStatements" : 374,
+        "unmatchedStatements" : 81,
+        "questions" : 200
+      }, {
+        "label" : "32k",
+        "contextSha256" : "2a44d6ad3264a775596fe6de01994d6b348280303fdd964f82288e2c476a7409",
+        "statements" : 2310,
+        "keyedStatements" : 1708,
+        "unmatchedStatements" : 602,
+        "questions" : 200
+      }, {
+        "label" : "64k",
+        "contextSha256" : "e2789821b46e66262caa5dd3bfb94d180576212e81819ec283a3e1dfdeabcf80",
+        "statements" : 4580,
+        "keyedStatements" : 3426,
+        "unmatchedStatements" : 1154,
+        "questions" : 200
+      }, {
+        "label" : "262k",
+        "contextSha256" : "9c8ce1ed911d25a3c9d52e5758d9a8d23fa769ded88c5e59dbc1e1a3f6eb1f10",
+        "statements" : 18332,
+        "keyedStatements" : 13542,
+        "unmatchedStatements" : 4790,
+        "questions" : 200
+      } ],
+      "options" : {
+        "segments" : 4,
+        "currentClaimsBeforeRemoval" : 11705,
+        "removedClaims" : 1172,
+        "removalEvents" : 1172,
+        "trunksBuilt" : 10435,
+        "none" : {
+          "leak" : 1172,
+          "narrated" : 1171,
+          "trunksWritten" : 0,
+          "trunksRetired" : 0,
+          "claimRecordsRead" : 0,
+          "claimsNarrated" : 0,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 0.0,
+          "trunksRetiredPerEvent" : 0.0,
+          "claimRecordsReadPerEvent" : 0.0,
+          "compactMillisIndicative" : 0
+        },
+        "retire" : {
+          "leak" : 0,
+          "narrated" : 854,
+          "trunksWritten" : 0,
+          "trunksRetired" : 4045,
+          "claimRecordsRead" : 0,
+          "claimsNarrated" : 0,
+          "coverageLost" : 3356,
+          "trunksWrittenPerEvent" : 0.0,
+          "trunksRetiredPerEvent" : 3.45,
+          "claimRecordsReadPerEvent" : 0.0,
+          "compactMillisIndicative" : 0
+        },
+        "rebuild" : {
+          "leak" : 1172,
+          "narrated" : 1171,
+          "trunksWritten" : 10435,
+          "trunksRetired" : 10435,
+          "claimRecordsRead" : 19050,
+          "claimsNarrated" : 147279,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 8.9,
+          "trunksRetiredPerEvent" : 8.9,
+          "claimRecordsReadPerEvent" : 16.25,
+          "compactMillisIndicative" : 1471
+        },
+        "rebuild-excluding-removed" : {
+          "leak" : 0,
+          "narrated" : 1024,
+          "trunksWritten" : 10077,
+          "trunksRetired" : 10435,
+          "claimRecordsRead" : 19050,
+          "claimsNarrated" : 131681,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 8.6,
+          "trunksRetiredPerEvent" : 8.9,
+          "claimRecordsReadPerEvent" : 16.25,
+          "compactMillisIndicative" : 1394
+        },
+        "retire-then-rebuild" : {
+          "leak" : 1172,
+          "narrated" : 1171,
+          "trunksWritten" : 10435,
+          "trunksRetired" : 10435,
+          "claimRecordsRead" : 19050,
+          "claimsNarrated" : 147279,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 8.9,
+          "trunksRetiredPerEvent" : 8.9,
+          "claimRecordsReadPerEvent" : 16.25,
+          "compactMillisIndicative" : 1071
+        },
+        "retire-then-rebuild-excluding-removed" : {
+          "leak" : 0,
+          "narrated" : 1024,
+          "trunksWritten" : 10077,
+          "trunksRetired" : 10435,
+          "claimRecordsRead" : 19050,
+          "claimsNarrated" : 131681,
+          "coverageLost" : 0,
+          "trunksWrittenPerEvent" : 8.6,
+          "trunksRetiredPerEvent" : 8.9,
+          "claimRecordsReadPerEvent" : 16.25,
+          "compactMillisIndicative" : 1191
+        }
+      }
+    }
+  }
+}
