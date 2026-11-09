@@ -37,7 +37,7 @@
     "--prompt",
     "production-example",
     "--model",
-    "gpt-4o-mini-2024-07-18",
+    "openai:gpt-4o-mini-2024-07-18",
     "--retrieve-num",
     "40",
     "--chunk-size",

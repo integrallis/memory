@@ -36,7 +36,7 @@ sha256, the commit (`-dirty` when the tree had changes) and the branch; every re
 | `server.workers_by_box` | embedder workers per box type; workers × gguf threads must stay under the box's cores (E30) |
 | `require` | asserted against `/config` before every replicate, and passed as `--require k=v` to preflight and the harness |
 | `preflight` | extra `preflight.py` arguments (`--arm walk`) |
-| `harness` | the `run_memory_bench.py` flags that define the arm, including the **dated** `--model` (W1.1) |
+| `harness` | the `run_memory_bench.py` flags that define the arm, including the reader as `--model`: a **dated** hosted snapshot named with its prefix (`openai:gpt-4o-mini-2024-07-18`, W1.1, #255) or a local `local:<id>`. A runner given no model runs the configured local one or refuses; it never falls back to a hosted model |
 
 ## What a replicate leaves behind
 

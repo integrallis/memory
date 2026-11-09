@@ -20,8 +20,8 @@
     "--cutoffs",
     "10,20,50",
     "--model",
-    "gpt-4o-mini-2024-07-18",
+    "openai:gpt-4o-mini-2024-07-18",
     "--judge-model",
-    "gpt-4o-mini-2024-07-18"
+    "openai:gpt-4o-mini-2024-07-18"
   ]
 }

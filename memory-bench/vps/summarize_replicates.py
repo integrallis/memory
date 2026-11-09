@@ -61,6 +61,10 @@ def t95(df):
     return T95.get(df, 1.960) if df >= 1 else None
 
 
+# Harness flags that name a model, and the provider prefixes an arm names one with (#255;
+# memory-bench/harness/model_ids.py resolves them).
+MODEL_KEYS = {"model", "judge_model", "hippo_llm", "hippo_embed", "judge"}
+PROVIDER_PREFIXES = ("openai:", "local:")
 COST_KEYS = ("reader_tokens_in_mean", "search_ms_p50", "search_ms_p95", "hosted_calls_total", "ingest_wall_s", "store_rejections")
 
 
@@ -269,6 +273,10 @@ def arm_mismatches(arm, replicates):
             actual = config.get(key)
             if actual is None:
                 continue
+            if key in MODEL_KEYS and isinstance(value, str):
+                # an arm names a model with its provider prefix (#255); the run records the id the
+                # endpoint was asked for, and its route under "models"
+                value = value.split(":", 1)[1] if value.startswith(PROVIDER_PREFIXES) else value
             if str(actual) != str(value):
                 found.append(f"{rep['label']}: {key} arm={value!r} run={actual!r}")
         want_require = sorted(f"{k}={v}" for k, v in (arm.get("require") or {}).items())

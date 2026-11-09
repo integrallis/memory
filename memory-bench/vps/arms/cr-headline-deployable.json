@@ -23,7 +23,7 @@
   "preflight": ["--arm", "walk"],
   "harness": [
     "--prompt", "production-example",
-    "--model", "gpt-4o-mini-2024-07-18",
+    "--model", "openai:gpt-4o-mini-2024-07-18",
     "--retrieve-num", "40",
     "--chunk-size", "1000",
     "--chunk-overlap", "100",

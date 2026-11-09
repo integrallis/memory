@@ -3,13 +3,21 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 : "${MEM0_WORK:?}"
-# the key is read from an env file (default: the projects-level .env), only that variable, never printed
-if [ -z "${OPENAI_API_KEY:-}" ]; then
-  ENV_FILE=${ENV_FILE:-$(cd "$here/../../../.." && pwd)/.env}
+# mem0 extracts with the hosted model its config names, so starting it is a hosted call and is
+# opted into by name (#255): MEM0_LLM=openai:<that model>, as a runner's --model would be.
+config_llm=$(awk '/^llm:/{f=1} f && $1=="model:"{print $2; exit}' "$here/mem0-config.yaml")
+[[ "${MEM0_LLM:-}" == "openai:$config_llm" ]] || {
+  echo "mem0's extraction model is hosted ($config_llm, mem0-config.yaml): set MEM0_LLM=openai:$config_llm to opt in" >&2
+  exit 2
+}
+# the key is read from an env file (default: the projects-level .env), only that variable, never
+# printed; the environment is the fallback where there is no such file
+ENV_FILE=${ENV_FILE:-$(cd "$here/../../../.." && pwd)/.env}
+if [ -f "$ENV_FILE" ] && grep -q '^OPENAI_API_KEY=' "$ENV_FILE"; then
   OPENAI_API_KEY=$(grep -m1 '^OPENAI_API_KEY=' "$ENV_FILE" | cut -d= -f2- | tr -d '"'"'"' ')
   export OPENAI_API_KEY
 fi
-: "${OPENAI_API_KEY:?no OPENAI_API_KEY in the environment or ENV_FILE}"
+: "${OPENAI_API_KEY:?no OPENAI_API_KEY in ENV_FILE or the environment}"
 export PATH=/Applications/Docker.app/Contents/Resources/bin:$PATH
 QWEN_REV=c54f2e6e80b2d7b7de06f51cec4959f6b3e03418
 docker rm -f mem0cal-qdrant mem0cal-tei >/dev/null 2>&1 || true
