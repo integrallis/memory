@@ -8,13 +8,14 @@
 # refuses to embed anything.
 #
 # External data (#303). Three steps, three requirements:
-#   inventory.py   the repository and its git history (it asks git whether each jar contains #88)
+#   inventory.py   the repository and the pre-rewrite commits of the recorded jars (it asks git
+#                  whether each contains #88); those exist only in clones made before 2026-11-02
 #   summarize.py   two public dataset files; ./fetch-data.sh downloads them to the paths read here
 #                  and verifies their SHA-256 against memory-bench/harness/lme_protocol.json
 #   the replay     the embedding caches above, which are local files with no public copy;
 #                  SKIP_REPLAY=1 re-derives every reported number from the committed raw/replay.jsonl
-# benchmark-results/regenerate_records.py --check runs the first two in CI and lists the replay as
-# requiring external data.
+# benchmark-results/regenerate_records.py --check runs summarize.py in CI, and inventory.py wherever
+# those commits are present; the replay is listed as requiring external data.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"

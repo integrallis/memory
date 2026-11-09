@@ -1,5 +1,5 @@
 {
-  "about": "How each evidence record re-derives its committed outputs. Read by regenerate_records.py (#303); every record directory with a regenerator (regenerate*.sh, reproduce*.sh, regenerate*.py, summarize*.py) must appear here, and every such file must be run by a step or listed under not_run with its reason. A step runs in the record's directory inside a copy of the repository; afterwards every tracked file must be byte-identical and no file may be added. 'stdout' compares the step's output with a committed file; 'stdout_in' requires every non-blank output line to appear verbatim in a committed file. 'requires' names files under environment-variable roots: when they are absent the step is listed as requiring external data, with 'fetch' saying how to get them. 'status' labels a record that reports no number, with its reason.",
+  "about": "How each evidence record re-derives its committed outputs. Read by regenerate_records.py (#303); every record directory with a regenerator (regenerate*.sh, reproduce*.sh, regenerate*.py, summarize*.py) must appear here, and every such file must be run by a step or listed under not_run with its reason. A step runs in the record's directory inside a copy of the repository; afterwards every tracked file must be byte-identical and no file may be added. 'stdout' compares the step's output with a committed file; 'stdout_in' requires every non-blank output line to appear verbatim in a committed file. 'requires' names files under environment-variable roots: when they are absent the step is listed as requiring external data, with 'fetch' saying how to get them. 'requires_commits' names git commits the step asks about; 'no_public_source' marks an input no fetch can supply (listed, never a CI failure). 'status' labels a record that reports no number, with its reason.",
   "records": {
     "2026-09-sota-campaign": {
       "steps": [{"run": ["python3", "regenerate_table.py", "--check"]}]
@@ -45,7 +45,20 @@
     },
     "2026-11-04-index-scale-impact": {
       "steps": [
-        {"run": ["python3", "inventory.py"], "stdout": "inventory.md"},
+        {
+          "run": ["python3", "inventory.py"],
+          "stdout": "inventory.md",
+          "requires_commits": [
+            "549271be82825f6741c2bc71bdad08a2e0182134",
+            "655462a6e225a36190ae4c4dabfca3237e02a64d",
+            "6380a53cb201e4815b7a054bb3733c4f1cac94b4",
+            "095f2f2d349a95ae31f6501e7b8bc753176fce8f",
+            "1b45d8acb2aaf34f3589ce7dc1933c1113489a0f",
+            "fe7aed8fb3db540c19abc2d2eec99ab170635042",
+            "a6139a2804cc8779bcb6947a63f6111e720299a1"
+          ],
+          "no_public_source": "the #88 column asks git whether each recorded jar's commit contains PR #88 (549271be); those commits predate the 2026-11-02/03 history rewrites and exist only in clones made before them. docs/history/2026-11-02-rewrite-map.tsv cannot stand in: on the linearized history E117's and E118's answers flip from 'no' to 'yes', which is not what the jars contained"
+        },
         {
           "run": ["python3", "summarize.py"],
           "requires": {
