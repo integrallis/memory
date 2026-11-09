@@ -261,7 +261,7 @@ def hosted_key(start=None):
 # ----------------------------------------------------------------------------- key redaction
 # Keys are never printed, not even partially. A refused call's exception carries whatever the
 # endpoint answered, and that can hold the key: a masked tail (``sk-****abcd``), a masked prefix and
-# tail, the whole key, an echoed ``Authorization: Bearer <key>``. Every exception a runner prints,
+# tail, the whole key, an echoed request header ``Bearer <key>``. Every exception a runner prints,
 # logs or writes into a result passes through ``redact`` (``check_hosted_defaults.py`` fails on one
 # that does not), and once a model client exists the interpreter's last-resort traceback does too
 # (``client`` installs the hooks). ``check_key_redaction.py`` drives every runner's retry path
