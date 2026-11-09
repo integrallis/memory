@@ -191,6 +191,26 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - `RemovalReachesTierTest` (facade: delete and forget under each of the three policies, a deleted
     pending source, erasure) and `RemovalReachesTierHttpTest` (server: `DELETE`, forget, a trunk,
     erasure through the route).
+- Segment erasure reaches the CANTOR model receipts (#331). A receipt keeps the exact request sent
+  to the model and its reply: for an admission the document's text and `docId`, for an answer the
+  question and the stored values offered as evidence. The receipts directory
+  (`memory.server.cantor.receipts`) is outside the data directory, so an erasure left them on disk.
+  - `RecordedCantorModel` records the admission and answering paths' calls under
+    `<receipts>/segments/<sha256 of the segment key>/<call identity>`; they used to sit directly
+    under `<receipts>/`, shared by every segment that sent the same request. Receipts already
+    written in the old layout are attributed to no segment and no erasure reaches them; a
+    pending resume of one of them is not found under the new layout.
+  - The erasure route deletes the segment's receipts in the same exclusive section, after the
+    guarded session is erased (`CantorModel.erase`): the segment's directory is renamed atomically
+    to a tombstone, the parent is forced to the device, the tombstone is deleted and the parent is
+    forced again. A tombstone left by a crash is deleted by the next erasure or the next start. A
+    request still in flight over the erased session is refused before it records anything. The
+    response gains `cantorReceiptsErased`.
+  - `GuardedMemorySession` gains `scope()` and `isErased()`; `CantorModel` gains default
+    `complete(GuardedMemorySession, String, Map)` and `erase(MemoryScope)`.
+  - `CantorReceiptsErasureTest` (two subjects write and answer through the recorded model, one is
+    erased, the receipts directory is scanned byte by byte),
+    `RecordedCantorModelTest.erasureDeletesOneSegmentsReceiptsAndAnErasedSessionRecordsNothing`.
 - Segment erasure reaches the consolidation tiers and the guarded and structured sessions (#309).
   - `Memory.erase` runs inside every consolidation tier of the segment (`Consolidation.erase`): no
     summary is derived while it runs, and afterwards the tier is empty (pending sources and

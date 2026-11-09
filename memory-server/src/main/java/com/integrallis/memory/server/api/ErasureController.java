@@ -19,6 +19,7 @@ import com.integrallis.memory.api.erasure.ErasureAuthority;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.server.api.dto.ApiResponse;
+import com.integrallis.memory.server.cantor.CantorModel;
 import com.integrallis.memory.server.guarded.GuardedSessions;
 import com.integrallis.memory.server.structured.StructuredSessions;
 import jakarta.validation.Valid;
@@ -93,18 +94,21 @@ public class ErasureController {
   private final boolean enabled;
   private final ObjectProvider<GuardedSessions> guarded;
   private final ObjectProvider<StructuredSessions> structured;
+  private final ObjectProvider<CantorModel> cantor;
 
   public ErasureController(
       Memory memory,
       ErasureAuthority authority,
       @Value("${memory.server.erasure.enabled:false}") boolean enabled,
       ObjectProvider<GuardedSessions> guarded,
-      ObjectProvider<StructuredSessions> structured) {
+      ObjectProvider<StructuredSessions> structured,
+      ObjectProvider<CantorModel> cantor) {
     this.memory = memory;
     this.authority = authority;
     this.enabled = enabled;
     this.guarded = guarded;
     this.structured = structured;
+    this.cantor = cantor;
   }
 
   /**
@@ -191,7 +195,11 @@ public class ErasureController {
     // The guarded and structured sessions keep the subject's operations in their own journal,
     // outside Memory (#309). They are erased first, in the same exclusive section of the segment
     // that Memory.erase runs in (it re-enters it), so a failure there erases nothing of the rest.
+    // The CANTOR model receipts (request and reply of every recorded call, outside the data
+    // directory) are deleted after the guarded session is erased, so a request still in flight over
+    // that session either recorded its call before this point or is refused (#331).
     var structuredErased = new int[1];
+    var receiptsErased = new int[1];
     var certificate =
         memory
             .sessions()
@@ -205,6 +213,10 @@ public class ErasureController {
                   var structuredSessions = structured.getIfAvailable();
                   if (structuredSessions != null) {
                     structuredErased[0] += structuredSessions.erase(scope);
+                  }
+                  var cantorModel = cantor.getIfAvailable();
+                  if (cantorModel != null) {
+                    receiptsErased[0] = cantorModel.erase(scope);
                   }
                   return memory.erase(
                       com.integrallis.memory.api.security.Principal.user(
@@ -232,6 +244,9 @@ public class ErasureController {
     // The guarded or structured journal's entries for the subject, deleted and compacted out of
     // structured.log (#309); 0 when neither deployment is on or the subject had none.
     body.put("structuredEntriesErased", structuredErased[0]);
+    // The recorded CANTOR model calls made for the segment, deleted from the receipts directory
+    // (#331); 0 when CANTOR records no receipts or the segment had none.
+    body.put("cantorReceiptsErased", receiptsErased[0]);
 
     if (!certificate.complete()) {
       log.error(
