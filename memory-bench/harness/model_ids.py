@@ -258,11 +258,91 @@ def hosted_key(start=None):
                      "environment")
 
 
+# ----------------------------------------------------------------------------- key redaction
+# Keys are never printed, not even partially. A refused call's exception carries whatever the
+# endpoint answered, and that can hold the key: a masked tail (``sk-****abcd``), a masked prefix and
+# tail, the whole key, an echoed ``Authorization: Bearer <key>``. Every exception a runner prints,
+# logs or writes into a result passes through ``redact`` (``check_hosted_defaults.py`` fails on one
+# that does not), and once a model client exists the interpreter's last-resort traceback does too
+# (``client`` installs the hooks). ``check_key_redaction.py`` drives every runner's retry path
+# against an endpoint that answers with each of those formats.
+REDACTED = "[redacted]"
+_SECRET_KEY = re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_*\-]+")
+_BEARER = re.compile(r"(?i)\b(Bearer\s+)(?!\[redacted\])[^\s'\",;}\]]+")
+_WINDOW = 4  # the shortest fragment of a configured key that is redacted where it stands alone
+_EDGE = 8  # the characters at either end of a key, which masked displays show
+
+
+def configured_keys(start=None):
+    """Every key this process may send: the hosted key (``projects/.env`` above ``start``, else the
+    environment), ``OPENAI_API_KEY`` as set, and the local endpoint's key. Read, never printed."""
+    keys = []
+    try:
+        keys.append(hosted_key(start))
+    except SystemExit:
+        pass
+    for variable in ("OPENAI_API_KEY", LOCAL_API_KEY):
+        keys.append((os.environ.get(variable) or "").strip())
+    return list(dict.fromkeys(k for k in keys if len(k) >= _WINDOW))
+
+
+def _key_pattern(key):
+    """The whole key, and every fragment of ``_WINDOW`` characters or more of its last ``_EDGE``
+    characters (and of its first ``_EDGE`` when it does not start with ``sk-``, which the
+    ``_SECRET_KEY`` pattern already covers), longest first."""
+    parts = {key}
+    if len(key) >= 3 * _WINDOW:
+        edges = [key[-_EDGE:]] + ([] if key.startswith("sk-") else [key[:_EDGE]])
+        for edge in edges:
+            for size in range(_WINDOW, len(edge) + 1):
+                parts.update(edge[i:i + size] for i in range(len(edge) - size + 1))
+    return re.compile("|".join(re.escape(p) for p in sorted(parts, key=len, reverse=True)))
+
+
+def redact(value, start=None):
+    """``value`` (an exception or any text) as printable text: ``sk-`` keys and masks, ``Bearer``
+    tokens, every configured key, and any fragment of a configured key's ends replaced by
+    ``[redacted]``. Idempotent. Every exception printed, logged or recorded goes through here."""
+    text = value if isinstance(value, str) else str(value)
+    for key in configured_keys(start):
+        text = _key_pattern(key).sub(REDACTED, text)
+    text = _SECRET_KEY.sub(REDACTED, text)
+    return _BEARER.sub(lambda m: m.group(1) + REDACTED, text)
+
+
+def _install_redacting_hooks():
+    """Routes the interpreter's own traceback printing, for the main thread and any other, through
+    ``redact``: a run that dies on a refused call prints the exception text one last time there."""
+    import threading
+    import traceback
+
+    if getattr(sys.excepthook, "redacts", False):
+        return
+
+    def excepthook(kind, value, tb):
+        sys.stderr.write(redact("".join(traceback.format_exception(kind, value, tb))))
+        sys.stderr.flush()
+
+    def thread_excepthook(args):
+        if args.exc_type is SystemExit:
+            return
+        name = getattr(args.thread, "name", "?")
+        sys.stderr.write(redact(f"Exception in thread {name}:\n" + "".join(
+            traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))))
+        sys.stderr.flush()
+
+    excepthook.redacts = True
+    sys.excepthook = excepthook
+    threading.excepthook = thread_excepthook
+
+
 def client(model, **kwargs):
     """The OpenAI-compatible client for ``model``'s route: its local endpoint, or the hosted one with
-    the hosted key. The only place in the harness a model client is built."""
+    the hosted key. The only place in the harness a model client is built; from here on an uncaught
+    exception's traceback is redacted."""
     from openai import OpenAI
     model = ref(model)
+    _install_redacting_hooks()
     if model.local:
         return OpenAI(base_url=model.base_url, api_key=os.environ.get(LOCAL_API_KEY) or "local", **kwargs)
     return OpenAI(api_key=hosted_key(), **kwargs)

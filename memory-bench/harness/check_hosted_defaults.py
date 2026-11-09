@@ -15,6 +15,11 @@ launched from goes around that:
   launch      a run script, arm or launcher naming a hosted model without the ``openai:`` prefix,
               or invoking a runner with no model at all.
   key         a print or echo of an API key.
+  exception   a caught exception printed, logged or recorded without ``model_ids.redact``: a refused
+              model call's exception can carry the key (a masked tail, the whole key, a Bearer
+              header), and keys are never printed, not even partially. ``traceback.print_exc()`` and
+              a logger's ``exception``/``exc_info`` count too. ``check_key_redaction.py`` drives the
+              runners' retry paths against an endpoint that answers with the key.
 
 Read from source (``ast`` for Python, text for Java, shell and JSON), so it needs no key, no network
 and none of the runners' dependencies.
@@ -114,11 +119,74 @@ def mentions_key(node):
     return False
 
 
+TRACEBACK_PRINTERS = {"print_exc", "format_exc", "print_exception", "format_exception", "print_tb",
+                      "format_tb", "print_last"}
+LOGGERS = {"log", "logger", "logging", "LOG", "LOGGER", "_log", "_logger"}
+
+
+def _is_redact(node):
+    func = node.func if isinstance(node, ast.Call) else None
+    return func is not None and (getattr(func, "id", None) == "redact" or getattr(func, "attr", None) == "redact")
+
+
+def exception_findings(tree, name):
+    """An exception printed, logged or recorded without ``model_ids.redact``: a refused model call's
+    exception can carry the key (a masked tail, the whole key, a Bearer header). Within an ``except
+    ... as e`` body every use of ``e`` must sit inside a ``redact(...)`` call, unless it is only
+    ``type(e)``, ``isinstance(e, ...)`` or re-raised (``raise e`` / ``from e``, whose traceback
+    ``model_ids.client``'s hook redacts). ``traceback.print_exc()`` and friends, and a logger's
+    ``exception``/``exc_info``, print the exception without naming it and are refused unless
+    redacted."""
+    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+
+    def redacted(node):
+        while node in parents:
+            node = parents[node]
+            if _is_redact(node):
+                return True
+        return False
+
+    found = []
+    for handler in ast.walk(tree):
+        if not (isinstance(handler, ast.ExceptHandler) and handler.name):
+            continue
+        for stmt in handler.body:
+            for node in ast.walk(stmt):
+                if not (isinstance(node, ast.Name) and node.id == handler.name and isinstance(node.ctx, ast.Load)):
+                    continue
+                parent = parents.get(node)
+                if isinstance(parent, ast.Call) and getattr(parent.func, "id", None) in ("type", "isinstance") \
+                        and parent.args and parent.args[0] is node:
+                    continue
+                if isinstance(parent, ast.Raise) and node in (parent.exc, parent.cause):
+                    continue
+                if redacted(node):
+                    continue
+                found.append(("exception", f"{name}:{node.lineno} uses the caught exception {handler.name!r} "
+                                           "without model_ids.redact"))
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or redacted(node):
+            continue
+        func = node.func
+        owner = getattr(func, "value", None)
+        owner = getattr(owner, "id", None)
+        attr = getattr(func, "attr", None)
+        if owner == "traceback" and attr in TRACEBACK_PRINTERS:
+            found.append(("exception", f"{name}:{node.lineno} traceback.{attr}() prints an exception without "
+                                       "model_ids.redact"))
+        elif owner in LOGGERS and (attr == "exception" or any(kw.arg == "exc_info" for kw in node.keywords)):
+            found.append(("exception", f"{name}:{node.lineno} {owner}.{attr}() logs an exception without "
+                                       "model_ids.redact"))
+    return found
+
+
 def python_findings(path):
     name = rel(path)
     tree = ast.parse(open(path, encoding="utf-8").read(), path)
     is_check = os.path.basename(path).startswith("check_")
     found = []
+    if live(path) and not is_check and name != RESOLVER:
+        found.extend(exception_findings(tree, name))
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             func = node.func
@@ -283,11 +351,12 @@ def main(argv):
     for kind, line in found:
         print(f"FAIL [{kind}] {line}")
     if found:
-        print(f"FAIL: {len(found)} place(s) reach a hosted model without the openai: opt-in, or print a key "
-              "(#255; every runner resolves its models through model_ids.resolve)")
+        print(f"FAIL: {len(found)} place(s) reach a hosted model without the openai: opt-in, print a key, or "
+              "print an exception without model_ids.redact (#255; every runner resolves its models through "
+              "model_ids.resolve and redacts every exception it prints)")
         return 1
     print("ok: no benchmark entry point defaults to a hosted model, builds a hosted client outside "
-          "model_ids, or prints a key")
+          "model_ids, prints a key, or prints an exception without model_ids.redact")
     return 0
 
 

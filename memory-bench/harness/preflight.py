@@ -77,7 +77,7 @@ def main():
     try:
         cfg = server_auth.get(f"{args.base_url}/api/v1/config", timeout=30)
     except Exception as exc:
-        check("/config reachable", False, str(exc))
+        check("/config reachable", False, model_ids.redact(exc))
         return finish()
     if cfg.status_code == 404:
         check("/config exists", False, "build predates configuration reporting — deploy a current jar")
@@ -128,7 +128,7 @@ def main():
         check(f"reader {args.model} is served under that name", model_ids.served_as_asked(args.model, served),
               f"response.model={served!r}")
     except Exception as exc:
-        check(f"reader {args.model} answers", False, str(exc)[:160])
+        check(f"reader {args.model} answers", False, model_ids.redact(exc)[:160])
     if FAILURES:
         return finish()
 

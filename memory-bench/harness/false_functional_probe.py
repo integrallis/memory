@@ -62,6 +62,7 @@ from pathlib import Path
 import requests
 import home_paths
 import server_auth
+import model_ids
 from datasets import load_dataset
 
 
@@ -197,7 +198,7 @@ def main() -> int:
                     f"{args.base_url}/api/v1/memories/{kind.strip()}/{other}",
                     params={"userId": user, "namespace": tenant}, timeout=30)
             except requests.RequestException as error:
-                why = str(error)
+                why = model_ids.redact(error)
                 continue
             if response.status_code == 200:
                 record = response.json().get("data", {})

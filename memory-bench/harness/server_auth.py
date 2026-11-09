@@ -36,6 +36,8 @@ from urllib.parse import urlsplit
 
 import requests
 
+import model_ids
+
 _resolved = None
 _withheld_reported = set()
 _REDIRECTS = (301, 302, 303, 307, 308)
@@ -86,7 +88,7 @@ def _read(path):
     try:
         token = path.read_text(encoding="utf-8").strip()
     except OSError as error:
-        raise NoToken(f"cannot read the memory-server token file {path}: {error}") from error
+        raise NoToken(f"cannot read the memory-server token file {path}: {model_ids.redact(error)}") from error
     if not token:
         raise NoToken(f"the memory-server token file {path} is empty")
     return token

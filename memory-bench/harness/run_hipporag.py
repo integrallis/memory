@@ -135,7 +135,7 @@ def _install_ner_retry(attempts: int = 5, base_delay: float = 5.0):
                     return type(result)(chunk_id=chunk_key, response=result.response,
                                         unique_entities=fixed, metadata=metadata)
                 except Exception as repair_failed:  # noqa: BLE001
-                    print(f"    NER repair failed for {chunk_key}: {repair_failed!r}", flush=True)
+                    print(f"    NER repair failed for {chunk_key}: {model_ids.redact(repr(repair_failed))}", flush=True)
 
             delay = base_delay * (3 ** (attempt - 1))
             print(f"    NER retry {attempt}/{attempts - 1} for {chunk_key} "
@@ -236,7 +236,7 @@ def main():
                 prediction = reader.answer(question, context)
             except Exception as error:  # noqa: BLE001 - a failed question is a failure, not a stop
                 failures += 1
-                rows.append({"source": source, "question": question, "error": str(error)})
+                rows.append({"source": source, "question": question, "error": model_ids.redact(error)})
                 continue
             scores = bench.evaluate_answer(prediction, gold)
             correct += scores["subem"]

@@ -49,7 +49,7 @@ def extract(client, model, instruction, chunk):
             messages=[{"role": "system", "content": instruction}, {"role": "user", "content": chunk}])
         content = response.choices[0].message.content
     except Exception as exc:
-        print(f"  chunk failed: {exc}", flush=True)
+        print(f"  chunk failed: {model_ids.redact(exc)}", flush=True)
         return []
     out = []
     for line in content.split("\n"):

@@ -143,7 +143,7 @@ class Judge:
                 if attempt == bench.OPENAI_ATTEMPTS - 1:
                     raise
                 wait = 2 ** attempt
-                print(f"    [judge] attempt {attempt + 1} failed ({exc}); retrying in {wait}s", flush=True)
+                print(f"    [judge] attempt {attempt + 1} failed ({model_ids.redact(exc)}); retrying in {wait}s", flush=True)
                 time.sleep(wait)
         raise RuntimeError("unreachable")
 
@@ -270,7 +270,7 @@ def ingest(client, entry, user_id, roles, workers, unit="turn"):
                     failures += 1
             except Exception as exc:  # noqa: BLE001 - one lost turn must not lose the question
                 failures += 1
-                print(f"    [store] failed: {str(exc)[:120]}", flush=True)
+                print(f"    [store] failed: {model_ids.redact(exc)[:120]}", flush=True)
     return id_map, text_map, len(items), failures, undated, time.time() - started
 
 
@@ -693,8 +693,8 @@ def main():
                   flush=True)
         except Exception as exc:  # noqa: BLE001 - one failed question must not take the arm with it
             results["question_failures"] += 1
-            row.update(failed=str(exc)[:300], label=None)
-            print(f"[{index + 1}/{len(questions)}] {qid} FAILED: {str(exc)[:160]}", flush=True)
+            row.update(failed=model_ids.redact(exc)[:300], label=None)
+            print(f"[{index + 1}/{len(questions)}] {qid} FAILED: {model_ids.redact(exc)[:160]}", flush=True)
         results["rows"].append(row)
         if (index + 1) % args.checkpoint_every == 0:
             checkpoint()
@@ -705,7 +705,7 @@ def main():
         try:
             results["server_config_after"] = client.config()
         except Exception as exc:  # noqa: BLE001
-            results["server_config_after"] = {"error": str(exc)}
+            results["server_config_after"] = {"error": model_ids.redact(exc)}
         bench.close_construction_record(results["construction"], results.get("server_config_after"))
     # The final checkpoint comes after the server's counters are read, so the cost block in the
     # results file carries them and the full ingestion (#79: it used to run before both, and every

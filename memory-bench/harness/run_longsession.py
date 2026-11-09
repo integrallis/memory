@@ -311,8 +311,8 @@ def main():
                 # the replay itself failed: the append that raised is a rejected store, and the
                 # turns sent before it still cost their wall time
                 ingest_meter.add(sent, time.time() - t0, 1 if sent else 0)
-            row.update(failed=str(exc)[:300], label=None)
-            print(f"[{index + 1}/{len(questions)}] {qid} FAILED: {str(exc)[:160]}", flush=True)
+            row.update(failed=model_ids.redact(exc)[:300], label=None)
+            print(f"[{index + 1}/{len(questions)}] {qid} FAILED: {model_ids.redact(exc)[:160]}", flush=True)
         return row
 
     counters_before = {k: v for k, v in server.items() if k.startswith("session")}
@@ -335,7 +335,7 @@ def main():
         results["session_counters_delta"] = {k: int(after.get(k, 0)) - int(counters_before.get(k, 0))
                                              for k in counters_before if str(counters_before[k]).lstrip("-").isdigit()}
     except Exception as exc:  # noqa: BLE001
-        results["server_config_after"] = {"error": str(exc)}
+        results["server_config_after"] = {"error": model_ids.redact(exc)}
     # after the server's counters are read, so the results file's cost block carries them (#79: the
     # block was computed first, with server_after=None, and the counters never reached it)
     checkpoint()
