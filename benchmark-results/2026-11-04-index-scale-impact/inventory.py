@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""#210 inventory: every EVIDENCE.md row from E86 onward, with the /config snapshot of each raw
+"""#210 inventory: every EVIDENCE.md row from E86 to E120, with the /config snapshot of each raw
 result it cites. Generated, never hand-edited: python3 inventory.py > inventory.md
+
+E120 is this record's own row, the last one that existed when #210 ran. Rows added to EVIDENCE.md
+afterwards (E121 on) are outside the question this inventory answered, so they are not listed and
+the inventory regenerates to its committed bytes (#303).
 
 A row's raw sources are (1) the benchmark-results/<dir> paths its text cites and (2) the result
 files under memory-bench/harness/results/ and benchmark-results/2026-09-sota-campaign/raw/ whose
@@ -17,6 +21,7 @@ TAG_ROOTS = [os.path.join(REPO, "memory-bench", "harness", "results"),
              os.path.join(REPO, "benchmark-results", "2026-09-sota-campaign", "raw")]
 PR88 = "549271be82825f6741c2bc71bdad08a2e0182134"  # "Answer a store with the id that was written" (#64)
 FIRST = 86
+LAST = 120  # this record's own row; see the module docstring (#303)
 # What a row without a snapshot is, read from the row's own text. Text only: no number belongs here.
 NOTES = {
     "E86": "code finding (MemoryFilter.knownAt), no measurement",
@@ -53,7 +58,7 @@ def evidence_rows():
                 current = None
             else:
                 current[1] += "\n" + line
-    return [(i, t) for i, t in rows if int(re.match(r"E(\d+)", i).group(1)) >= FIRST]
+    return [(i, t) for i, t in rows if FIRST <= int(re.match(r"E(\d+)", i).group(1)) <= LAST]
 
 
 def snapshot(path, data):
