@@ -31,9 +31,9 @@ bandwidth four times slower than assumed:
 
 | tier | hours x margin | cost |
 |---|---|---|
-| keys-small | 0.21 | USD 0.05 |
-| keys-mid | 1.90 | USD 0.50 |
-| keys-large | 7.65 | USD 2.00 |
+| keys-small | 0.27 | USD 0.07 |
+| keys-mid | 2.31 | USD 0.60 |
+| keys-large | 7.78 | USD 2.03 |
 
 Part 2 is not in the USD 5 budget, which covers Part 1.
 

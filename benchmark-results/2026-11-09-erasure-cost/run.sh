@@ -21,10 +21,11 @@
 #   purge-large  1000000x100 P 1:2,10:2            refuses until summary-purge-mid exists
 #   (P:reps = pending segments per pulse : pulses; the baseline arm runs 1:5, 1:2 in smoke)
 #
-# #328 tiers (protocol: ../2026-11-09-per-segment-keys-overhead/README.md), unchanged:
-#   keys-small  10000x100                        third arm `keys`; needs KEYS_COMMIT
-#   keys-mid    100000x10 100000x100             refuses until summary-keys-small exists
-#   keys-large  1000000x100                      refuses until summary-keys-mid exists
+# #328 tiers (protocol: ../2026-11-09-per-segment-keys-overhead/README.md), run as purge pulses with
+# a third arm `keys` (needs KEYS_COMMIT; its own pass, if any, is KEYS_PURGE_CALL):
+#   keys-small  10000x100             P 1:5,10:5,100:2
+#   keys-mid    100000x10 100000x100  P 1:5,10:5,100:2   refuses until summary-keys-small exists
+#   keys-large  1000000x100           P 1:2,10:2         refuses until summary-keys-mid exists
 #
 # Environment:
 #   BUNDLE   where `prepare` puts the builds       (default: $WORK/bundle)
@@ -38,6 +39,7 @@
 #   PURGE_CALL       the candidate's purge entry point, Class#method on the Memory facade
 #                    (required for the candidate in every purge tier but purge-smoke)
 #   KEYS_COMMIT      the #328 prototype; when set, `prepare` also builds the `keys` arm
+#   KEYS_PURGE_CALL  the prototype's background pass, if it has one
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -52,6 +54,7 @@ HEAP="${HEAP:-24g}"
 SEED="${SEED:-1}"
 BASELINE_COMMIT="${BASELINE_COMMIT:-$(cd "$repo" && git merge-base origin/main HEAD)}"
 PURGE_CALL="${PURGE_CALL:-}"
+KEYS_PURGE_CALL="${KEYS_PURGE_CALL:-}"
 KEYS_COMMIT="${KEYS_COMMIT:-}"
 
 arms_for() {
@@ -91,7 +94,8 @@ pending_for() {
     purge-small) echo "1:5,10:5,100:2" ;;
     purge-mid) echo "1:5,10:5,100:2" ;;
     purge-batch) echo "1000:1" ;;
-    purge-large) echo "1:2,10:2" ;;
+    purge-large|keys-large) echo "1:2,10:2" ;;
+    keys-small|keys-mid) echo "1:5,10:5,100:2" ;;
   esac
 }
 
@@ -248,7 +252,7 @@ stage_runs() {
   if [ "$tier" = purge-large ] || [ "$tier" = keys-large ]; then erasures=5; whz=0; shz=2; rhz=0; quiet=3; fi
   case "$tier" in
     purge-smoke) ;;
-    purge-*) [ -n "$PURGE_CALL" ] || die "$tier needs PURGE_CALL, the candidate's purge entry point" ;;
+    purge-*|keys-*) [ -n "$PURGE_CALL" ] || die "$tier needs PURGE_CALL, the candidate's purge entry point" ;;
   esac
   local tier_arms
   tier_arms=$(arms_for "$tier")
@@ -274,9 +278,10 @@ stage_runs() {
       # The runner's own exit status, not tee's: a failed arm must not read as a finished one.
       set +e
       case "$tier" in
-        purge-*)
+        purge-*|keys-*)
           local purge_args=()
           if [ "$arm" = candidate ] && [ -n "$PURGE_CALL" ]; then purge_args=(--purge-call "$PURGE_CALL"); fi
+          if [ "$arm" = keys ] && [ -n "$KEYS_PURGE_CALL" ]; then purge_args=(--purge-call "$KEYS_PURGE_CALL"); fi
           java_for "$arm" purge "$copy" --out "$out" --content "$CONTENT" \
             --pending "$(pending_for "$tier" "$arm")" --reps 1 \
             --writer-hz "$whz" --session-hz "$shz" --reader-hz "$rhz" --gap-s 1 \
@@ -311,7 +316,7 @@ stage_summarize() {
     done
   done
   case "$tier" in
-    purge-*) ARMS="$tier_arms" python3 "$here/summarize_purge.py" "$RESULTS" "$tier" $(cells "$tier") ;;
+    purge-*|keys-*) ARMS="$tier_arms" python3 "$here/summarize_purge.py" "$RESULTS" "$tier" $(cells "$tier") ;;
     *) ARMS="$tier_arms" python3 "$here/summarize.py" "$RESULTS" "$tier" $(cells "$tier") ;;
   esac
 }
