@@ -240,3 +240,22 @@ are not on disk, so neither the label path nor the floor can be replayed. The la
 exist there (`run_memory_bench.py` never reads a store id; consolidation is off in every snapshot).
 The floor path is not measured. The LongMemEval finding of zero affected queries is about turns,
 not facts, and is not transferred.
+
+## Regeneration (#303)
+
+`reproduce.sh` has three steps with different requirements:
+
+| step | writes | needs |
+|---|---|---|
+| `inventory.py` | `inventory.md`, `inventory.json` | the repository with its git history (whether each jar's commit contains #88) |
+| `summarize.py` | `summary.md`, `summary.json` | `longmemeval_s_cleaned.json` and `longmemeval_oracle.json`; `./fetch-data.sh` downloads both from the URLs in `memory-bench/harness/lme_protocol.json` to the paths read here and refuses a file whose SHA-256 differs from the pin |
+| the replay (`indexScaleReplay`) | `raw/replay.jsonl` | the gemma-300m embedding caches under `$MEMORY_DATASETS/embeddings`, which are local and have no public copy |
+
+`SKIP_REPLAY=1 ./reproduce.sh` re-derives every reported number from the committed
+`raw/replay.jsonl`. `benchmark-results/regenerate_records.py --check` runs the first two steps in CI
+(the datasets fetched and cached by their pinned digests) and lists the replay as requiring external
+data. On 2026-11-09, run from freshly fetched files, both steps reproduced the committed bytes.
+
+`inventory.py` now lists rows E86 to E120. E120 is this record's own row, the last one when #210
+ran. Rows added to EVIDENCE.md afterwards had made the inventory grow on every regeneration; they
+are outside the question it answered. The committed inventory is unchanged.
