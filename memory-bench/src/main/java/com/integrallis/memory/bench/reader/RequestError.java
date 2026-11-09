@@ -27,9 +27,16 @@ public final class RequestError extends Exception {
 
   @Serial private static final long serialVersionUID = 1L;
 
+  /** The HTTP status. */
   private final int status;
+
+  /** The OpenAI error type. */
   private final String type;
+
+  /** The request field at fault, or {@code null}. */
   private final String param;
+
+  /** The machine-readable code, or {@code null}. */
   private final String code;
 
   /**
