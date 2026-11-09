@@ -201,7 +201,8 @@ public final class FileDocumentStore implements DocumentStore {
   /**
    * Rewrites the log to hold only what the index currently believes, dropping the history of
    * overwrites, deletions and expiries. The old log is replaced atomically, so a crash mid-compact
-   * leaves the previous log intact.
+   * leaves the previous log intact. Under {@link #syncEveryWrite(boolean)} the new log is forced to
+   * the device before it replaces the old one. A deleted value's bytes leave the file only here.
    */
   public void compact() {
     synchronized (writeLock) {
@@ -220,6 +221,13 @@ public final class FileDocumentStore implements DocumentStore {
                   record(
                       PUT, entry.getKey(), entry.getValue().value(), entry.getValue().expiresAt()));
             }
+          }
+        }
+        if (syncEveryWrite) {
+          // A store that forces every write must not swap in a log whose bytes are still only in
+          // the page cache: erasure compacts the guarded journal this way (#309).
+          try (var channel = java.nio.channels.FileChannel.open(temp, StandardOpenOption.WRITE)) {
+            channel.force(true);
           }
         }
         writer.close();

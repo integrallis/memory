@@ -617,7 +617,9 @@ public class MemoryServerConfig {
     // newest. Declared cardinality remains the default authority for exactly that reason.
     // What a summary or trunk does when a source it cites is retired (#267). Off by default: the
     // issue's rule moves the default only on a zero exclusive leak rate AND an unchanged
-    // knowledge-update accuracy, and the accuracy arm has not been run.
+    // knowledge-update accuracy, and the accuracy arm has not been run. It decides only what the
+    // store does to the derived record: with consolidation on, a correction, a PUT, a DELETE or a
+    // forget re-derives the tier's summaries under every value, off included (#276, #267).
     memory
         .engine()
         .derivedSourcePolicy(

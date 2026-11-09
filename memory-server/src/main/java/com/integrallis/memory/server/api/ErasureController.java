@@ -19,6 +19,8 @@ import com.integrallis.memory.api.erasure.ErasureAuthority;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.server.api.dto.ApiResponse;
+import com.integrallis.memory.server.guarded.GuardedSessions;
+import com.integrallis.memory.server.structured.StructuredSessions;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.LinkedHashMap;
@@ -26,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -88,14 +91,20 @@ public class ErasureController {
   private final Memory memory;
   private final ErasureAuthority authority;
   private final boolean enabled;
+  private final ObjectProvider<GuardedSessions> guarded;
+  private final ObjectProvider<StructuredSessions> structured;
 
   public ErasureController(
       Memory memory,
       ErasureAuthority authority,
-      @Value("${memory.server.erasure.enabled:false}") boolean enabled) {
+      @Value("${memory.server.erasure.enabled:false}") boolean enabled,
+      ObjectProvider<GuardedSessions> guarded,
+      ObjectProvider<StructuredSessions> structured) {
     this.memory = memory;
     this.authority = authority;
     this.enabled = enabled;
+    this.guarded = guarded;
+    this.structured = structured;
   }
 
   /**
@@ -179,12 +188,30 @@ public class ErasureController {
       return ResponseEntity.ok(ApiResponse.success(body, "Dry run — nothing was erased"));
     }
 
+    // The guarded and structured sessions keep the subject's operations in their own journal,
+    // outside Memory (#309). They are erased first, in the same exclusive section of the segment
+    // that Memory.erase runs in (it re-enters it), so a failure there erases nothing of the rest.
+    var structuredErased = new int[1];
     var certificate =
-        memory.erase(
-            com.integrallis.memory.api.security.Principal.user(
-                command.subjectId(), command.tenantId()),
-            scope,
-            command.requestId());
+        memory
+            .sessions()
+            .exclusive(
+                scope.segment(),
+                () -> {
+                  var guardedSessions = guarded.getIfAvailable();
+                  if (guardedSessions != null) {
+                    structuredErased[0] += guardedSessions.erase(scope);
+                  }
+                  var structuredSessions = structured.getIfAvailable();
+                  if (structuredSessions != null) {
+                    structuredErased[0] += structuredSessions.erase(scope);
+                  }
+                  return memory.erase(
+                      com.integrallis.memory.api.security.Principal.user(
+                          command.subjectId(), command.tenantId()),
+                      scope,
+                      command.requestId());
+                });
 
     var body = new LinkedHashMap<String, Object>();
     body.put("segment", label);
@@ -202,6 +229,9 @@ public class ErasureController {
         certificate.journalEntriesRedacted().isPresent()
             ? certificate.journalEntriesRedacted().getAsInt()
             : null);
+    // The guarded or structured journal's entries for the subject, deleted and compacted out of
+    // structured.log (#309); 0 when neither deployment is on or the subject had none.
+    body.put("structuredEntriesErased", structuredErased[0]);
 
     if (!certificate.complete()) {
       log.error(

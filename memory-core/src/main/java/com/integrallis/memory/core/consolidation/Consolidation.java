@@ -564,6 +564,36 @@ public final class Consolidation {
     return List.copyOf(derived);
   }
 
+  /**
+   * Runs a segment erasure with this tier excluded, then drops everything the tier held (#309): its
+   * pending sources and sections, its arcs, its global and its indexes, and resets its counters, so
+   * it stands as a tier built over the empty segment would. {@code storeErasure} removes the
+   * summaries themselves, every version, with the rest of the segment; nothing of the tier is
+   * journalled, since an erasure leaves only its own content-free line.
+   *
+   * <p>No summary is derived meanwhile: every derivation holds this tier's lock, so one in flight
+   * finishes first and is erased with the segment, and one that starts after it finds the tier
+   * empty. Returns what {@code storeErasure} returns.
+   */
+  public synchronized <T> T erase(java.util.function.Supplier<T> storeErasure) {
+    Objects.requireNonNull(storeErasure, "storeErasure");
+    try {
+      return storeErasure.get();
+    } finally {
+      pendingSources.clear();
+      pendingSections.clear();
+      arcIds.clear();
+      sectionOfSource.clear();
+      arcOfSection.clear();
+      sectionCount = 0;
+      arcCount = 0;
+      globalId = null;
+      // Read back from the store as a new tier would: nothing after a completed erasure, and the
+      // segment as it still stands if the erasure failed part way.
+      rebuildFromStore();
+    }
+  }
+
   /** The current global summary's id, if one has been derived. */
   public synchronized String globalSummaryId() {
     return globalId;

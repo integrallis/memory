@@ -71,6 +71,12 @@ own line. A record deleted outright (`MemoryStore.forget(scope, id)`) writes `EX
 every record derived from it, whatever the policy; a derived one's detail names the record it was
 derived from.
 
+The policy decides only what the store does to the derived record. With consolidation on, the
+consolidation tier re-derives its own summaries under every value, `off` included, whenever a
+source leaves: a correction or a `PUT` (#276), a `DELETE` or a scoped forget (#267). Each summary
+it replaces writes a `RETIRED` line (SUPERSEDED, naming the replacement, or SOURCE_RETIRED when no
+source is left), and each replacement an admission line. These follow the removal's own lines.
+
 A compaction pass (#268) acts under `CONSOLIDATION`. If the write policy refuses it, it writes one
 `REFUSED` line (`recordId` `(compaction)`) naming the operation, and retires nothing. A record the
 pass would have retired but kept, because it is pinned or its trust is above the survivor's or the

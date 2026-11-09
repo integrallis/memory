@@ -118,6 +118,43 @@ public final class GuardedJournal {
     failed = true;
   }
 
+  /**
+   * Erases one scope (#309): deletes its scope header and every operation it holds, and drops its
+   * cached replay, so nothing of the scope is served or replayed afterwards. The journal header,
+   * which names no scope, stays. A session bound before the erasure is refused on its next call,
+   * since its scope header is gone; a session opened afterwards binds the scope afresh. The caller
+   * owns physical removal from durable storage (a file-backed store keeps deleted values in its log
+   * until it is compacted).
+   *
+   * @return the number of stored entries deleted
+   */
+  public synchronized int erase(MemoryScope scope) {
+    Objects.requireNonNull(scope, "scope");
+    checkHeader();
+    var segment = scope.segment();
+    var deleted = 0;
+    for (String key : documents.keysWithPrefix(operationPrefix(segment))) {
+      if (delete(key)) {
+        deleted++;
+      }
+    }
+    if (delete(policyKey(segment))) {
+      deleted++;
+    }
+    replays.remove(scopeId(segment));
+    replayedBytes.remove(scopeId(segment));
+    return deleted;
+  }
+
+  private boolean delete(String key) {
+    try {
+      return documents.delete(key);
+    } catch (RuntimeException error) {
+      failed = true;
+      throw error;
+    }
+  }
+
   /** Claims the legacy compatibility slot before the new scope can acquire any operations. */
   synchronized void bind(MemoryScope scope) {
     checkHeader();
