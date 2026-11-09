@@ -107,6 +107,7 @@ public final class ErasureCost {
     switch (args[0]) {
       case "fixture" -> fixture(Path.of(args[1]), options);
       case "run" -> run(Path.of(args[1]), options);
+      case "purge" -> PurgeCost.run(Path.of(args[1]), options);
       default -> throw new IllegalArgumentException("unknown command " + args[0]);
     }
   }
