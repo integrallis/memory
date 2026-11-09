@@ -115,7 +115,10 @@
       "steps": [{"run": ["python3", "summarize.py", "--check"]}]
     },
     "2026-11-09-vector-commit-cadence": {
-      "steps": [{"run": ["python3", "summarize.py", "--check"]}]
+      "steps": [
+        {"run": ["python3", "summarize.py", "--check"]},
+        {"run": ["python3", "summarize.py", "--raw", "raw-r2", "--check"]}
+      ]
     }
   }
 }
