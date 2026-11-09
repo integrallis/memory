@@ -134,3 +134,20 @@ summarize.py --check` verifies them. Arms: before `2fb35500` (origin/main plus t
   0 differing.
 - **Writes unchanged.** Each write still writes one whole generation before it returns. That is
   vectors' full rewrite for `FLAT`, filed as integrallis/vectors#120.
+
+## Addendum 2026-11-09: re-measurement on the linearized branch (protocol, before its data)
+
+The run above measured `df3fb0ae`, which predates #344 (#338: recall's touch re-reads the stored
+record and writes under the store's write lock). The branch was linearized onto main after #344
+landed (`fix/339-vector-commit-cadence-r2`), and `touch` now combines both changes. This addendum
+re-runs both arms on that code under the frozen protocol above. Cells, operations, seed, embedder,
+metrics, decision rule and kill criterion are unchanged.
+
+- **before-r2:** the r2 protocol commit `090472a5` (main `67386e2c`, which includes #344, plus the
+  harness). Its `touch` still re-publishes to the vector index.
+- **after-r2:** the r2 head, whose hash is recorded in `raw-r2/after/machine.txt`.
+- The runner and summarizer are this addendum's versions. They differ from the frozen ones only in
+  writing to `raw-r2/` (`RAW_NAME=raw-r2`) and producing `results-r2.md` and `summary-r2.json`, so
+  the first run's `raw/`, `results.md` and `summary.json` are left as they were.
+- Any difference from the first run is reported below as it is, and the first run is not
+  re-scored.
