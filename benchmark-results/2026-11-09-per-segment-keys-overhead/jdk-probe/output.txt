@@ -1,0 +1,53 @@
+java.version=25.0.3
+SUN KeyStore PKCS12
+SUN SecureRandom DRBG
+SUN SecureRandom NativePRNG
+SUN SecureRandom NativePRNGBlocking
+SUN SecureRandom NativePRNGNonBlocking
+SUN SecureRandom SHA1PRNG
+SunJCE Cipher AES
+SunJCE Cipher AES/GCM/NoPadding
+SunJCE Cipher AES/KW/NoPadding
+SunJCE Cipher AES/KW/PKCS5Padding
+SunJCE Cipher AES/KWP/NoPadding
+SunJCE Cipher AES_128/CBC/NoPadding
+SunJCE Cipher AES_128/CFB/NoPadding
+SunJCE Cipher AES_128/ECB/NoPadding
+SunJCE Cipher AES_128/GCM/NoPadding
+SunJCE Cipher AES_128/KW/NoPadding
+SunJCE Cipher AES_128/KW/PKCS5Padding
+SunJCE Cipher AES_128/KWP/NoPadding
+SunJCE Cipher AES_128/OFB/NoPadding
+SunJCE Cipher AES_192/CBC/NoPadding
+SunJCE Cipher AES_192/CFB/NoPadding
+SunJCE Cipher AES_192/ECB/NoPadding
+SunJCE Cipher AES_192/GCM/NoPadding
+SunJCE Cipher AES_192/KW/NoPadding
+SunJCE Cipher AES_192/KW/PKCS5Padding
+SunJCE Cipher AES_192/KWP/NoPadding
+SunJCE Cipher AES_192/OFB/NoPadding
+SunJCE Cipher AES_256/CBC/NoPadding
+SunJCE Cipher AES_256/CFB/NoPadding
+SunJCE Cipher AES_256/ECB/NoPadding
+SunJCE Cipher AES_256/GCM/NoPadding
+SunJCE Cipher AES_256/KW/NoPadding
+SunJCE Cipher AES_256/KW/PKCS5Padding
+SunJCE Cipher AES_256/KWP/NoPadding
+SunJCE Cipher AES_256/OFB/NoPadding
+SunJCE Cipher ChaCha20
+SunJCE Cipher ChaCha20-Poly1305
+SunJCE KDF HKDF-SHA256
+SunJCE KDF HKDF-SHA384
+SunJCE KDF HKDF-SHA512
+SunJCE Mac HmacSHA256
+SunJSSE KeyStore PKCS12
+gcm roundtrip=true overhead_bytes=16 (+12 IV stored beside it)
+kw roundtrip=true wrapped_bytes=40
+hkdf derived_bytes=32
+hmac name_bytes=32
+SecretKeySpec.destroy threw javax.security.auth.DestroyFailedException
+KeyGenerator key destroy threw javax.security.auth.DestroyFailedException
+pkcs12 secret entry=true
+openjdk version "25.0.3" 2026-04-21 LTS
+OpenJDK Runtime Environment Temurin-25.0.3+9 (build 25.0.3+9-LTS)
+OpenJDK 64-Bit Server VM Temurin-25.0.3+9 (build 25.0.3+9-LTS, mixed mode)
