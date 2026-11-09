@@ -286,6 +286,7 @@ stage_runs() {
             --pending "$(pending_for "$tier" "$arm")" --reps 1 \
             --writer-hz "$whz" --session-hz "$shz" --reader-hz "$rhz" --gap-s 1 \
             --probe-delay-ms 50 --probe-period-ms 200 --quiet-probes "$quiet" --seed "$SEED" \
+            --erase-probes-per-pulse 5 \
             --min-free-gb 20 "${purge_args[@]+"${purge_args[@]}"}" 2>&1 | tee "$out.log"
           ;;
         *)

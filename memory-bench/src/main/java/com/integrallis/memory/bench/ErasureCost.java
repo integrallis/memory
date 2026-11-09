@@ -597,6 +597,7 @@ public final class ErasureCost {
     static final int PROBE_MEMORY_WRITE = 3;
     static final int PROBE_SESSION_WRITE = 4;
     static final int PROBE_RECALL = 5;
+    static final int PROBE_ERASE = 6;
     static final List<String> NAMES =
         List.of(
             "memory_write",
@@ -604,7 +605,8 @@ public final class ErasureCost {
             "recall",
             "probe_memory_write",
             "probe_session_write",
-            "probe_recall");
+            "probe_recall",
+            "probe_erase");
 
     /** Row tag for a background operation or a quiet probe; an erasure's probes carry its index. */
     static final long UNTAGGED = -1L;
