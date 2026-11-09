@@ -3989,16 +3989,30 @@ public final class MemoryStore implements AutoCloseable {
     textIndex.ifPresent(TextIndex::commit);
   }
 
-  /** Records that {@code record} was read at {@code now}, in both stores. */
+  /**
+   * Records that {@code record} was read at {@code now}, in the document store and the text index.
+   *
+   * <p><b>Not in the vector index (#339).</b> A touch changes {@code lastAccessedAt} and {@code
+   * accessCount} and nothing else, and no vector index stores either ({@link
+   * VectorIndex#upsertRecord}). Re-publishing the record anyway staged an identical entry, and on
+   * the persistent vectors collection staged work means a whole new generation at the next commit:
+   * every touching recall rewrote the collection (E129). Recall reads access bookkeeping from the
+   * document store, which this still writes.
+   */
   private void touch(MemoryRecord record, Instant now) {
-    writeWithExistingEmbedding(record.withAccess(now));
+    rewrite(record.withAccess(now));
   }
 
-  /** Rewrites a record whose embedding is unchanged, in both stores. */
+  /** Rewrites a record whose embedding is unchanged, in every store. */
   private void writeWithExistingEmbedding(MemoryRecord record) {
+    rewrite(record);
+    index.upsertRecord(record);
+  }
+
+  /** Rewrites a record in the document store, the lookups and the text index. */
+  private void rewrite(MemoryRecord record) {
     documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
     reindexLookups(record);
-    index.upsertRecord(record);
     textIndex.ifPresent(text -> text.index(record));
     // Every path that closes a record rewrites it here, so this is where a closed source is noticed
     // (#267); the cascade itself runs when the operation has journalled its own lines.
