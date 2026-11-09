@@ -1,0 +1,286 @@
+{
+  "evidence": "E129",
+  "before": "090472a5",
+  "after": "5bfad1db",
+  "cells": [
+    {
+      "dataset": "longmemeval-s",
+      "records": 1000,
+      "mix": "write",
+      "writes": 179,
+      "recalls": 21,
+      "before": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 1.0,
+        "bytesPerWrite": 3266512.877094972,
+        "bytesPerRecall": 3212781.904761905,
+        "peakBytes": 654887887,
+        "settledDirs": 202,
+        "settledBytes": 654887887,
+        "fixtureBytes": 2713662
+      },
+      "after": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 0.0,
+        "bytesPerWrite": 2961382.5754189943,
+        "bytesPerRecall": 0.0,
+        "peakBytes": 26538025,
+        "settledDirs": 2,
+        "settledBytes": 6402720,
+        "fixtureBytes": 2713662,
+        "everyWriteOneGeneration": true
+      },
+      "rankings": {
+        "lines": 21,
+        "differing": 0,
+        "identical": true,
+        "sha256": "8df04c442ffd516aa3eb85e13ebe654aa414e0343d42cac0fd645c56f7a9b142"
+      }
+    },
+    {
+      "dataset": "longmemeval-s",
+      "records": 1000,
+      "mix": "recall",
+      "writes": 17,
+      "recalls": 183,
+      "before": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 1.005464480874317,
+        "bytesPerWrite": 3901738.117647059,
+        "bytesPerRecall": 3917315.6666666665,
+        "peakBytes": 785911977,
+        "settledDirs": 203,
+        "settledBytes": 785911977,
+        "fixtureBytes": 2713662
+      },
+      "after": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 0.0,
+        "bytesPerWrite": 2737819.3529411764,
+        "bytesPerRecall": 0.0,
+        "peakBytes": 16384462,
+        "settledDirs": 2,
+        "settledBytes": 5514704,
+        "fixtureBytes": 2713662,
+        "everyWriteOneGeneration": true
+      },
+      "rankings": {
+        "lines": 183,
+        "differing": 0,
+        "identical": true,
+        "sha256": "2f48966835175f6df3de07e54429ec2c0c41868e9b31c48ff0c1b10d858220bc"
+      }
+    },
+    {
+      "dataset": "longmemeval-s",
+      "records": 10000,
+      "mix": "write",
+      "writes": 179,
+      "recalls": 21,
+      "before": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 1.0,
+        "bytesPerWrite": 27952461.486033518,
+        "bytesPerRecall": 27899614.714285713,
+        "peakBytes": 5616783116,
+        "settledDirs": 202,
+        "settledBytes": 5616783116,
+        "fixtureBytes": 27400601
+      },
+      "after": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 0.0,
+        "bytesPerWrite": 27645271.061452515,
+        "bytesPerRecall": 0.0,
+        "peakBytes": 167302386,
+        "settledDirs": 2,
+        "settledBytes": 55783367,
+        "fixtureBytes": 27400601,
+        "everyWriteOneGeneration": true
+      },
+      "rankings": {
+        "lines": 21,
+        "differing": 0,
+        "identical": true,
+        "sha256": "95d9ef8fd7359c651201ffd3f580123c7de111a3d344a2f8a9c0750d9bb1e872"
+      }
+    },
+    {
+      "dataset": "longmemeval-s",
+      "records": 10000,
+      "mix": "recall",
+      "writes": 17,
+      "recalls": 183,
+      "before": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 1.0,
+        "bytesPerWrite": 29845031.82352941,
+        "bytesPerRecall": 29786329.12568306,
+        "peakBytes": 5985664372,
+        "settledDirs": 202,
+        "settledBytes": 5985664372,
+        "fixtureBytes": 27400601
+      },
+      "after": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 0.0,
+        "bytesPerWrite": 27422145.23529412,
+        "bytesPerRecall": 0.0,
+        "peakBytes": 137085001,
+        "settledDirs": 2,
+        "settledBytes": 54883915,
+        "fixtureBytes": 27400601,
+        "everyWriteOneGeneration": true
+      },
+      "rankings": {
+        "lines": 183,
+        "differing": 0,
+        "identical": true,
+        "sha256": "d03292f5d57d4723173e29ed8c704bdf080de41a3bce729324b11646c98834be"
+      }
+    },
+    {
+      "dataset": "hotpotqa",
+      "records": 1000,
+      "mix": "write",
+      "writes": 179,
+      "recalls": 21,
+      "before": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 1.0,
+        "bytesPerWrite": 2901979.966480447,
+        "bytesPerRecall": 2854421.285714286,
+        "peakBytes": 581796087,
+        "settledDirs": 202,
+        "settledBytes": 581796087,
+        "fixtureBytes": 2398826
+      },
+      "after": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 0.0,
+        "bytesPerWrite": 2617462.586592179,
+        "bytesPerRecall": 0.0,
+        "peakBytes": 25434555,
+        "settledDirs": 2,
+        "settledBytes": 5678214,
+        "fixtureBytes": 2398826,
+        "everyWriteOneGeneration": true
+      },
+      "rankings": {
+        "lines": 21,
+        "differing": 0,
+        "identical": true,
+        "sha256": "050601b52639f4c879ab3b4af3807b8909c700b636d11d4cbba5f81727331cb7"
+      }
+    },
+    {
+      "dataset": "hotpotqa",
+      "records": 1000,
+      "mix": "recall",
+      "writes": 17,
+      "recalls": 183,
+      "before": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 1.005464480874317,
+        "bytesPerWrite": 3535856.7647058824,
+        "bytesPerRecall": 3551200.8579234974,
+        "peakBytes": 712378148,
+        "settledDirs": 203,
+        "settledBytes": 712378148,
+        "fixtureBytes": 2398826
+      },
+      "after": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 0.0,
+        "bytesPerWrite": 2421351.1764705884,
+        "bytesPerRecall": 0.0,
+        "peakBytes": 14548443,
+        "settledDirs": 2,
+        "settledBytes": 4876983,
+        "fixtureBytes": 2398826,
+        "everyWriteOneGeneration": true
+      },
+      "rankings": {
+        "lines": 183,
+        "differing": 0,
+        "identical": true,
+        "sha256": "962304fd63da04beeaa85349e5fa5819792c1f353f4646d98036bdaf665e836e"
+      }
+    },
+    {
+      "dataset": "hotpotqa",
+      "records": 9500,
+      "mix": "write",
+      "writes": 179,
+      "recalls": 21,
+      "before": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 1.0,
+        "bytesPerWrite": 23181890.32960894,
+        "bytesPerRecall": 23134534.38095238,
+        "peakBytes": 4658069319,
+        "settledDirs": 202,
+        "settledBytes": 4658069319,
+        "fixtureBytes": 22685728
+      },
+      "after": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 0.0,
+        "bytesPerWrite": 22902168.145251397,
+        "bytesPerRecall": 0.0,
+        "peakBytes": 161656129,
+        "settledDirs": 2,
+        "settledBytes": 46213820,
+        "fixtureBytes": 22685728,
+        "everyWriteOneGeneration": true
+      },
+      "rankings": {
+        "lines": 21,
+        "differing": 0,
+        "identical": true,
+        "sha256": "e6881ccb7e0c4965362a212936f759c9b4a3849523251337403edc49965ff30e"
+      }
+    },
+    {
+      "dataset": "hotpotqa",
+      "records": 9500,
+      "mix": "recall",
+      "writes": 17,
+      "recalls": 183,
+      "before": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 1.0,
+        "bytesPerWrite": 24934495.82352941,
+        "bytesPerRecall": 24881130.50273224,
+        "peakBytes": 4999819039,
+        "settledDirs": 202,
+        "settledBytes": 4999819039,
+        "fixtureBytes": 22685728
+      },
+      "after": {
+        "gensPerWrite": 1.0,
+        "gensPerRecall": 0.0,
+        "bytesPerWrite": 22710015.588235293,
+        "bytesPerRecall": 0.0,
+        "peakBytes": 113524810,
+        "settledDirs": 2,
+        "settledBytes": 45459985,
+        "fixtureBytes": 22685728,
+        "everyWriteOneGeneration": true
+      },
+      "rankings": {
+        "lines": 183,
+        "differing": 0,
+        "identical": true,
+        "sha256": "4d8c7785024d9833dc0bf5c72cbf617494f62d7663ed24c2ae70282d34409d02"
+      }
+    }
+  ],
+  "decision": {
+    "parity": true,
+    "recallsCreateNoGeneration": true,
+    "settledDirsWithinBound": true,
+    "everyWriteOneGeneration": true,
+    "adopted": true
+  }
+}
