@@ -44,7 +44,16 @@ public enum ExitCode {
    * be retried once that writer finishes. Distinct from {@link #ERROR} so a script can tell "busy,
    * retry" from a failure.
    */
-  BUSY(7, "busy: the store is locked by another writer; retry when it finishes");
+  BUSY(7, "busy: the store is locked by another writer; retry when it finishes"),
+  /**
+   * The API token would have gone over plain {@code http://} to a server that is not on this
+   * machine's loopback interface (#253). Nothing was sent. Distinct from {@link #REFUSED}, which is
+   * the store's policy, so a script can tell "fix the URL or the transport" from an access refusal.
+   */
+  INSECURE_TRANSPORT(
+      8,
+      "insecure transport: the API token would go over plain http to a non-loopback server;"
+          + " nothing was sent");
 
   private final int code;
   private final String meaning;
