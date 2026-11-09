@@ -37,11 +37,11 @@ import java.util.UUID;
  * The memory system as agent-callable tools.
  *
  * <p>This is the surface an agent host consumes — the eight operations the reference system
- * exposed, plus the task verbs ({@code task_begin}, {@code task_note}, {@code task_end}, #292) over
- * {@link com.integrallis.memory.facade.TaskScope}, all over this library's secured facade. Every
- * call carries a {@code userId} that becomes a {@link Principal}, so tool calls are subject to
- * exactly the access rules everything else is: a tool is not a way around security, it is another
- * caller.
+ * exposed, plus the task verbs ({@code task_begin}, {@code task_note}, {@code task_end}, #292, and
+ * the read-only {@code task_status}) over {@link com.integrallis.memory.facade.TaskScope}, all over
+ * this library's secured facade. Every call carries a {@code userId} that becomes a {@link
+ * Principal}, so tool calls are subject to exactly the access rules everything else is: a tool is
+ * not a way around security, it is another caller.
  *
  * <p>Results are concise text rather than a serialization format, for three reasons: it is what
  * models read best, it keeps the module free of a JSON dependency, and it lets an error say what
@@ -253,6 +253,19 @@ public final class MemoryTools {
                     "string",
                     "The agent making the call, when an agent acts for the user (#83)")),
             this::taskEnd),
+        new MemoryToolSpec(
+            "task_status",
+            "Check a task without changing it: whether it is open or settled, how many notes it"
+                + " holds, its subtasks, and how it ended. Use it before task_note or task_end when"
+                + " unsure whether a task is still open.",
+            List.of(
+                Parameter.required("taskId", "string", "The task, from task_begin"),
+                Parameter.required("userId", "string", "Whose memory the task works in"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
+            this::taskStatus),
         new MemoryToolSpec(
             "memory_types_list",
             "List the memory types this server knows and what each is for.",
@@ -572,6 +585,35 @@ public final class MemoryTools {
               + result.staged()
               + ". "
               + result.reason();
+        });
+  }
+
+  private String taskStatus(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var id = text(args, "taskId", null);
+          var status =
+              memory
+                  .taskStatus(principal(args), scopeOf(args), id)
+                  .orElseThrow(
+                      () -> new IllegalArgumentException("no task " + id + " for this user"));
+          var out =
+              new StringBuilder("Task ")
+                  .append(status.taskId())
+                  .append(": ")
+                  .append(status.state())
+                  .append(", staged ")
+                  .append(status.staged());
+          status.parentTaskId().ifPresent(parent -> out.append(", under task ").append(parent));
+          status.outcome().ifPresent(outcome -> out.append(", outcome ").append(outcome));
+          status.settlement().ifPresent(settled -> out.append(", ").append(settled));
+          out.append('.');
+          status.reason().ifPresent(reason -> out.append(' ').append(reason));
+          for (var child : status.children()) {
+            out.append("\n- subtask ").append(child.taskId()).append(": ").append(child.state());
+            child.outcome().ifPresent(outcome -> out.append(", ").append(outcome));
+          }
+          return out.toString();
         });
   }
 

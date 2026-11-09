@@ -120,6 +120,57 @@ public interface Backend extends AutoCloseable {
   TaskEnded endTask(TaskEnd request);
 
   /**
+   * A task's state, read without changing it: open or settled, its notes, its children and its
+   * outcome.
+   *
+   * @throws CliException not found (6) when no task has that id, it expired unsettled, or it
+   *     settled longer ago than settlements are reported
+   */
+  TaskStatusView taskStatus(String taskId);
+
+  /**
+   * A task's status in both modes, the fields of the library's {@code TaskStatus}; absent values
+   * are null.
+   */
+  record TaskStatusView(
+      String taskId,
+      String parentTaskId,
+      String state,
+      int staged,
+      List<java.util.Map<String, Object>> children,
+      String outcome,
+      String settlement,
+      String reason) {
+
+    public TaskStatusView {
+      children = List.copyOf(children);
+    }
+
+    /** One child, in the order every output format writes it. */
+    static java.util.Map<String, Object> child(String taskId, String state, String outcome) {
+      var map = new java.util.LinkedHashMap<String, Object>();
+      map.put("taskId", taskId);
+      map.put("state", state);
+      map.put("outcome", outcome);
+      return map;
+    }
+
+    /** The fields in order, as every output format writes them. */
+    java.util.Map<String, Object> fields() {
+      var map = new java.util.LinkedHashMap<String, Object>();
+      map.put("taskId", taskId);
+      map.put("parentTaskId", parentTaskId);
+      map.put("state", state);
+      map.put("staged", staged);
+      map.put("children", children);
+      map.put("outcome", outcome);
+      map.put("settlement", settlement);
+      map.put("reason", reason);
+      return map;
+    }
+  }
+
+  /**
    * A task to open.
    *
    * @param parent the open task to nest it in, if any

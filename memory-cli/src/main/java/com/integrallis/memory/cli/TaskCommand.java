@@ -33,7 +33,8 @@ import picocli.CommandLine.Spec;
  * {@code memory task}: a coding agent's task scope (#292), for hook scripts. {@code begin} opens a
  * task and prints its id, {@code note} stages what was learned, {@code end} reports the outcome and
  * settles: a success promotes the notes through admission, a failure discards them, journalled.
- * Each is one invocation; the task lives in the store (or the server) between them.
+ * {@code status} reads a task without changing it. Each is one invocation; the task lives in the
+ * store (or the server) between them.
  */
 @Command(
     name = "task",
@@ -41,10 +42,15 @@ import picocli.CommandLine.Spec;
     versionProvider = MemoryCli.Version.class,
     description = {
       "A coding agent's task: notes staged during it become long-term memory only if it succeeds.",
-      "begin prints the task id; note and end take it. Notes from a failed task are discarded,"
-          + " each journalled."
+      "begin prints the task id; note, end and status take it. Notes from a failed task are"
+          + " discarded, each journalled."
     },
-    subcommands = {TaskCommand.Begin.class, TaskCommand.Note.class, TaskCommand.End.class})
+    subcommands = {
+      TaskCommand.Begin.class,
+      TaskCommand.Note.class,
+      TaskCommand.End.class,
+      TaskCommand.Status.class
+    })
 final class TaskCommand implements Callable<Integer> {
 
   @Spec CommandSpec spec;
@@ -53,7 +59,7 @@ final class TaskCommand implements Callable<Integer> {
   @Override
   public Integer call() {
     throw new CommandLine.ParameterException(
-        spec.commandLine(), "a task subcommand is required: begin, note or end");
+        spec.commandLine(), "a task subcommand is required: begin, note, end or status");
   }
 
   /** {@code memory task begin}: opens a task, or a child of an open one. */
@@ -252,6 +258,51 @@ final class TaskCommand implements Callable<Integer> {
       fields.put("result", ended.fields());
       return CliDocument.of(
           "task-ended", fields, ended.settlement() + "  " + task + "  " + ended.reason());
+    }
+  }
+
+  /** {@code memory task status TASK}: a task's state, read without changing it. */
+  @Command(
+      name = "status",
+      mixinStandardHelpOptions = true,
+      versionProvider = MemoryCli.Version.class,
+      description = {
+        "Show a task without changing it: OPEN or SETTLED, how many notes it holds (or held when"
+            + " it settled), its children and, once settled, its outcome.",
+        "A settled task is shown for 24 hours after it settles. A task that is neither open nor"
+            + " settled within that time exits 6."
+      })
+  static final class Status extends BackendCommand {
+
+    @Parameters(index = "0", paramLabel = "TASK", description = "The task, from `task begin`.")
+    String task;
+
+    @Override
+    CliDocument run(Backend backend) {
+      var status = backend.taskStatus(task);
+      var fields = new LinkedHashMap<String, Object>();
+      fields.put("task", status.fields());
+      var human =
+          new StringBuilder(status.state())
+              .append("  ")
+              .append(status.taskId())
+              .append("  ")
+              .append(status.staged())
+              .append(" staged");
+      if (status.outcome() != null) {
+        human.append("  ").append(status.outcome());
+      }
+      if (status.settlement() != null) {
+        human.append("  ").append(status.settlement());
+      }
+      for (var child : status.children()) {
+        human.append('\n').append("  child ").append(child.get("taskId"));
+        human.append("  ").append(child.get("state"));
+        if (child.get("outcome") != null) {
+          human.append("  ").append(child.get("outcome"));
+        }
+      }
+      return CliDocument.of("task-status", fields, human.toString());
     }
   }
 

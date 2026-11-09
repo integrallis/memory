@@ -31,6 +31,7 @@ import com.integrallis.memory.api.model.PromotionResult;
 import com.integrallis.memory.api.model.WorkingMemory;
 import com.integrallis.memory.api.store.DocumentStore;
 import com.integrallis.memory.core.codec.WorkingMemoryCodec;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -91,6 +92,12 @@ public final class WorkingMemorySessions {
    * space ({@code "wm" + SEP}), so no session listing or sweep sees it.
    */
   private static final String MIGRATION_MARKER = "wm-migration" + SEP + "no-store-ttl";
+
+  /**
+   * Prefix of the records that say how a removed session ended ({@link #recordSettled}). Outside
+   * the session key space, like the migration marker.
+   */
+  private static final String SETTLED_KIND = "wm-settled";
 
   /** How many locks the sessions share; two sessions on one stripe wait for each other. */
   private static final int STRIPES = 64;
@@ -401,10 +408,11 @@ public final class WorkingMemorySessions {
    *
    * <p>This is the explicit replace: the caller supplies the staging area too, as bulk import and
    * replication do. A framework saving its history window means "save the messages", and uses
-   * {@link #replaceMessages}, which keeps the staging area; the adapters do. A read-modify-write
+   * {@link #replaceMessages}, which keeps the staging area; the adapters do. A caller changing one
+   * field uses {@link #update}, which reads and writes in one step (#305). A read-modify-write
    * through this method (read the session, change one field, save it back) keeps the staging area
-   * it read, so it reports {@link Discard#OVERWRITTEN} only for a candidate staged by a concurrent
-   * writer between its read and its save.
+   * it read, so it reports {@link Discard#OVERWRITTEN} for a candidate staged by a concurrent writer
+   * between its read and its save, and a turn appended in between is lost.
    */
   public void save(WorkingMemory memory) {
     Objects.requireNonNull(memory, "memory");
@@ -804,6 +812,44 @@ public final class WorkingMemorySessions {
     counter.addAndGet(dropped.size());
     var announced = List.copyOf(dropped);
     announce(() -> listener.stagedDiscarded(session, reason, announced));
+  }
+
+  /**
+   * Keeps a record of how a session ended, for {@code keep} after it is removed: what a task's
+   * status reads once the task has settled and its session is gone. {@code record} names the
+   * session by its scope and says what happened in its data; it holds no messages to keep and no
+   * staged memories.
+   *
+   * <p>This record is written with a store TTL, which #294 ruled out for sessions only because a
+   * lapse hid their staged memories unobserved. It holds none, and what it says is also in the
+   * journal's settlement line, so when it lapses nothing is lost that is not recorded elsewhere.
+   *
+   * <p>Call it inside {@link #serialized} on the session, in the same step that removes the
+   * session, so that a reader holding the session's lock sees the session or its record, never
+   * neither.
+   *
+   * @throws IllegalArgumentException when {@code record} holds messages or staged memories
+   * @throws IllegalStateException when the calling thread does not hold the session's lock
+   */
+  public void recordSettled(WorkingMemory record, Duration keep) {
+    Objects.requireNonNull(record, "record");
+    Objects.requireNonNull(keep, "keep");
+    if (!record.messages().isEmpty() || !record.staged().isEmpty()) {
+      throw new IllegalArgumentException(
+          "a settlement record holds no messages and no staged memories");
+    }
+    requireLocked(keyOf(record.scope()));
+    documents.put(settledKeyOf(record.scope()), WorkingMemoryCodec.encode(record), keep);
+  }
+
+  /** The record {@link #recordSettled} kept for the session at {@code scope}, while it is kept. */
+  public Optional<WorkingMemory> settled(MemoryScope scope) {
+    return documents.get(settledKeyOf(scope)).map(WorkingMemoryCodec::decode);
+  }
+
+  private static String settledKeyOf(MemoryScope scope) {
+    keyOf(scope); // the same requirement: a session id
+    return SETTLED_KIND + SEP + scope.segmentKey() + SEP + scope.sessionId().orElseThrow();
   }
 
   /** The stored session, expired or not. */

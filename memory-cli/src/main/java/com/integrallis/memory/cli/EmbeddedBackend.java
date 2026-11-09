@@ -421,6 +421,34 @@ final class EmbeddedBackend implements Backend {
         result.reason());
   }
 
+  /** As memory-server's {@code GET /api/v1/tasks/{id}}. */
+  @Override
+  public TaskStatusView taskStatus(String taskId) {
+    // Opened as a writer, holding the store lock: the read is read-only in intent, but finding an
+    // expired task session removes it and journals its staged notes, which is a write.
+    var memory = open(true, false);
+    var status =
+        memory
+            .taskStatus(principal(), ownScope(), taskId)
+            .orElseThrow(() -> CliException.notFound("no task " + taskId));
+    return new TaskStatusView(
+        status.taskId(),
+        status.parentTaskId().orElse(null),
+        status.state().name(),
+        status.staged(),
+        status.children().stream()
+            .map(
+                child ->
+                    TaskStatusView.child(
+                        child.taskId(),
+                        child.state().name(),
+                        child.outcome().map(Enum::name).orElse(null)))
+            .toList(),
+        status.outcome().map(Enum::name).orElse(null),
+        status.settlement().map(Enum::name).orElse(null),
+        status.reason().orElse(null));
+  }
+
   private com.integrallis.memory.facade.TaskScope openTask(Memory memory, String taskId) {
     return memory
         .task(principal(), ownScope(), taskId)

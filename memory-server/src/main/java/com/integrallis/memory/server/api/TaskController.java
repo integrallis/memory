@@ -23,6 +23,7 @@ import com.integrallis.memory.facade.TaskEvidence;
 import com.integrallis.memory.facade.TaskOptions;
 import com.integrallis.memory.facade.TaskResult;
 import com.integrallis.memory.facade.TaskScope;
+import com.integrallis.memory.facade.TaskStatus;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.server.api.dto.ApiResponse;
 import com.integrallis.memory.server.api.dto.MemoryResponse;
@@ -34,17 +35,20 @@ import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Task scopes over REST (#292), one route per verb of the library's {@link TaskScope}: begin
  * ({@link Memory#openTask}, or {@link TaskScope#child} with {@code parentTaskId}), note ({@link
  * TaskScope#note}), end ({@link TaskScope#succeed}/{@link TaskScope#fail}, then {@link
- * TaskScope#close}). A harness hook can end a task with the outcome of its own test run.
+ * TaskScope#close}), and a read-only status ({@link Memory#taskStatus}). A harness hook can end a
+ * task with the outcome of its own test run.
  *
  * <p>A task spans requests, so each route after begin reaches it through {@link Memory#task}, by
  * id, as the principal the request names: the user {@code userId}, or the agent {@code agentId}
@@ -109,6 +113,63 @@ public class TaskController {
           result.gateRefused(),
           result.reason());
     }
+  }
+
+  /** One child in a {@link Status}. */
+  public record ChildStatus(String taskId, String state, String outcome) {}
+
+  /** A task's {@link TaskStatus}, flat, with absent values as null. */
+  public record Status(
+      String taskId,
+      String parentTaskId,
+      String state,
+      int staged,
+      List<ChildStatus> children,
+      String outcome,
+      String settlement,
+      String reason) {
+
+    static Status of(TaskStatus status) {
+      return new Status(
+          status.taskId(),
+          status.parentTaskId().orElse(null),
+          status.state().name(),
+          status.staged(),
+          status.children().stream()
+              .map(
+                  child ->
+                      new ChildStatus(
+                          child.taskId(),
+                          child.state().name(),
+                          child.outcome().map(Enum::name).orElse(null)))
+              .toList(),
+          status.outcome().map(Enum::name).orElse(null),
+          status.settlement().map(Enum::name).orElse(null),
+          status.reason().orElse(null));
+    }
+  }
+
+  /**
+   * A task's state, read without changing it: {@code OPEN} or {@code SETTLED}, its notes, its
+   * children and, once settled, its outcome. A settled task is reported for {@link
+   * TaskScope#SETTLED_RETENTION} after it settles. 404 when no task has that id (never opened,
+   * expired unsettled, or settled longer ago than that); 403 for another agent's task under agent
+   * privacy.
+   */
+  @GetMapping("/{taskId}")
+  public ResponseEntity<ApiResponse<Status>> status(
+      @PathVariable String taskId,
+      @RequestParam String userId,
+      @RequestParam(required = false) String namespace,
+      @RequestParam(required = false) String agentId) {
+    var caller = callerOf(userId, namespace, agentId);
+    return memory
+        .taskStatus(caller.who(), caller.scope(), taskId)
+        .map(status -> ResponseEntity.ok(ApiResponse.success(Status.of(status))))
+        .orElseGet(
+            () ->
+                ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error("No task " + taskId)));
   }
 
   /** Opens a task, or a child of {@code parentTaskId}; 404 when that parent is not open. */
