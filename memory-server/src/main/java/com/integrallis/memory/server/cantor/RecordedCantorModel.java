@@ -15,6 +15,8 @@
  */
 package com.integrallis.memory.server.cantor;
 
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.facade.GuardedMemorySession;
 import com.integrallis.memory.mcp.StructuredMemoryTools;
 import com.integrallis.memory.server.KeyRedaction;
 import java.io.IOException;
@@ -27,10 +29,12 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +44,12 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Explicit loopback inference with durable request receipts and no automatic retry. */
 public final class RecordedCantorModel implements CantorModel {
+  /** Receipts attributed to a segment live under this subdirectory, one directory per segment. */
+  static final String SEGMENTS = "segments";
+
+  /** Prefix of a segment directory renamed for deletion by {@link #erase}. */
+  private static final String TOMBSTONE = ".erased-";
+
   private final URI endpoint;
   private final String model;
   private final Path directory;
@@ -78,10 +88,97 @@ public final class RecordedCantorModel implements CantorModel {
     this.cap = cap;
     this.routingScope = routingScope;
     this.json = json;
+    try {
+      purgeTombstones(directory.resolve(SEGMENTS));
+    } catch (IOException error) {
+      throw new IllegalStateException(
+          "An interrupted receipt erasure could not be finished; inspect " + directory, error);
+    }
   }
 
+  /**
+   * Records the call under the session's segment, {@code <receipts>/segments/<sha256 of the segment
+   * key>/<call identity>}, so that {@link #erase} can delete every receipt of that segment. A
+   * session erased while a request over it was in flight is refused here: the erasure route erases
+   * the session before the receipts, and both this method and {@link #erase} hold this model's
+   * lock, so a receipt is either written before the receipts are erased or not written at all.
+   */
+  @Override
+  public synchronized Map<String, Object> complete(
+      GuardedMemorySession session, String stage, Map<String, Object> request) {
+    if (session.isErased())
+      throw new IllegalStateException(
+          "This guarded session's tenant/subject was erased; no model call is recorded for it");
+    return record(segmentDirectory(session.scope()), stage, request);
+  }
+
+  /**
+   * Records the call directly under the receipts directory, attributed to no segment, so no erasure
+   * reaches it. The server's admission and answering paths do not use this form; they call {@link
+   * #complete(GuardedMemorySession, String, Map)}.
+   */
   @Override
   public synchronized Map<String, Object> complete(String stage, Map<String, Object> request) {
+    return record(directory, stage, request);
+  }
+
+  /**
+   * Deletes every receipt recorded for the segment (#331). The segment's directory is first renamed
+   * atomically to a tombstone, and the parent forced to the device, so the receipts leave the live
+   * layout in one step; the tombstone is then deleted and the parent forced again. A tombstone left
+   * by a crash between those steps is deleted by the next erasure, or when the model is next
+   * constructed.
+   *
+   * @return the number of recorded calls deleted
+   */
+  @Override
+  public synchronized int erase(MemoryScope scope) {
+    Path segments = directory.resolve(SEGMENTS);
+    try {
+      purgeTombstones(segments);
+      Path live = segmentDirectory(scope);
+      if (!Files.isDirectory(live)) return 0;
+      int calls;
+      try (var entries = Files.list(live)) {
+        calls = (int) entries.filter(Files::isDirectory).count();
+      }
+      Path tombstone = segments.resolve(TOMBSTONE + live.getFileName());
+      Files.move(live, tombstone, StandardCopyOption.ATOMIC_MOVE);
+      forceDirectory(segments);
+      deleteTree(tombstone);
+      forceDirectory(segments);
+      return calls;
+    } catch (IOException error) {
+      throw new IllegalStateException(
+          "Model receipts of the erased segment could not be deleted; inspect " + segments, error);
+    }
+  }
+
+  private Path segmentDirectory(MemoryScope scope) {
+    return directory.resolve(SEGMENTS).resolve(digest(scope.segment().segmentKey()));
+  }
+
+  private static void purgeTombstones(Path segments) throws IOException {
+    if (!Files.isDirectory(segments)) return;
+    boolean purged = false;
+    try (var entries = Files.list(segments)) {
+      for (var entry : entries.toList()) {
+        if (entry.getFileName().toString().startsWith(TOMBSTONE)) {
+          deleteTree(entry);
+          purged = true;
+        }
+      }
+    }
+    if (purged) forceDirectory(segments);
+  }
+
+  private static void deleteTree(Path root) throws IOException {
+    try (var paths = Files.walk(root)) {
+      for (var path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+    }
+  }
+
+  private Map<String, Object> record(Path root, String stage, Map<String, Object> request) {
     String instruction = instruction(stage);
     String body =
         json.writeValueAsString(
@@ -111,7 +208,7 @@ public final class RecordedCantorModel implements CantorModel {
     operation.put("model", model);
     operation.put("requestSha256", digest(body));
     if (routingScope != null) operation.put("routingScope", routingScope);
-    Path call = directory.resolve(identity);
+    Path call = root.resolve(identity);
     try {
       createDurableDirectory(call);
       try (var lockFile =
