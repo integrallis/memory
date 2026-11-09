@@ -86,6 +86,15 @@ public final class Memory implements AutoCloseable {
   /** Serializes every task scope's reads and writes of its session (#292). */
   private final Object taskLock = new Object();
 
+  /**
+   * The consolidation tiers built over this facade ({@link #consolidation}), by segment key (#267,
+   * #309): a removal through {@link #invalidate} or {@link #forgetApply} is handed to them, and
+   * {@link #erase} runs with them excluded and empties them. Held weakly, so a tier its owner drops
+   * is not kept alive here.
+   */
+  private final Map<String, java.util.Set<com.integrallis.memory.core.consolidation.Consolidation>>
+      tiers = new java.util.concurrent.ConcurrentHashMap<>();
+
   private Memory(Builder builder) {
     // Embeds what fits: a text the model refuses for its length is split and pooled, never
     // refused by the store (#65).
@@ -434,7 +443,11 @@ public final class Memory implements AutoCloseable {
     if (expectedHash == null) {
       return invalidate(who, scope, id, reason, provenanceRef);
     }
-    return secured.invalidate(who, scope, id, expectedHash, reason, clock.instant());
+    var retired = secured.invalidate(who, scope, id, expectedHash, reason, clock.instant());
+    if (retired) {
+      sourcesRemoved(scope, List.of(id));
+    }
+    return retired;
   }
 
   /**
@@ -454,7 +467,39 @@ public final class Memory implements AutoCloseable {
     if (provenanceRef != null && !provenanceRef.isBlank()) {
       claim = claim.withProvenance(provenanceRef);
     }
-    return secured.invalidate(who, scope, id, claim);
+    var retired = secured.invalidate(who, scope, id, claim);
+    if (retired) {
+      sourcesRemoved(scope, List.of(id));
+    }
+    return retired;
+  }
+
+  /**
+   * Hands memories this facade just retired (a deletion through {@link #invalidate}, a forget
+   * through {@link #forgetApply}) to what was derived from them (#267), under every derived-source
+   * policy: each consolidation tier built over the segment ({@link #consolidation}) re-derives the
+   * sections, arcs and global that condensed one, closing the old versions, and drops one still
+   * pending. Called after the retirement, holding no lock of the store or the sessions.
+   */
+  private void sourcesRemoved(MemoryScope scope, List<String> ids) {
+    if (ids.isEmpty()) {
+      return;
+    }
+    var now = clock.instant();
+    for (var tier : tiersOf(scope)) {
+      tier.onSourcesRetired(ids, now);
+    }
+  }
+
+  /** The live tiers registered for the scope's segment, in no particular order. */
+  private List<com.integrallis.memory.core.consolidation.Consolidation> tiersOf(MemoryScope scope) {
+    var registered = tiers.get(scope.segmentKey());
+    if (registered == null) {
+      return List.of();
+    }
+    synchronized (registered) {
+      return List.copyOf(registered);
+    }
   }
 
   /**
@@ -480,11 +525,23 @@ public final class Memory implements AutoCloseable {
         segment,
         () -> {
           var now = clock.instant();
-          sessions.erase(segment, now);
-          for (var proposal : dreaming.proposals(segment)) {
-            dreaming.discard(proposal.id());
+          java.util.function.Supplier<ErasureCertificate> erasure =
+              () -> {
+                sessions.erase(segment, now);
+                for (var proposal : dreaming.proposals(segment)) {
+                  dreaming.discard(proposal.id());
+                }
+                return secured.erase(who, scope, requestId, now);
+              };
+          // Each consolidation tier over the segment excludes itself for the erasure and is
+          // emptied after it (#309), so no summary is derived from what is being erased meanwhile
+          // and the tier names nothing of it afterwards. Tier locks are taken inside the session
+          // exclusion, the order every other path takes them in.
+          for (var tier : tiersOf(segment)) {
+            var inner = erasure;
+            erasure = () -> tier.erase(inner);
           }
-          return secured.erase(who, scope, requestId, now);
+          return erasure.get();
         });
   }
 
@@ -1038,6 +1095,7 @@ public final class Memory implements AutoCloseable {
                 : "; derived flagged or retired " + forgotten.derived()),
         authority,
         now);
+    sourcesRemoved(segment, forgotten.result());
     return new com.integrallis.memory.api.erasure.ForgetCertificate(
         previewId,
         segment,
@@ -1485,8 +1543,17 @@ public final class Memory implements AutoCloseable {
                 .toList();
           }
         };
-    return new com.integrallis.memory.core.consolidation.Consolidation(
-        backend, summarizer, scope, sectionSize, arcSize, who.id());
+    var tier =
+        new com.integrallis.memory.core.consolidation.Consolidation(
+            backend, summarizer, scope, sectionSize, arcSize, who.id());
+    var registered =
+        tiers.computeIfAbsent(
+            scope.segmentKey(),
+            key -> java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+    synchronized (registered) {
+      registered.add(tier);
+    }
+    return tier;
   }
 
   @Override

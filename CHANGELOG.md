@@ -73,6 +73,41 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- Deletions and forgets reach the consolidation tier (#267). With consolidation on, only a store,
+  an extracted fact and a `PUT` reached the tier (#276), so under the default
+  `memory.server.derived.on-source-retired=off` a section, arc or global summary kept a memory
+  removed by `DELETE /{type}/{id}` or by a scoped forget. Measured before and after
+  (`benchmark-results/2026-11-08-removal-reaches-tier`, E127).
+  - `Memory.consolidation` now registers the tier it builds with the facade (held weakly), and
+    `Memory.invalidate` (every overload, which `DELETE` and the MCP `memory_delete` tool call) and
+    `Memory.forgetApply` hand the ids they retired to every tier of the segment through
+    `Consolidation.onSourcesRetired`, after the retirement and holding no store or session lock,
+    under every policy value. The tier drops a pending one and re-derives the sections, arcs and
+    global that condensed one; the replaced versions close (SUPERSEDED, or SOURCE_RETIRED when
+    nothing is left) and are not deleted. memory-server's tiers are built this way, so no server
+    route changed.
+  - Trunks: not changed yet; the option is decided by E127 part B (half-finished at this commit).
+  - `RemovalReachesTierTest` (facade: delete and forget under each of the three policies, a deleted
+    pending source, erasure) and `RemovalReachesTierHttpTest` (server: `DELETE`, forget, a trunk,
+    erasure through the route).
+- Segment erasure reaches the consolidation tiers and the guarded and structured sessions (#309).
+  - `Memory.erase` runs inside every consolidation tier of the segment (`Consolidation.erase`): no
+    summary is derived while it runs, and afterwards the tier is empty (pending sources and
+    sections, arc ids, global id, counters), so a later summary names only records written after
+    the erasure. The summaries themselves, every version, were already deleted with the segment.
+  - The erasure route erases the guarded and structured sessions first, inside the same exclusive
+    section of the segment: the open session is fenced (`GuardedMemorySession.erase`,
+    `StructuredMemorySession.erase`; a call on a fenced instance is refused), the subject's scope
+    header or policy snapshot and its operations are deleted (`GuardedJournal.erase`), and
+    `structured.log` is rewritten without them (`GuardedSessions.erase`, `StructuredSessions.erase`),
+    so their bytes leave the file. The response gains `structuredEntriesErased`.
+  - `FileDocumentStore.compact` forces the new log to the device before it replaces the old one
+    when the store syncs every write.
+  - Both rows of the coverage table in `docs/rest-api.md` move to covered. Still open: the
+    long-term store's own file log keeps erased values' bytes until it is compacted (#317, read at
+    source).
+  - `RemovalReachesTierTest.anErasedSegmentLeavesNoSummaryOfAnyVersionAndTheTierNamesNoErasedId`,
+    `RemovalReachesTierHttpTest`, `StructuredSessionsErasureTest`.
 - Journal reads list the lines that name no stored memory (#307). `Memory.journal`, `GET
   /api/v1/journal` and `memory log` listed only lines about memories the caller could read, so a
   discarded staged memory's `RETIRED` line, a `TASK_SETTLED` line and the proposal and forget lines
@@ -219,8 +254,8 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     replaces; the mark and its review item stay on the closed version.
   - A tier rebuilt after a restart (#228) counts only current records, so neither a superseded
     source nor a replaced summary comes back.
-  - Not covered here: `DELETE` and scoped forget retire sources too; what derived records do then
-    is the derived-source policy's, and the tier does not re-derive for them.
+  - `DELETE` and scoped forget were not covered here; they reach the tier as of the entry above
+    (#267).
 - A segment's consolidation tier no longer condenses its first record twice. The server builds the
   tier on the first record offered to it; the rebuild from the store (#228) already found that
   record pending, and the offer added it again, so the first section summarised one record twice.

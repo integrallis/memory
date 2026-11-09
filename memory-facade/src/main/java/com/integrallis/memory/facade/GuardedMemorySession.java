@@ -38,6 +38,22 @@ public final class GuardedMemorySession {
   private final Embedder embedder;
   private final Map<String, double[]> embeddings = new LinkedHashMap<>();
 
+  /** Set by {@link #erase()}: every later call is refused rather than served from nothing. */
+  private boolean erased;
+
+  /**
+   * Erases this session's tenant/subject from the shared journal (#309, {@link
+   * GuardedJournal#erase}) and fences this instance: its embedding cache is dropped and any later
+   * call on it is refused. A session opened afterwards binds the scope afresh.
+   *
+   * @return the number of stored entries deleted
+   */
+  public synchronized int erase() {
+    erased = true;
+    embeddings.clear();
+    return journal.erase(scope);
+  }
+
   /**
    * Binds one tenant/subject to the shared journal; this constructor does not authenticate users.
    */
@@ -133,6 +149,10 @@ public final class GuardedMemorySession {
 
   private void authorize(Principal who) {
     Objects.requireNonNull(who, "who");
+    if (erased) {
+      throw new IllegalStateException(
+          "This guarded session's tenant/subject was erased; open a new session");
+    }
     if (!scope.tenantId().equals(who.tenantId()) || !who.canActFor(scope.scopeId()))
       throw new SecurityException("Principal cannot access this tenant/subject history");
   }

@@ -92,7 +92,10 @@ becomes when a source is retired or deleted. Two answers shipped:
 - A source *retired* by a claim (forgotten, retracted, superseded, contradicted, corrected) leaves
   its derived records to the derived-source policy: `off` (default), `flag` or `retire-exclusive`
   (`DerivedSourcePolicy`). The leak this leaves under each policy is measured in
-  `benchmark-results/2026-11-07-derived-leak`.
+  `benchmark-results/2026-11-07-derived-leak`. The policy decides only what the store does to the
+  derived record: with consolidation on, the consolidation tier re-derives its own summaries under
+  every policy, `off` included, on a correction or a `PUT` (#276) and on a `DELETE` or a forget
+  (#267, `benchmark-results/2026-11-08-removal-reaches-tier`, E127).
 
 `Derivation` in `memory-api` now holds the one `derivedFrom` literal; `Compaction.DERIVED_FROM_KEY`
 and `Consolidation.DERIVED_FROM_KEY` are aliases of it, and a test asserts all three agree.

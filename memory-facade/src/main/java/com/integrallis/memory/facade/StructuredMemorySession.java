@@ -55,6 +55,62 @@ public final class StructuredMemorySession {
   private final String prefix;
   private final Map<String, double[]> embeddings = new LinkedHashMap<>();
 
+  /** Set by {@link #erase()}: every later call is refused rather than served from nothing. */
+  private boolean erased;
+
+  /**
+   * Erases this session's segment from the store (#309) and fences this instance: its policy
+   * snapshot and every operation are deleted, its embedding cache is dropped, and any later call on
+   * it is refused. A session opened afterwards over the same store starts the segment afresh. The
+   * caller owns physical removal from durable storage (a file-backed store keeps deleted values in
+   * its log until it is compacted).
+   *
+   * @return the number of stored entries deleted
+   */
+  public synchronized int erase() {
+    erased = true;
+    embeddings.clear();
+    return erase(documents, scope);
+  }
+
+  /**
+   * Erases a segment's structured history from a store no session holds open (#309): the policy
+   * snapshot and every operation, under the key prefix a session for {@code scope} uses.
+   *
+   * @return the number of stored entries deleted
+   */
+  public static int erase(DocumentStore documents, MemoryScope scope) {
+    Objects.requireNonNull(documents, "documents");
+    var prefix = prefixOf(scope.segment());
+    var deleted = 0;
+    // Operations first, the policy snapshot last: an interrupted erasure leaves a segment that
+    // still names its policy, which a later erasure completes.
+    for (String key : documents.keysWithPrefix(prefix + "operation:")) {
+      if (documents.delete(key)) {
+        deleted++;
+      }
+    }
+    for (String key : documents.keysWithPrefix(prefix)) {
+      if (documents.delete(key)) {
+        deleted++;
+      }
+    }
+    return deleted;
+  }
+
+  private static String prefixOf(MemoryScope segment) {
+    var identity =
+        Map.<String, Object>of("tenant", segment.tenantId(), "subject", segment.scopeId());
+    return "structured-temporal:" + hash(StructuredCodec.encode(identity)) + ":";
+  }
+
+  private void requireNotErased() {
+    if (erased) {
+      throw new IllegalStateException(
+          "This structured session's segment was erased; open a new session");
+    }
+  }
+
   public StructuredMemorySession(
       MemoryScope scope, Map<String, Object> policies, DocumentStore documents, Embedder embedder) {
     this.scope = Objects.requireNonNull(scope, "scope").segment();
@@ -64,7 +120,7 @@ public final class StructuredMemorySession {
     new StructuredTemporalMemory(this.policies);
     var identity =
         Map.<String, Object>of("tenant", this.scope.tenantId(), "subject", this.scope.scopeId());
-    prefix = "structured-temporal:" + hash(StructuredCodec.encode(identity)) + ":";
+    prefix = prefixOf(this.scope);
     String configuration =
         StructuredCodec.encode(Map.of("scope", identity, "policies", this.policies));
     documents.putIfAbsent(prefix + "policy", configuration);
@@ -170,6 +226,7 @@ public final class StructuredMemorySession {
 
   private void authorize(Principal who) {
     Objects.requireNonNull(who, "who");
+    requireNotErased();
     if (!scope.tenantId().equals(who.tenantId()) || !who.canActFor(scope.scopeId())) {
       throw new SecurityException("Principal cannot access this tenant/subject history");
     }

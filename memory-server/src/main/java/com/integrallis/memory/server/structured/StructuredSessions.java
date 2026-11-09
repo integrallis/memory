@@ -73,7 +73,8 @@ public final class StructuredSessions implements AutoCloseable {
     documents = opened;
   }
 
-  public StructuredMemorySession session(Principal principal, String tenant, String subject) {
+  public synchronized StructuredMemorySession session(
+      Principal principal, String tenant, String subject) {
     if (!principal.tenantId().equals(tenant) || !principal.canActFor(subject))
       throw new SecurityException("Principal cannot access this tenant/subject history");
     if (failed)
@@ -82,6 +83,31 @@ public final class StructuredSessions implements AutoCloseable {
     return sessions.computeIfAbsent(
         MemoryScope.of(tenant, subject),
         scope -> new StructuredMemorySession(scope, policies, documents, embedder));
+  }
+
+  /**
+   * Erases one tenant/subject (#309), as segment erasure does: the open session, if any, is fenced
+   * and dropped, the segment's policy snapshot and operations are deleted, and the journal file is
+   * rewritten without them, so their bytes leave the disk rather than staying in the log behind a
+   * deletion record. Serialized with {@link #session}, so no session is opened over the segment
+   * while it is erased.
+   *
+   * @return the number of journal entries deleted
+   */
+  public synchronized int erase(MemoryScope scope) {
+    if (failed)
+      throw new IllegalStateException(
+          "Structured storage requires operator inspection and restart");
+    var segment = scope.segment();
+    var open = sessions.remove(segment);
+    try {
+      var deleted = open != null ? open.erase() : StructuredMemorySession.erase(documents, segment);
+      documents.compact();
+      return deleted;
+    } catch (RuntimeException error) {
+      storageFailure();
+      throw error;
+    }
   }
 
   /** A failed append can be committed or partially written; subsequent service must not guess. */

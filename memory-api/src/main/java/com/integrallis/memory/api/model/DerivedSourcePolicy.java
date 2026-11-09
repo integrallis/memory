@@ -28,10 +28,19 @@ import java.util.Locale;
  *
  * <p>Erasure is not governed by this: a memory deleted outright takes every derived memory that
  * restates it with it, whatever the policy, because erased content must not survive in a summary.
+ *
+ * <p>The policy decides only what the store does to the derived record whose source was retired. It
+ * is not a switch for serving a removed value. A consolidation tier built over the facade
+ * re-derives its sections, arcs and global under every policy, {@code OFF} included, whenever a
+ * source leaves: a correction or an update (#276), a deletion ({@code Memory.invalidate}) or a
+ * forget ({@code Memory.forgetApply}) (#267).
  */
 public enum DerivedSourcePolicy {
 
-  /** Nothing happens: the derived memory stays current and unmarked. The behaviour before #267. */
+  /**
+   * The store does nothing: the derived memory stays current and unmarked. The behaviour before
+   * #267. A consolidation tier still re-derives its own summaries when a source leaves.
+   */
   OFF("off"),
 
   /**

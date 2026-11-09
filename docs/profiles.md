@@ -64,7 +64,9 @@ The schema (`ProfileLoader`) carries admission, isolation, validation, events an
 (the file projection layout), retrieval defaults (BM25-only, the 3-hop walk, the recall budget),
 the consolidation cadence (`memory.server.dreaming.*`, #30), expiry and TTL, per-store mounts
 (attachments, #23), supersession per type (#39), and the derived-source policy
-(`memory.server.derived.on-source-retired`, #267; a server property, off by default).
+(`memory.server.derived.on-source-retired`, #267; a server property, off by default). That policy
+decides only what the store does to a derived record whose source is retired; the consolidation
+tier re-derives its summaries on a correction, a `PUT`, a `DELETE` or a forget under every value.
 
 ## Tests
 

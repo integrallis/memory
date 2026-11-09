@@ -75,11 +75,17 @@ has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is name
 | construction records (`construction:` keys) | no | build provenance (extractor, prompt, recipe fingerprints), no memory content; the segment key itself is kept by the `EXCISED` line too |
 | dreaming cadence counters | no | turn and admission counts keyed by segment and session, no content |
 | attachments (`attachment:` keys) | no | access grants of principals to the segment; configuration, not the subject's memory |
-| memory-server consolidation tiers (in process) | no | hold memory ids, not content, and resolve each through a read that finds nothing after the erasure; a later summary's `derivedFrom` can still name an erased id. Not done yet (#309) |
-| guarded and structured sessions (`structured.log`) | no | a separate append-only journal with its own replay contract, outside `Memory`; their erasure needs its own design. Not done yet (#309) |
+| consolidation summaries (sections, arcs, globals), every version | yes | long-term records of the segment, so physically deleted with it, current and closed alike (`RemovalReachesTierTest`, `RemovalReachesTierHttpTest`) |
+| consolidation tiers' own state (in process: pending sources and sections, arc ids, the global id, counters) | yes | every tier built over the segment (`Memory.consolidation`, which memory-server's tiers are) runs the erasure with itself locked, so no summary is derived meanwhile, then empties itself; a summary written afterwards names only records written after the erasure (#309; `RemovalReachesTierTest.anErasedSegmentLeavesNoSummaryOfAnyVersionAndTheTierNamesNoErasedId`, `RemovalReachesTierHttpTest`) |
+| guarded and structured sessions (`structured.log`) | yes, through the erasure route | the route erases them first, in the same exclusive section: the open session is fenced and dropped, the subject's scope header (or policy snapshot) and operations are deleted, and the journal file is rewritten without them, forced to the device first, so their bytes leave the disk. Other subjects' operations are kept and the server reopens over the rewritten journal. Counted as `structuredEntriesErased` in the response (#309; `StructuredSessionsErasureTest`). A library caller of `Memory.erase` holding its own `GuardedJournal` or `StructuredMemorySession` erases it with `GuardedJournal.erase` or `StructuredMemorySession.erase` |
 
 The erasure runs with the segment's sessions excluded (#305), so a promotion from one of them
 finishes before it or starts after it and finds no session (`EraseVersusPromoteTest`).
+
+Only the guarded and structured journal is compacted by an erasure. The long-term store's own
+file log (`FileDocumentStore`, used with a data directory) records an erasure's deletions and keeps
+the deleted values' bytes in the file until it is compacted; nothing compacts it automatically
+(read at source, not yet shown by a test: #317).
 
 ### Dreaming
 

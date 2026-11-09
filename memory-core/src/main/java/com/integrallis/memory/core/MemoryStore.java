@@ -616,6 +616,8 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * What happens to a derived memory when one of its sources is retired (#267). {@code OFF} unless
    * a deployment chooses otherwise, which is the behaviour every measurement before #267 ran under.
+   * It decides only what the store does to the derived record; a consolidation tier over the facade
+   * re-derives its summaries on a correction, an update, a deletion or a forget under every value.
    */
   public void derivedSourcePolicy(com.integrallis.memory.api.model.DerivedSourcePolicy value) {
     this.derivedSourcePolicy = Objects.requireNonNull(value, "value");
