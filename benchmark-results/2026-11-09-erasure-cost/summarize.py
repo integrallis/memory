@@ -189,6 +189,7 @@ def evaluate(summary, thresholds):
         "no_failed_baseline_erasures": cell["baseline"]["erasures_failed"] == 0,
         "rewrite_leaves_no_residue": rw["residue_occurrences"] == 0,
         "baseline_leaves_residue": cell["baseline"]["residue_occurrences"] > 0,
+        "kept_segments_survive": rw["kept_plaintext_occurrences"] > 0 and cell["baseline"]["kept_plaintext_occurrences"] > 0,
         "no_disk_abort": rw["aborted"] is None and cell["baseline"]["aborted"] is None,
         "erasures_completed": rw["erasures"] == rw["erasures_planned"],
         "fixture_vectors_used": rw["open_reembedded"] == 0 and cell["baseline"]["open_reembedded"] == 0,
