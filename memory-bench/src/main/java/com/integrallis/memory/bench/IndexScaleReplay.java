@@ -161,6 +161,11 @@ public final class IndexScaleReplay {
     }
 
     @Override
+    public void compact() {
+      delegate.compact();
+    }
+
+    @Override
     public void close() {
       delegate.close();
     }

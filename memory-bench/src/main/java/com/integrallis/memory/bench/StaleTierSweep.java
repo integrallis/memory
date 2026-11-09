@@ -163,6 +163,10 @@ public final class StaleTierSweep {
       values.clear();
     }
 
+    /** Nothing durable: a deleted value is already gone from the map. */
+    @Override
+    public void compact() {}
+
     @Override
     public void close() {
       values.clear();

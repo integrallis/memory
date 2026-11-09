@@ -60,15 +60,16 @@ parameter and status code.
 | `GET /api/v1/review`, `POST /api/v1/review/{id}/resolve` | The review queue: contradictions a write could not settle, and dreamed proposals. Resolve with `KEEP_INCUMBENT`, `ACCEPT_CANDIDATE`, `KEEP_BOTH` or `DISMISS`, journalled with the resolver. |
 | `POST /api/v1/events` | An invalidation event (a deploy, a merge, "fixed") closes the matching open claims by subject and predicate pattern. Off unless `memory.server.events.enabled`. |
 | `POST /api/v1/memories/forget/preview`, `POST /api/v1/memories/forget/apply` | Scoped forgetting in two steps: a preview by type, predicate and time window, bound to the segment's state hash, then an apply that retires exactly the previewed memories and answers with a certificate. Retires; never deletes. Under a derived-source policy other than `off` (#267), the preview's `derived` lists the summaries and trunks the apply would flag or retire, and the certificate's `derived` names the ones it did. With consolidation on, the apply also reaches the consolidation tier under every policy (#267): the summaries that condensed a forgotten memory are re-derived without it after the apply. That re-derivation is not listed in the preview's or the certificate's `derived`. The apply also re-derives every trunk that cited a forgotten claim, as a `DELETE` does (#267); the trunks retired and written are not listed in `derived` either. |
-| `POST /api/v1/admin/erasure` | Irreversible erasure of one segment, with a certificate. Disabled by default and denied unless an erasure authority allows it. What it reaches is listed below. |
+| `POST /api/v1/admin/erasure` | Irreversible erasure of one segment, with a certificate. Disabled by default and denied unless an erasure authority allows it. The segment is hidden at once; its bytes leave the disk in a background pass by `purgeDeadline`, so the answer says `purgeStatus: PENDING` (#317, below). What it reaches is listed below. |
+| `GET /api/v1/admin/erasure/{requestId}` | Where that erasure stands: `purgeStatus` `PENDING` with its `purgeDeadline`, or `PURGED` with `purgedAt`. Gated like the erasure (404 when disabled or unknown, 403 unless the erasure authority allows the caller for the segment) (#317). |
 
 **What a segment erasure reaches** (`Memory.erase`, which the route calls; #300). Each covered row
 has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is named.
 
 | per-segment store | covered | how |
 |---|---|---|
-| long-term records, both indexes, the claim, content-hash and derivation lookups | yes | physically deleted (`MemoryStore.erase`; `ExcisionResidueTest`) |
-| admission journal | yes | the segment's lines redacted, then one `EXCISED` line with no subject or predicate (`ExcisionResidueTest`) |
+| long-term records, both indexes, the claim, content-hash and derivation lookups | yes | deleted at once (`MemoryStore.erase`; `ExcisionResidueTest`); their bytes leave the files in the purge pass (below) |
+| admission journal | yes | the segment's lines hidden from every read at once, then one `EXCISED` line with no subject or predicate (`ExcisionResidueTest`); a file journal loses the lines in the purge pass |
 | review queue | yes | the segment's items deleted with it (also `ReviewQueueTest`) |
 | working-memory sessions: turns, staged memories, task state, settled-task status records | yes | every session of the segment deleted, live or expired, and the status records settled tasks left; each staged memory counted (`sessionStagedErased` on `/api/v1/config`) and announced to the session listener as `ERASED`, with no journal line, since only the content-free `EXCISED` line may survive. An open task's handle then settles `NOT_LIVE`, promoting and journalling nothing |
 | dreaming proposals kept in memory | yes | the segment's proposals discarded |
@@ -78,16 +79,83 @@ has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is name
 | attachments (`attachment:` keys) | no | access grants of principals to the segment; configuration, not the subject's memory |
 | consolidation summaries (sections, arcs, globals), every version | yes | long-term records of the segment, so physically deleted with it, current and closed alike (`RemovalReachesTierTest`, `RemovalReachesTierHttpTest`) |
 | consolidation tiers' own state (in process: pending sources and sections, arc ids, the global id, counters) | yes | every tier built over the segment (`Memory.consolidation`, which memory-server's tiers are) runs the erasure with itself locked, so no summary is derived meanwhile, then empties itself; a summary written afterwards names only records written after the erasure (#309; `RemovalReachesTierTest.anErasedSegmentLeavesNoSummaryOfAnyVersionAndTheTierNamesNoErasedId`, `RemovalReachesTierHttpTest`) |
-| guarded and structured sessions (`structured.log`) | yes, through the erasure route | the route erases them first, in the same exclusive section: the open session is fenced and dropped, the subject's scope header (or policy snapshot) and operations are deleted, and the journal file is rewritten without them, forced to the device first, so their bytes leave the disk. Other subjects' operations are kept and the server reopens over the rewritten journal. Counted as `structuredEntriesErased` in the response (#309; `StructuredSessionsErasureTest`). A library caller of `Memory.erase` holding its own `GuardedJournal` or `StructuredMemorySession` erases it with `GuardedJournal.erase` or `StructuredMemorySession.erase` |
+| guarded and structured sessions (`structured.log`) | yes, through the erasure route | the route erases them first, in the same exclusive section: the open session is fenced and dropped, the subject's scope header (or policy snapshot) and operations are deleted, and `structured.log` is rewritten without them in the purge pass (a step memory-server registers), so their bytes leave the disk by the deadline. Other subjects' operations are kept and the server reopens over the rewritten journal. Counted as `structuredEntriesErased` in the response (#309; `StructuredSessionsErasureTest`). A library caller of `Memory.erase` holding its own `GuardedJournal` or `StructuredMemorySession` erases it with `GuardedJournal.erase` or `StructuredMemorySession.erase` |
 | CANTOR model receipts (`memory.server.cantor.receipts`, outside the data directory) | yes, through the erasure route | a receipt is the request sent to the model and its reply (document text and `docId`, questions, evidence values), kept under a directory per segment. After the guarded session is erased, in the same exclusive section, that directory is renamed to a tombstone, the parent is forced to the device, and the tombstone is deleted; a request still in flight over the erased session records nothing. Other segments' receipts are kept. Counted as `cantorReceiptsErased` (#331; `CantorReceiptsErasureTest`). Receipts written before #331 sat directly under the receipts directory, attributed to no segment; they are deleted on the first start after the upgrade (see below) |
 
 The erasure runs with the segment's sessions excluded (#305), so a promotion from one of them
 finishes before it or starts after it and finds no session (`EraseVersusPromoteTest`).
 
-Only the guarded and structured journal is compacted by an erasure. The long-term store's own
-file log (`FileDocumentStore`, used with a data directory) records an erasure's deletions and keeps
-the deleted values' bytes in the file until it is compacted; nothing compacts it automatically
-(read at source, not yet shown by a test: #317).
+**Erasure is two steps: hidden at once, purged by a deadline** (#317). A deletion only makes a
+key unreadable: a file log keeps the value behind a deletion record, and the vector collection keeps
+a deleted record's text in a tombstoned slot and in earlier generation directories.
+
+1. **Immediately**, inside the request: everything in the table above is deleted from the stores'
+   live view. The segment is unreadable and unrecallable, its sessions, tier state, receipts and
+   trunks go as listed, the journal hides its lines, and the erasure is recorded as pending in the
+   erasure ledger. The answer is the certificate with `purgeStatus: PENDING`, `purgeDeadline` =
+   `erasedAt` + the purge window, and `purgedAt: null`. The bytes are still in the files.
+2. **In one background pass**, every file-backed store is rewritten once without every pending
+   segment, however many are pending, and each pending erasure is then recorded `PURGED` with
+   `purgedAt`. The pass runs when the oldest pending deadline is `memory.server.erasure.purge-margin`
+   away (default `PT1H`), or at once when `memory.server.erasure.purge-batch` erasures are pending
+   (default 100). If a store cannot be rewritten, nothing is recorded purged and the pass is retried
+   a minute later.
+
+The purge window is `memory.server.erasure.purge-window`: ISO-8601, default `PT24H`, at most
+`P30D`; a longer value stops the server. Library callers set it with `Memory.Builder.purgeWindow`
+read an erasure's state with `Memory.erasureStatus(requestId)`, and run a pass now with
+`Memory.purgePending()`.
+
+| file under the data directory | removed by the purge pass | how |
+|---|---|---|
+| `memories.log` (long-term records, review items) | yes | `FileDocumentStore.compact` |
+| `sessions.log` (turns, staged memories, task status) | yes | `FileDocumentStore.compact` |
+| `vectors/` (memory-mapped collection: vectors, ids, attributes and each record's text) | yes | `VectorCollectionIndex.compact`: the collection is compacted into a new generation of the live documents, then every other generation directory is deleted. The collection can then no longer walk back to an earlier generation if the current one is corrupt; `memory.server.vectors.rebuild=true` re-embeds from `memories.log` |
+| `structured.log` (guarded and structured sessions) | yes | `FileDocumentStore.compact`, a step memory-server registers |
+| audit journal (`memory.server.audit.journal`, wherever it is) | yes | rewritten without the redacted segments' lines; `EXCISED` lines and anything written after them stay |
+| `erasures.log` (the erasure ledger) | not applicable | segment keys, request ids and instants, never content; kept for good, as the restore guard |
+| `attachments.log`, `token` | not applicable | access grants and the API token; no memory content |
+| `<log>.compact`, `<journal>.redacting` | yes | a rewrite's temporary files: deleted when a rewrite fails, and on the next open after a crash left one |
+
+`ErasureLeavesNoBytesOnDiskTest` (memory-server) erases one subject beside another and scans every
+file under the data directory as raw bytes (UTF-8, UTF-16 in both byte orders, Base64, and inside
+any gzip or zip file): right after the erasure the content is hidden from every read and still in
+`memories.log`, `sessions.log`, `vectors/gen-*/metadata.bin` and `structured.log`; after the
+scheduler's pass it is in none of them, both erasures were purged by one pass, the other subject's
+content is still there, and the server reopens with it. `AsyncErasurePurgeTest` (memory-facade)
+covers the rest below.
+
+**Crash safety.** Every rewrite writes a temporary file, forces it to the device, renames it over the
+old file atomically, and forces the directory; vectors writes its generations the same way. A crash
+leaves the old file or the new one, never a torn one. The ledger forces every write, so a crash
+loses no pending purge: entries are recorded `PURGED` only after every store was rewritten, and a
+pass that dies first leaves them pending (`AsyncErasurePurgeTest`, with the pass made to fail after
+the rewrites; a process killed mid-rename was not tested).
+
+**Restart.** On start the server resumes the ledger before it accepts a request. A pending purge
+whose deadline passed while the server was down is purged at once and logged as late
+(`purgedAt` after `purgeDeadline`); the others keep their deadline, and the journal hides their
+lines again.
+
+**Restore guard.** On start, any segment in the ledger that holds records recorded, or sessions
+created, before its erasure, which only a restored backup can hold, is erased again and its entry is
+pending again with a fresh deadline. Records written after the erasure are kept. The guard works only
+if the ledger is not rolled back with the backup: `memory.server.erasure.ledger` puts it outside the
+data directory (default `<data-dir>/erasures.log`).
+
+**Cost.** One rewrite of each store per pass, not per erasure: 25 erasures cost one compaction of
+`memories.log`, one of `sessions.log` and one journal rewrite (`AsyncErasurePurgeTest`, counted).
+Writes keep flowing during a pass: `memories.log`, `sessions.log`, `structured.log` and the journal
+compact copy-on-write, taking their lock only to snapshot the live entries and, at the end, to append
+what was written meanwhile and swap the files (`FileDocumentStoreTest`,
+`AsyncErasurePurgeTest.writesDuringThePassCompleteAndSurvive`). The vector collection's compaction
+holds the collection's own writer lock while it rebuilds, so vector writes wait for that part. The
+pass's duration and the writer stall it causes are not measured; the #337 timing protocol measures
+them, calling `Memory.purgePending()`.
+
+**Not reached:** backups (per the operator's retention), copies outside the data directory other
+than the journal and the CANTOR receipts, and blocks a file system or SSD keeps after a file is
+replaced. Per-segment encryption keys destroyed on erasure (#328) would reach those.
 
 **Upgrading over pre-#331 receipts.** The first start after the upgrade deletes every model receipt
 left in the old flat layout, the call directories at the top of `memory.server.cantor.receipts`,

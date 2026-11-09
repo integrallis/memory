@@ -157,6 +157,58 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     for `FLAT`, filed as integrallis/vectors#120.
   - `VectorCommitCadence` (memory-bench, `:memory-bench:vectorCommitCadence`) measures generations,
     bytes and rankings per operation.
+- Segment erasure removes the erased content from the disk, in two steps (#317; owner decision
+  2026-11-09: asynchronous purge, window 24 hours). Before, with a data directory, an erasure
+  appended deletion records to `memories.log` and `sessions.log` and tombstoned the vectors, the
+  vector collection kept each record's text in every generation directory, nothing compacted any of
+  it, and the certificate said `PHYSICAL_DELETE`. Shown by a raw-byte scan before the fix: the
+  memory's text in `memories.log` and three `vectors/gen-*/metadata.bin`, the turn in
+  `sessions.log`.
+  - **Hidden at once.** `Memory.erase` and `POST /api/v1/admin/erasure` delete and hide the segment
+    as before, then record a pending purge in a durable erasure ledger and answer with the
+    certificate's new fields: `purgeStatus` `PENDING`, `purgeDeadline` (`erasedAt` + the window),
+    `purgedAt` null.
+  - **Purged in one background pass.** `ErasurePurge` (memory-facade) rewrites each file-backed
+    store once, however many erasures are pending: `memories.log`, the vector collection,
+    `sessions.log`, the audit journal, and `structured.log` (a step memory-server registers). It then
+    records each erasure `PURGED` with `purgedAt`. It runs `purge-margin` before the oldest deadline
+    (default 1 hour), or at once when `purge-batch` erasures are pending (default 100). 25 erasures
+    cost one compaction of each log and one journal rewrite, counted by the test.
+  - **Crash-safe and resumable.** Every rewrite is a forced temporary file, an atomic rename and a
+    forced directory. The ledger forces every write, and an erasure is recorded purged only after
+    every store was rewritten. On start, a purge past its deadline runs at once and is logged as
+    late; the others keep their deadline and the journal hides their lines again.
+  - **Restore guard.** On start, a ledger segment holding records recorded, or sessions created,
+    before its erasure (a restored backup) is erased again and pending again. The ledger is the API
+    #328 will reuse: `ErasureLedger` (memory-api), `FileErasureLedger` (memory-store-embedded,
+    `<data-dir>/erasures.log`, or `memory.server.erasure.ledger` to keep it out of a restore).
+  - New: `PurgeStatus`; `ErasureCertificate.purgeStatus`, `purgeDeadline`, `purgedAt`, `pending`,
+    `purged`, `purgedLate`; `GET /api/v1/admin/erasure/{requestId}`; `Memory.erasureStatus`,
+    `Memory.erasurePurge`, `Memory.purgePending` (a pass now, returning what it purged); `Memory.Builder.erasureLedger`, `purgeWindow` (at most 30 days),
+    `purgeSchedule`, `purgeScheduling`, `resumeErasuresOnBuild`, `admissionJournal`; properties
+    `memory.server.erasure.purge-window`, `purge-margin`, `purge-batch`, `ledger`.
+  - `DocumentStore.compact()` and `VectorIndex.compact()` are new required SPI methods (abstract, so
+    a durable store cannot inherit a no-op; owner decision). `FileDocumentStore.compact` always
+    forces its rewrite and the directory, deletes a stale `<log>.compact` on open, and counts its
+    rewrites (`compactions()`). `VectorCollectionIndex.compact` compacts the collection and deletes
+    every generation directory but the current one, so the collection can no longer walk back to an
+    earlier generation; the remedy is `memory.server.vectors.rebuild=true`.
+  - `AdmissionJournal.FileJournal.redact` now hides the segment's lines from reads and leaves their
+    removal to the new `AdmissionJournal.purgeRedactions()`; `EXCISED` lines are kept by the
+    rewrite. `GuardedSessions.erase` and `StructuredSessions.erase` no longer compact
+    `structured.log` themselves; `purge()` does, in the pass.
+  - Writes keep flowing during a pass: the logs and the journal compact copy-on-write (lock held
+    to snapshot, and to append the tail written meanwhile and swap), and a write landing mid-pass is
+    carried into the new file. The vector collection's compaction holds vectors' writer lock for its
+    rebuild. Not measured: how long a pass takes and the writer stall it causes (#337).
+    Not reached: backups, copies outside the data directory other than the journal and the CANTOR
+    receipts, and file-system or SSD remanence.
+  - `AsyncErasurePurgeTest` (facade: hidden and pending with the bytes on disk, then purged; one
+    rewrite for 25 erasures; a pass that fails mid-way; restart before and past the deadline; a
+    restored backup; writes during the pass; the guard keeping post-erasure records; the 30-day cap),
+    `ErasureLeavesNoBytesOnDiskTest` (server, through the scheduler), `StructuredSessionsErasureTest`,
+    and four `FileDocumentStoreTest` cases (one writes
+    during a compaction). Supersedes #325.
 - A failed model call no longer leaves the user's turn in working memory as a question nobody
   answered (#296; owner decision 2026-11-09: keep the turn, marked failed). Spring AI's
   `ConversationCaptureAdvisor` recorded the turn in `before`, and `BaseAdvisor.adviseCall` has no

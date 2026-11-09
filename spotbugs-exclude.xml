@@ -61,6 +61,8 @@
             <Method name="attachmentStore"/>
             <Method name="vectorIndex"/>
             <Method name="textIndex"/>
+            <Method name="erasureLedger"/>
+            <Method name="admissionJournal"/>
         </Or>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
@@ -71,6 +73,7 @@
             <Method name="engine"/>
             <Method name="secured"/>
             <Method name="sessions"/>
+            <Method name="erasurePurge"/>
         </Or>
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>
