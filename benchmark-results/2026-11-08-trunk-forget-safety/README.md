@@ -300,3 +300,89 @@ retired trunk again from its remaining claims, under the same anchor, leaving ou
 (`!ClaimTrunk.removed`), so that a later `POST /trunks` cannot bring the claims back. Superseded
 and contradicted claims stay as history. Both pieces are needed: without the filter, the rebuild
 undoes the removal (arm b at L).
+
+## Protocol amendment, 2026-11-09: the production path (written before its run)
+
+On 2026-11-09 the owner approved arm (d) as production behaviour (#267), together with a rule for
+end times. The production change (PR `fix/trunk-forget-safe`) implements the design as follows:
+
+- `ClaimTrunk.rederiveCiting`, called by `Memory.invalidate` and `Memory.forgetApply`, retires each
+  current trunk that cites a removed claim and writes it again.
+- `ClaimTrunk.notRemoved` is the filter both that method and `Memory.rebuildTrunks`
+  (`POST /trunks`) compact under.
+- A claim whose replacement was removed stays closed, and the narration shows no `[until t]` for
+  it. It reads `[not current]` instead.
+- One addition to (d) serves that rule. `rederiveCiting` also retires and re-writes a current trunk
+  that does not cite the removed claim but cites a claim the removed claim closed. Such a trunk
+  dated that claim by the removed one. It exists when a trunk's claim limit took the earlier value
+  and not its replacement. The method counts these retirements separately (`retiredForEndTime`).
+
+This amendment re-runs the sweep with a fifth arm that calls the production code, and it adds one
+counted metric for the end-time rule. Nothing above this section changes. E128's verdict stands on
+its own run and raw files.
+
+### What changes in the harness
+
+- **New arm `e-production`.** It runs on a store of its own, built as (d)'s, with events as for
+  (d): one per `DELETE`, one per forget.
+  - At the removal it calls `ClaimTrunk.rederiveCiting(store, scope, ids, removeAt, writer,
+    admit)`, the method the facade calls. `admit` is `MemoryStore.admit` with
+    `AdmissionSettings.defaults().withoutSemanticDedup()`, the settings the facade uses. The facade
+    reaches the same `MemoryStore.admit` through `SecuredMemoryStore.admit`, which first runs the
+    caller's access check and the PII policy. The sweep has no principal and no PII policy, so
+    those two steps are not exercised.
+  - The later rebuild compacts under `ClaimTrunk::notRemoved`, the filter `Memory.rebuildTrunks`
+    uses. The facade also applies an agent-privacy predicate. It admits every claim here, because no
+    claim has an agent.
+- **Narration.** Every arm now narrates through the production narrator, which applies the end-time
+  rule. The text of arms (a) to (d) therefore changes wherever a closed claim's replacement was
+  removed: `[until t]` becomes `[not current]`.
+  - Arm (d)'s narration call now passes the store, because the method's signature changed.
+  - The decision metrics (leak, `narratedStrict`, survival, cost) do not read the tags.
+  - The line parser strips `[not current]` just as it strips `[current]` and `[until ...]`.
+- **New metric `removalTracesDated`.** It counts the removal traces (defined in step 2) that a
+  current trunk still dates. A trace counts when a property line with the claim's subject and
+  predicate carries the claim's object tagged `[until ...]`.
+- **Output.** The run writes `raw/result-production-{delete,forget}.json` through
+  `run.sh production`, which refuses to run without the step 2 arm files. It never touches
+  `raw/result-arms-*`. `summarize_production.py` generates `results-production.md`.
+  `summarize.py` gains an optional file label and nothing else, so `results.md` regenerates
+  unchanged.
+
+### Decision rule for the amendment (fixed before the run)
+
+1. **Reproduction gate.** `summarize.py`'s gate against E127 is run unchanged on the new files.
+   Most shared quantities do not read narration text. Three do: `narratedE127` at L for (a), (b)
+   and (c). These string checks could move if a removed claim's object occurs in `[not current]`
+   but not in the `[until ...]` it replaced. If any gate quantity differs, the difference is
+   reported with the claims behind it, and the gate counts as failed in the report. The run does
+   not change the production code.
+2. **Production reproduces arm (d).** For each dataset and removal kind, (e)'s values must equal
+   committed (d)'s values in `raw/result-arms-{delete,forget}.json` on these quantities:
+   - leak at R and L;
+   - `narratedStrict` at R and L;
+   - `survivalLost` at R and L;
+   - `trunksWrittenAtRemoval`, `trunksRetiredAtRemoval`, `claimRecordsReadAtRemoval`,
+     `rederivationsNotAdmitted` and `laterRebuildTrunksWritten`.
+
+   On MemoryAgentBench that is leak 0 / 0, strict 0 / 0, survival lost 0, and 5,519 trunks written
+   over 1,172 deletes (4.71 per `DELETE`). For a forget it is 985.5 written per event.
+
+   The cost quantities must be equal only where (e)'s `trunksRetiredForEndTimeAtRemoval` is 0.
+   Where it is not, the safety quantities (leak, strict, survival) must still be equal. The excess
+   in the cost quantities is then reported next to that count, and it must stay under the step 2
+   cost ceiling: no more trunks written per event than a full forget-aware rebuild per event. Any
+   other difference is reported with its size and is not hidden. It does not change the production
+   code in that PR without a new decision.
+3. **End-time rule.** (e)'s `removalTracesDated` is 0 at R and at L, on both datasets and both
+   removal kinds.
+
+**Predictions** (stated so they can be wrong):
+
+- Rule 1 holds.
+- Rule 2's safety quantities equal (d)'s. The cost quantities equal (d)'s wherever no end-time
+  retirement happens.
+- Rule 3 holds.
+- (d)'s `removalTracesDated` at R is above 0 wherever a trunk dated a trace without citing the
+  removed claim. That is exactly what the end-time addition exists for. At L it is 0.
+- (a) and (b) at R date their traces wherever a trunk built before the removal still stands.
