@@ -199,3 +199,17 @@ summary reports as a warning rather than hiding.
 evidence copy; firewall memory-w0-ssh (11937971) deleted; inventory re-audited to zero. Total box time
 about 4.6 h ccx33 + 4.7 h cpx62, under EUR 2.50; OpenAI usage under the USD 5 ceiling (not metered
 here; the key's dashboard holds the exact figure).
+
+## Regeneration (#303)
+
+`regenerate.sh` runs the summarizer the way `replicates.sh --from` does, for the arm and both
+controls, so the CI check `benchmark-results/regenerate_records.py --check` can run it. It reads the
+arm from this record (`arm-cr-headline-deployable.json`), copied from `memory-bench/vps/arms/` as of
+commit `b556b146`, when these summaries were written. The live arm later gained a
+`factsRoute=hosted` requirement (#201) that these runs predate, and the `require` warnings would
+have named it. On 2026-11-09 the summaries were regenerated for what `summarize_replicates.py` has
+gained since: the cost block (W1.8, #79, every value `n/a` because these results predate it and
+nothing is estimated), `split` and `dataset_revision` (`null`: the results files carry neither),
+the #318 judge fields (`null`/`false`: unjudged runs), `budget_check` (`null`), and the manifest
+written as a list. `arm_file` names the pinned copy. No number changed, and the evidence page is
+unchanged.
