@@ -189,6 +189,14 @@ public record WorkingMemory(
         scope, messages, summary, List.of(), data, maxTokens, ttl, createdAt, lastAccessedAt);
   }
 
+  /** The staging area without the memories whose ids are given; the rest stay in order. */
+  public WorkingMemory withoutStaged(java.util.Set<String> ids) {
+    Objects.requireNonNull(ids, "ids");
+    var next = staged.stream().filter(record -> !ids.contains(record.id())).toList();
+    return new WorkingMemory(
+        scope, messages, summary, next, data, maxTokens, ttl, createdAt, lastAccessedAt);
+  }
+
   /** Every currently-unconsumed message marked as consumed by extraction at {@code at}. */
   public WorkingMemory withMessagesPersisted(Instant at) {
     var next =
@@ -229,8 +237,23 @@ public record WorkingMemory(
     return estimatedTokens() > maxTokens;
   }
 
+  /**
+   * The turns extraction has not consumed yet, in order. A failed turn (#296) is never among them:
+   * a question nobody answered is not conversation to learn from.
+   */
   public List<MemoryMessage> unpersistedMessages() {
-    return messages.stream().filter(message -> !message.isPersisted()).toList();
+    return messages.stream()
+        .filter(message -> !message.isPersisted() && !message.isFailed())
+        .toList();
+  }
+
+  /**
+   * The transcript as conversation, in order: every turn except the failed ones (#296). This is
+   * what any surface that hands earlier turns back to a model, or reads them as what was said,
+   * reads; {@link #messages()} is the full transcript, failed turns included and marked.
+   */
+  public List<MemoryMessage> contextMessages() {
+    return messages.stream().filter(message -> !message.isFailed()).toList();
   }
 
   /**

@@ -47,6 +47,10 @@ public record SessionResponse(
     int compacted,
     int promoted) {
 
-  /** One raw turn: who said it, what, when, and whether extraction has consumed it. */
-  public record Turn(String role, String content, Instant createdAt, boolean persisted) {}
+  /**
+   * One raw turn: who said it, what, when, whether extraction has consumed it, and whether its
+   * model call failed (#296), leaving it unanswered and out of extraction and context.
+   */
+  public record Turn(
+      String role, String content, Instant createdAt, boolean persisted, boolean failed) {}
 }

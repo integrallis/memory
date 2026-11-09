@@ -1,0 +1,217 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The guard for the risk the owner accepted with #296's failed-turn marking: a failed turn stays in
+ * the session's transcript, so every reader of the transcript must either read {@code
+ * WorkingMemory.contextMessages()}, which leaves failed turns out, or deliberately show failed
+ * turns marked. A reader that calls {@code messages()} without doing either hands an unanswered
+ * question back as conversation, which is the defect #296 fixed.
+ *
+ * <p>The test scans every {@code src/main/java} tree in the repository, every module and demo, for
+ * {@code .messages()} and {@code ::messages} outside comments, and requires the files and counts to
+ * be exactly the reviewed list below. A new call, in a new file or an old one, fails the test until
+ * it is moved to {@code contextMessages()} or added here with its reason. Known readers that must
+ * keep reading {@code contextMessages()} are checked by name.
+ *
+ * <p>Readers that read no transcript at all are covered by their absence from the scan: the recall
+ * advisor and the content retriever (they recall long-term memory), the capture advisor and
+ * listener (they only write), and the OKF export (it exports long-term memory).
+ *
+ * <p>The scan matches by name, not type, so a {@code messages()} on another type is listed too,
+ * with a reason that says so; a false entry costs a line, a missed reader costs the defect.
+ */
+class TranscriptReadersTest {
+
+  /** Why a file may call {@code messages()}. */
+  private enum Kind {
+    /** Shows the full transcript to a person, with each failed turn marked. */
+    SHOWS_FAILED_MARKED,
+    /** Stores the transcript, the failed mark included. */
+    STORES_THE_MARK,
+    /** Working memory's own read-modify-write of a session, not a reader of conversation. */
+    SESSION_LIFECYCLE,
+    /** Reads a dreaming {@code Transcript}, which the facade builds from contextMessages(). */
+    DREAMING_TRANSCRIPT,
+    /** Not a working-memory transcript at all. */
+    NOT_A_TRANSCRIPT
+  }
+
+  private record Reviewed(int calls, Kind kind, String reason, String mustContain) {}
+
+  private static final Map<String, Reviewed> REVIEWED =
+      Map.of(
+          "memory-server/src/main/java/com/integrallis/memory/server/api/SessionController.java",
+          new Reviewed(
+              1,
+              Kind.SHOWS_FAILED_MARKED,
+              "the session response lists every turn with its `failed` flag",
+              "m.isFailed()"),
+          "memory-core/src/main/java/com/integrallis/memory/core/codec/WorkingMemoryCodec.java",
+          new Reviewed(
+              3,
+              Kind.STORES_THE_MARK,
+              "encodes the transcript; v2 carries the failed flag per message",
+              "isFailed()"),
+          "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
+          new Reviewed(
+              10,
+              Kind.SESSION_LIFECYCLE,
+              "append, compaction, replaceMessages, extraction's commit, marking and settling;"
+                  + " extraction is offered unpersistedMessages(), which excludes failed turns",
+              "unpersistedMessages()"),
+          "memory-core/src/main/java/com/integrallis/memory/core/dreaming/StagedDream.java",
+          new Reviewed(
+              1,
+              Kind.DREAMING_TRANSCRIPT,
+              "bounds-checks a proposal span against a Transcript",
+              "transcript.messages()"),
+          "memory-core/src/main/java/com/integrallis/memory/core/dreaming/ProposalJson.java",
+          new Reviewed(
+              1,
+              Kind.DREAMING_TRANSCRIPT,
+              "writes a Transcript's message count into a proposal",
+              "transcript.messages()"),
+          "memory-bench/src/main/java/com/integrallis/memory/bench/reader/ModelJarsReader.java",
+          new Reviewed(
+              1,
+              Kind.NOT_A_TRANSCRIPT,
+              "an HTTP chat request's messages, not working memory",
+              "request.messages()"),
+          "demos/src/main/java/com/integrallis/memory/demos/WorkbenchScenarios.java",
+          new Reviewed(
+              1,
+              Kind.NOT_A_TRANSCRIPT,
+              "prints the turn count of a session the demo itself just built, with no failed turn",
+              "conversation.messages().size()"));
+
+  /** Readers that hand turns back as conversation and must keep reading contextMessages(). */
+  private static final Set<String> CONTEXT_READERS =
+      Set.of(
+          // Dreaming transcripts: the only place a Transcript is built.
+          "memory-facade/src/main/java/com/integrallis/memory/facade/Memory.java",
+          // MCP working_memory_get.
+          "memory-mcp/src/main/java/com/integrallis/memory/mcp/MemoryTools.java",
+          // LangChain4j's history window.
+          "memory-langchain4j/src/main/java/com/integrallis/memory/langchain4j/MemoryChatMemoryStore.java",
+          // The workbench demo's working-memory tool.
+          "demos/workbench/src/main/java/com/integrallis/memory/workbench/MemoryRig.java");
+
+  private static final Pattern CALL = Pattern.compile("(?:\\.|::)messages\\(\\)|::messages\\b");
+  private static final Pattern BLOCK_COMMENT = Pattern.compile("(?s)/\\*.*?\\*/");
+  private static final Pattern LINE_COMMENT = Pattern.compile("//[^\\n]*");
+
+  @Test
+  void everyReaderOfTheFullTranscriptIsReviewed() throws IOException {
+    var root = repositoryRoot();
+    var found = new TreeMap<String, Integer>();
+    try (Stream<Path> files = Files.walk(root)) {
+      files
+          .filter(path -> path.toString().endsWith(".java"))
+          .filter(path -> !excluded(root.relativize(path)))
+          .filter(
+              path ->
+                  root.relativize(path).toString().replace('\\', '/').contains("src/main/java/"))
+          .forEach(
+              path -> {
+                var calls = CALL.matcher(code(path)).results().count();
+                if (calls > 0) {
+                  found.put(root.relativize(path).toString().replace('\\', '/'), (int) calls);
+                }
+              });
+    }
+
+    var expected = new TreeMap<String, Integer>();
+    REVIEWED.forEach((path, reviewed) -> expected.put(path, reviewed.calls()));
+    assertThat(found)
+        .as(
+            "A file calls messages() on what may be a working-memory transcript. Read"
+                + " contextMessages() instead, which leaves failed turns (#296) out; or, if it"
+                + " deliberately shows the full transcript, show each failed turn marked and add it"
+                + " to TranscriptReadersTest.REVIEWED with its reason.")
+        .isEqualTo(expected);
+  }
+
+  @Test
+  void eachReviewedReaderStillDoesWhatItsReasonSays() throws IOException {
+    var root = repositoryRoot();
+    for (var entry : REVIEWED.entrySet()) {
+      assertThat(code(root.resolve(entry.getKey())))
+          .as(
+              entry.getKey()
+                  + " ("
+                  + entry.getValue().kind()
+                  + ": "
+                  + entry.getValue().reason()
+                  + ")")
+          .contains(entry.getValue().mustContain());
+    }
+  }
+
+  @Test
+  void theConversationReadersReadContextMessages() throws IOException {
+    var root = repositoryRoot();
+    for (var path : CONTEXT_READERS) {
+      assertThat(code(root.resolve(path))).as(path).contains("contextMessages");
+    }
+  }
+
+  private static boolean excluded(Path relative) {
+    for (var part : relative) {
+      var name = part.toString();
+      if (name.equals("build") || name.startsWith(".")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The file's source with comments removed, so documentation naming messages() is not a call. */
+  private static String code(Path path) {
+    try {
+      var source = Files.readString(path, StandardCharsets.UTF_8);
+      return LINE_COMMENT.matcher(BLOCK_COMMENT.matcher(source).replaceAll("")).replaceAll("");
+    } catch (IOException e) {
+      throw new IllegalStateException("cannot read " + path, e);
+    }
+  }
+
+  private static Path repositoryRoot() {
+    var dir = Path.of("").toAbsolutePath();
+    while (dir != null && !Files.exists(dir.resolve("settings.gradle.kts"))) {
+      dir = dir.getParent();
+    }
+    if (dir == null) {
+      throw new IllegalStateException(
+          "no settings.gradle.kts above " + Path.of("").toAbsolutePath());
+    }
+    return dir;
+  }
+}

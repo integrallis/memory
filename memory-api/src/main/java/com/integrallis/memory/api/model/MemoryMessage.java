@@ -25,13 +25,21 @@ import java.util.Optional;
  * <p>{@code persistedAt} records whether extraction has already consumed this turn, so a repeated
  * extraction pass does not mint the same memories twice. Empty means not yet processed.
  *
+ * <p>{@code failed} marks a user turn whose model call failed (#296): the question was asked and
+ * never answered. A failed turn stays in the session's transcript so the failure can be seen, and
+ * is left out of everything that treats the transcript as conversation: extraction, compaction's
+ * summary, dreaming, and every surface that hands earlier turns back to a model ({@link
+ * WorkingMemory#contextMessages()}). The framework adapters write it this way; a LangChain4j
+ * per-event capture also marks a turn whose invocation is still running, until it completes.
+ *
  * @param role who spoke
  * @param content what was said
  * @param createdAt when it was said
  * @param persistedAt when extraction consumed it, empty until it has
+ * @param failed whether this turn's model call failed, leaving it unanswered
  */
 public record MemoryMessage(
-    Role role, String content, Instant createdAt, Optional<Instant> persistedAt) {
+    Role role, String content, Instant createdAt, Optional<Instant> persistedAt, boolean failed) {
 
   /** Who produced a message. */
   public enum Role {
@@ -48,6 +56,12 @@ public record MemoryMessage(
     Objects.requireNonNull(persistedAt, "persistedAt");
   }
 
+  /** A turn that has not failed: the shape every message had before #296. */
+  public MemoryMessage(
+      Role role, String content, Instant createdAt, Optional<Instant> persistedAt) {
+    this(role, content, createdAt, persistedAt, false);
+  }
+
   public static MemoryMessage user(String content, Instant at) {
     return new MemoryMessage(Role.USER, content, at, Optional.empty());
   }
@@ -62,10 +76,28 @@ public record MemoryMessage(
 
   /** The same message, marked as consumed by extraction at {@code at}. */
   public MemoryMessage markPersisted(Instant at) {
-    return new MemoryMessage(role, content, createdAt, Optional.of(at));
+    return new MemoryMessage(role, content, createdAt, Optional.of(at), failed);
+  }
+
+  /** The same message, marked as a turn whose model call failed (#296). */
+  public MemoryMessage markFailed() {
+    return new MemoryMessage(role, content, createdAt, persistedAt, true);
   }
 
   public boolean isPersisted() {
     return persistedAt.isPresent();
+  }
+
+  /** Whether this turn's model call failed: see the class documentation. */
+  public boolean isFailed() {
+    return failed;
+  }
+
+  /**
+   * Whether {@code other} is the same spoken turn: the same role, words and time, whatever
+   * extraction or a failure has since recorded about it.
+   */
+  public boolean isSameTurnAs(MemoryMessage other) {
+    return role == other.role && content.equals(other.content) && createdAt.equals(other.createdAt);
   }
 }

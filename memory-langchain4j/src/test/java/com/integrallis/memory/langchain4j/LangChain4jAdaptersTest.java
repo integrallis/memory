@@ -566,21 +566,8 @@ class LangChain4jAdaptersTest {
     assertThat(captured(SESSION)).hasSize(4);
   }
 
-  @ParameterizedTest
-  @MethodSource("modes")
-  void theUsersTurnIsKeptEvenWhenTheModelNeverAnswers(Mode mode) {
-    var capture = capture(mode).build();
-    var assistant =
-        assistant(capture, new ScriptedModel().answering(new IllegalStateException("model down")));
-
-    assertThatThrownBy(() -> assistant.chat("acme/jordan/s1", "I moved to Lisbon."))
-        .hasMessageContaining("model down");
-
-    assertThat(captured(SESSION))
-        .singleElement()
-        .extracting(MemoryMessage::content)
-        .isEqualTo("I moved to Lisbon.");
-  }
+  // A failed invocation (#296) is FailedModelCallTest's: the user's turn
+  // is no longer left unanswered in working memory.
 
   /** A tool the model calls in the tool-loop test. */
   static final class Weather {
