@@ -44,7 +44,7 @@ import org.junit.jupiter.api.io.TempDir;
  * every touching recall had staged work: the touch re-published each returned record, unchanged, to
  * the vector index. A recall now writes no generation; a write still writes exactly one, before it
  * returns, so nothing about write durability changed. And a collection whose retained generations
- * are all damaged is quarantined and rebuilt from the document store rather than opening silently
+ * are all damaged is discarded and rebuilt from the document store rather than opening silently
  * empty.
  */
 class VectorCommitCadenceTest {
@@ -121,7 +121,7 @@ class VectorCommitCadenceTest {
   }
 
   @Test
-  @DisplayName("damaged retained generations: quarantined, rebuilt from the records, writes go on")
+  @DisplayName("damaged retained generations: discarded, rebuilt from the records, writes go on")
   void damagedGenerationsRebuildFromTheDocumentStore(@TempDir Path dir) throws Exception {
     var root = dir.resolve("vectors");
     var log = dir.resolve("memories.log");
@@ -151,7 +151,18 @@ class VectorCommitCadenceTest {
     var index = MemoryServerConfig.vectorsIndex(EMBEDDER, 2, dir.toString(), false);
     try (var store = new MemoryStore(new FileDocumentStore(log), index, new Bm25TextIndex())) {
       assertThat(index.diagnostics()).containsEntry("damageRecoveries", "1");
-      assertThat(Files.isDirectory(dir.resolve("vectors-quarantine"))).isTrue();
+      assertThat(Path.of(index.diagnostics().get("damageReport"))).isRegularFile();
+      // No discarded generation's text is left anywhere but the document store, which erasure
+      // reaches (#339 review B2).
+      try (var walk = Files.walk(dir)) {
+        for (var file : walk.filter(Files::isRegularFile).toList()) {
+          if (!file.equals(log)) {
+            assertThat(Files.readString(file, java.nio.charset.StandardCharsets.ISO_8859_1))
+                .as(file.toString())
+                .doesNotContain("memory number");
+          }
+        }
+      }
       // What the server's boot does (MemoryServerConfig: reindexAll when there is a data
       // directory): every record the document store holds goes back into the rebuilt index.
       assertThat(store.reindex(store.segments(), EMBEDDER::embed)).isEqualTo(6);

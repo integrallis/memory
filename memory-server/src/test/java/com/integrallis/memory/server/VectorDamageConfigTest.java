@@ -15,8 +15,8 @@
  */
 package com.integrallis.memory.server;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
@@ -101,11 +101,11 @@ class VectorDamageConfigTest {
   @Autowired private MockMvc mvc;
 
   @Test
-  @DisplayName("/config reports the damage recovery, what was quarantined and where")
+  @DisplayName("/config reports the damage recovery, what was discarded and the report's path")
   void damageRecoveryIsReported() throws Exception {
     mvc.perform(get("/api/v1/config"))
         .andExpect(jsonPath("$.data['vectors.damageRecoveries']", is("1")))
-        .andExpect(jsonPath("$.data['vectors.generationsQuarantined']", is("3")))
-        .andExpect(jsonPath("$.data['vectors.quarantineDirectory']", startsWith("/")));
+        .andExpect(jsonPath("$.data['vectors.generationsDiscarded']", is("3")))
+        .andExpect(jsonPath("$.data['vectors.damageReport']", containsString("vectors-damage")));
   }
 }

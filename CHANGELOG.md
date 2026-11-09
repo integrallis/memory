@@ -121,17 +121,23 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     leaves every file byte-identical. That prune deletes generations itself and so assumes no
     other process has the collection open, which memory-server (sole process on its data
     directory) and the CLI (`StoreLock`) guarantee.
-  - **Damaged generations are quarantined, not served silently empty.** When no retained
+  - **Damaged generations are discarded and rebuilt, not served silently empty.** When no retained
     generation can be read, vectors 0.1.32 bootstraps an empty `gen-0`. Before the pruner that
     failed loudly because `gen-0` existed; with it pruned the collection opened empty and later
-    commits failed when they reached a damaged directory's number. Opening now treats any
-    generation directory above the recovered one as damage: it moves every generation directory
-    and `CURRENT` to `vectors-quarantine/<UTC time>/` beside the collection, logs a WARNING,
-    reopens the collection empty, and reports it on `/config` (`vectors.damageRecoveries`,
-    `vectors.generationsQuarantined`, `vectors.quarantineDirectory`). The server's boot `reindexAll`, and the CLI's segment
-    reindex, then re-embed every record from the document store. A walked-back generation is
-    quarantined too, because it is behind the document store and can still hold forgotten or
-    erased records. The quarantine directory is kept for diagnosis and is not cleaned up.
+    commits failed when they reached a damaged directory's number. Opening now checks every
+    generation directory above the one vectors served with vectors' own validation (manifest
+    self-checksum, generation number, and each payload's length and CRC-32).
+    - **All readable:** that is a crash between vectors' rename of `gen-N` and its `CURRENT`
+      write, not damage. `CURRENT` is removed and vectors' recovery serves the newest valid
+      generation. Nothing is discarded (`vectors.unpublishedGenerationsAdopted` on `/config`).
+    - **Any unreadable:** the collection is discarded and rebuilt from the document store, the
+      readable generation vectors chose included, because a walked-back generation can still hold
+      forgotten or erased records. No record text is kept: a JSON report of manifest numbers,
+      sizes and checksums is written to `vectors-damage/` beside the collection, the generation
+      directories are deleted (staged, so a crash mid-delete is finished at the next open), and a
+      WARNING is logged. `/config` shows `vectors.damageRecoveries`,
+      `vectors.generationsDiscarded` and `vectors.damageReport`. The server's boot `reindexAll`,
+      and the CLI's segment reindex, then re-embed every record from the document store.
   - **Measured** on LongMemEval-S and HotpotQA, write-heavy and recall-heavy: recalls create 0
     generations, 2 directories remain (99% fewer bytes), and all 816 recall rankings are
     byte-identical to main. Writes are unchanged: each still commits one whole generation before it

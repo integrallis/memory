@@ -25,6 +25,7 @@ import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.vectors.core.SimilarityFunction;
 import com.integrallis.vectors.db.VectorCollection;
 import com.integrallis.vectors.db.storage.FileFormat;
+import com.integrallis.vectors.db.storage.GenerationDirectory;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -42,8 +43,8 @@ import org.junit.jupiter.api.io.TempDir;
  * ever deleted one: after 200 operations at 10^3 records a store held 202 or 203 generation
  * directories (E129). The collection now runs vectors' own pruner, which keeps the current
  * generation and {@code RETAINED_GENERATIONS - 1} predecessors and never deletes one a reader still
- * holds, prunes once more when a writer closes it, and quarantines generations it cannot read
- * rather than opening silently empty under them.
+ * holds, prunes once more when a writer closes it, and discards generations it cannot read rather
+ * than opening silently empty under them.
  */
 class GenerationRetentionTest {
 
@@ -174,36 +175,33 @@ class GenerationRetentionTest {
   }
 
   @Test
-  @DisplayName("damaged generations are quarantined, reported, and writes continue past them")
-  void damagedGenerationsAreQuarantined(@TempDir Path dir) throws Exception {
+  @DisplayName(
+      "damaged generations: discarded with a content-free report, writes continue past them")
+  void damagedGenerationsAreDiscarded(@TempDir Path dir) throws Exception {
     var root = dir.resolve("vectors");
     try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
       for (var i = 0; i < 6; i++) {
         index.upsert(record("m" + i), new float[] {1, i});
         index.commit();
       }
-      // The state the review reproduced: only the retained generations left, gen-0 among the
-      // pruned.
-      assertThat(awaitAtMost(root, VectorCollectionIndex.RETAINED_GENERATIONS))
-          .isLessThanOrEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS);
     }
+    // Closing after those writes left the retained generations only, gen-0 among the pruned: the
+    // state the review reproduced.
+    assertThat(generations(root)).isLessThanOrEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS);
     damageEveryGeneration(root);
 
     try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
       // vectors finds no readable generation and bootstraps an empty gen-0 under the two damaged
-      // ones. That is not silent here: all three are moved aside and the opening says so.
+      // ones. That is not silent here: all three are discarded and the opening says so.
       var report = reopened.diagnostics();
       assertThat(report).containsEntry("damageRecoveries", "1");
-      assertThat(report).containsEntry("generationsQuarantined", "3");
-      var quarantine = Path.of(report.get("quarantineDirectory"));
-      assertThat(quarantine).startsWith(dir.resolve("vectors-quarantine"));
-      try (var moved = Files.list(quarantine)) {
-        assertThat(moved.map(p -> p.getFileName().toString()))
-            .filteredOn(name -> name.startsWith(FileFormat.GENERATION_DIR_PREFIX))
-            .hasSize(3)
-            .contains(FileFormat.generationDirName(0));
-      }
-      // Empty, and known to be: the caller rebuilds it from its system of record.
+      assertThat(report).containsEntry("generationsDiscarded", "3");
+      var written = Path.of(report.get("damageReport"));
+      assertThat(written).startsWith(dir.resolve("vectors-damage")).isRegularFile();
+      assertThat(Files.readString(written)).contains("\"valid\": false");
+      // Nothing that held record text survives anywhere under the data directory (#339 review B2:
+      // an erasure would otherwise certify PURGED over it).
+      assertThat(filesContaining(dir, "memory m")).isEmpty();
       assertThat(reopened.size()).isZero();
       // The repro failed at its fourth commit, colliding with a damaged directory; these go past
       // every number the damaged collection had used.
@@ -217,6 +215,79 @@ class GenerationRetentionTest {
       assertThat(again.size()).isEqualTo(10);
       assertThat(again.diagnostics()).containsEntry("damageRecoveries", "0");
     }
+  }
+
+  @Test
+  @DisplayName("a valid generation above CURRENT (crash before the pointer write) is adopted")
+  void unpublishedValidGenerationIsAdopted(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+      for (var i = 0; i < 3; i++) {
+        index.upsert(record("m" + i), new float[] {1, i});
+        index.commit();
+      }
+    }
+    var newest = GenerationDirectory.readCurrent(root);
+    // vectors renames gen-N into place and only then rewrites CURRENT; a crash between the two
+    // leaves CURRENT naming N-1 with both generations intact.
+    GenerationDirectory.writeCurrentAtomic(root, newest - 1);
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(reopened.diagnostics())
+          .containsEntry("damageRecoveries", "0")
+          .containsEntry("generationsDiscarded", "0")
+          .containsEntry("unpublishedGenerationsAdopted", "1");
+      assertThat(reopened.size()).isEqualTo(3);
+      assertThat(GenerationDirectory.readCurrent(root)).isEqualTo(newest);
+      assertThat(Files.exists(dir.resolve("vectors-damage"))).isFalse();
+      // And the next commit does not collide with the generation that was unpublished.
+      reopened.upsert(record("m3"), new float[] {1, 3});
+      reopened.commit();
+      assertThat(reopened.size()).isEqualTo(4);
+    }
+  }
+
+  @Test
+  @DisplayName("a discard interrupted by a crash is finished at the next open")
+  void interruptedDiscardIsFinished(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+      index.upsert(record("m0"), new float[] {1, 0});
+      index.commit();
+    }
+    // What a crash mid-discard leaves: a generation moved to the staging area, not yet deleted.
+    var staging = dir.resolve("vectors-damage").resolve("discarding");
+    Files.createDirectories(staging.resolve("gen-0000000000000007"));
+    Files.writeString(staging.resolve("gen-0000000000000007").resolve("metadata.bin"), "memory m9");
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(Files.exists(staging)).isFalse();
+      assertThat(filesContaining(dir, "memory m9")).isEmpty();
+      assertThat(reopened.size()).isEqualTo(1);
+    }
+  }
+
+  /** Every regular file under {@code root} whose raw bytes contain {@code text} as UTF-8. */
+  static java.util.List<Path> filesContaining(Path root, String text) throws IOException {
+    var needle = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    try (var walk = Files.walk(root)) {
+      return walk.filter(Files::isRegularFile).filter(file -> contains(file, needle)).toList();
+    }
+  }
+
+  private static boolean contains(Path file, byte[] needle) {
+    byte[] bytes;
+    try {
+      bytes = Files.readAllBytes(file);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    for (var i = 0; i + needle.length <= bytes.length; i++) {
+      if (java.util.Arrays.equals(bytes, i, i + needle.length, needle, 0, needle.length)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @Test
