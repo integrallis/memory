@@ -125,6 +125,68 @@ public final class ClaimTrunk {
   }
 
   /**
+   * The one filter every stored trunk is compacted under (#267, E128 arm d): a claim enters a trunk
+   * unless it was removed. Superseded and contradicted claims stay, as history. Shared by a rebuild
+   * ({@code POST /trunks}) and by the re-derivation after a removal ({@link #rederiveCiting}), so a
+   * rebuild never brings back what a removal took out.
+   */
+  public static boolean notRemoved(MemoryRecord record) {
+    return !removed(record);
+  }
+
+  /**
+   * The end time a narration shows for a claim (#267, owner decision 2026-11-09): the earliest of
+   * its closing claims whose cause was not itself removed, or empty when it has none.
+   *
+   * <p>A claim closed by a replacement that was later deleted, forgotten or erased stays closed,
+   * since the removal does not make it current again, but showing when it ended would show that a
+   * replacement existed. So the closing claims a removed record caused are left out. A closing
+   * claim's cause is the record its {@code causeContentHash} names, found through the store's
+   * content-hash lookup; when the hash names no record, or the claim carries none and is a
+   * supersession or a contradiction, the claim's {@link MemoryStore#SUPERSEDED_BY_KEY} names it. A
+   * closing claim whose cause cannot be found either way (an expiry, a staleness date, a bare
+   * retraction of this claim) is kept: nothing about it points at another record.
+   */
+  public static java.util.Optional<Instant> shownEnd(MemoryStore store, MemoryRecord claim) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(claim, "claim");
+    Instant end = null;
+    for (var closing : claim.validity().invalidations()) {
+      if (causedByRemoved(store, claim, closing)) {
+        continue;
+      }
+      if (end == null || closing.at().isBefore(end)) {
+        end = closing.at();
+      }
+    }
+    return java.util.Optional.ofNullable(end);
+  }
+
+  private static boolean causedByRemoved(
+      MemoryStore store,
+      MemoryRecord claim,
+      com.integrallis.memory.api.temporal.InvalidationClaim closing) {
+    if (closing.causeContentHash().isPresent()) {
+      var causes =
+          store.withContentHash(claim.scope(), closing.causeContentHash().get()).stream()
+              .filter(cause -> !cause.id().equals(claim.id()))
+              .toList();
+      if (!causes.isEmpty()) {
+        return causes.stream().allMatch(ClaimTrunk::removed);
+      }
+    } else if (closing.reason() != com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED
+        && closing.reason()
+            != com.integrallis.memory.api.temporal.InvalidationReason.CONTRADICTED) {
+      return false;
+    }
+    var successor = claim.metadata().get(MemoryStore.SUPERSEDED_BY_KEY);
+    if (successor == null || successor.isBlank()) {
+      return false;
+    }
+    return store.get(claim.scope(), successor).map(ClaimTrunk::removed).orElse(false);
+  }
+
+  /**
    * Retires every current trunk of the segment whose {@code derivedFrom} names one of {@code
    * removedIds}, under a {@code SOURCE_RETIRED} claim (E127), whatever the store's derived-source
    * policy; nothing is deleted. Found through the source-to-derived index, not a scan. Returns the
@@ -159,6 +221,124 @@ public final class ClaimTrunk {
       }
     }
     return List.copyOf(retired);
+  }
+
+  /**
+   * What {@link #rederiveCiting} did.
+   *
+   * @param retired the trunks retired because they cited a removed claim
+   * @param written the trunks written in their place and admitted
+   * @param notAdmitted re-derived trunks the store did not admit (an exact duplicate of a current
+   *     trunk, or a refusal)
+   * @param claimsRead claim records read to re-derive
+   */
+  public record Rederived(
+      List<String> retired, List<String> written, int notAdmitted, int claimsRead) {
+
+    /** Nothing cited a removed claim. */
+    public static final Rederived NONE = new Rederived(List.of(), List.of(), 0, 0);
+
+    public Rederived {
+      retired = List.copyOf(retired);
+      written = List.copyOf(written);
+    }
+  }
+
+  /**
+   * Makes the segment's trunks forget-safe after a removal (#267, E128 arm d, owner decision
+   * 2026-11-09). Of {@code ids}, only the claims that were removed ({@link #removed}) count; a
+   * superseded or contradicted claim is history and changes nothing here. Every current trunk whose
+   * {@code derivedFrom} names one is retired ({@link #retireCiting}), and then written again under
+   * the same anchor from its cited claims that pass {@link #notRemoved}, in the same order, through
+   * {@code admit}. A trunk left with no claim is not written again.
+   *
+   * <p>E128 measured this design in a harness prototype on MemoryAgentBench and LongMemEval-S: no
+   * current trunk cited or narrated a removed claim afterwards, every still-current claim stayed
+   * covered, and it wrote about 1/1,100 of a full rebuild per {@code DELETE}.
+   *
+   * @param ids the memories just closed; the ones not removed are ignored
+   * @param at when the removal happened: the retirement's time and the narration's "now"
+   * @param writerId who the retirement claims name
+   * @param admit how a re-derived trunk is stored (the facade's secured admission)
+   */
+  public static Rederived rederiveCiting(
+      MemoryStore store,
+      MemoryScope scope,
+      java.util.Collection<String> ids,
+      Instant at,
+      String writerId,
+      java.util.function.Function<
+              MemoryRecord, com.integrallis.memory.api.admission.AdmissionDecision>
+          admit) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(ids, "ids");
+    Objects.requireNonNull(at, "at");
+    Objects.requireNonNull(admit, "admit");
+    var removedIds = new ArrayList<String>();
+    for (var id : ids) {
+      store.get(scope, id).filter(ClaimTrunk::removed).ifPresent(r -> removedIds.add(r.id()));
+    }
+    if (removedIds.isEmpty()) {
+      return Rederived.NONE;
+    }
+    var retired = retireCiting(store, scope, removedIds, at, writerId);
+    var written = new ArrayList<String>();
+    var notAdmitted = 0;
+    var claimsRead = 0;
+    for (var trunkId : retired) {
+      var trunk = store.get(scope, trunkId).orElseThrow();
+      var kept = new ArrayList<MemoryRecord>();
+      for (var source : com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk)) {
+        claimsRead++;
+        store.get(scope, source).filter(ClaimTrunk::notRemoved).ifPresent(kept::add);
+      }
+      if (kept.isEmpty()) {
+        continue;
+      }
+      var anchor = key(trunk.metadata().getOrDefault(ANCHOR_KEY, ""));
+      var replacement =
+          toRecord(
+              describe(anchor, kept, at, claim -> shownEnd(store, claim)),
+              trunk.scope(),
+              "trunk-" + java.util.UUID.randomUUID(),
+              at);
+      if (admit.apply(replacement)
+          instanceof com.integrallis.memory.api.admission.AdmissionDecision.Admitted) {
+        written.add(replacement.id());
+      } else {
+        notAdmitted++;
+      }
+    }
+    return new Rederived(retired, written, notAdmitted, claimsRead);
+  }
+
+  /**
+   * A trunk as the record it is stored as: the narration as content; {@code derivedFrom}, anchor,
+   * entity and predicate inventory, history, churn and trust as metadata; and {@code CONSOLIDATION}
+   * as its write authority, since a trunk is this system's own derivation (#22). The one place a
+   * rebuild and a re-derivation build the record.
+   */
+  public static MemoryRecord toRecord(Trunk trunk, MemoryScope scope, String id, Instant at) {
+    Objects.requireNonNull(trunk, "trunk");
+    var metadata = new LinkedHashMap<String, String>();
+    metadata.put(
+        com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY,
+        String.join(",", trunk.sourceIds()));
+    metadata.put(ANCHOR_KEY, trunk.anchor());
+    // Written for the audit trail and for a pre-filter that does not exist yet: the entities
+    // filter still trims after retrieval, so these are not yet what makes a trunk findable. The
+    // header line in the narrative is. Recorded so the distinction is not mistaken for a
+    // measurement of the metadata.
+    metadata.put(ENTITIES_KEY, String.join(",", trunk.entities()));
+    metadata.put(PREDICATES_KEY, String.join(",", trunk.predicates()));
+    metadata.put(HAS_HISTORY_KEY, String.valueOf(trunk.hasHistory()));
+    metadata.put(CHURN_KEY, String.valueOf(trunk.churn()));
+    metadata.put(TRUST_KEY, trunk.trust().declared());
+    metadata.put(
+        com.integrallis.memory.api.provenance.WriteAuthority.KEY,
+        com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION.name());
+    return MemoryRecord.create(id, scope, TRUNK_TYPE, trunk.narrative(), metadata, at);
   }
 
   /**
@@ -223,7 +403,8 @@ public final class ClaimTrunk {
    * @param scope which segment
    * @param maxHops how far from the anchor a claim may sit and still belong to its trunk
    * @param maxClaims the largest trunk to build, so one hub entity cannot swallow the corpus
-   * @param asOf the instant "current" is judged against in the narration
+   * @param asOf the instant "current" is judged against in the narration; removed claims are left
+   *     out ({@link #notRemoved})
    */
   public static List<Trunk> compact(
       MemoryStore store, MemoryScope scope, int maxHops, int maxClaims, Instant asOf) {
@@ -243,13 +424,14 @@ public final class ClaimTrunk {
       int maxHops,
       int maxClaims,
       Instant asOf) {
-    return compact(store, scope, strategy, maxHops, maxClaims, asOf, record -> true);
+    return compact(store, scope, strategy, maxHops, maxClaims, asOf, ClaimTrunk::notRemoved);
   }
 
   /**
    * Compacts only the claims {@code included} admits: the form a caller uses when a trunk will be
    * readable more widely than some of the segment's claims, so a trunk never narrates a claim its
-   * readers may not see (#233).
+   * readers may not see (#233). Nothing else is filtered: a caller that stores the trunks includes
+   * {@link #notRemoved} in {@code included}, as the shorter overloads do.
    *
    * @param included which records may enter a trunk
    */
@@ -333,14 +515,22 @@ public final class ClaimTrunk {
         }
       }
       if (!claims.isEmpty()) {
-        trunks.add(describe(anchor, claims, asOf));
+        trunks.add(describe(anchor, claims, asOf, claim -> shownEnd(store, claim)));
       }
     }
     return List.copyOf(trunks);
   }
 
-  /** Builds the trunk and the inventory a reader navigates it by. */
-  private static Trunk describe(String anchor, List<MemoryRecord> claims, Instant asOf) {
+  /**
+   * Builds the trunk and the inventory a reader navigates it by. Churn counts the closed claims
+   * narrated with an end time: one whose only closer was removed shows none, and counting it would
+   * show that something replaced it (#267).
+   */
+  private static Trunk describe(
+      String anchor,
+      List<MemoryRecord> claims,
+      Instant asOf,
+      java.util.function.Function<MemoryRecord, java.util.Optional<Instant>> ends) {
     var entities = new LinkedHashSet<String>();
     var predicates = new LinkedHashSet<String>();
     var churn = 0;
@@ -350,14 +540,14 @@ public final class ClaimTrunk {
       entities.add(key(claim.metadata().get(ClaimGraph.SUBJECT_KEY)));
       entities.add(key(claim.metadata().get(ClaimGraph.OBJECT_KEY)));
       predicates.add(claim.metadata().get(ClaimGraph.PREDICATE_KEY));
-      if (!claim.validity().isValidAt(asOf)) {
+      if (!claim.validity().isValidAt(asOf) && ends.apply(claim).isPresent()) {
         churn++;
       }
     }
     return new Trunk(
         anchor,
         claims,
-        narrate(anchor, claims, asOf),
+        narrate(anchor, claims, asOf, ends),
         List.copyOf(entities),
         List.copyOf(predicates),
         churn,
@@ -396,12 +586,18 @@ public final class ClaimTrunk {
    * strategy; but narrating those claims instead of listing them as standalone records costs <b>33%
    * fewer tokens</b> for identical content (E50). So the walk keeps its budget and its
    * query-derived depth, and hands what it found to this.
+   *
+   * @param store where the claims live, read to date a closed claim by {@link #shownEnd}
    */
-  public static String narrateClaims(String anchor, List<MemoryRecord> claims, Instant asOf) {
+  public static String narrateClaims(
+      MemoryStore store, String anchor, List<MemoryRecord> claims, Instant asOf) {
+    Objects.requireNonNull(store, "store");
     Objects.requireNonNull(anchor, "anchor");
     Objects.requireNonNull(claims, "claims");
     Objects.requireNonNull(asOf, "asOf");
-    return claims.isEmpty() ? "" : narrate(key(anchor), List.copyOf(claims), asOf);
+    return claims.isEmpty()
+        ? ""
+        : narrate(key(anchor), List.copyOf(claims), asOf, claim -> shownEnd(store, claim));
   }
 
   /**
@@ -410,8 +606,16 @@ public final class ClaimTrunk {
    * <p>A property whose value changed reads as a history rather than as a contradiction, which is
    * the point — a retriever handing a model two claims that disagree has given it a puzzle, while
    * one line saying which held when has given it an answer.
+   *
+   * <p>A closed claim reads {@code [until t]} with the end {@code ends} gives it, or {@code [not
+   * current]} when it gives none: a claim whose replacement was removed stays closed, and neither
+   * the replacement nor when it took over is shown (#267).
    */
-  private static String narrate(String anchor, List<MemoryRecord> claims, Instant asOf) {
+  private static String narrate(
+      String anchor,
+      List<MemoryRecord> claims,
+      Instant asOf,
+      java.util.function.Function<MemoryRecord, java.util.Optional<Instant>> ends) {
     // Grouped by the pair that identifies a claim, so a changed value lines up as a sequence.
     var byProperty = new LinkedHashMap<String, List<MemoryRecord>>();
     for (var claim : claims) {
@@ -470,7 +674,12 @@ public final class ClaimTrunk {
         if (validity.isValidAt(asOf)) {
           out.append(" [current]");
         } else {
-          out.append(" [until ").append(day(validity.validTo())).append(']');
+          var end = ends.apply(claim);
+          if (end.isPresent()) {
+            out.append(" [until ").append(day(end.get())).append(']');
+          } else {
+            out.append(" [not current]");
+          }
         }
       }
       out.append('\n');
