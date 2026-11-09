@@ -258,7 +258,17 @@ public final class ErasurePurge implements AutoCloseable {
       }
       var at = clock.instant();
       var purged = new ArrayList<ErasureCertificate>(pending.size());
+      // Compare-and-set against the state snapshotted: an entry that changed meanwhile (the
+      // restore guard made it pending again with a fresh deadline) is left as it now is.
+      var now = new java.util.HashMap<String, ErasureCertificate>();
+      for (var entry : ledger.entries()) {
+        now.put(com.integrallis.memory.api.erasure.ErasureLedger.identityOf(entry), entry);
+      }
       for (var certificate : pending) {
+        if (!certificate.equals(
+            now.get(com.integrallis.memory.api.erasure.ErasureLedger.identityOf(certificate)))) {
+          continue;
+        }
         var done = certificate.purged(at);
         ledger.record(done);
         purged.add(done);
@@ -299,7 +309,15 @@ public final class ErasurePurge implements AutoCloseable {
    * brought back, then anything past its deadline is purged at once, and the rest is scheduled.
    */
   public Resume resume() {
-    var restored = erasing(this::guard);
+    int restored;
+    // The guard runs between passes, never alongside one, so a pass cannot record purged an entry
+    // the guard has just made pending again.
+    passLock.lock();
+    try {
+      restored = erasing(this::guard);
+    } finally {
+      passLock.unlock();
+    }
     var ledger = engine.erasureLedger();
     var now = clock.instant();
     var late = 0;

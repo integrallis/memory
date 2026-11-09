@@ -188,6 +188,16 @@ through that pass even if the rewrite happened to see its deletions, and is purg
 (`AsyncErasurePurgeTest.anErasureDuringARunningPassReturnsAtOnceAndIsPurgedOnlyByTheNextPass`,
 with the pass held open by a hook: the erasure returns in under a second).
 
+A pass never undoes an erasure or a forget that lands inside one of its rewrites: the vector
+index's extra commit writes a placeholder carrying no record data, never a record's document read
+back from the collection (`ErasureCompactionTest.anErasureAndAForgetInsideTheCompactionAreNotUndone`);
+a journal redaction and its `EXCISED` line are written in one step under the journal's lock, and a
+rewrite keeps a segment hidden for the next purge when that segment's `EXCISED` line was written
+after the rewrite's snapshot; and the pass records purged only the entries it snapshotted that are
+still unchanged, while the restore guard never runs alongside a pass
+(`AsyncErasurePurgeTest.anErasureInsideEachRewriteStaysPendingAndIsPurgedByTheNextPass`,
+`anEntryChangedDuringThePassIsNotRecordedPurged`).
+
 **Lock order.** The purge lock, then the segment's session exclusion, then the store's write lock,
 on every path. `Memory.erase` takes them in that order; calling it while holding the segment's
 exclusion is refused, and memory-server's route erases its own stores through `alsoErase`, inside

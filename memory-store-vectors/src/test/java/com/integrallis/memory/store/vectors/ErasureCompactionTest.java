@@ -104,6 +104,50 @@ class ErasureCompactionTest {
     }
   }
 
+  /**
+   * An erasure and a forget that land inside the compaction, between the collection's compaction
+   * and the extra commit that pushes the old generations out, are not undone: the compaction never
+   * writes a record's document again, so the erased document stays deleted (not resurrected, its
+   * text in no generation once a later compaction runs) and the forgotten one stays closed.
+   */
+  @Test
+  void anErasureAndAForgetInsideTheCompactionAreNotUndone(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    var erased = record("erased-mid-pass", "Quillfeather7Z9");
+    var forgotten = record("forgotten-mid-pass", "Zanzibarite88");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(erased, new float[] {1, 0, 0});
+      index.upsert(forgotten, new float[] {0.9f, 0.1f, 0});
+      index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
+      index.commit();
+      index.compactionHooks(
+          () -> {
+            index.delete("erased-mid-pass");
+            index.upsertRecord(forgotten.invalidate(T0.plusSeconds(10)));
+            index.commit();
+          });
+
+      index.compact();
+
+      assertThat(index.contains("erased-mid-pass")).as("resurrected").isFalse();
+      var validNow =
+          index.search(new float[] {1, 0, 0}, 5, MemoryFilter.any().validAt(T0.plusSeconds(20)));
+      assertThat(validNow.stream().map(ScoredId::id)).doesNotContain("forgotten-mid-pass");
+      index.compactionHooks(() -> {});
+      index.compact();
+      assertThat(generationsHolding(root, "Quillfeather7Z9")).isEmpty();
+    }
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
+      assertThat(reopened.contains("erased-mid-pass")).isFalse();
+      assertThat(
+              reopened
+                  .search(new float[] {1, 0, 0}, 5, MemoryFilter.any().validAt(T0.plusSeconds(20)))
+                  .stream()
+                  .map(ScoredId::id))
+          .doesNotContain("forgotten-mid-pass");
+    }
+  }
+
   @Test
   void anEmptiedCollectionIsCompactedCleanAndHoldsNoPlaceholder(@TempDir Path dir)
       throws Exception {

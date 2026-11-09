@@ -551,6 +551,9 @@ public final class VectorCollectionIndex implements VectorIndex {
       var hits = collection.search(request).hits();
       var scored = new ArrayList<ScoredId>(hits.size());
       for (var hit : hits) {
+        if (PLACEHOLDER_ID.equals(hit.id())) {
+          continue; // the erasure purge's placeholder, live for an instant (#317)
+        }
         scored.add(new ScoredId(hit.id(), cosine(unitQuery, hit)));
       }
       // The order and tie-break of BruteForceVectorIndex, so the two answer alike wherever the
@@ -713,29 +716,43 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   /**
-   * Commits one more generation holding nothing deleted, so the generation before the compacted one
-   * leaves the retention window: one live document is written again as it is, or, in an empty
-   * collection, a placeholder is written and deleted, which leaves no document at all.
+   * Commits one more generation, so the generation before the compacted one leaves the retention
+   * window: a placeholder carrying no record data is written and committed, then deleted and
+   * committed.
+   *
+   * <p>It never writes a record's document again. A re-upsert of a document read from the
+   * collection would race an erasure or a forget landing mid-pass (they take no lock this method
+   * could share): the stale copy would undo the deletion or the closing, durably, and the purge
+   * would then certify it. vectors' {@code commit()} writes nothing when nothing is staged, so the
+   * placeholder is the smallest write that produces a generation. It is never returned by {@link
+   * #search}.
    */
   private void pushOutOfRetention() {
-    var live = collection.documents();
-    if (!live.isEmpty()) {
-      collection.upsert(live.getFirst());
-      collection.commit();
-      return;
-    }
     var placeholder = new float[dimension];
     placeholder[0] = 1;
     collection.upsert(new Document(PLACEHOLDER_ID, placeholder, "", Map.of()));
+    afterCompaction.run();
     collection.commit();
     collection.delete(PLACEHOLDER_ID);
     collection.commit();
   }
 
-  /** Written and deleted in one pass; it never stays in the collection. */
+  /** Written and deleted by the erasure purge's extra commit; never a memory, never returned. */
   private static final String PLACEHOLDER_ID = "memory.erasure-purge.placeholder";
 
   private static final java.time.Duration PRUNE_POLL = java.time.Duration.ofMillis(100);
+
+  /** Test seam; a no-op unless {@link #compactionHooks} set it. */
+  private volatile Runnable afterCompaction = () -> {};
+
+  /**
+   * Test seam (#317): {@code afterCompaction} runs in {@link #compact()} after the collection has
+   * compacted, inside the step that writes the extra generation and before its commit, where an
+   * erasure or a forget arriving mid-pass lands. Not for production use.
+   */
+  public void compactionHooks(Runnable afterCompaction) {
+    this.afterCompaction = Objects.requireNonNull(afterCompaction, "afterCompaction");
+  }
 
   private volatile java.time.Duration pruneWait = java.time.Duration.ofSeconds(30);
 

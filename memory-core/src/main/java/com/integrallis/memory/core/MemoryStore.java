@@ -926,15 +926,14 @@ public final class MemoryStore implements AutoCloseable {
     if (stale == 0) {
       return 0;
     }
-    current.redact(segmentKey);
     if (lastExcised < 0) {
-      recordExcision(
-          erasure.segment(),
-          erasure.requestId(),
-          at,
-          "restore guard",
-          0,
-          java.util.OptionalInt.of(stale));
+      current.redactAndRecord(
+          segmentKey,
+          redacted ->
+              excisionEntry(
+                  erasure.segment(), erasure.requestId(), at, "restore guard", 0, redacted));
+    } else {
+      current.redact(segmentKey);
     }
     return stale;
   }
@@ -4267,8 +4266,9 @@ public final class MemoryStore implements AutoCloseable {
       commitIndexes();
     }
 
-    var redacted = redactJournal(segmentKey);
-    recordExcision(segment, requestId, at, issuedBy, erased, redacted);
+    // Redaction and its EXCISED line in one step under the journal's lock (#317): a purge pass
+    // running meanwhile never sees the one without the other.
+    var redacted = redactAndExcise(segment, requestId, at, issuedBy, erased);
     // Hidden now; on disk until the purge pass (#317). Recorded durably before the certificate is
     // returned, so a crash cannot lose the obligation the certificate states.
     var certificate =
@@ -4350,39 +4350,39 @@ public final class MemoryStore implements AutoCloseable {
     }
   }
 
-  /** Removes the segment's entries from the trail, or reports that it could not. */
-  private java.util.OptionalInt redactJournal(String segmentKey) {
+  /**
+   * Redacts the segment's journal lines and writes its {@code EXCISED} line as one step, or reports
+   * that the journal could not redact.
+   */
+  private java.util.OptionalInt redactAndExcise(
+      MemoryScope segment, String requestId, Instant at, String issuedBy, long erased) {
     var current = journal;
     if (current == null) {
-      // Never journalled, so there is nothing naming the subject -- a completed redaction of
-      // nothing, which is different from a redaction that failed.
       return java.util.OptionalInt.of(0);
     }
     try {
-      return current.redact(segmentKey);
+      return current.redactAndRecord(
+          segment.segmentKey(),
+          redacted -> excisionEntry(segment, requestId, at, issuedBy, erased, redacted));
     } catch (RuntimeException e) {
       return java.util.OptionalInt.empty();
     }
   }
 
   /**
-   * Writes the one entry that survives an erasure.
+   * The one entry that survives an erasure.
    *
-   * <p>Written <em>after</em> redaction, or it would be redacted by it. It carries no subject and
-   * no predicate: the fact of the erasure is what stays auditable, and its content is what was
-   * erased.
+   * <p>Written <em>after</em> redaction (in the same step, {@link #redactAndExcise}), or it would
+   * be redacted by it. It carries no subject and no predicate: the fact of the erasure is what
+   * stays auditable, and its content is what was erased.
    */
-  private void recordExcision(
+  private AdmissionJournal.Entry excisionEntry(
       MemoryScope segment,
       String requestId,
       Instant at,
       String issuedBy,
       long erased,
       java.util.OptionalInt redacted) {
-    var current = journal;
-    if (current == null) {
-      return;
-    }
     var detail =
         "erased "
             + erased
@@ -4393,17 +4393,16 @@ public final class MemoryStore implements AutoCloseable {
             + (redacted.isPresent()
                 ? "; journal redacted (" + redacted.getAsInt() + " entries)"
                 : "; JOURNAL NOT REDACTED -- entries naming this segment may remain");
-    current.record(
-        new AdmissionJournal.Entry(
-            nextSequence(segment),
-            at,
-            segment.segmentKey(),
-            requestId,
-            AdmissionJournal.Outcome.EXCISED,
-            java.util.Optional.empty(),
-            java.util.Optional.empty(),
-            java.util.Optional.empty(),
-            detail));
+    return new AdmissionJournal.Entry(
+        nextSequence(segment),
+        at,
+        segment.segmentKey(),
+        requestId,
+        AdmissionJournal.Outcome.EXCISED,
+        java.util.Optional.empty(),
+        java.util.Optional.empty(),
+        java.util.Optional.empty(),
+        detail);
   }
 
   /** The number of memories stored. */

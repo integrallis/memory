@@ -145,6 +145,13 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     erasures and works on that snapshot; an erasure arriving mid-pass does its immediate step at once
     and is purged by the next pass, never recorded purged by the running one. The journal keeps a
     segment redacted again mid-pass hidden for the next purge.
+  - **Nothing a pass does undoes a mid-pass erasure.** The vector index's extra commit writes a
+    placeholder with no record data instead of re-writing a live document (which could resurrect a
+    document erased or restore one forgotten mid-pass). `AdmissionJournal.redactAndRecord` writes a
+    redaction and its `EXCISED` line in one step, and a journal rewrite keeps a segment's marker
+    when its `EXCISED` line lands after the rewrite's snapshot. The pass records purged only
+    snapshotted entries still unchanged (compare-and-set), and the restore guard takes the pass
+    lock.
   - **One lock order.** The purge lock, then the segment's session exclusion, then the store's write
     lock. `Memory.erase` takes them in that order and refuses to run inside the segment's exclusion;
     memory-server's route erases its own stores through the new `Memory.erase(..., alsoErase)`.
