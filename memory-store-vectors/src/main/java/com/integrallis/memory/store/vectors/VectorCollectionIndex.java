@@ -1258,8 +1258,13 @@ public final class VectorCollectionIndex implements VectorIndex {
       if (current < 0) {
         return;
       }
+      beforePrune.run();
+      // Only generations older than the one CURRENT named: a commit running concurrently renames
+      // its new generation directory into place before it rewrites CURRENT, so a directory newer
+      // than CURRENT may be about to become current and must not be touched. Older ones are
+      // retired: CURRENT never moves backwards.
       for (var number : GenerationDirectory.listGenerationDirectories(root)) {
-        if (number != current) {
+        if (number < current) {
           GenerationDirectory.deleteRecursively(root.resolve(FileFormat.generationDirName(number)));
         }
       }
@@ -1268,6 +1273,14 @@ public final class VectorCollectionIndex implements VectorIndex {
       throw new UncheckedIOException(
           "cannot remove the earlier generations of the collection at " + root, e);
     }
+  }
+
+  /** A seam for the test that commits between reading CURRENT and pruning; nothing otherwise. */
+  private volatile Runnable beforePrune = () -> {};
+
+  /** Runs {@code hook} after {@link #compact()} reads CURRENT and before it prunes. */
+  void beforePrune(Runnable hook) {
+    this.beforePrune = Objects.requireNonNull(hook, "hook");
   }
 
   /**

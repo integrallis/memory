@@ -30,7 +30,6 @@ import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.api.store.DocumentStore;
 import com.integrallis.memory.core.MemoryStore;
-import com.integrallis.memory.core.codec.MemoryRecordCodec;
 import com.integrallis.memory.core.consolidation.Consolidation;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import java.io.IOException;
@@ -402,7 +401,7 @@ public final class StaleTierSweep {
         // whole-context globals, and MemoryStore.records materialises all of them at once.
         var records = new HashMap<String, MemoryRecord>();
         for (var key : documents.keysWithPrefix(RECORD_KEY_PREFIX)) {
-          var record = MemoryRecordCodec.decode(documents.get(key).orElseThrow());
+          var record = MemoryStore.decodeStored(documents.get(key).orElseThrow());
           if (record.scope().segmentKey().equals(scope.segmentKey())) {
             records.put(
                 record.id(),

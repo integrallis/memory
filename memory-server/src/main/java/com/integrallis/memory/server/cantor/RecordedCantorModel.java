@@ -66,6 +66,13 @@ public final class RecordedCantorModel implements CantorModel {
   private final int cap;
   private final String routingScope;
   private final ObjectMapper json;
+
+  /**
+   * The epoch each segment's receipts are erased up to (#317), at the top of the receipts directory
+   * so a restore of that directory rolls it back with the receipts. Opened on first use.
+   */
+  private com.integrallis.memory.server.ErasureWatermarks watermarks;
+
   private final HttpClient client =
       HttpClient.newBuilder()
           .connectTimeout(Duration.ofSeconds(5))
@@ -215,6 +222,33 @@ public final class RecordedCantorModel implements CantorModel {
       throw new IllegalStateException(
           "Model receipts of the erased segment could not be deleted; inspect " + segments, error);
     }
+  }
+
+  /** Erases the segment's receipts and records that they are erased up to {@code epoch} (#317). */
+  @Override
+  public synchronized int erase(MemoryScope scope, long epoch) {
+    var calls = erase(scope);
+    watermarks().raise(scope, epoch);
+    return calls;
+  }
+
+  /**
+   * The restore guard (#317): when the receipts' watermark for the segment is below {@code epoch},
+   * the receipts directory was restored from before that erasure, so every receipt it holds for the
+   * segment predates it; they are erased again and the watermark raised.
+   */
+  @Override
+  public synchronized int eraseRestored(MemoryScope scope, long epoch) {
+    if (watermarks().of(scope) >= epoch) return 0;
+    return erase(scope, epoch);
+  }
+
+  private com.integrallis.memory.server.ErasureWatermarks watermarks() {
+    if (watermarks == null) {
+      watermarks =
+          new com.integrallis.memory.server.ErasureWatermarks(directory.resolve("erasures.log"));
+    }
+    return watermarks;
   }
 
   private Path segmentDirectory(MemoryScope scope) {

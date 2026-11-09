@@ -278,6 +278,7 @@ public final class FileDocumentStore implements DocumentStore {
         try {
           writer.flush();
           appendTail(temp, mark);
+          beforeSwap.run();
           // Closed before the rename, so a platform that cannot replace an open file can too.
           writer.close();
           try {
@@ -330,12 +331,20 @@ public final class FileDocumentStore implements DocumentStore {
   /** Serialises compactions of this store; never held with {@link #writeLock} first. */
   private final Object compactLock = new Object();
 
-  /** A seam for the test that writes between the snapshot and the swap; nothing otherwise. */
+  /** Test seams; no-ops unless {@link #compactionHooks} set them. */
   private volatile Runnable afterSnapshot = () -> {};
 
-  /** Runs {@code hook} after each compaction's snapshot, with the write lock released. */
-  void afterSnapshot(Runnable hook) {
-    this.afterSnapshot = Objects.requireNonNull(hook, "hook");
+  private volatile Runnable beforeSwap = () -> {};
+
+  /**
+   * Test seam (#317): {@code afterSnapshot} runs after each compaction's snapshot, with the write
+   * lock released, where a concurrent write lands; {@code beforeSwap} runs once the temporary file
+   * is complete and forced and before it is renamed over the log, where a crash would strike. Not
+   * for production use.
+   */
+  public void compactionHooks(Runnable afterSnapshot, Runnable beforeSwap) {
+    this.afterSnapshot = Objects.requireNonNull(afterSnapshot, "afterSnapshot");
+    this.beforeSwap = Objects.requireNonNull(beforeSwap, "beforeSwap");
   }
 
   /**

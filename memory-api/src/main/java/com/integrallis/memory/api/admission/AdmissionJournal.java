@@ -813,6 +813,7 @@ public interface AdmissionJournal {
         }
         markers = java.util.Set.copyOf(redacting);
       }
+      afterSnapshot.run();
       try {
         // Only this purge replaces the file, and the stores' purge pass runs one at a time, so the
         // first `mark` bytes are stable while the lock is released: appends only extend the file.
@@ -872,6 +873,18 @@ public interface AdmissionJournal {
     }
 
     private long rewrites;
+
+    /** Test seam; a no-op unless {@link #purgeHooks} set it. */
+    private volatile Runnable afterSnapshot = () -> {};
+
+    /**
+     * Test seam (#317): {@code afterSnapshot} runs after {@link #purgeRedactions()} has noted where
+     * the file ends, with the lock released, where a concurrent journal line lands. Not for
+     * production use.
+     */
+    public void purgeHooks(Runnable afterSnapshot) {
+      this.afterSnapshot = Objects.requireNonNull(afterSnapshot, "afterSnapshot");
+    }
 
     /** How many times {@link #purgeRedactions()} has rewritten the file since it was opened. */
     public long rewrites() {

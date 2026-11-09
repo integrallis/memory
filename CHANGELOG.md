@@ -178,12 +178,43 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     forced directory. The ledger forces every write, and an erasure is recorded purged only after
     every store was rewritten. On start, a purge past its deadline runs at once and is logged as
     late; the others keep their deadline and the journal hides their lines again.
-  - **Restore guard.** On start, a ledger segment holding records recorded, or sessions created,
-    before its erasure (a restored backup) is erased again and pending again. The ledger is the API
-    #328 will reuse: `ErasureLedger` (memory-api), `FileErasureLedger` (memory-store-embedded,
+  - **Erasure epoch.** Each segment has a durable, monotonic epoch that each erasure advances
+    (`MemoryStore.erasureEpoch`); every record, review item and session the store writes is stamped
+    with it. The epoch, never a timestamp, decides what predates an erasure, so a record replayed
+    with a backdated `recordedAt` or written on a clock stepped back is not mistaken for a restored
+    one. `MemoryStore.requireEpoch` is the check #340's derivations will make; no derived write calls
+    it yet.
+  - **Write-ahead.** `MemoryStore.beginErasure` opens the epoch and records the erasure pending in
+    the ledger, durably, before anything is deleted; a crash before the deletions leaves the
+    obligation, which the restore guard completes on start.
+  - **Restore guard.** On start, every ledger entry is checked against every store: records, review
+    items and sessions stamped below its epoch; journal lines before its last `EXCISED` line, or
+    every line of the segment in a journal restored from before it (then a new `EXCISED` line);
+    `structured.log` and the CANTOR receipts through per-store watermarks
+    (`structured-erasures.log`, `<receipts>/erasures.log`). What it finds is erased again and the
+    entry is pending again, so `PURGED` is never certified over restored bytes. The ledger is the
+    API #328 will reuse: `ErasureLedger` (memory-api), `FileErasureLedger` (memory-store-embedded,
     `<data-dir>/erasures.log`, or `memory.server.erasure.ledger` to keep it out of a restore).
-  - New: `PurgeStatus`; `ErasureCertificate.purgeStatus`, `purgeDeadline`, `purgedAt`, `pending`,
-    `purged`, `purgedLate`; `GET /api/v1/admin/erasure/{requestId}`; `Memory.erasureStatus`,
+  - **Status without an oracle.** `GET /api/v1/admin/erasure/{requestId}` takes `tenantId` and
+    `subjectId`, asks the erasure authority before any lookup, scopes the lookup by tenant, and
+    answers 404 alike for a refused caller, an unknown request and another segment's request. A
+    request id is unique within a tenant: reusing it for another segment is refused (409,
+    `MemoryStore.DuplicateErasureRequestException`).
+  - **One lock order.** The purge lock, then the segment's session exclusion, then the store's write
+    lock. `Memory.erase` takes them in that order and refuses to run inside the segment's exclusion;
+    memory-server's route erases its own stores through the new `Memory.erase(..., alsoErase)`.
+  - **Failures do not latch.** Every store is attempted in a pass even when another fails, and a
+    failing pass is retried with backoff (1 minute, doubling, at most 30). A failed `structured.log`
+    compaction no longer marks the structured storage failed, and its purge no longer holds the
+    sessions' monitor.
+  - **Concurrent commits.** `VectorCollectionIndex.compact` deletes only generations older than
+    `CURRENT`, never one a concurrent commit is publishing.
+  - **Close.** `Memory.close()` waits up to 30 seconds for a running pass before closing the stores.
+  - **Attachments.** `attachments.log` is not erased: it holds grants, not memory content, and
+    erasing a read-only grant would let a later attach widen it (#222). The docs no longer count it
+    among the stores `PURGED` covers.
+  - New: `PurgeStatus`; `ErasureCertificate.purgeStatus`, `purgeDeadline`, `purgedAt`,
+    `segmentEpoch`, `pending`, `purged`, `purgedLate`; `GET /api/v1/admin/erasure/{requestId}`; `Memory.erasureStatus`,
     `Memory.erasurePurge`, `Memory.purgePending` (a pass now, returning what it purged); `Memory.Builder.erasureLedger`, `purgeWindow` (at most 30 days),
     `purgeSchedule`, `purgeScheduling`, `resumeErasuresOnBuild`, `admissionJournal`; properties
     `memory.server.erasure.purge-window`, `purge-margin`, `purge-batch`, `ledger`.
@@ -207,8 +238,9 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     rewrite for 25 erasures; a pass that fails mid-way; restart before and past the deadline; a
     restored backup; writes during the pass; the guard keeping post-erasure records; the 30-day cap),
     `ErasureLeavesNoBytesOnDiskTest` (server, through the scheduler), `StructuredSessionsErasureTest`,
-    and four `FileDocumentStoreTest` cases (one writes
-    during a compaction). Supersedes #325.
+    four `FileDocumentStoreTest` cases (one writes during a compaction), `StructuredPurgeTest`,
+    `VectorCompactionConcurrencyTest`, and the full-restore case in `CantorReceiptsErasureTest`.
+    Supersedes #325, #346 and #348.
 - A failed model call no longer leaves the user's turn in working memory as a question nobody
   answered (#296; owner decision 2026-11-09: keep the turn, marked failed). Spring AI's
   `ConversationCaptureAdvisor` recorded the turn in `before`, and `BaseAdvisor.adviseCall` has no

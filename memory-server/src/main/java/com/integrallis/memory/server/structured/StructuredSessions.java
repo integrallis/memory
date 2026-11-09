@@ -35,6 +35,15 @@ public final class StructuredSessions implements AutoCloseable {
   private final FileChannel lockChannel;
   private final FileLock lease;
   private final FileDocumentStore documents;
+
+  /** The structured log, for the tests of its purge in this package. */
+  FileDocumentStore documents() {
+    return documents;
+  }
+
+  /** The epoch each segment is erased up to in structured.log, for the restore guard (#317). */
+  private final com.integrallis.memory.server.ErasureWatermarks watermarks;
+
   private final Map<String, Object> policies;
   private final Embedder embedder;
   private final Map<MemoryScope, StructuredMemorySession> sessions = new ConcurrentHashMap<>();
@@ -71,6 +80,9 @@ public final class StructuredSessions implements AutoCloseable {
     }
     lease = acquired;
     documents = opened;
+    watermarks =
+        new com.integrallis.memory.server.ErasureWatermarks(
+            directory.resolve("structured-erasures.log"));
   }
 
   public synchronized StructuredMemorySession session(
@@ -113,19 +125,43 @@ public final class StructuredSessions implements AutoCloseable {
 
   /**
    * Rewrites {@code structured.log} without what erasures deleted from it (#317): a step of the
-   * erasure purge pass, so many erasures cost one rewrite. Crash-safe ({@code
-   * FileDocumentStore.compact}).
+   * erasure purge pass, so many erasures cost one rewrite.
+   *
+   * <p>Not under this object's monitor, so session lookups and appends go on during the rewrite;
+   * the log's copy-on-write compaction takes its own lock only to snapshot and to swap. A failed
+   * compaction leaves the previous log intact, so it is reported to the purge pass, which retries
+   * with backoff, and does not mark the storage failed: an append failure means the log's state is
+   * unknown, a compaction failure does not.
    */
-  public synchronized void purge() {
+  public void purge() {
     if (failed)
       throw new IllegalStateException(
           "Structured storage requires operator inspection and restart");
-    try {
-      documents.compact();
-    } catch (RuntimeException error) {
-      storageFailure();
-      throw error;
-    }
+    documents.compact();
+  }
+
+  /**
+   * Erases one tenant/subject as {@link #erase(MemoryScope)} does and records that it is erased up
+   * to {@code epoch}, the erasure epoch the erasure opened (#317), for the restore guard.
+   *
+   * @return the number of journal entries deleted
+   */
+  public synchronized int erase(MemoryScope scope, long epoch) {
+    var deleted = erase(scope);
+    watermarks.raise(scope, epoch);
+    return deleted;
+  }
+
+  /**
+   * The restore guard (#317): when this store's watermark for the segment is below {@code epoch},
+   * structured.log was restored from before that erasure, so everything it holds for the segment
+   * predates it; it is erased again and the watermark raised.
+   *
+   * @return the number of journal entries erased again; 0 when the store was not rolled back
+   */
+  public synchronized int eraseRestored(MemoryScope scope, long epoch) {
+    if (watermarks.of(scope) >= epoch) return 0;
+    return erase(scope, epoch);
   }
 
   /** A failed append can be committed or partially written; subsequent service must not guess. */
@@ -136,6 +172,7 @@ public final class StructuredSessions implements AutoCloseable {
   @Override
   public void close() throws IOException {
     failed = true;
+    watermarks.close();
     try {
       documents.close();
     } finally {

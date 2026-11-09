@@ -192,11 +192,18 @@ class ErasureLeavesNoBytesOnDiskTest {
         .contains("accepted");
   }
 
-  private static tools.jackson.databind.JsonNode status(int port, String requestId)
+  private static tools.jackson.databind.JsonNode status(int port, String tenant, String requestId)
       throws Exception {
     var request =
         HttpRequest.newBuilder(
-                URI.create("http://127.0.0.1:" + port + "/api/v1/admin/erasure/" + requestId))
+                URI.create(
+                    "http://127.0.0.1:"
+                        + port
+                        + "/api/v1/admin/erasure/"
+                        + requestId
+                        + "?tenantId="
+                        + tenant
+                        + "&subjectId=erased"))
             .timeout(Duration.ofSeconds(30))
             .header("X-Erasure-Credential", "correct-horse")
             .header("Authorization", "Bearer " + API_TOKEN)
@@ -230,6 +237,8 @@ class ErasureLeavesNoBytesOnDiskTest {
   private static long memoryPasses(ConfigurableApplicationContext app) {
     return app.getBean(com.integrallis.memory.facade.Memory.class).erasurePurge().passes();
   }
+
+  private final List<String> concurrentlyWritten = new java.util.ArrayList<>();
 
   @Test
   void anErasedSegmentLeavesNoBytesInAnyFileOfTheDataDirectoryAndTheOtherSurvivesARestart()
@@ -273,19 +282,69 @@ class ErasureLeavesNoBytesOnDiskTest {
       }
       System.out.println("[#317] after erasure, before the purge: " + pendingOnDisk);
       assertThat(pendingOnDisk.get(ERASED_MEMORY)).as("still on disk while pending").isNotEmpty();
-      assertThat(status(port, "DSAR-317-default").path("purgeStatus").asString())
+      assertThat(status(port, "default", "DSAR-317-default").path("purgeStatus").asString())
           .isEqualTo("PENDING");
 
-      // The scheduler's pass runs at the first deadline and purges both erasures in one pass.
-      var deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-      while (!(status(port, "DSAR-317-default").path("purgeStatus").asString().equals("PURGED")
-          && status(port, "DSAR-317-tenant").path("purgeStatus").asString().equals("PURGED"))) {
-        assertThat(System.nanoTime()).as("the purge pass ran within 60 s").isLessThan(deadline);
-        Thread.sleep(250);
+      // Writers keep writing to the vectors-backed store while the scheduler's pass runs at the
+      // first deadline and purges both erasures in one pass; every write must survive.
+      var written = new java.util.concurrent.CopyOnWriteArrayList<String>();
+      var stop = new java.util.concurrent.atomic.AtomicBoolean();
+      var writers = java.util.concurrent.Executors.newFixedThreadPool(2);
+      var writing = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+      for (var w = 0; w < 2; w++) {
+        var worker = w;
+        writing.add(
+            writers.submit(
+                () -> {
+                  for (var n = 0; !stop.get(); n++) {
+                    var text = "Concurrent note " + worker + "-" + n + " from Larkspur19";
+                    var response =
+                        call(
+                            port,
+                            "/api/v1/memories",
+                            API_TOKEN,
+                            Map.of(
+                                "memoryType",
+                                "semantic",
+                                "authority",
+                                "HUMAN",
+                                "userId",
+                                "kept",
+                                "text",
+                                text));
+                    assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+                    written.add(text);
+                  }
+                  return null;
+                }));
       }
-      var purged = status(port, "DSAR-317-default");
+      try {
+        var deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+        while (!(status(port, "default", "DSAR-317-default")
+                .path("purgeStatus")
+                .asString()
+                .equals("PURGED")
+            && status(port, "tenant", "DSAR-317-tenant")
+                .path("purgeStatus")
+                .asString()
+                .equals("PURGED"))) {
+          assertThat(System.nanoTime()).as("the purge pass ran within 60 s").isLessThan(deadline);
+          Thread.sleep(250);
+        }
+        Thread.sleep(250);
+      } finally {
+        stop.set(true);
+        for (var future : writing) {
+          future.get(30, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        writers.shutdownNow();
+      }
+      System.out.println("[#317] concurrent writes during the purge: " + written.size());
+      assertThat(written).isNotEmpty();
+      var purged = status(port, "default", "DSAR-317-default");
       assertThat(purged.path("purgedAt").isNull()).isFalse();
       assertThat(memoryPasses(app)).isEqualTo(1);
+      concurrentlyWritten.addAll(written);
 
       // Every erased string at once, so a failure names every file still holding any of them.
       var left = new LinkedHashMap<String, List<String>>();
@@ -301,8 +360,11 @@ class ErasureLeavesNoBytesOnDiskTest {
     }
     try (var app = boot(config)) {
       int port = StructuredServerIntegrationTest.port(app);
-      assertThat(call(port, "/api/v1/records?userId=kept", API_TOKEN, null).body())
-          .contains(KEPT_MEMORY);
+      var keptRecords = call(port, "/api/v1/records?userId=kept", API_TOKEN, null).body();
+      assertThat(keptRecords).contains(KEPT_MEMORY);
+      for (var text : concurrentlyWritten) {
+        assertThat(keptRecords).as("written during the purge").contains(text);
+      }
       assertThat(call(port, "/api/v1/records?userId=erased", API_TOKEN, null).body())
           .doesNotContain(ERASED_MEMORY);
       assertThat(call(port, "/api/v1/sessions/chat-1?userId=kept", API_TOKEN, null).body())

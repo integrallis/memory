@@ -624,30 +624,80 @@ public final class Memory implements AutoCloseable {
    * pending and records each {@code PURGED}; {@link #erasureStatus} reads that back.
    */
   public ErasureCertificate erase(Principal who, MemoryScope scope, String requestId) {
+    return erase(who, scope, requestId, begun -> {});
+  }
+
+  /**
+   * Erases the segment as {@link #erase(Principal, MemoryScope, String)} does, and runs {@code
+   * alsoErase} inside the same erasure, before this facade's own stores are erased: the place for a
+   * deployment's stores that live outside the facade (memory-server's structured and guarded
+   * sessions, its model receipts), so that one erasure covers them under one write-ahead entry and
+   * one lock order (#317). {@code alsoErase} is given the write-ahead certificate, whose {@code
+   * segmentEpoch} such a store records for the restore guard.
+   *
+   * <p>Lock order: the purge lock, then the segment's session exclusion, then the store's write
+   * lock. Calling this while holding the segment's exclusion would reverse it, so it is refused.
+   *
+   * @throws IllegalStateException if this thread holds the segment's session exclusion
+   * @throws MemoryStore.DuplicateErasureRequestException if the tenant already used {@code
+   *     requestId} to erase another segment
+   */
+  public ErasureCertificate erase(
+      Principal who,
+      MemoryScope scope,
+      String requestId,
+      java.util.function.Consumer<ErasureCertificate> alsoErase) {
+    Objects.requireNonNull(alsoErase, "alsoErase");
     requireActsFor(who, scope, "erase segment");
     secured.requireNotIsolatedAgent(who, scope, "erase segment " + scope.segmentKey());
     var segment = scope.segment();
-    // The read side of the purge lock (#317): a purge pass never runs between this erasure's
-    // journal redaction and its ledger entry.
-    erasurePurge.lock.readLock().lock();
-    ErasureCertificate certificate;
-    try {
-      certificate = eraseHidden(who, scope, requestId, segment);
-    } finally {
-      erasurePurge.lock.readLock().unlock();
+    if (sessions.holdsExclusive(segment)) {
+      throw new IllegalStateException(
+          "erasure lock order: erase must not be called while holding the segment's session"
+              + " exclusion; pass the extra work as alsoErase instead");
     }
+    var certificate =
+        erasurePurge.erasing(
+            () ->
+                sessions.exclusive(
+                    segment,
+                    () -> {
+                      var now = clock.instant();
+                      // Write-ahead (#317): the new epoch and the pending ledger entry are durable
+                      // before anything is deleted, so a crash from here on leaves the obligation.
+                      var begun = engine.beginErasure(segment, requestId, now, who.id());
+                      alsoErase.accept(begun);
+                      java.util.function.Supplier<ErasureCertificate> erasure =
+                          () -> {
+                            sessions.erase(segment, now);
+                            for (var proposal : dreaming.proposals(segment)) {
+                              dreaming.discard(proposal.id());
+                            }
+                            return secured.erase(who, scope, requestId, now);
+                          };
+                      // Each consolidation tier over the segment excludes itself for the erasure
+                      // and is emptied after it (#309), so no summary is derived from what is being
+                      // erased meanwhile and the tier names nothing of it afterwards. Tier locks
+                      // are taken inside the session exclusion, the order every other path takes
+                      // them in.
+                      for (var tier : tiersOf(segment)) {
+                        var inner = erasure;
+                        erasure = () -> tier.erase(inner);
+                      }
+                      return erasure.get();
+                    }));
     erasurePurge.erased();
     return certificate;
   }
 
   /**
-   * The state of the erasure fulfilling {@code requestId} (#317): {@code PENDING} with its {@code
-   * purgeDeadline} until the purge pass has removed its bytes from the disk, then {@code PURGED}
-   * with {@code purgedAt}. Empty when no erasure fulfilled that request. The certificate names the
-   * segment, never its content.
+   * The state of the erasure tenant {@code tenantId} made under {@code requestId} (#317): {@code
+   * PENDING} with its {@code purgeDeadline} until the purge pass has removed its bytes from the
+   * disk, then {@code PURGED} with {@code purgedAt}. Empty when that tenant made no such erasure.
+   * The certificate names the segment, never its content.
    */
-  public java.util.Optional<ErasureCertificate> erasureStatus(String requestId) {
-    return erasurePurge.status(requestId);
+  public java.util.Optional<ErasureCertificate> erasureStatus(String tenantId, String requestId) {
+    return erasurePurge.status(tenantId, requestId);
   }
 
   /**
@@ -664,32 +714,6 @@ public final class Memory implements AutoCloseable {
   /** The background purge (#317): its pending erasures, a pass on demand, deployment steps. */
   public ErasurePurge erasurePurge() {
     return erasurePurge;
-  }
-
-  private ErasureCertificate eraseHidden(
-      Principal who, MemoryScope scope, String requestId, MemoryScope segment) {
-    return sessions.exclusive(
-        segment,
-        () -> {
-          var now = clock.instant();
-          java.util.function.Supplier<ErasureCertificate> erasure =
-              () -> {
-                sessions.erase(segment, now);
-                for (var proposal : dreaming.proposals(segment)) {
-                  dreaming.discard(proposal.id());
-                }
-                return secured.erase(who, scope, requestId, now);
-              };
-          // Each consolidation tier over the segment excludes itself for the erasure and is
-          // emptied after it (#309), so no summary is derived from what is being erased meanwhile
-          // and the tier names nothing of it afterwards. Tier locks are taken inside the session
-          // exclusion, the order every other path takes them in.
-          for (var tier : tiersOf(segment)) {
-            var inner = erasure;
-            erasure = () -> tier.erase(inner);
-          }
-          return erasure.get();
-        });
   }
 
   /**
