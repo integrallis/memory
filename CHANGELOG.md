@@ -200,6 +200,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     answers 404 alike for a refused caller, an unknown request and another segment's request. A
     request id is unique within a tenant: reusing it for another segment is refused (409,
     `MemoryStore.DuplicateErasureRequestException`).
+  - **An erasure never waits for a pass.** A pass holds the purge lock only to snapshot the pending
+    erasures and works on that snapshot; an erasure arriving mid-pass does its immediate step at once
+    and is purged by the next pass, never recorded purged by the running one. The journal keeps a
+    segment redacted again mid-pass hidden for the next purge.
   - **One lock order.** The purge lock, then the segment's session exclusion, then the store's write
     lock. `Memory.erase` takes them in that order and refuses to run inside the segment's exclusion;
     memory-server's route erases its own stores through the new `Memory.erase(..., alsoErase)`.
