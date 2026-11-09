@@ -1,0 +1,289 @@
+{
+  "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+  "mode" : "async purge pulses",
+  "arm" : {
+    "document_store_compact_spi" : true,
+    "kind" : "rewrite (#325)",
+    "encrypting_document_store" : false,
+    "memory_core" : "memory-core-0.0.1-SNAPSHOT.jar",
+    "purge_call" : "com.integrallis.memory.facade.Memory#purgePending"
+  },
+  "fixture" : {
+    "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+    "records" : 1000,
+    "per_segment" : 10,
+    "segments" : 100,
+    "turns_per_session" : 10,
+    "dim" : 768,
+    "seed" : 1,
+    "embedder" : "synthetic: sha256(text)-seeded Gaussian unit vector, 768 dims",
+    "content" : {
+      "source" : "LongMemEval-S user turns, unique, file order, cycled",
+      "file" : "longmemeval-s.json",
+      "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "unique_turns" : 93931,
+      "mean_bytes" : 248.1233884447094
+    },
+    "timings" : {
+      "records_ms" : 1920,
+      "sessions_ms" : 2259,
+      "vectors_ms" : 3505
+    },
+    "disk" : {
+      "memories_log" : 521018,
+      "sessions_log" : 1916700,
+      "vectors" : 3532701,
+      "total" : 5970419,
+      "vector_generations" : 2
+    },
+    "runtime" : {
+      "java_version" : "25.0.3",
+      "java_vm" : "OpenJDK 64-Bit Server VM",
+      "os" : "Mac OS X 26.6.2",
+      "arch" : "x86_64",
+      "available_processors" : 12,
+      "max_heap_bytes" : 4294967296,
+      "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+    }
+  },
+  "config" : {
+    "pending" : [ 1, 10 ],
+    "reps" : [ 2, 2 ],
+    "pulse_order" : [ 1, 10, 10, 1 ],
+    "kept_segments" : 10,
+    "writer_hz" : 0.5,
+    "session_hz" : 5.0,
+    "reader_hz" : 0.5,
+    "probe_delay_ms" : 50,
+    "probe_period_ms" : 200,
+    "quiet_probes" : 10,
+    "gap_s" : 1.0,
+    "min_free_bytes" : 20000000000,
+    "seed" : 1
+  },
+  "runtime" : {
+    "java_version" : "25.0.3",
+    "java_vm" : "OpenJDK 64-Bit Server VM",
+    "os" : "Mac OS X 26.6.2",
+    "arch" : "x86_64",
+    "available_processors" : 12,
+    "max_heap_bytes" : 4294967296,
+    "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+  },
+  "open_ms" : 2800,
+  "open_reembedded" : 0,
+  "disk_before" : {
+    "memories_log" : 521018,
+    "sessions_log" : 1916700,
+    "vectors" : 3532701,
+    "total" : 5971548,
+    "vector_generations" : 2
+  },
+  "pulses" : [ {
+    "pulse" : 0,
+    "pending" : 1,
+    "disk_before_hide" : {
+      "memories_log" : 615621,
+      "sessions_log" : 2084983,
+      "vectors" : 126311109,
+      "total" : 129013493,
+      "vector_generations" : 34
+    },
+    "hide_ns" : [ [ 15613018075, 16232491108 ] ],
+    "hide_failures" : 0,
+    "hidden_immediately" : 1,
+    "disk_after_hide" : {
+      "memories_log" : 622293,
+      "sessions_log" : 2191093,
+      "vectors" : 142953486,
+      "total" : 145770045,
+      "vector_generations" : 38
+    },
+    "purge_ok" : true,
+    "purge_t0_ns" : 16940109595,
+    "purge_t1_ns" : 21100889022,
+    "purge_completion" : "[ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000010, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-10, erasedAt=2026-11-09T19:39:13.224872Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000010, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:13.224872Z, purgedAt=Optional[2026-11-09T19:39:18.621519Z]]]",
+    "disk_after_purge" : {
+      "memories_log" : 566403,
+      "sessions_log" : 526130,
+      "vectors" : 47919744,
+      "total" : 49013893,
+      "vector_generations" : 13
+    }
+  }, {
+    "pulse" : 1,
+    "pending" : 10,
+    "disk_before_hide" : {
+      "memories_log" : 571975,
+      "sessions_log" : 553134,
+      "vectors" : 51756357,
+      "total" : 52883082,
+      "vector_generations" : 14
+    },
+    "hide_ns" : [ [ 22620230480, 22782616504 ], [ 23054022479, 23289361216 ], [ 23575784300, 23673465084 ], [ 24004240604, 24442025847 ], [ 24838705715, 24991554233 ], [ 25357088437, 26055395959 ], [ 26827720322, 27564311975 ], [ 27970483678, 28962495474 ], [ 29572527986, 30176784519 ], [ 30749730464, 31300199473 ] ],
+    "hide_failures" : 0,
+    "hidden_immediately" : 10,
+    "disk_after_hide" : {
+      "memories_log" : 667864,
+      "sessions_log" : 1160237,
+      "vectors" : 207524184,
+      "total" : 209357108,
+      "vector_generations" : 52
+    },
+    "purge_ok" : true,
+    "purge_t0_ns" : 31759476905,
+    "purge_t1_ns" : 34463371300,
+    "purge_completion" : "[ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000024, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-24, erasedAt=2026-11-09T19:39:20.230733Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000024, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:20.230733Z, purgedAt=Optional[2026-11-09T19:39:31.602470Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000098, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-98, erasedAt=2026-11-09T19:39:20.664474Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000098, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:20.664474Z, purgedAt=Optional[2026-11-09T19:39:31.602470Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000045, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-45, erasedAt=2026-11-09T19:39:21.186232Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000045, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:21.186232Z, purgedAt=Optional[2026-11-09T19:39:31.602470Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000096, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-96, erasedAt=2026-11-09T19:39:21.614691Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000096, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:21.614691Z, purgedAt=Optional[2026-11-09T19:39:31.602470Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000041, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-41, erasedAt=2026-11-09T19:39:22.449157Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000041, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:22.449157Z, purgedAt=Optional[2026-11-09T19:39:31.602470Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000081, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-81, erasedAt=2026-11-09T19:39:22.967538Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000081, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:22.967538Z, purgedAt=Optional[2026-11-09T19:39:31.602470Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000068, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-68, erasedAt=2026-11-09T19:39:24.438187Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000068, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:24.438187Z, purgedAt=Optional[2026-11-09T19:39:31.602470Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000067, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-67, erasedAt=2026-11-09T19:39:25.580998Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000067, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:25.580998Z, purgedAt=Optional[2026-11-09T19:39:31.602470Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000099, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-99, erasedAt=2026-11-09T19:39:27.182991Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000099, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:27.182991Z, purgedAt=Optional[2026-11-09T19:39:31.602470Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000020, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-20, erasedAt=2026-11-09T19:39:28.360195Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000020, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:28.360195Z, purgedAt=Optional[2026-11-09T19:39:31.602470Z]]]",
+    "disk_after_purge" : {
+      "memories_log" : 529849,
+      "sessions_log" : 555975,
+      "vectors" : 37359591,
+      "total" : 38451901,
+      "vector_generations" : 11
+    }
+  }, {
+    "pulse" : 2,
+    "pending" : 10,
+    "disk_before_hide" : {
+      "memories_log" : 535438,
+      "sessions_log" : 591841,
+      "vectors" : 44420701,
+      "total" : 45554466,
+      "vector_generations" : 13
+    },
+    "hide_ns" : [ [ 36359210937, 36641933380 ], [ 37239111416, 37971329614 ], [ 38487548825, 39112831248 ], [ 39676077038, 40342217753 ], [ 40915548510, 41829453772 ], [ 42324172360, 42769403673 ], [ 43188661408, 43678055232 ], [ 44147191269, 44759059770 ], [ 45585149484, 46416511949 ], [ 47244194305, 48504900661 ] ],
+    "hide_failures" : 0,
+    "hidden_immediately" : 10,
+    "disk_after_hide" : {
+      "memories_log" : 642944,
+      "sessions_log" : 1145092,
+      "vectors" : 201957593,
+      "total" : 203756611,
+      "vector_generations" : 54
+    },
+    "purge_ok" : true,
+    "purge_t0_ns" : 49359551101,
+    "purge_t1_ns" : 58533273541,
+    "purge_completion" : "[ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000040, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-40, erasedAt=2026-11-09T19:39:33.969716Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000040, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:33.969716Z, purgedAt=Optional[2026-11-09T19:39:55.594691Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000083, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-83, erasedAt=2026-11-09T19:39:34.849589Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000083, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:34.849589Z, purgedAt=Optional[2026-11-09T19:39:55.594691Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000073, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-73, erasedAt=2026-11-09T19:39:36.098036Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000073, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:36.098036Z, purgedAt=Optional[2026-11-09T19:39:55.594691Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000037, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-37, erasedAt=2026-11-09T19:39:37.286600Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000037, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:37.286600Z, purgedAt=Optional[2026-11-09T19:39:55.594691Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000054, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-54, erasedAt=2026-11-09T19:39:38.526039Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000054, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:38.526039Z, purgedAt=Optional[2026-11-09T19:39:55.594691Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000093, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-93, erasedAt=2026-11-09T19:39:39.934671Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000093, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:39.934671Z, purgedAt=Optional[2026-11-09T19:39:55.594691Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000035, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-35, erasedAt=2026-11-09T19:39:40.799219Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000035, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:40.799219Z, purgedAt=Optional[2026-11-09T19:39:55.594691Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000011, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-11, erasedAt=2026-11-09T19:39:41.757690Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000011, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:41.757690Z, purgedAt=Optional[2026-11-09T19:39:55.594691Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000057, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-57, erasedAt=2026-11-09T19:39:43.195652Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000057, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:43.195652Z, purgedAt=Optional[2026-11-09T19:39:55.594691Z]], ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000027, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-27, erasedAt=2026-11-09T19:39:44.854709Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000027, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:44.854709Z, purgedAt=Optional[2026-11-09T19:39:55.594691Z]]]",
+    "disk_after_purge" : {
+      "memories_log" : 517960,
+      "sessions_log" : 463334,
+      "vectors" : 57781524,
+      "total" : 58775350,
+      "vector_generations" : 18
+    }
+  }, {
+    "pulse" : 3,
+    "pending" : 1,
+    "disk_before_hide" : {
+      "memories_log" : 531836,
+      "sessions_log" : 474300,
+      "vectors" : 64632863,
+      "total" : 68639555,
+      "vector_generations" : 20
+    },
+    "hide_ns" : [ [ 60416809524, 61326744533 ] ],
+    "hide_failures" : 0,
+    "hidden_immediately" : 1,
+    "disk_after_hide" : {
+      "memories_log" : 537698,
+      "sessions_log" : 501598,
+      "vectors" : 78482213,
+      "total" : 79533889,
+      "vector_generations" : 24
+    },
+    "purge_ok" : true,
+    "purge_t0_ns" : 62451628814,
+    "purge_t1_ns" : 68263840440,
+    "purge_completion" : "[ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000080, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-80, erasedAt=2026-11-09T19:39:58.027366Z, recordsErased=10, method=PHYSICAL_DELETE, issuedBy=u0000080, journalEntriesRedacted=OptionalInt[0], purgeStatus=PURGED, purgeDeadline=2026-11-10T19:39:58.027366Z, purgedAt=Optional[2026-11-09T19:40:05.797514Z]]]",
+    "disk_after_purge" : {
+      "memories_log" : 500293,
+      "sessions_log" : 499064,
+      "vectors" : 34364956,
+      "total" : 35376156,
+      "vector_generations" : 11
+    }
+  } ],
+  "aborted" : null,
+  "disk_after" : {
+    "memories_log" : 628079,
+    "sessions_log" : 880715,
+    "vectors" : 183024967,
+    "total" : 184545604,
+    "vector_generations" : 52
+  },
+  "ops_failed" : {
+    "memory_write" : 0,
+    "session_write" : 0,
+    "recall" : 0,
+    "probe_memory_write" : 0,
+    "probe_session_write" : 0,
+    "probe_recall" : 0
+  },
+  "residue" : {
+    "markers" : 440,
+    "occurrences" : 0,
+    "files" : { }
+  },
+  "kept_plaintext" : {
+    "markers" : 200,
+    "occurrences" : 9079,
+    "files" : {
+      "memories.log" : 237,
+      "sessions.log" : 100,
+      "vectors/gen-0000000000000178/metadata.bin" : 100,
+      "vectors/gen-0000000000000179/metadata.bin" : 100,
+      "vectors/gen-0000000000000180/metadata.bin" : 105,
+      "vectors/gen-0000000000000181/metadata.bin" : 105,
+      "vectors/gen-0000000000000182/metadata.bin" : 111,
+      "vectors/gen-0000000000000183/metadata.bin" : 111,
+      "vectors/gen-0000000000000184/metadata.bin" : 117,
+      "vectors/gen-0000000000000185/metadata.bin" : 117,
+      "vectors/gen-0000000000000186/metadata.bin" : 124,
+      "vectors/gen-0000000000000187/metadata.bin" : 124,
+      "vectors/gen-0000000000000188/metadata.bin" : 129,
+      "vectors/gen-0000000000000189/metadata.bin" : 129,
+      "vectors/gen-0000000000000190/metadata.bin" : 137,
+      "vectors/gen-0000000000000191/metadata.bin" : 137,
+      "vectors/gen-0000000000000192/metadata.bin" : 137,
+      "vectors/gen-0000000000000193/metadata.bin" : 143,
+      "vectors/gen-0000000000000194/metadata.bin" : 147,
+      "vectors/gen-0000000000000195/metadata.bin" : 147,
+      "vectors/gen-0000000000000196/metadata.bin" : 147,
+      "vectors/gen-0000000000000197/metadata.bin" : 150,
+      "vectors/gen-0000000000000198/metadata.bin" : 156,
+      "vectors/gen-0000000000000199/metadata.bin" : 156,
+      "vectors/gen-0000000000000200/metadata.bin" : 156,
+      "vectors/gen-0000000000000201/metadata.bin" : 162,
+      "vectors/gen-0000000000000202/metadata.bin" : 168,
+      "vectors/gen-0000000000000203/metadata.bin" : 168,
+      "vectors/gen-0000000000000204/metadata.bin" : 168,
+      "vectors/gen-0000000000000205/metadata.bin" : 173,
+      "vectors/gen-0000000000000206/metadata.bin" : 178,
+      "vectors/gen-0000000000000207/metadata.bin" : 178,
+      "vectors/gen-0000000000000208/metadata.bin" : 178,
+      "vectors/gen-0000000000000209/metadata.bin" : 184,
+      "vectors/gen-0000000000000210/metadata.bin" : 189,
+      "vectors/gen-0000000000000211/metadata.bin" : 189,
+      "vectors/gen-0000000000000212/metadata.bin" : 189,
+      "vectors/gen-0000000000000213/metadata.bin" : 194,
+      "vectors/gen-0000000000000214/metadata.bin" : 200,
+      "vectors/gen-0000000000000215/metadata.bin" : 200,
+      "vectors/gen-0000000000000216/metadata.bin" : 200,
+      "vectors/gen-0000000000000217/metadata.bin" : 205,
+      "vectors/gen-0000000000000218/metadata.bin" : 208,
+      "vectors/gen-0000000000000219/metadata.bin" : 208,
+      "vectors/gen-0000000000000220/metadata.bin" : 208,
+      "vectors/gen-0000000000000221/metadata.bin" : 214,
+      "vectors/gen-0000000000000222/metadata.bin" : 214,
+      "vectors/gen-0000000000000223/metadata.bin" : 219,
+      "vectors/gen-0000000000000224/metadata.bin" : 223,
+      "vectors/gen-0000000000000225/metadata.bin" : 223,
+      "vectors/gen-0000000000000226/metadata.bin" : 223,
+      "vectors/gen-0000000000000227/metadata.bin" : 228,
+      "vectors/gen-0000000000000228/metadata.bin" : 233,
+      "vectors/gen-0000000000000229/metadata.bin" : 233
+    }
+  },
+  "wall_ms" : 99554
+}

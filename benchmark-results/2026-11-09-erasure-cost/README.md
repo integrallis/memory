@@ -236,11 +236,13 @@ only to the operator's address, a `delete-by` label, then delete and re-audit. R
 
 ## Pilot and projection
 
-`raw/smoke-laptop-async/` holds `purge-smoke` against the real async-purge branch with
+`raw/smoke-laptop-async-r2/` holds `purge-smoke` against the candidate the run targets,
+`fix/317-erase-async-purge-r2` (#348), with
 `PURGE_CALL=com.integrallis.memory.facade.Memory#purgePending`: the entry point resolves, every
 erase call hid its segment at once, the candidate leaves no residue after the purge and the
 baseline does, and each purge returns its certificates. A harness check; its timings are not
-results. `raw/smoke-laptop-purge/` holds the earlier pilot of this design (`purge-smoke`). The candidate
+results. `raw/smoke-laptop-async/` (against the closed #346) and `raw/smoke-laptop-purge/` are
+earlier pilots of this design. The candidate
 branch does not exist yet, so the candidate arm there is #325's inline code with
 `PURGE_CALL=com.integrallis.memory.facade.Memory#reindexAll` standing in for the purge. That proves
 the reflective call, the pulses and probes, the disk records, the residue scan and the summary. It
