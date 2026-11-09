@@ -411,8 +411,8 @@ public final class WorkingMemorySessions {
    * {@link #replaceMessages}, which keeps the staging area; the adapters do. A caller changing one
    * field uses {@link #update}, which reads and writes in one step (#305). A read-modify-write
    * through this method (read the session, change one field, save it back) keeps the staging area
-   * it read, so it reports {@link Discard#OVERWRITTEN} for a candidate staged by a concurrent writer
-   * between its read and its save, and a turn appended in between is lost.
+   * it read, so it reports {@link Discard#OVERWRITTEN} for a candidate staged by a concurrent
+   * writer between its read and its save, and a turn appended in between is lost.
    */
   public void save(WorkingMemory memory) {
     Objects.requireNonNull(memory, "memory");
