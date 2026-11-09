@@ -396,10 +396,28 @@ class ProjectionFormatTest {
                   : Optional.of(WriteAuthority.valueOf(m.group(6)))));
     }
 
-    assertThat(parsed).containsExactlyElementsOf(scenario.journal.reversed());
+    // log.md does not render a line's agent (#307), so the scenario's lines are compared without
+    // it.
+    assertThat(parsed)
+        .containsExactlyElementsOf(
+            scenario.journal.reversed().stream().map(ProjectionFormatTest::withoutAgent).toList());
     for (var entry : parsed) {
       assertThat(body).contains("## " + entry.at().atZone(ZoneOffset.UTC).toLocalDate());
     }
+  }
+
+  private static AdmissionJournal.Entry withoutAgent(AdmissionJournal.Entry entry) {
+    return new AdmissionJournal.Entry(
+        entry.sequence(),
+        entry.at(),
+        entry.scope(),
+        entry.recordId(),
+        entry.outcome(),
+        entry.subject(),
+        entry.predicate(),
+        entry.otherId(),
+        entry.detail(),
+        entry.authority());
   }
 
   // ---- the spec ----

@@ -51,6 +51,7 @@ a cell cannot pass because the operation does nothing) and as agent `coder` agai
 | path | rule under `agentPrivate`, for an agent principal |
 |---|---|
 | `recall` (both, facade and store), `history`, `since`, `projection` | another agent's memories are filtered out; a grant lets up to `cap` through per read (`GRANT_USED`) |
+| `journal` | a line about a stored memory follows that memory's readability; a line naming no stored memory is shown only when the agent produced it ([the journal](#the-journal)) |
 | `get`, `verifications`, `journalHistory` | another agent's memory is refused (`AccessDeniedException`) unless a grant covers it |
 | `remember`, `admit` | a memory naming another agent is refused: an agent writes as itself |
 | `supersede`, `verify`, both `invalidate`s | refused on another agent's memory; grants are read grants and never open a write |
@@ -87,6 +88,47 @@ Per profile: a deployment profile's `isolation.*` fields (`MemoryProfile`, appli
 declare all four fields: `harness` requires the agent component, `enterprise` makes agents
 private, and `swe` and `assistant` leave isolation off. Each choice is a judgement, since nothing
 below has been measured.
+
+## The journal
+
+`Memory.journal`, `GET /api/v1/journal` and `memory log` read the segment's journal through one rule
+(#307):
+
+> A line about a memory stored in the segment, current or closed, is visible exactly when the caller
+> may read that memory. A line naming no stored memory (a staged memory discarded unpromoted, a
+> settled task, a forget, an accepted proposal, an erasure, a refused candidate, the construction
+> record, a read-side line) is visible to every principal that may act for the segment: the
+> segment's user, and a service or agent acting for that user. While agent memories are private, an
+> agent sees only the lines it produced, those whose `agent` field is its own id; it sees no other
+> agent's such lines, and no line that names no agent.
+
+A line's `agent` is the agent component of the scope its memory, staged memory or task was written
+under ([journal-format.md](journal-format.md)). An excluded agent is shown nothing of such a line,
+neither its claim (`subject`, `predicate`) nor its existence. Lines written before the field
+existed name no agent, so under agent privacy only the user and non-agent principals read them.
+
+Each row is one parameterized case of `JournalVisibilityTest` (memory-facade). The planner's lines
+come from a task that failed (its note is discarded and the task settles) and a session cleared
+with a staged memory in it; the forget is the user's, over one of the planner's memories.
+
+| reader | agent-private | discarded note / cleared staged memory / `TASK_SETTLED` (the planner's) | `FORGET_APPLIED` (the user's) |
+|---|---|---|---|
+| user `jordan` | off | yes | yes |
+| user `jordan` | on | yes | yes |
+| agent `planner` | off | yes | yes |
+| agent `planner` | on | yes | no |
+| agent `coder` | off | yes | yes |
+| agent `coder` | on | no | no |
+
+Beyond the table: an excluded agent's read carries no line naming the discarded note and none
+carrying its predicate (`anExcludedAgentLearnsNothingOfAnotherAgentsDiscardedMemory`); the
+per-memory `RETIRED` line of a forget follows that memory's readability as before
+(`aLineAboutAStoredMemoryStillFollowsThatMemorysReadability`); the same over REST
+(`JournalVisibilityHttpTest`) and the command line (`TaskCommandTest.logListsAFailedTasksLinesToTheUserAndItsAgentOnly`).
+
+What the rule does not consider: a line naming no stored memory carries no sensitivity label, so a
+principal acting for the segment reads such a line whatever its clearance. The projection's
+`log.md` (`projection`) keeps the same lines a journal read returns.
 
 ## Not yet measured
 
