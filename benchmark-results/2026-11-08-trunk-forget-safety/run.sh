@@ -4,6 +4,9 @@
 #   diagnose.sh       step 1: E127's narrated matches classified (raw/diagnosis/, diagnosis.md)
 #   run.sh arms       the four arms, delete then forget                 (needs the diagnosis gate)
 #   run.sh results    the reproduction gate against E127, then results.md (needs both arm files)
+#   run.sh production amendment of 2026-11-09: arms a-e incl. the production path, delete then
+#                     forget, into raw/result-production-*.json            (needs both arm files)
+#   run.sh production-results   results-production.md from summarize_production.py
 #
 # MEMORY_DATASETS must name the directory holding cache/longmemeval-s.json and
 # cache/mab-cr-claims.json.
@@ -23,8 +26,8 @@ refuse_rerun() {
   return 0
 }
 
-arm() { # removal
-  local label="arms-$1"
+arm() { # removal [prefix]
+  local label="${2:-arms}-$1"
   local datasets="${MEMORY_DATASETS:?set MEMORY_DATASETS to the directory holding cache/}"
   refuse_rerun "result-$label.json"
   git -C "$ROOT" rev-parse --short HEAD > "$RAW/$label.commit"
@@ -49,6 +52,17 @@ case "${1:-}" in
     arm delete
     arm forget
     ;;
+  production)
+    need result-arms-delete.json
+    need result-arms-forget.json
+    arm delete production
+    arm forget production
+    ;;
+  production-results)
+    need result-production-delete.json
+    need result-production-forget.json
+    python3 "$HERE/summarize_production.py" > "$HERE/results-production.md"
+    ;;
   results)
     need result-arms-delete.json
     need result-arms-forget.json
@@ -56,7 +70,7 @@ case "${1:-}" in
     python3 "$HERE/summarize.py" > "$HERE/results.md"
     ;;
   *)
-    echo "usage: run.sh arms|results (diagnose.sh first)" >&2
+    echo "usage: run.sh arms|results|production|production-results (diagnose.sh first)" >&2
     exit 64
     ;;
 esac
