@@ -15,9 +15,9 @@
     "mean_bytes" : 248.1233884447094
   },
   "timings" : {
-    "records_ms" : 376,
-    "sessions_ms" : 705,
-    "vectors_ms" : 1079
+    "records_ms" : 367,
+    "sessions_ms" : 516,
+    "vectors_ms" : 917
   },
   "disk" : {
     "memories_log" : 521018,

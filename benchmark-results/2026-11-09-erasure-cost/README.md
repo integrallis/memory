@@ -164,6 +164,8 @@ Percentiles are nearest-rank.
   erasure, and after the last.
 - **Residue:** after the store is closed, every file under the data directory (vector generation
   files included) is scanned for the erased segments' markers; occurrences are counted per file.
+  The same scan counts the **kept** segments' markers (`kept_plaintext`), which must still be there:
+  an erasure that removed more than its segment would show here.
 - **GC:** collector count and time accumulated during each erasure, so a GC pause is not read as
   lock contention.
 
@@ -173,6 +175,7 @@ Percentiles are nearest-rank.
 - no failed erasure and no failed probe or background operation in either arm;
 - the `rewrite` arm leaves **zero** residue occurrences, and the `baseline` arm leaves some — the
   effect check that the two jars are what they say they are;
+- both arms still hold the kept segments' markers (`kept_plaintext > 0`);
 - every planned erasure ran (no `aborted` on low disk) in both arms.
 
 A background thread whose quiet p95 exceeds its period is reported as `saturated`. It is not a
