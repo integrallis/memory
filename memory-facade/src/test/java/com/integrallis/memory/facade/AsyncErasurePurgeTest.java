@@ -717,6 +717,124 @@ class AsyncErasurePurgeTest {
     }
   }
 
+  /**
+   * An erasure inside each rewrite: between the memory log's snapshot and swap, between the
+   * journal's, and between the session log's. Each returns at once, is not resurrected, stays
+   * pending through that pass (whatever the rewrite happened to see), and is purged by the next;
+   * the erasure the pass snapshotted is purged by it.
+   */
+  @Test
+  @Timeout(60)
+  void anErasureInsideEachRewriteStaysPendingAndIsPurgedByTheNextPass() throws Exception {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      writeBoth(memory);
+      var during = new LinkedHashMap<String, MemoryScope>();
+      for (var name : List.of("in-log", "in-journal", "in-sessions")) {
+        var scope = MemoryScope.of("acme", name);
+        var who = Principal.user(name, "acme");
+        write(
+            memory,
+            who,
+            scope,
+            name + " Marrowfield64 memory",
+            name + "-subj",
+            name + " turn",
+            name + " staged");
+        during.put(name, scope);
+      }
+      memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
+      Runnable inLog = () -> erasesAtOnce(memory, during.get("in-log"), "DSAR-in-log");
+      Runnable inJournal = () -> erasesAtOnce(memory, during.get("in-journal"), "DSAR-in-journal");
+      Runnable inSessions =
+          () -> erasesAtOnce(memory, during.get("in-sessions"), "DSAR-in-sessions");
+      opened.memories.compactionHooks(inLog, () -> {});
+      opened.journal.purgeHooks(inJournal);
+      opened.sessions.compactionHooks(inSessions, () -> {});
+
+      assertThat(memory.purgePending())
+          .extracting(certificate -> certificate.requestId())
+          .containsExactly("DSAR-317");
+
+      opened.memories.compactionHooks(() -> {}, () -> {});
+      opened.journal.purgeHooks(() -> {});
+      opened.sessions.compactionHooks(() -> {}, () -> {});
+      for (var name : during.keySet()) {
+        var scope = during.get(name);
+        assertThat(memory.erasureStatus("acme", "DSAR-" + name).orElseThrow().purgeStatus())
+            .as(name)
+            .isEqualTo(PurgeStatus.PENDING);
+        assertThat(memory.engine().records(scope)).as(name + " resurrected").isEmpty();
+        assertThat(memory.sessions().listSessions(scope)).as(name).isEmpty();
+        assertThat(memory.engine().journalEntries(scope).orElseThrow())
+            .as(name)
+            .allSatisfy(entry -> assertThat(entry.outcome().name()).isEqualTo("EXCISED"));
+      }
+
+      assertThat(memory.purgePending()).hasSize(3);
+
+      for (var name : during.keySet()) {
+        assertThat(memory.erasureStatus("acme", "DSAR-" + name).orElseThrow().purgeStatus())
+            .isEqualTo(PurgeStatus.PURGED);
+        for (var text :
+            List.of(
+                name + " Marrowfield64 memory", name + "-subj", name + " turn", name + " staged")) {
+          assertThat(DiskScan.find(directory, text)).as(text).isEmpty();
+        }
+      }
+      assertThat(erasedOnDisk()).isEmpty();
+      assertRileyIntact(memory);
+    }
+  }
+
+  private static void erasesAtOnce(Memory memory, MemoryScope scope, String requestId) {
+    var started = System.nanoTime();
+    var certificate = memory.erase(Principal.user(scope.scopeId(), "acme"), scope, requestId);
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(1));
+    assertThat(certificate.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
+  }
+
+  /**
+   * The pass records purged only what it snapshotted and only if it is unchanged: an entry made
+   * pending again while the pass ran (by the restore guard) is left pending.
+   */
+  @Test
+  void anEntryChangedDuringThePassIsNotRecordedPurged() {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      writeBoth(memory);
+      var begun = memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
+      var later = begun.purgeDeadline().plus(Duration.ofHours(5));
+      memory
+          .erasurePurge()
+          .addStep(
+              "guard flips it",
+              () ->
+                  memory
+                      .engine()
+                      .erasureLedger()
+                      .record(
+                          new com.integrallis.memory.api.erasure.ErasureCertificate(
+                              begun.segment(),
+                              begun.requestId(),
+                              begun.erasedAt(),
+                              begun.recordsErased(),
+                              begun.method(),
+                              begun.issuedBy(),
+                              begun.journalEntriesRedacted(),
+                              PurgeStatus.PENDING,
+                              later,
+                              java.util.Optional.empty(),
+                              begun.segmentEpoch())));
+
+      assertThat(memory.purgePending()).isEmpty();
+
+      var status = memory.erasureStatus("acme", "DSAR-317").orElseThrow();
+      assertThat(status.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
+      assertThat(status.purgeDeadline()).isEqualTo(later);
+    }
+  }
+
   @Test
   @Timeout(60)
   void closeWaitsForARunningPass() throws Exception {
