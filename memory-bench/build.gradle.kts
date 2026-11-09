@@ -414,6 +414,29 @@ tasks.register<JavaExec>("trunkRemovalSweep") {
     val outDir =
         providers.gradleProperty("trunkOut").getOrElse("benchmark-results/2026-11-08-removal-reaches-tier/raw")
     providers.gradleProperty("trunkRemoval").orNull?.let { systemProperty("trunk.removal", it) }
+    providers.gradleProperty("trunkDumpNarrated").orNull?.let {
+        systemProperty("trunk.dumpNarrated", rootProject.layout.projectDirectory.file(it).asFile.absolutePath)
+    }
+    val datasets =
+        providers.gradleProperty("memoryDatasets").map { File(it) }
+            .getOrElse(rootProject.projectDir.resolveSibling("memory-datasets"))
+    args(
+        rootProject.layout.projectDirectory.file("$outDir/result-$label.json").asFile.absolutePath,
+        datasets.resolve("cache/longmemeval-s.json").absolutePath,
+        datasets.resolve("cache/mab-cr-claims.json").absolutePath,
+    )
+}
+
+tasks.register<JavaExec>("trunkForgetSafetySweep") {
+    group = "application"
+    description = "E128: whether trunks can be made forget-safe, four arms, after removal and after a later rebuild."
+    mainClass.set("com.integrallis.memory.bench.TrunkForgetSafetySweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    maxHeapSize = providers.gradleProperty("trunkHeap").getOrElse("8g")
+    val label = providers.gradleProperty("trunkLabel").getOrElse("arms")
+    val outDir =
+        providers.gradleProperty("trunkOut").getOrElse("benchmark-results/2026-11-08-trunk-forget-safety/raw")
+    providers.gradleProperty("trunkRemoval").orNull?.let { systemProperty("trunk.removal", it) }
     val datasets =
         providers.gradleProperty("memoryDatasets").map { File(it) }
             .getOrElse(rootProject.projectDir.resolveSibling("memory-datasets"))
