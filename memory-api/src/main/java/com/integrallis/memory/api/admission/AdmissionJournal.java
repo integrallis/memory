@@ -480,6 +480,18 @@ public interface AdmissionJournal {
     return OptionalInt.empty();
   }
 
+  /**
+   * Physically removes what {@link #redact} has hidden since the last call (#317), for a journal
+   * whose redaction is deferred to the erasure purge pass so that many erasures cost one rewrite. A
+   * journal whose {@link #redact} already removes entries has nothing left to remove and returns
+   * zero, which is the default.
+   *
+   * @return how many entries were removed, or empty if the removal failed and they are still held
+   */
+  default OptionalInt purgeRedactions() {
+    return OptionalInt.of(0);
+  }
+
   /** Records nothing. The default, and the configuration every existing measurement used. */
   static AdmissionJournal none() {
     return new AdmissionJournal() {
@@ -564,6 +576,9 @@ public interface AdmissionJournal {
         if (parent != null) {
           Files.createDirectories(parent);
         }
+        // A redaction that crashed before its rename left the journal whole and this copy beside
+        // it, which is never read and which a later redaction would not reach (#317).
+        Files.deleteIfExists(file.resolveSibling(file.getFileName() + ".redacting"));
         this.tornBytesDropped = cutTornTail(file);
         this.writer = open(file);
       } catch (IOException e) {
@@ -656,11 +671,15 @@ public interface AdmissionJournal {
           // A line is committed by its newline. Another writer's line still being written is not
           // an entry yet; any committed line that does not parse is corruption, and throws.
           var committed = new String(bytes, 0, end, StandardCharsets.UTF_8);
-          var out = new ArrayList<Entry>();
+          var lines = new ArrayList<String>();
           for (var line : committed.split("\\R")) {
             if (!line.isBlank()) {
-              out.add(Entry.parse(line));
+              lines.add(line);
             }
+          }
+          var out = new ArrayList<Entry>();
+          for (var line : kept(lines, redacting)) {
+            out.add(Entry.parse(line));
           }
           return Optional.of(out);
         } catch (IOException e) {
@@ -670,53 +689,194 @@ public interface AdmissionJournal {
     }
 
     /**
-     * Rewrites the file without the segment's lines, then reopens for append.
+     * Segments redacted since the last {@link #purgeRedactions()}, as their encoded {@code
+     * "scope":"..."} markers: hidden from {@link #read()} at once, removed from the file by the
+     * purge.
+     */
+    private final java.util.Set<String> redacting = new java.util.LinkedHashSet<>();
+
+    private static final String EXCISED_MARKER = "\"outcome\":\"EXCISED\"";
+
+    /**
+     * The lines that survive redaction of {@code markers}: for each segment, every line naming it
+     * that precedes its last {@code EXCISED} line goes, or every line naming it when no {@code
+     * EXCISED} line has been written yet. {@code EXCISED} lines stay, being content-free by design,
+     * and so does anything written after the last of them, which is the segment used afresh.
      *
-     * <p>Rewrite-and-swap rather than in-place editing: a partially rewritten audit log is worse
-     * than either outcome, so the replacement is only published once it is complete. The old file
-     * is replaced rather than truncated in place for the same reason.
+     * <p>Decided from the file alone, so the rule needs no state that a crash could lose: after a
+     * restart the erasure ledger redacts the pending segments again and this gives the same lines.
+     */
+    private static List<String> kept(List<String> lines, java.util.Set<String> markers) {
+      if (markers.isEmpty()) {
+        return lines;
+      }
+      var lastExcised = new java.util.HashMap<String, Integer>();
+      for (var i = 0; i < lines.size(); i++) {
+        var line = lines.get(i);
+        if (line.contains(EXCISED_MARKER)) {
+          for (var marker : markers) {
+            if (line.contains(marker)) {
+              lastExcised.put(marker, i);
+            }
+          }
+        }
+      }
+      var out = new ArrayList<String>(lines.size());
+      for (var i = 0; i < lines.size(); i++) {
+        var line = lines.get(i);
+        var drop = false;
+        if (!line.contains(EXCISED_MARKER)) {
+          for (var marker : markers) {
+            if (line.contains(marker) && i < lastExcised.getOrDefault(marker, Integer.MAX_VALUE)) {
+              drop = true;
+              break;
+            }
+          }
+        }
+        if (!drop) {
+          out.add(line);
+        }
+      }
+      return out;
+    }
+
+    private static String markerOf(String segment) {
+      return "\"scope\":\"" + Entry.escape(segment) + "\"";
+    }
+
+    /**
+     * Hides the segment's lines from {@link #read()} at once and leaves their removal from the file
+     * to {@link #purgeRedactions()} (#317), so many erasures cost one rewrite of the journal rather
+     * than one each.
      *
      * <p>Matching is on the encoded {@code "scope":"..."} field rather than a decode of each line.
      * The journal is not a document store and a redaction should not need a parser; the field is
      * written by {@link Entry#toJsonLine()} with the same escaping used here, and a subject or
      * detail containing that text cannot forge a match because quotes are escaped on write.
+     *
+     * @return how many lines naming the segment the purge will remove
      */
     @Override
     public OptionalInt redact(String segment) {
       Objects.requireNonNull(segment, "segment");
-      var marker = "\"scope\":\"" + Entry.escape(segment) + "\"";
-      var temp = file.resolveSibling(file.getFileName() + ".redacting");
+      var marker = markerOf(segment);
       synchronized (lock) {
         try {
           writer.flush();
           var removed = 0;
-          try (var out =
-              Files.newBufferedWriter(
-                  temp,
-                  StandardCharsets.UTF_8,
-                  StandardOpenOption.CREATE,
-                  StandardOpenOption.TRUNCATE_EXISTING,
-                  StandardOpenOption.WRITE)) {
-            for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-              if (line.contains(marker)) {
-                removed++;
-                continue;
-              }
-              out.write(line);
-              out.write(System.lineSeparator());
+          for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            if (line.contains(marker) && !line.contains(EXCISED_MARKER)) {
+              removed++;
             }
           }
-          replace(temp, file);
-          writer.close();
-          writer = open(file);
+          redacting.add(marker);
           return OptionalInt.of(removed);
         } catch (IOException e) {
           // Reported, never thrown: the caller has to be able to say "the records are gone but the
           // journal still names them", and an exception here would abort an erasure that had
           // already destroyed the records.
-          deleteQuietly(temp);
           return OptionalInt.empty();
         }
+      }
+    }
+
+    /**
+     * Rewrites the file without the lines of every segment redacted since the last purge, then
+     * reopens for append (#317).
+     *
+     * <p>Rewrite-and-swap rather than in-place editing: a partially rewritten audit log is worse
+     * than either outcome, so the replacement is published only once it is complete. It is forced
+     * to the device before the atomic rename and the directory after it, so a crash leaves the old
+     * journal or the new one and never a torn one.
+     *
+     * <p>Copy-on-write, so admissions keep journalling meanwhile: the lock is held only to note
+     * where the file ends and, at the end, to append the lines written since and swap the files.
+     * The rewrite of everything before that point happens with the lock released.
+     *
+     * @return how many lines were removed, or empty when the rewrite failed and they are still in
+     *     the file (they stay hidden from reads, and the next purge tries again)
+     */
+    @Override
+    public OptionalInt purgeRedactions() {
+      var temp = file.resolveSibling(file.getFileName() + ".redacting");
+      java.util.Set<String> markers;
+      long mark;
+      synchronized (lock) {
+        if (redacting.isEmpty()) {
+          return OptionalInt.of(0);
+        }
+        try {
+          writer.flush();
+          mark = Files.size(file);
+        } catch (IOException e) {
+          return OptionalInt.empty();
+        }
+        markers = java.util.Set.copyOf(redacting);
+      }
+      try {
+        // Only this purge replaces the file, and the stores' purge pass runs one at a time, so the
+        // first `mark` bytes are stable while the lock is released: appends only extend the file.
+        var prefix = java.util.Arrays.copyOf(Files.readAllBytes(file), Math.toIntExact(mark));
+        var lines = new ArrayList<String>();
+        for (var line : new String(prefix, StandardCharsets.UTF_8).split("\\R")) {
+          if (!line.isBlank()) {
+            lines.add(line);
+          }
+        }
+        var kept = kept(lines, markers);
+        try (var channel =
+                java.nio.channels.FileChannel.open(
+                    temp,
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE);
+            var out =
+                new java.io.BufferedWriter(
+                    java.nio.channels.Channels.newWriter(channel, StandardCharsets.UTF_8))) {
+          for (var line : kept) {
+            out.write(line);
+            out.write(System.lineSeparator());
+          }
+          out.flush();
+        }
+        synchronized (lock) {
+          writer.flush();
+          // The lines journalled while the rewrite ran, byte for byte, then the whole file forced:
+          // a rename published ahead of its data can leave a short file after a power loss.
+          try (var source = java.nio.channels.FileChannel.open(file, StandardOpenOption.READ);
+              var target =
+                  java.nio.channels.FileChannel.open(
+                      temp, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
+            var size = source.size();
+            var at = mark;
+            while (at < size) {
+              at += source.transferTo(at, size - at, target);
+            }
+            target.force(true);
+          }
+          writer.close();
+          try {
+            replace(temp, file);
+          } finally {
+            writer = open(file);
+          }
+          forceDirectory(file);
+          redacting.removeAll(markers);
+          rewrites++;
+        }
+        return OptionalInt.of(lines.size() - kept.size());
+      } catch (IOException | RuntimeException e) {
+        deleteQuietly(temp);
+        return OptionalInt.empty();
+      }
+    }
+
+    private long rewrites;
+
+    /** How many times {@link #purgeRedactions()} has rewritten the file since it was opened. */
+    public long rewrites() {
+      synchronized (lock) {
+        return rewrites;
       }
     }
 
@@ -725,6 +885,22 @@ public interface AdmissionJournal {
         Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
       } catch (AtomicMoveNotSupportedException e) {
         Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+      }
+    }
+
+    /**
+     * Forces {@code file}'s directory to the device, so the rename into it survives power loss. A
+     * platform that cannot open a directory for this (Windows) leaves it to its file system.
+     */
+    private static void forceDirectory(Path file) throws IOException {
+      var parent = file.toAbsolutePath().getParent();
+      if (parent == null) {
+        return;
+      }
+      try (var channel = java.nio.channels.FileChannel.open(parent, StandardOpenOption.READ)) {
+        channel.force(true);
+      } catch (java.nio.file.AccessDeniedException unsupported) {
+        // Windows refuses to open a directory as a channel; NTFS journals the rename itself.
       }
     }
 
@@ -782,6 +958,21 @@ public interface AdmissionJournal {
         }
         return complete ? OptionalInt.of(total) : OptionalInt.empty();
       }
+
+      @Override
+      public OptionalInt purgeRedactions() {
+        var total = 0;
+        var complete = true;
+        for (var journal : all) {
+          var purged = journal.purgeRedactions();
+          if (purged.isEmpty()) {
+            complete = false;
+          } else {
+            total += purged.getAsInt();
+          }
+        }
+        return complete ? OptionalInt.of(total) : OptionalInt.empty();
+      }
     };
   }
 
@@ -830,6 +1021,16 @@ public interface AdmissionJournal {
         Objects.requireNonNull(segment, "segment");
         try {
           return delegate.redact(segment);
+        } catch (RuntimeException e) {
+          return OptionalInt.empty();
+        }
+      }
+
+      /** Reported rather than swallowed, for the reason {@link #redact} gives. */
+      @Override
+      public OptionalInt purgeRedactions() {
+        try {
+          return delegate.purgeRedactions();
         } catch (RuntimeException e) {
           return OptionalInt.empty();
         }
