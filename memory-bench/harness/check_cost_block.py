@@ -41,6 +41,7 @@ import openai  # noqa: E402
 import requests  # noqa: E402
 
 import instruments  # noqa: E402
+import model_ids  # noqa: E402
 import run_beam  # noqa: E402
 import run_locomo  # noqa: E402
 import run_longmemeval as lme  # noqa: E402
@@ -168,15 +169,22 @@ class FakeOpenAI:
 
 def install(server):
     requests.get, requests.post, requests.delete = server.get, server.post, server.delete
-    openai.OpenAI = FakeOpenAI  # run_beam.py imports it inside its judge's constructor
-    for module in (bench, lme, run_locomo, instruments):
-        module.OpenAI = FakeOpenAI
+    openai.OpenAI = FakeOpenAI  # model_ids.client imports it when it builds a client
+    model_ids.hosted_key = lambda start=None: "unused-by-the-checks"  # the fake vendor needs none
     FakeOpenAI.calls = []
+
+
+# The models each runner was driven with before #255 made them explicit: its old defaults, named.
+JUDGES = {lme.main: "gpt-4o-2024-08-06", run_locomo.main: READER, run_beam.main: "gpt-4o-2024-08-06",
+          run_longsession.main: "gpt-4o-2024-08-06"}
 
 
 def run_main(module_main, argv):
     saved = sys.argv
-    sys.argv = ["runner"] + argv
+    models = ["--model", f"openai:{READER}"]
+    if module_main in JUDGES:
+        models += ["--judge-model", f"openai:{JUDGES[module_main]}"]
+    sys.argv = ["runner"] + models + argv
     try:
         module_main()
     finally:
@@ -186,7 +194,12 @@ def run_main(module_main, argv):
 def final_result(out_dir):
     files = sorted(glob.glob(os.path.join(out_dir, "results_*.json")))
     assert len(files) == 1, f"one final results file expected in {out_dir}, found {files}"
-    return json.load(open(files[0], encoding="utf-8"))
+    result = json.load(open(files[0], encoding="utf-8"))
+    # the models as named and the route each took are part of the result (#255)
+    reader = (result.get("models") or {}).get("model")
+    assert reader == {"configured": f"openai:{READER}", "id": READER, "route": "hosted"}, result.get("models")
+    assert result["reader_model"] == READER, result["reader_model"]
+    return result
 
 
 def assert_filled(cost, label):
