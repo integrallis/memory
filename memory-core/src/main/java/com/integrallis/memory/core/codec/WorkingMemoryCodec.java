@@ -34,12 +34,20 @@ public final class WorkingMemoryCodec {
 
   private static final String VERSION = "v1";
 
+  /**
+   * v1 with one more field per message: whether its model call failed (#296). Written only when a
+   * session holds a failed turn, so every session without one stays readable by a build that
+   * predates the mark.
+   */
+  private static final String VERSION_WITH_FAILED_TURNS = "v2";
+
   private WorkingMemoryCodec() {}
 
   public static String encode(WorkingMemory memory) {
     Objects.requireNonNull(memory, "memory");
     var out = new StringBuilder();
-    LengthPrefixed.append(out, VERSION);
+    var failedTurns = memory.messages().stream().anyMatch(MemoryMessage::isFailed);
+    LengthPrefixed.append(out, failedTurns ? VERSION_WITH_FAILED_TURNS : VERSION);
     LengthPrefixed.append(out, memory.scope().tenantId());
     LengthPrefixed.append(out, memory.scope().scopeId());
     LengthPrefixed.append(out, memory.scope().agentId().orElse(""));
@@ -58,6 +66,9 @@ public final class WorkingMemoryCodec {
       LengthPrefixed.append(out, message.content());
       LengthPrefixed.append(out, message.createdAt().toString());
       LengthPrefixed.append(out, message.persistedAt().map(Instant::toString).orElse(""));
+      if (failedTurns) {
+        LengthPrefixed.append(out, message.isFailed() ? "1" : "0");
+      }
     }
 
     LengthPrefixed.append(out, Integer.toString(memory.data().size()));
@@ -80,7 +91,8 @@ public final class WorkingMemoryCodec {
     Objects.requireNonNull(encoded, "encoded");
     var cursor = new LengthPrefixed.Cursor(encoded);
     var version = cursor.next();
-    if (!VERSION.equals(version)) {
+    var failedTurns = VERSION_WITH_FAILED_TURNS.equals(version);
+    if (!VERSION.equals(version) && !failedTurns) {
       throw new IllegalArgumentException("unknown working-memory format version: " + version);
     }
     var scope = MemoryScope.of(cursor.next(), cursor.next());
@@ -109,7 +121,13 @@ public final class WorkingMemoryCodec {
       var at = Instant.parse(cursor.next());
       var persisted = cursor.next();
       var message = MemoryMessage.of(role, content, at);
-      messages.add(persisted.isEmpty() ? message : message.markPersisted(Instant.parse(persisted)));
+      if (!persisted.isEmpty()) {
+        message = message.markPersisted(Instant.parse(persisted));
+      }
+      if (failedTurns && "1".equals(cursor.next())) {
+        message = message.markFailed();
+      }
+      messages.add(message);
     }
 
     var dataCount = Integer.parseInt(cursor.next());

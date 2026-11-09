@@ -235,7 +235,8 @@ public class SessionController {
                         m.role().name().toLowerCase(Locale.ROOT),
                         m.content(),
                         m.createdAt(),
-                        m.isPersisted()))
+                        m.isPersisted(),
+                        m.isFailed()))
             .toList();
     return new SessionResponse(
         sessionId,

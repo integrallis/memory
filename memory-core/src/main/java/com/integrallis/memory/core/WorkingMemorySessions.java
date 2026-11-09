@@ -36,8 +36,10 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -443,6 +445,50 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * Settles a user turn whose model call failed (#296), under the session's lock: {@link
+   * FailedTurnPolicy#ROLL_BACK} removes it from the transcript, {@link
+   * FailedTurnPolicy#MARK_FAILED} keeps it marked failed. The turn is found by {@link
+   * MemoryMessage#isSameTurnAs} (role, words and time), newest first, so a mark extraction made on
+   * it since it was appended does not hide it. An adapter calls this from its failure path, after
+   * having appended the turn itself.
+   *
+   * <p>A rolled-back turn is not announced to the listener: the listener heard it appended, and
+   * hears of no removal. If extraction consumed the turn while the model call was still running,
+   * the candidates it staged from it stay staged; the adapters' failure path runs as soon as the
+   * call fails, so this needs an extraction pass inside that window.
+   *
+   * @return whether the turn was found; false when the session has expired or been cleared, or no
+   *     unfailed copy of the turn is in it
+   */
+  public boolean settleFailedTurn(
+      MemoryScope session, MemoryMessage turn, FailedTurnPolicy policy, Instant now) {
+    Objects.requireNonNull(turn, "turn");
+    Objects.requireNonNull(policy, "policy");
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElse(null);
+          if (current == null) {
+            return false;
+          }
+          var messages = new ArrayList<>(current.messages());
+          for (var i = messages.size() - 1; i >= 0; i--) {
+            var message = messages.get(i);
+            if (!message.isFailed() && message.isSameTurnAs(turn)) {
+              if (policy == FailedTurnPolicy.ROLL_BACK) {
+                messages.remove(i);
+              } else {
+                messages.set(i, message.markFailed());
+              }
+              write(current.withMessages(messages).touched(now));
+              return true;
+            }
+          }
+          return false;
+        });
+  }
+
+  /**
    * Folds the oldest already-consumed turns into the session's summary when the transcript has
    * outgrown its budget, and answers with how many were folded.
    *
@@ -475,7 +521,10 @@ public final class WorkingMemorySessions {
     var messages = memory.messages();
     var foldable = Math.max(0, messages.size() - keepRecent);
     var folded = 0;
-    while (folded < foldable && messages.get(folded).isPersisted()) {
+    // A failed turn (#296) is never consumed, because extraction is never offered it; it folds
+    // like a consumed one, so it cannot hold compaction back, and is left out of the summary.
+    while (folded < foldable
+        && (messages.get(folded).isPersisted() || messages.get(folded).isFailed())) {
       folded++;
     }
     if (folded == 0) {
@@ -485,6 +534,9 @@ public final class WorkingMemorySessions {
     memory.summary().ifPresent(existing -> transcript.append(existing).append("\n\n"));
     for (var i = 0; i < folded; i++) {
       var message = messages.get(i);
+      if (message.isFailed()) {
+        continue;
+      }
       transcript.append(message.role()).append(": ").append(message.content()).append('\n');
     }
     // The model is called outside the session lock (#305), so a slow summary holds up no writer.
@@ -631,22 +683,53 @@ public final class WorkingMemorySessions {
           }
           var next = new ArrayList<MemoryMessage>(incoming.size());
           var fresh = new ArrayList<MemoryMessage>();
+          var kept = Collections.newSetFromMap(new IdentityHashMap<MemoryMessage, Boolean>());
           for (var message : incoming) {
             var same = stored.get(identityOf(message));
             if (same == null || same.isEmpty()) {
               next.add(message);
               fresh.add(message);
             } else {
-              next.add(same.poll());
+              var match = same.poll();
+              kept.add(match);
+              next.add(match);
             }
           }
-          var updated = current.withMessages(next).touched(now);
+          var failed =
+              current.messages().stream()
+                  .filter(message -> message.isFailed() && !kept.contains(message))
+                  .toList();
+          var updated = current.withMessages(withFailedTurns(next, failed)).touched(now);
           write(updated);
           for (var message : fresh) {
             announce(() -> listener.messageAppended(scope, message));
           }
           return updated;
         });
+  }
+
+  /**
+   * {@code window} with the stored failed turns (#296) it does not carry put back in time order. A
+   * framework's history window never holds them, because the adapters hand only {@link
+   * WorkingMemory#contextMessages()} back to it; saving that window must not erase them.
+   */
+  private static List<MemoryMessage> withFailedTurns(
+      List<MemoryMessage> window, List<MemoryMessage> failed) {
+    if (failed.isEmpty()) {
+      return window;
+    }
+    var merged = new ArrayList<MemoryMessage>(window.size() + failed.size());
+    var f = 0;
+    for (var message : window) {
+      while (f < failed.size() && failed.get(f).createdAt().isBefore(message.createdAt())) {
+        merged.add(failed.get(f++));
+      }
+      merged.add(message);
+    }
+    while (f < failed.size()) {
+      merged.add(failed.get(f++));
+    }
+    return merged;
   }
 
   private static String identityOf(MemoryMessage message) {

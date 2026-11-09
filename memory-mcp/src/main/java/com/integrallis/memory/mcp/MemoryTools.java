@@ -19,6 +19,7 @@ import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.WorkingMemory;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.facade.Memory;
@@ -469,11 +470,14 @@ public final class MemoryTools {
     return guarded(
         () -> {
           var found = memory.session(principal(args), session(args));
-          if (found.isEmpty() || found.get().messages().isEmpty()) {
+          // The conversation an agent reads back: a turn whose model call failed (#296) is a
+          // question nobody answered, and is not handed back as context.
+          var turns = found.map(WorkingMemory::contextMessages).orElse(List.of());
+          if (turns.isEmpty()) {
             return "Working memory is empty.";
           }
           var out = new StringBuilder();
-          for (var message : found.get().messages()) {
+          for (var message : turns) {
             out.append(message.role()).append(": ").append(message.content()).append('\n');
           }
           return out.toString().stripTrailing();
