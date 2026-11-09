@@ -8,6 +8,7 @@
   "aggregate": {
     "requested": 1,
     "completed": 1,
+    "judge_deviation": false,
     "metric": "judged acc",
     "secondary_metric": "task-avg",
     "cost": {
@@ -60,10 +61,15 @@
       "ingest_turns_per_second": null,
       "openai_retries": 0,
       "prompt": null,
+      "split": null,
+      "dataset_revision": null,
       "reader_model": "gpt-4o-mini-2024-07-18",
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 1986
       },
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": "gpt-4o-mini-2024-07-18",
       "cost": {
         "reader_tokens_in_mean": "n/a",
         "search_ms_p50": "n/a",

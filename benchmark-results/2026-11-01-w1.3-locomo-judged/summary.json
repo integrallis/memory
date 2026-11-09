@@ -8,6 +8,7 @@
   "aggregate": {
     "requested": 3,
     "completed": 3,
+    "judge_deviation": false,
     "metric": "judged acc",
     "secondary_metric": "task-avg",
     "cost": {
@@ -63,10 +64,15 @@
       "ingest_turns_per_second": 18.23,
       "openai_retries": 0,
       "prompt": null,
+      "split": null,
+      "dataset_revision": null,
       "reader_model": "gpt-4o-mini-2024-07-18",
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 1986
       },
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": "gpt-4o-mini-2024-07-18",
       "cost": {
         "reader_tokens_in_mean": "n/a",
         "search_ms_p50": "n/a",
@@ -121,10 +127,15 @@
       "ingest_turns_per_second": 17.56,
       "openai_retries": 0,
       "prompt": null,
+      "split": null,
+      "dataset_revision": null,
       "reader_model": "gpt-4o-mini-2024-07-18",
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 1986
       },
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": "gpt-4o-mini-2024-07-18",
       "cost": {
         "reader_tokens_in_mean": "n/a",
         "search_ms_p50": "n/a",
@@ -179,10 +190,15 @@
       "ingest_turns_per_second": 18.76,
       "openai_retries": 0,
       "prompt": null,
+      "split": null,
+      "dataset_revision": null,
       "reader_model": "gpt-4o-mini-2024-07-18",
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 1986
       },
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": "gpt-4o-mini-2024-07-18",
       "cost": {
         "reader_tokens_in_mean": "n/a",
         "search_ms_p50": "n/a",
