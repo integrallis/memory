@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ARMS = tuple(os.environ.get("ARMS", "baseline rewrite").split())
+ARMS = tuple(os.environ.get("ARMS", "baseline candidate").split())
 KEYS_PROTOCOL = HERE.parent / "2026-11-09-per-segment-keys-overhead"
 WRITERS = ("memory_write", "session_write")
 PROBES = ("probe_memory_write", "probe_session_write", "probe_recall")
@@ -169,7 +169,7 @@ def evaluate(summary, thresholds):
     cell = summary["cells"].get(thresholds["cell"])
     if cell is None:
         return {"applied": False, "reason": f"cell {thresholds['cell']} not in this tier"}
-    rw = cell["rewrite"]
+    rw = cell["candidate"]
     checks = {
         "erasure_p95_s": (rw["erasure_ms"]["p95"] / 1000, thresholds["erasure_p95_s"]),
         "memory_writer_stall_p95_s": (
@@ -210,7 +210,7 @@ def evaluate_keys(summary, thresholds):
     cell = summary["cells"].get(thresholds["cell"])
     if cell is None:
         return {"applied": False, "reason": f"cell {thresholds['cell']} not in this tier"}
-    k, rw, bl = cell["keys"], cell["rewrite"], cell["baseline"]
+    k, rw, bl = cell["keys"], cell["candidate"], cell["baseline"]
 
     def p95(arm, kind):
         return arm["probe_ms"][kind]["quiet"]["p95"]
@@ -218,8 +218,8 @@ def evaluate_keys(summary, thresholds):
     checks = {
         "ingest_p95_ratio_vs_baseline": (p95(k, "probe_memory_write") / p95(bl, "probe_memory_write"), thresholds["ingest_p95_ratio_max"]),
         "recall_p95_ratio_vs_baseline": (p95(k, "probe_recall") / p95(bl, "probe_recall"), thresholds["recall_p95_ratio_max"]),
-        "erasure_p95_ratio_vs_rewrite": (k["erasure_ms"]["p95"] / rw["erasure_ms"]["p95"], thresholds["erasure_p95_ratio_max"]),
-        "writer_stall_p95_ratio_vs_rewrite": (
+        "erasure_p95_ratio_vs_candidate": (k["erasure_ms"]["p95"] / rw["erasure_ms"]["p95"], thresholds["erasure_p95_ratio_max"]),
+        "writer_stall_p95_ratio_vs_candidate": (
             k["probe_ms"]["probe_memory_write"]["during"]["p95"] / rw["probe_ms"]["probe_memory_write"]["during"]["p95"],
             thresholds["erasure_p95_ratio_max"],
         ),
