@@ -410,6 +410,13 @@ class AgentIsolationConformanceTest {
                       var task = x.memory.task(who, PLANNER_SCOPE, x.plannerTaskId).orElseThrow();
                       task.note("Noted into the planner's task.");
                     })));
+    // The read-only status: refused to another agent, open as here or settled.
+    f.add(
+        cell(
+            "Memory.taskStatus(Principal,MemoryScope,String)",
+            (x, who) ->
+                unlessDenied(
+                    () -> x.memory.taskStatus(who, PLANNER_SCOPE, x.plannerTaskId).orElseThrow())));
     // ---------------------------------------------------------------- Memory: curation as a
     // caller (segment-wide, so the user's while agent memories are private)
     f.add(

@@ -272,8 +272,69 @@ class TaskHttpTest {
   }
 
   @Test
+  void theStatusRouteReportsAnOpenTaskThenItsSettlement() throws Exception {
+    var parent = begin(body("userId", "task-status"));
+    var child = begin(body("userId", "task-status", "parentTaskId", parent));
+    post("/api/v1/tasks/" + parent + "/notes", body("userId", "task-status", "text", "Note one."))
+        .andExpect(status().isCreated());
+    post("/api/v1/tasks/" + parent + "/notes", body("userId", "task-status", "text", "Note two."))
+        .andExpect(status().isCreated());
+
+    mvc.perform(get("/api/v1/tasks/" + parent).param("userId", "task-status"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.taskId").value(parent))
+        .andExpect(jsonPath("$.data.state").value("OPEN"))
+        .andExpect(jsonPath("$.data.staged").value(2))
+        .andExpect(jsonPath("$.data.children[0].taskId").value(child))
+        .andExpect(jsonPath("$.data.children[0].state").value("OPEN"))
+        .andExpect(jsonPath("$.data.outcome").doesNotExist());
+    // Read-only: the notes are still there to settle.
+    mvc.perform(get("/api/v1/tasks/" + parent).param("userId", "task-status"))
+        .andExpect(jsonPath("$.data.staged").value(2));
+
+    post("/api/v1/tasks/" + parent + "/end", body("userId", "task-status", "outcome", "failed"))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/tasks/" + parent).param("userId", "task-status"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.state").value("SETTLED"))
+        .andExpect(jsonPath("$.data.outcome").value("FAILED"))
+        .andExpect(jsonPath("$.data.settlement").value("DISCARDED"))
+        .andExpect(jsonPath("$.data.staged").value(2))
+        .andExpect(jsonPath("$.data.children[0].state").value("SETTLED"))
+        .andExpect(jsonPath("$.data.children[0].outcome").value("ABANDONED"));
+    mvc.perform(get("/api/v1/tasks/" + child).param("userId", "task-status"))
+        .andExpect(jsonPath("$.data.parentTaskId").value(parent));
+  }
+
+  @Test
+  void anotherAgentsTaskStatusIsForbiddenAndAnUnknownOneIsNotFound() throws Exception {
+    var task = begin(body("userId", "task-status-iso", "agentId", "planner"));
+    mvc.perform(
+            get("/api/v1/tasks/" + task)
+                .param("userId", "task-status-iso")
+                .param("agentId", "coder"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            get("/api/v1/tasks/" + task)
+                .param("userId", "task-status-iso")
+                .param("agentId", "planner"))
+        .andExpect(status().isOk());
+    post(
+            "/api/v1/tasks/" + task + "/end",
+            body("userId", "task-status-iso", "agentId", "planner", "outcome", "failed"))
+        .andExpect(status().isOk());
+    mvc.perform(
+            get("/api/v1/tasks/" + task)
+                .param("userId", "task-status-iso")
+                .param("agentId", "coder"))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/tasks/task-missing").param("userId", "task-status-iso"))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
   void anUnknownRouteVerbIsNotMapped() throws Exception {
-    mvc.perform(get("/api/v1/tasks/x")).andExpect(status().is4xxClientError());
+    mvc.perform(get("/api/v1/tasks/x/status")).andExpect(status().is4xxClientError());
     mvc.perform(
             org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
                 "/api/v1/tasks/x/promote"))
