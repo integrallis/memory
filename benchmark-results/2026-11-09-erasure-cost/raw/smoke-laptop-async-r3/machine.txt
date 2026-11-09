@@ -1,0 +1,34 @@
+recorded=2026-11-09T22:30:19Z
+--- uname (no host name)
+Darwin 25.6.0 Darwin Kernel Version 25.6.0: Fri Jul 31 19:11:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_X86_64 x86_64
+--- cpu
+Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz
+6
+12
+--- memory
+34359738368
+--- disk under WORK
+Filesystem Size Used Avail Capacity
+/dev/disk1s2 932Gi 655Gi 242Gi 74%
+/dev/disk1s1s1 on / (apfs, sealed, local, read-only, journaled)
+--- java
+openjdk version "25.0.3" 2026-04-21 LTS
+OpenJDK Runtime Environment Temurin-25.0.3+9 (build 25.0.3+9-LTS)
+OpenJDK 64-Bit Server VM Temurin-25.0.3+9 (build 25.0.3+9-LTS, mixed mode)
+--- bundle
+prepared=2026-11-09T22:30:13Z
+candidate_commit=ec013ca683c59838b46d12fee474339bb8045999
+baseline_commit=67386e2c813f95887e9de9489d00676cec655295
+runner_sha256=77338f18d72e369512fdce2b34ddd4469b333aa6d711280e75c6a4ba4e1d2ab8
+purger_sha256=79150b61695e2bdab92304723c15bc52bdb0d06674a498b276635b018544c45f
+baseline.memory-core=memory-core-0.0.1-SNAPSHOT.jar sha256=151b51ac8b00b90d3a9b64be58b9d186dee2f7e607d7c5720b9ad111298cb5d8
+baseline.memory-store-embedded=memory-store-embedded-0.0.1-SNAPSHOT.jar sha256=70cce00080858a4a52f6bb33e677834b2a0c52611dd81c407e9d82035332fd65
+baseline.memory-store-vectors=memory-store-vectors-0.0.1-SNAPSHOT.jar sha256=82b7e50a3581fec642950558061c320fac0c49f96a87cdb28d79bf5961257c2d
+baseline.memory-facade=memory-facade-0.0.1-SNAPSHOT.jar sha256=d2285b016f53231dc4d7e216646b7854e463e347673ac437e4a49058f74f3b2a
+baseline.memory-bench=memory-bench-0.0.1-SNAPSHOT.jar sha256=7fee5e64106554e014cb4453da0be49eb3803ad204fdfa73fd29de0d260e5e77
+candidate.memory-core=memory-core-0.0.1-SNAPSHOT.jar sha256=cbafbc11b92a2d5d410d4b2f57d2c748cac572da1bcd8d9f9629640ec8db9a2c
+candidate.memory-store-embedded=memory-store-embedded-0.0.1-SNAPSHOT.jar sha256=203a4905c7081b0644de50a684839a6b50c2f3628e4b6b76f0707fdbb9958465
+candidate.memory-store-vectors=memory-store-vectors-0.0.1-SNAPSHOT.jar sha256=6156caf8c95456a55711b266ad43c09574c374013019ca790ae88606fdedd96a
+candidate.memory-facade=memory-facade-0.0.1-SNAPSHOT.jar sha256=55da33b1f39f3998e7dabb2e95d663418941dccfa227dae0c365dbd68ac631ec
+candidate.memory-bench=memory-bench-0.0.1-SNAPSHOT.jar sha256=df4637b8889904c6b04c26c4a4686777f7e0a645bf085245ba3d883a12fb9881
+--- hetzner metadata (empty off-box)
