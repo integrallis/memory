@@ -344,7 +344,7 @@ UNCOVERED_REASON = {
     "2026-11-08-c10-stale-tier": "stale-value rate of consolidation summaries after corrections (#276, C10); not a reader-scored arm",
     "2026-11-08-removal-reaches-tier": "tier leak after delete and forget before and after routing them to the tier, and trunk option costs (#267, #309, E127); not a reader-scored arm",
     "2026-11-08-trunk-forget-safety": "trunk forget-safety: four trunk arms after delete and forget and after a later rebuild, with a diagnosis of E127's narrated check (#267, E128); not a reader-scored arm",
-    "2026-11-09-erasure-cost": "#325 erasure latency, writer stall and disk bytes, compaction against none; protocol and laptop smoke only, no measured run yet; not a reader-scored arm",
+    "2026-11-09-erasure-cost": "#317 asynchronous erasure: erase-call latency, purge duration, writer stall during the purge pulse, disk bytes and residue; protocol and laptop smoke only, no measured run yet; not a reader-scored arm",
     "2026-11-09-per-segment-keys-overhead": "#328 per-segment keys overhead against #325 and main; protocol only, waits for a prototype; not a reader-scored arm",
 }
 
