@@ -1,66 +1,300 @@
 #!/usr/bin/env python3
-"""Self-check (#255, pending an owner decision): no runner reaches a hosted model by default.
+"""Self-check (#255): no benchmark entry point reaches a hosted model unless it is named, prefixed.
 
-The owner rules are local models by default with hosted ones an explicit opt-in (#201), and no
-hosted call unless the model is named with its provider prefix. Every runner below defaults its
-reader (and some their judge or embedder) to an unprefixed vendor id, so a run started with a key
-in the environment and no --model spends on the vendor without anyone having asked for it.
+The owner rules: local models are the default, hosted ones an explicit opt-in named with the
+provider prefix (``openai:gpt-4o-mini-2024-07-18``), which is the server's rule since #201. Every
+harness runner resolves its reader, judge, extractor and embedder through ``model_ids.resolve`` and
+builds its client through ``model_ids.client``; this check fails when code anywhere a benchmark is
+launched from goes around that:
 
-Read from source with ``ast`` so the check needs no key, no network and none of the runners'
-dependencies. Until the decision lands this prints what it finds and exits 0; set
-``CHECK_PENDING=1`` to run it as the failing test it is.
+  option      a model option (``--model``, ``--judge-model``, ``--hippo-embed``, ...) whose default is
+              not None. The resolver supplies the default, and it is local or a refusal.
+  client      a hosted client (``OpenAI(...)``) or the hosted endpoint built outside model_ids.py.
+  hard-coded  a hosted model id written into a model-selecting position: an assignment to a model
+              name, a ``model=`` keyword, a ``"model"`` key, a Java string literal.
+  launch      a run script, arm or launcher naming a hosted model without the ``openai:`` prefix,
+              or invoking a runner with no model at all.
+  key         a print or echo of an API key.
 
-    python3 check_hosted_defaults.py
+Read from source (``ast`` for Python, text for Java, shell and JSON), so it needs no key, no network
+and none of the runners' dependencies.
+
+    python3 check_hosted_defaults.py            # the check; exits 1 on any finding
+    python3 check_hosted_defaults.py --inventory  # every entry point and how it picks its model
 """
 
 import ast
 import glob
+import json
 import os
+import re
 import sys
 
-PENDING = "#255: whether the protocol runners' hosted reader and judge defaults stay is undecided"
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 
-HOSTED_PREFIXES = ("gpt-", "o1-", "o3-", "o4-", "text-embedding-")
-OPTIONS = {"--model", "--judge-model", "--hippo-llm", "--hippo-embed"}
+HOSTED_ID = re.compile(r"^(?:openai/)?(?:gpt-|chatgpt-|o[1-9](?:-|$)|text-embedding-|davinci|babbage)")
+MODEL_OPTION = re.compile(r"^--(?:[a-z0-9]+-)*(?:model|judge|llm|embed|embedder|reader|extractor|summari[sz]er)$")
+MODEL_NAME = re.compile(r"(?:^|_)(?:model|judge|reader|embed|embedder|llm|extractor|summari[sz]er)(?:_|$)", re.I)
+MODEL_KEYWORDS = {"model", "llm_name", "llm_model_name", "embedding_model_name", "judge_model"}
+CLIENTS = {"OpenAI", "AsyncOpenAI", "AzureOpenAI", "AsyncAzureOpenAI"}
+KEY_NAMES = {"api_key", "KEY", "API_KEY", "OPENAI_API_KEY", "openai_key"}
+
+# Python that may name hosted ids: the resolver itself, the protocol records (what a benchmark
+# publishes, read and checked against upstream, never used to pick a model), and the self-checks'
+# fixtures.
+RESOLVER = "memory-bench/harness/model_ids.py"
+PROTOCOL_RECORDS = {"memory-bench/harness/lme_protocol.py", "memory-bench/harness/locomo_protocol.py",
+                    "memory-bench/harness/beam_protocol.py"}
+# Parameters that name a tokenizer, not a model that is called: MemoryAgentBench's own chunker takes
+# its tiktoken encoding by model name, and that copy is kept verbatim.
+TOKENIZER_PARAMS = {("memory-bench/harness/run_memory_bench.py", "chunk_text_into_sentences", "model_name")}
+JAVA_RESOLVER = "memory-bench/src/main/java/com/integrallis/memory/bench/BenchModels.java"
+
+# The runners a script may launch, and the model options each one needs on its command line. A
+# launch with none of them refuses at runtime unless a local model is configured, so a committed run
+# script that relied on the old hosted default has to say what it ran.
+RUNNER_OPTIONS = {
+    "run_memory_bench.py": ("--model",), "run_longmemeval.py": ("--model", "--judge-model"),
+    "run_locomo.py": ("--model", "--judge-model"), "run_beam.py": ("--model", "--judge-model"),
+    "run_longsession.py": ("--model", "--judge-model"), "run_longcontext.py": ("--model",),
+    "run_hipporag.py": ("--model", "--hippo-llm", "--hippo-embed"), "preflight.py": ("--model",),
+    "reader_recovery.py": ("--model",), "record_size_answers.py": ("--model",),
+    "icl_semantic.py": ("--model",), "judge_lru.py": ("--judge-model",),
+    "extract_claim_graph.py": ("--model",), "hippo_arm.py": ("--model", "--embedder"),
+}
 
 
-def hosted_defaults(path):
-    """Each ``add_argument`` in ``path`` whose default is an unprefixed hosted model id."""
+def rel(path):
+    return os.path.relpath(path, REPO).replace(os.sep, "/")
+
+
+def hosted(value):
+    return isinstance(value, str) and HOSTED_ID.match(value) is not None
+
+
+def python_files():
+    patterns = ("memory-bench/harness/*.py", "memory-bench/vps/*.py", "memory-bench/external/**/*.py",
+                "benchmark-results/**/*.py")
+    seen = set()
+    for pattern in patterns:
+        for path in sorted(glob.glob(os.path.join(REPO, pattern), recursive=True)):
+            if path not in seen and "/locomo_upstream/" not in path and "/longmemeval_upstream/" not in path:
+                seen.add(path)
+                yield path
+
+
+def live(path):
+    """The harness that runs today, as opposed to a script committed beside a historical record."""
+    return rel(path).startswith(("memory-bench/harness/", "memory-bench/vps/"))
+
+
+def option_names(call):
+    return [a.value for a in call.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+
+
+def target_names(node):
+    if isinstance(node, ast.Name):
+        return [node.id]
+    if isinstance(node, ast.Attribute):
+        return [node.attr]
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return [n for e in node.elts for n in target_names(e)]
+    return []
+
+
+def mentions_key(node):
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Name) and sub.id in KEY_NAMES:
+            return True
+        if isinstance(sub, ast.Constant) and sub.value == "OPENAI_API_KEY":
+            # os.environ["OPENAI_API_KEY"] or .get("OPENAI_API_KEY") inside the printed expression;
+            # a message that merely names the variable is a JoinedStr/Constant at top level instead
+            return not isinstance(node, ast.Constant)
+    return False
+
+
+def python_findings(path):
+    name = rel(path)
     tree = ast.parse(open(path, encoding="utf-8").read(), path)
+    is_check = os.path.basename(path).startswith("check_")
     found = []
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "add_argument"):
+        if isinstance(node, ast.Call):
+            func = node.func
+            fname = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+            if fname == "add_argument" and any(MODEL_OPTION.match(o) for o in option_names(node)):
+                for kw in node.keywords:
+                    if kw.arg != "default":
+                        continue
+                    if isinstance(kw.value, ast.Constant):
+                        value = kw.value.value
+                        if hosted(value) or (isinstance(value, str) and value.startswith("openai:")):
+                            found.append(("option", f"{name}:{node.lineno} {option_names(node)[0]} "
+                                                    f"defaults to {value}"))
+                    else:  # computed: it cannot be shown to be local from source, so it is refused
+                        found.append(("option", f"{name}:{node.lineno} {option_names(node)[0]} "
+                                                f"defaults to {ast.unparse(kw.value)}"))
+            if fname in CLIENTS and name != RESOLVER and live(path) and not is_check:
+                found.append(("client", f"{name}:{node.lineno} builds {fname}(...) outside model_ids.client"))
+            if fname in ("print", "write", "info", "warning", "error", "debug", "exception") and name != RESOLVER:
+                if any(mentions_key(a) for a in node.args):
+                    found.append(("key", f"{name}:{node.lineno} prints an expression holding an API key"))
+            if name not in PROTOCOL_RECORDS and name != RESOLVER and not is_check:
+                for kw in node.keywords:
+                    if kw.arg in MODEL_KEYWORDS and isinstance(kw.value, ast.Constant) and hosted(kw.value.value):
+                        found.append(("hard-coded", f"{name}:{node.lineno} {kw.arg}={kw.value.value!r}"))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and "api.openai.com" in node.value:
+            if name != RESOLVER and live(path) and not is_check:
+                found.append(("client", f"{name}:{node.lineno} names the hosted endpoint outside model_ids.client"))
+        if name in PROTOCOL_RECORDS or name == RESOLVER or is_check:
             continue
-        names = [a.value for a in node.args if isinstance(a, ast.Constant)]
-        if not OPTIONS.intersection(names):
-            continue
-        for keyword in node.keywords:
-            if (keyword.arg == "default" and isinstance(keyword.value, ast.Constant)
-                    and isinstance(keyword.value.value, str)
-                    and keyword.value.value.startswith(HOSTED_PREFIXES)):
-                found.append(f"{os.path.basename(path)}:{node.lineno} {names[0]} "
-                             f"defaults to {keyword.value.value}")
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            value = node.value
+            if isinstance(value, ast.Constant) and hosted(value.value):
+                for t in targets:
+                    for n in target_names(t):
+                        if MODEL_NAME.search(n):
+                            found.append(("hard-coded", f"{name}:{node.lineno} {n} = {value.value!r}"))
+        elif isinstance(node, ast.Dict):
+            for k, v in zip(node.keys, node.values):
+                if (isinstance(k, ast.Constant) and k.value in MODEL_KEYWORDS
+                        and isinstance(v, ast.Constant) and hosted(v.value)):
+                    found.append(("hard-coded", f"{name}:{node.lineno} {{{k.value!r}: {v.value!r}}}"))
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            args = node.args.args[len(node.args.args) - len(node.args.defaults):]
+            for a, d in zip(args, node.args.defaults):
+                if (name, node.name, a.arg) in TOKENIZER_PARAMS:
+                    continue
+                if MODEL_NAME.search(a.arg) and isinstance(d, ast.Constant) and hosted(d.value):
+                    found.append(("hard-coded", f"{name}:{node.lineno} {node.name}({a.arg}={d.value!r})"))
     return found
 
 
-def main():
-    here = os.path.dirname(os.path.abspath(__file__))
+JAVA_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+def strip_java_comments(text):
+    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def java_findings():
     found = []
-    for path in sorted(glob.glob(os.path.join(here, "*.py"))):
-        if os.path.basename(path) == os.path.basename(__file__):
+    for path in sorted(glob.glob(os.path.join(REPO, "memory-bench/src/main/java/**/*.java"), recursive=True)):
+        name = rel(path)
+        if name == JAVA_RESOLVER:
             continue
-        found.extend(hosted_defaults(path))
-    for line in found:
-        print(line)
-    if not found:
-        print("ok: no runner defaults to a hosted model")
+        for lineno, line in enumerate(strip_java_comments(open(path, encoding="utf-8").read()).splitlines(), 1):
+            for literal in JAVA_STRING.findall(line):
+                if hosted(literal):
+                    found.append(("hard-coded", f"{name}:{lineno} string literal {literal!r}"))
+    return found
+
+
+SHELL_MODEL = re.compile(r"(--(?:[a-z0-9]+-)*(?:model|judge|llm|embed|embedder)|-Dmemory\.bench\.model)[ =]+[\"']?([^\s\"'\\]+)")
+
+
+def logical_lines(text):
+    """Shell lines with backslash continuations joined, numbered by their first physical line."""
+    out, buf, start = [], "", None
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if start is None:
+            start = lineno
+        if line.rstrip().endswith("\\"):
+            buf += line.rstrip()[:-1] + " "
+            continue
+        out.append((start, buf + line))
+        buf, start = "", None
+    if buf:
+        out.append((start, buf))
+    return out
+
+
+def shell_files():
+    for pattern in ("memory-bench/vps/*.sh", "memory-bench/external/**/*.sh", "benchmark-results/**/*.sh"):
+        yield from sorted(glob.glob(os.path.join(REPO, pattern), recursive=True))
+
+
+def shell_findings(path):
+    name = rel(path)
+    text = open(path, encoding="utf-8").read()
+    found = []
+    for lineno, line in logical_lines(text):
+        code = line.split(" #", 1)[0] if not line.lstrip().startswith("#") else ""
+        for flag, value in SHELL_MODEL.findall(code):
+            if hosted(value):
+                found.append(("launch", f"{name}:{lineno} {flag} {value} names a hosted model without openai:"))
+        for runner, options in RUNNER_OPTIONS.items():
+            if re.search(rf"(?:^|[\s/]){re.escape(runner)}(?:\s|$)", code):
+                missing = [o for o in options if not re.search(rf"{re.escape(o)}[ =]", code)]
+                if missing:
+                    found.append(("launch", f"{name}:{lineno} runs {runner} without {', '.join(missing)}"))
+        if re.search(r"\b(?:echo|printf)\b[^|;]*\$\{?OPENAI_API_KEY", code):
+            found.append(("key", f"{name}:{lineno} echoes OPENAI_API_KEY"))
+    if "OPENAI_API_KEY" in text and re.search(r"^\s*set\s+-[a-z]*x", text, re.M):
+        found.append(("key", f"{name}: traces commands (set -x) in a script that handles OPENAI_API_KEY"))
+    return found
+
+
+def arm_findings():
+    found = []
+    for path in sorted(glob.glob(os.path.join(REPO, "memory-bench/vps/arms/*.json"))):
+        harness = json.load(open(path, encoding="utf-8")).get("harness", [])
+        for i, token in enumerate(harness[:-1]):
+            if MODEL_OPTION.match(token) and hosted(harness[i + 1]):
+                found.append(("launch", f"{rel(path)} {token} {harness[i + 1]} names a hosted model without openai:"))
+    return found
+
+
+def mem0_findings():
+    """The mem0 calibration server picks its extraction model from a config file. Launching it is a
+    hosted call, so the launcher must be told so with the prefixed model, as any runner is."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(REPO, "memory-bench/external/mem0/*.sh"))):
+        text = open(path, encoding="utf-8").read()
+        starts = any(re.search(r"\bserve\.py\b", line) and not line.lstrip().startswith("#")
+                     for line in text.splitlines())
+        if starts and "MEM0_LLM" not in text:
+            found.append(("launch", f"{rel(path)} starts mem0's server on a hosted extraction model "
+                                    "without an openai: opt-in (MEM0_LLM)"))
+    return found
+
+
+def findings():
+    found = []
+    for path in python_files():
+        found.extend(python_findings(path))
+    found.extend(java_findings())
+    for path in shell_files():
+        found.extend(shell_findings(path))
+    found.extend(arm_findings())
+    found.extend(mem0_findings())
+    return found
+
+
+def main(argv):
+    found = findings()
+    if "--inventory" in argv:
+        for kind, line in found:
+            print(f"{kind:10s} {line}")
         return 0
-    if os.environ.get("CHECK_PENDING") != "1":
-        print(f"SKIPPED ({PENDING}): {len(found)} hosted defaults listed above")
+    if found and os.environ.get("CHECK_PENDING") != "1":
+        for kind, line in found:
+            print(f"{kind:10s} {line}")
+        print(f"SKIPPED (#255 in progress): {len(found)} findings listed above; CHECK_PENDING=1 fails on them")
         return 0
-    print(f"FAIL: {len(found)} runner options default to a hosted model without an opt-in")
-    return 1
+    for kind, line in found:
+        print(f"FAIL [{kind}] {line}")
+    if found:
+        print(f"FAIL: {len(found)} place(s) reach a hosted model without the openai: opt-in, or print a key "
+              "(#255; every runner resolves its models through model_ids.resolve)")
+        return 1
+    print("ok: no benchmark entry point defaults to a hosted model, builds a hosted client outside "
+          "model_ids, or prints a key")
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
