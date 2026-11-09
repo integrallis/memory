@@ -242,3 +242,61 @@ python3 benchmark-results/2026-11-08-trunk-forget-safety/diagnose.py > diagnosis
 MEMORY_DATASETS=<dir holding cache/> benchmark-results/2026-11-08-trunk-forget-safety/run.sh arms
 benchmark-results/2026-11-08-trunk-forget-safety/run.sh results
 ```
+
+## Result (added after the run)
+
+Every number below is in `results.md`, which `summarize.py` generates from `raw/`, or in
+`diagnosis.md`, which `diagnose.py` generates from `raw/diagnosis/`. Provenance:
+
+- The arms ran on `68a19f42` (`raw/arms-*.commit`), the protocol commit, which was pushed before
+  the run.
+- The step 1 replay ran on `9697babf` (E127's last commit) with the default-off dump switch
+  uncommitted in the working tree. That switch was committed unchanged in `be844f90`.
+- Both reproduction gates passed. The replay matched E127's committed counts on every key. The
+  arms matched every quantity they share with E127.
+
+**Verdict: two arms pass the frozen rule, and it chooses (d), re-derive forget-aware.** Trunks can
+be made forget-safe.
+
+| arm | leak R / L | narratedStrict R / L | survival lost R | trunks written per `DELETE` / per forget (MemoryAgentBench) |
+|---|---|---|---:|---|
+| (a) as today | 1,172 / 1,172 | 1,172 / 1,172 | 0 | 0 / 0 |
+| (b) retire | 0 / 1,172 | 0 / 1,172 | 3,356 | 0 / 0 (retires 3.45 / 1,011.25) |
+| (c) retire, forget-aware later rebuild | 0 / 0 | 0 / 0 | 3,356 | 0 / 0 (retires 3.45 / 1,011.25) |
+| (d) re-derive forget-aware | 0 / 0 | 0 / 0 | 0 | 4.71 / 985.5 (retires 4.80 / 1,011.25) |
+| reference: full forget-aware rebuild per event | | | | 5,326.59 / 2,519.25 |
+
+The table shows MemoryAgentBench, which is identical for both removal kinds on everything except
+cost. On LongMemEval-S, (a) leaks 72 of 72 at R and L, (b) leaks 72 at L, and (c) and (d) are 0
+everywhere. Survival is 0 for every arm there, because its trunks are single-claim, so it gives no
+data on survival. (d) writes 0.97 trunks per event, equal to the reference: re-deriving a
+single-claim segment is rebuilding it.
+
+- The predictions held. (a) fails at R and L. (b) passes at R and fails at L, because today's
+  rebuild narrates the removed claims again. (c) and (d) pass. (d) wins on survival: 0 against
+  3,356 still-current MemoryAgentBench claims left without a trunk under (b) and (c), for each
+  removal kind.
+- Cost. (d) re-derives a trunk again whenever a later `DELETE` hits it. That is why it retires
+  more trunks per `DELETE` than (b) (5,622 against 4,045 in total) and why it reads 127,081 claim
+  records over 1,172 deletes. Per `DELETE` this is about 1/1,100 of a full rebuild, and per forget
+  about 0.39 of one. No re-derived trunk was refused by admission.
+- The reported-only metrics, which do not decide:
+  - `narratedOneLine` is 4 for (d) at R and L and for (c) at L. These are the 4 different-fact
+    co-occurrences from step 1.
+  - E127's `narratedE127` is 1,027 for (d) at R and 1,024 at L. Step 1 shows that string matches of
+    this kind are coincidental. They were not re-classified for (d).
+- **Removal traces.** This is an open question for the owner and not part of the rule. 724
+  MemoryAgentBench claims and 69 LongMemEval-S claims were superseded by a claim that was later
+  removed. Every arm still narrates them as `[until t]` with no successor after a forget-aware
+  rebuild, and (d) does so at once. So the trunk shows that some value replaced them at t, though
+  not what the value was. The store also leaves these predecessors closed rather than restored.
+  Whether a removal should reopen the claim it superseded, or hide its end date, is a product
+  question. No arm here tests it.
+
+**Recommendation for production (a separate change, not made here).** On `DELETE`, forget and
+erasure, retire every current trunk whose `derivedFrom` names a removed claim. Then write each
+retired trunk again from its remaining claims, under the same anchor, leaving out claims closed by
+`RETRACTED`, `FORGOTTEN` or `ERASED`. Make `TrunkService.rebuild` compact with the same filter
+(`!ClaimTrunk.removed`), so that a later `POST /trunks` cannot bring the claims back. Superseded
+and contradicted claims stay as history. Both pieces are needed: without the filter, the rebuild
+undoes the removal (arm b at L).
