@@ -327,6 +327,19 @@ unverified. The `result` names the `outcome`, the `settlement` (`PROMOTED`, `MER
 `leftStanding`, `queuedForReview`, `merged` and `discarded`, with `authority`, `outcomeGate`,
 `gateRefused` and the `reason`. A task that is not open, including one already ended, exits 6.
 
+### `memory task status`
+
+`memory task status TASK` shows a task without changing it (the server's `GET
+/api/v1/tasks/{taskId}`). The `task` names its `taskId`, `parentTaskId`, `state` (`OPEN` or
+`SETTLED`), how many notes it holds (`staged`; for a settled task, how many it held when it
+settled), its `children` in the order they were opened (each a `taskId`, a `state` and, once
+settled, an `outcome`; `UNKNOWN` for a child that expired or settled too long ago to be shown), and,
+once settled, its `outcome`, `settlement` and `reason`. A settled task is shown for 24 hours after
+it settles; the `TASK_SETTLED` journal line is the lasting record. A task that is neither open nor
+settled within that time exits 6; another agent's task under agent privacy exits 3. Embedded, it
+takes the store lock like a write, because finding an expired task session removes it and journals
+its notes.
+
 ### `memory config`
 
 The effective settings (`profile`, `mode`, `store`, `server`, `tenant`, `user`, `agent`, `output`,

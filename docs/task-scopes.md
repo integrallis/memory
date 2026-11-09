@@ -29,6 +29,7 @@ All in `com.integrallis.memory.facade`.
 |---|---|
 | `Memory.openTask(Principal, MemoryScope, TaskOptions)` | Opens a task: a working-memory session whose id is the task id (`task-<uuid>`). The scope is the caller's segment, narrowed to its agent when the caller is one, with no session id. Refused (`AccessDeniedException`) where the caller may not write the scope. |
 | `Memory.task(Principal, MemoryScope, String)` | A handle on an open task, rebuilt from its session, for a surface that serves one call at a time. Empty when no open task has that id; a plain session is not a task. Refused for another agent's task under agent privacy. |
+| `Memory.taskStatus(Principal, MemoryScope, String)` | The task's `TaskStatus`, read without changing it: open or settled, its notes, its children and, once settled, its outcome. A settled task is reported for `TaskScope.SETTLED_RETENTION` (24 hours) after it settles. Empty when no task has that id, it expired unsettled, or it settled longer ago than that. Refused for another agent's task under agent privacy, open or settled. |
 | `Memory.taskOutcomeGate()` | Whether the outcome gate is on. |
 | `Memory.Builder.taskOutcomeGate(boolean)` | Turns the outcome gate on or off; off unless given. |
 | `TaskScope.id()`, `parentId()`, `scope()` | The task id, its parent's id when it is a child, and its session scope. |
@@ -39,10 +40,12 @@ All in `com.integrallis.memory.facade`.
 | `TaskScope.child()`, `child(TaskOptions)` | Opens a child task. Its success moves its notes into this task's; they settle with this task. |
 | `TaskScope.close()` | Settles the task, once. Later calls do nothing. |
 | `TaskScope.result()` | The `TaskResult`, empty until `close()` has run. |
+| `TaskScope.status()` | `Memory.taskStatus` for this task, with the outcome this handle has reported if it has not settled yet. |
 | `TaskOptions.defaults()`, `withContext(String, int)`, `withOnUnsettled(OnUnsettled)` | No context, a limit of 10, and `DISCARD` when unsettled. |
 | `TaskEvidence.by(WriteAuthority)`, `withCommand(String, int)`, `withReportHash(String)` | Who reported the success, and what they declared about it. |
 | `TaskOutcome` | `SUCCEEDED`, `FAILED`, `ABANDONED` (settled with no outcome reported). |
 | `TaskResult` | `taskId`, `parentTaskId`, `outcome`, `settlement` (`PROMOTED`, `MERGED_INTO_PARENT`, `DISCARDED`, `NOT_LIVE`), the counts `staged`, `promoted`, `duplicates`, `refused`, `leftStanding`, `queuedForReview`, `merged`, `discarded`, and `authority`, `outcomeGate`, `gateRefused`, `reason`, `promotion` (the full `PromotionResult` when it promoted). |
+| `TaskStatus` | `taskId`, `parentTaskId`, `state` (`OPEN` or `SETTLED`), `staged` (the notes it holds; once settled, the notes it held when it settled), `children` (each a `taskId`, a `state`, and an `outcome` once settled; `UNKNOWN` for a child that expired or settled longer ago than settlements are reported), and, once settled, `outcome`, `settlement` and `reason`. |
 
 ### Settlement
 
@@ -70,6 +73,23 @@ notes `RETIRED` as expired.
 A task that another handle or its parent has already settled settles as `NOT_LIVE` on this handle:
 nothing is written and no journal line is added.
 
+The settle is one step on the task's session, and on its parent's when it merges (#305): the notes
+it settles are exactly the ones it read, so a note staged concurrently through any path (another
+handle, or the session tier directly) is either settled with the task or refused because the task
+is gone, never dropped between the promotion and the removal. In the same step it keeps the record
+that `Memory.taskStatus` reads once the session is gone. That record is kept for
+`TaskScope.SETTLED_RETENTION` with a document-store TTL. It holds no notes, and what it says is also
+in the `TASK_SETTLED` line, which is the lasting record.
+
+### Status
+
+`Memory.taskStatus` reads a task without changing it: no access time, no note, no settlement. It
+reads under the task's session lock, so a task settling at that moment is reported open or settled,
+never absent; its children are read without their locks, so a child settling at that moment may be
+reported either way. An open task's `outcome` is empty, because a reported outcome lives on the
+handle until it settles (REST, MCP and the CLI report and settle in one call); `TaskScope.status()`
+on the handle that reported it shows it.
+
 ### The outcome gate
 
 With the gate on, a root task promotes only a success whose `TaskEvidence.authority` is `VERIFIER`
@@ -95,7 +115,8 @@ memories of the segment. Sessions and agents are filters within a segment, not p
 
 Agent isolation (#83) applies to the task's session as to any session: under agent privacy another
 agent can neither resume a task nor note into it, and the refusal is an `ACCESS_DENIED` journal
-line. `AgentIsolationConformanceTest` has a cell for `openTask` and `task`, and
+line. The same holds for reading a task's status, open or settled.
+`AgentIsolationConformanceTest` has a cell for `openTask`, `task` and `taskStatus`, and
 `AgentIsolationToolConformanceTest` one for each MCP task tool.
 
 ## The surfaces
@@ -108,6 +129,7 @@ Each surface maps one to one onto the library.
 | `TaskScope.child` | `POST /api/v1/tasks` with `parentTaskId` | `task_begin` with `parentTaskId` | `memory task begin --parent TASK` |
 | `TaskScope.note` | `POST /api/v1/tasks/{taskId}/notes` | `task_note` | `memory task note TASK TEXT` |
 | `succeed` / `fail`, then `close` | `POST /api/v1/tasks/{taskId}/end` | `task_end` | `memory task end TASK` |
+| `Memory.taskStatus` | `GET /api/v1/tasks/{taskId}` | `task_status` | `memory task status TASK` |
 
 **REST.** Every body names the caller (`userId`, optional `namespace` and `agentId`) and is strict:
 a field the route does not take is a 400 naming it. `begin` takes `contextQuery`, `contextLimit`,
@@ -118,11 +140,13 @@ and `staged`. `end` takes `outcome` (`succeeded`, `failed`, or absent for none),
 the `TaskResult` fields. A task id that names no open task, including one already ended, is a 404;
 another agent's task is a 403; an operation the task refuses for its state (an
 `IllegalStateException`, such as opening a child of a parent whose session is no longer live) is a
-409.
+409. The status route takes the caller as query parameters (`userId`, optional `namespace` and
+`agentId`) and answers the `TaskStatus` fields, with absent values left out; 404 when there is no
+status, 403 for another agent's task.
 `memory.server.tasks.outcome-gate` (`MEMORY_TASKS_OUTCOME_GATE`) sets the gate.
 
-**MCP.** `task_begin`, `task_note` and `task_end` take the same arguments as REST, without
-`authority`: a success through MCP is `AGENT_TOOL`. `memory_store` is unchanged and still writes
+**MCP.** `task_begin`, `task_note`, `task_end` and `task_status` take the same arguments as REST,
+without `authority`: a success through MCP is `AGENT_TOOL`. `memory_store` is unchanged and still writes
 directly to long-term memory.
 
 **CLI.** See [cli/README.md](cli/README.md#memory-task). The embedded store reads
@@ -133,8 +157,10 @@ directly to long-term memory.
 - Re-running the declared check. The issue's optional attestation of the test command, exit code
   and report hash through the attested-computation validator is not built; the fields are recorded
   as declared.
-- Compare-and-set commit (the issue's optional item 5): recording the state hashes of what
-  `context()` recalled and sending a conflicting commit to the review queue.
+- Compare-and-set over the recalled context (the issue's optional item 5): recording the state
+  hashes of what `context()` recalled and sending a commit that finds them changed to the review
+  queue. The session half of it is built (#305): a settle commits exactly the notes it read. Whether
+  long-term memory moved under the task since it opened is not checked.
 - Restoring a belief a task's direct write superseded (#293). Notes are never direct writes, so a
   task's own notes never need it; `memory_store` and the other direct writes still do.
 - The principal-filtered journal (`Memory.journal`, `GET /api/v1/journal`, `memory log`) lists only

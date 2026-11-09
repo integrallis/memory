@@ -58,14 +58,14 @@ a cell cannot pass because the operation does nothing) and as agent `coder` agai
 | `erase`, `dream`, `proposal` | refused: segment-wide, so the user's (or a non-agent principal's) to run |
 | `append`, `session`, `clearSession` (with a principal) | refused on a session another agent opened. The owner is the agent the session was opened under, since the session key does not include the agent. No grant opens another agent's working memory |
 | `promote` | refused when a staged memory is another agent's; each staged memory must carry the components the policy requires |
-| `openTask`, `task` (#292) | a task is a session, and the session rules apply: opening one in another agent's scope, resuming another agent's task, and every note, child and settlement through a resumed handle are refused. Settlement promotes through `promote`'s checks |
+| `openTask`, `task`, `taskStatus` (#292) | a task is a session, and the session rules apply: opening one in another agent's scope, resuming another agent's task, reading its status (open or settled), and every note, child and settlement through a resumed handle are refused. Settlement promotes through `promote`'s checks |
 | `forgetPreview`, `forgetApply` | the dry run does not list another agent's memories; applying one is refused |
 | `reviewItems`, `resolve` | an item weighing another agent's memory is not listed, and resolving it is refused |
 | `consolidation` | reads through `get`, so a source memory of another agent's is refused |
 | MCP tools (`memory_store`, `memory_search`, `memory_get`, `memory_delete`, `working_memory_*`, `task_*`) | each takes an optional `agentId`; with one, the call is that agent acting for `userId` and the rows above apply. `memory_types_list` reads no memory |
 | MCP resources | `MemoryResources.list(userId, agentId)` and `read(uri, agentId)` render the projection as the agent |
 | REST | `agentId` on store and search bodies (already), on the `PUT` body, and as a query parameter on `GET` and `DELETE /api/v1/memories/{type}/{id}`, beside the required `userId` and optional `namespace` (#175); those three read only the named user's segment, so another user's or tenant's id is a 404; refusals are 403 (`AgentIsolationHttpTest`, `GetByIdAccessHttpTest`) |
-| REST tasks | `/api/v1/tasks/...` take an optional `agentId` in the body and act as that agent through `openTask` and `task`; another agent's task is a 403 (`TaskHttpTest`) |
+| REST tasks | `/api/v1/tasks/...` take an optional `agentId` (in the body, or as a query parameter on `GET /api/v1/tasks/{taskId}`) and act as that agent through `openTask`, `task` and `taskStatus`; another agent's task is a 403 (`TaskHttpTest`) |
 | REST sessions and maintenance | `/api/v1/sessions/...` take an optional `agentId` (append body, query parameter elsewhere) and act as that agent, or as the user, through the principal-taking `append`, `session`, `extract`, `promote`, `compactSession` and `clearSession`; `POST /api/v1/memories/maintenance` acts as the user through `maintain`, `deduplicate` and `consolidate` with a principal, which refuse an agent while agent memories are private and a read-only attachment always (#216; `OperatorPathPrincipalHttpTest`, `SessionIsolationHttpTest`) |
 
 `requireAgent` / `requireSession` hold on every write: admission, supersession, working-memory
