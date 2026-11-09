@@ -137,6 +137,73 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     on every matrix cell before the fix. The two tests that pinned the old behaviour
     (`theUsersTurnIsKeptEvenWhenTheModelNeverAnswers`) were removed; the Spring AI one is now
     `theUsersTurnIsRecordedBeforeTheModelIsCalled`.
+- Trunks are forget-safe (#267, E128 arm d, approved by the owner 2026-11-09). Before this, under
+  the default `memory.server.derived.on-source-retired=off`, a trunk kept a claim removed by
+  `DELETE /{type}/{id}` or by a scoped forget, and the next `POST /trunks` narrated it again as
+  history (E127: all 1,172 removed MemoryAgentBench claims were still cited by a current trunk).
+  - **On a removal.** `Memory.invalidate` (every overload, which `DELETE` and the MCP
+    `memory_delete` tool call) and `Memory.forgetApply` now call `ClaimTrunk.rederiveCiting` after
+    the consolidation tiers. Of the ids just closed, only those closed by `RETRACTED`, `FORGOTTEN`
+    or `ERASED` count. Every current trunk whose `derivedFrom` names one is retired
+    (`SOURCE_RETIRED`, writer `derivation`) and written again under the same anchor from its
+    remaining claims, in the same order, admitted as the caller as a rebuild's trunks are.
+    Superseded and contradicted claims stay in it as history. A trunk left with no claim is not
+    written again. This happens under every derived-source policy; a trunk the policy already
+    retired stays retired. Segment erasure deletes the segment's trunks with everything else, as
+    before.
+  - **On a rebuild.** `POST /trunks` compacts under the same filter, `ClaimTrunk.notRemoved`, so a
+    rebuild never brings a removed claim back. The rebuild moved from `TrunkService` into the
+    facade, `Memory.rebuildTrunks`, which `TrunkService.rebuild` calls. Like curation, it is refused
+    to an agent while agent memories are private; `POST /trunks` runs as the user, so the route is
+    unchanged. `ClaimTrunk.toRecord` is the one place a trunk record and its metadata are built,
+    for both paths. The shorter
+    `ClaimTrunk.compact` overloads now leave removed claims out; the overload taking a predicate
+    filters by that predicate only.
+  - **No end time from a removed replacement.** A claim closed by a replacement that was later
+    deleted or forgotten stays closed (it is not made current again), and a trunk now narrates it
+    `[not current]` instead of `[until t]`, so the trunk no longer shows that a replacement existed
+    or when it took over. It is not counted in the trunk's `churn` or `hasHistory` either. While the
+    replacement stands, the end time is shown as before. `ClaimTrunk.shownEnd` decides it: the
+    earliest closing claim whose cause was not removed, the cause found through the claim's
+    `causeContentHash` (new `MemoryStore.withContentHash` lookup) or else its `supersededBy`. The
+    walk's narration (`ClaimTrunk.narrateClaims`, which now takes the store) uses the same rule; it
+    narrates only claims valid now, so it never printed an end time. On a removal,
+    `rederiveCiting` also retires and re-writes a current trunk that cites a claim the removed one
+    closed without citing the removed one, which happens when a trunk's claim limit took the
+    earlier value and not its replacement; otherwise that trunk would keep the `[until t]` until the
+    next rebuild. The claims are found in the removed claim's history (new
+    `MemoryStore.withClaimKeyOf` lookup) and through its `supersedes` pointer.
+  - **Other surfaces that show such a claim's end** were checked and left unchanged. Record reads
+    (`GET /records`, `/records/{id}/versions`, `/memories/{type}/{id}`, the audit routes, the CLI's
+    `history`), the projection and the OKF export show `validTo`, the invalidation claims and
+    `supersededBy` as stored. They also show the removed replacement itself, because a deletion and
+    a forget retire a record and keep it. The admission journal records the replacement's own
+    lines. Hiding the end date on those surfaces would hide nothing, and the projection's write-back
+    and fingerprint read those fields. Consolidation summaries condense the text of current records
+    only and print no validity. After an erasure none of these surfaces holds anything of the
+    segment: the records, the trunks, the journal lines and the tier are all gone. No route or
+    command named "explain" exists.
+  - **A second `POST /trunks` over unchanged claims left no trunk current.** The previous trunks
+    were retired at the facade clock's reading, later than the instant the new trunks started, so
+    each new trunk was the exact duplicate of one still valid at its start, nothing was admitted,
+    and the route answered with the retired ids. Run against main at `76e8a92e`: 0 current trunks
+    after the second rebuild, where 2 were expected. `Memory.rebuildTrunks` retires them at the
+    rebuild's own instant.
+  - **Measured on the production path** (E128 amendment of 2026-11-09, `results-production.md`):
+    after a delete or a forget, and after a later rebuild, no current trunk cites or narrates a
+    removed claim. Every still-current claim stays covered, and no trunk dates a claim by its
+    removed replacement. This holds on MemoryAgentBench and LongMemEval-S. Cost on
+    MemoryAgentBench: 4.72 trunks written per `DELETE` and 986.0 per forget, against 5,326.59 and
+    2,519.25 for a full rebuild per event.
+  - **Library changes.** `ClaimTrunk.narrateClaims(store, anchor, claims, asOf)` replaces
+    `narrateClaims(anchor, claims, asOf)`. New: `ClaimTrunk.notRemoved`, `shownEnd`,
+    `rederiveCiting` (with `ClaimTrunk.Rederived`), `toRecord`; `MemoryStore.withContentHash`,
+    `withClaimKeyOf`; `Memory.rebuildTrunks`.
+  - Tests: `ClaimTrunkTest` (core), `TrunkForgetSafetyTest` (facade) and
+    `TrunkForgetSafetyHttpTest` (server) check trunk ids, `derivedFrom` and text after a delete, a
+    forget, a rebuild and an erasure. They also check the end-time rule both ways. The pinned
+    limitation `RemovalReachesTierHttpTest.aDeletedClaimStaysInItsTrunkAndARebuildNarratesItAgain`
+    is removed.
 - Deletions and forgets reach the consolidation tier (#267). With consolidation on, only a store,
   an extracted fact and a `PUT` reached the tier (#276), so under the default
   `memory.server.derived.on-source-retired=off` a section, arc or global summary kept a memory
@@ -155,13 +222,34 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     as history. No option met the frozen rule. Retiring the trunks that cite a removed claim reached
     leak 0 but failed the rule's string check and is undone by the next rebuild unless compaction
     skips removed claims. `RemovalReachesTierHttpTest.aDeletedClaimStaysInItsTrunkAndARebuildNarratesItAgain`
-    pins the limitation. `ClaimTrunk.retireCiting`, `ClaimTrunk.removed` and a public
-    `MemoryStore.currentDerivedOf` were added for the measurement; no production path calls them.
+    pinned the limitation until trunks were made forget-safe (the entry above, E128).
+    `ClaimTrunk.retireCiting`, `ClaimTrunk.removed` and a public `MemoryStore.currentDerivedOf`
+    were added for the measurement; production now calls them through `ClaimTrunk.rederiveCiting`.
   - Cost: one summariser call per summary re-derived, eagerly on the removal: 62 per LongMemEval-S
     cell and 109 / 118 per LoCoMo-10 cell in E127, where there were 0 before.
   - `RemovalReachesTierTest` (facade: delete and forget under each of the three policies, a deleted
     pending source, erasure) and `RemovalReachesTierHttpTest` (server: `DELETE`, forget, a trunk,
     erasure through the route).
+- Segment erasure reaches the CANTOR model receipts (#331). A receipt keeps the exact request sent
+  to the model and its reply: for an admission the document's text and `docId`, for an answer the
+  question and the stored values offered as evidence. The receipts directory
+  (`memory.server.cantor.receipts`) is outside the data directory, so an erasure left them on disk.
+  - `RecordedCantorModel` records the admission and answering paths' calls under
+    `<receipts>/segments/<sha256 of the segment key>/<call identity>`; they used to sit directly
+    under `<receipts>/`, shared by every segment that sent the same request. Receipts already
+    written in the old layout are attributed to no segment and no erasure reaches them; a
+    pending resume of one of them is not found under the new layout.
+  - The erasure route deletes the segment's receipts in the same exclusive section, after the
+    guarded session is erased (`CantorModel.erase`): the segment's directory is renamed atomically
+    to a tombstone, the parent is forced to the device, the tombstone is deleted and the parent is
+    forced again. A tombstone left by a crash is deleted by the next erasure or the next start. A
+    request still in flight over the erased session is refused before it records anything. The
+    response gains `cantorReceiptsErased`.
+  - `GuardedMemorySession` gains `scope()` and `isErased()`; `CantorModel` gains default
+    `complete(GuardedMemorySession, String, Map)` and `erase(MemoryScope)`.
+  - `CantorReceiptsErasureTest` (two subjects write and answer through the recorded model, one is
+    erased, the receipts directory is scanned byte by byte),
+    `RecordedCantorModelTest.erasureDeletesOneSegmentsReceiptsAndAnErasedSessionRecordsNothing`.
 - Segment erasure reaches the consolidation tiers and the guarded and structured sessions (#309).
   - `Memory.erase` runs inside every consolidation tier of the segment (`Consolidation.erase`): no
     summary is derived while it runs, and afterwards the tier is empty (pending sources and

@@ -38,6 +38,7 @@ import com.integrallis.memory.core.LifecycleMaintenance;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.WindowedEmbedder;
 import com.integrallis.memory.core.WorkingMemorySessions;
+import com.integrallis.memory.core.graph.ClaimTrunk;
 import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.security.MemoryAccessEvaluator;
 import com.integrallis.memory.security.PiiHandling;
@@ -445,7 +446,7 @@ public final class Memory implements AutoCloseable {
     }
     var retired = secured.invalidate(who, scope, id, expectedHash, reason, clock.instant());
     if (retired) {
-      sourcesRemoved(scope, List.of(id));
+      sourcesRemoved(who, scope, List.of(id));
     }
     return retired;
   }
@@ -469,7 +470,7 @@ public final class Memory implements AutoCloseable {
     }
     var retired = secured.invalidate(who, scope, id, claim);
     if (retired) {
-      sourcesRemoved(scope, List.of(id));
+      sourcesRemoved(who, scope, List.of(id));
     }
     return retired;
   }
@@ -479,9 +480,12 @@ public final class Memory implements AutoCloseable {
    * through {@link #forgetApply}) to what was derived from them (#267), under every derived-source
    * policy: each consolidation tier built over the segment ({@link #consolidation}) re-derives the
    * sections, arcs and global that condensed one, closing the old versions, and drops one still
-   * pending. Called after the retirement, holding no lock of the store or the sessions.
+   * pending. Every trunk citing one that was removed ({@code RETRACTED} or {@code FORGOTTEN}) is
+   * retired and written again from its remaining claims under the same anchor ({@link
+   * ClaimTrunk#rederiveCiting}, E128 arm d), admitted as the caller like a rebuild's trunks. Called
+   * after the retirement, holding no lock of the store or the sessions.
    */
-  private void sourcesRemoved(MemoryScope scope, List<String> ids) {
+  private void sourcesRemoved(Principal who, MemoryScope scope, List<String> ids) {
     if (ids.isEmpty()) {
       return;
     }
@@ -489,6 +493,79 @@ public final class Memory implements AutoCloseable {
     for (var tier : tiersOf(scope)) {
       tier.onSourcesRetired(ids, now);
     }
+    ClaimTrunk.rederiveCiting(
+        engine,
+        scope,
+        ids,
+        now,
+        MemoryStore.DERIVATION_WRITER,
+        trunk -> secured.admit(who, trunk, embedder::embed, DERIVED_RECORDS, governor, now));
+  }
+
+  /**
+   * Admission for a record this system derived itself, a trunk: still deduplicated exactly, never
+   * fuzzily. A trunk is addressed by its anchor, not by its text, and two trunks over overlapping
+   * neighbourhoods are meant to resemble each other; near-duplicate detection would report that, at
+   * the cost of a vector search over the whole segment per trunk.
+   */
+  private static final AdmissionSettings DERIVED_RECORDS =
+      AdmissionSettings.defaults().withoutSemanticDedup();
+
+  /**
+   * Rebuilds the segment's trunks as the caller and answers with the ids written ({@code POST
+   * /trunks}).
+   *
+   * <p>Every current trunk is retired first, by supersession, so a stale rendering does not compete
+   * with the fresh one and an earlier compaction stays answerable as of when it was believed. The
+   * segment is then compacted under {@link ClaimTrunk#notRemoved}, the filter a removal re-derives
+   * under, so a rebuild never narrates a deleted, forgotten or erased claim again (#267). While
+   * agent memories are private, only claims no agent owns are compacted (#233): a trunk is written
+   * under the user's scope, which every agent acting for the user may read. A segment-wide
+   * operation, so the user's to run while agent memories are private, as curation is.
+   *
+   * @param now when the rebuild happens: the retirement's time and the narration's "now"
+   */
+  public List<String> rebuildTrunks(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.core.graph.TrunkStrategy strategy,
+      int maxHops,
+      int maxClaims,
+      Instant now) {
+    requireCurates(who, scope, "rebuild trunks");
+    // Retired at `now`, the instant the new trunks start at, not at the clock's later reading: a
+    // trunk still valid at its successor's start is that successor's exact duplicate, so a rebuild
+    // over unchanged claims would admit nothing and leave no trunk current.
+    var retired = new java.util.ArrayList<String>();
+    for (var existing : engine.records(scope)) {
+      if (ClaimTrunk.TRUNK_TYPE.equals(existing.typeId()) && existing.validity().isValidAt(now)) {
+        var claim =
+            com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                now,
+                com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
+                who.id(),
+                now);
+        if (secured.invalidate(who, scope, existing.id(), claim)) {
+          retired.add(existing.id());
+        }
+      }
+    }
+    sourcesRemoved(who, scope, retired);
+    var agentPrivate = secured.isolation().agentPrivate();
+    java.util.function.Predicate<MemoryRecord> shared =
+        record -> !agentPrivate || record.scope().agentId().isEmpty();
+    var written = new java.util.ArrayList<String>();
+    for (var trunk :
+        ClaimTrunk.compact(
+            engine, scope, strategy, maxHops, maxClaims, now, shared.and(ClaimTrunk::notRemoved))) {
+      var record = ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now);
+      var decision = remember(who, record, DERIVED_RECORDS);
+      written.add(
+          decision instanceof AdmissionDecision.ExactDuplicate duplicate
+              ? duplicate.existingId()
+              : record.id());
+    }
+    return List.copyOf(written);
   }
 
   /** The live tiers registered for the scope's segment, in no particular order. */
@@ -1097,7 +1174,7 @@ public final class Memory implements AutoCloseable {
                 : "; derived flagged or retired " + forgotten.derived()),
         authority,
         now);
-    sourcesRemoved(segment, forgotten.result());
+    sourcesRemoved(who, segment, forgotten.result());
     return new com.integrallis.memory.api.erasure.ForgetCertificate(
         previewId,
         segment,

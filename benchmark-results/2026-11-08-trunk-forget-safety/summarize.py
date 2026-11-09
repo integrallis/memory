@@ -22,15 +22,15 @@ def load(path):
         return json.load(f)
 
 
-def arms(removal):
-    return load(os.path.join(RAW, f"result-arms-{removal}.json"))["datasets"]
+def arms(removal, label="arms"):
+    return load(os.path.join(RAW, f"result-{label}-{removal}.json"))["datasets"]
 
 
-def gate():
+def gate(label="arms"):
     """Every quantity this harness shares with E127 must equal E127's committed value."""
     ok = True
     for removal in REMOVALS:
-        mine = arms(removal)
+        mine = arms(removal, label)
         theirs = load(os.path.join(E127, f"result-trunks-{removal}.json"))["datasets"]
         for ds in DATASETS:
             m, t = mine[ds]["arms"], theirs[ds]["options"]

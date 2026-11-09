@@ -15,10 +15,35 @@
  */
 package com.integrallis.memory.server.cantor;
 
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.facade.GuardedMemorySession;
 import java.util.Map;
 
 /** Semantic proposal boundary; the caller validates every result before applying it. */
 @FunctionalInterface
 public interface CantorModel {
   Map<String, Object> complete(String stage, Map<String, Object> request);
+
+  /**
+   * Completes a request made on behalf of one guarded session. The admission and answering paths
+   * call this form, so an implementation that keeps what it sent and received can attribute it to
+   * the session's segment and give it up when that segment is erased ({@link #erase}, #331). By
+   * default the session is not needed and the request is completed as {@link #complete(String,
+   * Map)} would.
+   */
+  default Map<String, Object> complete(
+      GuardedMemorySession session, String stage, Map<String, Object> request) {
+    return complete(stage, request);
+  }
+
+  /**
+   * Deletes whatever this model keeps for one segment. The erasure route calls it inside the
+   * segment's exclusive section, after the segment's guarded session is erased (#331). A model that
+   * keeps nothing has nothing to delete.
+   *
+   * @return the number of recorded calls deleted
+   */
+  default int erase(MemoryScope scope) {
+    return 0;
+  }
 }

@@ -23,6 +23,8 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.api.temporal.InvalidationClaim;
+import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
@@ -30,9 +32,12 @@ import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** Compacting a claim neighbourhood into one retrieval unit, history included. */
 class ClaimTrunkTest {
@@ -200,6 +205,218 @@ class ClaimTrunkTest {
     assertThat(trunkFor("igor-of-kiev").hasHistory()).isTrue();
     assertThat(trunkFor("igor-of-kiev").churn()).isEqualTo(1);
     assertThat(trunkFor("thomas-kyd").hasHistory()).isFalse();
+  }
+
+  /**
+   * #267, E128: a claim closed by a deletion, a forget or an erasure is not history, so no trunk
+   * compacts it, while the claims beside it stay covered. Observed on the trunks' sources and text.
+   */
+  @ParameterizedTest
+  @EnumSource(
+      value = InvalidationReason.class,
+      names = {"RETRACTED", "FORGOTTEN", "ERASED"})
+  void aRemovedClaimEntersNoTrunkAndTheClaimsBesideItStayCovered(InvalidationReason reason) {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga died in Rodez.", T0);
+    remove("c2", reason);
+
+    var trunks = ClaimTrunk.compact(store, SCOPE, 2, 50, NOW);
+
+    assertThat(trunks).flatExtracting(ClaimTrunk.Trunk::sourceIds).doesNotContain("c2");
+    assertThat(trunks).flatExtracting(ClaimTrunk.Trunk::sourceIds).contains("c1");
+    for (var trunk : trunks) {
+      assertThat(states(trunk, "olga-of-kiev", "death-place", "Rodez"))
+          .as("trunk %s narrates the removed claim", trunk.anchor())
+          .isFalse();
+    }
+  }
+
+  /**
+   * #267, owner decision 2026-11-09: a claim whose replacement was later removed stays closed, but
+   * its narration carries no end time, so nothing shows that a replacement existed.
+   */
+  @ParameterizedTest
+  @EnumSource(
+      value = InvalidationReason.class,
+      names = {"RETRACTED", "FORGOTTEN"})
+  void aClaimWhoseReplacementWasRemovedIsNarratedWithoutAnEndTime(InvalidationReason reason) {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim(
+        "c2",
+        "igor-of-kiev",
+        "spouse",
+        "Nadia of Kiev",
+        "Igor married Nadia.",
+        T0.plus(Duration.ofDays(60)));
+    remove("c2", reason);
+
+    var trunk = trunkFor("igor-of-kiev");
+
+    assertThat(trunk.sourceIds()).containsExactly("c1");
+    assertThat(trunk.narrative())
+        .contains("spouse: Olga of Kiev [not current]")
+        .doesNotContain("[until", "[current]", "Nadia");
+    // Nothing counts it as superseded either: churn is the other place a replacement would show.
+    assertThat(trunk.churn()).isZero();
+    assertThat(trunk.hasHistory()).isFalse();
+    // Closed still: the removal of its replacement does not make it current again.
+    assertThat(store.get(SCOPE, "c1").orElseThrow().validity().isValidAt(NOW)).isFalse();
+  }
+
+  /** The other half of the rule: while the replacement stands, the end time is shown. */
+  @Test
+  void aClaimWhoseReplacementStandsKeepsItsEndTime() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim(
+        "c2",
+        "igor-of-kiev",
+        "spouse",
+        "Nadia of Kiev",
+        "Igor married Nadia.",
+        T0.plus(Duration.ofDays(60)));
+    claim("c3", "igor-of-kiev", "birth-place", "Novgorod", "Igor was born in Novgorod.", T0);
+    remove("c3", InvalidationReason.RETRACTED);
+
+    var trunk = trunkFor("igor-of-kiev");
+
+    assertThat(trunk.narrative())
+        .contains("spouse: Olga of Kiev [until 2026-03-02T00:00:00Z], then Nadia of Kiev [current]")
+        .doesNotContain("Novgorod");
+    assertThat(trunk.churn()).isEqualTo(1);
+  }
+
+  /**
+   * A removed value in the middle of a history: its predecessor loses the end time it closed, and
+   * the value after it is narrated as if it followed the predecessor directly.
+   */
+  @Test
+  void aRemovedMiddleValueLeavesItsPredecessorWithoutAnEndTime() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim(
+        "c2",
+        "igor-of-kiev",
+        "spouse",
+        "Nadia of Kiev",
+        "Igor married Nadia.",
+        T0.plus(Duration.ofDays(60)));
+    claim(
+        "c3",
+        "igor-of-kiev",
+        "spouse",
+        "Maria of Kiev",
+        "Igor married Maria.",
+        T0.plus(Duration.ofDays(120)));
+    remove("c2", InvalidationReason.RETRACTED);
+
+    var trunk = trunkFor("igor-of-kiev");
+
+    assertThat(trunk.narrative())
+        .contains("spouse: Olga of Kiev [not current], then Maria of Kiev [current]")
+        .doesNotContain("Nadia", "[until");
+  }
+
+  /**
+   * A trunk whose claim limit took the earlier value but not its replacement does not cite the
+   * replacement, yet dates the earlier value by it. Removing the replacement must re-write that
+   * trunk too, without the date.
+   */
+  @Test
+  void aTrunkThatDatedAClaimByTheRemovedReplacementIsWrittenAgainWithoutTheDate() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim(
+        "c2",
+        "igor-of-kiev",
+        "spouse",
+        "Nadia of Kiev",
+        "Igor married Nadia.",
+        T0.plus(Duration.ofDays(60)));
+    var dated =
+        "igor of kiev — spouse; mentions Olga of Kiev\n"
+            + "  spouse: Olga of Kiev [until 2026-03-02T00:00:00Z]";
+    var metadata = new LinkedHashMap<String, String>();
+    metadata.put(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, "c1");
+    metadata.put(ClaimTrunk.ANCHOR_KEY, "igor-of-kiev");
+    store.admit(
+        MemoryRecord.create("t1", SCOPE, ClaimTrunk.TRUNK_TYPE, dated, metadata, T0),
+        new float[16],
+        AdmissionSettings.defaults().withoutSemanticDedup(),
+        MemoryGovernor.none(),
+        T0);
+    remove("c2", InvalidationReason.RETRACTED);
+    var at = NOW.minus(Duration.ofDays(1));
+
+    var done =
+        ClaimTrunk.rederiveCiting(
+            store,
+            SCOPE,
+            java.util.List.of("c2"),
+            at,
+            "test",
+            record ->
+                store.admit(
+                    record,
+                    new float[16],
+                    AdmissionSettings.defaults().withoutSemanticDedup(),
+                    MemoryGovernor.none(),
+                    at));
+
+    assertThat(done.retired()).containsExactly("t1");
+    assertThat(done.retiredForEndTime()).isEqualTo(1);
+    var current =
+        store.records(SCOPE).stream()
+            .filter(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+            .filter(r -> r.validity().isValidAt(NOW))
+            .toList();
+    assertThat(current)
+        .singleElement()
+        .satisfies(
+            trunk -> {
+              assertThat(com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk))
+                  .containsExactly("c1");
+              assertThat(trunk.content())
+                  .contains("spouse: Olga of Kiev [not current]")
+                  .doesNotContain("[until", "Nadia");
+            });
+  }
+
+  private void remove(String id, InvalidationReason reason) {
+    var at = NOW.minus(Duration.ofDays(1));
+    assertThat(store.invalidate(SCOPE, id, InvalidationClaim.of(at, reason, "test", at))).isTrue();
+  }
+
+  /**
+   * Whether a trunk's narration states (subject, predicate, object) on one property line: E128's
+   * strict check. A property line is two spaces, the subject only when it is not the anchor, the
+   * predicate, {@code ": "}, then values joined by {@code ", then "}, each with its tag.
+   */
+  static boolean states(ClaimTrunk.Trunk trunk, String subject, String predicate, String object) {
+    return states(trunk.narrative(), trunk.anchor(), subject, predicate, object);
+  }
+
+  static boolean states(
+      String narrative, String anchor, String subject, String predicate, String object) {
+    var lines = narrative.split("\n");
+    for (var i = 1; i < lines.length; i++) {
+      var line = lines[i];
+      if (!line.startsWith("  ") || !line.contains(": ")) {
+        continue;
+      }
+      var body = line.substring(2);
+      var head = body.substring(0, body.indexOf(": "));
+      var space = head.lastIndexOf(' ');
+      var lineSubject =
+          space < 0 ? anchor : head.substring(0, space).toLowerCase(Locale.ROOT).replace(' ', '-');
+      var linePredicate = space < 0 ? head : head.substring(space + 1);
+      if (!lineSubject.equals(subject) || !linePredicate.equals(predicate)) {
+        continue;
+      }
+      for (var value : body.substring(body.indexOf(": ") + 2).split(", then ", -1)) {
+        if (value.replaceFirst(" \\[[^\\]]*\\]$", "").equals(object)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private ClaimTrunk.Trunk trunkFor(String anchor) {
