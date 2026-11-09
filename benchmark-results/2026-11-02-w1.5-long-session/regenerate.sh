@@ -4,6 +4,12 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
+if [ ! -f "$here/replicates-ls-raw.json" ] && [ ! -f "$here/replicates-ls-compact.json" ]; then
+  # Not run (#303): spend stopped before this arm's queue stage (README, Log), so no replicate
+  # manifest and no raw result exist, and this record reports no number. Nothing to derive.
+  echo "W1.5 not run: no replicates-ls-*.json and no raw/ results; this record reports no number (README, Log)."
+  exit 0
+fi
 for arm in ls-raw ls-compact; do
   python3 "$root/memory-bench/vps/summarize_replicates.py" --manifest "$here/replicates-$arm.json" --arm "$root/memory-bench/vps/arms/$arm.json" --out "$here/summary-$arm" --quiet
 done
