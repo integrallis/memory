@@ -2,7 +2,7 @@
 # Builds mem0's OSS benchmark stack at the commits behind its published OSS LongMemEval rows (#81).
 # Everything external is fetched at a pinned commit into $MEM0_WORK (outside this repository) and run
 # unchanged; the only additions are the local TEI embedder, the usage hook and serve.py (this dir).
-#   MEM0_WORK=<dir> ./setup.sh        then  ./start.sh  /  ./stop.sh
+#   MEM0_WORK=<dir> ./setup.sh        then  MEM0_LLM=openai:<mem0-config.yaml llm model> ./start.sh  /  ./stop.sh
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 : "${MEM0_WORK:?set MEM0_WORK to a directory outside the repository}"

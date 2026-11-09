@@ -16,7 +16,8 @@ Held identical to our arms: dataset and sample, 1,000-token tiktoken chunks, k=1
 temperature 0, the published 10-token answer cap, SubEM and the harness's F1.
 Different by construction: everything about how the passages are found.
 
-    OPENAI_API_KEY=... python hippo_arm.py --sources mh_6k,sh_6k --prompt counterfactual
+    OPENAI_API_KEY=... python hippo_arm.py --model openai:gpt-4o-mini \
+        --embedder openai:text-embedding-ada-002 --sources mh_6k,sh_6k --prompt counterfactual
 """
 
 import argparse, json, os, re, sys, time
@@ -77,6 +78,15 @@ def f1(pred, gold):
     return 2 * prec * rec / (prec + rec)
 
 
+def hosted(value):
+    """``argparse`` ``type=``: a hosted model must say so with ``openai:`` (#255). This script runs
+    standalone on a box, so it carries this one check instead of importing the harness's resolver."""
+    if not value.startswith("openai:") or not value[len("openai:"):].strip():
+        raise argparse.ArgumentTypeError(f"{value!r} names no provider; a hosted model is an explicit opt-in: "
+                                         f"write openai:{value}")
+    return value[len("openai:"):].strip()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sources", default="mh_6k,sh_6k")
@@ -86,8 +96,11 @@ def main():
     ap.add_argument("--chunk-size", type=int, default=1000)
     ap.add_argument("--chunk-overlap", type=int, default=100)
     ap.add_argument("--max-answer-tokens", type=int, default=10)
-    ap.add_argument("--model", default="gpt-4o-mini")
-    ap.add_argument("--embedder", default="text-embedding-ada-002")
+    # Hosted only, and named (#255): no model is a default. The record ran --model openai:gpt-4o-mini
+    # --embedder openai:text-embedding-ada-002; the prefix is stripped, so the recorded config and
+    # the store directory name carry the bare ids as they did.
+    ap.add_argument("--model", required=True, type=hosted)
+    ap.add_argument("--embedder", required=True, type=hosted)
     ap.add_argument("--reader", default="ours", choices=["ours", "hipporag"])
     ap.add_argument("--bench-prompt", action="store_true",
                     help="format the question with the protocol's own FactConsolidation template")

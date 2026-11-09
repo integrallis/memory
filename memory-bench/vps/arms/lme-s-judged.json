@@ -23,8 +23,8 @@
   "harness": [
     "--dataset", "/root/datasets/longmemeval_s_cleaned.json",
     "--download",
-    "--model", "gpt-4o-mini-2024-07-18",
-    "--judge-model", "gpt-4o-2024-08-06",
+    "--model", "openai:gpt-4o-mini-2024-07-18",
+    "--judge-model", "openai:gpt-4o-2024-08-06",
     "--retrieve-num", "50",
     "--store-workers", "4",
     "--index-roles", "user",

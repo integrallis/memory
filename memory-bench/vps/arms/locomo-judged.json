@@ -15,8 +15,8 @@
   "harness": [
     "--dataset", "/root/datasets/locomo10.json",
     "--download",
-    "--model", "gpt-4o-mini-2024-07-18",
-    "--judge-model", "gpt-4o-mini-2024-07-18",
+    "--model", "openai:gpt-4o-mini-2024-07-18",
+    "--judge-model", "openai:gpt-4o-mini-2024-07-18",
     "--retrieve-num", "50",
     "--store-workers", "4"
   ]

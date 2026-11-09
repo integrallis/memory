@@ -2,6 +2,10 @@
 # Restart mem0's server on the calibration box with the gpt-oss config. Kills only the pid file's process.
 set -e
 W=/root/mem0work; H=/root/memory/memory-bench/external/mem0
+# The extraction model is hosted (OpenRouter), so restarting on it is opted into by name (#255):
+# MEM0_LLM=openai:<the config's model>, as start.sh requires for the default config.
+config_llm=$(awk '/^llm:/{f=1} f && $1=="model:"{print $2; exit}' $H/mem0-config-gptoss.yaml)
+[ "${MEM0_LLM:-}" = "openai:$config_llm" ] || { echo "set MEM0_LLM=openai:$config_llm to opt in to the hosted extractor" >&2; exit 2; }
 old=$(cat $W/server.pid 2>/dev/null || true)
 [ -n "$old" ] && kill -9 "$old" 2>/dev/null || true
 sleep 2

@@ -14,8 +14,8 @@
     "/root/datasets/beam",
     "--floor",
     "--model",
-    "gpt-4o-mini-2024-07-18",
+    "openai:gpt-4o-mini-2024-07-18",
     "--judge-model",
-    "gpt-4o-2024-08-06"
+    "openai:gpt-4o-2024-08-06"
   ]
 }
