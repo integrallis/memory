@@ -59,7 +59,27 @@ parameter and status code.
 | `GET /api/v1/review`, `POST /api/v1/review/{id}/resolve` | The review queue: contradictions a write could not settle, and dreamed proposals. Resolve with `KEEP_INCUMBENT`, `ACCEPT_CANDIDATE`, `KEEP_BOTH` or `DISMISS`, journalled with the resolver. |
 | `POST /api/v1/events` | An invalidation event (a deploy, a merge, "fixed") closes the matching open claims by subject and predicate pattern. Off unless `memory.server.events.enabled`. |
 | `POST /api/v1/memories/forget/preview`, `POST /api/v1/memories/forget/apply` | Scoped forgetting in two steps: a preview by type, predicate and time window, bound to the segment's state hash, then an apply that retires exactly the previewed memories and answers with a certificate. Retires; never deletes. Under a derived-source policy other than `off` (#267), the preview's `derived` lists the summaries and trunks the apply would flag or retire, and the certificate's `derived` names the ones it did. |
-| `POST /api/v1/admin/erasure` | Irreversible erasure of one segment, with a certificate. Disabled by default and denied unless an erasure authority allows it. |
+| `POST /api/v1/admin/erasure` | Irreversible erasure of one segment, with a certificate. Disabled by default and denied unless an erasure authority allows it. What it reaches is listed below. |
+
+**What a segment erasure reaches** (`Memory.erase`, which the route calls; #300). Each covered row
+has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is named.
+
+| per-segment store | covered | how |
+|---|---|---|
+| long-term records, both indexes, the claim, content-hash and derivation lookups | yes | physically deleted (`MemoryStore.erase`; `ExcisionResidueTest`) |
+| admission journal | yes | the segment's lines redacted, then one `EXCISED` line with no subject or predicate (`ExcisionResidueTest`) |
+| review queue | yes | the segment's items deleted with it (also `ReviewQueueTest`) |
+| working-memory sessions: turns, staged memories, task state, settled-task status records | yes | every session of the segment deleted, live or expired, and the status records settled tasks left; each staged memory counted (`sessionStagedErased` on `/api/v1/config`) and announced to the session listener as `ERASED`, with no journal line, since only the content-free `EXCISED` line may survive. An open task's handle then settles `NOT_LIVE`, promoting and journalling nothing |
+| dreaming proposals kept in memory | yes | the segment's proposals discarded |
+| forget previews | yes | an apply after the erasure is refused: the preview is bound to a state hash the erasure changed |
+| construction records (`construction:` keys) | no | build provenance (extractor, prompt, recipe fingerprints), no memory content; the segment key itself is kept by the `EXCISED` line too |
+| dreaming cadence counters | no | turn and admission counts keyed by segment and session, no content |
+| attachments (`attachment:` keys) | no | access grants of principals to the segment; configuration, not the subject's memory |
+| memory-server consolidation tiers (in process) | no | hold memory ids, not content, and resolve each through a read that finds nothing after the erasure; a later summary's `derivedFrom` can still name an erased id. Not done yet |
+| guarded and structured sessions (`structured.log`) | no | a separate append-only journal with its own replay contract, outside `Memory`; their erasure needs its own design. Not done yet |
+
+The erasure runs with the segment's sessions excluded (#305), so a promotion from one of them
+finishes before it or starts after it and finds no session (`EraseVersusPromoteTest`).
 
 ### Dreaming
 

@@ -799,6 +799,62 @@ public final class WorkingMemorySessions {
     return sweep(segmentPrefix(scope), now);
   }
 
+  /**
+   * Removes every session in {@code scope}'s segment, live or expired, for a segment erasure
+   * (#300): the turns, the staging area and any task state the session carries, and the records
+   * {@link #recordSettled} kept for the segment's settled sessions. Each session's staged memories
+   * are counted and announced as {@link Discard#ERASED}; none is journalled, since an erasure
+   * leaves only its own content-free line.
+   *
+   * <p>Runs inside {@link #exclusive} on the segment (reentrant, so a caller already holding it, as
+   * {@code Memory.erase} does, keeps one section), and removes each entry under its session's lock
+   * through the same path as every other write.
+   */
+  public Sweep erase(MemoryScope scope, Instant now) {
+    Objects.requireNonNull(now, "now");
+    var segment = scope.segment();
+    return exclusive(
+        segment,
+        () -> {
+          var sessionCount = 0;
+          var stagedCount = 0;
+          for (var key : documents.keysWithPrefix(segmentPrefix(segment))) {
+            int erased =
+                locked(
+                        List.of(key),
+                        true,
+                        () -> {
+                          var memory = stored(key).orElse(null);
+                          if (!remove(key)) {
+                            return -1;
+                          }
+                          if (memory != null) {
+                            discard(
+                                memory.scope(),
+                                Discard.ERASED,
+                                memory.staged(),
+                                "segment erased",
+                                now);
+                            return memory.staged().size();
+                          }
+                          return 0;
+                        })
+                    .orElseThrow()
+                    .value();
+            if (erased >= 0) {
+              sessionCount++;
+              stagedCount += erased;
+            }
+          }
+          var settledPrefix = SETTLED_KIND + SEP + segment.segmentKey() + SEP;
+          for (var key : documents.keysWithPrefix(settledPrefix)) {
+            var sessionKey = segmentPrefix(segment) + key.substring(settledPrefix.length());
+            locked(List.of(sessionKey), true, () -> documents.delete(key));
+          }
+          return new Sweep(sessionCount, stagedCount);
+        });
+  }
+
   /** As {@link #expireIdle(MemoryScope, Instant)}, over every segment in the store. */
   public Sweep expireIdle(Instant now) {
     return sweep(KEY_KIND + SEP, now);
@@ -921,8 +977,11 @@ public final class WorkingMemorySessions {
             + " ("
             + dropped.size()
             + " staged)";
-    for (var record : dropped) {
-      longTerm.journalStagedDiscarded(record, detail, now);
+    // An erasure journals nothing per memory: its EXCISED line is the only one it leaves (#300).
+    if (reason != Discard.ERASED) {
+      for (var record : dropped) {
+        longTerm.journalStagedDiscarded(record, detail, now);
+      }
     }
     var counter =
         switch (reason) {

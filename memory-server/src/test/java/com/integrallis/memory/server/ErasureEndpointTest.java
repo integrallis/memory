@@ -179,4 +179,59 @@ class ErasureEndpointTest {
         .andExpect(jsonPath("$.data.complete").exists())
         .andExpect(jsonPath("$.data.erasedAt").exists());
   }
+
+  /**
+   * #300 through the route: an open task's staged note goes with the segment, the task is gone, and
+   * the drop is counted on {@code /api/v1/config} as {@code sessionStagedErased}.
+   */
+  @Test
+  void anErasureRemovesTheSegmentsOpenTasksAndCountsTheirStagedNotes() throws Exception {
+    var before = stagedErased();
+    var begun =
+        mvc.perform(
+                post("/api/v1/tasks")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"userId\":\"wm-erasable\",\"namespace\":\"acme\"}"))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    var task = JSON.readTree(begun).path("data").path("taskId").asString();
+    var note = "{\"userId\":\"wm-erasable\",\"namespace\":\"acme\",\"text\":\"The vault code.\"}";
+    mvc.perform(
+            post("/api/v1/tasks/" + task + "/notes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(note))
+        .andExpect(status().isCreated());
+
+    mvc.perform(
+            post("/api/v1/admin/erasure")
+                .header("X-Erasure-Credential", "correct-horse")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body("acme", "wm-erasable", segment("acme", "wm-erasable"), false)))
+        .andExpect(status().isOk());
+
+    mvc.perform(
+            post("/api/v1/tasks/" + task + "/notes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(note))
+        .andExpect(status().isNotFound());
+    org.assertj.core.api.Assertions.assertThat(stagedErased()).isEqualTo(before + 1);
+  }
+
+  private static final tools.jackson.databind.ObjectMapper JSON =
+      new tools.jackson.databind.ObjectMapper();
+
+  private long stagedErased() throws Exception {
+    var config =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                    "/api/v1/config"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return Long.parseLong(
+        JSON.readTree(config).path("data").path("sessionStagedErased").asString());
+  }
 }
