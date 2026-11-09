@@ -12,7 +12,11 @@ axis's own metric, unmodified, is what makes our LRU numbers comparable to the
 literature's -- SubEM on a 1000-word summary is structurally zero and F1
 rewards nothing a reader values.
 
-Usage: judge_lru.py --results results_Long_Range_Understanding_*.json
+The judge is named on the command line (#255): the published one is a hosted
+model, so it is an explicit opt-in, and any other judge is a protocol deviation
+the output records.
+
+Usage: judge_lru.py --judge-model openai:gpt-4o-2024-05-13 --results results_Long_Range_Understanding_*.json
 """
 
 import argparse
@@ -21,9 +25,11 @@ import json
 import re
 
 from datasets import load_dataset
-from openai import OpenAI
 
-JUDGE_MODEL = "gpt-4o-2024-05-13"
+import model_ids
+
+PUBLISHED_PIN = "gpt-4o-2024-05-13"  # the axis's published judge: a protocol record, not a default
+JUDGE_MODEL = None  # resolved from --judge-model in main()
 
 FLUENCY_PROMPT = """Please act as an impartial judge and evaluate the fluency of the provided text. The text should be coherent, non-repetitive, fluent, and grammatically correct.
 
@@ -280,12 +286,19 @@ def ask_parsed(client, prompt, attempts=3):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--results", required=True)
+    parser.add_argument("--judge-model", default=None, type=model_ids.option("--judge-model"),
+                        help=f"the judge: local:<id>, or hosted by opt-in; the published one is openai:{PUBLISHED_PIN}. "
+                             "Unset, $MEMORY_BENCH_LOCAL_MODEL or a refusal (#255)")
     args = parser.parse_args()
+    model_ids.resolve_args(args, judge_model="--judge-model")
+    judge_protocol = model_ids.protocol_pin(args.judge_model, PUBLISHED_PIN, "the judge")
+    global JUDGE_MODEL
+    JUDGE_MODEL = args.judge_model
 
     # Same hazard as the harness: an untimed client blocks the judge forever on one dead
     # connection. Retries are handled by ask_parsed, which already logs each attempt, so the SDK's
     # silent retrying stays off.
-    client = OpenAI(timeout=600, max_retries=0)
+    client = model_ids.client(JUDGE_MODEL, timeout=600, max_retries=0)
     results = json.load(open(args.results))
 
     dataset = load_dataset("ai-hyz/MemoryAgentBench", split="Long_Range_Understanding")
@@ -353,7 +366,8 @@ def main():
         )
     out = args.results.replace("results_", "judged_")
     json.dump(
-        {"judge_model": JUDGE_MODEL, "scores": judged, "unjudged": unjudged},
+        {"judge_model": JUDGE_MODEL, "models": model_ids.provenance(), "judge_protocol": judge_protocol,
+         "scores": judged, "unjudged": unjudged},
         open(out, "w"),
         indent=2,
     )

@@ -84,7 +84,8 @@ class BenchModelsTest {
   @Test
   void shortNamesAndCoordinatesOpenTheSameCoordinateAsBefore() {
     // Embedding caches are keyed on the coordinate string, so resolving must not change it.
-    var coordinate = "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1";
+    var coordinate =
+        "org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1";
 
     assertThat(DatasetSweep.model("gemma-300m").id()).isEqualTo(coordinate);
     assertThat(DatasetSweep.model(coordinate).id()).isEqualTo(coordinate);

@@ -68,6 +68,16 @@ public final class RecordSizeSweep {
 
   private RecordSizeSweep() {}
 
+  /**
+   * The local embedder {@code memory.bench.model} names (#255); unset, EmbeddingGemma 300M.
+   *
+   * @param configured the property's value, or {@code null} when unset
+   */
+  static com.integrallis.memory.inference.ModelRef model(String configured) {
+    return BenchModels.localOnly(
+        BenchModels.resolve("memory.bench.model", configured, GEMMA, DatasetSweep.shortNames()));
+  }
+
   /** One labelled example: the utterance that is indexed and the class that answers it. */
   private record Example(String text, String label) {}
 
@@ -89,7 +99,7 @@ public final class RecordSizeSweep {
             .toList();
     var budget = Integer.getInteger("memory.bench.budget", 1000);
     var fixedK = Integer.getInteger("memory.bench.fixedK", 0);
-    var model = System.getProperty("memory.bench.model", GEMMA);
+    var model = model(System.getProperty("memory.bench.model")).id();
     var workers =
         Integer.getInteger(
             "memory.bench.embedWorkers",

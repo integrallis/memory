@@ -27,6 +27,7 @@ import com.integrallis.memory.bench.dataset.MusiqueEvalSet;
 import com.integrallis.memory.bench.dataset.SupportingFactsEvalSet;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.inference.LocalReranker;
+import com.integrallis.memory.inference.ModelRef;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
@@ -127,15 +128,26 @@ public final class DatasetSweep {
 
   private DatasetSweep() {}
 
-  /** The modeljars coordinate a short model name stands for; any other value is used as given. */
-  static String modelCoordinate(String key) {
-    return MODELS.getOrDefault(key, key);
+  /** The embedders' short names, shared by the sweeps that name models the way results do. */
+  static Map<String, String> shortNames() {
+    return MODELS;
+  }
+
+  /**
+   * The embedder {@code memory.bench.model} names (#255): a short name, a coordinate, or {@code
+   * openai:<model>} for the API adapter; unset, the local {@code minilm-l6}.
+   *
+   * @param configured the property's value, or {@code null} when unset
+   */
+  static ModelRef model(String configured) {
+    return BenchModels.resolve("memory.bench.model", configured, DEFAULT_MODEL, MODELS);
   }
 
   public static void main(String[] args) {
     var datasetKey = System.getProperty("memory.bench.dataset", "musique");
     var modelKey = System.getProperty("memory.bench.model", DEFAULT_MODEL);
-    var modelCoordinate = MODELS.getOrDefault(modelKey, modelKey);
+    var model = model(System.getProperty("memory.bench.model"));
+    var modelCoordinate = BenchModels.key(model);
     var limit = Integer.getInteger("memory.bench.limit", 200);
     var k = Integer.getInteger("memory.bench.k", 5);
     var prefixesKey = System.getProperty("memory.bench.prefixes", "none");
@@ -169,9 +181,9 @@ public final class DatasetSweep {
     CloseableEmbedder embedder;
     try {
       embedder =
-          modelCoordinate.startsWith("openai:")
-              ? OpenAiEmbedder.open(modelCoordinate.substring("openai:".length()))
-              : ParallelEmbedder.open(modelCoordinate, workers);
+          model.hosted()
+              ? OpenAiEmbedder.open(model.id())
+              : ParallelEmbedder.open(model.id(), workers);
     } catch (RuntimeException e) {
       System.out.println("Embedding model unavailable, nothing to measure: " + e.getMessage());
       return;

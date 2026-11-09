@@ -13,7 +13,7 @@ have been judged by both. This script does that: it re-judges the committed hypo
     python3 vendor_judge.py build  --clone <memory-benchmarks clone>   # vendor_judge_prompts.json from source
     python3 vendor_judge.py check  --clone <clone>                      # the json matches the clone
     python3 vendor_judge.py rejudge --dataset <longmemeval_s_cleaned.json> --judged <judged_x.jsonl>... \
-            --model gpt-4o-2024-08-06 --out <dir> [--max-questions N]
+            --model openai:gpt-4o-2024-08-06 --out <dir> [--max-questions N]
 
 The prompt text is extracted from the clone at build time and committed beside the harness with the
 clone's commit and the text's sha256 (Apache-2.0 upstream; attribution in the json). `rejudge`
@@ -105,14 +105,13 @@ def parse_verdict(raw):
 
 
 def rejudge(args):
-    from openai import OpenAI
     record = load_prompts()
-    model = model_ids.require_dated(args.model, "--model")
-    reasoning = model.startswith(("gpt-5", "o1", "o3", "o4"))
+    model = model_ids.ref(args.model, "--model")
+    reasoning = model_ids.is_reasoning(model)
     data = {e["question_id"]: e for e in json.load(open(args.dataset, encoding="utf-8"))}
-    client = OpenAI(timeout=120, max_retries=0)
+    client = model_ids.client(model, timeout=120, max_retries=0)
     os.makedirs(args.out, exist_ok=True)
-    summary = {"model": model, "prompt_sha256": record["sha256"], "prompt_commit": record["commit"],
+    summary = {"model": model, "models": model_ids.provenance(), "prompt_sha256": record["sha256"], "prompt_commit": record["commit"],
                "deviation": "called without temperature (a reasoning model rejects it); no completion cap" if reasoning else "temperature 0, no completion cap (the prompt asks for a thinking block before the verdict)",
                "response_models": collections.Counter(), "retries": 0, "files": {}}
     for judged_path in args.judged:
@@ -182,9 +181,14 @@ def main():
     b = sub.add_parser("build"); b.add_argument("--clone", required=True)
     c = sub.add_parser("check"); c.add_argument("--clone", required=True)
     r = sub.add_parser("rejudge"); r.add_argument("--dataset", required=True); r.add_argument("--judged", nargs="+", required=True)
-    r.add_argument("--model", required=True); r.add_argument("--out", required=True); r.add_argument("--max-questions", type=int, default=0)
+    r.add_argument("--model", default=None, type=model_ids.option("--model"),
+                   help="the judge: local:<id>, or hosted by opt-in as openai:<dated snapshot> (the benchmark's own judge is "
+                        "openai:gpt-4o-2024-08-06); unset, $MEMORY_BENCH_LOCAL_MODEL or a refusal (#255)")
+    r.add_argument("--out", required=True); r.add_argument("--max-questions", type=int, default=0)
     r.add_argument("--resume", action="store_true", help="keep the verdicts already in the output files and judge only the rest")
     args = ap.parse_args()
+    if args.cmd == "rejudge":
+        model_ids.resolve_args(args, model="--model")
     if args.cmd == "build":
         build(args.clone)
     elif args.cmd == "check":

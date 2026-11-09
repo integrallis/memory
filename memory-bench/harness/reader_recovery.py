@@ -25,7 +25,6 @@ in its hardest form, since the model is handed a whole neighbourhood and asked t
 """
 
 import argparse
-import os
 import re
 import sys
 from collections import Counter
@@ -57,16 +56,13 @@ def main():
     ap.add_argument("--questions", type=int, default=100)
     ap.add_argument("--budget", type=int, default=1000)
     ap.add_argument("--sizes", default="16,1000")
-    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot)
+    ap.add_argument("--model", default=None, type=model_ids.option("--model"),
+                    help="the reader: local:<id>, or hosted by opt-in as openai:<dated snapshot> (the measured "
+                         "arm: openai:gpt-4o-mini-2024-07-18); unset, $MEMORY_BENCH_LOCAL_MODEL or a refusal")
     ap.add_argument("--workers", type=int, default=12)
     args = ap.parse_args()
-
-    key = os.environ.get("OPENAI_API_KEY")
-    if not key:
-        print("OPENAI_API_KEY is not set — this experiment needs a reader.", file=sys.stderr)
-        return 1
-    from openai import OpenAI
-    client = OpenAI(api_key=key)
+    model_ids.resolve_args(args, model="--model")
+    client = model_ids.client(args.model)
 
     sample = next(s for s in load_dataset("ai-hyz/MemoryAgentBench", split="Test_Time_Learning")
                   if s["metadata"]["source"] == args.source)

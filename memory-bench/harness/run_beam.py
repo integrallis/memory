@@ -164,9 +164,8 @@ def alignment_prompt(event, rubric):
 # ----------------------------------------------------------------------------- judge
 class NuggetJudge:
     def __init__(self, model):
-        from openai import OpenAI
-        self.model = model_ids.require_dated(model, "--judge-model")
-        self.client = OpenAI(timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
+        self.model = model_ids.ref(model, "--judge-model")
+        self.client = model_ids.client(self.model, timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.response_models = collections.Counter()
         self.retries = 0
         self.usage = instruments.Usage()
@@ -221,8 +220,13 @@ def main():
     ap.add_argument("--base-url", default=os.environ.get("MEMORY_SERVER_URL", "http://localhost:8080"))
     ap.add_argument("--split", choices=list(PROTOCOL["dataset"]["splits"]), default="100K")
     ap.add_argument("--cache-dir", default=os.environ.get("BEAM_CACHE", "/root/datasets/beam"))
-    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot)
-    ap.add_argument("--judge-model", default="gpt-4o-2024-08-06", type=model_ids.dated_snapshot)
+    ap.add_argument("--model", default=None, type=model_ids.option("--model"),
+                    help="the reader: local:<id>, or hosted by opt-in as openai:<dated snapshot>; unset, the local "
+                         "$MEMORY_BENCH_LOCAL_MODEL or a refusal (#255). The campaign's arms read with "
+                         "openai:gpt-4o-mini-2024-07-18")
+    ap.add_argument("--judge-model", default=None, type=model_ids.option("--judge-model"),
+                    help="the judge, named as --model is. The campaign's arms judge with openai:gpt-4o-2024-08-06; "
+                         "the vendor's suite used gpt-5 for both")
     ap.add_argument("--unit", choices=["pair", "turn"], default="pair")
     ap.add_argument("--retrieve-num", type=int, default=50)
     ap.add_argument("--cutoffs", default="", metavar="K,K,...")
@@ -235,8 +239,7 @@ def main():
     ap.add_argument("--require", action="append", metavar="KEY=VALUE")
     ap.add_argument("--output-dir", default="./results")
     args = ap.parse_args()
-    if not os.environ.get("OPENAI_API_KEY"):
-        raise SystemExit("FATAL: OPENAI_API_KEY is not set")
+    model_ids.resolve_args(args, model="--model", judge_model="--judge-model")
     run_tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     cutoffs = sorted({int(c) for c in args.cutoffs.split(",") if c.strip()} | {args.retrieve_num})
     arm = "floor" if args.floor else "judged"
@@ -257,6 +260,7 @@ def main():
                "deviation_from_vendor": "reader/judge are our pinned snapshots, not gpt-5; memory unit is this server's; no fact extraction unless the arm says so"},
                "dataset": {"split": args.split, "repo": spec["repo"], "revision": spec["revision"], "license": PROTOCOL["dataset"]["license"]},
                "reader_model": args.model, "judge_model": args.judge_model, "reader_models_resolved": {}, "judge_models_resolved": {},
+               "models": model_ids.provenance(),
                "openai_retries": 0, "judge_retries": 0, "question_failures": 0, "evaluations": [], "ingest": {}, "metrics_by_cutoff": None}
     os.makedirs(args.output_dir, exist_ok=True)
     partial = os.path.join(args.output_dir, f"partial_{COMPETENCY}_{run_tag}.json")

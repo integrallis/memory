@@ -85,8 +85,6 @@ def labelled_context(hits, mode):
         return "No relevant memories found."
     return "\n\n".join(f"Memory {i + 1}:\n{h.get('text', '')}" for i, h in enumerate(ordered))
 
-from openai import OpenAI
-
 import model_ids
 import home_paths
 import server_auth
@@ -420,9 +418,10 @@ class MemoryServerClient:
         weights = COMPETENCY_WEIGHTS.get(competency, COMPETENCY_WEIGHTS["default"])
         self.text_weight = weights["textWeight"]
         self.vector_weight = weights["vectorWeight"]
-        # A dated snapshot or a refusal, on every path that constructs a reader -- the competitor
-        # and long-context runners build one too. See model_ids.py for why.
-        self.model = model_ids.require_dated(model, "reader model")
+        # A resolved model (local, or openai: and a dated snapshot) or a refusal, on every path that
+        # constructs a reader -- the competitor and long-context runners build one too. See
+        # model_ids.py for why.
+        self.model = model_ids.ref(model, "reader model")
         # What the vendor said it served, per response. For a pinned snapshot this is one key equal
         # to self.model; anything else is drift the result file must carry.
         self.response_models = Counter()
@@ -443,7 +442,7 @@ class MemoryServerClient:
         # max_retries=0 disables the SDK's own silent retrying. A retry that nobody can see is a
         # behavioural difference between arms that leaves no trace, and this file is read by arms
         # that must be comparable.
-        self.openai = OpenAI(timeout=OPENAI_TIMEOUT_SECONDS, max_retries=0)
+        self.openai = model_ids.client(self.model, timeout=OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.openai_retries = 0
 
     def healthy(self, attempts=12, wait=5):
@@ -667,7 +666,7 @@ class MemoryServerClient:
         they need and the run announces the deviation, because the resulting number is NOT
         budget-matched to the arms around it and must never be quoted as though it were.
         """
-        reasoning = self.model.startswith(("gpt-5", "o1", "o3", "o4"))
+        reasoning = model_ids.is_reasoning(self.model)
         for attempt in range(OPENAI_ATTEMPTS):
             try:
                 if reasoning:
@@ -828,6 +827,8 @@ def run(args):
         # yield whatever the pointer meant that day, which is why aliases are refused upstream.
         "reader_model": args.model,
         "reader_models_resolved": {},
+        # How each model was named and the route it took (#255): local, or hosted by opt-in.
+        "models": model_ids.provenance(),
         "openai_retries": 0,  # replaced after the run; zero means no arm-to-arm difference
         "total_samples": len(samples),
         "individual_results": [],
@@ -1108,10 +1109,12 @@ def main():
     parser.add_argument("--competency", default="Accurate_Retrieval", choices=COMPETENCIES)
     parser.add_argument("--base-url", default=os.environ.get("MEMORY_SERVER_URL", "http://localhost:8080"))
     parser.add_argument(
-        "--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot,
-        help="the reader, as a DATED snapshot id; an alias is refused (see model_ids.py). The "
-             "default is the one gpt-4o-mini snapshot the vendor lists; cells before 2026-10-31 "
-             "asked for the alias and cannot be retro-pinned.")
+        "--model", default=None, type=model_ids.option("--model"),
+        help="the reader: local:<id> on $MEMORY_BENCH_LOCAL_BASE_URL, or a hosted model by opt-in as "
+             "openai:<DATED snapshot> (an alias is refused; see model_ids.py). Unset, the local "
+             "$MEMORY_BENCH_LOCAL_MODEL, or a refusal (#255). The protocol's reader is "
+             "openai:gpt-4o-mini-2024-07-18, the one gpt-4o-mini snapshot the vendor lists; cells "
+             "before 2026-10-31 asked for the alias and cannot be retro-pinned.")
     parser.add_argument("--retrieve-num", type=int, default=10)
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--max-questions", type=int, default=None)
@@ -1175,7 +1178,9 @@ def main():
         help="LRU answer context: top-k leaves (flat baseline) or the consolidation tier",
     )
     parser.add_argument("--output-dir", default="./results")
-    run(parser.parse_args())
+    args = parser.parse_args()
+    model_ids.resolve_args(args, model="--model")
+    run(args)
 
 
 if __name__ == "__main__":

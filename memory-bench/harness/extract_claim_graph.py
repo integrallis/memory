@@ -3,22 +3,22 @@
 The centrality experiment needs a graph with the shape our pipeline actually produces — a claim
 graph whose objects are values and whose subjects are entities — not a hand-built fixture that
 would agree with whatever hypothesis built it.
+
+The extractor is named on the command line (#255): local:<id>, or a hosted model by opt-in. The
+graph the centrality experiment used was extracted with openai:gpt-4o-mini-2024-07-18:
+
+    python extract_claim_graph.py [SAMPLE [CHUNKS]] --model openai:gpt-4o-mini-2024-07-18
 """
 
+import argparse
 import json
-import os
 import re
-import sys
 from concurrent.futures import ThreadPoolExecutor
 
-import requests
 import tiktoken
 from datasets import load_dataset
 
-INSTRUCTION = open("/tmp/lru2/instruction2.txt").read()
-KEY = os.environ["OPENAI_API_KEY"]
-SAMPLE = int(sys.argv[1]) if len(sys.argv) > 1 else 0
-CHUNKS = int(sys.argv[2]) if len(sys.argv) > 2 else 40
+import model_ids
 
 LEAD = ("is-a-", "was-a-", "is-an-", "was-an-", "is-", "was-", "were-", "are-", "has-", "have-",
         "had-")
@@ -42,17 +42,12 @@ def canon(p):
     return p
 
 
-def extract(chunk):
+def extract(client, model, instruction, chunk):
     try:
-        r = requests.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {KEY}"},
-            json={"model": "gpt-4o-mini-2024-07-18", "temperature": 0.0,
-                  "messages": [{"role": "system", "content": INSTRUCTION},
-                               {"role": "user", "content": chunk}]},
-            timeout=180)
-        r.raise_for_status()
-        content = r.json()["choices"][0]["message"]["content"]
+        response = client.chat.completions.create(
+            model=model, temperature=0.0,
+            messages=[{"role": "system", "content": instruction}, {"role": "user", "content": chunk}])
+        content = response.choices[0].message.content
     except Exception as exc:
         print(f"  chunk failed: {exc}", flush=True)
         return []
@@ -68,25 +63,44 @@ def extract(chunk):
     return out
 
 
-samples = list(load_dataset("ai-hyz/MemoryAgentBench", split="Conflict_Resolution"))
-sample = samples[SAMPLE]
-tok = tiktoken.encoding_for_model("gpt-4o-mini")
-tokens = tok.encode(sample["context"])
-chunks = [tok.decode(tokens[i:i + 1000]) for i in range(0, len(tokens), 900)][:CHUNKS]
-print(f"sample {SAMPLE}: {len(chunks)} chunks, {len(sample['questions'])} questions")
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("sample", nargs="?", type=int, default=0)
+    ap.add_argument("chunks", nargs="?", type=int, default=40)
+    ap.add_argument("--model", default=None, type=model_ids.option("--model"),
+                    help="the extractor: local:<id>, or hosted by opt-in as openai:<dated snapshot>; unset, "
+                         "$MEMORY_BENCH_LOCAL_MODEL or a refusal")
+    ap.add_argument("--instruction", default="/tmp/lru2/instruction2.txt")
+    ap.add_argument("--out", default=None, help="default /tmp/lru2/claimgraph2_<sample>.json")
+    args = ap.parse_args()
+    model_ids.resolve_args(args, model="--model")
+    instruction = open(args.instruction).read()
+    client = model_ids.client(args.model, timeout=180, max_retries=0)
 
-triples = []
-with ThreadPoolExecutor(max_workers=6) as pool:
-    for i, facts in enumerate(pool.map(extract, chunks)):
-        triples.extend(facts)
-        print(f"  chunk {i}: {len(facts)} claims", flush=True)
+    samples = list(load_dataset("ai-hyz/MemoryAgentBench", split="Conflict_Resolution"))
+    sample = samples[args.sample]
+    tok = tiktoken.get_encoding("o200k_base")  # gpt-4o-mini's encoding, as before
+    tokens = tok.encode(sample["context"])
+    chunks = [tok.decode(tokens[i:i + 1000]) for i in range(0, len(tokens), 900)][:args.chunks]
+    print(f"sample {args.sample}: {len(chunks)} chunks, {len(sample['questions'])} questions")
 
-out = {
-    "sample": SAMPLE,
-    "triples": triples,
-    "questions": sample["questions"],
-    "answers": sample["answers"],
-}
-path = f"/tmp/lru2/claimgraph2_{SAMPLE}.json"
-json.dump(out, open(path, "w"), indent=1)
-print(f"\n{len(triples)} claims -> {path}")
+    triples = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for i, facts in enumerate(pool.map(lambda c: extract(client, args.model, instruction, c), chunks)):
+            triples.extend(facts)
+            print(f"  chunk {i}: {len(facts)} claims", flush=True)
+
+    out = {
+        "sample": args.sample,
+        "models": model_ids.provenance(),
+        "triples": triples,
+        "questions": sample["questions"],
+        "answers": sample["answers"],
+    }
+    path = args.out or f"/tmp/lru2/claimgraph2_{args.sample}.json"
+    json.dump(out, open(path, "w"), indent=1)
+    print(f"\n{len(triples)} claims -> {path}")
+
+
+if __name__ == "__main__":
+    main()

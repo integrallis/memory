@@ -142,8 +142,12 @@ def main():
     ap.add_argument("--base-url", default=os.environ.get("MEMORY_SERVER_URL", "http://localhost:8080"))
     ap.add_argument("--dataset", default=os.environ.get("LME_DATASET", "/root/datasets/longmemeval_s_cleaned.json"))
     ap.add_argument("--download", action="store_true")
-    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot)
-    ap.add_argument("--judge-model", default=PROTOCOL["judge"]["model"], type=model_ids.dated_snapshot)
+    ap.add_argument("--model", default=None, type=model_ids.option("--model"),
+                    help="the reader: local:<id>, or hosted by opt-in as openai:<dated snapshot>; unset, the local "
+                         "$MEMORY_BENCH_LOCAL_MODEL or a refusal (#255)")
+    ap.add_argument("--judge-model", default=None, type=model_ids.option("--judge-model"),
+                    help=f"the judge, named as --model is; LongMemEval's own is openai:{PROTOCOL['judge']['model']}, "
+                         "and any other is recorded as a protocol deviation")
     ap.add_argument("--recall-k", type=int, default=20, help="long-term memories recalled for the question (0 = none)")
     ap.add_argument("--reading", choices=["cot", "direct"], default="cot")
     ap.add_argument("--history-format", choices=["json", "nl"], default="json")
@@ -162,9 +166,9 @@ def main():
     ap.add_argument("--output-dir", default="./results")
     ap.add_argument("--checkpoint-every", type=int, default=10)
     args = ap.parse_args()
+    model_ids.resolve_args(args, model="--model", judge_model="--judge-model")
+    judge_protocol = model_ids.protocol_pin(args.judge_model, PROTOCOL["judge"]["model"], "the judge")
 
-    if not os.environ.get("OPENAI_API_KEY"):
-        raise SystemExit("FATAL: OPENAI_API_KEY is not set")
     run_tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     gen_length = PROTOCOL["reading"]["gen_length"][args.reading]
     model_max = PROTOCOL["reading"]["model_max_length"].get(args.model, 128000)
@@ -213,7 +217,8 @@ def main():
                                                                     "recall_k": args.recall_k, "bins": BINS},
         "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"], "split": "s"},
         "split": "s", "reader_model": args.model, "judge_model": args.judge_model,
-        "reader_models_resolved": {}, "judge_models_resolved": {}, "openai_retries": 0, "judge_retries": 0,
+        "reader_models_resolved": {}, "judge_models_resolved": {},
+        "models": model_ids.provenance(), "judge_protocol": judge_protocol, "openai_retries": 0, "judge_retries": 0,
         "question_failures": 0, "rows": [], "judged": None,
     }
     os.makedirs(args.output_dir, exist_ok=True)

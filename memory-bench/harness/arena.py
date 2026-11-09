@@ -24,6 +24,8 @@ import json
 import random
 import sys
 
+import model_ids
+
 JUDGE_PROMPT = (
     "You are comparing two candidate summaries of the same conversation, written by two systems.\n"
     "Judge only which one a reader would rather have as their memory of that conversation: more of\n"
@@ -96,9 +98,13 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     p1 = sub.add_parser("pair"); p1.add_argument("a"); p1.add_argument("b"); p1.add_argument("--out", required=True)
     p1.add_argument("--seed", type=int, required=True); p1.add_argument("--context", default=None)
-    p2 = sub.add_parser("run"); p2.add_argument("pairs"); p2.add_argument("--out", required=True); p2.add_argument("--judge", default=None)
+    p2 = sub.add_parser("run"); p2.add_argument("pairs"); p2.add_argument("--out", required=True)
+    p2.add_argument("--judge", default=None, type=model_ids.option("--judge"),
+                    help="a model chooser, local:<id> or openai:<dated snapshot> (#255); unset, a human chooses")
     p3 = sub.add_parser("tally"); p3.add_argument("choices")
     args = ap.parse_args()
+    if getattr(args, "judge", None) is not None:
+        model_ids.resolve_args(args, judge="--judge")
     if args.cmd == "pair":
         ctx = {r["id"]: r["text"] for r in read_jsonl(args.context)} if args.context else None
         pairs = pair(read_jsonl(args.a), read_jsonl(args.b), args.seed, ctx)
@@ -110,14 +116,14 @@ def main():
         pairs = read_jsonl(args.pairs)
         client = model = None
         if args.judge:
-            import model_ids
-            from openai import OpenAI
-            model = model_ids.require_dated(args.judge, "--judge")
-            client = OpenAI()
+            model = args.judge
+            client = model_ids.client(model)
+        chooser = model_ids.provenance().get("judge") or "human"
         with open(args.out, "w", encoding="utf-8") as f:
             for p in pairs:
                 choice, raw = choose_model(p, model, client) if model else choose_human(p)
-                f.write(json.dumps({**p, "choice": choice, "chooser": model or "human", "raw": raw}) + "\n")
+                f.write(json.dumps({**p, "choice": choice, "chooser": model or "human", "chooser_model": chooser,
+                                    "raw": raw}) + "\n")
         print(f"{len(pairs)} choices -> {args.out}")
     else:
         result = tally(read_jsonl(args.choices))

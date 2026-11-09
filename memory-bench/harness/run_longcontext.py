@@ -38,8 +38,10 @@ def main():
     parser.add_argument("--competency", default="Conflict_Resolution")
     parser.add_argument("--prompt", default="production-example",
                         choices=sorted(bench.SYSTEM_PROMPTS) + ["bench"])
-    parser.add_argument("--model", default="gpt-4.1-mini-2025-04-14", type=model_ids.dated_snapshot,
-                        help="a long-context model as a dated snapshot; 4.1-mini carries ~1M tokens")
+    parser.add_argument("--model", default=None, type=model_ids.option("--model"),
+                        help="a long-context model: local:<id>, or hosted by opt-in as openai:<dated snapshot>; "
+                             "unset, the local $MEMORY_BENCH_LOCAL_MODEL or a refusal (#255). The arm was run "
+                             "with openai:gpt-4.1-mini-2025-04-14, which carries ~1M tokens")
     parser.add_argument("--context-limit", type=int, default=900_000,
                         help="refuse a sample above this many tokens rather than truncate it")
     parser.add_argument("--max-answer-tokens", type=int, default=10)
@@ -55,9 +57,7 @@ def main():
     parser.add_argument("--run-tag", default=None)
     parser.add_argument("--output-dir", default="./results")
     args = parser.parse_args()
-
-    if not os.environ.get("OPENAI_API_KEY"):
-        raise SystemExit("FATAL: OPENAI_API_KEY is not set")
+    model_ids.resolve_args(args, model="--model")
 
     tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     print(f"Long-context arm — model {args.model}, prompt {args.prompt}, "
@@ -77,7 +77,7 @@ def main():
         max_answer_tokens=args.max_answer_tokens,
         reasoning_answer_tokens=args.reasoning_answer_tokens,
     )
-    if args.model.startswith(("gpt-5", "o1", "o3", "o4")):
+    if model_ids.is_reasoning(args.model):
         print(f"!!! PROTOCOL DEVIATION: {args.model} is a reasoning model. It is being given "
               f"{args.reasoning_answer_tokens} completion tokens, not the {args.max_answer_tokens} "
               f"this protocol's other arms receive, because at {args.max_answer_tokens} it returns "
@@ -142,6 +142,7 @@ def main():
         "config": home_paths.scrub_values(vars(args)),
         "reader_model": args.model,
         "reader_models_resolved": dict(reader.response_models),
+        "models": model_ids.provenance(),
         "per_sample": per_sample,
         "skipped": skipped,
         "overall": {"subem": overall, "f1": overall_f1, "n": total_n},

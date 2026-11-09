@@ -54,7 +54,6 @@ import requests
 import home_paths
 import server_auth
 import tiktoken
-from openai import OpenAI
 
 import model_ids
 import run_memory_bench as bench
@@ -113,8 +112,8 @@ class Judge:
     """The benchmark's judge, called the way evaluate_qa.py calls it, with visible retries."""
 
     def __init__(self, model):
-        self.model = model_ids.require_dated(model, "--judge-model")
-        self.client = OpenAI(timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
+        self.model = model_ids.ref(model, "--judge-model")
+        self.client = model_ids.client(self.model, timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.response_models = collections.Counter()
         self.retries = 0
         self.usage = instruments.Usage()
@@ -185,13 +184,13 @@ def sufficiency_metrics(rows):
 def probe(client_openai, model, label):
     """One token, once: the vendor serves the pinned id under that name, or the run stops here."""
     kwargs = {"model": model, "messages": [{"role": "user", "content": "Say OK."}]}
-    if model.startswith(("gpt-5", "o1", "o3", "o4")):
+    if model_ids.is_reasoning(model):
         kwargs["max_completion_tokens"] = 16
     else:
         kwargs.update(temperature=0.0, max_tokens=1)
     response = client_openai.chat.completions.create(**kwargs)
     served = getattr(response, "model", None) or "(unreported)"
-    if served != model:
+    if not model_ids.served_as_asked(model, served):
         raise SystemExit(f"FATAL: {label} {model} was served as {served!r}; refusing to measure under a different snapshot")
     print(f"[probe] {label} {model} served under that name", flush=True)
 
@@ -415,10 +414,14 @@ def main():
     ap.add_argument("--base-url", default=os.environ.get("MEMORY_SERVER_URL", "http://localhost:8080"))
     ap.add_argument("--dataset", default=os.environ.get("LME_DATASET", "/root/datasets/longmemeval_s_cleaned.json"))
     ap.add_argument("--download", action="store_true", help="fetch the dataset from its published URL if absent")
-    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot,
-                    help="the reader, a dated snapshot; the benchmark's own gpt-4o-mini pin by default")
-    ap.add_argument("--judge-model", default=PROTOCOL["judge"]["model"], type=model_ids.dated_snapshot,
-                    help="the judge; the benchmark fixes gpt-4o-2024-08-06 and its metric printer asserts it")
+    ap.add_argument("--model", default=None, type=model_ids.option("--model"),
+                    help="the reader: local:<id>, or hosted by opt-in as openai:<dated snapshot>; unset, the "
+                         "local $MEMORY_BENCH_LOCAL_MODEL or a refusal (#255). The benchmark's own reader pin is "
+                         "openai:gpt-4o-mini-2024-07-18")
+    ap.add_argument("--judge-model", default=None, type=model_ids.option("--judge-model"),
+                    help="the judge, named as --model is. The benchmark fixes openai:"
+                         f"{PROTOCOL['judge']['model']} and its metric printer asserts it; any other judge is "
+                         "recorded as a protocol deviation")
     ap.add_argument("--retrieve-num", type=int, default=PROTOCOL["reading"]["defaults"]["topk_context"],
                     help="top-k turns read, each expanded to its round; the benchmark's default is 50")
     ap.add_argument("--store-workers", type=int, default=4)
@@ -465,9 +468,9 @@ def main():
                          "skipped, the jsonl outputs appended; the run tag must be the checkpoint's. A run stopped by a "
                          "time limit is resumed, never re-judged, so the record keeps one verdict per question")
     args = ap.parse_args()
+    model_ids.resolve_args(args, model="--model", judge_model="--judge-model")
+    judge_protocol = model_ids.protocol_pin(args.judge_model, PROTOCOL["judge"]["model"], "the judge")
 
-    if not os.environ.get("OPENAI_API_KEY"):
-        raise SystemExit("FATAL: OPENAI_API_KEY is not set")
     run_tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     dataset_spec = PROTOCOL["dataset"] if args.split == "s" else PROTOCOL["dataset_oracle"]
     if args.split == "oracle" and os.path.basename(args.dataset) == PROTOCOL["dataset"]["file"]:
@@ -541,6 +544,7 @@ def main():
                                 "questions": len(external)} if external is not None else None),
         "reader_model": args.model, "reader_models_resolved": {},
         "judge_model": args.judge_model, "judge_models_resolved": {},
+        "models": model_ids.provenance(), "judge_protocol": judge_protocol,
         "openai_retries": 0, "judge_retries": 0, "question_failures": 0,
         "rows": [], "judged": None, "ingest": {},
     }

@@ -14,11 +14,14 @@ embedder would be a much smaller finding, so the strong end is the one worth tes
 Same scoring as `icl_granularity.py`: best-in-record, which E56 measured to be a floor on a real
 reader rather than a ceiling, and a majority vote over everything inside the retrieved records.
 
-    OPENAI_API_KEY=... python icl_semantic.py --source icl_banking77_5900shot_balance
+    python icl_semantic.py --model openai:text-embedding-3-small --source icl_banking77_5900shot_balance
+
+The embedder is local:<id> on $MEMORY_BENCH_LOCAL_BASE_URL or hosted by opt-in (openai:<id>); unset,
+the local $MEMORY_BENCH_LOCAL_EMBED_MODEL or a refusal (#255).
 """
 
 import argparse
-import os
+import model_ids
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -70,15 +73,12 @@ def main():
     ap.add_argument("--examples", type=int, default=0, help="cap the corpus; 0 uses all of it")
     ap.add_argument("--sizes", default="16,64,256,1000")
     ap.add_argument("--budget", type=int, default=1000)
-    ap.add_argument("--model", default="text-embedding-3-small")
+    ap.add_argument("--model", default=None, type=model_ids.option("--model", dated=False),
+                    help="the embedder: local:<id>, or hosted by opt-in (the measured arm: "
+                         "openai:text-embedding-3-small); unset, $MEMORY_BENCH_LOCAL_EMBED_MODEL or a refusal")
     args = ap.parse_args()
-
-    key = os.environ.get("OPENAI_API_KEY")
-    if not key:
-        print("OPENAI_API_KEY is not set.", file=sys.stderr)
-        return 1
-    from openai import OpenAI
-    client = OpenAI(api_key=key)
+    model_ids.resolve_args(args, model=("--model", "embedding"))
+    client = model_ids.client(args.model)
 
     sample = next(s for s in load_dataset("ai-hyz/MemoryAgentBench", split="Test_Time_Learning")
                   if s["metadata"]["source"] == args.source)
