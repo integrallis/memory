@@ -122,6 +122,15 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     removes (`Compaction.consolidateOlderThan`, trunk rebuilds and re-derivations, decision logs)
     can still be written after the erasure, because `requireDerivationWithinSegment` allows
     sources that resolve nowhere (#340). Consolidation tiers are excluded by #309.
+- Model receipts left in the pre-#331 flat layout are deleted on the first start after the
+  upgrade (#331 follow-up, owner decision 2026-11-09). They are attributed to no segment, so no
+  erasure could reach them. `RecordedCantorModel`'s construction renames each top-level call
+  directory of the receipts directory (everything except `segments/` and `.erased-` tombstones)
+  to a tombstone, forces the directory to the device, deletes the tombstones, forces it again,
+  logs the count once at INFO and writes `.receipts-layout-segments`, so it runs once. This layout
+  writes the marker before its first receipt, so receipts it writes are never taken for old ones.
+  An upgrade note is in `docs/rest-api.md`.
+  - `RecordedCantorModelTest.legacyFlatReceiptsAreDeletedOnceOnTheFirstConstructionAfterUpgrade`.
 - Trunks are forget-safe (#267, E128 arm d, approved by the owner 2026-11-09). Before this, under
   the default `memory.server.derived.on-source-retired=off`, a trunk kept a claim removed by
   `DELETE /{type}/{id}` or by a scoped forget, and the next `POST /trunks` narrated it again as
@@ -222,8 +231,8 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - `RecordedCantorModel` records the admission and answering paths' calls under
     `<receipts>/segments/<sha256 of the segment key>/<call identity>`; they used to sit directly
     under `<receipts>/`, shared by every segment that sent the same request. Receipts already
-    written in the old layout are attributed to no segment and no erasure reaches them; a
-    pending resume of one of them is not found under the new layout.
+    written in the old layout are deleted on the first start after the upgrade (see the follow-up
+    entry above).
   - The erasure route deletes the segment's receipts in the same exclusive section, after the
     guarded session is erased (`CantorModel.erase`): the segment's directory is renamed atomically
     to a tombstone, the parent is forced to the device, the tombstone is deleted and the parent is
