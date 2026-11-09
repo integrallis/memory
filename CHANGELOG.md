@@ -107,6 +107,30 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   writes the marker before its first receipt, so receipts it writes are never taken for old ones.
   An upgrade note is in `docs/rest-api.md`.
   - `RecordedCantorModelTest.legacyFlatReceiptsAreDeletedOnceOnTheFirstConstructionAfterUpgrade`.
+- A recall overlapping a segment erasure could write the erased records back after the certificate
+  (#338, approved by the owner 2026-11-09). `MemoryStore.recall`'s access-time touch rewrote the
+  records it had ranked without the write lock and without checking they were still stored, so a
+  touch landing after `erase` put them back: readable, recallable, in the lexical index and in the
+  log. A direct `MemoryStore.remember` also wrote unlocked, so its document, vector, lexical entry
+  and journal line could fall on different sides of an erasure.
+  - Recall still ranks without a lock. Its write-back now runs under the write lock, and touches
+    the version still stored, skipping a record that is gone, so it also no longer overwrites a
+    claim, forget or verification that landed between the read and the touch.
+  - Every record write goes through `write` or `writeWithExistingEmbedding`, and both now throw
+    when the write lock is not held; `writeWithExistingEmbedding` also throws on a record that is
+    not stored, so a rewrite never creates one.
+  - `remember` takes the write lock for its write and its journal line, and `admit` writes its
+    journal line before releasing the lock. A write concurrent with an erasure now lands wholly
+    before it (and is erased) or wholly after it (and stands as a later write).
+  - `EraseVersusWriteBackTest` (memory-core). Measured on main before the fix, three runs each:
+    recall-touch against erase, 125, 101 and 78 of 3,000 trials resurrected records; the same race
+    over a file-backed log, 100 of 100 trials replayed erased records after a reopen (0 of 100 with
+    touch off); remember and admit against erase, 36, 58 and 60 of 300 trials split a write across
+    the erasure. After the fix, 0 in every run.
+  - Not covered: derived records computed outside the store's lock from records an erasure then
+    removes (`Compaction.consolidateOlderThan`, trunk rebuilds and re-derivations, decision logs)
+    can still be written after the erasure, because `requireDerivationWithinSegment` allows
+    sources that resolve nowhere (#340). Consolidation tiers are excluded by #309.
 - Trunks are forget-safe (#267, E128 arm d, approved by the owner 2026-11-09). Before this, under
   the default `memory.server.derived.on-source-retired=off`, a trunk kept a claim removed by
   `DELETE /{type}/{id}` or by a scoped forget, and the next `POST /trunks` narrated it again as
