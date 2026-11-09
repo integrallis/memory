@@ -63,3 +63,11 @@ raw transcript is complete and a summary only loses detail.
 - 2026-11-03 not run: the queue stage for this arm (raw and compact, n=3) was to follow BEAM; the
   OpenAI account ran out of credits at about 00:46Z and the owner stopped all spend at 01:05Z, so
   the stage never started. The protocol and decision rule above stand for a later run.
+
+## Regeneration (#303)
+
+**Not run.** `replicates-ls-raw.json` and `replicates-ls-compact.json` were never written, not lost:
+they are the manifests of the runs above, which never started (see Log). No git revision holds
+either file, and there is no `raw/`. This record reports no number. When the manifests are absent
+`regenerate.sh` says so and exits 0 instead of failing on a missing file;
+`benchmark-results/regenerate_records.py --check` runs it in CI and lists the record as not run.
