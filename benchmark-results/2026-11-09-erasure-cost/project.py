@@ -1,41 +1,56 @@
 #!/usr/bin/env python3
-"""Projects bench-box hours for #325 (Part 1) and #328 (Part 2) from the smoke pilot.
+"""Projects bench-box hours for the asynchronous-erasure run (Part 1) and #328 (Part 2).
 
     python3 project.py            # writes PROJECTION.md beside this file
 
-Inputs: raw/smoke-laptop/ (the pilot's run.json and fixture.json) and pricing-2026-11-09.json.
-Everything else is an assumption, and each one is printed in PROJECTION.md next to the numbers it
-produces. This is a projection, not a measurement: the pilot is 10^3 records on a shared laptop,
-and every larger number below is an extrapolation of it.
+Inputs: the laptop pilots under raw/ and pricing-2026-11-09.json. Everything else is an
+assumption, printed in PROJECTION.md beside the numbers it produces. A projection, not a
+measurement: the pilots are 10^3 records on a shared laptop.
 """
 import json
 import math
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SMOKE = HERE / "raw" / "smoke-laptop"
+RAW = HERE / "raw"
 N0 = 1000
+BUDGET_USD = 5.0
 
-# --- assumptions (each is printed) ---------------------------------------------------------------
-ASSUMPTIONS = {
-    "scaling": "every smoke duration that touches the whole store (fixture records and vectors, open, "
-    "erasure, quiet write and recall probes) scales linearly with records N; session fixture time "
-    "scales with segments S",
-    "laptop_to_box": "unknown; the table shows 1x and a 2x column",
+A = {
+    "write_gb_per_s": 1.0,
+    "rewrite_gb_per_s": 0.5,
     "scan_gb_per_s": 1.0,
     "copy_gb_per_s": 1.0,
     "disk_cap_gb": 220,
+    "margin": 2.0,
     "session_overhead_h": 0.5,
-    "session_overhead_note": "provision, JDK install, copy bundle (two ~31 MB lib dirs) and the 277 MB "
-    "dataset, delete, re-audit: believed from the bench-box routine, not measured",
 }
+NOTES = [
+    "Component model, not linear scaling: on the 10^3 laptop pilot every store operation is dominated "
+    "by fixed costs (fsync, commit bookkeeping), so a commit is projected as the pilot's fixed cost plus "
+    "the bytes it writes at `write_gb_per_s`, and a purge as the pilot's inline-rewrite erasure plus the "
+    "whole store's bytes at `rewrite_gb_per_s` (a purge is assumed to be one compaction pass, the same "
+    "work #325 did per erasure, independent of how many segments are pending).",
+    "A vector generation is the fixture's `vectors/` bytes scaled by N (FLAT: 768 x 4 bytes per record "
+    "plus ids, metadata and text).",
+    "Hide cost has two scenarios. **A (light):** the candidate's erase call only marks the segment "
+    "hidden, 0.05 s flat. **B (heavy):** it costs what main's erase call costs, one full vector "
+    "commit. Main's erase call is always B. Which one the candidate is, is unknown until its branch "
+    "exists; purge-small measures it.",
+    "Fixture build and open scale linearly with N from the pilot (compute-bound).",
+    "`margin` multiplies every projected hour (laptop-to-box ratio unknown); `session_overhead_h` covers "
+    "provisioning, JDK install, copying the bundle and the 277 MB dataset, deletion and audit "
+    "(believed from the bench-box routine, not measured).",
+    "The residue scan reads the arm's final data directory once, capped at `disk_cap_gb` by the free-space guard.",
+]
+
+# Tier -> list of (cell, candidate pending spec, baseline pending spec, quiet probe rounds).
 TIERS = {
-    "small": ["1000x10", "1000x100", "10000x10", "10000x100", "10000x1000"],
-    "mid": ["100000x10", "100000x100", "100000x1000"],
-    "large": ["1000000x10", "1000000x100", "1000000x1000"],
+    "purge-small": [("10000x10", "1:5,10:5,100:2", "1:5", 10)],
+    "purge-mid": [("100000x100", "1:5,10:5,100:2", "1:5", 10)],
+    "purge-batch": [("100000x10", "1000:1", "1:5", 10)],
+    "purge-large": [("1000000x100", "1:2,10:2", "1:5", 3)],
 }
-ERASURES = {"small": 20, "mid": 20, "large": 5}
-QUIET_PROBES = {"small": 10, "mid": 10, "large": 3}
 
 
 def pct50(values):
@@ -43,165 +58,155 @@ def pct50(values):
     return s[max(0, math.ceil(0.5 * len(s)) - 1)]
 
 
-def smoke(cell):
-    out = {}
-    fixture = json.loads((SMOKE / cell / "fixture.json").read_text())
-    out["fixture"] = fixture
-    for arm in ("baseline", "rewrite"):
-        run = json.loads((SMOKE / cell / arm / "run.json").read_text())
-        erasure = [(e["t1_ns"] - e["t0_ns"]) / 1e9 for e in run["erasure_events"]]
-        probes = {}
-        with (SMOKE / cell / arm / "ops.csv").open() as f:
-            next(f)
-            for line in f:
-                kind, _, start, end, _, tag = line.strip().split(",")
-                if kind.startswith("probe_") and int(tag) < 0:
-                    probes.setdefault(kind, []).append((int(end) - int(start)) / 1e9)
-        out[arm] = {
-            "erasure_p50_s": pct50(erasure),
-            "open_s": run["open_ms"] / 1000,
-            "quiet_probe_round_s": max(pct50(v) for v in probes.values()),
-            "wall_s": run["wall_ms"] / 1000,
-            "disk_after_bytes": run["disk_after"]["total"],
-        }
+def pilot():
+    purge_dir = RAW / "smoke-laptop-purge" / "1000x10"
+    inline_dir = RAW / "smoke-laptop-inline"
+    fixture = json.loads((purge_dir / "fixture.json").read_text())
+    base = json.loads((purge_dir / "baseline" / "run.json").read_text())
+    hide = pct50([(h[1] - h[0]) / 1e9 for p in base["pulses"] for h in p["hide_ns"]])
+    inline = {}
+    for cell in ("1000x10", "1000x100"):
+        r = json.loads((inline_dir / cell / "rewrite" / "run.json").read_text())
+        inline[cell] = pct50([(e["t1_ns"] - e["t0_ns"]) / 1e9 for e in r["erasure_events"]])
+        inline[cell + "_fixture"] = json.loads((inline_dir / cell / "fixture.json").read_text())
+    return {
+        "fixture": fixture,
+        "fixture_s_per_1e3": sum(fixture["timings"].values()) / 1000,
+        "open_s_per_1e3": base["open_ms"] / 1000,
+        "main_hide_s": hide,
+        "inline_erase_s": inline,
+        "vectors_bytes_per_1e3": fixture["disk"]["vectors"],
+    }
+
+
+def parse(spec):
+    out = []
+    for item in spec.split(","):
+        p, r = item.split(":")
+        out.append((int(p), int(r)))
     return out
 
 
-def reference(r):
-    # 1000x1000 has one segment, so it is not a smoke cell; R=1000 cells use the R=100 pilot.
-    return "1000x10" if r == 10 else "1000x100"
-
-
-def project_cell(cell, erasures, quiet_probes, ref):
+def project(cell, cand_spec, base_spec, quiet, pl, scenario):
     n, r = (int(x) for x in cell.split("x"))
-    s = n // r
-    f = ref["fixture"]
     scale = n / N0
-    fixture_s = (f["timings"]["records_ms"] + f["timings"]["vectors_ms"]) / 1000 * scale + f["timings"][
-        "sessions_ms"
-    ] / 1000 * s / f["segments"]
-    fixture_gb = f["disk"]["total"] / 1e9 * scale
+    ref = "1000x10" if r == 10 else "1000x100"
+    store_gb = pl["inline_erase_s"][ref + "_fixture"]["disk"]["total"] * scale / 1e9
+    gen_gb = pl["vectors_bytes_per_1e3"] * scale / 1e9
+    commit_s = pl["main_hide_s"] + gen_gb / A["write_gb_per_s"]
+    purge_s = pl["inline_erase_s"][ref] + store_gb / A["rewrite_gb_per_s"]
+    fixture_s = pl["fixture_s_per_1e3"] * scale
+    open_s = pl["open_s_per_1e3"] * scale
+    probe_round = max(1.0, commit_s)  # a write probe and a touching recall each commit
     arms = {}
-    for arm in ("baseline", "rewrite"):
-        a = ref[arm]
-        erase = a["erasure_p50_s"] * scale
-        probe_round = max(1.0, a["quiet_probe_round_s"] * scale)
-        run_s = (
-            a["open_s"] * scale
-            + 2 * quiet_probes * probe_round  # quiet probe rounds before and after
-            + 20  # 10 s background-only before and after
-            + erasures * (erase + 1 + 0.05)
-        )
-        disk_gb = min(ASSUMPTIONS["disk_cap_gb"], a["disk_after_bytes"] / 1e9 * scale * max(1.0, run_s / a["wall_s"]))
-        arms[arm] = run_s + fixture_gb / ASSUMPTIONS["copy_gb_per_s"] + disk_gb / ASSUMPTIONS["scan_gb_per_s"]
-    return {"cell": cell, "fixture_s": fixture_s, "baseline_s": arms["baseline"], "rewrite_s": arms["rewrite"]}
+    for arm, spec in (("candidate", cand_spec), ("baseline", base_spec)):
+        hide_s = commit_s if (arm == "baseline" or scenario == "B") else 0.05
+        pulses = parse(spec)
+        hides = sum(p * k for p, k in pulses)
+        count = sum(k for _, k in pulses)
+        work = hides * hide_s + count * (1 + probe_round)
+        if arm == "candidate":
+            work += count * purge_s
+        commits = hides if hide_s == commit_s else 0
+        disk_gb = min(A["disk_cap_gb"], store_gb + gen_gb * (commits + 2 * quiet * 2 + count * 2))
+        arms[arm] = open_s + 2 * quiet * probe_round + work + store_gb / A["copy_gb_per_s"] + disk_gb / A["scan_gb_per_s"]
+    return {"cell": cell, "fixture_s": fixture_s, "purge_s": purge_s, "commit_s": commit_s, **arms}
+
+
+def part2(pl):
+    # #328 keys tiers use the per-erasure runner; same component model with a purge-like erasure for
+    # the candidate, a main-like one for baseline and keys, and the keys fixture built separately.
+    out = {}
+    tiers = {"keys-small": (["10000x100"], 20, 10), "keys-mid": (["100000x10", "100000x100"], 20, 10), "keys-large": (["1000000x100"], 5, 3)}
+    for tier, (cells, erasures, quiet) in tiers.items():
+        total = 0.0
+        for cell in cells:
+            p = project(cell, f"1:{erasures}", f"1:{erasures}", quiet, pl, "B")
+            total += 2 * p["fixture_s"] + 2 * p["baseline"] + p["candidate"]
+        out[tier] = total / 3600
+    return out
 
 
 def main():
     pricing = json.loads((HERE / "pricing-2026-11-09.json").read_text())
-    refs = {c: smoke(c) for c in ("1000x10", "1000x100")}
-    rows, totals = [], {}
-    for tier, cells in TIERS.items():
-        total = 0.0
-        for cell in cells:
-            r = int(cell.split("x")[1])
-            p = project_cell(cell, ERASURES[tier], QUIET_PROBES[tier], refs[reference(r)])
-            rows.append((tier, p))
-            total += p["fixture_s"] + p["baseline_s"] + p["rewrite_s"]
-        totals[tier] = total / 3600
-
-    # Part 2 (#328): three arms (baseline, rewrite, keys) on the R=100 column; the keys arm's
-    # erasure is projected as the baseline's (a key destroyed plus one small rewrite), its fixture
-    # as a second fixture build (an encrypted store cannot share the plaintext fixture).
-    part2 = {}
-    keys_tiers = {"keys-small": ("small", ["10000x100"]), "keys-mid": ("mid", ["100000x10", "100000x100"]),
-                  "keys-large": ("large", ["1000000x100"])}
-    for keys_tier, (tier, cells) in keys_tiers.items():
-        part2[keys_tier] = 0.0
-        for cell in cells:
-            r = int(cell.split("x")[1])
-            p = project_cell(cell, ERASURES[tier], QUIET_PROBES[tier], refs[reference(r)])
-            part2[keys_tier] += (2 * p["fixture_s"] + 2 * p["baseline_s"] + p["rewrite_s"]) / 3600
-
-    price = {t: float(v[0]["price_hourly"]["net"]) for t, v in pricing["server_types"].items()}
-    oh = ASSUMPTIONS["session_overhead_h"]
-
-    def money(h):
-        return " / ".join(f"{t} {pricing['currency']} {h * price[t]:.2f}" for t in ("ccx33", "cpx62"))
-
+    rate = float(pricing["server_types"]["ccx33"][0]["price_hourly"]["net"])
+    pl = pilot()
     lines = [
         "# Box-hour projection",
         "",
-        "Generated by `project.py` from `raw/smoke-laptop/` and `pricing-2026-11-09.json`. Do not edit.",
+        "Generated by `project.py` from the laptop pilots and `pricing-2026-11-09.json`. Do not edit.",
         "",
-        "**A projection, not a measurement.** The only inputs measured are the 10^3-record smoke pilot",
-        "on the development laptop; everything larger is a linear extrapolation of it, under the",
-        "assumptions listed at the end. The staged runner exists so that this projection is replaced by",
-        "box data before each larger spend: `mid` refuses to start before `small` has a summary, and",
-        "`large` before `mid` has one.",
+        "**A projection, not a measurement.** The stage gates make box data replace it before each larger",
+        "spend: `purge-mid` refuses before `purge-small` has a summary, `purge-batch` also needs",
+        "`ALLOW_BATCH=1`, and `purge-large` refuses before `purge-mid` has one.",
         "",
-        "## Part 1, #325 erasure cost (two arms)",
+        f"Budget approved: USD {BUDGET_USD:.2f} on a ccx33 at USD {rate} per hour net = {BUDGET_USD / rate:.1f} box hours.",
         "",
-        "| tier | cell | fixture build s | baseline arm s | rewrite arm s |",
-        "|---|---|---|---|---|",
+        "## Part 1, asynchronous erasure",
+        "",
+        "| tier | cell | fixture s | per-commit s | purge s | candidate arm s (A / B) | baseline arm s | tier hours x margin (A / B) | cost (A / B) |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
-    for tier, p in rows:
-        lines.append(
-            f"| {tier} | {p['cell']} | {p['fixture_s']:.0f} | {p['baseline_s']:.0f} | {p['rewrite_s']:.0f} |"
-        )
-    lines += ["", "| tier | box hours at 1x | at 2x | with session overhead (2x + " + f"{oh} h) | cost at 2x + overhead |", "|---|---|---|---|---|"]
-    for tier, h in totals.items():
-        lines.append(f"| {tier} | {h:.2f} | {2 * h:.2f} | {2 * h + oh:.2f} | {money(2 * h + oh)} |")
-    both = totals["small"] + totals["mid"]
-    lines.append(f"| small + mid (one session) | {both:.2f} | {2 * both:.2f} | {2 * both + oh:.2f} | {money(2 * both + oh)} |")
+    cum = {"A": 0.0, "B": 0.0}
+    cum_lines = []
+    for tier, cells in TIERS.items():
+        for cell, cand, base, quiet in cells:
+            pa = project(cell, cand, base, quiet, pl, "A")
+            pb = project(cell, cand, base, quiet, pl, "B")
+            ha = (pa["fixture_s"] + pa["candidate"] + pa["baseline"]) / 3600 * A["margin"]
+            hb = (pb["fixture_s"] + pb["candidate"] + pb["baseline"]) / 3600 * A["margin"]
+            cum["A"] += ha
+            cum["B"] += hb
+            lines.append(
+                f"| {tier} | {cell} | {pa['fixture_s']:.0f} | {pa['commit_s']:.2f} | {pa['purge_s']:.1f} | "
+                f"{pa['candidate']:.0f} / {pb['candidate']:.0f} | {pa['baseline']:.0f} | {ha:.2f} / {hb:.2f} | "
+                f"USD {ha * rate:.2f} / {hb * rate:.2f} |"
+            )
+            oh = A["session_overhead_h"]
+            cum_lines.append(
+                f"| through {tier} | {cum['A'] + oh:.2f} | {cum['B'] + oh:.2f} | USD {(cum['A'] + oh) * rate:.2f} | USD {(cum['B'] + oh) * rate:.2f} | "
+                f"{'yes' if (cum['B'] + oh) * rate <= BUDGET_USD else 'only under A' if (cum['A'] + oh) * rate <= BUDGET_USD else 'no'} |"
+            )
     lines += [
         "",
-        "## Part 2, #328 overhead (three arms; tiers keys-small, keys-mid, keys-large of run.sh)",
+        "Cumulative, one box session (plus overhead):",
         "",
-        "Blocked until a per-segment-keys prototype exists; projected with the same model, the keys",
-        "arm's erasure taken as the baseline's and its fixture built separately.",
+        "| run through | hours A | hours B | cost A | cost B | within USD 5 |",
+        "|---|---|---|---|---|---|",
+        *cum_lines,
         "",
-        "| tier | box hours at 1x | at 2x + overhead | cost at 2x + overhead |",
-        "|---|---|---|---|",
+        "## Part 2, #328 overhead (blocked until a prototype exists; scenario B)",
+        "",
+        "| tier | hours x margin | cost |",
+        "|---|---|---|",
     ]
-    for tier, h in part2.items():
-        lines.append(f"| {tier} | {h:.2f} | {2 * h + oh:.2f} | {money(2 * h + oh)} |")
+    for tier, h in part2(pl).items():
+        lines.append(f"| {tier} | {h * A['margin']:.2f} | USD {h * A['margin'] * rate:.2f} |")
     lines += [
+        "",
+        "Part 2 is not in the USD 5 budget, which covers Part 1.",
         "",
         "## Prices",
         "",
-        f"From `{pricing['source']}`, read {pricing['read']}, currency {pricing['currency']}, VAT rate "
-        f"{pricing['vat_rate']}, location fsn1, net per hour: "
-        + ", ".join(f"{t} {price[t]}" for t in price)
-        + ". Specs from `hcloud server-type describe`: "
-        + "; ".join(
-            f"{t} {s['cores']} {s['cpu_type']} vCPU, {s['memory']} GB, {s['disk']} GB {s['storage_type']} disk"
-            for t, s in pricing["specs"].items()
-        )
+        f"`{pricing['source']}`, read {pricing['read']}, {pricing['currency']}, VAT rate {pricing['vat_rate']}, fsn1, net per hour: "
+        + ", ".join(f"{t} {v[0]['price_hourly']['net']}" for t, v in pricing["server_types"].items())
+        + ". Specs: "
+        + "; ".join(f"{t} {s['cores']} {s['cpu_type']} vCPU, {s['memory']} GB, {s['disk']} GB {s['storage_type']} disk" for t, s in pricing["specs"].items())
         + ".",
         "",
         "## Assumptions",
         "",
-    ]
-    for k, v in ASSUMPTIONS.items():
-        lines.append(f"- `{k}`: {v}")
-    lines += [
-        "- the residue scan reads the arm's final data directory once; the baseline's directory is",
-        "  projected from the pilot's growth per second of run, scaled by N and capped at `disk_cap_gb`",
-        "  by the runner's free-space guard",
-        "- not included: time to write the control record, and any re-run",
+        *[f"- `{k}`: {v}" for k, v in A.items()],
+        *[f"- {n}" for n in NOTES],
         "",
-        "## Pilot inputs",
+        "## Pilot inputs (laptop, harness checks, not results)",
         "",
-        "| smoke cell | arm | erasure p50 s | open s | quiet probe round s | run wall s |",
-        "|---|---|---|---|---|---|",
+        f"- main's erase call p50 at 10^3 (`raw/smoke-laptop-purge/1000x10/baseline`): {pl['main_hide_s']:.3f} s",
+        f"- #325's inline erasure p50 at 10^3 (`raw/smoke-laptop-inline/*/rewrite`): "
+        + ", ".join(f"{c} {pl['inline_erase_s'][c]:.3f} s" for c in ("1000x10", "1000x100")),
+        f"- fixture build per 10^3 records: {pl['fixture_s_per_1e3']:.2f} s; open per 10^3: {pl['open_s_per_1e3']:.2f} s",
+        f"- vector bytes per 10^3 records: {pl['vectors_bytes_per_1e3']}",
     ]
-    for cell, ref in refs.items():
-        for arm in ("baseline", "rewrite"):
-            a = ref[arm]
-            lines.append(
-                f"| {cell} | {arm} | {a['erasure_p50_s']:.3f} | {a['open_s']:.3f} | {a['quiet_probe_round_s']:.3f} | {a['wall_s']:.1f} |"
-            )
     (HERE / "PROJECTION.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

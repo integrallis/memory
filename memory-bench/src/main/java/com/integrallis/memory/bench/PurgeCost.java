@@ -68,8 +68,17 @@ final class PurgeCost {
     var turns = fixture.get("turns_per_session").asInt();
     var seed = options.integer("seed", 1);
     var reps = options.integer("reps", 5);
-    var pending =
-        Arrays.stream(options.required("pending").split(",")).mapToInt(Integer::parseInt).toArray();
+    // --pending 1:5,10:5,100:2 means five pulses of 1 pending segment, five of 10, two of 100; a
+    // bare
+    // P takes --reps.
+    var items = options.required("pending").split(",");
+    var pending = new int[items.length];
+    var repsOf = new int[items.length];
+    for (var i = 0; i < items.length; i++) {
+      var parts = items[i].split(":");
+      pending[i] = Integer.parseInt(parts[0]);
+      repsOf[i] = parts.length > 1 ? Integer.parseInt(parts[1]) : reps;
+    }
     var writerHz = options.decimal("writer-hz", 0.5);
     var sessionHz = options.decimal("session-hz", 5);
     var readerHz = options.decimal("reader-hz", 0.5);
@@ -86,8 +95,8 @@ final class PurgeCost {
 
     var kept = Math.max(2, segments / 10);
     var needed = 0;
-    for (var p : pending) {
-      needed += p * reps;
+    for (var i = 0; i < pending.length; i++) {
+      needed += pending[i] * repsOf[i];
     }
     if (needed > segments - kept) {
       throw new IllegalStateException(
@@ -104,10 +113,13 @@ final class PurgeCost {
     }
     shuffle(order, random);
     var plan = new ArrayList<Integer>();
-    for (var r = 0; r < reps; r++) {
+    var maxReps = Arrays.stream(repsOf).max().orElse(0);
+    for (var r = 0; r < maxReps; r++) {
       var round = new ArrayList<Integer>();
-      for (var p : pending) {
-        round.add(p);
+      for (var i = 0; i < pending.length; i++) {
+        if (r < repsOf[i]) {
+          round.add(pending[i]);
+        }
       }
       shuffle(round, random);
       plan.addAll(round);
@@ -122,7 +134,7 @@ final class PurgeCost {
     result.put("fixture", fixture);
     var config = new LinkedHashMap<String, Object>();
     config.put("pending", Arrays.stream(pending).boxed().toList());
-    config.put("reps", reps);
+    config.put("reps", Arrays.stream(repsOf).boxed().toList());
     config.put("pulse_order", plan);
     config.put("kept_segments", kept);
     config.put("writer_hz", writerHz);
@@ -233,6 +245,22 @@ final class PurgeCost {
         var failures = 0;
         var batch = new ArrayList<Integer>();
         for (var k = 0; k < p; k++) {
+          // Checked per hide as well: if a hide commits a whole vector generation, a batch of 1,000
+          // at 10^5 records is hundreds of GB, and the baseline-style growth is the finding.
+          var freeNow = Files.getFileStore(work).getUsableSpace();
+          if (freeNow < minFreeBytes) {
+            aborted =
+                "free space "
+                    + freeNow
+                    + " below "
+                    + minFreeBytes
+                    + " at hide "
+                    + k
+                    + " of pulse "
+                    + pulse;
+            System.out.println("[purge] ABORTED: " + aborted);
+            break;
+          }
           var target = order.get(next++);
           batch.add(target);
           var scope = ErasureCost.segment(target);
@@ -318,6 +346,9 @@ final class PurgeCost {
                 + p
                 + " purge_ms="
                 + (t1 - t0) / 1_000_000L);
+        if (aborted != null) {
+          break;
+        }
         ErasureCost.sleepSeconds(gapSeconds);
       }
       ErasureCost.Load.quietProbes(quietProbes, probeOps, probeId, origin, ops);

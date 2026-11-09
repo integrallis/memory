@@ -14,11 +14,12 @@
 # this branch is rebased onto it.
 #
 # Purge tiers (cells <records>x<records-per-segment>, with the pending-segment counts per pulse):
-#   purge-smoke  1000x10 (P 1,10; 2 reps)             laptop harness check only; no timing claim
-#   purge-small  10000x10 (P 1,10,100; 5 reps)
-#   purge-mid    100000x10 (P 1,10,100,1000; 5 reps)  refuses until summary-purge-small exists
-#                100000x100 (P 1,10,100; 5 reps)      the decision cell
-#   purge-large  1000000x100 (P 1,1000; 2 reps)       refuses until summary-purge-mid exists
+#   purge-smoke  1000x10     P 1:2,10:2            laptop harness check only; no timing claim
+#   purge-small  10000x10    P 1:5,10:5,100:2
+#   purge-mid    100000x100  P 1:5,10:5,100:2      the decision cell; refuses until summary-purge-small
+#   purge-batch  100000x10   P 1000:1              refuses until summary-purge-small AND ALLOW_BATCH=1
+#   purge-large  1000000x100 P 1:2,10:2            refuses until summary-purge-mid exists
+#   (P:reps = pending segments per pulse : pulses; the baseline arm runs 1:5, 1:2 in smoke)
 #
 # #328 tiers (protocol: ../2026-11-09-per-segment-keys-overhead/README.md), unchanged:
 #   keys-small  10000x100                        third arm `keys`; needs KEYS_COMMIT
@@ -66,7 +67,8 @@ cells() {
   case "$1" in
     purge-smoke) echo "1000x10" ;;
     purge-small) echo "10000x10" ;;
-    purge-mid) echo "100000x10 100000x100" ;;
+    purge-mid) echo "100000x100" ;;
+    purge-batch) echo "100000x10" ;;
     purge-large) echo "1000000x100" ;;
     keys-small) echo "10000x100" ;;
     keys-mid) echo "100000x10 100000x100" ;;
@@ -75,20 +77,21 @@ cells() {
   esac
 }
 
-# Pending segments per pulse, by cell; a cell needs reps x sum(P) erasable segments (90% of S).
+# Pending segments per pulse, as P:reps, by tier and arm. The baseline has no purge, so batching
+# changes nothing it measures (erase call, disk, residue): it runs single pulses only.
+# A cell needs sum(P x reps) erasable segments (90% of its segments).
 pending_for() {
-  case "$1:$2" in
-    purge-smoke:*) echo "1,10" ;;
-    purge-large:*) echo "1,1000" ;;
-    *:100000x10) echo "1,10,100,1000" ;;
-    *) echo "1,10,100" ;;
-  esac
-}
-
-reps_for() {
-  case "$1" in
-    purge-smoke|purge-large) echo 2 ;;
-    *) echo 5 ;;
+  local tier=$1 arm=$2
+  if [ "$arm" = baseline ]; then
+    case "$tier" in purge-smoke) echo "1:2" ;; *) echo "1:5" ;; esac
+    return
+  fi
+  case "$tier" in
+    purge-smoke) echo "1:2,10:2" ;;
+    purge-small) echo "1:5,10:5,100:2" ;;
+    purge-mid) echo "1:5,10:5,100:2" ;;
+    purge-batch) echo "1000:1" ;;
+    purge-large) echo "1:2,10:2" ;;
   esac
 }
 
@@ -96,6 +99,9 @@ reps_for() {
 require_tier_prerequisite() {
   case "$1" in
     purge-mid) [ -s "$RESULTS/summary-purge-small.json" ] || die "purge-mid needs $RESULTS/summary-purge-small.json" ;;
+    purge-batch)
+      [ -s "$RESULTS/summary-purge-small.json" ] || die "purge-batch needs $RESULTS/summary-purge-small.json"
+      [ "${ALLOW_BATCH:-0}" = 1 ] || die "purge-batch needs ALLOW_BATCH=1, set only after purge-small shows a hide does not commit a whole vector generation (README, Grid)" ;;
     purge-large) [ -s "$RESULTS/summary-purge-mid.json" ] || die "purge-large needs $RESULTS/summary-purge-mid.json (re-project hours from it first)" ;;
     keys-small) [ -d "$BUNDLE/keys/lib" ] || die "$1 needs the keys arm: run prepare with KEYS_COMMIT set" ;;
     keys-mid) [ -s "$RESULTS/summary-keys-small.json" ] || die "keys-mid needs $RESULTS/summary-keys-small.json" ;;
@@ -272,7 +278,7 @@ stage_runs() {
           local purge_args=()
           if [ "$arm" = candidate ] && [ -n "$PURGE_CALL" ]; then purge_args=(--purge-call "$PURGE_CALL"); fi
           java_for "$arm" purge "$copy" --out "$out" --content "$CONTENT" \
-            --pending "$(pending_for "$tier" "$cell")" --reps "$(reps_for "$tier")" \
+            --pending "$(pending_for "$tier" "$arm")" --reps 1 \
             --writer-hz "$whz" --session-hz "$shz" --reader-hz "$rhz" --gap-s 1 \
             --probe-delay-ms 50 --probe-period-ms 200 --quiet-probes "$quiet" --seed "$SEED" \
             --min-free-gb 20 "${purge_args[@]+"${purge_args[@]}"}" 2>&1 | tee "$out.log"
