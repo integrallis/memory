@@ -17,17 +17,20 @@ package com.integrallis.memory.spring.ai;
 
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.core.FailedTurnPolicy;
 import com.integrallis.memory.core.WorkingMemorySessions;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import org.springframework.ai.chat.client.ChatClientMessageAggregator;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.api.AdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.ai.chat.messages.MessageType;
 import reactor.core.publisher.Flux;
@@ -44,9 +47,19 @@ import reactor.core.publisher.Flux;
  * contradiction and promotes, which a message list cannot do and which a history store should not
  * be asked to do. Two layers, neither replacing the other; this advisor is the seam between them.
  *
- * <p>The user's turn is recorded before the model is called and the assistant's turn after it, so a
- * call that fails still leaves what the user said. Only text is kept: a tool-call loop's
- * intermediate messages belong to the history layer, and working memory stores what was said.
+ * <p>The user's turn is recorded before the model is called and the assistant's turn after it. Only
+ * text is kept: a tool-call loop's intermediate messages belong to the history layer, and working
+ * memory stores what was said.
+ *
+ * <p><b>A failed model call (#296).</b> Spring AI's {@code BaseAdvisor} runs {@code after} only
+ * when the call returns, and its streaming aggregation hands over a response only when the stream
+ * completes; a failure skips both. So this advisor wraps the call itself: when the model call
+ * throws, or the stream errors or is cancelled before it completes, the user turn recorded for it
+ * is settled through {@link WorkingMemorySessions#settleFailedTurn} under the session's lock,
+ * removed or kept marked failed according to {@link FailedTurnPolicy#DEFAULT}, and the original
+ * exception is rethrown unchanged. Text a stream produced before it failed is not stored: it is not
+ * an answer, and Spring AI's own aggregation drops it too. Without this, the turn stayed as a
+ * question nobody answered, extraction was offered it, and the next turn recalled it as context.
  *
  * <p>Which session a turn lands in is resolved from the request context. The default reads the same
  * {@value #CONVERSATION_ID} key Spring AI's own chat-memory advisors read, so an application that
@@ -67,16 +80,24 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   /** The conversation id assumed when the context names none; the same default Spring AI uses. */
   public static final String DEFAULT_CONVERSATION_ID = "default";
 
+  private static final System.Logger LOG =
+      System.getLogger(ConversationCaptureAdvisor.class.getName());
+
   private final WorkingMemorySessions sessions;
   private final Function<Map<String, Object>, MemoryScope> scopes;
   private final Clock clock;
   private final int order;
+  private final FailedTurnPolicy failedTurns;
+
+  /** A user turn this advisor recorded, and where, so a failed call can settle exactly it. */
+  private record Recorded(MemoryScope scope, MemoryMessage message) {}
 
   private ConversationCaptureAdvisor(Builder builder) {
     this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
     this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
     this.clock = Objects.requireNonNull(builder.clock, "clock");
     this.order = builder.order;
+    this.failedTurns = Objects.requireNonNull(builder.failedTurns, "failedTurns");
   }
 
   public static Builder builder() {
@@ -104,10 +125,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
   @Override
   public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
-    var text = latestUserText(request);
-    if (!text.isBlank()) {
-      record(request.context(), MemoryMessage.Role.USER, text);
-    }
+    recordUser(request);
     return request;
   }
 
@@ -121,15 +139,44 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   }
 
   /**
+   * {@link BaseAdvisor#adviseCall}, with the user turn settled when the model call throws (#296):
+   * the inherited method has no handler, so a failure skipped {@code after} and left the turn
+   * unanswered. The exception is rethrown unchanged.
+   */
+  @Override
+  public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+    var recorded = recordUser(request);
+    ChatClientResponse response;
+    try {
+      response = chain.nextCall(request);
+    } catch (RuntimeException | Error failure) {
+      recorded.ifPresent(this::settleFailed);
+      throw failure;
+    }
+    return after(response, chain);
+  }
+
+  /**
    * A streamed answer is one assistant turn, not one per chunk: the chunks are aggregated and the
-   * complete message recorded once, as Spring AI's own chat-memory advisors do.
+   * complete message recorded once, as Spring AI's own chat-memory advisors do. The aggregation
+   * records only a stream that completes; one that errors or is cancelled first settles the user
+   * turn instead (#296), stores none of the partial text, and passes the error on unchanged.
    */
   @Override
   public Flux<ChatClientResponse> adviseStream(
       ChatClientRequest request, StreamAdvisorChain chain) {
-    var advised = before(request, chain);
+    var recorded = recordUser(request);
+    Flux<ChatClientResponse> responses;
+    try {
+      responses = chain.nextStream(request);
+    } catch (RuntimeException | Error failure) {
+      recorded.ifPresent(this::settleFailed);
+      throw failure;
+    }
     return new ChatClientMessageAggregator()
-        .aggregateChatClientResponse(chain.nextStream(advised), response -> after(response, chain));
+        .aggregateChatClientResponse(responses, response -> after(response, chain))
+        .doOnError(failure -> recorded.ifPresent(this::settleFailed))
+        .doOnCancel(() -> recorded.ifPresent(this::settleFailed));
   }
 
   @Override
@@ -139,14 +186,39 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
   // ------------------------------------------------------------------
 
+  private Optional<Recorded> recordUser(ChatClientRequest request) {
+    var text = latestUserText(request);
+    if (text.isBlank()) {
+      return Optional.empty();
+    }
+    return Optional.of(record(request.context(), MemoryMessage.Role.USER, text));
+  }
+
   /**
    * Through {@link WorkingMemorySessions#append}, the one write path for conversational turns, so a
    * curation pipeline listening at the working-memory boundary sees every captured turn.
    */
-  private void record(Map<String, Object> context, MemoryMessage.Role role, String text) {
+  private Recorded record(Map<String, Object> context, MemoryMessage.Role role, String text) {
     var scope = scopes.apply(context);
     Instant now = clock.instant();
-    sessions.append(scope, MemoryMessage.of(role, text, now), now);
+    var message = MemoryMessage.of(role, text, now);
+    sessions.append(scope, message, now);
+    return new Recorded(scope, message);
+  }
+
+  /**
+   * Settles a user turn whose model call failed. A failure here is logged and not thrown: the
+   * caller is about to rethrow the model's exception, and that is the one the application must see.
+   */
+  private void settleFailed(Recorded recorded) {
+    try {
+      sessions.settleFailedTurn(recorded.scope(), recorded.message(), failedTurns, clock.instant());
+    } catch (RuntimeException failure) {
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "The user turn of a failed model call could not be settled",
+          failure);
+    }
   }
 
   private static String latestUserText(ChatClientRequest request) {
@@ -179,6 +251,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     private Function<Map<String, Object>, MemoryScope> scopes;
     private Clock clock = Clock.systemUTC();
     private int order = 0;
+    private FailedTurnPolicy failedTurns = FailedTurnPolicy.DEFAULT;
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;
@@ -211,6 +284,15 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
     public Builder order(int order) {
       this.order = order;
+      return this;
+    }
+
+    /**
+     * Package-private on purpose: the policy is chosen once, in {@link FailedTurnPolicy#DEFAULT},
+     * until the owner decides #296. This lets the tests pin both.
+     */
+    Builder failedTurns(FailedTurnPolicy failedTurns) {
+      this.failedTurns = Objects.requireNonNull(failedTurns, "failedTurns");
       return this;
     }
 

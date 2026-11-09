@@ -229,8 +229,23 @@ public record WorkingMemory(
     return estimatedTokens() > maxTokens;
   }
 
+  /**
+   * The turns extraction has not consumed yet, in order. A failed turn (#296) is never among them:
+   * a question nobody answered is not conversation to learn from.
+   */
   public List<MemoryMessage> unpersistedMessages() {
-    return messages.stream().filter(message -> !message.isPersisted()).toList();
+    return messages.stream()
+        .filter(message -> !message.isPersisted() && !message.isFailed())
+        .toList();
+  }
+
+  /**
+   * The transcript as conversation, in order: every turn except the failed ones (#296). This is
+   * what any surface that hands earlier turns back to a model, or reads them as what was said,
+   * reads; {@link #messages()} is the full transcript, failed turns included and marked.
+   */
+  public List<MemoryMessage> contextMessages() {
+    return messages.stream().filter(message -> !message.isFailed()).toList();
   }
 
   /**
