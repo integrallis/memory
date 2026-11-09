@@ -1,0 +1,111 @@
+# #339: vector generations and bytes per memory operation
+
+Evidence id E129. The protocol below (cells, metrics, arms, decision rule, kill criterion) was
+committed and pushed before any of its data existed. The result section is added after the runs and
+changes nothing above it.
+
+## Background (read at source, vectors-db 0.1.32 and memory `origin/main` 529bfb23)
+
+- `MemoryStore.commitIndexes()` (`memory-core/.../MemoryStore.java:3987`) commits the vector index
+  and the text index. It is called once at the end of every write path (`remember` :1026, `admit`
+  :1097, `invalidate` :2027, `supersede` :2116, `verify` :3719, and the rest), and once at the end of
+  every recall that returns at least one record (`hydrateAndTouch` :3323-3325), after `touch`
+  rewrites each returned record.
+- `touch` (:3993) calls `writeWithExistingEmbedding` (:3998), which calls
+  `VectorIndex.upsertRecord` (:4001). On the vectors route that is
+  `VectorCollectionIndex.upsertRecord` (`memory-store-vectors/.../VectorCollectionIndex.java:422`):
+  it stages a delete and an append of a `Document` with the same id, the same vector, the same text
+  and `MemoryFilters.metadataOf(record)`.
+- A touch changes only `lastAccessedAt` and `accessCount` (`MemoryRecord.withAccess`,
+  `memory-api/.../MemoryRecord.java:202`). `MemoryFilters.metadataOf`
+  (`memory-store-vectors/.../MemoryFilters.java:120`) writes neither. The document a touch stages is
+  therefore identical to the one already stored, but it is still staged work.
+- vectors' `commit()` returns without writing when nothing is staged
+  (`VectorCollectionImpl.commitUnderLock`, `vectors-db/.../VectorCollectionImpl.java:1101-1104`).
+  With staged work, a persistent collection writes a new `gen-NNNN/` directory
+  (`commitPersistent`, :1226-1474). For the default `IndexType.FLAT`
+  (`VectorCollectionBuilder.java:123`) the append-only path is not taken (`canAppendHnswGraph`,
+  :1991-1993, is HNSW-only), so `vectors.bin`, `metadata.bin` (which carries every document's text)
+  and `idmap.bin` are written in full, tombstoned rows included.
+- Old generation directories are deleted only by vectors' background-compaction daemon, which runs
+  only when the builder is given `backgroundCompaction(Duration)` (`VectorCollectionBuilder.java:
+  861-873`, daemon at `VectorCollectionImpl.java:489-504`, prune at :1529-1589, keeping
+  `retainGenerations`, default 2). Memory's `openPersistent` (`VectorCollectionIndex.java:289-297`)
+  does not enable it, so no generation is ever deleted (#329).
+
+## Questions
+
+1. **Q1.** On main, how many generations and bytes does each write and each touching recall
+   create, as a function of store size?
+2. **Q2.** With touch no longer writing to the vector index, do recalls stop creating generations,
+   with every ranking unchanged?
+3. **Q3.** With vectors' pruner enabled, does the number of generation directories on disk stay
+   bounded?
+
+## Harness
+
+`memory-bench/.../VectorCommitCadence.java`, run by `run.sh`. One store per cell: `MemoryStore`
+over `VectorCollectionIndex.persistentIn(dir, 384)`, `Bm25TextIndex` and an in-memory document
+store, with default `RetrievalSettings`. The fixture's records enter the collection in one commit
+(`MemoryStore.reindex`). A seeded sequence of 200 operations follows. Each is a `remember` of a
+record not yet stored, or a hybrid `recall` (k=10, `MemoryFilter.any()`, touch on, a fixed clock
+advancing one second per operation) of the next dataset question in order. After every operation
+the harness lists the collection directory: generation directories, the highest generation
+number, total bytes, and the bytes of every generation the operation created. Every recall's
+ranked ids go to `rankings.tsv`. Before closing, the harness waits 3 s so any background pruner
+gets a chance (`settled`).
+
+Embedder: `minilm-l6` (`second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2`,
+384-d), through the shared embedding cache. Embedding is outside the measured operations.
+
+## Cells
+
+| dataset | records in fixture | mixes |
+|---|---|---|
+| LongMemEval-S (`longmemeval_s_cleaned.json`, sha256 `d6f21ea9...a3c442`), one record per turn | 1,000 and 10,000 | write, recall |
+| HotpotQA (HippoRAG distribution, sha256 `3ad9c0bc...cba6d`), one record per paragraph | 1,000 and 9,500 | write, recall |
+
+HotpotQA's file holds 9,942 paragraphs, fewer than 10,000 plus the writes a run needs, so its large
+cell is 9,500. Mix `write`: each operation is a write with probability 0.9. Mix `recall`: 0.1. Seed
+1. Same seed means the same operation sequence in both arms.
+
+## Arms
+
+- **before**: this commit (origin/main plus the harness, no production change).
+- **after**: the fix commit on this branch. Its hash is recorded in the result.
+
+## Metrics (per cell, per arm, all from `raw/<arm>/<cell>/run.json` and `ops.csv`)
+
+- generations created per write and per recall;
+- bytes created per write and per recall (sum of the sizes of the generation directories an
+  operation created);
+- generation directories and bytes on disk after the last operation, and after the 3 s settle;
+- peak bytes on disk;
+- `rankings.tsv` sha256, and the number of recall lines that differ between arms.
+
+Write and recall latency are recorded as a smoke check only. They come from a shared laptop and are
+not results. Real timing belongs on the bench box and is not part of this record.
+
+## Decision rule (frozen)
+
+The fix is adopted when all of these hold:
+
+1. **Parity.** `rankings.tsv` is byte-identical between arms in all eight cells.
+2. **Recalls.** In the after arm, recalls create 0 generations in every cell.
+3. **Bound.** In the after arm, settled generation directories are at most 2 in every cell.
+4. **Writes.** In the after arm, each write still creates exactly one generation. This is stated as
+   a check, not a gain: write cost is a vectors-side matter (a full rewrite per commit for `FLAT`),
+   filed separately.
+
+## Kill criterion
+
+Any ranking difference in any cell rejects the change, whatever the byte savings.
+
+## What this cannot test
+
+- Crash recovery under the pruner: the harness does not kill the process. The pruner keeps the
+  current generation plus one, which is vectors' own recovery walk-back window; this is covered by
+  vectors' tests, not measured here.
+- The server's document log (`memories.log`) is not on disk in this harness. It grows by one line
+  per touched record either way, and is unchanged by this fix.
+- Timing.
