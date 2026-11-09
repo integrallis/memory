@@ -41,6 +41,8 @@ dependencies {
     implementation(project(":memory-store-embedded"))
     implementation(project(":memory-store-vectors"))
     implementation(project(":memory-inference"))
+    // ErasureCost (#325) drives erasure through the facade, the route the server takes.
+    implementation(project(":memory-facade"))
 
     // For the predicate-stability probe only, which drives the REAL LlmFactExtractor. That class
     // lives in memory-server by history rather than by design — it is plain HTTP with no Spring in
