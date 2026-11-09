@@ -5,6 +5,8 @@
 | ctrl-main-oldpins | cpx62 | d96e067a1694 | main 655462a with the old pins (modeljar | production-example | gpt-4o-mini | 64.62 | 34.38 | 63 | 52 | 48 | 42 | 81 | 75 | 82 | 74 |
 | **mean (n=1 of 1)** | | | | | | **64.62** | 34.38 | 63.0 | 52.0 | 48.0 | 42.0 | 81.0 | 75.0 | 82.0 | 74.0 |
 
+cost and latency (means over ok replicates): reader tokens in n/a, search ms p50 n/a / p95 n/a, hosted calls n/a, ingest wall s n/a, store rejections n/a
+
 SubEM mean 64.62, no interval at n=1; F1 mean 34.38.
 
 Arm definition versus recorded run configuration (warnings):
