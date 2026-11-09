@@ -97,6 +97,19 @@ public final class TaskScope implements AutoCloseable {
   static final String KIND_KEY = "task";
 
   private static final String OPEN = "open";
+  private static final String SETTLED = "settled";
+  private static final String OUTCOME_KEY = "task.outcome";
+  private static final String SETTLEMENT_KEY = "task.settlement";
+  private static final String STAGED_KEY = "task.staged";
+  private static final String REASON_KEY = "task.reason";
+
+  /**
+   * How long a settled task's status stays readable ({@link Memory#taskStatus}) after it settles:
+   * 24 hours. The journal's {@code TASK_SETTLED} line is the durable record; this is the window in
+   * which a hook or an agent can ask how a task ended without reading the journal.
+   */
+  public static final java.time.Duration SETTLED_RETENTION = java.time.Duration.ofHours(24);
+
   private static final String PARENT_KEY = "task.parent";
   private static final String ON_UNSETTLED_KEY = "task.onUnsettled";
   private static final String CHILDREN_KEY = "task.children";
@@ -218,7 +231,7 @@ public final class TaskScope implements AutoCloseable {
             recalled));
   }
 
-  private static boolean isTask(WorkingMemory stored) {
+  static boolean isTask(WorkingMemory stored) {
     return OPEN.equals(stored.data().get(KIND_KEY));
   }
 
@@ -253,6 +266,79 @@ public final class TaskScope implements AutoCloseable {
    */
   public List<MemoryRecord> context() {
     return context;
+  }
+
+  /**
+   * The task's state as stored, with the outcome this handle has reported if it has not settled
+   * yet; see {@link Memory#taskStatus}. Empty once a settled task is older than {@link
+   * #SETTLED_RETENTION}, or when its session expired unsettled.
+   */
+  public Optional<TaskStatus> status() {
+    synchronized (memory.taskLock()) {
+      return memory
+          .taskStatus(who, owner, id)
+          .map(
+              status ->
+                  status.state() == TaskStatus.State.OPEN && reported != null
+                      ? status.withOutcome(reported)
+                      : status);
+    }
+  }
+
+  /**
+   * The status a stored task session or settlement record describes. Its children are read without
+   * their locks, so a child settling at this moment may be reported either way.
+   */
+  static TaskStatus statusOf(Memory memory, WorkingMemory stored, boolean open) {
+    var data = stored.data();
+    var id = stored.scope().sessionId().orElseThrow();
+    var children = new ArrayList<TaskStatus.Child>();
+    for (var childId : ids(data.get(CHILDREN_KEY))) {
+      var child = stored.scope().withSession(childId);
+      if (memory.sessions().get(child, memory.now()).filter(TaskScope::isTask).isPresent()) {
+        children.add(new TaskStatus.Child(childId, TaskStatus.State.OPEN, Optional.empty()));
+      } else {
+        children.add(
+            memory
+                .sessions()
+                .settled(child)
+                .map(
+                    record ->
+                        new TaskStatus.Child(
+                            childId,
+                            TaskStatus.State.SETTLED,
+                            Optional.ofNullable(record.data().get(OUTCOME_KEY))
+                                .map(TaskOutcome::valueOf)))
+                .orElseGet(
+                    () ->
+                        new TaskStatus.Child(childId, TaskStatus.State.UNKNOWN, Optional.empty())));
+      }
+    }
+    if (open) {
+      return new TaskStatus(
+          id,
+          Optional.ofNullable(data.get(PARENT_KEY)),
+          TaskStatus.State.OPEN,
+          stored.staged().size(),
+          children,
+          Optional.empty(),
+          Optional.empty(),
+          Optional.empty());
+    }
+    return new TaskStatus(
+        id,
+        Optional.ofNullable(data.get(PARENT_KEY)),
+        TaskStatus.State.SETTLED,
+        Integer.parseInt(data.getOrDefault(STAGED_KEY, "0")),
+        children,
+        Optional.ofNullable(data.get(OUTCOME_KEY)).map(TaskOutcome::valueOf),
+        Optional.ofNullable(data.get(SETTLEMENT_KEY)).map(TaskResult.Settlement::valueOf),
+        Optional.ofNullable(data.get(REASON_KEY)));
+  }
+
+  /** Whether a stored record is a settled task's. */
+  static boolean isSettledTask(WorkingMemory stored) {
+    return SETTLED.equals(stored.data().get(KIND_KEY));
   }
 
   /** What settling did; empty until {@link #close()} has run. */
@@ -462,7 +548,31 @@ public final class TaskScope implements AutoCloseable {
     return memory.sessions().serialized(involved, this::commit);
   }
 
+  /**
+   * Settles the notes, then keeps the settlement record a status reads, in the same step: a status
+   * read waits on the session's lock, so it sees the task open or settled, never neither.
+   */
   private TaskResult commit() {
+    var before = live();
+    var result = settleNotes();
+    if (before.isPresent() && result.settlement() != TaskResult.Settlement.NOT_LIVE) {
+      var record =
+          WorkingMemory.create(before.get().scope(), memory.now())
+              .withData(KIND_KEY, SETTLED)
+              .withData(OUTCOME_KEY, result.outcome().name())
+              .withData(SETTLEMENT_KEY, result.settlement().name())
+              .withData(STAGED_KEY, Integer.toString(result.staged()))
+              .withData(REASON_KEY, result.reason())
+              .withData(CHILDREN_KEY, before.get().data().getOrDefault(CHILDREN_KEY, ""));
+      if (parentId.isPresent()) {
+        record = record.withData(PARENT_KEY, parentId.get());
+      }
+      memory.sessions().recordSettled(record, SETTLED_RETENTION);
+    }
+    return result;
+  }
+
+  private TaskResult settleNotes() {
     var stored = live();
     if (stored.isEmpty()) {
       return notLive();

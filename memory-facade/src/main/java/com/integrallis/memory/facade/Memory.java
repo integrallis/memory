@@ -1291,6 +1291,38 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * The state of task {@code taskId} in {@code scope}'s segment, read without changing it: open or
+   * settled, its notes, its children and, once settled, its outcome. A settled task is reported for
+   * {@link TaskScope#SETTLED_RETENTION} after it settles. Empty when no task has that id, it
+   * expired unsettled, or it settled longer ago than that.
+   *
+   * <p>Read under the task's session lock, so a task settling at this moment is reported open or
+   * settled, never as absent.
+   *
+   * @throws SecuredMemoryStore.AccessDeniedException when the task is one the caller may not read,
+   *     such as another agent's under agent privacy
+   */
+  public Optional<TaskStatus> taskStatus(Principal who, MemoryScope scope, String taskId) {
+    Objects.requireNonNull(who, "who");
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(taskId, "taskId");
+    var named = scope.withSession(taskId);
+    requireActsForSession(who, named, "read task");
+    return sessions.serialized(
+        named,
+        () -> {
+          var open = sessions.get(named, clock.instant()).filter(TaskScope::isTask);
+          var found = open.isPresent() ? open : sessions.settled(named);
+          if (found.isEmpty() || (open.isEmpty() && !TaskScope.isSettledTask(found.get()))) {
+            return Optional.<TaskStatus>empty();
+          }
+          // Agent isolation (#83): the task is the agent's that opened it, whatever scope names it.
+          secured.requireOwnsOrShared(who, ownerOf(named, found), "read task " + taskId);
+          return Optional.of(TaskScope.statusOf(this, found.get(), open.isPresent()));
+        });
+  }
+
+  /**
    * Whether the task outcome gate is on (#292): a root task then promotes only a success reported
    * by a {@code VERIFIER} or {@code HOOK}. Off unless the builder turned it on.
    */

@@ -462,7 +462,7 @@
     "subcommands" : [ ]
   }, {
     "path" : "memory task",
-    "description" : "A coding agent's task: notes staged during it become long-term memory only if it succeeds. begin prints the task id; note and end take it. Notes from a failed task are discarded, each journalled.",
+    "description" : "A coding agent's task: notes staged during it become long-term memory only if it succeeds. begin prints the task id; note, end and status take it. Notes from a failed task are discarded, each journalled.",
     "options" : [ {
       "names" : [ "-h", "--help" ],
       "global" : false,
@@ -475,7 +475,7 @@
       "description" : "Print version information and exit."
     } ],
     "parameters" : [ ],
-    "subcommands" : [ "begin", "note", "end" ]
+    "subcommands" : [ "begin", "note", "end", "status" ]
   }, {
     "path" : "memory task begin",
     "description" : "Open a task and print its id, with what memory already holds for --context. With --parent the task is a child: its notes join the parent's on success. A parent that is not an open task exits 6.",
@@ -591,6 +591,27 @@
       "label" : "HASH",
       "description" : "A hash of the check's report."
     }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "TASK",
+      "index" : "0",
+      "required" : true,
+      "description" : "The task, from `task begin`."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory task status",
+    "description" : "Show a task without changing it: OPEN or SETTLED, how many notes it holds (or held when it settled), its children and, once settled, its outcome. A settled task is shown for 24 hours after it settles. A task that is neither open nor settled within that time exits 6.",
+    "options" : [ {
       "names" : [ "-h", "--help" ],
       "global" : false,
       "takesValue" : false,

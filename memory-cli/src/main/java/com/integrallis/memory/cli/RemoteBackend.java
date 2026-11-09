@@ -313,6 +313,33 @@ final class RemoteBackend implements Backend {
         data.get("reason").asString());
   }
 
+  /** {@code GET /api/v1/tasks/{id}}. */
+  @Override
+  public TaskStatusView taskStatus(String taskId) {
+    var data =
+        send("GET", "/api/v1/tasks/" + encode(taskId) + principalQuery(), null, Map.of()).data();
+    var children = new java.util.ArrayList<Map<String, Object>>();
+    var listed = data.get("children");
+    if (listed != null) {
+      for (var child : listed) {
+        children.add(
+            TaskStatusView.child(
+                child.get("taskId").asString(),
+                child.get("state").asString(),
+                optionalText(child, "outcome").orElse(null)));
+      }
+    }
+    return new TaskStatusView(
+        data.get("taskId").asString(),
+        optionalText(data, "parentTaskId").orElse(null),
+        data.get("state").asString(),
+        data.get("staged").asInt(),
+        children,
+        optionalText(data, "outcome").orElse(null),
+        optionalText(data, "settlement").orElse(null),
+        optionalText(data, "reason").orElse(null));
+  }
+
   private static Optional<String> optionalText(JsonNode node, String field) {
     var value = node.get(field);
     return value == null || value.isNull() ? Optional.empty() : Optional.of(value.asString());
