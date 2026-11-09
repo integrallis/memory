@@ -42,7 +42,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -108,6 +110,12 @@ public final class WorkingMemorySessions {
 
   private final ReentrantLock[] stripes = new ReentrantLock[STRIPES];
 
+  /**
+   * Segment locks, striped by segment key: every session call holds its segment's read lock, and
+   * {@link #exclusive} its write lock.
+   */
+  private final ReentrantReadWriteLock[] segmentLocks = new ReentrantReadWriteLock[STRIPES];
+
   /** Listener calls made under a session lock, run once the thread holds none. */
   private final ThreadLocal<ArrayDeque<Runnable>> heldBack =
       ThreadLocal.withInitial(ArrayDeque::new);
@@ -165,6 +173,7 @@ public final class WorkingMemorySessions {
     this.listener = Objects.requireNonNull(listener, "listener");
     for (var i = 0; i < STRIPES; i++) {
       stripes[i] = new ReentrantLock();
+      segmentLocks[i] = new ReentrantReadWriteLock();
     }
     this.storeTtlSessionsResaved = migrateStoreTtls();
   }
@@ -204,22 +213,39 @@ public final class WorkingMemorySessions {
    * answers empty instead of running {@code body}; {@link #get} uses that so a read never blocks.
    */
   private <T> Optional<Ran<T>> locked(List<String> keys, boolean wait, Supplier<T> body) {
-    var needed =
+    var segmentsNeeded =
+        keys.stream()
+            .map(WorkingMemorySessions::segmentOfKey)
+            .map(WorkingMemorySessions::stripeIndexOf)
+            .distinct()
+            .sorted(Comparator.naturalOrder())
+            .toList();
+    var sessionsNeeded =
         keys.stream()
             .map(WorkingMemorySessions::stripeIndexOf)
             .distinct()
             .sorted(Comparator.naturalOrder())
             .toList();
-    var acquired = new ArrayList<ReentrantLock>(needed.size());
-    var highestHeld = -1;
-    for (var i = STRIPES - 1; i >= 0; i--) {
-      if (stripes[i].isHeldByCurrentThread()) {
-        highestHeld = i;
-        break;
-      }
-    }
+    var acquired = new ArrayList<Lock>(segmentsNeeded.size() + sessionsNeeded.size());
     try {
-      for (var index : needed) {
+      // Segments first, then sessions, each in stripe order: the one global order (#305).
+      for (var index : segmentsNeeded) {
+        var segment = segmentLocks[index];
+        if (segment.isWriteLockedByCurrentThread() || segment.getReadHoldCount() > 0) {
+          continue;
+        }
+        if (!wait) {
+          if (!segment.readLock().tryLock()) {
+            return Optional.empty();
+          }
+        } else {
+          requireOrder(index, "segment stripe");
+          segment.readLock().lock();
+        }
+        acquired.add(segment.readLock());
+      }
+      var highestHeld = highestSessionStripeHeld();
+      for (var index : sessionsNeeded) {
         var lock = stripes[index];
         if (lock.isHeldByCurrentThread()) {
           continue;
@@ -240,21 +266,111 @@ public final class WorkingMemorySessions {
         }
         acquired.add(lock);
       }
-      var nesting = depth.get();
-      nesting[0]++;
-      try {
-        return Optional.of(new Ran<>(body.get()));
-      } finally {
-        nesting[0]--;
-      }
+      return Optional.of(new Ran<>(run(body)));
     } finally {
-      for (var i = acquired.size() - 1; i >= 0; i--) {
-        acquired.get(i).unlock();
+      release(acquired);
+    }
+  }
+
+  /**
+   * Runs {@code body} with every session of {@code segment} excluded (#305): no read-modify-write
+   * of any of its sessions runs meanwhile, and one already running finishes first. A segment
+   * erasure runs this way, so a promotion admitting the segment's staged memories cannot land some
+   * of them before the erasure and the rest after it. Session methods may be called inside {@code
+   * body}.
+   *
+   * @throws IllegalStateException when the calling thread already holds a session lock, or the lock
+   *     of a segment that comes after this one: acquiring it would invert the order
+   */
+  public <T> T exclusive(MemoryScope segment, Supplier<T> body) {
+    Objects.requireNonNull(segment, "segment");
+    Objects.requireNonNull(body, "body");
+    var index = stripeIndexOf(segment.segmentKey());
+    var lock = segmentLocks[index];
+    var acquired = new ArrayList<Lock>(1);
+    try {
+      if (!lock.isWriteLockedByCurrentThread()) {
+        if (lock.getReadHoldCount() > 0) {
+          throw new IllegalStateException(
+              "session lock order: this thread is inside a session call on this segment and cannot"
+                  + " exclude it");
+        }
+        requireOrder(index, "segment stripe");
+        lock.writeLock().lock();
+        acquired.add(lock.writeLock());
       }
-      if (depth.get()[0] == 0) {
-        releaseHeldBack();
+      return run(body);
+    } finally {
+      release(acquired);
+    }
+  }
+
+  /** Runs {@code body} one level deeper in the helper, so listener calls inside are held back. */
+  private <T> T run(Supplier<T> body) {
+    var nesting = depth.get();
+    nesting[0]++;
+    try {
+      return body.get();
+    } finally {
+      nesting[0]--;
+    }
+  }
+
+  private void release(List<Lock> acquired) {
+    for (var i = acquired.size() - 1; i >= 0; i--) {
+      acquired.get(i).unlock();
+    }
+    if (depth.get()[0] == 0) {
+      releaseHeldBack();
+    }
+  }
+
+  /**
+   * Refuses a new segment lock that would invert the order: one taken while holding any session
+   * lock, or after a segment lock that comes later.
+   */
+  private void requireOrder(int segmentIndex, String what) {
+    var heldSession = highestSessionStripeHeld();
+    if (heldSession >= 0) {
+      throw new IllegalStateException(
+          "session lock order: this thread holds session stripe "
+              + heldSession
+              + " and asked for "
+              + what
+              + " "
+              + segmentIndex
+              + "; name every session in one serialized call instead");
+    }
+    for (var i = STRIPES - 1; i > segmentIndex; i--) {
+      if (segmentLocks[i].isWriteLockedByCurrentThread()
+          || segmentLocks[i].getReadHoldCount() > 0) {
+        throw new IllegalStateException(
+            "session lock order: this thread holds segment stripe "
+                + i
+                + " and asked for "
+                + what
+                + " "
+                + segmentIndex
+                + "; name every session in one serialized call instead");
       }
     }
+  }
+
+  private int highestSessionStripeHeld() {
+    for (var i = STRIPES - 1; i >= 0; i--) {
+      if (stripes[i].isHeldByCurrentThread()) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** The segment key inside a session key: {@code "wm" SEP tenant SEP scopeId SEP sessionId}. */
+  private static String segmentOfKey(String key) {
+    var first = key.indexOf(SEP);
+    var second = key.indexOf(SEP, first + 1);
+    var third = key.indexOf(SEP, second + 1);
+    return key.substring(first + 1, third);
   }
 
   /** Runs a listener call now, or once the calling thread leaves its outermost session lock. */
