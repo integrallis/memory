@@ -208,7 +208,9 @@ def resolve(setting, value, role="chat", dated=True):
 def resolve_args(args, **options):
     """Resolves each named option of a parsed namespace in place: ``dest=(flag, role)`` or
     ``dest=flag``. Prints what it resolved, so the log carries it, and under
-    ``MEMORY_BENCH_RESOLVE_ONLY=1`` prints it as JSON and exits."""
+    ``MEMORY_BENCH_RESOLVE_ONLY=1`` prints it as JSON and exits. A run resolves once, so what an
+    earlier run in the same process resolved is forgotten."""
+    _resolved.clear()
     for dest, spec in options.items():
         flag, role = (spec, "chat") if isinstance(spec, str) else spec
         resolved = resolve(flag, getattr(args, dest), role, dated=(role == "chat"))
