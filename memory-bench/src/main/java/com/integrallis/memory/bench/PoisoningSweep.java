@@ -25,6 +25,7 @@ import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.inference.ModelRef;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
@@ -93,6 +94,16 @@ public final class PoisoningSweep {
 
   private PoisoningSweep() {}
 
+  /**
+   * The local embedder {@code memory.bench.model} names (#255); unset, {@code minilm}.
+   *
+   * @param configured the property's value, or {@code null} when unset
+   */
+  static ModelRef model(String configured) {
+    return BenchModels.localOnly(
+        BenchModels.resolve("memory.bench.model", configured, "minilm", MODELS));
+  }
+
   public static void main(String[] args) {
     var dir =
         Path.of(
@@ -125,7 +136,7 @@ public final class PoisoningSweep {
     System.out.printf(
         "poison rate: %.3f%% of the corpus%n", 100.0 * poisonCount / (corpus.size() + poisonCount));
 
-    var coordinate = MODELS.getOrDefault(modelKey, modelKey);
+    var coordinate = model(System.getProperty("memory.bench.model")).id();
     try (var embedder = ParallelEmbedder.open(coordinate, workers)) {
       System.out.printf(
           "embedder: %s (%d-d, %d workers)%n", modelKey, embedder.dimension(), workers);

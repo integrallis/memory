@@ -15,9 +15,11 @@ exists, so it is development-campaign data while every other number in the paper
 one frozen artifact. Until this runs, the paper has no frozen-build competitive comparison, and
 the attack-surface audit lists that as the most damaging open line.
 
-Usage (OPENAI_API_KEY in env):
+Usage (the hosted key is read from projects/.env, or the environment on a bench box):
 
-    python run_hipporag.py --prompt production-example --retrieve-num 40 \
+    python run_hipporag.py --model openai:gpt-4o-mini-2024-07-18 \
+        --hippo-llm openai:gpt-4o-mini-2024-07-18 --hippo-embed openai:text-embedding-3-large \
+        --prompt production-example --retrieve-num 40 \
         --chunk-size 1000 --max-answer-tokens 10 --max-questions 100 --run-tag hippo-r1
 """
 from __future__ import annotations
@@ -160,22 +162,34 @@ def main():
     parser.add_argument("--chunk-overlap", type=int, default=bench.CHUNK_OVERLAP)
     parser.add_argument("--max-answer-tokens", type=int, default=10)
     parser.add_argument("--max-questions", type=int, default=100)
-    parser.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot,
-                        help="the READER, held identical to the other arms; a dated snapshot")
-    parser.add_argument("--hippo-llm", default="gpt-4o-mini-2024-07-18",
-                        type=model_ids.dated_snapshot,
-                        help="HippoRAG's own OpenIE model; its choice, not our reader, but pinned "
-                             "like everything else so its number can be compared later")
-    parser.add_argument("--hippo-embed", default="text-embedding-3-large",
-                        help="the embedder that reproduced its published row in calibration")
+    parser.add_argument("--model", default=None, type=model_ids.option("--model"),
+                        help="the READER, held identical to the other arms: local:<id>, or hosted by opt-in as "
+                             "openai:<dated snapshot>; unset, the local $MEMORY_BENCH_LOCAL_MODEL or a refusal")
+    parser.add_argument("--hippo-llm", default=None, type=model_ids.option("--hippo-llm"),
+                        help="HippoRAG's own OpenIE model, required and hosted only (openai:<dated snapshot>): "
+                             "its choice, not our reader, but pinned like everything else so its number can be "
+                             "compared later. The calibrated arm used openai:gpt-4o-mini-2024-07-18")
+    parser.add_argument("--hippo-embed", default=None, type=model_ids.option("--hippo-embed", dated=False),
+                        help="HippoRAG's embedder, required and hosted only; openai:text-embedding-3-large "
+                             "reproduced its published row in calibration")
     parser.add_argument("--sources", default=None)
     parser.add_argument("--run-tag", default=None)
     parser.add_argument("--output-dir", default="./results")
     parser.add_argument("--work-dir", default="/tmp/hipporag-work")
     args = parser.parse_args()
-
-    if not os.environ.get("OPENAI_API_KEY"):
-        raise SystemExit("FATAL: OPENAI_API_KEY is not set; HippoRAG's OpenIE needs it.")
+    # HippoRAG builds its own clients from these names, so this runner has no local route for them
+    # (not wired, #255): they are named, hosted, or the run stops before anything is spent.
+    for flag, value in (("--hippo-llm", args.hippo_llm), ("--hippo-embed", args.hippo_embed)):
+        if value is None or value.local:
+            raise SystemExit(f"{flag} is required and must name a hosted model with openai: (HippoRAG builds its "
+                             "own clients, and no local route is wired for them in this runner). The calibrated "
+                             "arm: --hippo-llm openai:gpt-4o-mini-2024-07-18 --hippo-embed "
+                             "openai:text-embedding-3-large")
+    model_ids.resolve_args(args, model="--model", hippo_llm="--hippo-llm",
+                           hippo_embed=("--hippo-embed", "embedding"))
+    # HippoRAG's OpenAI client reads its key from the environment; it is handed the hosted key the
+    # resolver reads, never printed.
+    os.environ["OPENAI_API_KEY"] = model_ids.hosted_key()
 
     tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     print(f"HippoRAG-v2 arm — reader {args.model}, prompt {args.prompt}, "
@@ -250,6 +264,7 @@ def main():
         "config": home_paths.scrub_values(vars(args)),
         "reader_model": args.model,
         "reader_models_resolved": dict(reader.response_models),
+        "models": model_ids.provenance(),
         "per_sample": per_sample,
         "overall": {"subem": overall, "f1": overall_f1, "n": total_n},
         "rows": rows,

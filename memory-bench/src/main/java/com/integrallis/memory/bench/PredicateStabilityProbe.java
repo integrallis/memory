@@ -16,10 +16,15 @@
 package com.integrallis.memory.bench;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.integrallis.memory.api.inference.FactExtractor;
 import com.integrallis.memory.api.inference.FactExtractor.Fact;
 import com.integrallis.memory.api.inference.PredicateResolver;
 import com.integrallis.memory.api.inference.PredicateVocabulary;
+import com.integrallis.memory.inference.LocalChatModel;
+import com.integrallis.memory.inference.ModelRef;
+import com.integrallis.memory.server.StageModels;
 import com.integrallis.memory.server.extraction.LlmFactExtractor;
+import com.integrallis.memory.server.extraction.LocalFactExtractor;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -71,8 +76,11 @@ import java.util.TreeMap;
  * <pre>
  *   ./gradlew :memory-bench:predicateStability \
  *       -Dmemory.bench.chunks=/path/to/chunks.json \
- *       -Dmemory.bench.model=gpt-4o-mini
+ *       [-Dmemory.bench.model=openai:gpt-4o-mini-2024-07-18]
  * </pre>
+ *
+ * <p>With no model named the probe runs the server's local fact extractor (#255); a hosted one is
+ * an explicit {@code openai:} opt-in.
  *
  * <p>The chunks file is a JSON array of strings, written by the benchmark harness so that this
  * probe and the benchmark see byte-identical text.
@@ -92,16 +100,31 @@ public final class PredicateStabilityProbe {
     }
   }
 
+  /**
+   * The extractor {@code memory.bench.model} names (#255): unset, the server's local default
+   * ({@link StageModels#DEFAULT_FACTS}); a hosted one only as {@code openai:<id>}.
+   *
+   * @param configured the property's value, or {@code null} when unset
+   */
+  static ModelRef model(String configured) {
+    return BenchModels.resolve(
+        "memory.bench.model", configured, StageModels.DEFAULT_FACTS, Map.of());
+  }
+
+  private static void extractAll(FactExtractor extractor, List<String> chunks, List<Fact> raw) {
+    for (var i = 0; i < chunks.size(); i++) {
+      raw.addAll(extractor.extract(chunks.get(i)));
+      System.out.printf("  chunk %d/%d — %d claims so far%n", i + 1, chunks.size(), raw.size());
+    }
+  }
+
   public static void main(String[] args) throws IOException {
     var chunkFile = System.getProperty("memory.bench.chunks");
     if (chunkFile == null || chunkFile.isBlank()) {
       throw new IllegalArgumentException(
           "-Dmemory.bench.chunks=<file> is required: a JSON array of chunk strings");
     }
-    var model = System.getProperty("memory.bench.model", "gpt-4o-mini");
-    if (System.getenv("OPENAI_API_KEY") == null) {
-      throw new IllegalStateException("OPENAI_API_KEY is not set");
-    }
+    var model = model(System.getProperty("memory.bench.model"));
 
     var mapper = new ObjectMapper();
     List<String> chunks =
@@ -109,16 +132,31 @@ public final class PredicateStabilityProbe {
             Files.readString(Path.of(chunkFile)),
             mapper.getTypeFactory().constructCollectionType(List.class, String.class));
 
-    System.out.printf("predicate stability — %d chunks, model %s%n", chunks.size(), model);
+    System.out.printf(
+        "predicate stability — %d chunks, model %s (%s)%n",
+        chunks.size(), model.configured(), model.route());
     System.out.println(
         "one extraction pass; arms differ by resolver only, so no sampling noise between them");
 
     // A single pass. Every arm scores this same output.
-    var extractor = new LlmFactExtractor(model, PredicateResolver.passthrough());
     var raw = new ArrayList<Fact>();
-    for (var i = 0; i < chunks.size(); i++) {
-      raw.addAll(extractor.extract(chunks.get(i)));
-      System.out.printf("  chunk %d/%d — %d claims so far%n", i + 1, chunks.size(), raw.size());
+    if (model.local()) {
+      // The bound the server applies when unset (LocalContextBound, #201, models#357; S1 ran at
+      // 8192). That class is a Spring post-processor this module cannot load, so the value is
+      // repeated here; without it Qwen3.5's native context exceeds the heap (S1 amendment A6).
+      var setByProbe = System.getProperty(LocalChatModel.MAX_CONTEXT_PROPERTY) == null;
+      if (setByProbe) {
+        System.setProperty(LocalChatModel.MAX_CONTEXT_PROPERTY, "8192");
+      }
+      System.out.println(
+          "local context bound: "
+              + System.getProperty(LocalChatModel.MAX_CONTEXT_PROPERTY)
+              + (setByProbe ? " (set by the probe, the server's default)" : " (configured)"));
+      try (var chat = LocalChatModel.open(model.configured())) {
+        extractAll(new LocalFactExtractor(chat, PredicateResolver.passthrough(), 0), chunks, raw);
+      }
+    } else {
+      extractAll(new LlmFactExtractor(model.id(), PredicateResolver.passthrough()), chunks, raw);
     }
     System.out.printf("%nextracted %d claims%n%n", raw.size());
 

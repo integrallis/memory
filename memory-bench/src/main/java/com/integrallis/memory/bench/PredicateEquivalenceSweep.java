@@ -103,8 +103,18 @@ public final class PredicateEquivalenceSweep {
 
   private PredicateEquivalenceSweep() {}
 
+  /**
+   * The local embedder {@code memory.bench.model} names (#255); unset, EmbeddingGemma 300M.
+   *
+   * @param configured the property's value, or {@code null} when unset
+   */
+  static com.integrallis.memory.inference.ModelRef model(String configured) {
+    return BenchModels.localOnly(
+        BenchModels.resolve("memory.bench.model", configured, GEMMA, DatasetSweep.shortNames()));
+  }
+
   public static void main(String[] args) {
-    var model = System.getProperty("memory.bench.model", GEMMA);
+    var model = model(System.getProperty("memory.bench.model")).id();
     var workers = Integer.getInteger("memory.bench.embedWorkers", 1);
     var templated = Boolean.getBoolean("memory.bench.templated");
 

@@ -83,11 +83,22 @@ public final class IndexRecallGate {
 
   private IndexRecallGate() {}
 
+  /**
+   * The local embedder {@code memory.bench.model} names (#255); unset, MiniLM-L6.
+   *
+   * @param configured the property's value, or {@code null} when unset
+   */
+  static com.integrallis.memory.inference.ModelRef model(String configured) {
+    return BenchModels.localOnly(
+        BenchModels.resolve(
+            "memory.bench.model", configured, DEFAULT_MODEL, DatasetSweep.shortNames()));
+  }
+
   public static void main(String[] args) {
     var datasetKey = System.getProperty("memory.bench.dataset", "longmemeval-s");
     var limit = Integer.getInteger("memory.bench.limit", 100);
     var k = Integer.getInteger("memory.bench.k", 10);
-    var model = System.getProperty("memory.bench.model", DEFAULT_MODEL);
+    var model = model(System.getProperty("memory.bench.model")).id();
     // One worker by default, not four. Each ParallelEmbedder worker drives its own gguf thread
     // pool, so four workers on this machine meant 4 x 12 = 48 native threads over 6 physical
     // cores -- the exact thread-thrash the working agreement already records ("800% of six cores

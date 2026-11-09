@@ -59,7 +59,7 @@ RUNNERS = {
 HIPPO = ("run_hipporag.py", ["model", "hippo_llm", "hippo_embed"])
 # Runners that write a result file: the resolved models go into it.
 WRITERS = ("run_memory_bench.py", "run_longmemeval.py", "run_locomo.py", "run_beam.py",
-           "run_longsession.py", "run_longcontext.py", "run_hipporag.py", "judge_lru.py",
+           "run_longsession.py", "run_longcontext.py", "run_hipporag.py", "judge_lru.py", "arena.py",
            "extract_claim_graph.py", "vendor_judge.py")
 
 
@@ -94,7 +94,8 @@ def refuses(expected_substring, fn, *args, **kwargs):
 
 
 @contextlib.contextmanager
-def environ(**values):
+def environ(base=None, **overrides):
+    values = {**(base or {}), **overrides}
     saved = {k: os.environ.get(k) for k in values}
     try:
         for k, v in values.items():
@@ -135,7 +136,7 @@ class Stub(BaseHTTPRequestHandler):
 def resolver_checks():
     unset = dict(MEMORY_BENCH_LOCAL_BASE_URL=None, MEMORY_BENCH_LOCAL_MODEL=None,
                  MEMORY_BENCH_LOCAL_EMBED_MODEL=None, OPENAI_API_KEY=FAKE_KEY)
-    with environ(**unset):
+    with environ(unset):
         # a bare id names the opt-in and is never taken as hosted
         refuses(f"openai:{DATED}", model_ids.parse, "--model", DATED)
         # hosted: prefixed, and still a dated snapshot
@@ -147,9 +148,9 @@ def resolver_checks():
         message = refuses("no local model is configured", model_ids.resolve, "--model", None)
         assert "MEMORY_BENCH_LOCAL_MODEL" in message and "openai:" in message, message
         refuses("MEMORY_BENCH_LOCAL_BASE_URL", model_ids.parse, "--model", "local:qwen3-4b")
-    with environ(**unset, MEMORY_BENCH_LOCAL_BASE_URL="https://api.openai.com/v1"):
+    with environ(unset, MEMORY_BENCH_LOCAL_BASE_URL="https://api.openai.com/v1"):
         refuses("hosted endpoint", model_ids.parse, "--model", "local:qwen3-4b")
-    with environ(**unset, MEMORY_BENCH_LOCAL_BASE_URL="http://127.0.0.1:1/v1",
+    with environ(unset, MEMORY_BENCH_LOCAL_BASE_URL="http://127.0.0.1:1/v1",
                  MEMORY_BENCH_LOCAL_MODEL="qwen3-4b"):
         ref = model_ids.resolve("--model", None)
         assert (ref, ref.route, ref.local) == ("qwen3-4b", "local", True), ref.record()
@@ -159,7 +160,7 @@ def resolver_checks():
         assert model_ids.parse("--model", "local:gemma-3-4b").route == "local"
         # the embedding role has its own default
         refuses("MEMORY_BENCH_LOCAL_EMBED_MODEL", model_ids.resolve, "--model", None, role="embedding")
-    with environ(**unset, MEMORY_BENCH_LOCAL_BASE_URL="http://127.0.0.1:1/v1",
+    with environ(unset, MEMORY_BENCH_LOCAL_BASE_URL="http://127.0.0.1:1/v1",
                  MEMORY_BENCH_LOCAL_MODEL=f"openai:{DATED}"):
         refuses("local", model_ids.resolve, "--model", None)  # a default is never hosted
 
@@ -168,7 +169,7 @@ def resolver_checks():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         base = f"http://127.0.0.1:{server.server_port}/v1"
-        with environ(**unset, MEMORY_BENCH_LOCAL_BASE_URL=base, MEMORY_BENCH_LOCAL_MODEL="qwen3-4b"):
+        with environ(unset, MEMORY_BENCH_LOCAL_BASE_URL=base, MEMORY_BENCH_LOCAL_MODEL="qwen3-4b"):
             ref = model_ids.resolve("--model", None)
             reply = model_ids.client(ref, timeout=10, max_retries=0).chat.completions.create(
                 model=ref, messages=[{"role": "user", "content": "Say OK."}], max_tokens=1)

@@ -58,8 +58,10 @@ def main():
     ap.add_argument("--dataset-revision", default=None,
                     help="HF commit sha of ai-hyz/MemoryAgentBench; defaults to the harness's pin (#77)")
     # The reader the arm will run, so the gate can ask the vendor for it once and read back the
-    # id it serves. Must match the arm's --model; both refuse an alias (model_ids.py).
-    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot)
+    # id it serves. Must match the arm's --model; both refuse an alias (model_ids.py), and both
+    # resolve an unset reader to the local model or refuse (#255).
+    ap.add_argument("--model", default=None, type=model_ids.option("--model"),
+                    help="the arm's reader: local:<id>, or hosted by opt-in as openai:<dated snapshot>")
     ap.add_argument("--sample", type=int, default=0)
     # Must match the arm being gated. Preflight chunked at a fixed 1,000 while the harness gained
     # --chunk-size, which would have made every projection, every retrieved record printed in
@@ -69,6 +71,7 @@ def main():
     ap.add_argument("--chunk-overlap", type=int, default=100)
     ap.add_argument("--questions", type=int, default=3)
     args = ap.parse_args()
+    model_ids.resolve_args(args, model="--model")
 
     # ---------------------------------------------------------------- 1
     stage(1, "the server is the build this arm claims to measure")
@@ -113,9 +116,8 @@ def main():
     # response-named id on every call (reader_models_resolved); this is the same check, once,
     # before anything is spent.
     try:
-        from openai import OpenAI
-        client = OpenAI(timeout=60, max_retries=0)
-        if args.model.startswith(("gpt-5", "o1", "o3", "o4")):
+        client = model_ids.client(args.model, timeout=60, max_retries=0)
+        if model_ids.is_reasoning(args.model):
             probe = client.chat.completions.create(
                 model=args.model, messages=[{"role": "user", "content": "Say OK."}],
                 max_completion_tokens=16)
@@ -124,7 +126,7 @@ def main():
                 model=args.model, messages=[{"role": "user", "content": "Say OK."}],
                 temperature=0.0, max_tokens=1)
         served = getattr(probe, "model", None) or "(unreported)"
-        check(f"reader {args.model} is served under that name", served == args.model,
+        check(f"reader {args.model} is served under that name", model_ids.served_as_asked(args.model, served),
               f"response.model={served!r}")
     except Exception as exc:
         check(f"reader {args.model} answers", False, str(exc)[:160])

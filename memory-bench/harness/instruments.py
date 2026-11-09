@@ -13,7 +13,6 @@ import collections
 import threading
 import time
 
-from openai import OpenAI
 
 import model_ids
 import run_memory_bench as bench
@@ -39,8 +38,8 @@ class SufficiencyJudge:
     failures, which recall@k cannot do because recall counts evidence sessions, not sufficiency."""
 
     def __init__(self, model):
-        self.model = model_ids.require_dated(model, "--judge-model")
-        self.client = OpenAI(timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
+        self.model = model_ids.ref(model, "--judge-model")
+        self.client = model_ids.client(self.model, timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.response_models = collections.Counter()
         self.retries = 0
         self.usage = Usage()

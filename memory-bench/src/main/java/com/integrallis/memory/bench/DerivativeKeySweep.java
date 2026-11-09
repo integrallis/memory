@@ -24,6 +24,7 @@ import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.bench.dataset.EvalSet;
 import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.inference.ModelRef;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
@@ -109,7 +110,20 @@ public final class DerivativeKeySweep {
   private static final Pattern SPACES = Pattern.compile("\\s+");
   private static final int[] RECORD_CUTOFFS = {5, 10};
 
+  private static final String DEFAULT_MODEL = "gemma-300m";
+
   private DerivativeKeySweep() {}
+
+  /**
+   * The local embedder {@code memory.bench.model} names (#255); unset, {@code gemma-300m}.
+   *
+   * @param configured the property's value, or {@code null} when unset
+   */
+  static ModelRef model(String configured) {
+    return BenchModels.localOnly(
+        BenchModels.resolve(
+            "memory.bench.model", configured, DEFAULT_MODEL, DatasetSweep.shortNames()));
+  }
 
   /** A raw unit: a dialogue turn, or a chunk where the dataset has no turns. */
   record Unit(String id, String text, Instant time) {}
@@ -329,8 +343,8 @@ public final class DerivativeKeySweep {
             .toArray();
     var out = Path.of(require("memory.bench.c3c5.out"));
     var reproduceK = Integer.getInteger("memory.bench.c3c5.reproduceK", 0);
-    var modelKey = System.getProperty("memory.bench.model", "gemma-300m");
-    var modelCoordinate = DatasetSweep.modelCoordinate(modelKey);
+    var modelKey = System.getProperty("memory.bench.model", DEFAULT_MODEL);
+    var modelCoordinate = model(System.getProperty("memory.bench.model")).id();
     var workers = Integer.getInteger("memory.bench.embedWorkers", 2);
 
     var channels = new LinkedHashMap<String, RetrievalSettings>();

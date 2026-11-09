@@ -46,7 +46,6 @@ from datetime import datetime, timezone
 import requests
 import home_paths
 import server_auth
-from openai import OpenAI
 
 import locomo_scoring
 import instruments
@@ -118,8 +117,8 @@ class Judge:
     """The Mem0 paper's judge, called as llm_judge.py calls it, with visible retries."""
 
     def __init__(self, model):
-        self.model = model_ids.require_dated(model, "--judge-model")
-        self.client = OpenAI(timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
+        self.model = model_ids.ref(model, "--judge-model")
+        self.client = model_ids.client(self.model, timeout=bench.OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.response_models = collections.Counter()
         self.retries = 0
         self.unparsed = 0
@@ -154,13 +153,13 @@ class Judge:
 
 def probe(client_openai, model, label):
     kwargs = {"model": model, "messages": [{"role": "user", "content": "Say OK."}]}
-    if model.startswith(("gpt-5", "o1", "o3", "o4")):
+    if model_ids.is_reasoning(model):
         kwargs["max_completion_tokens"] = 16
     else:
         kwargs.update(temperature=0.0, max_tokens=1)
     response = client_openai.chat.completions.create(**kwargs)
     served = getattr(response, "model", None) or "(unreported)"
-    if served != model:
+    if not model_ids.served_as_asked(model, served):
         raise SystemExit(f"FATAL: {label} {model} was served as {served!r}; refusing to measure under a different snapshot")
     print(f"[probe] {label} {model} served under that name", flush=True)
 
@@ -290,9 +289,13 @@ def main():
     ap.add_argument("--base-url", default=os.environ.get("MEMORY_SERVER_URL", "http://localhost:8080"))
     ap.add_argument("--dataset", default=os.environ.get("LOCOMO_DATASET", "/root/datasets/locomo10.json"))
     ap.add_argument("--download", action="store_true")
-    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot, help="the reader, a dated snapshot")
-    ap.add_argument("--judge-model", default=PROTOCOL["scoring"]["mem0_judge"]["model_pinned_here"], type=model_ids.dated_snapshot,
-                    help="the Mem0-paper judge; its source names the alias gpt-4o-mini, pinned here to its only snapshot")
+    ap.add_argument("--model", default=None, type=model_ids.option("--model"),
+                    help="the reader: local:<id>, or hosted by opt-in as openai:<dated snapshot>; unset, the local "
+                         "$MEMORY_BENCH_LOCAL_MODEL or a refusal (#255)")
+    ap.add_argument("--judge-model", default=None, type=model_ids.option("--judge-model"),
+                    help="the judge, named as --model is. The Mem0-paper judge's source names the alias gpt-4o-mini, "
+                         f"pinned here to its only snapshot, openai:{PROTOCOL['scoring']['mem0_judge']['model_pinned_here']}; "
+                         "any other judge is recorded as a protocol deviation")
     ap.add_argument("--retrieve-num", type=int, default=50, help="top-k dialogs read, in rank order (LoCoMo's scripts use 5/10/25/50)")
     ap.add_argument("--store-workers", type=int, default=4)
     ap.add_argument("--floor", action="store_true")
@@ -315,9 +318,10 @@ def main():
     ap.add_argument("--output-dir", default="./results")
     ap.add_argument("--checkpoint-every", type=int, default=50)
     args = ap.parse_args()
+    model_ids.resolve_args(args, model="--model", judge_model="--judge-model")
+    judge_protocol = model_ids.protocol_pin(args.judge_model, PROTOCOL["scoring"]["mem0_judge"]["model_pinned_here"],
+                                            "the judge")
 
-    if not os.environ.get("OPENAI_API_KEY"):
-        raise SystemExit("FATAL: OPENAI_API_KEY is not set")
     run_tag = args.run_tag or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     arm = "floor" if args.floor else ("external-retrieval" if args.retrieval_from else "judged")
     external = external_sha = None
@@ -367,6 +371,7 @@ def main():
                                 "questions": len(external)} if external is not None else None),
         "reader_model": args.model, "reader_models_resolved": {},
         "judge_model": args.judge_model, "judge_models_resolved": {},
+        "models": model_ids.provenance(), "judge_protocol": judge_protocol,
         "openai_retries": 0, "judge_retries": 0, "judge_unparsed": 0, "question_failures": 0,
         "rows": [], "judged": None, "ingest": {},
     }

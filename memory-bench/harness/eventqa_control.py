@@ -34,7 +34,6 @@ Three controls, cheapest first:
 
 import argparse
 import ast
-import os
 import re
 import sys
 
@@ -93,9 +92,14 @@ def main():
     ap.add_argument("--samples", type=int, default=2, help="samples per source")
     ap.add_argument("--questions", type=int, default=50)
     ap.add_argument("--blind", action="store_true", help="also run the paid no-context model control")
-    ap.add_argument("--model", default="gpt-4o-mini-2024-07-18", type=model_ids.dated_snapshot)
+    ap.add_argument("--model", default=None, type=model_ids.option("--model"),
+                    help="the --blind control's model: local:<id>, or hosted by opt-in as openai:<dated snapshot> "
+                         "(the measured control: openai:gpt-4o-mini-2024-07-18); unset, the local "
+                         "$MEMORY_BENCH_LOCAL_MODEL or a refusal (#255)")
     ap.add_argument("--workers", type=int, default=8)
     args = ap.parse_args()
+    if args.blind:  # the free controls call no model
+        model_ids.resolve_args(args, model="--model")
 
     data = [s for s in load_dataset("ai-hyz/MemoryAgentBench", split=args.competency)
             if args.sources in (s["metadata"].get("source") or "")]
@@ -111,13 +115,7 @@ def main():
     if args.blind:
         calls = sum(min(args.questions, len(s["questions"])) for s in picked)
         print(f"blind control will make {calls} {args.model} calls with no context attached.")
-        key = os.environ.get("OPENAI_API_KEY")
-        if not key:
-            print("OPENAI_API_KEY is not set — running the free controls only.", file=sys.stderr)
-            args.blind = False
-        else:
-            from openai import OpenAI
-            client = OpenAI(api_key=key)
+        client = model_ids.client(args.model)
 
     for sample in picked:
         source = sample["metadata"]["source"]
