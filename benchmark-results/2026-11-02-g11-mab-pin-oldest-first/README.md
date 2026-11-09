@@ -82,3 +82,16 @@ by 0.7 to 4.3 points) and multi-hop moved both ways (−7.4 at 32k, +5.0 at 64k)
 the average nor the reading of slices supports adoption. What this cannot test: the production
 prompt, which has no serial-number rule (E110 not re-run, as frozen above). The pin itself is a
 recorded fact, not a measurement.
+
+## Regeneration (#303)
+
+`regenerate.sh` reads the arm definitions from this record (`arm-cr-bench-prompt-rank.json`, `arm-cr-bench-prompt-oldest-first.json`), copied from
+`memory-bench/vps/arms/` as of commit `2796a6c2`, when the runs were recorded. The live
+definitions later gained a `factsRoute=hosted` requirement (#201, 2026-11-04) that these runs
+predate: the server they ran on reported no route, so they could not have asserted it. Against the
+live arms the summarizer reported every replicate as a `require` mismatch, which was a change in
+the definition, not in the runs. The summaries were also regenerated for the fields
+`summarize_replicates.py` gained since (`judge_protocol`, `judge_deviation`, `judge_configured`,
+#318); `judge_protocol` is `null` because the runs predate #318. `arm_file` now names the pinned
+copy. No number changed. `benchmark-results/regenerate_records.py --check` fails in CI if this
+record stops regenerating to its committed bytes.
