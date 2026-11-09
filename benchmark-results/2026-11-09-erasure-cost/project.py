@@ -114,15 +114,21 @@ def project(cell, cand_spec, base_spec, quiet, pl, scenario):
 
 
 def part2(pl):
-    # #328 keys tiers use the per-erasure runner; same component model with a purge-like erasure for
-    # the candidate, a main-like one for baseline and keys, and the keys fixture built separately.
+    # #328 keys tiers run as purge pulses with three arms. The keys arm is projected as the baseline
+    # arm with the candidate's pulse schedule and no pass (scenario B hides), and it builds its own
+    # fixture.
     out = {}
-    tiers = {"keys-small": (["10000x100"], 20, 10), "keys-mid": (["100000x10", "100000x100"], 20, 10), "keys-large": (["1000000x100"], 5, 3)}
-    for tier, (cells, erasures, quiet) in tiers.items():
+    tiers = {
+        "keys-small": [("10000x100", "1:5,10:5,100:2", 10)],
+        "keys-mid": [("100000x10", "1:5,10:5,100:2", 10), ("100000x100", "1:5,10:5,100:2", 10)],
+        "keys-large": [("1000000x100", "1:2,10:2", 3)],
+    }
+    for tier, cells in tiers.items():
         total = 0.0
-        for cell in cells:
-            p = project(cell, f"1:{erasures}", f"1:{erasures}", quiet, pl, "B")
-            total += 2 * p["fixture_s"] + 2 * p["baseline"] + p["candidate"]
+        for cell, spec, quiet in cells:
+            p = project(cell, spec, "1:5", quiet, pl, "B")
+            keys = project(cell, spec, spec, quiet, pl, "B")["baseline"]
+            total += 2 * p["fixture_s"] + p["baseline"] + p["candidate"] + keys
         out[tier] = total / 3600
     return out
 
