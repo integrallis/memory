@@ -73,6 +73,47 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- Concurrent writers on one working-memory session no longer erase each other's writes (#305).
+  Every read-modify-write in `WorkingMemorySessions` (append, stage, promote, `replaceMessages`,
+  save, delete, `moveStaged`, compaction, extraction, expiry) read the session and wrote it back
+  with no lock, so a turn, a staged memory, a budget or a consumed mark another writer added in
+  between was lost with no journal line, event or count.
+  - Every read-modify-write now runs through one helper, `WorkingMemorySessions.serialized`, which
+    holds a lock striped by session key (64 stripes) for the read and the write. The private write
+    and remove paths refuse to run without it, so a new method cannot skip it. Striped in-process
+    locks were chosen over compare-and-set on a session version because the `DocumentStore`
+    interface has no conditional put; adding one would change every store implementation.
+  - Listener calls are held back until the thread holds no session lock, so dreaming's turn
+    trigger, which reads other sessions, never runs inside one. `get` never waits for a lock: an
+    expired session another thread holds is reported absent and left for that writer, the next read
+    or the sweep to remove.
+  - Promotion holds the session's lock across admission, so the staging area it clears is exactly
+    the one it admitted; a candidate staged meanwhile waits. Compaction and extraction call their
+    model outside the lock and commit only what is still current: compaction folds nothing if the
+    summarized turns or the summary changed meanwhile, and extraction marks consumed exactly the
+    messages it was offered.
+  - New `WorkingMemorySessions.update(scope, now, change)` changes one session in one step. The
+    server's per-session budget save uses it instead of read-then-`save`; so does a task's child
+    list. `Memory.promote` runs its isolation checks and the promotion as one step, so a memory
+    staged after the checks cannot be promoted without them.
+  - A task scope's settle commits under its session's lock, and its parent's when it merges, so a
+    note staged concurrently is either settled with the task or refused because the task is gone.
+    This is the session half of #292's optional item 5; the compare-and-set over the recalled
+    long-term context is still not built.
+  - Not covered: two processes writing one file store, or two `WorkingMemorySessions` over one store
+    in one process. The embedded CLI's store lock (#199) keeps a second CLI process out of a file
+    store.
+  - `SessionWriteRaceTest` runs every read-modify-write concurrently against fresh sessions: 200 of
+    200 iterations lost a write before, 0 of 200 after. `TaskSettleCommitTest`: 100 of 100 settles
+    miscounted their notes without the commit lock, 0 of 100 with it.
+- Turns that arrive through LangChain4j's `ChatMemoryStore` count toward dreaming's every-N-turns
+  trigger (#306). `replaceMessages` did not notify `WorkingMemoryListener.messageAppended`, so with
+  LangChain4j the turn-triggered dream never fired. It now announces each message that matches none
+  of the stored ones, in order, once; a message still in the window when the window is saved again
+  is not announced again. `TurnCadenceParityTest` (memory-server) drives turns through REST, MCP,
+  the facade, both adapters (the Spring AI advisor, the LangChain4j listener and store), task notes
+  over three surfaces and the CLI, and asserts the trigger fires once per new turn; the LangChain4j
+  store case fired 0 times for 3 turns before.
 - A staged memory no longer leaves working memory unobserved (#294). An expired session's staged
   candidates vanished with no journal line, no listener event and no count, because the document
   store's TTL hid the session before anything read it; a clear and a whole-session save dropped
@@ -732,6 +773,16 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   unchanged; the block itself renders the same way for the same memories.
 
 ### Added
+- A read-only task status on every surface (#292 follow-up): `Memory.taskStatus(Principal,
+  MemoryScope, String)` and `TaskScope.status()` return a `TaskStatus` (`state` `OPEN` or `SETTLED`,
+  `staged`, `children` with their state and outcome, and once settled `outcome`, `settlement` and
+  `reason`); `GET /api/v1/tasks/{taskId}`; the MCP tool `task_status`; `memory task status TASK`.
+  A settled task is reported for `TaskScope.SETTLED_RETENTION` (24 hours) from a settlement record
+  the settle writes in the same step as it removes the session (`WorkingMemorySessions.recordSettled`
+  and `settled`, kept with a document-store TTL; the `TASK_SETTLED` journal line stays the lasting
+  record). Under agent privacy another agent's task status is refused (403, exit 3, "Not
+  permitted"), open or settled; the facade and MCP agent-isolation conformance tables and
+  `CliParityTest` have cells for it. `docs/cli/schema.json` is regenerated.
 - Task scopes for coding agents (#292), built on the session staging path rather than a new
   transaction layer ([task-scopes.md](docs/task-scopes.md)). Nothing here is measured; the scope
   ships as hygiene and the outcome gate is off.

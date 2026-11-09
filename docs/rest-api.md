@@ -91,6 +91,7 @@ and the notes each kind of end discarded as `sessionStagedFailed`, `sessionStage
 | `POST /api/v1/tasks` | Open a task, or a child of `parentTaskId`; answers the task id and the `context` recalled for `contextQuery`. |
 | `POST /api/v1/tasks/{taskId}/notes` | Stage a note in an open task; 404 when it is not open. |
 | `POST /api/v1/tasks/{taskId}/end` | Report `outcome` (`succeeded` with an `authority`, `failed`, or none) and settle; answers the task's result. 404 when it is not open, including after an earlier end. |
+| `GET /api/v1/tasks/{taskId}?userId=...` | The task's status, read without changing it: `state` (`OPEN` or `SETTLED`), `staged`, `children` (each `taskId`, `state`, `outcome`), and once settled `outcome`, `settlement` and `reason`. A settled task is reported for 24 hours after it settles. Optional `namespace` and `agentId`; 404 when there is no status, 403 for another agent's task. |
 
 ### Projection, attachments and configuration
 
