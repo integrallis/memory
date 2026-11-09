@@ -1,0 +1,145 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.store.vectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.query.ScoredId;
+import com.integrallis.vectors.core.SimilarityFunction;
+import com.integrallis.vectors.db.VectorCollection;
+import com.integrallis.vectors.db.storage.GenerationDirectory;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * #317: the erasure compaction of a persistent vector index. After {@link
+ * VectorCollectionIndex#compact()} returns, no generation directory on disk holds a deleted
+ * document, the predecessor vectors retains for its walk-back included: the index never deletes a
+ * directory itself, it pushes the dirty generations out of the retention window and waits for
+ * vectors' own pruner. When the pruner does not run, it fails rather than return over dirty
+ * generations, so the erasure stays pending.
+ */
+class ErasureCompactionTest {
+
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+
+  private static MemoryRecord record(String id, String content) {
+    return MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, content, Map.of(), T0);
+  }
+
+  /** The generation directories holding {@code needle}, by name. */
+  private static java.util.List<String> generationsHolding(Path root, String needle)
+      throws Exception {
+    var holding = new ArrayList<String>();
+    try (var gens = Files.list(root)) {
+      for (var gen : gens.filter(Files::isDirectory).sorted().toList()) {
+        var bytes = new StringBuilder();
+        try (var files = Files.walk(gen)) {
+          for (var file : files.filter(Files::isRegularFile).toList()) {
+            bytes.append(new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1));
+          }
+        }
+        if (bytes.indexOf(needle) >= 0) {
+          holding.add(gen.getFileName().toString());
+        }
+      }
+    }
+    return holding;
+  }
+
+  @Test
+  void noGenerationOnDiskHoldsADeletedDocumentAfterCompaction(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
+      index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
+      index.commit();
+      index.upsert(record("other", "Copperfield55"), new float[] {0, 0, 1});
+      index.commit();
+      index.delete("erased");
+      index.commit();
+      assertThat(generationsHolding(root, "Quillfeather7Z9")).isNotEmpty();
+
+      index.compact();
+
+      assertThat(generationsHolding(root, "Quillfeather7Z9"))
+          .as("no generation directory, retained predecessor included, holds the deleted text")
+          .isEmpty();
+      assertThat(generationsHolding(root, "Brightwater22")).isNotEmpty();
+      assertThat(GenerationDirectory.listGenerationDirectories(root))
+          .hasSizeLessThanOrEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS);
+    }
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
+      assertThat(
+              reopened.search(new float[] {0, 1, 0}, 5, MemoryFilter.any()).stream()
+                  .map(ScoredId::id))
+          .contains("kept", "other")
+          .doesNotContain("erased");
+    }
+  }
+
+  @Test
+  void anEmptiedCollectionIsCompactedCleanAndHoldsNoPlaceholder(@TempDir Path dir)
+      throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
+      index.commit();
+      index.delete("erased");
+      index.commit();
+
+      index.compact();
+
+      assertThat(generationsHolding(root, "Quillfeather7Z9")).isEmpty();
+      assertThat(index.size()).isZero();
+    }
+  }
+
+  @Test
+  void withoutVectorsPrunerTheCompactionFailsRatherThanReturnOverDirtyGenerations(
+      @TempDir Path dir) {
+    var root = dir.resolve("vectors");
+    var collection =
+        VectorCollection.builder()
+            .dimension(3)
+            .metric(SimilarityFunction.COSINE)
+            .storagePath(root)
+            .build();
+    try (var index = VectorCollectionIndex.over(collection, 3)) {
+      index.pruneWait(Duration.ofMillis(500));
+      index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
+      index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
+      index.commit();
+      index.delete("erased");
+      index.commit();
+
+      assertThatThrownBy(index::compact).hasMessageContaining("pruner did not delete");
+    }
+  }
+}
