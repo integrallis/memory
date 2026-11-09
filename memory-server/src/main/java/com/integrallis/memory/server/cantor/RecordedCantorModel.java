@@ -40,6 +40,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 /** Explicit loopback inference with durable request receipts and no automatic retry. */
@@ -49,6 +51,14 @@ public final class RecordedCantorModel implements CantorModel {
 
   /** Prefix of a segment directory renamed for deletion by {@link #erase}. */
   private static final String TOMBSTONE = ".erased-";
+
+  /**
+   * Written at the top of the receipts directory by this layout, before any receipt. A directory
+   * holding receipts but no marker was written before #331, in the flat layout.
+   */
+  static final String LAYOUT_MARKER = ".receipts-layout-segments";
+
+  private static final Logger log = LoggerFactory.getLogger(RecordedCantorModel.class);
 
   private final URI endpoint;
   private final String model;
@@ -90,9 +100,62 @@ public final class RecordedCantorModel implements CantorModel {
     this.json = json;
     try {
       purgeTombstones(directory.resolve(SEGMENTS));
+      purgeTombstones(directory);
+      purgeLegacyReceipts(directory);
     } catch (IOException error) {
       throw new IllegalStateException(
           "An interrupted receipt erasure could not be finished; inspect " + directory, error);
+    }
+  }
+
+  /**
+   * Deletes the receipts written before #331, once (owner decision 2026-11-09). They sit at the top
+   * of the receipts directory, one directory per call, attributed to no segment, so no erasure can
+   * reach them. Each is renamed atomically to a tombstone and the directory forced to the device;
+   * the tombstones are then deleted, the directory forced again, and the layout marker written, so
+   * later starts leave the directory alone. A crash before the marker is written repeats the purge
+   * on the next start, deleting any tombstones first. A directory with no receipts directory yet,
+   * or with the marker, is not touched.
+   */
+  private static void purgeLegacyReceipts(Path directory) throws IOException {
+    if (!Files.isDirectory(directory) || Files.exists(directory.resolve(LAYOUT_MARKER))) return;
+    List<Path> legacy;
+    try (var entries = Files.list(directory)) {
+      legacy =
+          entries
+              .filter(Files::isDirectory)
+              .filter(
+                  entry -> {
+                    String name = entry.getFileName().toString();
+                    return !name.equals(SEGMENTS) && !name.startsWith(TOMBSTONE);
+                  })
+              .toList();
+    }
+    var tombstones = new java.util.ArrayList<Path>();
+    for (var call : legacy) {
+      Path tombstone = directory.resolve(TOMBSTONE + "legacy-" + call.getFileName());
+      Files.move(call, tombstone, StandardCopyOption.ATOMIC_MOVE);
+      tombstones.add(tombstone);
+    }
+    if (!tombstones.isEmpty()) {
+      forceDirectory(directory);
+      for (var tombstone : tombstones) deleteTree(tombstone);
+      forceDirectory(directory);
+    }
+    writeLayoutMarker(directory);
+    log.info(
+        "deleted {} model receipts left in the pre-#331 flat layout under {}",
+        tombstones.size(),
+        directory);
+  }
+
+  private static void writeLayoutMarker(Path directory) throws IOException {
+    try {
+      persist(
+          directory.resolve(LAYOUT_MARKER),
+          "Model receipts are recorded per segment under segments/ (#331).\n");
+    } catch (java.nio.file.FileAlreadyExistsException written) {
+      // Another model over the same directory wrote it first.
     }
   }
 
@@ -210,6 +273,10 @@ public final class RecordedCantorModel implements CantorModel {
     if (routingScope != null) operation.put("routingScope", routingScope);
     Path call = root.resolve(identity);
     try {
+      if (!Files.exists(directory.resolve(LAYOUT_MARKER))) {
+        createDurableDirectory(directory);
+        writeLayoutMarker(directory);
+      }
       createDurableDirectory(call);
       try (var lockFile =
               FileChannel.open(
