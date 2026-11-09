@@ -280,11 +280,6 @@ def main(argv):
         for kind, line in found:
             print(f"{kind:10s} {line}")
         return 0
-    if found and os.environ.get("CHECK_PENDING") != "1":
-        for kind, line in found:
-            print(f"{kind:10s} {line}")
-        print(f"SKIPPED (#255 in progress): {len(found)} findings listed above; CHECK_PENDING=1 fails on them")
-        return 0
     for kind, line in found:
         print(f"FAIL [{kind}] {line}")
     if found:
