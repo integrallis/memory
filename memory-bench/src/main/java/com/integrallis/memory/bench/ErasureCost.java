@@ -217,6 +217,7 @@ public final class ErasureCost {
     var readerHz = options.decimal("reader-hz", 10);
     var quietSeconds = options.decimal("quiet-s", 10);
     var gapSeconds = options.decimal("gap-s", 1);
+    var minFreeBytes = (long) (options.decimal("min-free-gb", 20) * 1e9);
     var pool = ContentPool.load(Path.of(options.required("content")));
     var embedder = new SyntheticEmbedder(dim, fixture.get("seed").asInt());
 
@@ -255,6 +256,7 @@ public final class ErasureCost {
     config.put("load", "paced closed loop; latency = end - start");
     config.put("quiet_s", quietSeconds);
     config.put("gap_s", gapSeconds);
+    config.put("min_free_bytes", minFreeBytes);
     config.put("seed", seed);
     result.put("config", config);
     result.put("runtime", runtime());
@@ -331,7 +333,17 @@ public final class ErasureCost {
 
       sleepSeconds(quietSeconds);
       var gc = ManagementFactory.getGarbageCollectorMXBeans();
+      String aborted = null;
       for (var e = 0; e < erasures; e++) {
+        // Every vector commit writes a whole new generation, and the baseline never deletes one,
+        // so a large cell can fill the disk. Stop erasing first, and say so, rather than letting a
+        // full disk fail operations that would then read as erasure effects.
+        var free = Files.getFileStore(work).getUsableSpace();
+        if (free < minFreeBytes) {
+          aborted = "free space " + free + " below " + minFreeBytes + " before erasure " + (e + 1);
+          System.out.println("[run] ABORTED: " + aborted);
+          break;
+        }
         var target = targets.get(e);
         var scope = segment(target);
         var who = Principal.user(scope.scopeId(), TENANT);
@@ -381,6 +393,7 @@ public final class ErasureCost {
         thread.join();
       }
       result.put("erasure_events", events);
+      result.put("aborted", aborted);
       result.put("disk_after", Disk.measure(work));
       result.put("ops_failed", Load.failures(ops));
     }
