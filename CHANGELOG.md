@@ -73,6 +73,20 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     cannot ship unauthenticated.
 
 ### Fixed
+- Journal reads list the lines that name no stored memory (#307). `Memory.journal`, `GET
+  /api/v1/journal` and `memory log` listed only lines about memories the caller could read, so a
+  discarded staged memory's `RETIRED` line, a `TASK_SETTLED` line and the proposal and forget lines
+  were in the journal file and in no supported read.
+  - The rule ([agent-isolation.md](docs/agent-isolation.md#the-journal)): a line about a stored
+    memory is visible when the caller may read that memory, as before; a line naming no stored
+    memory is visible to every principal that may act for the segment, except that under agent
+    privacy an agent sees only the lines it produced. An excluded agent sees nothing of such a line.
+  - `AdmissionJournal.Entry` gains an `agent` component, written as an `agent` key on the line when
+    present: the agent component of the scope the memory, staged memory or task was written under.
+    The line format stays v1 (an added key). Lines written before carry none.
+  - The projection's `log.md` keeps the same lines a journal read returns.
+  - `JournalVisibilityTest` (facade, the conformance table), `JournalVisibilityHttpTest` and
+    `TaskCommandTest.logListsAFailedTasksLinesToTheUserAndItsAgentOnly`.
 - Concurrent writers on one working-memory session no longer erase each other's writes (#305).
   Every read-modify-write in `WorkingMemorySessions` (append, stage, promote, `replaceMessages`,
   save, delete, `moveStaged`, compaction, extraction, expiry) read the session and wrote it back

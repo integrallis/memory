@@ -152,6 +152,11 @@ directly to long-term memory.
 **CLI.** See [cli/README.md](cli/README.md#memory-task). The embedded store reads
 `MEMORY_TASKS_OUTCOME_GATE`.
 
+**Reading the lines.** A task's `RETIRED` and `TASK_SETTLED` lines are in the principal-filtered
+journal (`Memory.journal`, `GET /api/v1/journal`, `memory log`) since #307: the user reads them, and
+under agent privacy so does the agent that ran the task, and no other agent
+([agent-isolation.md](agent-isolation.md#the-journal)).
+
 ## Not implemented
 
 - Re-running the declared check. The issue's optional attestation of the test command, exit code
@@ -163,7 +168,4 @@ directly to long-term memory.
   long-term memory moved under the task since it opened is not checked.
 - Restoring a belief a task's direct write superseded (#293). Notes are never direct writes, so a
   task's own notes never need it; `memory_store` and the other direct writes still do.
-- The principal-filtered journal (`Memory.journal`, `GET /api/v1/journal`, `memory log`) lists only
-  lines about memories the caller can read. A discarded note never became one, and `(task)` is not
-  a memory id, so the `RETIRED` and `TASK_SETTLED` lines of a task are in the journal file but not
-  in those reads. The same holds for #294's discards and for proposal and forget lines.
+

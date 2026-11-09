@@ -183,6 +183,10 @@ public interface AdmissionJournal {
    * @param detail a short human-readable reason
    * @param authority whose authority the write carried (#22); empty only for internal writes below
    *     the secured surface, written as {@code UNSPECIFIED}
+   * @param agent the agent that produced the line (#307): the agent component of the scope the
+   *     memory, staged memory or task was written under; empty when none was named. Under agent
+   *     privacy a journal read shows an agent the lines it produced even when they name no stored
+   *     memory, and no other agent's such lines
    */
   record Entry(
       long sequence,
@@ -194,7 +198,8 @@ public interface AdmissionJournal {
       Optional<String> predicate,
       Optional<String> otherId,
       String detail,
-      Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority) {
+      Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority,
+      Optional<String> agent) {
 
     /** The line format's version. Bumped when a field changes meaning, never when one is added. */
     public static final int FORMAT_VERSION = 1;
@@ -212,6 +217,33 @@ public interface AdmissionJournal {
       Objects.requireNonNull(otherId, "otherId");
       Objects.requireNonNull(detail, "detail");
       Objects.requireNonNull(authority, "authority");
+      Objects.requireNonNull(agent, "agent");
+    }
+
+    /** An entry naming no agent: every path that writes for no agent component. */
+    public Entry(
+        long sequence,
+        Instant at,
+        String scope,
+        String recordId,
+        Outcome outcome,
+        Optional<String> subject,
+        Optional<String> predicate,
+        Optional<String> otherId,
+        String detail,
+        Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority) {
+      this(
+          sequence,
+          at,
+          scope,
+          recordId,
+          outcome,
+          subject,
+          predicate,
+          otherId,
+          detail,
+          authority,
+          Optional.empty());
     }
 
     /** An entry with no authority: the lifecycle and erasure paths, which act for no writer. */
@@ -235,6 +267,7 @@ public interface AdmissionJournal {
           predicate,
           otherId,
           detail,
+          Optional.empty(),
           Optional.empty());
     }
 
@@ -263,6 +296,7 @@ public interface AdmissionJournal {
       predicate.ifPresent(v -> field(out, "predicate", v));
       otherId.ifPresent(v -> field(out, "otherId", v));
       field(out, "detail", detail);
+      agent.ifPresent(v -> field(out, "agent", v));
       return out.append('}').toString();
     }
 
@@ -350,7 +384,8 @@ public interface AdmissionJournal {
           authority == null || authority.equals("UNSPECIFIED")
               ? Optional.empty()
               : Optional.of(
-                  com.integrallis.memory.api.provenance.WriteAuthority.valueOf(authority)));
+                  com.integrallis.memory.api.provenance.WriteAuthority.valueOf(authority)),
+          Optional.ofNullable(fields.get("agent")));
     }
 
     /** Package-private so {@link FileJournal} can build the same encoding when it matches lines. */

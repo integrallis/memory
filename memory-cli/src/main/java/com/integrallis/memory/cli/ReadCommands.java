@@ -274,8 +274,10 @@ final class ReadCommands {
       mixinStandardHelpOptions = true,
       versionProvider = MemoryCli.Version.class,
       description = {
-        "The admission journal as the principal may read it, in sequence order: every decision"
-            + " about a memory the principal can read.",
+        "The admission journal as the principal may read it, in sequence order: decisions about"
+            + " memories the principal can read, and lines naming no stored memory (discards,"
+            + " settled tasks, forgets), which under agent privacy an agent sees only when it"
+            + " produced them.",
         "Exits 1 when no journal is kept."
       })
   static final class Log extends BackendCommand {
