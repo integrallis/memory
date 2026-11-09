@@ -344,6 +344,7 @@ UNCOVERED_REASON = {
     "2026-11-08-c10-stale-tier": "stale-value rate of consolidation summaries after corrections (#276, C10); not a reader-scored arm",
     "2026-11-08-removal-reaches-tier": "tier leak after delete and forget before and after routing them to the tier, and trunk option costs (#267, #309, E127); not a reader-scored arm",
     "2026-11-08-trunk-forget-safety": "trunk forget-safety: four trunk arms after delete and forget and after a later rebuild, with a diagnosis of E127's narrated check (#267, E128); not a reader-scored arm",
+    "2026-11-09-vector-commit-cadence": "vector generations and bytes per write and recall, and ranking parity, before and after the commit-cadence fix (#339, E129); not a reader-scored arm",
 }
 
 
