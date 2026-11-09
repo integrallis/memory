@@ -683,10 +683,10 @@ class MemoryServerClient:
             except Exception as exc:  # noqa: BLE001 - transport faults are the point
                 self.openai_retries += 1
                 if attempt == OPENAI_ATTEMPTS - 1:
-                    print(f"    [openai] giving up after {OPENAI_ATTEMPTS} attempts: {exc}")
+                    print(f"    [openai] giving up after {OPENAI_ATTEMPTS} attempts: {model_ids.redact(exc)}")
                     raise
                 wait = 2 ** attempt
-                print(f"    [openai] attempt {attempt + 1} failed ({exc}); retrying in {wait}s")
+                print(f"    [openai] attempt {attempt + 1} failed ({model_ids.redact(exc)}); retrying in {wait}s")
                 time.sleep(wait)
         raise RuntimeError("unreachable")
 
@@ -873,7 +873,7 @@ def run(args):
                       f"{construction['scopes'][user_id][:12]}, not the run's "
                       f"{construction['fingerprint'][:12]}. ***")
         except Exception as exc:  # noqa: BLE001 - a failed read is recorded, not fatal
-            construction["scopes"][user_id] = f"error: {exc}"
+            construction["scopes"][user_id] = f"error: {model_ids.redact(exc)}"
             construction["consistent"] = False
         if failures:
             # A dropped chunk caps recall for reasons unrelated to what is measured — report it.
@@ -905,7 +905,7 @@ def run(args):
                 print(f"sample {idx}: compacted {len(written)} trunks")
             except Exception as exc:  # noqa: BLE001
                 question_failures += 1
-                print(f"    [sample {idx}] trunk rebuild FAILED, sample continues unbuilt: {exc}")
+                print(f"    [sample {idx}] trunk rebuild FAILED, sample continues unbuilt: {model_ids.redact(exc)}")
 
         if args.competency == "Long_Range_Understanding" and args.lru_mode == "tier":
             derived = client.consolidate(user_id, args.competency)
@@ -991,7 +991,7 @@ def run(args):
                 # 2026-09-05 to a single server timeout apiece, discarding three and four
                 # completed samples -- about ten hours thrown away to protect nothing.
                 question_failures += 1
-                print(f"    [sample {idx} q{q_idx}] FAILED, recorded, continuing: {exc}")
+                print(f"    [sample {idx} q{q_idx}] FAILED, recorded, continuing: {model_ids.redact(exc)}")
                 results["individual_results"].append(
                     {
                         "sample_idx": idx,
@@ -1005,7 +1005,7 @@ def run(args):
                         "predicted": "",
                         "subem": 0.0,
                         "f1": 0.0,
-                        "failed": str(exc)[:200],
+                        "failed": model_ids.redact(exc)[:200],
                         "store_time": store_time,
                         "query_time": time.time() - query_start,
                         "num_retrieved": 0,
@@ -1066,7 +1066,7 @@ def run(args):
     try:
         results["server_config_after"] = client.config()
     except Exception as exc:  # noqa: BLE001 - the run is done; report, do not discard it
-        results["server_config_after"] = {"error": str(exc)}
+        results["server_config_after"] = {"error": model_ids.redact(exc)}
     after = results["server_config_after"]
     close_construction_record(construction, after)
     if not construction.get("consistent", True):

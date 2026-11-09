@@ -108,7 +108,7 @@ def main():
                 prediction = reader.answer(question, context)
             except Exception as error:  # noqa: BLE001 — a failed question is a failure, not a stop
                 failures += 1
-                rows.append({"source": source, "question": question, "error": str(error)})
+                rows.append({"source": source, "question": question, "error": model_ids.redact(error)})
                 continue
             scores = bench.evaluate_answer(prediction, gold)
             correct += scores["subem"]

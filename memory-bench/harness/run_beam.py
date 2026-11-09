@@ -331,15 +331,15 @@ def main():
                 print(f"  {qid:48s} {q['question_type']:24s} score {top:.2f}", flush=True)
             except Exception as exc:  # noqa: BLE001
                 results["question_failures"] += 1
-                ev["failed"] = str(exc)[:300]
-                print(f"  {qid} FAILED: {str(exc)[:160]}", flush=True)
+                ev["failed"] = model_ids.redact(exc)[:300]
+                print(f"  {qid} FAILED: {model_ids.redact(exc)[:160]}", flush=True)
             results["evaluations"].append(ev)
         checkpoint()
     if not args.floor:
         try:
             results["server_config_after"] = client.config()
         except Exception as exc:  # noqa: BLE001 - the run is done; report, do not discard it
-            results["server_config_after"] = {"error": str(exc)}
+            results["server_config_after"] = {"error": model_ids.redact(exc)}
     # after the server's counters are read, so the results file's cost block carries them (#79)
     checkpoint()
     instruments.warn_unfilled(results["cost"])

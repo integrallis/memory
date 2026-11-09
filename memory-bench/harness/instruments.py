@@ -60,7 +60,7 @@ class SufficiencyJudge:
                 if attempt == bench.OPENAI_ATTEMPTS - 1:
                     raise
                 wait = 2 ** attempt
-                print(f"    [sufficiency] attempt {attempt + 1} failed ({exc}); retrying in {wait}s", flush=True)
+                print(f"    [sufficiency] attempt {attempt + 1} failed ({model_ids.redact(exc)}); retrying in {wait}s", flush=True)
                 time.sleep(wait)
         raise RuntimeError("unreachable")
 
