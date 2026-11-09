@@ -15,12 +15,12 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 
 | Adapter              | Framework line           | Version tested | Spring Boot | Local result, 2026-11-09 (#296) |
 |----------------------|--------------------------|----------------|-------------|------------------------------|
-| `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 45 tests               |
-| `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 45 tests               |
-| `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 45 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 34 tests (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 34 tests (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 54 tests (both capture modes) |
+| `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
+| `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
+| `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 32 tests (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 32 tests (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 49 tests (both capture modes) |
 
 The build job additionally tests the `gradle.properties` baseline (Spring AI 2.0.0 with Spring Boot
 4.1.0, LangChain4j 1.23.0).
@@ -60,27 +60,30 @@ of every version in the matrix (`javap -c -p`), not assumed:
 | Same versions: `BaseAdvisor.adviseStream` | `onErrorResume` replaces any error with `IllegalStateException("Stream processing failed")`. | `MemoryRecallAdvisor` used the inherited method, so a model's own streaming exception never reached the application with it in the chain. It now overrides `adviseStream` without the wrapping. |
 | LangChain4j 1.6.0, 1.17.2: `DefaultAiServices$1.invoke` | `catch (Exception)` around the invocation fires `AiServiceErrorEvent` and rethrows the same exception (an `Error` is not caught there). The started event fires before the model call. | The listener hears the failure on the blocking path. |
 | LangChain4j 1.23.0: same | `catch (Throwable)`, `TerminalEvents.fireError`, rethrow. The registrar emits `AiServiceInvocationSummaryEvent` on a completed, error or cancelled event. | Summary mode sees an invocation that ended without completing. |
-| LangChain4j 1.6.0, 1.17.2: `AiServiceStreamingResponseHandler.onError` | Fires the error event only when the application set an error handler; with `ignoreErrors()` it logs `Ignored error` and fires nothing. | Such a failure is never reported to the listener. Its user turn is held and never written. |
+| LangChain4j 1.6.0, 1.17.2: `AiServiceStreamingResponseHandler.onError` | Fires the error event only when the application set an error handler; with `ignoreErrors()` it logs `Ignored error` and fires nothing. | Such a failure is never reported to the listener. Per-event capture writes the turn marked failed when the invocation starts, so it stays marked. |
 | LangChain4j 1.23.0: same | Fires the error event first, whether or not a handler is set. | Every streaming failure is reported. |
 | All six versions: the frameworks' own history | Spring AI's `MessageChatMemoryAdvisor` adds the user message in `before`. LangChain4j adds it to `ChatMemory` before the model call and adds the answer only on completion. Neither removes the user message on a failure. | Their history layers keep the unanswered question. This library does not own that layer. |
 
-What the adapters do, under the failed-turn policy (`FailedTurnPolicy.DEFAULT`, one constant both
-adapters read):
+What the adapters do (owner decision 2026-11-09; there is one route):
 
-- **`ROLL_BACK`** (the default): the user turn is removed (Spring AI) or never written (LangChain4j).
-  The transcript reads as if the call never happened.
-- **`MARK_FAILED`**: the user turn is kept and marked failed (`MemoryMessage.isFailed()`). It stays
-  in the session's transcript, and memory-server's session response reports it with
-  `"failed": true`. It is left out of extraction, compaction's summary, dreaming, the MCP
-  `working_memory_get` tool and the history window `MemoryChatMemoryStore` hands LangChain4j, which all
-  read `WorkingMemory.contextMessages()`.
+- The user turn of a failed call stays in the session's transcript, marked failed
+  (`MemoryMessage.isFailed()`). memory-server's session response reports it with `"failed": true`.
+  It is left out of extraction, compaction's summary, dreaming, the MCP `working_memory_get` tool and
+  the history window `MemoryChatMemoryStore` hands LangChain4j, which all read
+  `WorkingMemory.contextMessages()`. `TranscriptReadersTest` fails if a new reader of the transcript
+  does neither that nor show failed turns marked.
+- Spring AI marks the turn through `WorkingMemorySessions.markTurnFailed`. If an extraction pass
+  consumed it while the call was running, everything that pass staged is discarded as
+  `FAILED_TURN` and the pass's other turns are offered again.
+- LangChain4j records a completed invocation through `WorkingMemorySessions.recordExchange`. In
+  summary mode a failed or cancelled invocation writes the turn marked failed. In per-event mode the
+  turn is written marked failed when the invocation starts and unmarked when it completes, so a
+  failure LangChain4j never reports (the `ignoreErrors()` row above) still leaves it marked.
 
-In both, every write goes through `WorkingMemorySessions.serialized`, and the application gets the
-model's exception unchanged. Text a stream produced before it failed is stored under neither
-policy. A Spring AI stream the caller cancels before it completes is settled like a failure.
-LangChain4j 1.23.0's cancellation event is treated the same way in summary mode. The LangChain4j
-listener now writes an exchange when the invocation ends: the user turn and the answer together,
-in one step.
+Every write goes through `WorkingMemorySessions.serialized`, and the application gets the model's
+exception unchanged. Text a stream produced before it failed is not stored. A Spring AI stream the
+caller cancels before it completes is treated like a failure, as is LangChain4j 1.23.0's
+cancellation event in summary mode.
 
 ## Reproducing a cell
 

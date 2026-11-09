@@ -62,13 +62,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * #296: an AI Service invocation that fails must not leave the user's turn in working memory as a
- * question nobody answered, because the next turn then recalls it as context.
+ * #296: an AI Service invocation that fails leaves the user's turn in working memory marked failed,
+ * never as a question nobody answered that the next turn recalls as context.
  *
  * <p>Every test drives a real {@code AiServices} proxy over a model that fails, in every capture
- * mode the classpath offers, and observes working memory itself: the transcript, what extraction is
- * offered next, and what the next turn's recall puts in front of the model. The default policy is
- * the one under test here; {@code FailedTurnPolicyTest} pins both policies side by side.
+ * mode the classpath offers, and observes working memory itself: the transcript (where a failed
+ * turn shows, marked), what extraction is offered next, the history window this library serves as a
+ * {@code ChatMemoryStore}, and what the next turn's recall puts in front of the model.
  */
 class FailedModelCallTest {
 
@@ -276,20 +276,46 @@ class FailedModelCallTest {
 
   // --- Call ------------------------------------------------------------------
 
+  private List<String> lines(MemoryScope session) {
+    return sessions
+        .get(session, T0)
+        .map(s -> s.messages().stream().map(FailedModelCallTest::line).toList())
+        .orElse(List.of());
+  }
+
+  private static String line(MemoryMessage m) {
+    return m.role() + (m.isFailed() ? " [failed] " : " ") + m.content();
+  }
+
+  /** What a {@link MemoryChatMemoryStore} over this session hands LangChain4j as history. */
+  private List<String> historyWindow(String memoryId) {
+    var window =
+        new MemoryChatMemoryStore(
+            sessions, MemoryChatMemoryStore.defaultScopes("acme", "jordan"), CLOCK);
+    return window.getMessages(memoryId).stream()
+        .map(
+            m ->
+                m instanceof UserMessage user
+                    ? "USER " + user.singleText()
+                    : "ASSISTANT " + ((AiMessage) m).text())
+        .toList();
+  }
+
   @ParameterizedTest
   @MethodSource("modes")
-  void aFailedCallLeavesNoUnansweredTurn(Mode mode) {
+  void aFailedCallKeepsTheTurnMarkedFailed(Mode mode) {
     var down = new IllegalStateException("model down");
     var assistant = assistant(capture(mode), new ScriptedModel().then(new Failure(down)));
 
     assertThatThrownBy(() -> assistant.chat("acme/jordan/s1", "I moved to Lisbon.")).isSameAs(down);
 
-    assertThat(transcript(SESSION)).isEmpty();
+    assertThat(lines(SESSION)).containsExactly("USER [failed] I moved to Lisbon.");
+    assertThat(historyWindow("acme/jordan/s1")).isEmpty();
   }
 
   @ParameterizedTest
   @MethodSource("modes")
-  void afterAFailedCallTheNextTurnLandsAloneAndExtractionIsOfferedOnlyAnsweredTurns(Mode mode) {
+  void afterAFailedCallExtractionAndTheHistoryWindowSeeOnlyAnsweredTurns(Mode mode) {
     var assistant =
         assistant(
             capture(mode),
@@ -301,8 +327,10 @@ class FailedModelCallTest {
         .hasMessage("model down");
     assistant.chat("acme/jordan/s1", "I prefer window seats.");
 
-    assertThat(transcript(SESSION))
-        .extracting(m -> m.role() + " " + m.content())
+    assertThat(lines(SESSION))
+        .containsExactly(
+            "USER [failed] I moved to Lisbon.", "USER I prefer window seats.", "ASSISTANT Noted.");
+    assertThat(historyWindow("acme/jordan/s1"))
         .containsExactly("USER I prefer window seats.", "ASSISTANT Noted.");
     assertThat(offeredToExtraction(SESSION))
         .containsExactly("USER I prefer window seats.", "ASSISTANT Noted.");
@@ -344,23 +372,23 @@ class FailedModelCallTest {
 
   @ParameterizedTest
   @MethodSource("modes")
-  void aStreamThatFailsBeforeAnyTokenLeavesNoUnansweredTurn(Mode mode) {
+  void aStreamThatFailsBeforeAnyTokenKeepsTheTurnMarkedFailed(Mode mode) {
     var down = new IllegalStateException("model down");
     var assistant = streaming(capture(mode), new ScriptedModel().then(new Failure(down)));
 
     assertThatThrownBy(() -> drain(assistant.chat("acme/jordan/s1", "I moved to Lisbon.")))
         .isSameAs(down);
 
-    assertThat(transcript(SESSION)).isEmpty();
+    assertThat(lines(SESSION)).containsExactly("USER [failed] I moved to Lisbon.");
   }
 
   /**
-   * A stream that fails after some tokens stores neither the question nor the half answer: the
-   * partial text is not an answer, and LangChain4j's own chat memory does not keep it either.
+   * A stream that fails after some tokens stores none of the half answer: the partial text is not
+   * an answer, and LangChain4j's own chat memory does not keep it either.
    */
   @ParameterizedTest
   @MethodSource("modes")
-  void aStreamThatFailsMidAnswerStoresNeitherTheQuestionNorThePartialAnswer(Mode mode) {
+  void aStreamThatFailsMidAnswerStoresNoneOfThePartialAnswer(Mode mode) {
     var cut = new IllegalStateException("connection reset");
     var assistant =
         streaming(
@@ -370,7 +398,33 @@ class FailedModelCallTest {
     assertThatThrownBy(() -> drain(assistant.chat("acme/jordan/s1", "I moved to Lisbon.")))
         .isSameAs(cut);
 
-    assertThat(transcript(SESSION)).isEmpty();
+    assertThat(lines(SESSION)).containsExactly("USER [failed] I moved to Lisbon.");
+    assertThat(offeredToExtraction(SESSION)).isEmpty();
+  }
+
+  /**
+   * Below LangChain4j 1.23.0 a stream started with {@code ignoreErrors()} fires no error event, so
+   * the listener is never told the invocation failed. The turn must still end up marked failed, not
+   * lost and not left as an ordinary turn: per-event capture writes it marked failed as the
+   * invocation starts, and only a completion unmarks it. Per-event mode is forced, so this runs on
+   * every line, 1.23.0 included.
+   */
+  @ParameterizedTest
+  @MethodSource("modes")
+  void anUnreportedStreamFailureStillLeavesTheTurnMarkedFailed(Mode unused) {
+    var cut = new IllegalStateException("connection reset");
+    var assistant =
+        streaming(
+            capture(Mode.PER_EVENT),
+            new ScriptedModel().then(new Partial(List.of("You moved"), cut)));
+
+    assistant
+        .chat("acme/jordan/s1", "I moved to Lisbon.")
+        .onPartialResponse(token -> {})
+        .ignoreErrors()
+        .start();
+
+    assertThat(lines(SESSION)).containsExactly("USER [failed] I moved to Lisbon.");
     assertThat(offeredToExtraction(SESSION)).isEmpty();
   }
 
@@ -383,8 +437,49 @@ class FailedModelCallTest {
 
     assertThat(drain(assistant.chat("acme/jordan/s1", "I moved to Lisbon."))).isEqualTo("Noted.");
 
-    assertThat(transcript(SESSION))
-        .extracting(m -> m.role() + " " + m.content())
-        .containsExactly("USER I moved to Lisbon.", "ASSISTANT Noted.");
+    assertThat(lines(SESSION)).containsExactly("USER I moved to Lisbon.", "ASSISTANT Noted.");
+  }
+
+  /**
+   * Per-event capture marks a running invocation's turn failed until it completes, so two
+   * invocations on one conversation that overlap each settle their own turn: the earlier one
+   * completing after the later one started still unmarks its own question in place.
+   */
+  @org.junit.jupiter.api.Test
+  void overlappingInvocationsEachSettleTheirOwnTurn() {
+    var held = new java.util.concurrent.ConcurrentLinkedDeque<StreamingChatResponseHandler>();
+    StreamingChatModel parked =
+        new StreamingChatModel() {
+          @Override
+          public void doChat(ChatRequest request, StreamingChatResponseHandler handler) {
+            held.add(handler);
+          }
+        };
+    var assistant =
+        AiServices.builder(StreamingAssistant.class)
+            .streamingChatModel(parked)
+            .chatMemoryProvider(id -> MessageWindowChatMemory.withMaxMessages(20))
+            .registerListeners(capture(Mode.PER_EVENT).listeners())
+            .build();
+    var first = new CompletableFuture<String>();
+    assistant
+        .chat("acme/jordan/s1", "first")
+        .onPartialResponse(token -> {})
+        .onCompleteResponse(r -> first.complete(r.aiMessage().text()))
+        .onError(first::completeExceptionally)
+        .start();
+    assistant
+        .chat("acme/jordan/s1", "second")
+        .onPartialResponse(token -> {})
+        .ignoreErrors()
+        .start();
+
+    assertThat(lines(SESSION)).containsExactly("USER [failed] first", "USER [failed] second");
+
+    held.pollFirst()
+        .onCompleteResponse(ChatResponse.builder().aiMessage(AiMessage.from("one")).build());
+
+    assertThat(lines(SESSION))
+        .containsExactly("USER first", "USER [failed] second", "ASSISTANT one");
   }
 }

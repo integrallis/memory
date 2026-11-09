@@ -138,6 +138,7 @@ public final class WorkingMemorySessions {
   private final AtomicLong stagedAbandoned = new AtomicLong();
   private final AtomicLong stagedUnverified = new AtomicLong();
   private final AtomicLong stagedErased = new AtomicLong();
+  private final AtomicLong stagedFailedTurn = new AtomicLong();
 
   /**
    * What working memory has dropped without promoting since this instance started (#294).
@@ -151,6 +152,8 @@ public final class WorkingMemorySessions {
    * @param stagedUnverified staged memories dropped by a successful task scope the outcome gate
    *     refused to promote
    * @param stagedErased staged memories dropped by a segment erasure (#300)
+   * @param stagedFailedTurn staged memories dropped because they were extracted from a turn whose
+   *     model call then failed (#296)
    */
   public record Discards(
       long sessionsExpired,
@@ -160,7 +163,8 @@ public final class WorkingMemorySessions {
       long stagedFailed,
       long stagedAbandoned,
       long stagedUnverified,
-      long stagedErased) {}
+      long stagedErased,
+      long stagedFailedTurn) {}
 
   /**
    * What one {@link #expireIdle} pass removed.
@@ -445,25 +449,32 @@ public final class WorkingMemorySessions {
   }
 
   /**
-   * Settles a user turn whose model call failed (#296), under the session's lock: {@link
-   * FailedTurnPolicy#ROLL_BACK} removes it from the transcript, {@link
-   * FailedTurnPolicy#MARK_FAILED} keeps it marked failed. The turn is found by {@link
-   * MemoryMessage#isSameTurnAs} (role, words and time), newest first, so a mark extraction made on
-   * it since it was appended does not hide it. An adapter calls this from its failure path, after
-   * having appended the turn itself.
+   * Metadata key on a staged memory naming the turns its extraction pass was offered (#296), as
+   * {@link #turnKey} digests separated by commas. A turn marked failed after extraction consumed it
+   * uses it to find what was extracted from it. It is removed before promotion, so it never reaches
+   * long-term memory.
+   */
+  public static final String EXTRACTED_FROM = "wm.extractedFrom";
+
+  /**
+   * Marks a user turn whose model call failed (#296), under the session's lock. The turn stays in
+   * the transcript, marked {@link MemoryMessage#isFailed()}, and from then on is left out of
+   * extraction, compaction's summary, dreaming and every surface that hands earlier turns to a
+   * model. It is found by {@link MemoryMessage#isSameTurnAs} (role, words and time), newest first,
+   * so a mark extraction made on it since it was appended does not hide it.
    *
-   * <p>A rolled-back turn is not announced to the listener: the listener heard it appended, and
-   * hears of no removal. If extraction consumed the turn while the model call was still running,
-   * the candidates it staged from it stay staged; the adapters' failure path runs as soon as the
-   * call fails, so this needs an extraction pass inside that window.
+   * <p>If an extraction pass consumed the turn while the model call was still running, nothing that
+   * pass extracted survives: every memory it staged is dropped through the #294 discard step as
+   * {@link Discard#FAILED_TURN} (journalled, counted, announced), and the other turns that pass was
+   * offered are marked unconsumed again, so the next pass offers them without the failed one. A
+   * memory that pass staged and that was promoted before the failure is already long-term memory
+   * and is not touched.
    *
    * @return whether the turn was found; false when the session has expired or been cleared, or no
    *     unfailed copy of the turn is in it
    */
-  public boolean settleFailedTurn(
-      MemoryScope session, MemoryMessage turn, FailedTurnPolicy policy, Instant now) {
+  public boolean markTurnFailed(MemoryScope session, MemoryMessage turn, Instant now) {
     Objects.requireNonNull(turn, "turn");
-    Objects.requireNonNull(policy, "policy");
     return serialized(
         session,
         () -> {
@@ -472,20 +483,120 @@ public final class WorkingMemorySessions {
             return false;
           }
           var messages = new ArrayList<>(current.messages());
+          var index = -1;
           for (var i = messages.size() - 1; i >= 0; i--) {
-            var message = messages.get(i);
-            if (!message.isFailed() && message.isSameTurnAs(turn)) {
-              if (policy == FailedTurnPolicy.ROLL_BACK) {
-                messages.remove(i);
-              } else {
-                messages.set(i, message.markFailed());
-              }
-              write(current.withMessages(messages).touched(now));
-              return true;
+            if (!messages.get(i).isFailed() && messages.get(i).isSameTurnAs(turn)) {
+              index = i;
+              break;
             }
           }
-          return false;
+          if (index < 0) {
+            return false;
+          }
+          var failed = messages.get(index);
+          messages.set(index, failed.markFailed());
+          var dropped = new ArrayList<MemoryRecord>();
+          if (failed.isPersisted()) {
+            var key = turnKey(failed);
+            var pass = new java.util.HashSet<String>();
+            for (var record : current.staged()) {
+              var from = extractedFrom(record);
+              if (from.contains(key)) {
+                dropped.add(record);
+                pass.addAll(from);
+              }
+            }
+            for (var i = 0; i < messages.size(); i++) {
+              var message = messages.get(i);
+              if (i != index && message.isPersisted() && pass.contains(turnKey(message))) {
+                messages.set(
+                    i,
+                    new MemoryMessage(
+                        message.role(),
+                        message.content(),
+                        message.createdAt(),
+                        Optional.empty(),
+                        message.isFailed()));
+              }
+            }
+          }
+          var ids = new java.util.HashSet<String>();
+          dropped.forEach(record -> ids.add(record.id()));
+          var updated = current.withMessages(messages);
+          if (!ids.isEmpty()) {
+            updated = updated.withoutStaged(ids);
+          }
+          write(updated.touched(now));
+          discard(
+              session,
+              Discard.FAILED_TURN,
+              dropped,
+              "extracted from a turn whose model call failed",
+              now);
+          return true;
         });
+  }
+
+  /**
+   * Records a completed exchange (#296): the user's turn, then the answer when there is one, in one
+   * step under the session's lock. When the user's turn is already in the transcript marked failed
+   * (an adapter writes it that way when it starts, because it cannot always learn of a failure),
+   * that copy is unmarked in place rather than appended again; otherwise it is appended. New turns
+   * are announced to the listener as {@link #append} announces them.
+   */
+  public WorkingMemory recordExchange(
+      MemoryScope session, MemoryMessage question, MemoryMessage answer, Instant now) {
+    Objects.requireNonNull(question, "question");
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElse(null);
+          var revived = false;
+          if (current != null) {
+            var messages = new ArrayList<>(current.messages());
+            for (var i = messages.size() - 1; i >= 0; i--) {
+              var message = messages.get(i);
+              if (message.isFailed() && message.isSameTurnAs(question)) {
+                messages.set(
+                    i,
+                    new MemoryMessage(
+                        message.role(),
+                        message.content(),
+                        message.createdAt(),
+                        message.persistedAt(),
+                        false));
+                write(current.withMessages(messages).touched(now));
+                revived = true;
+                break;
+              }
+            }
+          }
+          if (!revived) {
+            append(session, question, now);
+          }
+          return answer == null ? get(session, now).orElseThrow() : append(session, answer, now);
+        });
+  }
+
+  /** A short digest of a turn's role, time and words: how {@link #EXTRACTED_FROM} names it. */
+  private static String turnKey(MemoryMessage message) {
+    try {
+      var digest =
+          java.security.MessageDigest.getInstance("SHA-256")
+              .digest(
+                  (message.role().name() + SEP + message.createdAt() + SEP + message.content())
+                      .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      return java.util.HexFormat.of().formatHex(digest, 0, 8);
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 unavailable", e);
+    }
+  }
+
+  private static java.util.Set<String> extractedFrom(MemoryRecord record) {
+    var value = record.metadata().get(EXTRACTED_FROM);
+    return value == null || value.isEmpty()
+        ? java.util.Set.of()
+        : java.util.Set.of(value.split(","));
   }
 
   /**
@@ -997,7 +1108,8 @@ public final class WorkingMemorySessions {
         stagedFailed.get(),
         stagedAbandoned.get(),
         stagedUnverified.get(),
-        stagedErased.get());
+        stagedErased.get(),
+        stagedFailedTurn.get());
   }
 
   private Sweep sweep(String prefix, Instant now) {
@@ -1075,6 +1187,7 @@ public final class WorkingMemorySessions {
           case ABANDONED -> stagedAbandoned;
           case UNVERIFIED -> stagedUnverified;
           case ERASED -> stagedErased;
+          case FAILED_TURN -> stagedFailedTurn;
         };
     counter.addAndGet(dropped.size());
     var announced = List.copyOf(dropped);
@@ -1226,7 +1339,7 @@ public final class WorkingMemorySessions {
     var byType = new HashMap<String, Integer>();
 
     for (var staged : memory.staged()) {
-      var promoted = categorize(staged);
+      var promoted = categorize(staged.withoutMetadata(EXTRACTED_FROM));
       if (promoted.metadata().get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)
           == null) {
         // Promotion is a surface (#22): a session's turns are the agent's conversation, so what is
@@ -1316,8 +1429,11 @@ public final class WorkingMemorySessions {
     }
 
     var staged = new ArrayList<MemoryRecord>();
+    var offeredKeys =
+        String.join(",", unconsumed.stream().map(WorkingMemorySessions::turnKey).toList());
     for (var extracted : extractor.extract(unconsumed, now)) {
       var metadata = new HashMap<String, String>();
+      metadata.put(EXTRACTED_FROM, offeredKeys);
       if (!extracted.topics().isEmpty()) {
         metadata.put("topics", String.join(",", extracted.topics()));
       }

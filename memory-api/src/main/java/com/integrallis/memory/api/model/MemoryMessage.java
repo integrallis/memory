@@ -29,8 +29,8 @@ import java.util.Optional;
  * never answered. A failed turn stays in the session's transcript so the failure can be seen, and
  * is left out of everything that treats the transcript as conversation: extraction, compaction's
  * summary, dreaming, and every surface that hands earlier turns back to a model ({@link
- * WorkingMemory#contextMessages()}). Whether an adapter keeps such a turn marked failed or removes
- * it is the adapters' failed-turn policy.
+ * WorkingMemory#contextMessages()}). The framework adapters write it this way; a LangChain4j
+ * per-event capture also marks a turn whose invocation is still running, until it completes.
  *
  * @param role who spoke
  * @param content what was said

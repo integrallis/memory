@@ -75,6 +75,12 @@ public interface WorkingMemoryListener {
      * The segment was erased (#300). No journal line is written for these: an erasure leaves only
      * its content-free {@code EXCISED} line, and a {@code RETIRED} line would carry the claim.
      */
-    ERASED
+    ERASED,
+    /**
+     * They were extracted, while a model call was still running, from a pass that was offered the
+     * user turn of that call, and the call then failed (#296). Nothing extracted from an unanswered
+     * question survives; the pass's other turns are offered to extraction again.
+     */
+    FAILED_TURN
   }
 }

@@ -17,7 +17,6 @@ package com.integrallis.memory.langchain4j;
 
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
-import com.integrallis.memory.core.FailedTurnPolicy;
 import com.integrallis.memory.core.WorkingMemorySessions;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.TextContent;
@@ -37,7 +36,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -69,18 +67,22 @@ import java.util.concurrent.atomic.AtomicLong;
  * layer, and working memory stores what was said), and the conversation from the invocation's
  * memory id. Only text is kept.
  *
- * <p><b>A failed invocation (#296).</b> The exchange is written when the invocation ends: the
- * user's turn and the answer together, in one step under the session's lock, when it completes.
- * When it fails (LangChain4j fires an error event, or, from 1.23.0, a cancellation), the user's
- * turn is handled by {@link FailedTurnPolicy#DEFAULT}: not written at all, or written marked
- * failed. Text a stream produced before it failed is never written: it is not an answer, and
- * LangChain4j's own chat memory adds the answer only on completion too. Before this, the user's
- * turn was written as the invocation started and left there when it failed, a question nobody
- * answered that extraction was offered and the next turn recalled. The listener only observes, so
- * it neither sees nor changes the exception the application gets. One gap is LangChain4j's: below
- * 1.23.0 a streaming invocation started with {@code ignoreErrors()} fires no error event (its
- * streaming handler fires one only when an error handler is set), so such a failure is never
- * reported, and its user turn is held and never written.
+ * <p><b>A failed invocation (#296).</b> A user turn whose invocation fails is kept in working
+ * memory marked failed ({@code MemoryMessage.isFailed()}): visible in the transcript, left out of
+ * extraction and of everything that hands earlier turns to a model. A completed invocation is
+ * recorded through {@link WorkingMemorySessions#recordExchange}, the user's turn and the answer in
+ * one step under the session's lock. Text a stream produced before it failed is never written: it
+ * is not an answer, and LangChain4j's own chat memory adds the answer only on completion too. The
+ * listener only observes, so it neither sees nor changes the exception the application gets.
+ *
+ * <p>In summary mode (1.23.0+) the outcome is known when the turn is written: the summary arrives
+ * on completion, error or cancellation. In per-event mode it is not always known, because below
+ * 1.23.0 a streaming invocation started with {@code ignoreErrors()} fires no error event at all
+ * (its streaming handler fires one only when an error handler is set; {@code ignoreErrors()} sets
+ * none), and per-event mode has no cancellation listener. So in per-event mode the user's turn is
+ * written as the invocation starts, already marked failed, and unmarked when the invocation
+ * completes. A failure that is never reported therefore leaves the turn exactly as a reported one
+ * does. While an invocation is still running, its turn reads as failed in the transcript.
  *
  * <p><b>Two capture modes, chosen from the classpath and reported by {@link #mode()}.</b> On
  * LangChain4j 1.23.0 and later the listener is one {@code AiServiceInvocationSummaryListener},
@@ -137,7 +139,6 @@ public final class ConversationCaptureListener {
   private final Clock clock;
   private final Executor executor;
   private final Mode mode;
-  private final FailedTurnPolicy failedTurns;
   private final List<AiServiceListener<?>> listeners;
 
   /** The newest write per session; each write starts when the one before it has finished. */
@@ -146,7 +147,11 @@ public final class ConversationCaptureListener {
   /** Per-event mode only: the answer an invocation produced, held until it completes or fails. */
   private final Map<UUID, String> answers = new ConcurrentHashMap<>();
 
-  /** Per-event mode only: the user's turn, held until the invocation completes or fails (#296). */
+  /**
+   * Per-event mode only: the user's turn, written marked failed when the invocation started, held
+   * until it completes (to unmark it) or fails. An invocation whose failure LangChain4j never
+   * reports leaves its entry here; its turn is already stored, marked failed.
+   */
   private final Map<UUID, MemoryMessage> questions = new ConcurrentHashMap<>();
 
   private final AtomicLong failures = new AtomicLong();
@@ -157,7 +162,6 @@ public final class ConversationCaptureListener {
     this.clock = Objects.requireNonNull(builder.clock, "clock");
     this.executor = Objects.requireNonNull(builder.executor, "executor");
     this.mode = builder.mode == null ? availableMode() : builder.mode;
-    this.failedTurns = Objects.requireNonNull(builder.failedTurns, "failedTurns");
     if (mode == Mode.INVOCATION_SUMMARY && SUMMARY.isEmpty()) {
       throw new IllegalStateException(
           SUMMARY_LISTENER
@@ -240,20 +244,18 @@ public final class ConversationCaptureListener {
           completed = true;
         }
       }
-      var turns = new ArrayList<MemoryMessage>(2);
       var now = clock.instant();
-      if (user != null) {
-        var question = MemoryMessage.of(MemoryMessage.Role.USER, user, now);
-        if (completed) {
-          turns.add(question);
-        } else if (failedTurns == FailedTurnPolicy.MARK_FAILED) {
-          turns.add(question.markFailed());
-        }
+      var memoryId = memoryIdOf((AiServiceEvent) summary);
+      var question = user == null ? null : MemoryMessage.of(MemoryMessage.Role.USER, user, now);
+      var reply =
+          completed && answer != null
+              ? MemoryMessage.of(MemoryMessage.Role.ASSISTANT, answer, now)
+              : null;
+      if (completed) {
+        recordExchange(memoryId, question, reply, now);
+      } else if (question != null) {
+        record(memoryId, List.of(question.markFailed()), now);
       }
-      if (completed && answer != null) {
-        turns.add(MemoryMessage.of(MemoryMessage.Role.ASSISTANT, answer, now));
-      }
-      record(memoryIdOf((AiServiceEvent) summary), turns, now);
     } catch (ReflectiveOperationException | RuntimeException failure) {
       failed(failure);
     }
@@ -272,7 +274,9 @@ public final class ConversationCaptureListener {
           // Nothing to correlate an outcome with: record the turn as it arrives.
           record(memoryIdOf(event), List.of(question), now);
         } else {
+          // Marked failed until a completion says otherwise: a failure may never be reported.
           questions.put(id, question);
+          record(memoryIdOf(event), List.of(question.markFailed()), now);
         }
       }
     } catch (RuntimeException failure) {
@@ -307,14 +311,8 @@ public final class ConversationCaptureListener {
       var question = questions.remove(id);
       var text = answers.remove(id);
       var now = clock.instant();
-      var turns = new ArrayList<MemoryMessage>(2);
-      if (question != null) {
-        turns.add(question);
-      }
-      if (text != null) {
-        turns.add(MemoryMessage.of(MemoryMessage.Role.ASSISTANT, text, now));
-      }
-      record(memoryIdOf(event), turns, now);
+      var reply = text == null ? null : MemoryMessage.of(MemoryMessage.Role.ASSISTANT, text, now);
+      recordExchange(memoryIdOf(event), question, reply, now);
     } catch (RuntimeException failure) {
       failed(failure);
     }
@@ -326,11 +324,9 @@ public final class ConversationCaptureListener {
       if (id == null) {
         return;
       }
+      // The turn was written marked failed when the invocation started; it stays that way.
       answers.remove(id);
-      var question = questions.remove(id);
-      if (question != null && failedTurns == FailedTurnPolicy.MARK_FAILED) {
-        record(memoryIdOf(event), List.of(question.markFailed()), clock.instant());
-      }
+      questions.remove(id);
     } catch (RuntimeException failure) {
       failed(failure);
     }
@@ -344,11 +340,36 @@ public final class ConversationCaptureListener {
 
   // --- Writing ---------------------------------------------------------
 
-  /** Resolves the session on the caller's thread and hands the write to the executor. */
+  /** Appends turns, in one step under the session's lock, through the per-session chain. */
   private void record(Object memoryId, List<MemoryMessage> turns, Instant now) {
     if (turns.isEmpty()) {
       return;
     }
+    enqueue(
+        memoryId,
+        scope ->
+            sessions.serialized(
+                scope,
+                () -> {
+                  for (var turn : turns) {
+                    sessions.append(scope, turn, now);
+                  }
+                  return null;
+                }));
+  }
+
+  /** A completed exchange, through {@link WorkingMemorySessions#recordExchange}. */
+  private void recordExchange(
+      Object memoryId, MemoryMessage question, MemoryMessage answer, Instant now) {
+    if (question == null) {
+      record(memoryId, answer == null ? List.of() : List.of(answer), now);
+      return;
+    }
+    enqueue(memoryId, scope -> sessions.recordExchange(scope, question, answer, now));
+  }
+
+  /** Resolves the session on the caller's thread and hands the write to the executor. */
+  private void enqueue(Object memoryId, java.util.function.Consumer<MemoryScope> body) {
     var scope = scopes.resolve(memoryId == null ? DEFAULT_CONVERSATION_ID : memoryId);
     Objects.requireNonNull(scope, "scope resolved for " + memoryId);
     var written = new CompletableFuture<Void>();
@@ -363,15 +384,7 @@ public final class ConversationCaptureListener {
     Runnable write =
         () -> {
           try {
-            // One step under the session's lock, so an exchange's two turns land together.
-            sessions.serialized(
-                scope,
-                () -> {
-                  for (var turn : turns) {
-                    sessions.append(scope, turn, now);
-                  }
-                  return null;
-                });
+            body.accept(scope);
             written.complete(null);
           } catch (RuntimeException failure) {
             written.completeExceptionally(failure);
@@ -456,7 +469,6 @@ public final class ConversationCaptureListener {
     private Clock clock = Clock.systemUTC();
     private Executor executor = VirtualThreads.EXECUTOR;
     private Mode mode;
-    private FailedTurnPolicy failedTurns = FailedTurnPolicy.DEFAULT;
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;
@@ -496,15 +508,6 @@ public final class ConversationCaptureListener {
     /** Forces a capture mode; by default the best the classpath offers ({@link #availableMode}). */
     public Builder mode(Mode mode) {
       this.mode = Objects.requireNonNull(mode, "mode");
-      return this;
-    }
-
-    /**
-     * Package-private on purpose: the policy is chosen once, in {@link FailedTurnPolicy#DEFAULT},
-     * until the owner decides #296. This lets the tests pin both.
-     */
-    Builder failedTurns(FailedTurnPolicy failedTurns) {
-      this.failedTurns = Objects.requireNonNull(failedTurns, "failedTurns");
       return this;
     }
 
