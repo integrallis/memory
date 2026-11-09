@@ -1,0 +1,8 @@
+commit df3fb0ae43eabfb6cd31c9c14b900bc25e4774e8
+dirty 0
+Darwin Brians-MacBook-Pro.local 25.6.0 Darwin Kernel Version 25.6.0: Fri Jul 31 19:11:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_X86_64 x86_64
+Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz
+openjdk version "25.0.3" 2026-04-21 LTS
+vectorsVersion = 0.1.32
+modelsVersion = 0.5.12
+modeljarsVersion = 0.1.76
