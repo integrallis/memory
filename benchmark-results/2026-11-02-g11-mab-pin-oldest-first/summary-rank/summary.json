@@ -3,11 +3,12 @@
     "../replicates-rank.json"
   ],
   "arm": "cr-bench-prompt-rank",
-  "arm_file": "memory-bench/vps/arms/cr-bench-prompt-rank.json",
+  "arm_file": "benchmark-results/2026-11-02-g11-mab-pin-oldest-first/arm-cr-bench-prompt-rank.json",
   "competency": "Conflict_Resolution",
   "aggregate": {
     "requested": 3,
     "completed": 3,
+    "judge_deviation": false,
     "metric": "SubEM",
     "secondary_metric": "F1",
     "cost": {
@@ -66,6 +67,9 @@
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 800
       },
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": null,
       "cost": {
         "reader_tokens_in_mean": "n/a",
         "search_ms_p50": "n/a",
@@ -123,6 +127,9 @@
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 800
       },
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": null,
       "cost": {
         "reader_tokens_in_mean": "n/a",
         "search_ms_p50": "n/a",
@@ -180,6 +187,9 @@
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 800
       },
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": null,
       "cost": {
         "reader_tokens_in_mean": "n/a",
         "search_ms_p50": "n/a",
