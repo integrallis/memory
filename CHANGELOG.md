@@ -100,6 +100,11 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     note staged concurrently is either settled with the task or refused because the task is gone.
     This is the session half of #292's optional item 5; the compare-and-set over the recalled
     long-term context is still not built.
+  - Every session call also holds its segment's read lock, and `Memory.erase` runs under the
+    segment's write lock (`WorkingMemorySessions.exclusive`), so a promotion either finishes before
+    an erasure (which then removes what it wrote) or starts after it. `EraseVersusPromoteTest`: 27
+    of 100 erasures interleaved with a promotion before (leaving, e.g., 22 of 30 promoted memories
+    standing after the erasure), 0 of 100 after.
   - Not covered: two processes writing one file store, or two `WorkingMemorySessions` over one store
     in one process. The embedded CLI's store lock (#199) keeps a second CLI process out of a file
     store.

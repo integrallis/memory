@@ -426,9 +426,16 @@ public final class Memory implements AutoCloseable {
     return secured.invalidate(who, scope, id, claim);
   }
 
-  /** Segment erasure with a certificate — the one operation that removes bytes. */
+  /**
+   * Segment erasure with a certificate — the one operation that removes bytes.
+   *
+   * <p>It runs with the segment's sessions excluded (#305): a promotion from one of them either
+   * finishes before the erasure, which then removes what it wrote, or starts after it. Without
+   * that, an erasure between two of a promotion's admissions left the later ones standing.
+   */
   public ErasureCertificate erase(Principal who, MemoryScope scope, String requestId) {
-    return secured.erase(who, scope, requestId, clock.instant());
+    return sessions.exclusive(
+        scope.segment(), () -> secured.erase(who, scope, requestId, clock.instant()));
   }
 
   /**

@@ -153,6 +153,49 @@ class SessionSerializationTest {
   }
 
   @Test
+  void excludingASegmentWaitsForItsSessionCallsAndCannotBeEnteredFromOne() throws Exception {
+    var session = SEGMENT.withSession("s");
+    // Inside a session call, the segment cannot be excluded: that would invert the lock order.
+    assertThatIllegalStateException()
+        .isThrownBy(() -> sessions.serialized(session, () -> sessions.exclusive(SEGMENT, () -> 1)))
+        .withMessageContaining("session lock order");
+    // Inside an exclusion, session calls on the segment run.
+    sessions.exclusive(
+        SEGMENT, () -> sessions.append(session, MemoryMessage.user("inside", T0), T0));
+    assertThat(heard).containsExactly("inside");
+
+    // A session call waits for the exclusion to end.
+    var excluded = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var holder =
+          pool.submit(
+              () ->
+                  sessions.exclusive(
+                      SEGMENT,
+                      () -> {
+                        excluded.countDown();
+                        try {
+                          release.await();
+                        } catch (InterruptedException e) {
+                          Thread.currentThread().interrupt();
+                        }
+                        return null;
+                      }));
+      excluded.await();
+      var writer = pool.submit(() -> sessions.append(session, MemoryMessage.user("after", T0), T0));
+      Thread.sleep(100);
+      assertThat(writer.isDone())
+          .as("a session call waits while the segment is excluded")
+          .isFalse();
+      release.countDown();
+      holder.get(10, TimeUnit.SECONDS);
+      writer.get(10, TimeUnit.SECONDS);
+    }
+    assertThat(heard).containsExactly("inside", "after");
+  }
+
+  @Test
   void updateKeepsWhatTheChangeDidNotTouchAndRefusesToMoveTheSession() {
     var session = SEGMENT.withSession("s");
     sessions.append(session, MemoryMessage.user("hello", T0), T0);
