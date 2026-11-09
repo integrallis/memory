@@ -1,0 +1,54 @@
+{
+  "name": "cr-bench-prompt-rank",
+  "description": "The conflict-resolution cell under the benchmark's own FactConsolidation prompt (E80's protocol: facts + 3-hop narrated walk + supersede, k=40, 1000/100 chunks, 10-token cap, 8 FactConsolidation samples x 100 questions), with retrieved memories labelled Memory 1..k in retrieval rank order (what every cell before #77 read). Dataset pinned to the harness's revision; the A/B of #77.",
+  "competency": "Conflict_Resolution",
+  "server": {
+    "env": {
+      "MEMORY_FACTS": "true",
+      "MEMORY_GRAPH_HOPS": "3",
+      "MEMORY_EMBEDDER": "gemma",
+      "MEMORY_FACTS_MODEL": "gpt-4o-mini-2024-07-18"
+    },
+    "jvm": [
+      "-Xmx12g",
+      "-Dvectors.gguf.threads=3"
+    ],
+    "workers_by_box": {
+      "ccx33": 2,
+      "cpx62": 5,
+      "cpx51": 5
+    },
+    "ready_timeout_seconds": 900
+  },
+  "require": {
+    "facts": "true",
+    "factsModel": "gpt-4o-mini-2024-07-18",
+    "graphHops": "3",
+    "supersede": "true"
+  },
+  "preflight": [
+    "--arm",
+    "walk"
+  ],
+  "harness": [
+    "--prompt",
+    "bench",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--retrieve-num",
+    "40",
+    "--chunk-size",
+    "1000",
+    "--chunk-overlap",
+    "100",
+    "--max-answer-tokens",
+    "10",
+    "--max-questions",
+    "100",
+    "--store-workers",
+    "4",
+    "--graph-walk",
+    "--hit-order",
+    "rank"
+  ]
+}
