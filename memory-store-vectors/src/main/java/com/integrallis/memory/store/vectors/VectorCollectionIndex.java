@@ -286,10 +286,34 @@ public final class VectorCollectionIndex implements VectorIndex {
         openPersistent(storageRoot, recipe.dimension(), recipe), recipe.dimension());
   }
 
+  /**
+   * Generation directories kept on disk: the current one and one predecessor, which is vectors'
+   * crash-recovery walk-back window (#329). A current generation that fails its checksums on open
+   * is skipped for the one before it; with both damaged the collection does not open, and the
+   * records are rebuilt from the document store ({@link #rebuildIn} then {@code reindex}).
+   */
+  static final int RETAINED_GENERATIONS = 2;
+
+  /**
+   * How often vectors' pruner deletes generation directories older than the retention window.
+   *
+   * <p>Every commit with staged work writes a whole new generation, and before this nothing ever
+   * deleted one: 304 directories and 1.47 GB at 10^3 records (#339). The pruner is vectors' own
+   * ({@code VectorCollectionBuilder.backgroundCompaction}): it never deletes a generation a reader
+   * still holds, and on open it also reclaims what earlier processes left. Between ticks a burst of
+   * commits can briefly hold more than {@link #RETAINED_GENERATIONS}.
+   */
+  static final java.time.Duration PRUNE_INTERVAL = java.time.Duration.ofSeconds(1);
+
   private static VectorCollection openPersistent(
       Path storageRoot, int dimension, EmbeddingRecipe recipe) {
     var builder =
-        VectorCollection.builder().dimension(dimension).metric(METRIC).storagePath(storageRoot);
+        VectorCollection.builder()
+            .dimension(dimension)
+            .metric(METRIC)
+            .storagePath(storageRoot)
+            .backgroundCompaction(PRUNE_INTERVAL)
+            .retainGenerations(RETAINED_GENERATIONS);
     if (recipe != null) {
       builder.embeddingRecipe(recipe);
     }
