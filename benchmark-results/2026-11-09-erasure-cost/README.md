@@ -18,7 +18,7 @@ the whole store:
 - `FileDocumentStore.compact` writes every live entry to `<log>.compact`, forces it, renames it over
   the log and forces the directory, holding the store's own write lock throughout;
 - `VectorCollectionIndex.compact` commits, runs `collection.compact()` (a new generation of the
-  live documents, graph included), then deletes every other generation directory.
+  live documents), then deletes every other generation directory.
 
 The PR states the cost is unmeasured and grows with the store, not the segment. The owner asked
 for it to be timed before merging. This run measures:
@@ -109,9 +109,16 @@ not be the ones measured). It then starts three paced load threads on the kept s
 max(2, S/10) segments, never erased):
 
 - **memory writer:** `Memory.remember` (admission: exact dedup, contradiction check, semantic dedup,
-  then the write), unique text, 10 operations per second target;
-- **session writer:** `Memory.append` to a session that rolls over every 20 turns, 10 per second;
-- **reader:** `Memory.recall(..., k=10, any filter, touch=true)`, 10 per second.
+  then the write), unique text, 10 operations per second target (2 at `large`);
+- **session writer:** `Memory.append` to a session that rolls over every 20 turns, 10 per second
+  (2 at `large`);
+- **reader:** `Memory.recall(..., k=10, any filter, touch=true)`, 10 per second (2 at `large`).
+
+The rate is lower at `large` because of what the pilot's disk numbers showed (below, "Changes
+after the pilot"): every memory write and every touching recall commits a whole new vector
+generation, so the load rate decides how fast the baseline, which never deletes a generation,
+fills the disk. Before each erasure the runner checks free space and stops erasing, recording
+`aborted`, below 20 GB.
 
 Pacing is closed loop: the next operation is due one period after the last was due, or when the
 last one ends if later. An operation blocked behind an erasure is charged its own wait. The smoke
@@ -135,7 +142,9 @@ Percentiles are nearest-rank.
 - **Writer stall:** for each erasure, the longest `end - start` of any operation of that writer
   whose interval overlaps `[t0, t1]`; then p50, p95 and max of that over erasures. Reported
   separately for the memory writer and the session writer, with the number of erasures that any
-  operation overlapped.
+  operation overlapped. Also reported: the **stall excess**, the same per-erasure maximum less that
+  thread's quiet p95, which is the part the erasure added on top of what the load costs anyway. The
+  decision rule reads the raw stall, which is what a writer experiences.
 - **Recall during erasure:** `end - start` of reader operations overlapping any erasure window,
   p50 and p95, beside the same for reader operations outside every window (after a 2 s warm-up).
 - **Quiet latencies:** each thread's `end - start` outside every erasure window, p50 and p95, and
@@ -154,7 +163,12 @@ Percentiles are nearest-rank.
 - no failed erasure and no failed load operation in either arm;
 - the `rewrite` arm leaves **zero** residue occurrences, and the `baseline` arm leaves some — the
   effect check that the two jars are what they say they are;
-- neither arm's writers are `saturated` in the decision cell.
+- every planned erasure ran (no `aborted` on low disk) in both arms.
+
+A load thread whose quiet p95 exceeds its period is reported as `saturated`. It is not a gate: the
+pacing is closed loop, so a slow thread builds no backlog, and the pilot showed that the memory
+writer and the touching reader cannot reach 10 Hz even on a 1,000-record store, because each of
+their operations commits a full vector generation.
 
 ## Decision rule (PROPOSED, owner to confirm before data)
 
@@ -189,9 +203,10 @@ documented store-size ceiling and building #328 next is the alternative to holdi
 
 ## What this run cannot test (no data, not no effect)
 
-- **Real embeddings.** Synthetic random vectors carry no cluster structure. The vector compaction
-  rebuilds a graph over them; whether graph construction is slower or faster on real embeddings is
-  not measured here.
+- **Real embeddings.** Synthetic random vectors carry no cluster structure. With the default `FLAT`
+  index, compaction copies vectors rather than building a graph, so this should not move the
+  erasure cost; recall latency over a flat scan does not depend on the vectors' values either. An
+  HNSW-configured collection is not measured.
 - **A long-lived store's generations.** The fixture's collection is built in one commit. On `main`
   a running server adds a generation per write and never deletes one (#325 follow-ups), so the
   baseline's disk numbers understate what a long-lived `main` store holds, and the `rewrite` arm's
@@ -220,6 +235,34 @@ WORK=/tmp/erasure-work ./run.sh prepare
 Box operations follow the bench-box routine (control record before provisioning, firewall from
 the operator address only, `delete-by` label, delete and re-audit after). Raw artifacts land in
 `raw/box/`; `raw/smoke-laptop/` holds the pilot, which is a harness check and nothing else.
+
+## Changes after the pilot, before any measured run
+
+The smoke pilot (laptop, 1000x10 and 1000x100, both arms) ran the harness end to end. Its
+timings are not results. What it changed in this protocol, all before any box run:
+
+1. **Load pacing became closed loop.** An open-loop schedule at 10 Hz fell behind on the laptop
+   before any erasure ran.
+2. **The saturation gate became a report.** See "Validity gates".
+3. **Stall excess was added** beside the raw stall.
+4. **A free-space guard and a lower `large` rate were added**, because of the disk numbers. These
+   are byte counts from the pilot's artifacts, not timings:
+   - each generation directory of the fixture's vector collection holds `idmap.bin`,
+     `manifest.bin`, `metadata.bin` and `vectors.bin` (1000 x 768 x 4 = 3,072,000 bytes), and no
+     graph file: memory opens the collection with the vectors builder's default index type, which
+     is `FLAT` in vectors-db 0.1.32 (`javap -c` on `VectorCollectionBuilder.<init>`: `getstatic
+     IndexType.FLAT`, `putfield indexType`);
+   - after one baseline run of 1000x10 the collection held 289 generation directories and
+     1,388,069,114 bytes, from 3,532,701 bytes and 2 generations before it
+     (`raw/smoke-laptop/1000x10/baseline/run.json`, `disk_before`, `disk_after`).
+
+   So on `main` today **every write and every touching recall rewrites the whole vector
+   collection** as a new generation and keeps the old one. At 10^6 records that is about 3 GB of
+   `vectors.bin` per commit. This bears on the question: the vector part of #325's erasure cost is
+   one more full-collection commit of the kind every write already makes; what #325 adds that
+   writes do not is the two log rewrites, the deletion of old generations, and holding
+   `MemoryStore`'s write lock across all of it. (#325's description mentions "the graph merge";
+   with `FLAT` there is no graph.)
 
 ## Pilot and projection
 
