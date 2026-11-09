@@ -99,17 +99,17 @@ def main():
         def json(self):
             return {"data": SERVER_CONFIG}
 
-    original = rmb.requests.get
-    rmb.requests.get = lambda url, params=None, timeout=None, headers=None: seen.append((url, params)) or Response()
+    original = rmb.server_auth.requests.get
+    rmb.server_auth.requests.get = lambda url, params=None, timeout=None, headers=None, **_: seen.append((url, params)) or Response()
     try:
         client = rmb.MemoryServerClient.__new__(rmb.MemoryServerClient)
-        client.base_url = "http://server"
+        client.base_url = "https://server"
         client.config()
         client.config("Conflict_Resolution", "bench_0")
     finally:
-        rmb.requests.get = original
-    assert seen == [("http://server/api/v1/config", None),
-                    ("http://server/api/v1/config", {"namespace": "Conflict_Resolution", "userId": "bench_0"})], seen
+        rmb.server_auth.requests.get = original
+    assert seen == [("https://server/api/v1/config", None),
+                    ("https://server/api/v1/config", {"namespace": "Conflict_Resolution", "userId": "bench_0"})], seen
 
     # Every runner that writes a memory-server result writes the block into it: a helper nobody
     # calls is the declaration-without-effect failure this record exists to prevent.

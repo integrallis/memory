@@ -38,7 +38,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
 import nltk
-import requests
 import tiktoken
 from datasets import load_dataset
 
@@ -452,13 +451,13 @@ class MemoryServerClient:
         warming up, after the runner's own /config check had already passed."""
         for attempt in range(attempts):
             try:
-                status = requests.get(f"{self.base_url}/api/v1/memories/types",
-                                      headers=server_auth.headers(), timeout=5).status_code
+                status = server_auth.get(f"{self.base_url}/api/v1/memories/types",
+                                         timeout=5).status_code
                 if status == 200:
                     return True
                 if status == 401:  # not warm-up: the token is missing or wrong, and stays so (#187)
                     raise SystemExit(f"server at {self.base_url} refused the request (401): "
-                                     f"memory-server auth was {server_auth.source()}")
+                                     f"memory-server auth was {server_auth.source(self.base_url)}")
             except server_auth.NoToken:
                 raise
             except SystemExit:
@@ -489,8 +488,8 @@ class MemoryServerClient:
             payload["occurredAt"] = (
                 DOC_EPOCH + timedelta(seconds=position)
             ).isoformat().replace("+00:00", "Z")
-        response = requests.post(
-            f"{self.base_url}/api/v1/memories", json=payload, headers=server_auth.headers(), timeout=1800
+        response = server_auth.post(
+            f"{self.base_url}/api/v1/memories", json=payload, timeout=1800
         )
         response.raise_for_status()
         return response.json().get("data", {}).get("id")
@@ -514,8 +513,8 @@ class MemoryServerClient:
             "enableMacroAttention": False,
         }
         search_start = time.time()
-        response = requests.post(
-            f"{self.base_url}/api/v1/memories/search", json=payload, headers=server_auth.headers(), timeout=600
+        response = server_auth.post(
+            f"{self.base_url}/api/v1/memories/search", json=payload, timeout=600
         )
         self.last_search_ms = round(1000 * (time.time() - search_start), 1)
         self.search_ms.append(self.last_search_ms)
@@ -523,10 +522,9 @@ class MemoryServerClient:
         return response.json().get("data", [])
 
     def consolidate(self, user_id, namespace):
-        response = requests.post(
+        response = server_auth.post(
             f"{self.base_url}/api/v1/memories/consolidate",
             json={"userId": user_id, "namespace": namespace},
-            headers=server_auth.headers(),
             timeout=600,
         )
         response.raise_for_status()
@@ -545,8 +543,8 @@ class MemoryServerClient:
                 "mode": "HYBRID",
             }
             search_start = time.time()
-            response = requests.post(
-                f"{self.base_url}/api/v1/memories/search", json=payload, headers=server_auth.headers(), timeout=600
+            response = server_auth.post(
+                f"{self.base_url}/api/v1/memories/search", json=payload, timeout=600
             )
             self.last_search_ms = round(1000 * (time.time() - search_start), 1)
             self.search_ms.append(self.last_search_ms)
@@ -559,8 +557,8 @@ class MemoryServerClient:
         shrug: a jar old enough to lack it is a jar old enough to lack the stage under test.
         With a scope, the server adds that scope's stored construction (#55)."""
         params = {"namespace": namespace, "userId": user_id} if user_id else None
-        response = requests.get(f"{self.base_url}/api/v1/config", params=params,
-                                headers=server_auth.headers(), timeout=30)
+        response = server_auth.get(f"{self.base_url}/api/v1/config", params=params,
+                                   timeout=30)
         if response.status_code == 404:
             raise SystemExit(
                 "FATAL: the server has no /api/v1/config endpoint, so this build predates "
@@ -572,10 +570,9 @@ class MemoryServerClient:
 
     def rebuild_trunks(self, user_id, namespace):
         """Compact this segment's claims into trunks; returns the ids written."""
-        response = requests.post(
+        response = server_auth.post(
             f"{self.base_url}/api/v1/memories/trunks",
             json={"userId": user_id, "namespace": namespace},
-            headers=server_auth.headers(),
             timeout=900,
         )
         response.raise_for_status()
@@ -584,7 +581,7 @@ class MemoryServerClient:
     def search_trunks(self, query, user_id, namespace, limit=10):
         """Trunks come back through the ordinary type-filtered search, not a bespoke path."""
         search_start = time.time()
-        response = requests.post(
+        response = server_auth.post(
             f"{self.base_url}/api/v1/memories/search",
             json={
                 "query": query,
@@ -594,7 +591,6 @@ class MemoryServerClient:
                 "limit": limit,
                 "mode": "HYBRID",
             },
-            headers=server_auth.headers(),
             timeout=600,
         )
         self.last_search_ms = round(1000 * (time.time() - search_start), 1)
@@ -610,7 +606,7 @@ class MemoryServerClient:
         (answer in the top ten, over all questions) 3 hops beats 2 by 8 and 13 points. A fourth
         hop adds little and costs a much larger neighbourhood.
         """
-        response = requests.post(
+        response = server_auth.post(
             f"{self.base_url}/api/v1/memories/walk",
             json={
                 "userId": user_id,
@@ -618,7 +614,6 @@ class MemoryServerClient:
                 "query": query,
                 "maxHops": max_hops,
             },
-            headers=server_auth.headers(),
             timeout=600,
         )
         response.raise_for_status()

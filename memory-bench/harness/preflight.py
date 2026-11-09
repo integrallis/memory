@@ -26,7 +26,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-import requests
 import server_auth
 import tiktoken
 from datasets import load_dataset
@@ -73,7 +72,7 @@ def main():
     # ---------------------------------------------------------------- 1
     stage(1, "the server is the build this arm claims to measure")
     try:
-        cfg = requests.get(f"{args.base_url}/api/v1/config", headers=server_auth.headers(), timeout=30)
+        cfg = server_auth.get(f"{args.base_url}/api/v1/config", timeout=30)
     except Exception as exc:
         check("/config reachable", False, str(exc))
         return finish()
@@ -82,7 +81,7 @@ def main():
         return finish()
     if cfg.status_code == 401:
         check("/config accepts the harness's API token (#187)", False,
-              f"401; memory-server auth was {server_auth.source()}")
+              f"401; memory-server auth was {server_auth.source(args.base_url)}")
         return finish()
     cfg = cfg.json().get("data", {})
     print("       " + "  ".join(f"{k}={v}" for k, v in cfg.items() if v != ""))
@@ -162,7 +161,7 @@ def main():
 
     def store(item):
         position, chunk = item
-        r = requests.post(f"{args.base_url}/api/v1/memories", headers=server_auth.headers(), timeout=1800, json={
+        r = server_auth.post(f"{args.base_url}/api/v1/memories", timeout=1800, json={
             "text": chunk, "memoryType": "semantic", "authority": "IMPORT", "userId": user, "namespace": "preflight",
             "occurredAt": (DOC_EPOCH + timedelta(seconds=position)).isoformat().replace("+00:00", "Z")})
         r.raise_for_status()
@@ -177,8 +176,8 @@ def main():
     build = 0.0
     if args.arm == "trunk":
         t0 = time.time()
-        r = requests.post(f"{args.base_url}/api/v1/memories/trunks", headers=server_auth.headers(), timeout=1800,
-                          json={"userId": user, "namespace": "preflight"})
+        r = server_auth.post(f"{args.base_url}/api/v1/memories/trunks", timeout=1800,
+                             json={"userId": user, "namespace": "preflight"})
         r.raise_for_status()
         build = time.time() - t0
         check(f"built {len(r.json().get('data', []) or [])} trunks", True, f"{build:.0f}s")
@@ -193,7 +192,7 @@ def main():
     # sample was stored these fields were empty by construction; after it they are the effect, not
     # the declaration. A facts arm whose extractor failed every call -- a misspelled snapshot id,
     # a revoked key -- stored every chunk whole and would run for hours reporting facts=true.
-    cfg = requests.get(f"{args.base_url}/api/v1/config", headers=server_auth.headers(), timeout=30).json().get("data", {})
+    cfg = server_auth.get(f"{args.base_url}/api/v1/config", timeout=30).json().get("data", {})
     if cfg.get("facts") == "true":
         check("extractor made calls that succeeded", cfg.get("factsCallFailures") == "0",
               f"factsCallFailures={cfg.get('factsCallFailures')!r}")
@@ -221,8 +220,8 @@ def main():
         payload = {"query": q, "userId": user, "namespace": "preflight", "limit": 3, "mode": "HYBRID"}
         if mtype:
             payload["memoryType"] = mtype
-        hits = requests.post(f"{args.base_url}/api/v1/memories/search", json=payload,
-                             headers=server_auth.headers(), timeout=600).json().get("data", []) or []
+        hits = server_auth.post(f"{args.base_url}/api/v1/memories/search", json=payload,
+                                timeout=600).json().get("data", []) or []
         present = any(gold.lower() in (h.get("text", "") or "").lower() for h in hits)
         print(f"\n       Q: {q[:88]}")
         print(f"       GOLD: {gold!r}   gold in top-3: {present}")
@@ -236,7 +235,7 @@ def main():
     # ---------------------------------------------------------------- 5
     stage(5, "the store believes the LATER statement where the source corrects itself")
     # FactConsolidation numbers its statements; the higher number is the correction.
-    hits = requests.post(f"{args.base_url}/api/v1/memories/search", headers=server_auth.headers(), timeout=600, json={
+    hits = server_auth.post(f"{args.base_url}/api/v1/memories/search", timeout=600, json={
         "query": sample["questions"][0], "userId": user, "namespace": "preflight",
         "limit": 5, "mode": "HYBRID"}).json().get("data", []) or []
     narrated = [h for h in hits if "[until" in (h.get("text", "") or "")]

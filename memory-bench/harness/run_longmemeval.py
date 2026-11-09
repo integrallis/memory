@@ -203,7 +203,7 @@ def store_turn(client, text, user_id, session_id, occurred_at):
     }
     if occurred_at is not None:
         payload["occurredAt"] = occurred_at.isoformat().replace("+00:00", "Z")
-    response = requests.post(f"{client.base_url}/api/v1/memories", json=payload, headers=server_auth.headers(), timeout=1800)
+    response = server_auth.post(f"{client.base_url}/api/v1/memories", json=payload, timeout=1800)
     response.raise_for_status()
     return response.json().get("data", {}).get("id")
 
