@@ -27,6 +27,7 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.store.embedded.FileDocumentStore;
 import com.integrallis.memory.store.embedded.FileErasureLedger;
 import java.nio.file.Files;
@@ -41,7 +42,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -73,7 +78,7 @@ class AsyncErasurePurgeTest {
 
   private static final Instant T0 = Instant.parse("2026-11-09T12:00:00Z");
 
-  /** A clock the test moves. */
+  /** A clock the test moves, forwards or backwards. */
   static final class MovableClock extends Clock {
     private volatile Instant now;
 
@@ -155,14 +160,19 @@ class AsyncErasurePurgeTest {
   }
 
   private static MemoryRecord record(
-      Memory memory, MemoryScope scope, String id, String text, String subject) {
+      MemoryScope scope, String id, String text, String subject, Instant at) {
     return MemoryRecord.create(
         id,
         scope,
         MemoryType.SEMANTIC.id(),
         text,
         Map.of("subject", subject, "predicate", "note", "authority", "HUMAN"),
-        memory.now());
+        at);
+  }
+
+  private static MemoryRecord record(
+      Memory memory, MemoryScope scope, String id, String text, String subject) {
+    return record(scope, id, text, subject, memory.now());
   }
 
   private static void write(
@@ -208,7 +218,7 @@ class AsyncErasurePurgeTest {
 
   /**
    * Riley's memory and session survive. A session idles out after an hour, so once the clock has
-   * moved further its staged memory is checked in the session store directly, expired or not.
+   * moved further the staged memory is checked in the session store directly, expired or not.
    */
   private void assertRileyIntact(Memory memory) {
     assertThat(memory.engine().records(RILEY))
@@ -228,6 +238,10 @@ class AsyncErasurePurgeTest {
         .allSatisfy(entry -> assertThat(entry.outcome().name()).isEqualTo("EXCISED"));
   }
 
+  private PurgeStatus status(Memory memory) {
+    return memory.erasureStatus("acme", "DSAR-317").orElseThrow().purgeStatus();
+  }
+
   @Test
   void anErasureHidesAtOnceIsPendingWithItsBytesOnDiskAndThePassPurgesThem() throws Exception {
     try (var opened = new Opened()) {
@@ -240,31 +254,30 @@ class AsyncErasurePurgeTest {
       assertThat(certificate.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
       assertThat(certificate.purgeDeadline()).isEqualTo(T0.plus(Duration.ofHours(24)));
       assertThat(certificate.purgedAt()).isEmpty();
+      assertThat(certificate.segmentEpoch()).isEqualTo(1);
       assertThat(certificate.journalEntriesRedacted()).isPresent();
       assertJordanHidden(memory);
       assertRileyIntact(memory);
       // Hidden, not yet purged: the bytes are still in the files, as the certificate says.
       assertThat(erasedOnDisk()).as("after erasure, before the pass").isNotEmpty();
-      assertThat(memory.erasureStatus("DSAR-317").orElseThrow().purgeStatus())
-          .isEqualTo(PurgeStatus.PENDING);
+      assertThat(status(memory)).isEqualTo(PurgeStatus.PENDING);
 
       clock.advance(Duration.ofHours(23));
-      var purged = memory.erasurePurge().runNow();
+      var purged = memory.purgePending();
 
       assertThat(purged).hasSize(1);
       assertThat(erasedOnDisk()).as("after the pass").isEmpty();
       assertKeptOnDisk();
-      var status = memory.erasureStatus("DSAR-317").orElseThrow();
-      assertThat(status.purgeStatus()).isEqualTo(PurgeStatus.PURGED);
-      assertThat(status.purgedAt()).contains(T0.plus(Duration.ofHours(23)));
-      assertThat(status.purgedLate()).isFalse();
+      var after = memory.erasureStatus("acme", "DSAR-317").orElseThrow();
+      assertThat(after.purgeStatus()).isEqualTo(PurgeStatus.PURGED);
+      assertThat(after.purgedAt()).contains(T0.plus(Duration.ofHours(23)));
+      assertThat(after.purgedLate()).isFalse();
       assertJordanHidden(memory);
     }
     try (var reopened = new Opened()) {
       assertRileyIntact(reopened.memory);
       assertJordanHidden(reopened.memory);
-      assertThat(reopened.memory.erasureStatus("DSAR-317").orElseThrow().purgeStatus())
-          .isEqualTo(PurgeStatus.PURGED);
+      assertThat(status(reopened.memory)).isEqualTo(PurgeStatus.PURGED);
       assertThat(erasedOnDisk()).isEmpty();
     }
   }
@@ -289,7 +302,7 @@ class AsyncErasurePurgeTest {
       assertThat(opened.journal.rewrites()).isZero();
       assertThat(memory.erasurePurge().pending()).hasSize(25);
 
-      var purged = memory.erasurePurge().runNow();
+      var purged = memory.purgePending();
 
       assertThat(purged).hasSize(25);
       assertThat(opened.memories.compactions()).isEqualTo(1);
@@ -298,48 +311,49 @@ class AsyncErasurePurgeTest {
       assertThat(memory.erasurePurge().passes()).isEqualTo(1);
       assertThat(memory.erasurePurge().pending()).isEmpty();
       // A pass with nothing pending rewrites nothing.
-      assertThat(memory.erasurePurge().runNow()).isEmpty();
+      assertThat(memory.purgePending()).isEmpty();
       assertThat(opened.memories.compactions()).isEqualTo(1);
     }
   }
 
+  /**
+   * A crash during a rewrite, between the complete temporary file and the rename: the old log is
+   * left whole and the temporary file beside it, as a crash would leave them. Nothing is certified
+   * purged, the other stores are still rewritten, every file reopens, and the next pass purges.
+   */
   @Test
-  void aCrashMidPurgeLosesNoPendingPurgeAndLeavesNoTornFile() throws Exception {
+  void aCrashDuringARewriteLosesNoPendingPurgeAndLeavesNoTornFile() throws Exception {
+    byte[] logBefore;
     try (var opened = new Opened()) {
       var memory = opened.memory;
       writeBoth(memory);
       memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
-      // The pass dies after the built-in stores were rewritten and before the ledger records
-      // anything purged, the way a crash at that point would stop it.
-      memory
-          .erasurePurge()
-          .addStep(
-              "crash",
-              () -> {
-                throw new IllegalStateException("simulated crash mid-purge");
-              });
+      logBefore = Files.readAllBytes(directory.resolve("memories.log"));
+      opened.memories.compactionHooks(
+          () -> {},
+          () -> {
+            throw new IllegalStateException("simulated crash before the rename");
+          });
 
-      assertThatThrownBy(() -> memory.erasurePurge().runNow())
-          .hasMessageContaining("simulated crash");
+      assertThatThrownBy(memory::purgePending).hasMessageContaining("simulated crash");
 
-      assertThat(memory.erasureStatus("DSAR-317").orElseThrow().purgeStatus())
-          .isEqualTo(PurgeStatus.PENDING);
-    }
-    // No temporary file of a rewrite is left behind, and every file opens again.
-    try (var files = Files.list(directory)) {
-      assertThat(files.map(p -> p.getFileName().toString()))
-          .noneMatch(name -> name.endsWith(".compact") || name.endsWith(".redacting"));
+      assertThat(status(memory)).isEqualTo(PurgeStatus.PENDING);
+      assertThat(Files.readAllBytes(directory.resolve("memories.log"))).isEqualTo(logBefore);
+      assertThat(directory.resolve("memories.log.compact")).exists();
+      // One store failing does not hold the others back.
+      assertThat(opened.sessions.compactions()).isEqualTo(1);
+      assertThat(opened.journal.rewrites()).isEqualTo(1);
     }
     try (var reopened = new Opened()) {
       var memory = reopened.memory;
+      assertThat(directory.resolve("memories.log.compact")).doesNotExist();
       assertRileyIntact(memory);
       assertJordanHidden(memory);
-      assertThat(memory.erasurePurge().pending()).hasSize(1);
+      assertThat(status(memory)).isEqualTo(PurgeStatus.PENDING);
 
-      memory.erasurePurge().runNow();
+      memory.purgePending();
 
-      assertThat(memory.erasureStatus("DSAR-317").orElseThrow().purgeStatus())
-          .isEqualTo(PurgeStatus.PURGED);
+      assertThat(status(memory)).isEqualTo(PurgeStatus.PURGED);
       assertThat(erasedOnDisk()).isEmpty();
       assertKeptOnDisk();
     }
@@ -354,61 +368,132 @@ class AsyncErasurePurgeTest {
     // Restarted before the deadline: still pending, still hidden (the journal included), on disk.
     clock.advance(Duration.ofHours(2));
     try (var reopened = new Opened()) {
-      assertThat(reopened.memory.erasureStatus("DSAR-317").orElseThrow().purgeStatus())
-          .isEqualTo(PurgeStatus.PENDING);
+      assertThat(status(reopened.memory)).isEqualTo(PurgeStatus.PENDING);
       assertJordanHidden(reopened.memory);
       assertThat(erasedOnDisk()).isNotEmpty();
     }
     // Restarted after it: purged on start, and marked late.
     clock.advance(Duration.ofHours(23));
     try (var reopened = new Opened()) {
-      var status = reopened.memory.erasureStatus("DSAR-317").orElseThrow();
-      assertThat(status.purgeStatus()).isEqualTo(PurgeStatus.PURGED);
-      assertThat(status.purgedLate()).isTrue();
-      assertThat(status.purgedAt()).contains(T0.plus(Duration.ofHours(25)));
+      var after = reopened.memory.erasureStatus("acme", "DSAR-317").orElseThrow();
+      assertThat(after.purgeStatus()).isEqualTo(PurgeStatus.PURGED);
+      assertThat(after.purgedLate()).isTrue();
+      assertThat(after.purgedAt()).contains(T0.plus(Duration.ofHours(25)));
       assertThat(erasedOnDisk()).isEmpty();
       assertRileyIntact(reopened.memory);
     }
   }
 
+  /**
+   * A full restore of the directory from a backup taken before the erasure: the memory log, the
+   * session log, the journal (without its {@code EXCISED} line) and the attachments come back; the
+   * ledger is kept outside the restore. Open erases the segment again in every one of them, the
+   * erasure is pending again, and the next pass leaves none of it on disk, the journal included.
+   */
   @Test
-  void aRestoredBackupHoldingAnErasedSegmentIsErasedAgainOnOpen() throws Exception {
+  void aFullRestoreOfAnErasedSegmentIsErasedAgainOnOpenInEveryStoreTheJournalIncluded()
+      throws Exception {
     var backup = directory.resolve("backup");
     Files.createDirectories(backup);
+    var restored = List.of("memories.log", "sessions.log", "journal.ndjson", "attachments.log");
     try (var opened = new Opened()) {
       writeBoth(opened.memory);
     }
-    // A backup of the store files, taken before the erasure. The ledger is not in it.
-    for (var name : List.of("memories.log", "sessions.log")) {
+    for (var name : restored) {
       Files.copy(directory.resolve(name), backup.resolve(name));
     }
     clock.advance(Duration.ofMinutes(5));
     try (var opened = new Opened()) {
       opened.memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
-      opened.memory.erasurePurge().runNow();
+      opened.memory.purgePending();
+      assertThat(status(opened.memory)).isEqualTo(PurgeStatus.PURGED);
     }
-    // The backup is restored over the store files.
-    for (var name : List.of("memories.log", "sessions.log")) {
+    for (var name : restored) {
       Files.copy(
           backup.resolve(name), directory.resolve(name), StandardCopyOption.REPLACE_EXISTING);
     }
-    Files.walk(backup)
-        .sorted(java.util.Comparator.reverseOrder())
-        .forEach(p -> p.toFile().delete());
+    try (var files = Files.walk(backup)) {
+      files.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+    }
+    assertThat(DiskScan.find(directory, ERASED_SUBJECT))
+        .as("the restored journal names the subject again")
+        .anySatisfy(hit -> assertThat(hit).startsWith("journal.ndjson"));
     clock.advance(Duration.ofMinutes(5));
     try (var reopened = new Opened()) {
       var memory = reopened.memory;
       assertJordanHidden(memory);
       assertRileyIntact(memory);
-      // Erased again, so pending again, with a fresh deadline.
-      var status = memory.erasureStatus("DSAR-317").orElseThrow();
-      assertThat(status.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
-      assertThat(status.purgeDeadline()).isEqualTo(clock.instant().plus(Duration.ofHours(24)));
+      var again = memory.erasureStatus("acme", "DSAR-317").orElseThrow();
+      assertThat(again.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
+      assertThat(again.purgeDeadline()).isEqualTo(clock.instant().plus(Duration.ofHours(24)));
 
-      memory.erasurePurge().runNow();
+      memory.purgePending();
 
       assertThat(erasedOnDisk()).isEmpty();
       assertKeptOnDisk();
+      assertThat(status(memory)).isEqualTo(PurgeStatus.PURGED);
+    }
+  }
+
+  /**
+   * The guard decides by the epoch the store stamped, not by any timestamp: a record replayed into
+   * the erased segment after the erasure with a transaction time a month earlier, and a record
+   * written after the clock was stepped back past the erasure, both survive a restart.
+   */
+  @Test
+  void aBackdatedRecordAndAClockSteppedBackDoNotFoolTheRestoreGuard() {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      writeBoth(memory);
+      memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
+      memory.remember(
+          JORDAN_SELF,
+          record(
+              JORDAN,
+              "replayed",
+              "Replayed with an old date",
+              "jordan",
+              T0.minus(Duration.ofDays(30))));
+      clock.advance(Duration.ofDays(-2));
+      memory.remember(
+          JORDAN_SELF,
+          record(memory, JORDAN, "stepped", "Written on a clock stepped back", "jordan"));
+      memory.purgePending();
+    }
+    try (var reopened = new Opened()) {
+      assertThat(reopened.memory.engine().records(JORDAN))
+          .extracting(MemoryRecord::content)
+          .containsExactlyInAnyOrder(
+              "Replayed with an old date", "Written on a clock stepped back");
+      assertThat(status(reopened.memory)).isEqualTo(PurgeStatus.PURGED);
+    }
+  }
+
+  /**
+   * Write-ahead: the pending ledger entry and the new epoch are durable before the deletions. A
+   * crash right after them (simulated by beginning the erasure and closing without deleting) leaves
+   * the obligation: on start the guard deletes everything stamped below the epoch, and the pass
+   * purges it.
+   */
+  @Test
+  void aCrashBetweenTheWriteAheadEntryAndTheDeletionsLeavesTheObligation() {
+    try (var opened = new Opened()) {
+      writeBoth(opened.memory);
+      opened.memory.engine().beginErasure(JORDAN, "DSAR-317", clock.instant(), "jordan");
+      // Crash: nothing deleted.
+      assertThat(opened.memory.engine().records(JORDAN)).isNotEmpty();
+    }
+    try (var reopened = new Opened()) {
+      var memory = reopened.memory;
+      assertThat(memory.engine().records(JORDAN)).isEmpty();
+      assertThat(memory.sessions().listSessions(JORDAN)).isEmpty();
+      assertThat(status(memory)).isEqualTo(PurgeStatus.PENDING);
+      assertRileyIntact(memory);
+
+      memory.purgePending();
+
+      assertThat(erasedOnDisk()).doesNotContainKeys(ERASED_MEMORY, ERASED_TURN, ERASED_STAGED);
+      assertThat(status(memory)).isEqualTo(PurgeStatus.PURGED);
     }
   }
 
@@ -416,70 +501,206 @@ class AsyncErasurePurgeTest {
   void theRestoreGuardKeepsWhatTheSegmentGainedAfterItsErasure() {
     try (var opened = new Opened()) {
       writeBoth(opened.memory);
-      clock.advance(Duration.ofMinutes(1));
       opened.memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
-      clock.advance(Duration.ofMinutes(1));
       opened.memory.remember(
           JORDAN_SELF,
           record(opened.memory, JORDAN, "after", "Written after the erasure", "jordan"));
+      opened.memory.append(
+          JORDAN_SELF,
+          JORDAN.withSession("chat-2"),
+          MemoryMessage.user("A later turn", clock.instant()));
     }
     try (var reopened = new Opened()) {
       assertThat(reopened.memory.engine().records(JORDAN))
           .extracting(MemoryRecord::content)
           .containsExactly("Written after the erasure");
-      assertThat(reopened.memory.erasureStatus("DSAR-317").orElseThrow().purgeStatus())
-          .isEqualTo(PurgeStatus.PENDING);
+      assertThat(reopened.memory.sessions().listSessions(JORDAN)).containsExactly("chat-2");
+      assertThat(status(reopened.memory)).isEqualTo(PurgeStatus.PENDING);
     }
   }
 
   /**
-   * The pass does not hold the store's write lock: a memory remembered and a turn appended from
-   * another thread while the pass runs complete without waiting for it and survive a restart, and
-   * the erased bytes are still gone. The write is made from a purge step, which runs inside the
-   * pass after the store rewrites.
+   * The pass does not hold the store's write lock, and each log and the journal compact
+   * copy-on-write: writes made on another thread between a rewrite's snapshot and its swap, in the
+   * memory log, the session log and the journal, complete without waiting and survive the swap and
+   * a restart, while the erased bytes are gone.
    */
   @Test
-  void writesDuringThePassCompleteAndSurvive() throws Exception {
+  void writesBetweenSnapshotAndSwapCompleteAndSurvive() throws Exception {
+    var writer = Executors.newSingleThreadExecutor();
     try (var opened = new Opened()) {
       var memory = opened.memory;
       writeBoth(memory);
       memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
-      var writer = java.util.concurrent.Executors.newSingleThreadExecutor();
-      try {
-        memory
-            .erasurePurge()
-            .addStep(
-                "concurrent writer",
-                () -> {
-                  var done =
-                      writer.submit(
-                          () -> {
-                            memory.remember(
-                                RILEY_SELF,
-                                record(memory, RILEY, "mid", "Written during the purge", "Riley"));
-                            memory.append(
-                                RILEY_SELF,
-                                RILEY.withSession("chat-2"),
-                                MemoryMessage.user("A turn during the purge", memory.now()));
-                          });
-                  try {
-                    done.get(10, java.util.concurrent.TimeUnit.SECONDS);
-                  } catch (Exception e) {
-                    throw new AssertionError("a write waited for the purge pass", e);
-                  }
-                });
+      var landed = new ArrayList<String>();
+      Runnable rememberMidSwap =
+          () ->
+              runOn(
+                  writer,
+                  () -> {
+                    memory.remember(
+                        RILEY_SELF,
+                        record(memory, RILEY, "mid-log", "Remembered mid-compaction", "Riley"));
+                    landed.add("memories");
+                  });
+      Runnable appendMidSwap =
+          () ->
+              runOn(
+                  writer,
+                  () -> {
+                    memory.append(
+                        RILEY_SELF,
+                        RILEY.withSession("chat-2"),
+                        MemoryMessage.user("Appended mid-compaction", memory.now()));
+                    landed.add("sessions");
+                  });
+      Runnable journalMidSwap =
+          () ->
+              runOn(
+                  writer,
+                  () -> {
+                    memory.remember(
+                        RILEY_SELF,
+                        record(memory, RILEY, "mid-journal", "Journalled mid-rewrite", "Riley"));
+                    landed.add("journal");
+                  });
+      opened.memories.compactionHooks(rememberMidSwap, () -> {});
+      opened.sessions.compactionHooks(appendMidSwap, () -> {});
+      opened.journal.purgeHooks(journalMidSwap);
 
-        assertThat(memory.purgePending()).hasSize(1);
-      } finally {
-        writer.shutdownNow();
-      }
+      assertThat(memory.purgePending()).hasSize(1);
+
+      assertThat(landed).containsExactlyInAnyOrder("memories", "sessions", "journal");
       assertThat(erasedOnDisk()).isEmpty();
+      assertThat(memory.engine().journalEntries(RILEY).orElseThrow())
+          .anySatisfy(entry -> assertThat(entry.recordId()).contains("mid-journal"));
+    } finally {
+      writer.shutdownNow();
     }
     try (var reopened = new Opened()) {
       assertThat(reopened.memory.engine().records(RILEY))
           .extracting(MemoryRecord::content)
-          .containsExactlyInAnyOrder(KEPT_MEMORY, "Written during the purge");
-      assertThat(DiskScan.find(directory, "A turn during the purge")).isNotEmpty();
+          .contains(KEPT_MEMORY, "Remembered mid-compaction", "Journalled mid-rewrite");
+      assertThat(reopened.memory.sessions().listSessions(RILEY)).contains("chat-2");
+      assertThat(reopened.memory.engine().journalEntries(RILEY).orElseThrow())
+          .anySatisfy(entry -> assertThat(entry.recordId()).contains("mid-journal"));
+    }
+  }
+
+  private static void runOn(java.util.concurrent.ExecutorService thread, Runnable write) {
+    try {
+      thread.submit(write).get(10, TimeUnit.SECONDS);
+    } catch (Exception e) {
+      throw new AssertionError("a write waited for the purge pass", e);
+    }
+  }
+
+  /**
+   * One lock order: the purge lock before a segment's session exclusion. Erasing while holding the
+   * exclusion would reverse it and could deadlock against a pass and another erasure, so it is
+   * refused; deployment stores erase through {@code alsoErase} instead, inside the right order.
+   */
+  @Test
+  @Timeout(60)
+  void eraseInsideTheSegmentsExclusionIsRefusedAndConcurrentErasuresAndPassesFinish()
+      throws Exception {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      writeBoth(memory);
+      assertThatThrownBy(
+              () ->
+                  memory
+                      .sessions()
+                      .exclusive(
+                          JORDAN.segment(), () -> memory.erase(JORDAN_SELF, JORDAN, "DSAR-317")))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("lock order");
+
+      var threads = Executors.newFixedThreadPool(3);
+      try {
+        var futures = new ArrayList<java.util.concurrent.Future<?>>();
+        for (var i = 0; i < 20; i++) {
+          var n = i;
+          var scope = MemoryScope.of("acme", "u" + n);
+          var who = Principal.user("u" + n, "acme");
+          memory.remember(who, record(memory, scope, "m" + n, "memory " + n, "u" + n));
+          futures.add(
+              threads.submit(
+                  () ->
+                      memory.erase(
+                          who,
+                          scope,
+                          "R" + n,
+                          // The old controller's pattern, now inside the erasure's order.
+                          begun -> memory.sessions().exclusive(scope.segment(), () -> null))));
+          futures.add(threads.submit(memory::purgePending));
+        }
+        for (var future : futures) {
+          try {
+            future.get(30, TimeUnit.SECONDS);
+          } catch (java.util.concurrent.TimeoutException deadlocked) {
+            throw new AssertionError("an erasure or a pass did not finish: deadlock", deadlocked);
+          }
+        }
+      } finally {
+        threads.shutdownNow();
+      }
+    }
+  }
+
+  @Test
+  @Timeout(60)
+  void closeWaitsForARunningPass() throws Exception {
+    var finished = new AtomicBoolean();
+    var started = new java.util.concurrent.CountDownLatch(1);
+    var opened = new Opened();
+    writeBoth(opened.memory);
+    opened.memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
+    opened
+        .memory
+        .erasurePurge()
+        .addStep(
+            "slow",
+            () -> {
+              started.countDown();
+              try {
+                Thread.sleep(1_000);
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+              finished.set(true);
+            });
+    var pass = Executors.newSingleThreadExecutor();
+    try {
+      var running = pass.submit(opened.memory::purgePending);
+      started.await();
+      opened.close();
+      assertThat(finished).as("the pass finished before the stores closed").isTrue();
+      running.get(10, TimeUnit.SECONDS);
+    } finally {
+      pass.shutdownNow();
+    }
+  }
+
+  @Test
+  void aRequestIdIsUniqueWithinATenantAndStatusIsScopedByTenant() {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      writeBoth(memory);
+      memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
+      // The same tenant cannot reuse the id for another segment.
+      assertThatThrownBy(() -> memory.erase(RILEY_SELF, RILEY, "DSAR-317"))
+          .isInstanceOf(MemoryStore.DuplicateErasureRequestException.class);
+      // Another tenant can, and each tenant's lookup answers with its own erasure.
+      var globex = MemoryScope.of("globex", "jordan");
+      var globexJordan = Principal.user("jordan", "globex");
+      memory.remember(globexJordan, record(memory, globex, "g", "globex memory", "jordan"));
+      memory.erase(globexJordan, globex, "DSAR-317");
+      assertThat(memory.erasureStatus("acme", "DSAR-317").orElseThrow().segment())
+          .isEqualTo(JORDAN.segment());
+      assertThat(memory.erasureStatus("globex", "DSAR-317").orElseThrow().segment())
+          .isEqualTo(globex.segment());
+      assertThat(memory.erasureStatus("initech", "DSAR-317")).isEmpty();
     }
   }
 

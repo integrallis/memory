@@ -100,6 +100,7 @@ public final class FileErasureLedger implements ErasureLedger {
     field(out, c.purgeStatus().name());
     field(out, c.purgeDeadline().toString());
     field(out, c.purgedAt().map(Instant::toString).orElse(""));
+    field(out, Long.toString(c.segmentEpoch()));
     return out.toString();
   }
 
@@ -108,7 +109,7 @@ public final class FileErasureLedger implements ErasureLedger {
   }
 
   private static ErasureCertificate decode(String value) {
-    var fields = new ArrayList<String>(11);
+    var fields = new ArrayList<String>(12);
     var at = 0;
     while (at < value.length()) {
       var colon = value.indexOf(':', at);
@@ -119,9 +120,9 @@ public final class FileErasureLedger implements ErasureLedger {
       fields.add(value.substring(colon + 1, colon + 1 + length));
       at = colon + 1 + length;
     }
-    if (fields.size() != 11) {
+    if (fields.size() != 12) {
       throw new IllegalStateException(
-          "erasure ledger entry has " + fields.size() + " fields, expected 11");
+          "erasure ledger entry has " + fields.size() + " fields, expected 12");
     }
     return new ErasureCertificate(
         MemoryScope.of(fields.get(0), fields.get(1)),
@@ -135,6 +136,7 @@ public final class FileErasureLedger implements ErasureLedger {
             : OptionalInt.of(Integer.parseInt(fields.get(7))),
         PurgeStatus.valueOf(fields.get(8)),
         Instant.parse(fields.get(9)),
-        fields.get(10).isEmpty() ? Optional.empty() : Optional.of(Instant.parse(fields.get(10))));
+        fields.get(10).isEmpty() ? Optional.empty() : Optional.of(Instant.parse(fields.get(10))),
+        Long.parseLong(fields.get(11)));
   }
 }

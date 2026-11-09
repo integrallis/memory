@@ -337,6 +337,15 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * Whether this thread holds {@code segment}'s exclusion: what a caller checks before taking a
+   * lock that must come first in the order (#317: the erasure purge lock).
+   */
+  public boolean holdsExclusive(MemoryScope segment) {
+    Objects.requireNonNull(segment, "segment");
+    return segmentLocks[stripeIndexOf(segment.segmentKey())].isWriteLockedByCurrentThread();
+  }
+
+  /**
    * Runs {@code body} with every session of {@code segment} excluded (#305): no read-modify-write
    * of any of its sessions runs meanwhile, and one already running finishes first. A segment
    * erasure runs this way, so a promotion admitting the segment's staged memories cannot land some
@@ -1394,14 +1403,16 @@ public final class WorkingMemorySessions {
   }
 
   /**
-   * The restore guard (#317): deletes every session of {@code scope}'s segment created before
-   * {@code erasedAt}, which only a restored backup can hold, since the erasure deleted them all.
+   * The restore guard (#317): deletes every session of {@code scope}'s segment, and every settled
+   * task record, stamped with an erasure epoch below {@code epoch}, which only a restored backup
+   * (or a crash between an erasure's write-ahead and its deletions) can hold. Decided by the stamp
+   * the store assigned, never by a clock.
    *
-   * @return the number of sessions deleted
+   * @return the number of entries deleted
    */
-  public int eraseRestored(MemoryScope scope, Instant erasedAt) {
-    Objects.requireNonNull(erasedAt, "erasedAt");
+  public int eraseRestored(MemoryScope scope, long epoch) {
     var segment = scope.segment();
+    var settledPrefix = SETTLED_KIND + SEP + segment.segmentKey() + SEP;
     return exclusive(
         segment,
         () -> {
@@ -1412,14 +1423,22 @@ public final class WorkingMemorySessions {
                         List.of(key),
                         true,
                         () -> {
-                          var session = stored(key).orElse(null);
-                          return session != null
-                              && session.createdAt().isBefore(erasedAt)
+                          var stored = documents.get(key).orElse(null);
+                          return stored != null
+                              && MemoryStore.stampOf(stored) < epoch
                               && remove(key);
                         })
                     .orElseThrow()
                     .value();
             if (gone) {
+              removed++;
+            }
+          }
+          for (var key : documents.keysWithPrefix(settledPrefix)) {
+            var stored = documents.get(key).orElse(null);
+            if (stored != null && MemoryStore.stampOf(stored) < epoch) {
+              var sessionKey = segmentPrefix(segment) + key.substring(settledPrefix.length());
+              locked(List.of(sessionKey), true, () -> documents.delete(key));
               removed++;
             }
           }
@@ -1680,12 +1699,18 @@ public final class WorkingMemorySessions {
           "a settlement record holds no messages and no staged memories");
     }
     requireLocked(keyOf(record.scope()));
-    documents.put(settledKeyOf(record.scope()), WorkingMemoryCodec.encode(record), keep);
+    documents.put(
+        settledKeyOf(record.scope()),
+        MemoryStore.stamp(longTerm.erasureEpoch(record.scope()), WorkingMemoryCodec.encode(record)),
+        keep);
   }
 
   /** The record {@link #recordSettled} kept for the session at {@code scope}, while it is kept. */
   public Optional<WorkingMemory> settled(MemoryScope scope) {
-    return documents.get(settledKeyOf(scope)).map(WorkingMemoryCodec::decode);
+    return documents
+        .get(settledKeyOf(scope))
+        .map(MemoryStore::unstamped)
+        .map(WorkingMemoryCodec::decode);
   }
 
   private static String settledKeyOf(MemoryScope scope) {
@@ -1695,7 +1720,7 @@ public final class WorkingMemorySessions {
 
   /** The stored session, expired or not. */
   private Optional<WorkingMemory> stored(String key) {
-    return documents.get(key).map(WorkingMemoryCodec::decode);
+    return documents.get(key).map(MemoryStore::unstamped).map(WorkingMemoryCodec::decode);
   }
 
   /**
@@ -1705,7 +1730,12 @@ public final class WorkingMemorySessions {
   private void write(WorkingMemory memory) {
     var key = keyOf(memory.scope());
     requireLocked(key);
-    documents.put(key, WorkingMemoryCodec.encode(memory));
+    // Stamped with the segment's erasure epoch (#317), so the restore guard can tell a session
+    // a backup brought back from one written since, without trusting a clock.
+    documents.put(
+        key,
+        MemoryStore.stamp(
+            longTerm.erasureEpoch(memory.scope()), WorkingMemoryCodec.encode(memory)));
   }
 
   /** Removes the session's entry, under its lock; whether a live entry was removed. */

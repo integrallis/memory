@@ -111,6 +111,17 @@ public class ErasureController {
     this.guarded = guarded;
     this.structured = structured;
     this.cantor = cantor;
+    // The receipts' half of the restore guard (#317), registered before the erasures resume on
+    // start (MemoryServerConfig.erasureResume runs once every singleton exists).
+    memory
+        .erasurePurge()
+        .addRestoreGuard(
+            erasure -> {
+              var model = cantor.getIfAvailable();
+              return model == null
+                  ? 0
+                  : model.eraseRestored(erasure.segment(), erasure.segmentEpoch());
+            });
   }
 
   /**
@@ -202,30 +213,36 @@ public class ErasureController {
     // that session either recorded its call before this point or is refused (#331).
     var structuredErased = new int[1];
     var receiptsErased = new int[1];
-    var certificate =
-        memory
-            .sessions()
-            .exclusive(
-                scope.segment(),
-                () -> {
-                  var guardedSessions = guarded.getIfAvailable();
-                  if (guardedSessions != null) {
-                    structuredErased[0] += guardedSessions.erase(scope);
-                  }
-                  var structuredSessions = structured.getIfAvailable();
-                  if (structuredSessions != null) {
-                    structuredErased[0] += structuredSessions.erase(scope);
-                  }
-                  var cantorModel = cantor.getIfAvailable();
-                  if (cantorModel != null) {
-                    receiptsErased[0] = cantorModel.erase(scope);
-                  }
-                  return memory.erase(
-                      com.integrallis.memory.api.security.Principal.user(
-                          command.subjectId(), command.tenantId()),
-                      scope,
-                      command.requestId());
-                });
+    // One erasure, one lock order (#317): Memory.erase takes the purge lock, then the segment's
+    // exclusion, writes the write-ahead ledger entry, and then runs these stores' erasures before
+    // its own. Each records the erasure's epoch for the restore guard.
+    com.integrallis.memory.api.erasure.ErasureCertificate certificate;
+    try {
+      certificate =
+          memory.erase(
+              com.integrallis.memory.api.security.Principal.user(
+                  command.subjectId(), command.tenantId()),
+              scope,
+              command.requestId(),
+              begun -> {
+                var epoch = begun.segmentEpoch();
+                var guardedSessions = guarded.getIfAvailable();
+                if (guardedSessions != null) {
+                  structuredErased[0] += guardedSessions.erase(scope, epoch);
+                }
+                var structuredSessions = structured.getIfAvailable();
+                if (structuredSessions != null) {
+                  structuredErased[0] += structuredSessions.erase(scope, epoch);
+                }
+                var cantorModel = cantor.getIfAvailable();
+                if (cantorModel != null) {
+                  receiptsErased[0] = cantorModel.erase(scope, epoch);
+                }
+              });
+    } catch (com.integrallis.memory.core.MemoryStore.DuplicateErasureRequestException duplicate) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(ApiResponse.error(duplicate.getMessage()));
+    }
 
     var body = new LinkedHashMap<String, Object>();
     body.put("segment", label);
@@ -281,24 +298,24 @@ public class ErasureController {
 
   /**
    * Where an erasure stands (#317): {@code PENDING} until the background purge pass has removed its
-   * bytes from every file-backed store, then {@code PURGED} with {@code purgedAt}. Gated like the
-   * erasure itself: 404 when erasure is disabled or no erasure fulfilled the request, 403 unless
-   * the erasure authority allows the caller for that segment.
+   * bytes from every file-backed store, then {@code PURGED} with {@code purgedAt}.
+   *
+   * <p>The caller names the segment, and the erasure authority is asked about that segment before
+   * anything is looked up; the lookup is scoped to the tenant and must match the segment. A refused
+   * caller, an unknown request and a request of another segment all answer 404, so the route cannot
+   * be used to learn which request ids exist.
    */
   @GetMapping("/{requestId}")
   public ResponseEntity<ApiResponse<Map<String, Object>>> status(
       @PathVariable String requestId,
+      @org.springframework.web.bind.annotation.RequestParam String tenantId,
+      @org.springframework.web.bind.annotation.RequestParam String subjectId,
       @RequestHeader(value = "X-Erasure-Credential", required = false) String credential) {
     if (!enabled) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
     }
-    var found = memory.erasureStatus(requestId);
-    if (found.isEmpty()) {
-      return ResponseEntity.status(HttpStatus.NOT_FOUND)
-          .body(ApiResponse.error("No erasure fulfilled request " + requestId));
-    }
-    var certificate = found.get();
-    var label = certificate.segment().tenantId() + "/" + certificate.segment().scopeId();
+    var scope = MemoryScope.of(tenantId, subjectId);
+    var label = tenantId + "/" + subjectId;
     ErasureAuthority.Decision decision;
     try {
       decision =
@@ -306,15 +323,23 @@ public class ErasureController {
               new ErasureAuthority.Request(
                   label,
                   requestId,
-                  certificate.issuedBy(),
+                  "erasure status",
                   Optional.ofNullable(credential).filter(value -> !value.isBlank())));
     } catch (RuntimeException e) {
       log.warn("erasure authority threw; refusing status of request {}", requestId, e);
       decision = new ErasureAuthority.Decision.Denied("erasure authorisation failed");
     }
-    if (decision instanceof ErasureAuthority.Decision.Denied denied) {
-      return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(denied.reason()));
+    var found =
+        decision instanceof ErasureAuthority.Decision.Allowed
+            ? memory
+                .erasureStatus(tenantId, requestId)
+                .filter(certificate -> certificate.segment().equals(scope.segment()))
+            : Optional.<com.integrallis.memory.api.erasure.ErasureCertificate>empty();
+    if (found.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(ApiResponse.error("No erasure of " + label + " fulfilled request " + requestId));
     }
+    var certificate = found.get();
     var body = new LinkedHashMap<String, Object>();
     body.put("segment", label);
     body.put("requestId", certificate.requestId());
