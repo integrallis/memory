@@ -263,8 +263,13 @@ lacks the pre-rewrite commits, and there every row answers `unknown`.
 `docs/history/2026-11-02-rewrite-map.tsv` cannot stand in. Mapping each commit to its successor and
 asking the linearized history turns E117's and E118's `no` into `yes`: linearizing put #88 before
 commits that were built without it. The committed `no` answers describe what the jars contained.
-Making the column reproducible would need the pre-rewrite commits published under some ref; that is
-an owner decision, not made here.
+**Decision (owner, 2026-11-09): the pre-rewrite commits are not published under any ref.** The
+history was rewritten on 2026-11-02 to remove text from commit messages that must not be public, and
+republishing those commits would put it back. So the column stays reproducible only in a clone made
+before the rewrite. `regenerate_records.py --check` runs `inventory.py` wherever those commits exist
+and, everywhere else including CI, lists it as requiring external data with this reason
+(`requires_commits` and `no_public_source` in `benchmark-results/regeneration.json`). Only the `#88` column depends on those commits, but
+the script writes the whole inventory at once, so CI checks none of `inventory.md` or `inventory.json`.
 
 `inventory.py` now lists rows E86 to E120. E120 is this record's own row, the last one when #210
 ran. Rows added to EVIDENCE.md afterwards had made the inventory grow on every regeneration; they
