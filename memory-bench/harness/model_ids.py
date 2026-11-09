@@ -32,6 +32,21 @@ server's rule since #201: local models are the default and a hosted one is an ex
                                may not be the vendor's
   anything else                refused, with the prefix named
 
+Our own local endpoint is memory-bench's local reader, a ModelJars model behind
+``/v1/chat/completions``, ``/v1/embeddings`` and ``/v1/models`` on 127.0.0.1
+(``com.integrallis.memory.bench.reader.LocalReaderServer``)::
+
+    ./gradlew :memory-bench:localReader -PreaderModel=<ModelJars marker coordinate>
+    export MEMORY_BENCH_LOCAL_BASE_URL=http://127.0.0.1:8089/v1
+    export MEMORY_BENCH_LOCAL_MODEL=local:<ModelJars marker coordinate>
+
+A coordinate holds colons, so the variable carries the ``local:`` prefix. Under it, ``local:<id>``'s
+``<id>`` is the marker coordinate; a request naming any other model is a 404, and a request field the
+reader does not implement is a 400, never ignored. For every local model a run resolves,
+``provenance()`` records what the endpoint's ``/v1/models`` says it serves (``served``): for the local
+reader the coordinate, the runtime route (backend and chat template) and the jars that were loaded;
+for another server, the ids it lists.
+
 An option left unset resolves to ``local:$MEMORY_BENCH_LOCAL_MODEL`` (``$MEMORY_BENCH_LOCAL_EMBED_MODEL``
 for an embedder) or refuses: no runner reaches a hosted model because nobody named one, even with
 ``OPENAI_API_KEY`` in its environment. Runners take their options with ``type=option(...)`` and
@@ -224,9 +239,44 @@ def resolve_args(args, **options):
     return provenance()
 
 
+_served = {}
+
+
+def served(model):
+    """What a local model's endpoint says it serves, from its ``/v1/models``: the ids it lists and,
+    when one matches ``model`` and carries a ``modeljars`` block (memory-bench's local reader), that
+    block: ``coordinate``, ``runtime``, ``modeljars_jar``, ``models_runtime_jar``. One request per
+    endpoint per process; a failure is recorded as ``{"error": ...}``, redacted. ``None`` for a hosted
+    model and under ``MEMORY_BENCH_RESOLVE_ONLY=1``, which makes no call."""
+    if not isinstance(model, ModelRef) or not model.local or os.environ.get(RESOLVE_ONLY) == "1":
+        return None
+    base = model.base_url
+    if base not in _served:
+        try:
+            listing = client(model, timeout=10, max_retries=0).models.list()
+            _served[base] = [m.to_dict() for m in listing.data]
+        except Exception as exc:  # noqa: BLE001 - what the endpoint did is the record
+            _served[base] = {"error": redact(exc)[:300]}
+    entries = _served[base]
+    if isinstance(entries, dict):
+        return dict(entries)
+    out = {"listed": sorted(str(e.get("id")) for e in entries)}
+    for entry in entries:
+        if entry.get("id") == str(model) and isinstance(entry.get("modeljars"), dict):
+            out.update(entry["modeljars"])
+    return out
+
+
 def provenance():
-    """Every model this process resolved, for its result file."""
-    return {dest: r.record() for dest, r in _resolved.items()}
+    """Every model this process resolved, for its result file; a local one also carries what its
+    endpoint serves (``served``)."""
+    out = {}
+    for dest, r in _resolved.items():
+        out[dest] = r.record()
+        endpoint = served(r)
+        if endpoint is not None:
+            out[dest]["served"] = endpoint
+    return out
 
 
 def ref(value, setting="model"):

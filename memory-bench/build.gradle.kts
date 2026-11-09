@@ -110,6 +110,40 @@ dependencies {
     )
 }
 
+// The local reader's smallest model (Qwen3 0.6B, q4_0): what the endpoint's end-to-end test opens,
+// and available to the localReader task beside the fact-extraction candidates above. A marker only;
+// the weights download on first open.
+val localReaderModels by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+dependencies {
+    localReaderModels("org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1")
+    testRuntimeOnly("org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1")
+}
+
+// The local OpenAI-compatible reader (memory-bench/harness/model_ids.py, `local:<id>`): serves a
+// ModelJars model on 127.0.0.1 so the harness's measured reader is our own stack.
+//   ./gradlew :memory-bench:localReader -PreaderModel=<coordinate> [-PreaderEmbedModel=<coordinate>]
+//       [-PreaderPort=8089] [-PreaderMaxTokens=1024] [-PreaderMaxContext=8192]
+tasks.register<JavaExec>("localReader") {
+    group = "application"
+    description = "Serves a local ModelJars model on an OpenAI-compatible loopback endpoint."
+    mainClass.set("com.integrallis.memory.bench.reader.LocalReader")
+    classpath = sourceSets["main"].runtimeClasspath + localReaderModels
+    val model = providers.gradleProperty("readerModel")
+    args(
+        "--model", model.getOrElse(""),
+        "--port", providers.gradleProperty("readerPort").getOrElse("8089"),
+        "--default-max-tokens", providers.gradleProperty("readerMaxTokens").getOrElse("1024"),
+    )
+    providers.gradleProperty("readerEmbedModel").orNull?.let { args("--embed-model", it) }
+    // Bounds the pure-Java session's context (models#357); unset keeps the runtime default.
+    providers.gradleProperty("readerMaxContext").orNull?.let {
+        systemProperty("models.purejava.maxContextLength", it)
+    }
+}
+
 application {
     mainClass.set("com.integrallis.memory.bench.RetrievalSweep")
     applicationDefaultJvmArgs = listOf("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
