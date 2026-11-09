@@ -51,10 +51,13 @@ import tools.jackson.databind.json.JsonMapper;
  * /api/v1/memories}, reads by id, versions, listings and the journal through {@code
  * /api/v1/records} and {@code /api/v1/journal}.
  *
- * <p>When a token is available, every request carries it as {@code Authorization: Bearer}; {@link
- * ServerToken} says where it is looked for. A 401 is reported as a missing or wrong token, with
- * where the command line looked; the server sends no body with it, and the token itself is never
- * printed (#187).
+ * <p>When a token is available, a request carries it as {@code Authorization: Bearer} if {@link
+ * ServerToken#authorizationFor(URI, boolean)}, asked for that request's URI, allows it: a token
+ * file the caller did not name goes only to a loopback server, and no token goes over plain http to
+ * a non-loopback host without {@code --insecure-token} (#253). Redirects are not followed, so a
+ * server cannot send the request, and its token, to another origin; a 3xx is an error naming where
+ * it pointed. A 401 is reported as a missing or wrong token, with where the command line looked;
+ * the server sends no body with it, and the token itself is never printed (#187).
  */
 final class RemoteBackend implements Backend {
 
@@ -68,13 +71,21 @@ final class RemoteBackend implements Backend {
   private final URI server;
   private final Settings settings;
   private final ServerToken token;
+  private final boolean insecureToken;
   private final HttpClient http;
 
-  RemoteBackend(Settings settings, CliEnvironment env) {
+  RemoteBackend(Settings settings, CliEnvironment env, boolean insecureToken) {
     this.settings = Objects.requireNonNull(settings, "settings");
     this.server = settings.server().orElseThrow();
     this.token = ServerToken.resolve(env);
-    this.http = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
+    this.insecureToken = insecureToken;
+    // NEVER is the client's default too; it is stated because the token's scope depends on it: a
+    // followed redirect would carry the Authorization header to whatever origin the server named.
+    this.http =
+        HttpClient.newBuilder()
+            .connectTimeout(CONNECT_TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build();
     warnAboutEmbeddedPolicy(env);
   }
 
@@ -397,11 +408,14 @@ final class RemoteBackend implements Backend {
 
   private Answer send(
       String method, String pathAndQuery, Map<String, Object> body, Map<String, String> headers) {
+    var target = URI.create(server + pathAndQuery);
     var builder =
-        HttpRequest.newBuilder(URI.create(server + pathAndQuery))
+        HttpRequest.newBuilder(target)
             .timeout(REQUEST_TIMEOUT)
             .header("Accept", "application/json");
-    token.token().ifPresent(value -> builder.header("Authorization", "Bearer " + value));
+    token
+        .authorizationFor(target, insecureToken)
+        .ifPresent(value -> builder.header("Authorization", value));
     headers.forEach(builder::header);
     if (body == null) {
       builder.method(method, HttpRequest.BodyPublishers.noBody());
@@ -431,14 +445,30 @@ final class RemoteBackend implements Backend {
           "memory-server at "
               + server
               + " answered HTTP 401: it requires its API token, and "
-              + (token.token().isPresent()
-                  ? "the one sent (from " + token.source() + ") is not it"
-                  : "none was found (" + token.source() + ")")
+              + token
+                  .withheldFrom(server)
+                  .orElseGet(
+                      () ->
+                          token.token().isPresent()
+                              ? "the one sent (from " + token.source() + ") is not it"
+                              : "none was found (" + token.source() + ")")
               + ". Set "
               + ServerToken.TOKEN_VARIABLE
               + ", or "
               + ServerToken.FILE_VARIABLE
               + " to the server's <data-dir>/token");
+    }
+    if (status >= 300 && status < 400) {
+      throw new CliException(
+          ExitCode.ERROR,
+          "memory-server at "
+              + server
+              + " answered HTTP "
+              + status
+              + ", a redirect"
+              + response.headers().firstValue("Location").map(to -> " to " + to).orElse("")
+              + ". The command line does not follow redirects, so a request and its token go only"
+              + " to the server named; point --server at the server itself");
     }
     var envelope = envelopeOf(response);
     if (status >= 200 && status < 300 && envelope.path("success").asBoolean(false)) {

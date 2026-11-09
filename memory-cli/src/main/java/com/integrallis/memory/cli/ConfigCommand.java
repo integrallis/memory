@@ -54,7 +54,7 @@ final class ConfigCommand extends SubCommand {
     }
     Map<String, Object> backendFields = null;
     if (!local) {
-      try (var backend = Backend.open(settings, invocation.env())) {
+      try (var backend = Backend.open(invocation)) {
         backendFields = new LinkedHashMap<>();
         backendFields.put("mode", backend.mode());
         backendFields.put("location", backend.location());

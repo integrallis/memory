@@ -102,6 +102,15 @@ final class MemoryCommand implements Callable<Integer> {
       description = "Act as this agent on the user's behalf (env MEMORY_AGENT).")
   String agent;
 
+  @Option(
+      names = "--insecure-token",
+      scope = ScopeType.INHERIT,
+      description =
+          "Send a token named by MEMORY_TOKEN or MEMORY_TOKEN_FILE over plain http to a"
+              + " non-loopback server, which is refused otherwise (#253). A flag only: no profile"
+              + " or environment variable sets it.")
+  boolean insecureToken;
+
   private final CliEnvironment env;
   private Invocation invocation;
 
@@ -114,7 +123,9 @@ final class MemoryCommand implements Callable<Integer> {
     if (invocation == null) {
       invocation =
           new Invocation(
-              env, new Settings.Flags(profile, store, server, tenant, user, agent, output));
+              env,
+              new Settings.Flags(
+                  profile, store, server, tenant, user, agent, output, insecureToken));
     }
     return invocation;
   }
