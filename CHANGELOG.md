@@ -369,8 +369,12 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     failing pass is retried with backoff (1 minute, doubling, at most 30). A failed `structured.log`
     compaction no longer marks the structured storage failed, and its purge no longer holds the
     sessions' monitor.
-  - **Concurrent commits.** `VectorCollectionIndex.compact` deletes only generations older than
-    `CURRENT`, never one a concurrent commit is publishing.
+  - **Vector generations.** `VectorCollectionIndex.compact` no longer deletes generation
+    directories itself (that raced a concurrent commit). Persistent collections open with vectors'
+    pruner (every second, two generations retained, as #339/#352 does); after compacting, the index
+    commits one more generation so every older one leaves the retention window and waits, polling
+    the directories, until the pruner has deleted them, at most 30 seconds, else the pass fails and
+    the erasure stays pending. Cost: one extra generation per pass.
   - **Close.** `Memory.close()` waits up to 30 seconds for a running pass before closing the stores.
   - **Attachments.** `attachments.log` is not erased: it holds grants, not memory content, and
     erasing a read-only grant would let a later attach widen it (#222). The docs no longer count it
@@ -401,7 +405,7 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     restored backup; writes during the pass; the guard keeping post-erasure records; the 30-day cap),
     `ErasureLeavesNoBytesOnDiskTest` (server, through the scheduler), `StructuredSessionsErasureTest`,
     four `FileDocumentStoreTest` cases (one writes during a compaction), `StructuredPurgeTest`,
-    `VectorCompactionConcurrencyTest`, and the full-restore case in `CantorReceiptsErasureTest`.
+    `ErasureCompactionTest`, and the full-restore case in `CantorReceiptsErasureTest`.
     Supersedes #325, #346 and #348.
 - A failed model call no longer leaves the user's turn in working memory as a question nobody
   answered (#296; owner decision 2026-11-09: keep the turn, marked failed). Spring AI's
