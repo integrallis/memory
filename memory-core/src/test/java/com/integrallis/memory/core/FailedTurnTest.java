@@ -17,8 +17,14 @@ package com.integrallis.memory.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.extraction.ExtractedMemory;
+import com.integrallis.memory.api.extraction.WorkingMemoryListener;
+import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.inference.Summarizer;
 import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.WorkingMemory;
 import com.integrallis.memory.api.query.RetrievalSettings;
@@ -29,13 +35,14 @@ import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * #296 at the working-memory layer: a user turn whose model call failed is either removed or kept
- * marked failed, and a turn marked failed is in the transcript but out of everything that reads the
- * transcript as conversation.
+ * #296 at the working-memory layer: a user turn whose model call failed is kept marked failed; a
+ * turn marked failed is in the transcript but out of everything that reads the transcript as
+ * conversation; and nothing extracted from it survives.
  */
 class FailedTurnTest {
 
@@ -45,14 +52,41 @@ class FailedTurnTest {
   private static final Instant T2 = T0.plusSeconds(2);
   private static final Instant T3 = T0.plusSeconds(3);
 
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[4];
+          vector[Math.floorMod(text.hashCode(), 4)] = 1;
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 4;
+        }
+      };
+
   private final MemoryStore engine =
       new MemoryStore(
           new InMemoryDocumentStore(),
           new BruteForceVectorIndex(4),
           new Bm25TextIndex(),
           RetrievalSettings.defaults());
+  private final List<String> discarded = new CopyOnWriteArrayList<>();
   private final WorkingMemorySessions sessions =
-      new WorkingMemorySessions(new InMemoryDocumentStore(), engine);
+      new WorkingMemorySessions(
+          new InMemoryDocumentStore(),
+          engine,
+          new WorkingMemoryListener() {
+            @Override
+            public void stagedDiscarded(
+                MemoryScope session,
+                WorkingMemoryListener.Discard reason,
+                List<MemoryRecord> gone) {
+              gone.forEach(record -> discarded.add(reason + " " + record.content()));
+            }
+          });
 
   @AfterEach
   void tearDown() {
@@ -66,22 +100,31 @@ class FailedTurnTest {
         .orElse(List.of());
   }
 
+  private List<String> staged() {
+    return sessions
+        .get(SESSION, T3)
+        .map(s -> s.staged().stream().map(MemoryRecord::content).toList())
+        .orElse(List.of());
+  }
+
   private static String line(MemoryMessage m) {
     return m.role() + (m.isFailed() ? " [failed] " : " ") + m.content();
   }
 
-  @Test
-  void rollingBackRemovesExactlyTheFailedTurn() {
-    var earlier = MemoryMessage.user("Where do I live?", T0);
-    var failed = MemoryMessage.user("Where do I live?", T1);
-    sessions.append(SESSION, earlier, T0);
-    sessions.append(SESSION, MemoryMessage.assistant("Lisbon.", T0), T0);
-    sessions.append(SESSION, failed, T1);
-
-    assertThat(sessions.settleFailedTurn(SESSION, failed, FailedTurnPolicy.ROLL_BACK, T1)).isTrue();
-
-    // The same words asked earlier, and answered, are a different turn and stay.
-    assertThat(transcript()).containsExactly("USER Where do I live?", "ASSISTANT Lisbon.");
+  /** One extraction pass in which every user turn is a memory; answers with what it was offered. */
+  private List<String> extract(Instant at) {
+    var offered = new ArrayList<String>();
+    sessions.extractAndStage(
+        SESSION,
+        (messages, now) -> {
+          messages.forEach(m -> offered.add(m.content()));
+          return messages.stream()
+              .filter(m -> m.role() == MemoryMessage.Role.USER)
+              .map(m -> ExtractedMemory.semantic(m.content()))
+              .toList();
+        },
+        at);
+    return offered;
   }
 
   @Test
@@ -89,52 +132,117 @@ class FailedTurnTest {
     var failed = MemoryMessage.user("I moved to Lisbon.", T0);
     sessions.append(SESSION, failed, T0);
 
-    assertThat(sessions.settleFailedTurn(SESSION, failed, FailedTurnPolicy.MARK_FAILED, T0))
-        .isTrue();
+    assertThat(sessions.markTurnFailed(SESSION, failed, T0)).isTrue();
     sessions.append(SESSION, MemoryMessage.user("I prefer window seats.", T1), T1);
     sessions.append(SESSION, MemoryMessage.assistant("Noted.", T1), T1);
 
     assertThat(transcript())
         .containsExactly(
             "USER [failed] I moved to Lisbon.", "USER I prefer window seats.", "ASSISTANT Noted.");
-    var session = sessions.get(SESSION, T1).orElseThrow();
-    assertThat(session.contextMessages())
+    assertThat(sessions.get(SESSION, T1).orElseThrow().contextMessages())
         .extracting(MemoryMessage::content)
         .containsExactly("I prefer window seats.", "Noted.");
-    var offered = new ArrayList<String>();
-    sessions.extractAndStage(
-        SESSION,
-        (messages, now) -> {
-          messages.forEach(m -> offered.add(m.content()));
-          return List.of();
-        },
-        T1);
-    assertThat(offered).containsExactly("I prefer window seats.", "Noted.");
+    assertThat(extract(T1)).containsExactly("I prefer window seats.", "Noted.");
   }
 
   @Test
-  void aTurnExtractionConsumedDuringTheCallIsStillFound() {
-    var failed = MemoryMessage.user("I moved to Lisbon.", T0);
-    sessions.append(SESSION, failed, T0);
-    sessions.extractAndStage(SESSION, (messages, now) -> List.of(), T0);
-    assertThat(sessions.get(SESSION, T0).orElseThrow().messages().getFirst().isPersisted())
-        .isTrue();
+  void theSameWordsAskedEarlierAndAnsweredAreADifferentTurn() {
+    var failed = MemoryMessage.user("Where do I live?", T1);
+    sessions.append(SESSION, MemoryMessage.user("Where do I live?", T0), T0);
+    sessions.append(SESSION, MemoryMessage.assistant("Lisbon.", T0), T0);
+    sessions.append(SESSION, failed, T1);
 
-    assertThat(sessions.settleFailedTurn(SESSION, failed, FailedTurnPolicy.ROLL_BACK, T0)).isTrue();
+    assertThat(sessions.markTurnFailed(SESSION, failed, T1)).isTrue();
 
-    assertThat(transcript()).isEmpty();
+    assertThat(transcript())
+        .containsExactly(
+            "USER Where do I live?", "ASSISTANT Lisbon.", "USER [failed] Where do I live?");
+  }
+
+  /**
+   * (b) of the owner's #296 decision: an extraction pass that ran during the call and was offered
+   * the turn leaves nothing behind. Every memory the pass staged is discarded as {@code
+   * FAILED_TURN}, journalled and counted; the answered turns it consumed are offered again.
+   */
+  @Test
+  void whatAPassStagedFromTheFailedTurnIsDiscardedAndItsOtherTurnsAreOfferedAgain() {
+    sessions.append(SESSION, MemoryMessage.user("I prefer window seats.", T0), T0);
+    sessions.append(SESSION, MemoryMessage.assistant("Noted.", T0), T0);
+    var failed = MemoryMessage.user("I moved to Lisbon.", T1);
+    sessions.append(SESSION, failed, T1);
+    extract(T1);
+    assertThat(staged()).containsExactly("I prefer window seats.", "I moved to Lisbon.");
+
+    assertThat(sessions.markTurnFailed(SESSION, failed, T2)).isTrue();
+
+    assertThat(staged()).isEmpty();
+    assertThat(discarded)
+        .containsExactly("FAILED_TURN I prefer window seats.", "FAILED_TURN I moved to Lisbon.");
+    assertThat(sessions.discards().stagedFailedTurn()).isEqualTo(2);
+    assertThat(transcript().getLast()).isEqualTo("USER [failed] I moved to Lisbon.");
+    assertThat(extract(T3)).containsExactly("I prefer window seats.", "Noted.");
+    assertThat(staged()).containsExactly("I prefer window seats.");
+  }
+
+  /**
+   * A pass that never saw the failed turn is left alone: only what it could have fed is dropped.
+   */
+  @Test
+  void anEarlierPassThatNeverSawTheTurnKeepsWhatItStaged() {
+    sessions.append(SESSION, MemoryMessage.user("I prefer window seats.", T0), T0);
+    extract(T0);
+    var failed = MemoryMessage.user("I moved to Lisbon.", T1);
+    sessions.append(SESSION, failed, T1);
+    extract(T1);
+
+    sessions.markTurnFailed(SESSION, failed, T2);
+
+    assertThat(staged()).containsExactly("I prefer window seats.");
+    assertThat(discarded).containsExactly("FAILED_TURN I moved to Lisbon.");
+  }
+
+  @Test
+  void theMarkerThatNamesAPassesTurnsNeverReachesLongTermMemory() {
+    sessions.append(SESSION, MemoryMessage.user("I prefer window seats.", T0), T0);
+    extract(T0);
+    var staged = sessions.get(SESSION, T0).orElseThrow().staged().getFirst();
+    assertThat(staged.metadata()).containsKey(WorkingMemorySessions.EXTRACTED_FROM);
+
+    sessions.promote(
+        SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T0, true);
+
+    assertThat(engine.get(SESSION.segment(), staged.id()).orElseThrow().metadata())
+        .doesNotContainKey(WorkingMemorySessions.EXTRACTED_FROM);
   }
 
   @Test
   void aTurnThatIsNoLongerThereIsReportedNotFound() {
     var failed = MemoryMessage.user("I moved to Lisbon.", T0);
 
-    assertThat(sessions.settleFailedTurn(SESSION, failed, FailedTurnPolicy.ROLL_BACK, T0))
-        .isFalse();
+    assertThat(sessions.markTurnFailed(SESSION, failed, T0)).isFalse();
     sessions.append(SESSION, failed, T0);
     sessions.delete(SESSION, T0);
-    assertThat(sessions.settleFailedTurn(SESSION, failed, FailedTurnPolicy.MARK_FAILED, T0))
-        .isFalse();
+    assertThat(sessions.markTurnFailed(SESSION, failed, T0)).isFalse();
+  }
+
+  /** A turn written marked failed is unmarked in place when its exchange completes after all. */
+  @Test
+  void aCompletedExchangeUnmarksItsQuestionInPlace() {
+    var question = MemoryMessage.user("first", T0);
+    sessions.append(SESSION, question.markFailed(), T0);
+    sessions.append(SESSION, MemoryMessage.user("second", T1).markFailed(), T1);
+
+    sessions.recordExchange(SESSION, question, MemoryMessage.assistant("one", T2), T2);
+
+    assertThat(transcript()).containsExactly("USER first", "USER [failed] second", "ASSISTANT one");
+  }
+
+  @Test
+  void anExchangeWithNoMarkedCopyAppendsBothTurns() {
+    sessions.recordExchange(
+        SESSION, MemoryMessage.user("Hi.", T0), MemoryMessage.assistant("Hello.", T0), T0);
+
+    assertThat(transcript()).containsExactly("USER Hi.", "ASSISTANT Hello.");
   }
 
   @Test

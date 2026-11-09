@@ -466,7 +466,8 @@ public class MemoryRig implements AutoCloseable {
     ensureLoaded();
     return sessions
         .get(scopeOf(userId).withSession(sessionId), Instant.now())
-        .map(WorkingMemory::messages)
+        // The conversation an agent reads back: a failed turn (#296) is not handed back.
+        .map(WorkingMemory::contextMessages)
         .orElse(List.of());
   }
 

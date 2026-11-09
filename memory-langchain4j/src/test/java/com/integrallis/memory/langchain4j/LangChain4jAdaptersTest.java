@@ -566,7 +566,7 @@ class LangChain4jAdaptersTest {
     assertThat(captured(SESSION)).hasSize(4);
   }
 
-  // A failed invocation (#296) is FailedModelCallTest's and FailedTurnPolicyTest's: the user's turn
+  // A failed invocation (#296) is FailedModelCallTest's: the user's turn
   // is no longer left unanswered in working memory.
 
   /** A tool the model calls in the tool-loop test. */

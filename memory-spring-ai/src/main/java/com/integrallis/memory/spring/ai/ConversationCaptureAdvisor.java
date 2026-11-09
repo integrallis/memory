@@ -17,7 +17,6 @@ package com.integrallis.memory.spring.ai;
 
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
-import com.integrallis.memory.core.FailedTurnPolicy;
 import com.integrallis.memory.core.WorkingMemorySessions;
 import java.time.Clock;
 import java.time.Instant;
@@ -55,11 +54,11 @@ import reactor.core.publisher.Flux;
  * when the call returns, and its streaming aggregation hands over a response only when the stream
  * completes; a failure skips both. So this advisor wraps the call itself: when the model call
  * throws, or the stream errors or is cancelled before it completes, the user turn recorded for it
- * is settled through {@link WorkingMemorySessions#settleFailedTurn} under the session's lock,
- * removed or kept marked failed according to {@link FailedTurnPolicy#DEFAULT}, and the original
- * exception is rethrown unchanged. Text a stream produced before it failed is not stored: it is not
- * an answer, and Spring AI's own aggregation drops it too. Without this, the turn stayed as a
- * question nobody answered, extraction was offered it, and the next turn recalled it as context.
+ * is marked failed through {@link WorkingMemorySessions#markTurnFailed} under the session's lock,
+ * and the original exception is rethrown unchanged. A failed turn stays in the transcript, marked,
+ * and is left out of extraction and of everything that hands earlier turns to a model; anything an
+ * extraction pass staged from it while the call ran is discarded. Text a stream produced before it
+ * failed is not stored: it is not an answer, and Spring AI's own aggregation drops it too.
  *
  * <p>Which session a turn lands in is resolved from the request context. The default reads the same
  * {@value #CONVERSATION_ID} key Spring AI's own chat-memory advisors read, so an application that
@@ -87,7 +86,6 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   private final Function<Map<String, Object>, MemoryScope> scopes;
   private final Clock clock;
   private final int order;
-  private final FailedTurnPolicy failedTurns;
 
   /** A user turn this advisor recorded, and where, so a failed call can settle exactly it. */
   private record Recorded(MemoryScope scope, MemoryMessage message) {}
@@ -97,7 +95,6 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
     this.clock = Objects.requireNonNull(builder.clock, "clock");
     this.order = builder.order;
-    this.failedTurns = Objects.requireNonNull(builder.failedTurns, "failedTurns");
   }
 
   public static Builder builder() {
@@ -212,7 +209,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
    */
   private void settleFailed(Recorded recorded) {
     try {
-      sessions.settleFailedTurn(recorded.scope(), recorded.message(), failedTurns, clock.instant());
+      sessions.markTurnFailed(recorded.scope(), recorded.message(), clock.instant());
     } catch (RuntimeException failure) {
       LOG.log(
           System.Logger.Level.WARNING,
@@ -251,7 +248,6 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     private Function<Map<String, Object>, MemoryScope> scopes;
     private Clock clock = Clock.systemUTC();
     private int order = 0;
-    private FailedTurnPolicy failedTurns = FailedTurnPolicy.DEFAULT;
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;
@@ -284,15 +280,6 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
     public Builder order(int order) {
       this.order = order;
-      return this;
-    }
-
-    /**
-     * Package-private on purpose: the policy is chosen once, in {@link FailedTurnPolicy#DEFAULT},
-     * until the owner decides #296. This lets the tests pin both.
-     */
-    Builder failedTurns(FailedTurnPolicy failedTurns) {
-      this.failedTurns = Objects.requireNonNull(failedTurns, "failedTurns");
       return this;
     }
 

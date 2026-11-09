@@ -192,8 +192,8 @@ class SpringAiAdaptersTest {
 
   /**
    * {@code before} records the user's turn before the model is called. What happens to it when the
-   * call then fails (#296) is {@code FailedModelCallTest}'s and {@code FailedTurnPolicyTest}'s: the
-   * advisor's own call and stream paths settle it, which calling {@code before} alone cannot show.
+   * call then fails (#296) is {@code FailedModelCallTest}'s: the advisor's own call and stream
+   * paths settle it, which calling {@code before} alone cannot show.
    */
   @Test
   void theUsersTurnIsRecordedBeforeTheModelIsCalled() {

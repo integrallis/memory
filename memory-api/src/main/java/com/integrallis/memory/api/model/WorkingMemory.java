@@ -189,6 +189,14 @@ public record WorkingMemory(
         scope, messages, summary, List.of(), data, maxTokens, ttl, createdAt, lastAccessedAt);
   }
 
+  /** The staging area without the memories whose ids are given; the rest stay in order. */
+  public WorkingMemory withoutStaged(java.util.Set<String> ids) {
+    Objects.requireNonNull(ids, "ids");
+    var next = staged.stream().filter(record -> !ids.contains(record.id())).toList();
+    return new WorkingMemory(
+        scope, messages, summary, next, data, maxTokens, ttl, createdAt, lastAccessedAt);
+  }
+
   /** Every currently-unconsumed message marked as consumed by extraction at {@code at}. */
   public WorkingMemory withMessagesPersisted(Instant at) {
     var next =

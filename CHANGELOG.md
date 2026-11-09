@@ -99,44 +99,59 @@ claimed. `PORTING.md` records what has been ported from the reference system and
 
 ### Fixed
 - A failed model call no longer leaves the user's turn in working memory as a question nobody
-  answered (#296). Spring AI's `ConversationCaptureAdvisor` recorded the turn in `before`, and
-  `BaseAdvisor.adviseCall` has no exception handler, so a throwing model skipped `after`. Its
-  streaming aggregation hands over a response only on completion. The LangChain4j listener wrote
-  the turn on the started event and ignored the error event. Extraction was then offered the turn,
-  and the next turn recalled it as context. What each framework does on a failure was read from
-  the bytecode of all six matrix versions; `docs/framework-compatibility.md` has the table.
-  - One switch, `FailedTurnPolicy.DEFAULT` (memory-core), chooses for both adapters: `ROLL_BACK`,
-    the default, removes the turn (Spring AI) or never writes it (LangChain4j); `MARK_FAILED` keeps
-    it marked failed. Every write goes through `WorkingMemorySessions.serialized`, and the
-    application gets the model's exception unchanged. The choice is pending owner review on the
-    pull request.
-  - Spring AI: `ConversationCaptureAdvisor` overrides `adviseCall` and settles the turn when the
-    model call throws; its `adviseStream` settles it when the stream errors or is cancelled before
-    it completes. `before` and `after` are unchanged.
-  - LangChain4j: `ConversationCaptureListener` writes an exchange when the invocation ends, the
-    user turn and the answer together in one `serialized` step. A failure (an error event, or from
-    1.23.0 a cancellation) writes nothing, or the user turn marked failed. Below 1.23.0 a streaming
-    invocation started with `ignoreErrors()` fires no error event, so its turn is held and never
-    written.
-  - A stream that fails after some tokens stores none of the partial text under either policy.
+  answered (#296; owner decision 2026-11-09: keep the turn, marked failed). Spring AI's
+  `ConversationCaptureAdvisor` recorded the turn in `before`, and `BaseAdvisor.adviseCall` has no
+  exception handler, so a throwing model skipped `after`. Its streaming aggregation hands over a
+  response only on completion. The LangChain4j listener wrote the turn on the started event and
+  ignored the error event. Extraction was then offered the turn, and the next turn recalled it as
+  context. What each framework does on a failure was read from the bytecode of all six matrix
+  versions; `docs/framework-compatibility.md` has the table.
+  - A failed turn stays in the transcript marked failed (`MemoryMessage.isFailed()`) and is left out
+    of extraction, compaction's summary, dreaming, the MCP `working_memory_get` tool, the workbench
+    demo's working-memory tool and `MemoryChatMemoryStore`'s history window, which all read the new
+    `WorkingMemory.contextMessages()`. memory-server's session turns report `failed`. Every write
+    goes through `WorkingMemorySessions.serialized`, and the application gets the model's exception
+    unchanged. There is one route; no setting chooses another.
+  - Spring AI: `ConversationCaptureAdvisor` overrides `adviseCall` and `adviseStream` and calls
+    `WorkingMemorySessions.markTurnFailed` when the model call throws, or the stream errors or is
+    cancelled before it completes. `before` and `after` are unchanged.
+  - Nothing extracted from an unanswered turn survives. A staged memory now carries
+    `wm.extractedFrom`, the turns its extraction pass was offered (removed before promotion). When
+    `markTurnFailed` marks a turn that a pass consumed while the call was running, every memory that
+    pass staged is dropped through the #294 discard step with the new reason
+    `Discard.FAILED_TURN` (journalled, counted as `Discards.stagedFailedTurn`, reported on
+    `/api/v1/config` as `sessionStagedFailedTurn`, announced), and the pass's other turns are offered
+    to extraction again. A memory promoted before the failure is not touched.
+  - LangChain4j: `ConversationCaptureListener` records a completed invocation through the new
+    `WorkingMemorySessions.recordExchange`, the user turn and the answer in one step. In summary mode
+    (1.23.0+) a failed or cancelled invocation writes the turn marked failed. In per-event mode the
+    turn is written marked failed as the invocation starts and unmarked in place on completion,
+    because below 1.23.0 a stream started with `ignoreErrors()` fires no error event (its handler
+    fires one only when an error handler is set, and `ignoreErrors()` sets none). An unreported
+    failure therefore leaves the turn marked failed, not lost; a running invocation's turn reads as
+    failed until it completes.
+  - A stream that fails after some tokens stores none of the partial text.
   - `MemoryRecallAdvisor.adviseStream` no longer wraps a streaming error. The inherited method
     replaced it with `IllegalStateException("Stream processing failed")`, so with the recall
     advisor in the chain the application never saw the model's own exception.
-  - `MemoryMessage` gains a `failed` component, `markFailed()`, `isFailed()` and `isSameTurnAs`. The
-    four-argument constructor remains. `WorkingMemory.contextMessages()` is the transcript without
-    failed turns, and `unpersistedMessages()` leaves them out. `WorkingMemorySessions` gains
-    `settleFailedTurn`. Compaction folds a failed turn without summarizing it. `replaceMessages`
-    keeps the failed turns a framework's window does not carry. Dreaming transcripts, the MCP
-    `working_memory_get` tool and `MemoryChatMemoryStore.getMessages` read `contextMessages()`.
-    memory-server's session turns report `failed`.
+  - `MemoryMessage` gains a `failed` component, `markFailed()`, `isFailed()` and `isSameTurnAs`; the
+    four-argument constructor remains. `WorkingMemory.unpersistedMessages()` leaves failed turns
+    out; `WorkingMemory.withoutStaged(Set)` is new. Compaction folds a failed turn without
+    summarizing it. `replaceMessages` keeps the failed turns a framework's window does not carry.
   - `WorkingMemoryCodec` writes format `v2`, which adds the flag per message, only for a session
     that holds a failed turn. Every other session is encoded as `v1`, byte for byte as before.
-  - `FailedModelCallTest` (both adapters: call, stream failing before and after tokens, the next
-    turn's recall through a real `ChatClient` or `AiServices`), `FailedTurnPolicyTest` (both
-    adapters, both policies) and `FailedTurnTest` (memory-core). Each `FailedModelCallTest` failed
-    on every matrix cell before the fix. The two tests that pinned the old behaviour
-    (`theUsersTurnIsKeptEvenWhenTheModelNeverAnswers`) were removed; the Spring AI one is now
-    `theUsersTurnIsRecordedBeforeTheModelIsCalled`.
+  - `TranscriptReadersTest` (memory-core) guards the risk of keeping failed turns: it scans every
+    `src/main/java` tree for `messages()` calls and fails unless each is on a reviewed list with its
+    reason (shows failed turns marked, stores the mark, session lifecycle, not a transcript), and
+    checks that the conversation readers read `contextMessages()`. It found the workbench demo's
+    reader, now moved. memory-core's test task declares those sources as inputs, so a new reader
+    elsewhere reruns it.
+  - `FailedModelCallTest` (both adapters: call, stream failing before and after tokens, cancel,
+    extraction during the call, an unreported stream failure, overlapping invocations, the next
+    turn's recall through a real `ChatClient` or `AiServices`) and `FailedTurnTest` (memory-core).
+    The first versions of `FailedModelCallTest` failed on every matrix cell before the fix. The two
+    tests that pinned the old behaviour (`theUsersTurnIsKeptEvenWhenTheModelNeverAnswers`) were
+    removed; the Spring AI one is now `theUsersTurnIsRecordedBeforeTheModelIsCalled`.
 - Model receipts left in the pre-#331 flat layout are deleted on the first start after the
   upgrade (#331 follow-up, owner decision 2026-11-09). They are attributed to no segment, so no
   erasure could reach them. `RecordedCantorModel`'s construction renames each top-level call
