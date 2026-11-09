@@ -1,9 +1,19 @@
 {
-  "confirmed": false,
-  "note": "PROPOSED in README.md (Decision rule) for the asynchronous erasure design. The owner sets confirmed to true, or changes the values, in a commit before the first measured run. summarize_purge.py applies nothing until then.",
+  "confirmed": true,
+  "note": "Confirmed by the owner on 2026-11-09, as proposed in README.md (Decision rule), before any measured run.",
   "stall_cell": "100000x100",
   "erase_call_p95_s": 1.0,
   "writer_stall_p95_s": 1.0,
-  "purge_bound_mid": {"cell": "100000x10", "pending": 1000, "max_s": 600},
-  "purge_bound_large": {"cell": "1000000x100", "pending": 1000, "max_s": 3600}
+  "purge_bound_mid": {
+    "cell": "100000x10",
+    "pending": 1000,
+    "max_s": 600
+  },
+  "purge_bound_large": {
+    "cell": "1000000x100",
+    "pending": 1000,
+    "max_s": 3600
+  },
+  "confirmed_by": "owner",
+  "confirmed_on": "2026-11-09"
 }
