@@ -204,7 +204,13 @@ memory:
       # or retire-exclusive (retired with SOURCE_RETIRED once every source is gone, flagged before
       # that). Off by default: benchmark-results/2026-11-07-derived-leak measured the leak, and
       # #267's rule also needs a knowledge-update accuracy arm that has not been run. Erasure
-      # deletes derived memories under every value.
+      # deletes derived memories under every value. The setting decides only what the store does
+      # to the derived record whose source was retired; it is not a switch for serving a
+      # superseded value. With consolidation on, a correction (Contradicts) or a PUT re-derives
+      # the consolidation tier (Consolidation.onAdmission / onSourcesRetired, #276) under every
+      # value, off included, so no current section, arc or global keeps the corrected value. A
+      # forget does not reach the tier, and a trunk is re-derived only by a trunk rebuild; for
+      # those, this setting is the only reaction.
       on-source-retired: ${MEMORY_DERIVED_ON_SOURCE_RETIRED:off}
     summarizer:
       # Consolidation and old-memory folding need one; absent by default.

@@ -59,9 +59,10 @@ line. Both have `recordId` `(forget)` and the preview id as `otherId`. A scoped 
 `EXCISED`: it retires memories, and only erasure removes bytes.
 
 When a source is retired, the derived records that cite it (#267) write lines of their own under the
-store's derived-source policy (`memory.server.derived.on-source-retired`, off by default). Under
-`flag`, and under `retire-exclusive` while some sources are still current, each derived record
-writes a `STALE_SOURCE` line: `otherId` is the retired source, the authority is `CONSOLIDATION`, and
+store's derived-source policy (`memory.server.derived.on-source-retired`, off by default). The
+policy decides only what the store does to the derived record. With consolidation on, a correction
+or a `PUT` re-derives the consolidation tier under every value, `off` included (#276). Under `flag`,
+and under `retire-exclusive` while some sources are still current, each derived record writes a `STALE_SOURCE` line: `otherId` is the retired source, the authority is `CONSOLIDATION`, and
 the detail names the reasons and the record's `staleSource` mark. Under `retire-exclusive`, a
 derived record whose sources are all retired writes a `RETIRED` line: `otherId` is the last source
 to go, and the detail says `SOURCE_RETIRED`. If the write policy does not let `CONSOLIDATION`
