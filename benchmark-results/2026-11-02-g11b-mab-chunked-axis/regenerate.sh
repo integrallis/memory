@@ -4,7 +4,10 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
-python3 "$root/memory-bench/vps/summarize_replicates.py" --manifest "$here/replicates.json" --arm "$root/memory-bench/vps/arms/cr-chunked-4096.json" --out "$here/summary" --quiet
+# The arm is read from this record (arm-cr-chunked-4096.json), pinned as it stood when the runs were
+# made (commit 6997fcb3). The live definition later gained a factsRoute requirement (#201) that these
+# runs predate and could not have asserted (#303).
+python3 "$root/memory-bench/vps/summarize_replicates.py" --manifest "$here/replicates.json" --arm "$here/arm-cr-chunked-4096.json" --out "$here/summary" --quiet
 python3 - "$here" "$root" <<'PY'
 import json, os, sys
 here, root = sys.argv[1], sys.argv[2]

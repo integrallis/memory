@@ -3,11 +3,12 @@
     "../replicates.json"
   ],
   "arm": "cr-chunked-4096",
-  "arm_file": "memory-bench/vps/arms/cr-chunked-4096.json",
+  "arm_file": "benchmark-results/2026-11-02-g11b-mab-chunked-axis/arm-cr-chunked-4096.json",
   "competency": "Conflict_Resolution",
   "aggregate": {
     "requested": 3,
     "completed": 3,
+    "judge_deviation": false,
     "metric": "SubEM",
     "secondary_metric": "F1",
     "cost": {
@@ -66,6 +67,9 @@
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 800
       },
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": null,
       "cost": {
         "reader_tokens_in_mean": "n/a",
         "search_ms_p50": "n/a",
@@ -123,6 +127,9 @@
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 800
       },
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": null,
       "cost": {
         "reader_tokens_in_mean": "n/a",
         "search_ms_p50": "n/a",
@@ -180,6 +187,9 @@
       "reader_models_resolved": {
         "gpt-4o-mini-2024-07-18": 800
       },
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": null,
       "cost": {
         "reader_tokens_in_mean": "n/a",
         "search_ms_p50": "n/a",
