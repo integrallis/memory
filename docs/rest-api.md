@@ -181,6 +181,13 @@ not rolled back with the backup: `memory.server.erasure.ledger` puts it outside 
 (default `<data-dir>/erasures.log`). Restore a data directory as a whole, so each store and its
 watermark roll back together.
 
+**An erasure never waits for a pass.** A pass snapshots the erasures pending when it starts and
+works only on those, holding the purge lock only for that snapshot. An erasure arriving while it
+rewrites does its immediate step at once (epoch, write-ahead entry, deletions), stays `PENDING`
+through that pass even if the rewrite happened to see its deletions, and is purged by the next
+(`AsyncErasurePurgeTest.anErasureDuringARunningPassReturnsAtOnceAndIsPurgedOnlyByTheNextPass`,
+with the pass held open by a hook: the erasure returns in under a second).
+
 **Lock order.** The purge lock, then the segment's session exclusion, then the store's write lock,
 on every path. `Memory.erase` takes them in that order; calling it while holding the segment's
 exclusion is refused, and memory-server's route erases its own stores through `alsoErase`, inside
