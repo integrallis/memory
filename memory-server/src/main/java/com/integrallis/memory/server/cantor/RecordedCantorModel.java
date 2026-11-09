@@ -16,6 +16,7 @@
 package com.integrallis.memory.server.cantor;
 
 import com.integrallis.memory.mcp.StructuredMemoryTools;
+import com.integrallis.memory.server.KeyRedaction;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -169,16 +170,18 @@ public final class RecordedCantorModel implements CantorModel {
         if (routingScope != null) outbound.header("Authorization", "Bearer " + routingScope);
         var response = client.send(outbound.build(), HttpResponse.BodyHandlers.ofString());
         persist(call.resolve("http-status.txt"), Integer.toString(response.statusCode()));
-        if (response.statusCode() == 503) {
-          // The proxy settled the upstream call as uncertain; retain the reply so that a later
-          // identical request is delivered exactly once more (see attempt-1 handling above).
-          persist(responsePath, response.body());
-          throw new IllegalStateException(
-              "Model delivery settled uncertain; one recorded redelivery");
+        if (response.statusCode() != 200) {
+          // A refusal's body can echo the routing token or an upstream key, so it is recorded
+          // redacted. The 200 body is recorded verbatim: it is what a resume decodes.
+          persist(responsePath, KeyRedaction.redact(response.body(), routingScope));
+          if (response.statusCode() == 503)
+            // The proxy settled the upstream call as uncertain; retain the reply so that a later
+            // identical request is delivered exactly once more (see attempt-1 handling above).
+            throw new IllegalStateException(
+                "Model delivery settled uncertain; one recorded redelivery");
+          throw new IllegalStateException("Recorded model HTTP failure");
         }
         persist(responsePath, response.body());
-        if (response.statusCode() != 200)
-          throw new IllegalStateException("Recorded model HTTP failure");
         return decode(response.body());
       }
     } catch (InterruptedException error) {

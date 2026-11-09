@@ -246,6 +246,73 @@ class RecordedCantorModelTest {
   }
 
   @Test
+  void failedRepliesAreRecordedRedactedAndSuccessfulOnesVerbatim() throws Exception {
+    String scope = "local-cr-bench-route.7f3a9c";
+    String key = "sk-" + "proj-Zr8Qw2Lx5Nv1Bt7Hk4Pm9Ds6";
+    String echo =
+        "{\"error\":{\"message\":\"refused Bearer "
+            + scope
+            + " scope="
+            + scope
+            + " masked=local-cr-****9c upstream="
+            + key
+            + " sk-****Ds6x\"}}";
+    for (int status : List.of(401, 503, 200)) {
+      var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      server.createContext(
+          "/v1/chat/completions",
+          exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            byte[] response =
+                status == 200
+                    ? json.writeValueAsBytes(
+                        Map.of(
+                            "note",
+                            echo,
+                            "choices",
+                            List.of(
+                                Map.of(
+                                    "finish_reason", "stop", "message", Map.of("content", "{}")))))
+                    : echo.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+          });
+      server.start();
+      Path receipts = directory.resolve("redaction-" + status);
+      try {
+        var model =
+            new RecordedCantorModel(
+                URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1"),
+                "fixture",
+                receipts,
+                128,
+                scope,
+                json);
+        if (status == 200) model.complete("plan", Map.of("question", "q"));
+        else
+          assertThatThrownBy(() -> model.complete("plan", Map.of("question", "q")))
+              .isInstanceOf(IllegalStateException.class);
+      } finally {
+        server.stop(0);
+      }
+      try (var paths = Files.list(receipts)) {
+        String recorded =
+            Files.readString(paths.findFirst().orElseThrow().resolve("response.json"));
+        if (status == 200) {
+          // A successful reply is what a resume decodes: it is recorded exactly as received.
+          assertThat(recorded).contains(scope, key);
+        } else {
+          assertThat(recorded)
+              .as("recorded %d body", status)
+              .doesNotContain("local-cr-", "7f3a9c", "Ds6", "Zr8Qw2", "sk-")
+              .contains("refused Bearer [redacted]", "scope=[redacted]", "upstream=[redacted]");
+        }
+      }
+    }
+  }
+
+  @Test
   void receiptFailureStopsBeforeDeliveryAndUncertainDeliveryIsRedeliveredOnce() throws Exception {
     var calls = new AtomicInteger();
     var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

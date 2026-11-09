@@ -268,6 +268,8 @@ def hosted_key(start=None):
 # against an endpoint that answers with each of those formats.
 REDACTED = "[redacted]"
 _SECRET_KEY = re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_*\-]+")
+# A local proxy's routing token (``local-cr-<scope>``, ``RecordedCantorModel``), masks included.
+_ROUTING_TOKEN = re.compile(r"(?<![A-Za-z0-9])local-cr-[A-Za-z0-9*][A-Za-z0-9*._:\-]*")
 _BEARER = re.compile(r"(?i)\b(Bearer\s+)(?!\[redacted\])[^\s'\",;}\]]+")
 _WINDOW = 4  # the shortest fragment of a configured key that is redacted where it stands alone
 _EDGE = 8  # the characters at either end of a key, which masked displays show
@@ -300,13 +302,14 @@ def _key_pattern(key):
 
 
 def redact(value, start=None):
-    """``value`` (an exception or any text) as printable text: ``sk-`` keys and masks, ``Bearer``
-    tokens, every configured key, and any fragment of a configured key's ends replaced by
+    """``value`` (an exception or any text) as printable text: ``sk-`` keys and masks, local proxy
+    routing tokens (``local-cr-...``), ``Bearer`` tokens, every configured key, and any fragment of a configured key's ends replaced by
     ``[redacted]``. Idempotent. Every exception printed, logged or recorded goes through here."""
     text = value if isinstance(value, str) else str(value)
     for key in configured_keys(start):
         text = _key_pattern(key).sub(REDACTED, text)
     text = _SECRET_KEY.sub(REDACTED, text)
+    text = _ROUTING_TOKEN.sub(REDACTED, text)
     return _BEARER.sub(lambda m: m.group(1) + REDACTED, text)
 
 

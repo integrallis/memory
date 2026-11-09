@@ -29,8 +29,10 @@ import java.util.stream.Collectors;
  * <p>Replaced by {@value #REDACTED}: {@code sk-} keys and masks, {@code Bearer} tokens, the
  * configured key, and every fragment of four or more characters of its last eight characters (and
  * of its first eight when it has no {@code sk-} prefix, which the {@code sk-} pattern already
- * covers). The harness applies the same rule ({@code memory-bench/harness/model_ids.py}, {@code
- * redact}).
+ * covers). A local proxy's routing token ({@code local-cr-<scope>}, sent as {@code Bearer
+ * local-cr-...} by {@code RecordedCantorModel}) is redacted by its format as well, with or without
+ * the {@code Bearer} in front of it. The harness applies the same rule ({@code
+ * memory-bench/harness/model_ids.py}, {@code redact}).
  */
 public final class KeyRedaction {
 
@@ -38,6 +40,14 @@ public final class KeyRedaction {
   public static final String REDACTED = "[redacted]";
 
   private static final Pattern SECRET_KEY = Pattern.compile("(?<![A-Za-z0-9])sk-[A-Za-z0-9_*\\-]+");
+
+  /**
+   * The local proxy's routing token: {@code local-cr-} and the scope that {@code
+   * RecordedCantorModel} accepts, masks included.
+   */
+  private static final Pattern ROUTING_TOKEN =
+      Pattern.compile("(?<![A-Za-z0-9])local-cr-[A-Za-z0-9*][A-Za-z0-9*._:-]*");
+
   private static final Pattern BEARER =
       Pattern.compile("(?i)\\b(Bearer\\s+)(?!\\[redacted\\])[^\\s'\",;}\\]]+");
   private static final int WINDOW = 4;
@@ -46,7 +56,8 @@ public final class KeyRedaction {
   private KeyRedaction() {}
 
   /**
-   * {@code text} with every trace of {@code key} and of any vendor-shaped key removed. Idempotent.
+   * {@code text} with every trace of {@code key}, of any vendor-shaped key and of any local proxy
+   * routing token removed. Idempotent.
    *
    * @param text what an endpoint answered, or any message built from it; {@code null} reads as
    *     {@code "null"}
@@ -59,6 +70,7 @@ public final class KeyRedaction {
       out = keyPattern(key.strip()).matcher(out).replaceAll(Matcher.quoteReplacement(REDACTED));
     }
     out = SECRET_KEY.matcher(out).replaceAll(Matcher.quoteReplacement(REDACTED));
+    out = ROUTING_TOKEN.matcher(out).replaceAll(Matcher.quoteReplacement(REDACTED));
     return BEARER.matcher(out).replaceAll("$1" + Matcher.quoteReplacement(REDACTED));
   }
 
