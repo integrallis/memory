@@ -165,6 +165,26 @@ class MemoryToolsTaskTest {
   }
 
   @Test
+  void taskStatusReportsOpenThenSettledWithoutChangingTheTask() {
+    var parent = taskIdIn(call("task_begin", "userId", "kai"));
+    var child = taskIdIn(call("task_begin", "userId", "kai", "parentTaskId", parent));
+    call("task_note", "userId", "kai", "taskId", parent, "text", "Builds need JDK 25.");
+
+    assertThat(call("task_status", "userId", "kai", "taskId", parent))
+        .startsWith("Task " + parent + ": OPEN, staged 1.")
+        .contains("- subtask " + child + ": OPEN");
+    assertThat(call("task_status", "userId", "kai", "taskId", parent)).contains("staged 1");
+
+    call("task_end", "userId", "kai", "taskId", parent, "outcome", "failed", "reason", "red");
+
+    assertThat(call("task_status", "userId", "kai", "taskId", parent))
+        .startsWith("Task " + parent + ": SETTLED, staged 1, outcome FAILED, DISCARDED.")
+        .contains("- subtask " + child + ": SETTLED, ABANDONED");
+    assertThat(call("task_status", "userId", "kai", "taskId", "task-missing"))
+        .contains("no task task-missing");
+  }
+
+  @Test
   void memoryStoreIsUnchangedAndStillWritesDirectly() {
     assertThat(call("memory_store", "userId", "kai", "text", "Direct write.")).startsWith("Stored");
     assertThat(memory.engine().records(MemoryScope.of("acme", "kai"))).hasSize(1);

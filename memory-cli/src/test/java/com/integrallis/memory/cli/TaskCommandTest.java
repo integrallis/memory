@@ -153,6 +153,49 @@ class TaskCommandTest {
   }
 
   @Test
+  void statusShowsAnOpenTaskThenItsSettlementAcrossInvocations() {
+    var parent = begin();
+    var child = begin("--parent", parent);
+    note(parent, "Builds need JDK 25.");
+
+    var open = memory("task", "status", parent, "-o", "json");
+    assertThat(open.exit()).as(open.err()).isZero();
+    assertThat(open.json().get("kind").asString()).isEqualTo("task-status");
+    var task = open.json().get("task");
+    assertThat(task.get("state").asString()).isEqualTo("OPEN");
+    assertThat(task.get("staged").asInt()).isEqualTo(1);
+    assertThat(task.get("children").get(0).get("taskId").asString()).isEqualTo(child);
+    assertThat(task.get("children").get(0).get("state").asString()).isEqualTo("OPEN");
+    assertThat(task.get("outcome").isNull()).isTrue();
+    // Read-only: the note is still staged for the end below.
+    assertThat(
+            memory("task", "status", parent, "-o", "json").json().get("task").get("staged").asInt())
+        .isEqualTo(1);
+
+    memory("task", "end", parent, "--outcome", "failed", "--reason", "red", "-o", "json");
+
+    var settled = memory("task", "status", parent, "-o", "json").json().get("task");
+    assertThat(settled.get("state").asString()).isEqualTo("SETTLED");
+    assertThat(settled.get("outcome").asString()).isEqualTo("FAILED");
+    assertThat(settled.get("settlement").asString()).isEqualTo("DISCARDED");
+    assertThat(settled.get("staged").asInt()).isEqualTo(1);
+    assertThat(settled.get("children").get(0).get("state").asString()).isEqualTo("SETTLED");
+    assertThat(memory("task", "status", "task-missing", "-o", "json").exit())
+        .isEqualTo(ExitCode.NOT_FOUND.code());
+  }
+
+  @Test
+  void anotherAgentsTaskStatusIsRefusedUnderAgentPrivacy() {
+    var privacy = Map.of("MEMORY_ISOLATION_AGENT_PRIVATE", "true");
+    var begun = memory(privacy, "--agent", "planner", "task", "begin", "-o", "json");
+    var task = begun.json().get("task").get("id").asString();
+
+    assertThat(memory(privacy, "--agent", "coder", "task", "status", task, "-o", "json").exit())
+        .isEqualTo(ExitCode.REFUSED.code());
+    assertThat(memory(privacy, "--agent", "planner", "task", "status", task).exit()).isZero();
+  }
+
+  @Test
   void anotherAgentsTaskIsRefusedUnderAgentPrivacy() {
     var privacy = Map.of("MEMORY_ISOLATION_AGENT_PRIVATE", "true");
     var begun = memory(privacy, "--agent", "planner", "task", "begin", "-o", "json");

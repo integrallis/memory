@@ -197,6 +197,14 @@ class AgentIsolationToolConformanceTest {
               .startsWith("Noted");
         });
     cells.put(
+        "task_status",
+        f -> {
+          assertThat(f.call("task_status", as("coder", "taskId", f.plannerTaskId)))
+              .startsWith("Not permitted");
+          assertThat(f.call("task_status", as("planner", "taskId", f.plannerTaskId)))
+              .startsWith("Task " + f.plannerTaskId + ": OPEN, staged 1");
+        });
+    cells.put(
         "task_end",
         f -> {
           assertThat(

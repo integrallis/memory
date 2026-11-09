@@ -53,6 +53,7 @@ class McpMemoryServerTest {
           "task_begin",
           "task_note",
           "task_end",
+          "task_status",
           "memory_types_list");
 
   @Test

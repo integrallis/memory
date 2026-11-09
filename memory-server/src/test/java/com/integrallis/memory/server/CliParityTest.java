@@ -337,6 +337,20 @@ class CliParityTest {
                 "--agent", "coder", "task", "end", "{task}", "--outcome", "failed", "-o", "json"),
             List.of("--agent", "planner", "task", "end", "{task}", "-o", "json")));
     cases.put(
+        "memory task status",
+        List.of(
+            List.of("task", "begin", "-o", "json"),
+            List.of("task", "note", "{task}", "Builds need JDK 25.", "-o", "json"),
+            List.of("task", "status", "{task}", "-o", "json"),
+            List.of("task", "begin", "--parent", "{task}", "-o", "json"),
+            List.of("task", "status", "{task}", "-o", "ndjson"),
+            List.of("task", "end", "{task}", "--outcome", "failed", "-o", "json"),
+            List.of("task", "status", "{task}", "-o", "json"),
+            List.of("task", "status", "task-missing", "-o", "json"),
+            List.of("--agent", "planner", "task", "begin", "-o", "json"),
+            List.of("--agent", "coder", "task", "status", "{task}", "-o", "json"),
+            List.of("--agent", "planner", "task", "status", "{task}", "-o", "json")));
+    cases.put(
         "memory config",
         List.of(
             List.of("config", "-o", "json"),
