@@ -34,6 +34,10 @@
     "code" : 7,
     "name" : "BUSY",
     "meaning" : "busy: the store is locked by another writer; retry when it finishes"
+  }, {
+    "code" : 8,
+    "name" : "INSECURE_TRANSPORT",
+    "meaning" : "insecure transport: the API token would go over plain http to a non-loopback server; nothing was sent"
   } ],
   "environment" : [ {
     "name" : "MEMORY_HOME",
@@ -61,7 +65,7 @@
     "sets" : "-o"
   }, {
     "name" : "MEMORY_TOKEN",
-    "sets" : "remote: the server's API token, sent as Authorization: Bearer (else MEMORY_TOKEN_FILE, $MEMORY_HOME/token, ~/.memory/token)"
+    "sets" : "remote: the server's API token, sent as Authorization: Bearer (else MEMORY_TOKEN_FILE, $MEMORY_HOME/token, ~/.memory/token, the last two to a loopback server only)"
   }, {
     "name" : "MEMORY_TOKEN_FILE",
     "sets" : "remote: a file holding the server's API token, such as its <data-dir>/token"
@@ -136,6 +140,11 @@
       "takesValue" : true,
       "label" : "AGENT",
       "description" : "Act as this agent on the user's behalf (env MEMORY_AGENT)."
+    }, {
+      "names" : [ "--insecure-token" ],
+      "global" : true,
+      "takesValue" : false,
+      "description" : "Send a token named by MEMORY_TOKEN or MEMORY_TOKEN_FILE over plain http to a non-loopback server, which is refused otherwise (#253). A flag only: no profile or environment variable sets it."
     }, {
       "names" : [ "-h", "--help" ],
       "global" : false,
