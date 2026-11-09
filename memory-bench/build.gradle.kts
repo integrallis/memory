@@ -344,6 +344,8 @@ tasks.register<JavaExec>("derivedLeakSweep") {
     // sample is stage 0's (seed 267, nothing excluded).
     providers.gradleProperty("leakSeed").orNull?.let { systemProperty("leak.seed", it) }
     providers.gradleProperty("leakExcludeSeed").orNull?.let { systemProperty("leak.excludeSeed", it) }
+    // E127: how the sampled turns are removed, forget (unset) or delete.
+    providers.gradleProperty("leakRemoval").orNull?.let { systemProperty("leak.removal", it) }
     args(
         rootProject.layout.projectDirectory
             .file("$outDir/result-$label.json").asFile.absolutePath,
@@ -358,6 +360,27 @@ tasks.register<JavaExec>("derivedLeakSweep") {
 // knowledge-update and MemoryAgentBench conflict resolution. Protocol:
 // benchmark-results/2026-11-08-c10-stale-tier/README.md. Deterministic, no model. The claims export
 // is written by memory-bench/harness/export_cr_claims.py.
+// E127 part B (#267): trunk options when compacted claims are deleted or forgotten.
+tasks.register<JavaExec>("trunkRemovalSweep") {
+    group = "application"
+    description = "Measures what each trunk option costs and leaves when compacted claims are removed."
+    mainClass.set("com.integrallis.memory.bench.TrunkRemovalSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    maxHeapSize = providers.gradleProperty("trunkHeap").getOrElse("8g")
+    val label = providers.gradleProperty("trunkLabel").getOrElse("trunks")
+    val outDir =
+        providers.gradleProperty("trunkOut").getOrElse("benchmark-results/2026-11-08-removal-reaches-tier/raw")
+    providers.gradleProperty("trunkRemoval").orNull?.let { systemProperty("trunk.removal", it) }
+    val datasets =
+        providers.gradleProperty("memoryDatasets").map { File(it) }
+            .getOrElse(rootProject.projectDir.resolveSibling("memory-datasets"))
+    args(
+        rootProject.layout.projectDirectory.file("$outDir/result-$label.json").asFile.absolutePath,
+        datasets.resolve("cache/longmemeval-s.json").absolutePath,
+        datasets.resolve("cache/mab-cr-claims.json").absolutePath,
+    )
+}
+
 tasks.register<JavaExec>("staleTierSweep") {
     group = "application"
     description = "Measures how often a consolidation summary carries a superseded value."

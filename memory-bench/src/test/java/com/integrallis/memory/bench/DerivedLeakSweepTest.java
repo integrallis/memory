@@ -231,5 +231,48 @@ class DerivedLeakSweepTest {
   void anUnknownArmIsRefusedRatherThanRunAsOff() {
     assertThatThrownBy(() -> DerivedLeakSweep.storePolicy("b-rederived"))
         .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> DerivedLeakSweep.storePolicy("of+tier"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  /**
+   * E127: a {@code +tier} arm runs the named policy and tells the tier, which re-derives the three
+   * summaries over t1 (s1, a1, the global) at one call each and leaves nothing serving it.
+   */
+  @Test
+  void aTierArmRunsItsPolicyAndTheTierStopsServingTheRemovedTurn() {
+    for (var policy : List.of("off", "flag", "retire-exclusive")) {
+      var cell = cell(policy + DerivedLeakSweep.TIER_SUFFIX);
+      assertThat(cell).as(policy).containsEntry("storePolicy", policy);
+      assertThat(cell)
+          .as(policy)
+          .containsEntry("leakAll", 0)
+          .containsEntry("forgottenTextServed", 0)
+          .containsEntry("derivedCurrentCitingForgotten", 0);
+      assertThat(cell).as(policy).containsEntry("armSummariserCalls", 3);
+    }
+    // The store's own policy still ran before the tier: flag marked the three it later replaced.
+    assertThat(cell("flag+tier")).containsEntry("markedStaleSource", 3);
+  }
+
+  @Test
+  void deleteRemovesTheSameTurnsAsForgetUnderARetractedClaim() {
+    System.setProperty("leak.removal", "delete");
+    try {
+      assertThat(cell("off")).containsEntry("leakAll", 1).containsEntry("forgottenTextServed", 1);
+      assertThat(cell("off+tier"))
+          .containsEntry("leakAll", 0)
+          .containsEntry("derivedCurrentCitingForgotten", 0);
+      // RETRACTED cascades like FORGOTTEN under flag (#267).
+      assertThat(cell("flag")).containsEntry("markedStaleSource", 3);
+    } finally {
+      System.clearProperty("leak.removal");
+    }
+    System.setProperty("leak.removal", "erase");
+    try {
+      assertThatThrownBy(() -> cell("off")).isInstanceOf(IllegalArgumentException.class);
+    } finally {
+      System.clearProperty("leak.removal");
+    }
   }
 }
