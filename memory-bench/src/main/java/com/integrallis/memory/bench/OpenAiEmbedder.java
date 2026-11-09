@@ -18,6 +18,7 @@ package com.integrallis.memory.bench;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.integrallis.memory.server.KeyRedaction;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -52,11 +53,13 @@ final class OpenAiEmbedder implements CloseableEmbedder {
   private final ObjectMapper mapper = new ObjectMapper();
   private final String model;
   private final String key;
+  private final URI endpoint;
   private volatile int dimension = -1;
 
-  private OpenAiEmbedder(String model, String key) {
+  private OpenAiEmbedder(String model, String key, URI endpoint) {
     this.model = model;
     this.key = key;
+    this.endpoint = endpoint;
     this.client =
         HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(30))
@@ -71,9 +74,15 @@ final class OpenAiEmbedder implements CloseableEmbedder {
       throw new IllegalStateException(
           "OPENAI_API_KEY is not set; the oracle embedder cannot run without it");
     }
-    var embedder = new OpenAiEmbedder(model, key);
+    var embedder =
+        new OpenAiEmbedder(model, key, URI.create("https://api.openai.com/v1/embeddings"));
     embedder.dimension = embedder.embed("dimension probe").length;
     return embedder;
+  }
+
+  /** An adapter on {@code endpoint} with no dimension probe, for a test's stub endpoint. */
+  static OpenAiEmbedder at(String model, String key, URI endpoint) {
+    return new OpenAiEmbedder(model, key, endpoint);
   }
 
   @Override
@@ -123,7 +132,7 @@ final class OpenAiEmbedder implements CloseableEmbedder {
       try {
         var response =
             client.send(
-                HttpRequest.newBuilder(URI.create("https://api.openai.com/v1/embeddings"))
+                HttpRequest.newBuilder(endpoint)
                     .timeout(Duration.ofMinutes(4))
                     .header("Authorization", "Bearer " + key)
                     .header("Content-Type", "application/json")
@@ -140,11 +149,14 @@ final class OpenAiEmbedder implements CloseableEmbedder {
           Thread.sleep(Duration.ofSeconds(1L << attempt));
           continue;
         }
+        // The refusal's body can carry the key (a masked tail, the whole key, a Bearer header):
+        // redacted first, then cut, so a cut cannot leave a fragment the redaction would have seen.
+        var said = KeyRedaction.redact(response.body(), key);
         throw new IllegalStateException(
             "OpenAI embeddings returned HTTP "
                 + response.statusCode()
                 + ": "
-                + response.body().substring(0, Math.min(300, response.body().length())));
+                + said.substring(0, Math.min(300, said.length())));
       } catch (IOException e) {
         if (attempt < 6) {
           try {

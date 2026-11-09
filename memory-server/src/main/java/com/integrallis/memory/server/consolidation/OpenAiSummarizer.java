@@ -132,8 +132,12 @@ public final class OpenAiSummarizer implements Summarizer {
       calls.incrementAndGet();
       var response = client.send(request, HttpResponse.BodyHandlers.ofString());
       if (response.statusCode() != 200) {
+        // The refusal's body can carry the key (a masked tail, the whole key, a Bearer header).
         throw new IllegalStateException(
-            "summarizer call failed: HTTP " + response.statusCode() + " " + response.body());
+            "summarizer call failed: HTTP "
+                + response.statusCode()
+                + " "
+                + com.integrallis.memory.server.KeyRedaction.redact(response.body(), key));
       }
       var root = mapper.readTree(response.body());
       var reported =

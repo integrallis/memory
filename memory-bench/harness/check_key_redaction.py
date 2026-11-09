@@ -32,6 +32,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -298,6 +299,18 @@ def check_static_rule():
         found = hd.exception_findings(ast.parse(source), "fixture.py")
         if found:
             failures.append(f"the static rule flags the {label} case: {found}")
+    # The Java half: a hosted client's response body is parsed, searched or redacted, nothing else.
+    java = {
+        '"call failed: HTTP " + response.statusCode() + " " + response.body());': True,
+        'response.body().substring(0, 300));': True,
+        "var root = mapper.readTree(response.body());": False,
+        "return parse(response.body(), expected);": False,
+        'if (response.body().contains("maximum input length")) {': False,
+        "+ KeyRedaction.redact(response.body(), key));": False,
+    }
+    for line, flagged in java.items():
+        if (len(re.findall(r"\.body\(\)", line)) > len(hd.JAVA_BODY_USES.findall(line))) != flagged:
+            failures.append(f"the Java body rule {'misses' if flagged else 'flags'} {line!r}")
     return failures
 
 
