@@ -1228,22 +1228,25 @@ public final class VectorCollectionIndex implements VectorIndex {
    *
    * <p>A deleted document is a tombstone in the current generation until the collection compacts,
    * and every document carries the record's text as well as its vector. Compacting writes a new
-   * generation of the live documents only — durably: vectors fsyncs each file, renames the
-   * generation directory into place and swaps {@code CURRENT} atomically, so a crash leaves either
-   * the previous generation or the new one. But vectors keeps earlier generations on disk for its
-   * crash walk-back and reclaims them only through its background daemon, which this index does not
-   * enable; each of them still holds what was deleted. So every generation directory other than the
-   * current one is then deleted, and the storage root forced to the device.
+   * generation of the live documents only, durably (vectors fsyncs each file, renames the
+   * generation directory into place and swaps {@code CURRENT}). But vectors keeps {@link
+   * #RETAINED_GENERATIONS} generations for its crash walk-back, so the predecessor of the compacted
+   * generation, which still holds the deleted rows, stays on disk.
    *
-   * <p>What that costs: one rewrite of the whole collection (vectors, ids, attributes, text, and
-   * the graph merge) when any memory was deleted since the last compaction, and the loss of the
-   * walk-back — after this, a corrupt current generation cannot fall back to an older one. The
-   * index is derived from the document store, so the remedy then is {@code
-   * memory.server.vectors.rebuild=true}, which re-embeds every record. A walk-back would have
-   * restored erased memories to search, which is the other reason they go.
+   * <p>This index never deletes a generation directory itself: vectors' own pruner does, and it is
+   * the one that is safe against a concurrent commit and a reader holding a generation. So after
+   * compacting it makes one more commit, which pushes every generation older than the compacted one
+   * out of the retention window, and then waits, polling the generation directories and never
+   * sleeping blind, until the pruner has deleted all of them. Only then does it return, so the
+   * erasure purge certifies {@code PURGED} only over a collection whose every generation is clean.
+   * If they are not gone within {@link #pruneWait(java.time.Duration) the wait} (30 seconds unless
+   * set), it throws: the purge pass then records nothing purged, and retries.
    *
-   * <p>A collection given to {@link #over} with an object-store backend ships generations
-   * elsewhere; those copies are the caller's to remove, and are not reached here.
+   * <p>Cost: one extra generation written per pass, and the wait for the pruner (one tick, about a
+   * second). The crash walk-back of {@link #RETAINED_GENERATIONS} generations is kept. A collection
+   * given to {@link #over} without vectors' pruner is not pruned by this method, so its {@code
+   * compact} waits the full time and throws: purge it by other means. An object-store backend's
+   * copies are not reached here either.
    */
   @Override
   public void compact() {
@@ -1254,46 +1257,71 @@ public final class VectorCollectionIndex implements VectorIndex {
       return;
     }
     try {
-      var current = GenerationDirectory.readCurrent(root);
-      if (current < 0) {
+      var clean = GenerationDirectory.readCurrent(root);
+      if (clean < 0) {
         return;
       }
-      beforePrune.run();
-      // Only generations older than the one CURRENT named: a commit running concurrently renames
-      // its new generation directory into place before it rewrites CURRENT, so a directory newer
-      // than CURRENT may be about to become current and must not be touched. Older ones are
-      // retired: CURRENT never moves backwards.
-      for (var number : GenerationDirectory.listGenerationDirectories(root)) {
-        if (number < current) {
-          GenerationDirectory.deleteRecursively(root.resolve(FileFormat.generationDirName(number)));
+      pushOutOfRetention();
+      var deadline = System.nanoTime() + pruneWait.toNanos();
+      while (oldestGeneration(root) < clean) {
+        if (System.nanoTime() >= deadline) {
+          throw new IllegalStateException(
+              "vectors' pruner did not delete the generations older than "
+                  + clean
+                  + " under "
+                  + root
+                  + " within "
+                  + pruneWait
+                  + "; they may still hold deleted documents");
         }
+        Thread.sleep(PRUNE_POLL.toMillis());
       }
-      forceDirectory(root);
     } catch (IOException e) {
-      throw new UncheckedIOException(
-          "cannot remove the earlier generations of the collection at " + root, e);
+      throw new UncheckedIOException("cannot list the generations of the collection at " + root, e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("interrupted waiting for vectors' pruner", e);
     }
-  }
-
-  /** A seam for the test that commits between reading CURRENT and pruning; nothing otherwise. */
-  private volatile Runnable beforePrune = () -> {};
-
-  /** Runs {@code hook} after {@link #compact()} reads CURRENT and before it prunes. */
-  void beforePrune(Runnable hook) {
-    this.beforePrune = Objects.requireNonNull(hook, "hook");
   }
 
   /**
-   * Forces {@code directory}'s entries to the device. A platform that cannot open a directory for
-   * this (Windows) leaves it to its file system's own journal.
+   * Commits one more generation holding nothing deleted, so the generation before the compacted one
+   * leaves the retention window: one live document is written again as it is, or, in an empty
+   * collection, a placeholder is written and deleted, which leaves no document at all.
    */
-  private static void forceDirectory(Path directory) throws IOException {
-    try (var channel =
-        java.nio.channels.FileChannel.open(directory, java.nio.file.StandardOpenOption.READ)) {
-      channel.force(true);
-    } catch (java.nio.file.AccessDeniedException unsupported) {
-      // Windows refuses to open a directory as a channel; NTFS journals the deletion itself.
+  private void pushOutOfRetention() {
+    var live = collection.documents();
+    if (!live.isEmpty()) {
+      collection.upsert(live.getFirst());
+      collection.commit();
+      return;
     }
+    var placeholder = new float[dimension];
+    placeholder[0] = 1;
+    collection.upsert(new Document(PLACEHOLDER_ID, placeholder, "", Map.of()));
+    collection.commit();
+    collection.delete(PLACEHOLDER_ID);
+    collection.commit();
+  }
+
+  /** Written and deleted in one pass; it never stays in the collection. */
+  private static final String PLACEHOLDER_ID = "memory.erasure-purge.placeholder";
+
+  private static final java.time.Duration PRUNE_POLL = java.time.Duration.ofMillis(100);
+
+  private volatile java.time.Duration pruneWait = java.time.Duration.ofSeconds(30);
+
+  /** How long {@link #compact()} waits for vectors' pruner before it gives up. */
+  public void pruneWait(java.time.Duration wait) {
+    this.pruneWait = Objects.requireNonNull(wait, "wait");
+  }
+
+  private static long oldestGeneration(Path root) throws IOException {
+    var oldest = Long.MAX_VALUE;
+    for (var number : GenerationDirectory.listGenerationDirectories(root)) {
+      oldest = Math.min(oldest, number);
+    }
+    return oldest;
   }
 
   @Override
