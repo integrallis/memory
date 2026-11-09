@@ -450,6 +450,20 @@ class AgentIsolationConformanceTest {
                             java.time.Duration.ofDays(3650),
                             1000,
                             (texts, i) -> "sum"))));
+    // #267: retires every trunk of the segment and compacts it again.
+    f.add(
+        userCell(
+            "Memory.rebuildTrunks(Principal,MemoryScope,TrunkStrategy,int,int,Instant)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.rebuildTrunks(
+                            who,
+                            JORDAN,
+                            com.integrallis.memory.core.graph.TrunkStrategy.fixed(3),
+                            3,
+                            40,
+                            later()))));
     f.add(
         cell(
             "Memory.promote(Principal,MemoryScope)",

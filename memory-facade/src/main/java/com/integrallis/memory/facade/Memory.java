@@ -520,7 +520,8 @@ public final class Memory implements AutoCloseable {
    * segment is then compacted under {@link ClaimTrunk#notRemoved}, the filter a removal re-derives
    * under, so a rebuild never narrates a deleted, forgotten or erased claim again (#267). While
    * agent memories are private, only claims no agent owns are compacted (#233): a trunk is written
-   * under the user's scope, which every agent acting for the user may read.
+   * under the user's scope, which every agent acting for the user may read. A segment-wide
+   * operation, so the user's to run while agent memories are private, as curation is.
    *
    * @param now when the rebuild happens: the retirement's time and the narration's "now"
    */
@@ -531,6 +532,7 @@ public final class Memory implements AutoCloseable {
       int maxHops,
       int maxClaims,
       Instant now) {
+    requireCurates(who, scope, "rebuild trunks");
     // Retired at `now`, the instant the new trunks start at, not at the clock's later reading: a
     // trunk still valid at its successor's start is that successor's exact duplicate, so a rebuild
     // over unchanged claims would admit nothing and leave no trunk current.
