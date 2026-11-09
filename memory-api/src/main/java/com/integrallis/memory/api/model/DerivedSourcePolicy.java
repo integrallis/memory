@@ -33,9 +33,9 @@ import java.util.Locale;
  * is not a switch for serving a superseded value. Where the consolidation tier runs, a correction
  * ({@code Contradicts}) or an update ({@code PUT}) re-derives the tier's sections, arcs and global
  * through {@code Consolidation.onAdmission} and {@code onSourcesRetired} (#276) under every policy,
- * {@link #OFF} included, so no current summary of the tier keeps the corrected value. A forget does
- * not reach the tier, and a trunk is re-derived only by a trunk rebuild; for those, this policy is
- * the only reaction.
+ * {@link #OFF} included, so no current summary of the tier keeps the corrected value. A {@code
+ * DELETE} or a forget does not reach the tier, and a trunk is re-derived only by a trunk rebuild;
+ * for those, this policy is the only reaction.
  */
 public enum DerivedSourcePolicy {
 

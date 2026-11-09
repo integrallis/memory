@@ -209,8 +209,8 @@ memory:
       # superseded value. With consolidation on, a correction (Contradicts) or a PUT re-derives
       # the consolidation tier (Consolidation.onAdmission / onSourcesRetired, #276) under every
       # value, off included, so no current section, arc or global keeps the corrected value. A
-      # forget does not reach the tier, and a trunk is re-derived only by a trunk rebuild; for
-      # those, this setting is the only reaction.
+      # DELETE or a forget does not reach the tier, and a trunk is re-derived only by a trunk
+      # rebuild; for those, this setting is the only reaction.
       on-source-retired: ${MEMORY_DERIVED_ON_SOURCE_RETIRED:off}
     summarizer:
       # Consolidation and old-memory folding need one; absent by default.
