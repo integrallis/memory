@@ -1,0 +1,102 @@
+{
+  "about": "How each evidence record re-derives its committed outputs. Read by regenerate_records.py (#303); every record directory with a regenerator (regenerate*.sh, reproduce*.sh, regenerate*.py, summarize*.py) must appear here, and every such file must be run by a step or listed under not_run with its reason. A step runs in the record's directory inside a copy of the repository; afterwards every tracked file must be byte-identical and no file may be added. 'stdout' compares the step's output with a committed file; 'stdout_in' requires every non-blank output line to appear verbatim in a committed file. 'requires' names files under environment-variable roots: when they are absent the step is listed as requiring external data, with 'fetch' saying how to get them. 'status' labels a record that reports no number, with its reason.",
+  "records": {
+    "2026-09-sota-campaign": {
+      "steps": [{"run": ["python3", "regenerate_table.py", "--check"]}]
+    },
+    "2026-10-31-w0-rebaseline": {
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
+    },
+    "2026-11-01-w1.2-longmemeval-judged": {
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
+    },
+    "2026-11-01-w1.3-locomo-judged": {
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
+    },
+    "2026-11-02-g1-session-unit": {
+      "status": "not measured: the only attempt failed (hosted credits ran out, 0 valid replicates) and the arm was never re-run; regenerate.sh re-derives the failed attempt's summaries",
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
+    },
+    "2026-11-02-g11-mab-pin-oldest-first": {
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
+    },
+    "2026-11-02-g11b-mab-chunked-axis": {
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
+    },
+    "2026-11-02-g12-oracle-split-control": {
+      "steps": [{"run": ["bash", "regenerate.sh"], "stdout_in": "README.md"}]
+    },
+    "2026-11-02-g9-judge-leniency": {
+      "steps": [{"run": ["bash", "regenerate.sh"], "stdout_in": "README.md"}]
+    },
+    "2026-11-02-projection-render": {
+      "steps": [{"run": ["python3", "summarize.py"]}]
+    },
+    "2026-11-02-w1.4-leader-calibration": {
+      "steps": [{"run": ["bash", "regenerate.sh"]}],
+      "partial": "the calibration comparison inside regenerate.sh runs only when the MemPalace reference clone is present (MEMPALACE_REF); without it the step prints that it skipped, and the committed calibration log raw/mempalace_calibration.log is not re-derived here"
+    },
+    "2026-11-02-w1.5-long-session": {
+      "status": "not run: spend stopped before the arm's queue stage; no replicate manifest and no raw results exist",
+      "steps": [{"run": ["bash", "regenerate.sh"]}]
+    },
+    "2026-11-03-local-extraction-s1": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-11-04-index-scale-impact": {
+      "steps": [
+        {"run": ["python3", "inventory.py"], "stdout": "inventory.md"},
+        {
+          "run": ["python3", "summarize.py"],
+          "requires": {
+            "MEMORY_DATASETS": ["cache/longmemeval-s.json"],
+            "MEMORY_RESEARCH": ["reference_repos/graphiti/tests/evals/data/longmemeval_data/longmemeval_oracle.json"]
+          },
+          "fetch": "benchmark-results/2026-11-04-index-scale-impact/fetch-data.sh (public files, SHA-256 pinned in memory-bench/harness/lme_protocol.json)"
+        }
+      ],
+      "not_run": {
+        "reproduce.sh": "runs inventory.py and summarize.py (both steps above) and the replay; the replay reads gemma-300m embedding caches under $MEMORY_DATASETS/embeddings, local files with no public copy, so raw/replay.jsonl is not re-derived here"
+      }
+    },
+    "2026-11-04-local-rerank-s3": {
+      "steps": [
+        {"run": ["python3", "summarize.py"], "stdout": "results.md"},
+        {"run": ["python3", "summarize_a1.py"], "stdout": "results-a1.md"}
+      ]
+    },
+    "2026-11-04-w3.8-gold-survival": {
+      "steps": [
+        {"run": ["python3", "summarize.py"]},
+        {"run": ["python3", "summarize.py", "result-defaults-off.json", "summary-defaults-off.md"]}
+      ]
+    },
+    "2026-11-05-embedder-quality-184": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-11-07-derived-leak": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
+    },
+    "2026-11-08-c10-stale-tier": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
+    },
+    "2026-11-08-c3-c5-derivative-keys": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-11-08-derived-leak-stage0": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-11-08-derived-leak-stage0b": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-11-08-removal-reaches-tier": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-11-08-trunk-forget-safety": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-11-08-x1-partition-vs-global": {
+      "steps": [{"run": ["python3", "summarize.py", "--check"]}]
+    }
+  }
+}
