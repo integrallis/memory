@@ -60,9 +60,10 @@ import java.util.function.Supplier;
  * receipts). Such an entry is pending again, so it is not certified purged until a pass has run.
  *
  * <p><b>Lock order.</b> The purge lock, then a segment's session exclusion, then the store's write
- * lock: everywhere. An erasure takes the read side (through {@link Memory#erase}), a pass the write
- * side. Calling {@code Memory.erase} while holding a segment's exclusion is refused, since it would
- * reverse that order.
+ * lock: everywhere. An erasure takes the read side (through {@link Memory#erase}); a pass takes the
+ * write side only for its snapshot of the pending erasures, never while it rewrites, so an erasure
+ * never waits for a pass. An erasure that arrives mid-pass joins the next one. Calling {@code
+ * Memory.erase} while holding a segment's exclusion is refused, since it would reverse that order.
  */
 public final class ErasurePurge implements AutoCloseable {
 
@@ -109,11 +110,15 @@ public final class ErasurePurge implements AutoCloseable {
   private final List<RestoreGuard> guards = new CopyOnWriteArrayList<>();
 
   /**
-   * Erasures and resumes hold the read side, a pass the write side: a pass never runs between an
-   * erasure's write-ahead entry and its deletions, so it cannot certify an erasure whose bytes it
-   * did not see deleted.
+   * Erasures and resumes hold the read side for their immediate step; a pass holds the write side
+   * only while it snapshots the pending erasures, so it never snapshots one between its write-ahead
+   * entry and its deletions, and an erasure waits at most for that snapshot.
    */
   private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
+
+  /** Serialises passes; erasures never take it, so an erasure never waits for a pass. */
+  private final java.util.concurrent.locks.ReentrantLock passLock =
+      new java.util.concurrent.locks.ReentrantLock();
 
   private final ScheduledExecutorService scheduler;
   private ScheduledFuture<?> next;
@@ -216,11 +221,27 @@ public final class ErasurePurge implements AutoCloseable {
     }
   }
 
+  /**
+   * One pass over the erasures pending when it starts.
+   *
+   * <p>The purge lock is held only for the snapshot: taking its write side waits for any erasure in
+   * its immediate step and then for nothing, so every erasure in the snapshot has finished its
+   * deletions before any store is rewritten. The rewrites run with the lock released, so an erasure
+   * arriving meanwhile does its immediate step at once and is left for the next pass: it is not in
+   * the snapshot, so it is never recorded purged by this pass, whatever this pass's rewrites
+   * happened to see. Passes run one at a time.
+   */
   private List<ErasureCertificate> pass() {
-    lock.writeLock().lock();
+    passLock.lock();
     try {
       var ledger = engine.erasureLedger();
-      var pending = ledger.pending();
+      List<ErasureCertificate> pending;
+      lock.writeLock().lock();
+      try {
+        pending = ledger.pending();
+      } finally {
+        lock.writeLock().unlock();
+      }
       if (pending.isEmpty()) {
         return List.of();
       }
@@ -257,7 +278,7 @@ public final class ErasurePurge implements AutoCloseable {
       }
       return List.copyOf(purged);
     } finally {
-      lock.writeLock().unlock();
+      passLock.unlock();
     }
   }
 
@@ -432,8 +453,8 @@ public final class ErasurePurge implements AutoCloseable {
       if (scheduler != null) {
         scheduler.awaitTermination(CLOSE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
       }
-      if (lock.writeLock().tryLock(CLOSE_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
-        lock.writeLock().unlock();
+      if (passLock.tryLock(CLOSE_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+        passLock.unlock();
       } else {
         LOG.log(
             System.Logger.Level.WARNING,

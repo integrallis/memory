@@ -678,7 +678,7 @@ public interface AdmissionJournal {
             }
           }
           var out = new ArrayList<Entry>();
-          for (var line : kept(lines, redacting)) {
+          for (var line : kept(lines, redacting.keySet())) {
             out.add(Entry.parse(line));
           }
           return Optional.of(out);
@@ -693,7 +693,7 @@ public interface AdmissionJournal {
      * "scope":"..."} markers: hidden from {@link #read()} at once, removed from the file by the
      * purge.
      */
-    private final java.util.Set<String> redacting = new java.util.LinkedHashSet<>();
+    private final java.util.Map<String, Integer> redacting = new java.util.LinkedHashMap<>();
 
     private static final String EXCISED_MARKER = "\"outcome\":\"EXCISED\"";
 
@@ -769,7 +769,7 @@ public interface AdmissionJournal {
               removed++;
             }
           }
-          redacting.add(marker);
+          redacting.merge(marker, 1, Integer::sum);
           return OptionalInt.of(removed);
         } catch (IOException e) {
           // Reported, never thrown: the caller has to be able to say "the records are gone but the
@@ -799,6 +799,7 @@ public interface AdmissionJournal {
     @Override
     public OptionalInt purgeRedactions() {
       var temp = file.resolveSibling(file.getFileName() + ".redacting");
+      java.util.Map<String, Integer> snapshot;
       java.util.Set<String> markers;
       long mark;
       synchronized (lock) {
@@ -811,7 +812,8 @@ public interface AdmissionJournal {
         } catch (IOException e) {
           return OptionalInt.empty();
         }
-        markers = java.util.Set.copyOf(redacting);
+        snapshot = java.util.Map.copyOf(redacting);
+        markers = snapshot.keySet();
       }
       afterSnapshot.run();
       try {
@@ -862,7 +864,9 @@ public interface AdmissionJournal {
             writer = open(file);
           }
           forceDirectory(file);
-          redacting.removeAll(markers);
+          // A segment redacted again while the rewrite ran (an erasure that arrived mid-pass) may
+          // have lines the rewrite did not see as erasable; it stays hidden for the next purge.
+          snapshot.forEach((marker, count) -> redacting.remove(marker, count));
           rewrites++;
         }
         return OptionalInt.of(lines.size() - kept.size());

@@ -648,6 +648,75 @@ class AsyncErasurePurgeTest {
     }
   }
 
+  /**
+   * An erasure never waits for a pass. A pass works on the erasures pending when it started; one
+   * that arrives while it runs does its immediate step (epoch, hide, write-ahead entry) at once,
+   * stays pending through that pass, and is purged by the next one.
+   */
+  @Test
+  @Timeout(60)
+  void anErasureDuringARunningPassReturnsAtOnceAndIsPurgedOnlyByTheNextPass() throws Exception {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      writeBoth(memory);
+      memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
+      var inPass = new java.util.concurrent.CountDownLatch(1);
+      var release = new java.util.concurrent.CountDownLatch(1);
+      var slowed = new AtomicBoolean(true);
+      memory
+          .erasurePurge()
+          .addStep(
+              "slow",
+              () -> {
+                if (slowed.get()) {
+                  inPass.countDown();
+                  try {
+                    release.await(30, TimeUnit.SECONDS);
+                  } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                  }
+                }
+              });
+      var pass = Executors.newSingleThreadExecutor();
+      try {
+        var running = pass.submit(memory::purgePending);
+        inPass.await();
+
+        var started = System.nanoTime();
+        var rileyErasure = memory.erase(RILEY_SELF, RILEY, "DSAR-RILEY");
+        var took = Duration.ofNanos(System.nanoTime() - started);
+
+        assertThat(took).as("the erasure waited for the pass").isLessThan(Duration.ofSeconds(1));
+        assertThat(rileyErasure.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
+        assertThat(memory.engine().records(RILEY)).isEmpty();
+        release.countDown();
+        var purgedByFirst = running.get(30, TimeUnit.SECONDS);
+
+        assertThat(purgedByFirst)
+            .extracting(certificate -> certificate.requestId())
+            .containsExactly("DSAR-317");
+        assertThat(memory.erasureStatus("acme", "DSAR-RILEY").orElseThrow().purgeStatus())
+            .isEqualTo(PurgeStatus.PENDING);
+        assertThat(DiskScan.find(directory, KEPT_MEMORY))
+            .as("the pass did not reach the erasure that arrived after it started")
+            .isNotEmpty();
+
+        slowed.set(false);
+        assertThat(memory.purgePending())
+            .extracting(certificate -> certificate.requestId())
+            .containsExactly("DSAR-RILEY");
+        assertThat(memory.erasureStatus("acme", "DSAR-RILEY").orElseThrow().purgeStatus())
+            .isEqualTo(PurgeStatus.PURGED);
+        for (var text : List.of(ERASED_MEMORY, KEPT_MEMORY, KEPT_TURN, KEPT_STAGED)) {
+          assertThat(DiskScan.find(directory, text)).as(text).isEmpty();
+        }
+      } finally {
+        release.countDown();
+        pass.shutdownNow();
+      }
+    }
+  }
+
   @Test
   @Timeout(60)
   void closeWaitsForARunningPass() throws Exception {
