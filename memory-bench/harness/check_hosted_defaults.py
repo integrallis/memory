@@ -185,7 +185,8 @@ def python_findings(path):
     tree = ast.parse(open(path, encoding="utf-8").read(), path)
     is_check = os.path.basename(path).startswith("check_")
     found = []
-    if live(path) and not is_check and name != RESOLVER:
+    # The self-checks and their pytest counterparts report on their own fixtures, never on a model call.
+    if live(path) and not is_check and not os.path.basename(path).startswith("test_") and name != RESOLVER:
         found.extend(exception_findings(tree, name))
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
