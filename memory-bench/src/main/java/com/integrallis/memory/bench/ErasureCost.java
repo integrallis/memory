@@ -192,7 +192,8 @@ public final class ErasureCost {
     out.put("disk", Disk.measure(dir));
     out.put("runtime", runtime());
     JSON.writeValue(dir.resolve("fixture.json").toFile(), out);
-    System.out.println("[fixture] " + dir + " " + JSON.writeValueAsString(timings));
+    // File names only: committed logs must not name a local account or scratch directory (#197).
+    System.out.println("[fixture] " + dir.getFileName() + " " + JSON.writeValueAsString(timings));
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -400,7 +401,7 @@ public final class ErasureCost {
     result.put("wall_ms", millisSince(origin));
     writeOps(outDir.resolve("ops.csv"), ops);
     JSON.writeValue(outDir.resolve("run.json").toFile(), result);
-    System.out.println("[run] wrote " + outDir);
+    System.out.println("[run] wrote run.json and ops.csv in " + outDir.getFileName());
   }
 
   /** The facade over a data directory, composed as the server composes it. */
@@ -418,7 +419,11 @@ public final class ErasureCost {
     identity.put("document_store_compact_spi", compacts);
     identity.put("kind", compacts ? "rewrite (#325)" : "baseline (no compaction on erasure)");
     var source = MemoryStore.class.getProtectionDomain().getCodeSource();
-    identity.put("memory_core", source == null ? "unknown" : source.getLocation().toString());
+    identity.put(
+        "memory_core",
+        source == null
+            ? "unknown"
+            : Path.of(source.getLocation().getPath()).getFileName().toString());
     return identity;
   }
 
