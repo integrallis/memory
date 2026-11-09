@@ -7,6 +7,22 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 s="$root/memory-bench/vps/summarize_replicates.py"
 w14="$root/benchmark-results/2026-11-02-w1.4-leader-calibration"
+if [ ! -f "$here/replicates-k5.json" ] && [ ! -f "$here/replicates-k10.json" ]; then
+  # Not measured (#303). The only run is the failed attempt of 2026-11-03 (README, Log): the hosted
+  # account ran out of credits, no replicate is valid, and the arm was never re-run, so there is no
+  # replicates-k{5,10}.json and no number to derive. What this re-derives is the record of that
+  # failure: the attempt's summaries from its own manifests. The summarizer exits 1 on an incomplete
+  # arm; here that is the recorded outcome, so the exit status is checked against its message.
+  for k in 5 10; do
+    a="$here/raw/attempt-2026-11-03/k$k"
+    if ! err=$(python3 "$s" --manifest "$a/replicates.json" --arm "$root/memory-bench/vps/arms/lme-s-session-k$k.json" --out "$a" --quiet 2>&1); then
+      case "$err" in *INCOMPLETE:*) ;; *) echo "$err" >&2; exit 1 ;; esac
+    fi
+    echo "attempt k=$k: $err"
+  done
+  echo "G1 not measured: no valid replicate exists, so this record reports no number (README, Log)."
+  exit 0
+fi
 for k in 5 10; do
   python3 "$s" --manifest "$here/replicates-k$k.json" --arm "$root/memory-bench/vps/arms/lme-s-session-k$k.json" --out "$here/summary-k$k" --quiet \
     --budget-matched "$w14/summary-k$k/summary.json"
