@@ -1,0 +1,7 @@
+{
+  "confirmed": false,
+  "note": "PROPOSED in README.md (Decision rule). The owner sets confirmed to true, or changes the values, in a commit before the first measured run. summarize.py applies nothing until then.",
+  "cell": "100000x100",
+  "erasure_p95_s": 5.0,
+  "writer_stall_p95_s": 1.0
+}
