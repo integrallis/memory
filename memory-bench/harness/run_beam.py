@@ -26,7 +26,6 @@ import sys
 import time
 from datetime import datetime, timezone
 
-import requests
 import home_paths
 import server_auth
 import tiktoken
@@ -360,7 +359,7 @@ def bench_store(client, unit, user_id):
     payload = {"text": unit["text"], "memoryType": "semantic", "authority": "IMPORT", "userId": user_id, "topics": ["beam"], "namespace": "beam"}
     if unit.get("when") is not None:
         payload["occurredAt"] = unit["when"].isoformat().replace("+00:00", "Z")
-    r = requests.post(f"{client.base_url}/api/v1/memories", json=payload, headers=server_auth.headers(), timeout=1800)
+    r = server_auth.post(f"{client.base_url}/api/v1/memories", json=payload, timeout=1800)
     r.raise_for_status()
     return r.json().get("data", {}).get("id")
 

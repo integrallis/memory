@@ -172,8 +172,6 @@ def main() -> int:
 
     loose, tied, unresolvable = [], [], []
     by_predicate = Counter()
-    session = requests.Session()
-    session.headers.update(server_auth.headers())  # the API token (#187)
     for entry in superseded:
         other = entry.get("otherId")
         if not other:
@@ -195,7 +193,7 @@ def main() -> int:
         why = None
         for kind in args.types.split(","):
             try:
-                response = session.get(
+                response = server_auth.get(  # the API token, scoped to this URL (#187, #315)
                     f"{args.base_url}/api/v1/memories/{kind.strip()}/{other}",
                     params={"userId": user, "namespace": tenant}, timeout=30)
             except requests.RequestException as error:
