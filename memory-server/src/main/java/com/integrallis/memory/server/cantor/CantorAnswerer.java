@@ -149,7 +149,8 @@ public final class CantorAnswerer {
     state.bind(session, principal, snapshot);
     Decomposition plan;
     try {
-      plan = decomposition(model.complete("plan", planRequest(options)), options.maxHops());
+      plan =
+          decomposition(model.complete(session, "plan", planRequest(options)), options.maxHops());
     } catch (RuntimeException error) {
       return state.stop("review", "invalid_or_failed_plan");
     }
@@ -205,6 +206,7 @@ public final class CantorAnswerer {
         pick =
             selection(
                 model.complete(
+                    session,
                     "select",
                     selectRequest(
                         options,
@@ -308,6 +310,7 @@ public final class CantorAnswerer {
       try {
         choice =
             model.complete(
+                session,
                 "match",
                 StructuredData.copyMap(
                     Map.of(
@@ -512,6 +515,7 @@ public final class CantorAnswerer {
       if (evidence == null || evidence.isEmpty()) return null;
       var choice =
           model.complete(
+              session,
               "recall",
               StructuredData.copyMap(
                   Map.of(
@@ -574,6 +578,7 @@ public final class CantorAnswerer {
       if (evidence == null || evidence.isEmpty()) return null;
       var choice =
           model.complete(
+              session,
               "confirm",
               StructuredData.copyMap(
                   Map.of(

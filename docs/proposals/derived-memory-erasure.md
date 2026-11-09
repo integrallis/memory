@@ -17,7 +17,7 @@ Distillation exists and persists:
 |---|---|---|
 | `Consolidation` | sections, arcs, globals | `derivedFrom` = source ids |
 | `Compaction` | restatement summaries | `derivedFrom` = source ids |
-| `TrunkService` | trunks | `derivedFrom` = source ids |
+| `Memory.rebuildTrunks` (`POST /trunks`), `ClaimTrunk.rederiveCiting` (after a removal) | trunks | `derivedFrom` = source ids |
 
 So there are persistent derived records, and they already carry the edge a closure walk would need.
 

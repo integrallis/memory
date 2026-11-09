@@ -18,6 +18,10 @@ package com.integrallis.memory.server.cantor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.facade.GuardedJournal;
+import com.integrallis.memory.facade.GuardedMemorySession;
+import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -378,6 +382,90 @@ class RecordedCantorModelTest {
                 new RecordedCantorModel(
                     URI.create("http://127.0.0.1/v1"), "fixture", directory, 99999, json))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  /**
+   * #331: receipts are recorded per segment, an erasure deletes exactly that segment's, a session
+   * erased mid-request records nothing, and an erasure interrupted after its rename is finished on
+   * the next construction.
+   */
+  @Test
+  void erasureDeletesOneSegmentsReceiptsAndAnErasedSessionRecordsNothing() throws Exception {
+    var calls = new AtomicInteger();
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/v1/chat/completions",
+        exchange -> {
+          calls.incrementAndGet();
+          exchange.getRequestBody().readAllBytes();
+          byte[] response = reply("stop", "{\"entity\":\"book\",\"hops\":[]}");
+          exchange.sendResponseHeaders(200, response.length);
+          exchange.getResponseBody().write(response);
+          exchange.close();
+        });
+    server.start();
+    var base = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
+    var receipts = directory.resolve("receipts");
+    var catalog = GroundedAdmissionTest.catalog(directory);
+    try (var store = new InMemoryDocumentStore()) {
+      var journal =
+          new GuardedJournal(store, catalog.settings().policies(), catalog.settings().contract());
+      var subject =
+          new GuardedMemorySession(MemoryScope.of("tenant", "subject"), journal, t -> v());
+      var other = new GuardedMemorySession(MemoryScope.of("tenant", "other"), journal, t -> v());
+      var model = new RecordedCantorModel(base, "fixture", receipts, 128, json);
+      model.complete(subject, "plan", Map.of("question", "Where does Oakhaven live?"));
+      model.complete(other, "plan", Map.of("question", "Where does Elmsworth live?"));
+      // The same request for two segments is two receipts, so erasing one leaves the other's.
+      model.complete(subject, "plan", Map.of("question", "shared"));
+      model.complete(other, "plan", Map.of("question", "shared"));
+      assertThat(calls.get()).isEqualTo(4);
+      assertThat(bytes(receipts)).contains("Oakhaven", "Elmsworth");
+
+      subject.erase();
+      assertThat(model.erase(MemoryScope.of("tenant", "subject"))).isEqualTo(2);
+      assertThat(bytes(receipts)).doesNotContain("Oakhaven").contains("Elmsworth");
+      assertThat(model.erase(MemoryScope.of("tenant", "subject"))).isZero();
+
+      // A request still holding the erased session is refused before anything is written.
+      assertThatThrownBy(() -> model.complete(subject, "plan", Map.of("question", "Oakhaven")))
+          .isInstanceOf(IllegalStateException.class);
+      assertThat(bytes(receipts)).doesNotContain("Oakhaven");
+      assertThat(calls.get()).isEqualTo(4);
+
+      // The other segment's receipts still resume without a delivery.
+      model.complete(other, "plan", Map.of("question", "shared"));
+      assertThat(calls.get()).isEqualTo(4);
+
+      // An erasure that crashed after renaming the segment away is finished on construction.
+      var segments = receipts.resolve(RecordedCantorModel.SEGMENTS);
+      Path live;
+      try (var entries = Files.list(segments)) {
+        live = entries.findFirst().orElseThrow();
+      }
+      Files.move(live, segments.resolve(".erased-" + live.getFileName()));
+      assertThat(bytes(receipts)).contains("Elmsworth");
+      new RecordedCantorModel(base, "fixture", receipts, 128, json);
+      assertThat(bytes(receipts)).doesNotContain("Elmsworth");
+      try (var entries = Files.list(segments)) {
+        assertThat(entries).isEmpty();
+      }
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  private static float[] v() {
+    return new float[] {1, 0};
+  }
+
+  private static String bytes(Path root) throws Exception {
+    var all = new StringBuilder();
+    try (var paths = Files.walk(root)) {
+      for (var path : paths.filter(Files::isRegularFile).sorted().toList())
+        all.append(new String(Files.readAllBytes(path), StandardCharsets.ISO_8859_1)).append('\n');
+    }
+    return all.toString();
   }
 
   private byte[] reply(String finish, String content) {

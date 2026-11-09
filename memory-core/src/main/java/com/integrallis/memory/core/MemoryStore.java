@@ -3520,7 +3520,7 @@ public final class MemoryStore implements AutoCloseable {
     var walked = expanded.subList(recalled.size(), expanded.size());
     var narration =
         com.integrallis.memory.core.graph.ClaimTrunk.narrateClaims(
-            seeds.iterator().next(), walked, now);
+            this, seeds.iterator().next(), walked, now);
     if (narration.isBlank()) {
       return List.copyOf(expanded);
     }
@@ -4158,6 +4158,29 @@ public final class MemoryStore implements AutoCloseable {
     var subject = record.metadata().get("subject");
     var predicate = record.metadata().get("predicate");
     return subject == null || predicate == null ? null : subject + KEY_SEPARATOR + predicate;
+  }
+
+  /**
+   * The segment's records with {@code claim}'s subject and predicate, any state, {@code claim}
+   * included, from the admission lookup rather than a scan (#267): a claim's history, where a claim
+   * it closed is found. Empty for a record without claim shape.
+   */
+  public List<MemoryRecord> withClaimKeyOf(MemoryRecord claim) {
+    Objects.requireNonNull(claim, "claim");
+    var key = claimKeyOf(claim);
+    return key == null ? List.of() : lookup(idsByClaimKey, claim.scope(), key);
+  }
+
+  /**
+   * The segment's records stored under {@code contentHash}, any state, from the admission lookup
+   * rather than a scan (#267). The lookup is additive within this process, so a record whose hash
+   * later changed (a {@code supersededBy} pointer added) is still found by the hash it had; after a
+   * reopen only current hashes are indexed. What a narration resolves a closing claim's cause by.
+   */
+  public List<MemoryRecord> withContentHash(MemoryScope scope, String contentHash) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(contentHash, "contentHash");
+    return lookup(idsByContentHash, scope, contentHash);
   }
 
   /** The records a lookup names, decoded — a handful, not the segment. */

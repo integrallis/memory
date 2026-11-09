@@ -38,8 +38,12 @@ public final class GuardedMemorySession {
   private final Embedder embedder;
   private final Map<String, double[]> embeddings = new LinkedHashMap<>();
 
-  /** Set by {@link #erase()}: every later call is refused rather than served from nothing. */
-  private boolean erased;
+  /**
+   * Set by {@link #erase()}: every later call is refused rather than served from nothing. Volatile
+   * so that {@link #isErased()} can be read without this session's lock by a component that holds
+   * its own (#331).
+   */
+  private volatile boolean erased;
 
   /**
    * Erases this session's tenant/subject from the shared journal (#309, {@link
@@ -52,6 +56,20 @@ public final class GuardedMemorySession {
     erased = true;
     embeddings.clear();
     return journal.erase(scope);
+  }
+
+  /** The tenant/subject this session is bound to, as a segment scope. */
+  public MemoryScope scope() {
+    return scope;
+  }
+
+  /**
+   * Whether {@link #erase()} has run on this instance. Read without this session's lock, so a
+   * component that records work on the session's behalf (the model receipts, #331) can refuse to
+   * write for a session that was erased while a request over it was still in flight.
+   */
+  public boolean isErased() {
+    return erased;
   }
 
   /**
