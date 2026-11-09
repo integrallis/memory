@@ -75,6 +75,18 @@ public interface DocumentStore extends AutoCloseable {
   /** Removes every entry. */
   void clear();
 
+  /**
+   * Physically removes what {@link #delete}, overwrites and expiry left behind, so a removed
+   * value's bytes are in no durable medium this store writes to once this returns (#317).
+   *
+   * <p>{@link #delete} only has to make a key unreadable; a store that appends a deletion record (a
+   * log) still holds the value behind it. Segment erasure calls this after its deletions, inside
+   * its exclusive section, and certifies a physical deletion on the strength of it. A store holding
+   * nothing durable has nothing to remove and returns. Abstract rather than defaulted so that a
+   * store with a durable medium cannot silently inherit a no-op.
+   */
+  void compact();
+
   /** Releases resources. Implementations that hold none may do nothing. */
   @Override
   void close();

@@ -27,6 +27,7 @@ import com.integrallis.vectors.db.SearchRequest;
 import com.integrallis.vectors.db.SearchResult;
 import com.integrallis.vectors.db.VectorCollection;
 import com.integrallis.vectors.db.storage.FileFormat;
+import com.integrallis.vectors.db.storage.GenerationDirectory;
 import com.integrallis.vectors.db.storage.RecipeStore;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -624,6 +625,66 @@ public final class VectorCollectionIndex implements VectorIndex {
       unit[i] = (float) (vector[i] / magnitude);
     }
     return unit;
+  }
+
+  /**
+   * Removes deleted memories from the disk, not only from search (#317).
+   *
+   * <p>A deleted document is a tombstone in the current generation until the collection compacts,
+   * and every document carries the record's text as well as its vector. Compacting writes a new
+   * generation of the live documents only — durably: vectors fsyncs each file, renames the
+   * generation directory into place and swaps {@code CURRENT} atomically, so a crash leaves either
+   * the previous generation or the new one. But vectors keeps earlier generations on disk for its
+   * crash walk-back and reclaims them only through its background daemon, which this index does not
+   * enable; each of them still holds what was deleted. So every generation directory other than the
+   * current one is then deleted, and the storage root forced to the device.
+   *
+   * <p>What that costs: one rewrite of the whole collection (vectors, ids, attributes, text, and
+   * the graph merge) when any memory was deleted since the last compaction, and the loss of the
+   * walk-back — after this, a corrupt current generation cannot fall back to an older one. The
+   * index is derived from the document store, so the remedy then is {@code
+   * memory.server.vectors.rebuild=true}, which re-embeds every record. A walk-back would have
+   * restored erased memories to search, which is the other reason they go.
+   *
+   * <p>A collection given to {@link #over} with an object-store backend ships generations
+   * elsewhere; those copies are the caller's to remove, and are not reached here.
+   */
+  @Override
+  public void compact() {
+    collection.commit();
+    collection.compact();
+    var root = collection.config().storageRoot();
+    if (root == null) {
+      return;
+    }
+    try {
+      var current = GenerationDirectory.readCurrent(root);
+      if (current < 0) {
+        return;
+      }
+      for (var number : GenerationDirectory.listGenerationDirectories(root)) {
+        if (number != current) {
+          GenerationDirectory.deleteRecursively(root.resolve(FileFormat.generationDirName(number)));
+        }
+      }
+      forceDirectory(root);
+    } catch (IOException e) {
+      throw new UncheckedIOException(
+          "cannot remove the earlier generations of the collection at " + root, e);
+    }
+  }
+
+  /**
+   * Forces {@code directory}'s entries to the device. A platform that cannot open a directory for
+   * this (Windows) leaves it to its file system's own journal.
+   */
+  private static void forceDirectory(Path directory) throws IOException {
+    try (var channel =
+        java.nio.channels.FileChannel.open(directory, java.nio.file.StandardOpenOption.READ)) {
+      channel.force(true);
+    } catch (java.nio.file.AccessDeniedException unsupported) {
+      // Windows refuses to open a directory as a channel; NTFS journals the deletion itself.
+    }
   }
 
   @Override

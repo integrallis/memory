@@ -135,6 +135,10 @@ public final class BruteForceVectorIndex implements VectorIndex {
     entries.clear();
   }
 
+  /** Nothing durable: a deleted vector is already gone from the map. */
+  @Override
+  public void compact() {}
+
   @Override
   public void close() {
     entries.clear();

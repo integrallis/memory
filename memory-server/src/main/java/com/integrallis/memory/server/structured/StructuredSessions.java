@@ -102,8 +102,26 @@ public final class StructuredSessions implements AutoCloseable {
     var open = sessions.remove(segment);
     try {
       var deleted = open != null ? open.erase() : StructuredMemorySession.erase(documents, segment);
-      documents.compact();
+      // The deletions hide the subject at once; their bytes leave structured.log in the erasure
+      // purge pass (#317), which calls purge().
       return deleted;
+    } catch (RuntimeException error) {
+      storageFailure();
+      throw error;
+    }
+  }
+
+  /**
+   * Rewrites {@code structured.log} without what erasures deleted from it (#317): a step of the
+   * erasure purge pass, so many erasures cost one rewrite. Crash-safe ({@code
+   * FileDocumentStore.compact}).
+   */
+  public synchronized void purge() {
+    if (failed)
+      throw new IllegalStateException(
+          "Structured storage requires operator inspection and restart");
+    try {
+      documents.compact();
     } catch (RuntimeException error) {
       storageFailure();
       throw error;

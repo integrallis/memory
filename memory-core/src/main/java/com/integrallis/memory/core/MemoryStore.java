@@ -157,6 +157,19 @@ public final class MemoryStore implements AutoCloseable {
 
   private volatile AdmissionJournal journal;
 
+  /** Where erasures are recorded until, and after, their bytes leave the disk (#317). */
+  private volatile com.integrallis.memory.api.erasure.ErasureLedger erasureLedger =
+      com.integrallis.memory.api.erasure.ErasureLedger.inMemory();
+
+  /** How long after an erasure its bytes may stay on primary storage (#317). */
+  private volatile java.time.Duration purgeWindow = DEFAULT_PURGE_WINDOW;
+
+  /** The purge window unless one is set: 24 hours (owner decision, 2026-11-09). */
+  public static final java.time.Duration DEFAULT_PURGE_WINDOW = java.time.Duration.ofHours(24);
+
+  /** The longest purge window allowed: well inside the one-month GDPR Art. 12(3) clock. */
+  public static final java.time.Duration MAX_PURGE_WINDOW = java.time.Duration.ofDays(30);
+
   private volatile com.integrallis.memory.api.model.DerivedSourcePolicy derivedSourcePolicy =
       com.integrallis.memory.api.model.DerivedSourcePolicy.OFF;
 
@@ -597,6 +610,14 @@ public final class MemoryStore implements AutoCloseable {
    */
   public void admissionJournal(AdmissionJournal value) {
     this.journal = value == null ? null : AdmissionJournal.quiet(value);
+    if (journal != null) {
+      // A journal defers the physical removal of a redaction to the purge pass and forgets what it
+      // was hiding when the process stops (#317). The ledger remembers: every erasure still pending
+      // is redacted again, before anything reads the journal.
+      for (var pending : erasureLedger.pending()) {
+        journal.redact(pending.segment().segmentKey());
+      }
+    }
     // Monotonic across a restart (#50): continue each scope's sequence after what the journal
     // already holds, or "replay from N" would meet the same N twice.
     if (journal != null) {
@@ -611,6 +632,100 @@ public final class MemoryStore implements AutoCloseable {
                                   e.scope(), k -> new java.util.concurrent.atomic.AtomicLong())
                               .accumulateAndGet(e.sequence() + 1, Math::max)));
     }
+  }
+
+  /**
+   * Installs the ledger erasures are recorded in (#317); an in-memory one unless given. Set it
+   * before the journal, so the journal's pending redactions are re-applied from it.
+   */
+  public void erasureLedger(com.integrallis.memory.api.erasure.ErasureLedger value) {
+    this.erasureLedger = Objects.requireNonNull(value, "value");
+  }
+
+  /** The ledger erasures are recorded in. */
+  public com.integrallis.memory.api.erasure.ErasureLedger erasureLedger() {
+    return erasureLedger;
+  }
+
+  /**
+   * How long after an erasure its bytes may stay on primary storage: every certificate's {@code
+   * purgeDeadline} is its {@code erasedAt} plus this (#317).
+   *
+   * @throws IllegalArgumentException unless positive and at most {@link #MAX_PURGE_WINDOW}
+   */
+  public void purgeWindow(java.time.Duration value) {
+    Objects.requireNonNull(value, "value");
+    if (value.isZero() || value.isNegative() || value.compareTo(MAX_PURGE_WINDOW) > 0) {
+      throw new IllegalArgumentException(
+          "the purge window must be positive and at most " + MAX_PURGE_WINDOW + ": " + value);
+    }
+    this.purgeWindow = value;
+  }
+
+  /** The purge window in force. */
+  public java.time.Duration purgeWindow() {
+    return purgeWindow;
+  }
+
+  /**
+   * Physically removes what erasures left in this store's durable media (#317): compacts the
+   * document store and the vector index, then rewrites the journal without the redacted segments.
+   * Each call rewrites each store once, however many erasures are pending. The caller (the facade's
+   * purge pass) records the ledger entries purged only after every store succeeded.
+   *
+   * <p>Not under this store's write lock, so remembering and recalling continue during the pass:
+   * the document log and the journal compact copy-on-write and take their own locks only to
+   * snapshot and to swap, and a write landing mid-pass is carried into the rewritten file. The
+   * vector collection's compaction holds the collection's own writer lock while it rebuilds, so a
+   * vector write waits for that part (vectors' design; not sliced here).
+   *
+   * @throws java.io.UncheckedIOException if a store could not be rewritten; each store's rewrite is
+   *     crash-safe, so it is left whole, old or new, and the purge can be run again
+   */
+  public void purgeErasedBytes() {
+    documents.compact();
+    index.compact();
+    var current = journal;
+    if (current != null && current.purgeRedactions().isEmpty()) {
+      throw new java.io.UncheckedIOException(
+          new java.io.IOException(
+              "the admission journal could not be rewritten without the erased segments"));
+    }
+  }
+
+  /**
+   * The restore guard (#317): deletes from {@code scope}'s segment every record recorded before
+   * {@code erasedAt}, which only a restored backup can hold, since the erasure deleted them all and
+   * anything written afterwards was recorded afterwards. A record written later under a backdated
+   * transaction time would be taken for restored; nothing in this store writes one.
+   *
+   * @return the number of records deleted
+   */
+  public int eraseRestored(MemoryScope scope, Instant erasedAt) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(erasedAt, "erasedAt");
+    var prefix = keyPrefixOf(scope.segment());
+    var removed = new java.util.HashSet<String>();
+    synchronized (writeLock) {
+      for (var key : documents.keysWithPrefix(prefix)) {
+        var record = documents.get(key).map(MemoryRecordCodec::decode).orElse(null);
+        if (record != null && record.validity().recordedAt().isBefore(erasedAt)) {
+          var id = key.substring(prefix.length());
+          documents.delete(key);
+          index.delete(id);
+          textIndex.ifPresent(text -> text.delete(id));
+          removed.add(id);
+        }
+      }
+      if (!removed.isEmpty()) {
+        for (var lookup : List.of(idsByClaimKey, idsByContentHash, idsByDerivedSource)) {
+          lookup.values().forEach(ids -> ids.removeAll(removed));
+          lookup.values().removeIf(java.util.Set::isEmpty);
+        }
+        commitIndexes();
+      }
+    }
+    return removed.size();
   }
 
   /**
@@ -3869,6 +3984,11 @@ public final class MemoryStore implements AutoCloseable {
    *
    * @param scope any scope in the segment to erase; narrowing is ignored
    * @param requestId the erasure request being fulfilled, for correlation
+   *     <p><b>Hidden now, purged later</b> (#317). The deletions make the segment unreadable at
+   *     once, but a file-backed store keeps the bytes until it is rewritten. The certificate is
+   *     therefore {@code PENDING}, with a deadline of {@code at} plus {@link #purgeWindow()}, and
+   *     is recorded in the {@link #erasureLedger() ledger} before it is returned; {@link
+   *     #purgeErasedBytes} does the rewrite, for every pending erasure at once.
    * @param at when erasure completed
    * @param issuedBy who performed it
    */
@@ -3911,8 +4031,20 @@ public final class MemoryStore implements AutoCloseable {
 
     var redacted = redactJournal(segmentKey);
     recordExcision(segment, requestId, at, issuedBy, erased, redacted);
-    return new ErasureCertificate(
-        segment, requestId, at, erased, ErasureMethod.PHYSICAL_DELETE, issuedBy, redacted);
+    // Hidden now; on disk until the purge pass (#317). Recorded durably before the certificate is
+    // returned, so a crash cannot lose the obligation the certificate states.
+    var certificate =
+        ErasureCertificate.pending(
+            segment,
+            requestId,
+            at,
+            erased,
+            ErasureMethod.PHYSICAL_DELETE,
+            issuedBy,
+            redacted,
+            at.plus(purgeWindow));
+    erasureLedger.record(certificate);
+    return certificate;
   }
 
   /** Removes the segment's entries from the trail, or reports that it could not. */
