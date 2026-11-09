@@ -209,8 +209,10 @@ memory:
       # retired. With consolidation on, the consolidation tier re-derives its own sections, arcs and
       # global under every value, off included, whenever a source leaves: a correction or a PUT
       # (#276), a DELETE or a scoped forget (#267, E127). A segment erasure empties the tier.
-      # A trunk is not re-derived on a DELETE or forget; under off it keeps the claim, and a trunk
-      # rebuild narrates it again as history (E127).
+      # A DELETE or a scoped forget also re-derives every current trunk that cited the removed claim,
+      # under every value (#267, E128): retired, then written again under the same anchor from its
+      # remaining claims. A trunk the policy already retired stays retired. A rebuild leaves removed
+      # claims out.
       on-source-retired: ${MEMORY_DERIVED_ON_SOURCE_RETIRED:off}
     summarizer:
       # Consolidation and old-memory folding need one; absent by default.
