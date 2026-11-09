@@ -48,8 +48,8 @@ import tools.jackson.databind.ObjectMapper;
  * #267, #309 over HTTP: with consolidation on, a memory removed by {@code DELETE} or by a scoped
  * forget leaves no current section, arc or global carrying it, under the default derived-source
  * policy ({@code off}). A segment erased through the erasure route leaves no summary of any
- * version, and the tier writes nothing afterwards that names an erased id. Trunks are out of scope
- * (E127): one test pins that a trunk keeps a deleted claim.
+ * version, and the tier writes nothing afterwards that names an erased id. Trunks have their own
+ * test, {@code TrunkForgetSafetyHttpTest} (E128).
  *
  * <p>The summariser is verbatim, so a summary carries exactly what reached the tier.
  */
@@ -211,42 +211,6 @@ class RemovalReachesTierHttpTest {
     consolidate(user);
 
     noCurrentSummaryCarries(user, "4471");
-  }
-
-  /**
-   * Known limitation, pinned so that it cannot change unnoticed: trunks are out of scope for this
-   * fix (E127 part B, no option met the frozen rule). Under {@code off} a trunk keeps a deleted
-   * claim, and a rebuild narrates it again as history. When trunks are handled, this test flips and
-   * the docs that state the limitation ({@code docs/rest-api.md}, the CHANGELOG) change with it.
-   */
-  @Test
-  void aDeletedClaimStaysInItsTrunkAndARebuildNarratesItAgain() throws Exception {
-    var user = "trunk-owner";
-    remember(
-        user,
-        Map.of(
-            "text", "Igor of Kiev married Olga of Kiev.",
-            "subject", "igor-of-kiev",
-            "predicate", "spouse",
-            "object", "Olga of Kiev"));
-    var death =
-        remember(
-            user,
-            Map.of(
-                "text", "Olga of Kiev died in Rodez.",
-                "subject", "olga-of-kiev",
-                "predicate", "death-place",
-                "object", "Rodez"));
-    postOk("/api/v1/memories/trunks", Map.of("userId", user));
-    var trunks = "$.data[?(@.memoryType == 'trunk')].text";
-    currentRecords(user).andExpect(jsonPath(trunks, hasItem(containsString("Rodez"))));
-
-    mvc.perform(delete("/api/v1/memories/semantic/" + death).param("userId", user))
-        .andExpect(status().isOk());
-
-    currentRecords(user).andExpect(jsonPath(trunks, hasItem(containsString("Rodez"))));
-    postOk("/api/v1/memories/trunks", Map.of("userId", user));
-    currentRecords(user).andExpect(jsonPath(trunks, hasItem(containsString("Rodez"))));
   }
 
   @Test
