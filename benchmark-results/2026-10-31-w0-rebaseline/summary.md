@@ -7,6 +7,8 @@
 | w0-r3 | cpx62 | 7b158b500276 | chore/deps-2026-10-31 on main 655462a +  | production-example | gpt-4o-mini | 65.00 | 35.56 | 53 | 56 | 60 | 43 | 79 | 72 | 81 | 76 |
 | **mean ± 2.25 (n=3 of 3)** | | | | | | **62.79** | 33.46 | 54.7 | 48.7 | 56.0 | 37.0 | 81.0 | 71.3 | 83.7 | 70.0 |
 
+cost and latency (means over ok replicates): reader tokens in n/a, search ms p50 n/a / p95 n/a, hosted calls n/a, ingest wall s n/a, store rejections n/a
+
 SubEM mean 62.79 ± 2.25, 95% t-interval [57.20, 68.38] (df=2); F1 mean 33.46 ± 1.96.
 
 Arm definition versus recorded run configuration (warnings):

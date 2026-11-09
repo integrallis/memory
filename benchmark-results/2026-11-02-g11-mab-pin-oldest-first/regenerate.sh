@@ -5,8 +5,11 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 s="$root/memory-bench/vps/summarize_replicates.py"
+# The arms are read from this record (arm-*.json), pinned as they stood when the runs were made
+# (commit 2796a6c2). The live definitions under memory-bench/vps/arms/ later gained a factsRoute
+# requirement (#201) that these runs predate and could not have asserted (#303).
 for arm in rank oldest-first; do
-  python3 "$s" --manifest "$here/replicates-$arm.json" --arm "$root/memory-bench/vps/arms/cr-bench-prompt-$arm.json" --out "$here/summary-$arm" --quiet
+  python3 "$s" --manifest "$here/replicates-$arm.json" --arm "$here/arm-cr-bench-prompt-$arm.json" --out "$here/summary-$arm" --quiet
 done
 python3 - "$here" <<'PY'
 import json, os, sys

@@ -107,3 +107,10 @@ exact versions and hashes, full hardware/JVM baseline, oracle name and output ha
 phases separated, machine-readable output. External runtimes are reference oracles and peers only;
 product inference stays in-process. Evidence lands under `benchmark-results/` with a chronological
 index.
+
+A record's committed outputs must regenerate byte for byte. `benchmark-results/regeneration.json`
+lists how each record re-derives them, and `python3 benchmark-results/regenerate_records.py --check`
+(CI's harness job) runs every listed step in a copy of the repository and fails on any changed or
+added file. A new record with a `regenerate*.sh`, `reproduce*.sh` or `summarize*.py` fails the check
+until it has an entry. When a shared input moves after a record (an arm file, a summarizer field),
+pin what the record ran against inside the record rather than letting its summary drift.

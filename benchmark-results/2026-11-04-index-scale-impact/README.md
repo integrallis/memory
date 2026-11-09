@@ -240,3 +240,37 @@ are not on disk, so neither the label path nor the floor can be replayed. The la
 exist there (`run_memory_bench.py` never reads a store id; consolidation is off in every snapshot).
 The floor path is not measured. The LongMemEval finding of zero affected queries is about turns,
 not facts, and is not transferred.
+
+## Regeneration (#303)
+
+`reproduce.sh` has three steps with different requirements:
+
+| step | writes | needs |
+|---|---|---|
+| `inventory.py` | `inventory.md`, `inventory.json` | the repository plus the recorded jars' commits and PR #88's (`549271be`), to answer whether each jar contains #88. Those commits predate the 2026-11-02/03 history rewrites and are reachable from no branch of the public repository; only clones made before the rewrites hold them |
+| `summarize.py` | `summary.md`, `summary.json` | `longmemeval_s_cleaned.json` and `longmemeval_oracle.json`; `./fetch-data.sh` downloads both from the URLs in `memory-bench/harness/lme_protocol.json` to the paths read here and refuses a file whose SHA-256 differs from the pin |
+| the replay (`indexScaleReplay`) | `raw/replay.jsonl` | the gemma-300m embedding caches under `$MEMORY_DATASETS/embeddings`, which are local and have no public copy |
+
+`SKIP_REPLAY=1 ./reproduce.sh` re-derives every reported number from the committed
+`raw/replay.jsonl`. `benchmark-results/regenerate_records.py --check` runs `summarize.py` in CI (the
+datasets fetched and cached by their pinned digests). It runs `inventory.py` only where those commits
+are present, and lists the replay as requiring external data. On 2026-11-09 both steps reproduced the
+committed bytes in a clone that holds the pre-rewrite objects, `summarize.py` from freshly fetched
+files.
+
+**The `#88` column of `inventory.md` is not reproducible from the public repository.** CI's checkout
+lacks the pre-rewrite commits, and there every row answers `unknown`.
+`docs/history/2026-11-02-rewrite-map.tsv` cannot stand in. Mapping each commit to its successor and
+asking the linearized history turns E117's and E118's `no` into `yes`: linearizing put #88 before
+commits that were built without it. The committed `no` answers describe what the jars contained.
+**Decision (owner, 2026-11-09): the pre-rewrite commits are not published under any ref.** The
+history was rewritten on 2026-11-02 to remove text from commit messages that must not be public, and
+republishing those commits would put it back. So the column stays reproducible only in a clone made
+before the rewrite. `regenerate_records.py --check` runs `inventory.py` wherever those commits exist
+and, everywhere else including CI, lists it as requiring external data with this reason
+(`requires_commits` and `no_public_source` in `benchmark-results/regeneration.json`). Only the `#88` column depends on those commits, but
+the script writes the whole inventory at once, so CI checks none of `inventory.md` or `inventory.json`.
+
+`inventory.py` now lists rows E86 to E120. E120 is this record's own row, the last one when #210
+ran. Rows added to EVIDENCE.md afterwards had made the inventory grow on every regeneration; they
+are outside the question it answered. The committed inventory is unchanged.

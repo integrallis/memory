@@ -3,13 +3,22 @@
     "replicates.json"
   ],
   "arm": "cr-headline-deployable",
-  "arm_file": "memory-bench/vps/arms/cr-headline-deployable.json",
+  "arm_file": "benchmark-results/2026-10-31-w0-rebaseline/arm-cr-headline-deployable.json",
   "competency": "Conflict_Resolution",
   "aggregate": {
     "requested": 3,
     "completed": 3,
+    "judge_deviation": false,
     "metric": "SubEM",
     "secondary_metric": "F1",
+    "cost": {
+      "reader_tokens_in_mean": "n/a",
+      "search_ms_p50": "n/a",
+      "search_ms_p95": "n/a",
+      "hosted_calls_total": "n/a",
+      "ingest_wall_s": "n/a",
+      "store_rejections": "n/a"
+    },
     "missing": [],
     "damaged": [],
     "score_mean": 62.79,
@@ -52,8 +61,21 @@
       "question_failures": 0,
       "openai_retries": 0,
       "prompt": "production-example",
+      "split": null,
+      "dataset_revision": null,
       "reader_model": "gpt-4o-mini",
       "reader_models_resolved": null,
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": null,
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
       "server": {
         "build": "0.0.1-SNAPSHOT",
         "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated",
@@ -93,8 +115,21 @@
       "question_failures": 0,
       "openai_retries": 0,
       "prompt": "production-example",
+      "split": null,
+      "dataset_revision": null,
       "reader_model": "gpt-4o-mini",
       "reader_models_resolved": null,
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": null,
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
       "server": {
         "build": "0.0.1-SNAPSHOT",
         "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated",
@@ -134,8 +169,21 @@
       "question_failures": 0,
       "openai_retries": 0,
       "prompt": "production-example",
+      "split": null,
+      "dataset_revision": null,
       "reader_model": "gpt-4o-mini",
       "reader_models_resolved": null,
+      "judge_protocol": null,
+      "judge_deviation": false,
+      "judge_configured": null,
+      "cost": {
+        "reader_tokens_in_mean": "n/a",
+        "search_ms_p50": "n/a",
+        "search_ms_p95": "n/a",
+        "hosted_calls_total": "n/a",
+        "ingest_wall_s": "n/a",
+        "store_rejections": "n/a"
+      },
       "server": {
         "build": "0.0.1-SNAPSHOT",
         "retrieval": "hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off graphHops=3 narrated",
@@ -165,5 +213,6 @@
     "w0-r2: require arm=['facts=true', 'factsModel=gpt-4o-mini-2024-07-18', 'graphHops=3', 'supersede=true'] run=['facts=true', 'graphHops=3', 'supersede=true']",
     "w0-r3: model arm='gpt-4o-mini-2024-07-18' run='gpt-4o-mini'",
     "w0-r3: require arm=['facts=true', 'factsModel=gpt-4o-mini-2024-07-18', 'graphHops=3', 'supersede=true'] run=['facts=true', 'graphHops=3', 'supersede=true']"
-  ]
+  ],
+  "budget_check": null
 }

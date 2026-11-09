@@ -238,6 +238,9 @@ jobs:
     name: Harness self-checks (protocol records, pure functions)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      MEMORY_DATASETS: ${{ github.workspace }}/../memory-datasets
+      MEMORY_RESEARCH: ${{ github.workspace }}/../memory-research
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -253,6 +256,24 @@ jobs:
         # on it is a difference, and so is a doc under docs/ gaining a hand-typed measurement beyond
         # the baseline in benchmark-results/2026-09-sota-campaign/docs-hand-typed-baseline.json.
         run: python benchmark-results/2026-09-sota-campaign/regenerate_table.py --check
+      - name: Cache the public LongMemEval files a record re-derives from
+        # Keyed by the SHA-256 pins in memory-bench/harness/lme_protocol.json (S, then oracle).
+        # They never enter the repository.
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.MEMORY_DATASETS }}/cache/longmemeval-s.json
+            ${{ env.MEMORY_RESEARCH }}/reference_repos/graphiti/tests/evals/data/longmemeval_data/longmemeval_oracle.json
+          key: lme-d6f21ea9d60a0d56-821a2034d219ab45
+      - name: Fetch them when the cache is cold (digest-verified)
+        run: benchmark-results/2026-11-04-index-scale-impact/fetch-data.sh
+      - name: Every evidence record regenerates to its committed bytes
+        # #303: each record's regenerate.sh / reproduce.sh / summarize.py, as listed in
+        # benchmark-results/regeneration.json, runs in a copy of the repository; a changed or added
+        # file fails. Records marked not measured, generators not run and parts needing external
+        # data are printed with their reasons. --require-external: the datasets were fetched above,
+        # so a missing one here is a defect, not a skip.
+        run: python benchmark-results/regenerate_records.py --check --require-external
       - name: The LongMemEval protocol record matches its upstream copy
         working-directory: memory-bench/harness
         run: python lme_protocol.py check

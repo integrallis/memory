@@ -69,9 +69,11 @@ import java.util.stream.Collectors;
  */
 // Concurrency: readers (get, recall, records) run lock-free on the concurrent backing stores;
 // every mutator serializes on writeLock, so concurrent callers — a pooled server, parallel
-// harness stores — get sequentially-consistent decisions. Recall's access-time write-back is
-// deliberately unlocked: a lost accessCount increment under contention is harmless, and locking
-// reads would make measurement perturb the measured (a lesson this codebase already carries).
+// harness stores — get sequentially-consistent decisions. Every write of a record goes through
+// write() or writeWithExistingEmbedding(), and both refuse to run without writeLock (#338).
+// Recall ranks unlocked and takes the lock only for its access-time write-back, which rewrites the
+// version still stored and skips a record that is gone: unlocked, that write-back put back records
+// an overlapping erase had removed, after the erasure certificate.
 public final class MemoryStore implements AutoCloseable {
 
   private static final String RECORD_KEY_PREFIX = "memory:";
@@ -1016,25 +1018,33 @@ public final class MemoryStore implements AutoCloseable {
    * Stores {@code record} with its {@code embedding}, replacing any memory with the same
    * identifier.
    *
+   * <p>The write and its journal line are one step under the write lock (#338), so an erasure of
+   * the segment comes wholly before it, which leaves the record standing as a write made after the
+   * erasure, or wholly after it, which removes the record and redacts the line. Unlocked, the
+   * document, vector, lexical entry and line could fall on either side of the erasure separately.
+   *
    * @throws IllegalArgumentException if the embedding's length is not the index's dimension
    */
   public void remember(MemoryRecord record, float[] embedding) {
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(embedding, "embedding");
-    recordConstruction(record.scope(), record.validity().recordedAt());
-    write(record, embedding);
-    commitIndexes();
-    // Every write is a journal line (#50), this one included: it bypasses admission, and the line
-    // says so, because a record that appeared without a decision is exactly what an auditor asks.
-    var current = journal;
-    if (current != null) {
-      current.record(
-          entryFor(
-              record,
-              AdmissionJournal.Outcome.ADMITTED,
-              null,
-              "direct write (no admission checks)",
-              record.validity().recordedAt()));
+    synchronized (writeLock) {
+      recordConstruction(record.scope(), record.validity().recordedAt());
+      write(record, embedding);
+      commitIndexes();
+      // Every write is a journal line (#50), this one included: it bypasses admission, and the
+      // line says so, because a record that appeared without a decision is exactly what an auditor
+      // asks.
+      var current = journal;
+      if (current != null) {
+        current.record(
+            entryFor(
+                record,
+                AdmissionJournal.Outcome.ADMITTED,
+                null,
+                "direct write (no admission checks)",
+                record.validity().recordedAt()));
+      }
     }
   }
 
@@ -1096,10 +1106,12 @@ public final class MemoryStore implements AutoCloseable {
       if (!(decision instanceof AdmissionDecision.ExactDuplicate)) {
         commitIndexes();
       }
+      // Journalled before the governor hears, so an observer that reads the segment (a dreaming
+      // trigger, #30) sees the generation this decision completed, its journal line included. And
+      // under the lock (#338): written after it, the line naming the candidate's subject could
+      // land after an erasure that removed the candidate had redacted the journal.
+      journalOf(decision, now, reasserted);
     }
-    // Journalled before the governor hears, so an observer that reads the segment (a dreaming
-    // trigger, #30) sees the generation this decision completed, its journal line included.
-    journalOf(decision, now, reasserted);
     cascadeRetiredSources();
     governor.onAdmission(decision);
     return decision;
@@ -3321,8 +3333,12 @@ public final class MemoryStore implements AutoCloseable {
       recalled = diversify(recalled);
     }
     if (touch && !recalled.isEmpty()) {
-      recalled.forEach(memory -> touch(memory, now));
-      commitIndexes();
+      // Only the write-back is locked, never the ranking above (#338): it must not interleave with
+      // an erasure, or it writes the erased records back after the certificate.
+      synchronized (writeLock) {
+        recalled.forEach(memory -> touch(memory, now));
+        commitIndexes();
+      }
     }
     return recalled;
   }
@@ -3983,6 +3999,18 @@ public final class MemoryStore implements AutoCloseable {
     documents.close();
   }
 
+  /**
+   * Refuses a record write made without {@link #writeLock} (#338). Erasure deletes a segment under
+   * that lock, so a write outside it can land after the deletion and put the erased record back
+   * after the certificate; this makes the rule a failure on the first unlocked write rather than a
+   * race found later.
+   */
+  private void requireWriteLock() {
+    if (!Thread.holdsLock(writeLock)) {
+      throw new IllegalStateException("record write without the store's write lock");
+    }
+  }
+
   /** Publishes both indexes together, so neither can be searched ahead of the other. */
   private void commitIndexes() {
     index.commit();
@@ -3990,7 +4018,9 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Records that {@code record} was read at {@code now}, in the document store and the text index.
+   * Records that {@code record} was read at {@code now}, in the document store and the text index,
+   * if it is still stored. Applied to the stored version, not the one recall ranked: an erasure, a
+   * forget or a claim that landed since the read is kept, not overwritten (#338).
    *
    * <p><b>Not in the vector index (#339).</b> A touch changes {@code lastAccessedAt} and {@code
    * accessCount} and nothing else, and no vector index stores either ({@link
@@ -4000,18 +4030,32 @@ public final class MemoryStore implements AutoCloseable {
    * document store, which this still writes.
    */
   private void touch(MemoryRecord record, Instant now) {
-    rewrite(record.withAccess(now));
+    get(record.scope(), record.id()).ifPresent(stored -> rewrite(stored.withAccess(now)));
   }
 
-  /** Rewrites a record whose embedding is unchanged, in every store. */
+  /**
+   * Rewrites a stored record whose embedding is unchanged, in every store. Under {@link #writeLock}
+   * only, and only over a record still stored: a rewrite never creates one (#338).
+   *
+   * @throws IllegalStateException when the lock is not held or the record is not stored
+   */
   private void writeWithExistingEmbedding(MemoryRecord record) {
     rewrite(record);
     index.upsertRecord(record);
   }
 
-  /** Rewrites a record in the document store, the lookups and the text index. */
+  /**
+   * Rewrites a stored record in the document store, the lookups and the text index, under the same
+   * rules as {@link #writeWithExistingEmbedding}.
+   */
   private void rewrite(MemoryRecord record) {
-    documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
+    requireWriteLock();
+    var key = keyOf(record.scope(), record.id());
+    if (!documents.contains(key)) {
+      throw new IllegalStateException(
+          "rewrite of " + record.id() + ", which is not stored in " + record.scope().segmentKey());
+    }
+    documents.put(key, MemoryRecordCodec.encode(record));
     reindexLookups(record);
     textIndex.ifPresent(text -> text.index(record));
     // Every path that closes a record rewrites it here, so this is where a closed source is noticed
@@ -4027,6 +4071,7 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   private void write(MemoryRecord record, float[] embedding) {
+    requireWriteLock();
     requireDerivationWithinSegment(record);
     documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
     reindexLookups(record);

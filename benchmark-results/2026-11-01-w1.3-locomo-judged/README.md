@@ -139,3 +139,14 @@ other); ingest 17.6–18.8 turns/s; no over-window refusals (LoCoMo's longest tu
 
 **Regenerate.** `bash regenerate.sh` rewrites `summary.md`, `summary.json`, `summary-k10/`,
 `summary-floor/` and prints the two tables above from `raw/`.
+
+**Regenerated 2026-11-09 (#303).** `summarize_replicates.py` gained per-replicate fields after
+these summaries were written (`dataset_revision` in #77, `split` in #78, `judge_protocol`,
+`judge_deviation` and `judge_configured` in #318), so the committed `summary*.json` no longer matched
+what `regenerate.sh` writes. They were regenerated and every number in them is unchanged: the only
+differences are the added fields. `split` and `dataset_revision` are `null` because this record's
+results files predate them and carry neither; they name the dataset by file and SHA-256 instead
+(`dataset.file`, `dataset.sha256`). `judge_protocol` is `null` because the runs predate #318, and
+`judge_deviation` is `false` for that reason, not because a pin was checked. The CI check
+`benchmark-results/regenerate_records.py --check` now fails if this record stops regenerating to its
+committed bytes.
