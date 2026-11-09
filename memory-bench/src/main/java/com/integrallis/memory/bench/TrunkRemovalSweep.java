@@ -73,6 +73,23 @@ public final class TrunkRemovalSweep {
   static final int MAX_CLAIMS = 40;
   private static final String WRITER = "trunk-removal";
 
+  /**
+   * Optional JSON-lines sink for every narrated match (E128's diagnosis of E127's {@code narrated}
+   * check): system property {@code trunk.dumpNarrated} names the file. Off by default; when off,
+   * nothing about the measurement changes. Only the options whose leak can be 0 are dumped ({@link
+   * #DUMPED_OPTIONS}); the others narrate the removed claim by citation, and dumping their matches
+   * ran to gigabytes. One line per (option, removed claim, current trunk) whose text matched,
+   * carrying the removed claim, the trunk's anchor, the trunk lines containing the object string,
+   * whether the object is the name of an entity the trunk cites as a subject, and the cited claims
+   * that share the removed claim's subject or object.
+   */
+  private static java.io.BufferedWriter dump;
+
+  private static String dumpContext = "";
+
+  static final Set<String> DUMPED_OPTIONS =
+      Set.of("retire", "rebuild-excluding-removed", "retire-then-rebuild-excluding-removed");
+
   private TrunkRemovalSweep() {}
 
   /**
@@ -104,6 +121,11 @@ public final class TrunkRemovalSweep {
     result.put("storePolicy", "off");
     result.put("embedder", "feature hashing, " + StaleTierSweep.DIMENSION + " dimensions");
     result.put("admission", "AdmissionSettings.defaults()");
+    var dumpPath = System.getProperty("trunk.dumpNarrated", "");
+    if (!dumpPath.isBlank()) {
+      Files.createDirectories(Path.of(dumpPath).toAbsolutePath().getParent());
+      dump = Files.newBufferedWriter(Path.of(dumpPath));
+    }
     var data = new LinkedHashMap<String, Object>();
     for (var dataset : datasets) {
       var row = new LinkedHashMap<String, Object>(dataset.notes());
@@ -117,6 +139,10 @@ public final class TrunkRemovalSweep {
       data.put(dataset.name(), row);
     }
     result.put("datasets", data);
+    if (dump != null) {
+      dump.close();
+      dump = null;
+    }
     Files.createDirectories(out.toAbsolutePath().getParent());
     Files.writeString(
         out,
@@ -265,6 +291,7 @@ public final class TrunkRemovalSweep {
 
         // none: what main leaves current.
         var stored = currentTrunks(store, scope);
+        dumpContext = dataset.name() + "|" + segment.id() + "|none";
         score(tallies.get("none"), store, scope, stored, removed, coveredBefore);
 
         // rebuild, and rebuild excluding removed claims: compacted, not written.
@@ -273,6 +300,7 @@ public final class TrunkRemovalSweep {
           Predicate<MemoryRecord> included =
               option.equals("rebuild") ? record -> true : record -> !ClaimTrunk.removed(record);
           var rebuilt = asRecords(scope, compact(store, scope, removeAt, included, tally));
+          dumpContext = dataset.name() + "|" + segment.id() + "|" + option;
           tally.trunksRetired += stored.size();
           tally.trunksWritten += rebuilt.size();
           tally.claimRecordsRead += claimRecords;
@@ -283,6 +311,7 @@ public final class TrunkRemovalSweep {
         var retire = tallies.get("retire");
         var retired = ClaimTrunk.retireCiting(store, scope, removed, removeAt, WRITER);
         retire.trunksRetired += retired.size();
+        dumpContext = dataset.name() + "|" + segment.id() + "|retire";
         score(retire, store, scope, currentTrunks(store, scope), removed, coveredBefore);
         for (var option : List.of("retire-then-rebuild", "retire-then-rebuild-excluding-removed")) {
           var tally = tallies.get(option);
@@ -292,6 +321,7 @@ public final class TrunkRemovalSweep {
                   : record -> true;
           var survivors = currentTrunks(store, scope);
           var rebuilt = asRecords(scope, compact(store, scope, removeAt, included, tally));
+          dumpContext = dataset.name() + "|" + segment.id() + "|" + option;
           tally.trunksRetired += retired.size() + survivors.size();
           tally.trunksWritten += rebuilt.size();
           tally.claimRecordsRead += claimRecords;
@@ -407,12 +437,88 @@ public final class TrunkRemovalSweep {
             && trunk.content().contains(object)
             && !liveObjects.contains(object)) {
           narrated.add(id);
+          if (dump != null && DUMPED_OPTIONS.contains(dumpContext.split("\\|", 3)[2])) {
+            dumpMatch(store, scope, trunk, sources, record, removed, records);
+          }
         }
       }
     }
     tally.leak += leaked.size();
     tally.narrated += narrated.size();
     tally.coverageLost += coveredBefore.stream().filter(id -> !cited.contains(id)).count();
+  }
+
+  private static void dumpMatch(
+      MemoryStore store,
+      MemoryScope scope,
+      MemoryRecord trunk,
+      List<String> sources,
+      MemoryRecord removedClaim,
+      Set<String> removed,
+      Map<String, MemoryRecord> records) {
+    var context = dumpContext.split("\\|", 3);
+    var line = new LinkedHashMap<String, Object>();
+    line.put("dataset", context[0]);
+    line.put("segment", context[1]);
+    line.put("option", context[2]);
+    line.put("removed", claimOf(removedClaim, removed));
+    line.put("trunkId", trunk.id());
+    line.put("anchor", trunk.metadata().get(ClaimTrunk.ANCHOR_KEY));
+    var object = removedClaim.metadata().get(ClaimGraph.OBJECT_KEY);
+    var subjectKey = entityKey(removedClaim.metadata().get(ClaimGraph.SUBJECT_KEY));
+    line.put(
+        "lines",
+        java.util.Arrays.stream(trunk.content().split("\n"))
+            .filter(l -> l.contains(object))
+            .toList());
+    line.put("headerHasObject", trunk.content().split("\n", 2)[0].contains(object));
+    var cited = new ArrayList<Map<String, Object>>();
+    var objectIsSubject = false;
+    for (var source : sources) {
+      var record = records.computeIfAbsent(source, id -> store.get(scope, id).orElse(null));
+      if (record == null) {
+        continue;
+      }
+      var s = entityKey(record.metadata().get(ClaimGraph.SUBJECT_KEY));
+      objectIsSubject |= s.equals(entityKey(object));
+      if (s.equals(subjectKey) || object.equals(record.metadata().get(ClaimGraph.OBJECT_KEY))) {
+        cited.add(claimOf(record, removed));
+      }
+    }
+    line.put("objectIsCitedSubject", objectIsSubject);
+    line.put("cited", cited);
+    try {
+      dump.write(new ObjectMapper().writeValueAsString(line));
+      dump.newLine();
+    } catch (IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+  }
+
+  private static String entityKey(String entity) {
+    return entity == null ? "" : entity.trim().toLowerCase(Locale.ROOT).replace(' ', '-');
+  }
+
+  private static Map<String, Object> claimOf(MemoryRecord record, Set<String> removed) {
+    var claim = new LinkedHashMap<String, Object>();
+    claim.put("id", record.id());
+    claim.put("subject", record.metadata().get(ClaimGraph.SUBJECT_KEY));
+    claim.put("predicate", record.metadata().get(ClaimGraph.PREDICATE_KEY));
+    claim.put("object", record.metadata().get(ClaimGraph.OBJECT_KEY));
+    claim.put(
+        "status",
+        removed.contains(record.id())
+            ? "removed"
+            : current(record)
+                ? "current"
+                : "closed:"
+                    + record.validity().invalidations().stream()
+                        .map(c -> c.reason().name())
+                        .distinct()
+                        .sorted()
+                        .reduce((a, b) -> a + "+" + b)
+                        .orElse("NONE"));
+    return claim;
   }
 
   private static boolean current(MemoryRecord record) {
