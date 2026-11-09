@@ -1,0 +1,63 @@
+{
+  "source": "Hetzner Cloud API GET /v1/pricing",
+  "read": "2026-11-09",
+  "currency": "USD",
+  "vat_rate": "0.000000",
+  "server_types": {
+    "ccx33": [
+      {
+        "location": "fsn1",
+        "price_hourly": {
+          "net": "0.2612000000",
+          "gross": "0.2612000000000000"
+        },
+        "price_monthly": {
+          "net": "162.9900000000",
+          "gross": "162.9900000000000000"
+        },
+        "included_traffic": 32985348833280,
+        "price_per_tb_traffic": {
+          "net": "1.2000000000",
+          "gross": "1.2000000000000000"
+        }
+      }
+    ],
+    "cpx62": [
+      {
+        "location": "fsn1",
+        "price_hourly": {
+          "net": "0.2452000000",
+          "gross": "0.2452000000000000"
+        },
+        "price_monthly": {
+          "net": "152.9900000000",
+          "gross": "152.9900000000000000"
+        },
+        "included_traffic": 21990232555520,
+        "price_per_tb_traffic": {
+          "net": "1.2000000000",
+          "gross": "1.2000000000000000"
+        }
+      }
+    ]
+  },
+  "specs_source": "hcloud server-type describe <type> -o json, read 2026-11-09",
+  "specs": {
+    "ccx33": {
+      "cores": 8,
+      "cpu_type": "dedicated",
+      "memory": 32,
+      "disk": 240,
+      "storage_type": "local",
+      "architecture": "x86"
+    },
+    "cpx62": {
+      "cores": 16,
+      "cpu_type": "shared",
+      "memory": 32,
+      "disk": 640,
+      "storage_type": "local",
+      "architecture": "x86"
+    }
+  }
+}

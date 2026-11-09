@@ -162,8 +162,8 @@ stage_runs() {
   # Background load: every memory write and every touching recall commits a whole new vector
   # generation (a full copy), which the baseline never deletes, so their rates set how fast the
   # baseline fills the disk. The stall itself is measured by the per-erasure probes.
-  local erasures=20 whz=0.5 shz=5 rhz=0.5
-  if [ "$tier" = large ]; then erasures=5; whz=0; shz=2; rhz=0; fi
+  local erasures=20 whz=0.5 shz=5 rhz=0.5 quiet=10
+  if [ "$tier" = large ]; then erasures=5; whz=0; shz=2; rhz=0; quiet=3; fi
   for cell in $(cells "$tier"); do
     local dir="$WORK/fixtures/$cell"
     [ -s "$dir/fixture.json" ] || die "no fixture for $cell: run the fixtures stage"
@@ -184,7 +184,7 @@ stage_runs() {
       set +e
       java_for "$arm" run "$copy" --out "$out" --content "$CONTENT" --erasures "$erasures" \
         --writer-hz "$whz" --session-hz "$shz" --reader-hz "$rhz" --quiet-s 10 --gap-s 1 \
-        --probe-delay-ms 50 --quiet-probes 10 --seed "$SEED" --min-free-gb 20 \
+        --probe-delay-ms 50 --quiet-probes "$quiet" --seed "$SEED" --min-free-gb 20 \
         2>&1 | tee "$out.log"
       local status=${PIPESTATUS[0]}
       set -e

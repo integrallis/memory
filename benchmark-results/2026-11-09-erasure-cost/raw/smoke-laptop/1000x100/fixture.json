@@ -1,0 +1,38 @@
+{
+  "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+  "records" : 1000,
+  "per_segment" : 100,
+  "segments" : 10,
+  "turns_per_session" : 10,
+  "dim" : 768,
+  "seed" : 1,
+  "embedder" : "synthetic: sha256(text)-seeded Gaussian unit vector, 768 dims",
+  "content" : {
+    "source" : "LongMemEval-S user turns, unique, file order, cycled",
+    "file" : "longmemeval-s.json",
+    "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+    "unique_turns" : 93931,
+    "mean_bytes" : 248.1233884447094
+  },
+  "timings" : {
+    "records_ms" : 412,
+    "sessions_ms" : 264,
+    "vectors_ms" : 1380
+  },
+  "disk" : {
+    "memories_log" : 521018,
+    "sessions_log" : 170082,
+    "vectors" : 3532701,
+    "total" : 4223801,
+    "vector_generations" : 2
+  },
+  "runtime" : {
+    "java_version" : "25.0.3",
+    "java_vm" : "OpenJDK 64-Bit Server VM",
+    "os" : "Mac OS X 26.6.2",
+    "arch" : "x86_64",
+    "available_processors" : 12,
+    "max_heap_bytes" : 4294967296,
+    "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+  }
+}
