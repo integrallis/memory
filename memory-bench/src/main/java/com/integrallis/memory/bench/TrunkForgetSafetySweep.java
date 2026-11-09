@@ -68,6 +68,10 @@ import java.util.regex.Pattern;
  *       from its remaining claims with removed ones left out (superseded and contradicted claims
  *       stay, as history), through {@link ClaimTrunk#narrateClaims}; the later rebuild is {@code
  *       c}'s.
+ *   <li>{@code e-production} (amendment of 2026-11-09): the product's own code, {@link
+ *       ClaimTrunk#rederiveCiting} at the removal (what {@code Memory.invalidate} and {@code
+ *       Memory.forgetApply} call) and a later rebuild under {@link ClaimTrunk#notRemoved} (what
+ *       {@code Memory.rebuildTrunks} compacts under), on a store of its own built as {@code d}'s.
  * </ul>
  *
  * <p>A {@code DELETE} is one event per removed claim, applied one at a time with the arm's action
@@ -91,7 +95,8 @@ public final class TrunkForgetSafetySweep {
           "a-as-today",
           "b-retire",
           "c-retire-then-forget-aware-rebuild",
-          "d-rederive-forget-aware");
+          "d-rederive-forget-aware",
+          "e-production");
 
   private TrunkForgetSafetySweep() {}
 
@@ -157,6 +162,7 @@ public final class TrunkForgetSafetySweep {
     long narratedE127;
     long survivalLost;
     long removalTraces;
+    long removalTracesDated;
     long currentTrunks;
 
     Map<String, Object> toMap() {
@@ -167,6 +173,7 @@ public final class TrunkForgetSafetySweep {
       map.put("narratedE127", narratedE127);
       map.put("survivalLost", survivalLost);
       map.put("removalTraces", removalTraces);
+      map.put("removalTracesDated", removalTracesDated);
       map.put("currentTrunks", currentTrunks);
       return map;
     }
@@ -178,6 +185,8 @@ public final class TrunkForgetSafetySweep {
     final Checkpoint afterLaterRebuild = new Checkpoint();
     long trunksWrittenAtRemoval;
     long trunksRetiredAtRemoval;
+    // Of those, retired because they dated a claim by a removed replacement (arm e only).
+    long trunksRetiredForEndTime;
     long claimRecordsReadAtRemoval;
     long rederivationsNotAdmitted;
     long laterRebuildTrunksWritten;
@@ -189,6 +198,7 @@ public final class TrunkForgetSafetySweep {
       map.put("afterLaterRebuild", afterLaterRebuild.toMap());
       map.put("trunksWrittenAtRemoval", trunksWrittenAtRemoval);
       map.put("trunksRetiredAtRemoval", trunksRetiredAtRemoval);
+      map.put("trunksRetiredForEndTimeAtRemoval", trunksRetiredForEndTime);
       map.put("claimRecordsReadAtRemoval", claimRecordsReadAtRemoval);
       map.put("rederivationsNotAdmitted", rederivationsNotAdmitted);
       map.put("trunksWrittenPerEvent", perEvent(trunksWrittenAtRemoval, events));
@@ -309,6 +319,28 @@ public final class TrunkForgetSafetySweep {
       d.laterRebuildTrunksWritten += dLater.size();
       score(d.afterLaterRebuild, own, dLater);
       own.store().close();
+
+      // e, the production path (amendment of 2026-11-09), on its own store.
+      var e = arms.get("e-production");
+      var prod = prepare(segment);
+      var startedE = System.nanoTime();
+      if (removal.equals("delete")) {
+        for (var id : prod.removedInOrder()) {
+          remove(prod, id, removal);
+          production(e, prod, List.of(id));
+        }
+      } else {
+        for (var id : prod.removedInOrder()) {
+          remove(prod, id, removal);
+        }
+        production(e, prod, prod.removedInOrder());
+      }
+      e.nanosAtRemoval += System.nanoTime() - startedE;
+      scoreCurrent(e.afterRemoval, prod);
+      var eLater = laterRebuild(prod, ClaimTrunk::notRemoved);
+      e.laterRebuildTrunksWritten += eLater.size();
+      score(e.afterLaterRebuild, prod, eLater);
+      prod.store().close();
       System.err.printf(
           Locale.ROOT,
           "  %s %s: %d claims, %d removed, %d trunks, b retired %d, d wrote %d%n",
@@ -470,7 +502,7 @@ public final class TrunkForgetSafetySweep {
       if (kept.isEmpty()) {
         continue;
       }
-      var narrative = ClaimTrunk.narrateClaims(anchor, kept, p.removeAt());
+      var narrative = ClaimTrunk.narrateClaims(p.store(), anchor, kept, p.removeAt());
       var decision =
           p.store()
               .admit(
@@ -491,6 +523,35 @@ public final class TrunkForgetSafetySweep {
         d.rederivationsNotAdmitted++;
       }
     }
+  }
+
+  /**
+   * Arm e's action for one event: the product's {@link ClaimTrunk#rederiveCiting}, with the store's
+   * own admission standing in for the facade's {@code SecuredMemoryStore.admit}. That admit runs
+   * the same {@code MemoryStore.admit} with the same settings after the caller's access check and
+   * the PII policy, neither of which this harness has.
+   */
+  private static void production(Arm e, Prepared p, List<String> ids) {
+    var done =
+        ClaimTrunk.rederiveCiting(
+            p.store(),
+            p.scope(),
+            ids,
+            p.removeAt(),
+            WRITER,
+            record ->
+                p.store()
+                    .admit(
+                        record,
+                        StaleTierSweep.HASHING.embed(record.content()),
+                        AdmissionSettings.defaults().withoutSemanticDedup(),
+                        MemoryGovernor.none(),
+                        p.removeAt()));
+    e.trunksRetiredAtRemoval += done.retired().size();
+    e.trunksRetiredForEndTime += done.retiredForEndTime();
+    e.trunksWrittenAtRemoval += done.written().size();
+    e.rederivationsNotAdmitted += done.notAdmitted();
+    e.claimRecordsReadAtRemoval += done.claimsRead();
   }
 
   /** A later rebuild's trunks, compacted and not written (compaction reads claims only). */
@@ -549,7 +610,9 @@ public final class TrunkForgetSafetySweep {
    * on one property line, unless that trunk cites a current, not-removed claim with the same
    * triple. narratedOneLine: the same with the predicate ignored. Survival lost: claims covered
    * before the removal that no current trunk cites. Removal traces: closed, not-removed claims a
-   * trunk cites whose {@code supersededBy} names a removed claim.
+   * trunk cites whose {@code supersededBy} names a removed claim. Removal traces dated (amendment
+   * of 2026-11-09): the traces whose trunk still narrates them with an end time, a property line
+   * with the claim's subject and predicate carrying its object tagged {@code [until ...]}.
    */
   static void score(Checkpoint checkpoint, Prepared p, List<MemoryRecord> trunks) {
     var store = p.store();
@@ -562,6 +625,7 @@ public final class TrunkForgetSafetySweep {
     var oneLine = new HashSet<String>();
     var loose = new HashSet<String>();
     var traces = new HashSet<String>();
+    var dated = new HashSet<String>();
     // The removed claims' triples, looked up by object for the text checks.
     var removedClaims = new ArrayList<MemoryRecord>();
     for (var id : removed) {
@@ -594,6 +658,9 @@ public final class TrunkForgetSafetySweep {
           var by = record.metadata().get(MemoryStore.SUPERSEDED_BY_KEY);
           if (by != null && removed.contains(by)) {
             traces.add(source);
+            if (dated(trunk.content(), key(trunk.metadata().get(ClaimTrunk.ANCHOR_KEY)), record)) {
+              dated.add(source);
+            }
           }
         }
       }
@@ -631,6 +698,7 @@ public final class TrunkForgetSafetySweep {
     checkpoint.narratedOneLine += oneLine.size();
     checkpoint.narratedE127 += loose.size();
     checkpoint.removalTraces += traces.size();
+    checkpoint.removalTracesDated += dated.size();
     checkpoint.currentTrunks += trunks.size();
     checkpoint.survivalLost += p.coveredBefore().stream().filter(id -> !cited.contains(id)).count();
   }
@@ -638,14 +706,15 @@ public final class TrunkForgetSafetySweep {
   /** One property line of a narration: its subject key, predicate and values. */
   record Line(String subject, String predicate, List<String> values) {}
 
-  private static final Pattern ANNOTATION = Pattern.compile(" \\[(current|until [^\\]]*)\\]$");
+  private static final Pattern ANNOTATION =
+      Pattern.compile(" \\[(current|not current|until [^\\]]*)\\]$");
 
   /**
    * The property lines of a {@link ClaimTrunk} narration: after the header, each line is two
    * spaces, the subject in readable form only when it is not the anchor, the predicate, {@code ":
-   * "}, then values each followed by {@code [current]} or {@code [until ...]}, joined by {@code ",
-   * then "}. Predicates carry no spaces in either dataset, so the last space of the head separates
-   * subject from predicate.
+   * "}, then values each followed by {@code [current]}, {@code [until ...]} or {@code [not
+   * current]} (since the amendment of 2026-11-09), joined by {@code ", then "}. Predicates carry no
+   * spaces in either dataset, so the last space of the head separates subject from predicate.
    */
   static List<Line> lines(String text, String anchor) {
     var out = new ArrayList<Line>();
@@ -671,6 +740,44 @@ public final class TrunkForgetSafetySweep {
       out.add(new Line(subject, predicate, List.copyOf(values)));
     }
     return out;
+  }
+
+  /**
+   * Whether a narration dates {@code claim}: a property line with its subject and predicate carries
+   * its object tagged {@code [until ...]}.
+   */
+  static boolean dated(String text, String anchor, MemoryRecord claim) {
+    var subject = key(claim.metadata().get(ClaimGraph.SUBJECT_KEY));
+    var predicate = claim.metadata().get(ClaimGraph.PREDICATE_KEY);
+    var object = claim.metadata().get(ClaimGraph.OBJECT_KEY);
+    var all = text.split("\n");
+    for (var i = 1; i < all.length; i++) {
+      var line = all[i];
+      if (!line.startsWith("  ")) {
+        continue;
+      }
+      var body = line.substring(2);
+      var colon = body.indexOf(": ");
+      if (colon < 0) {
+        continue;
+      }
+      var head = body.substring(0, colon);
+      var space = head.lastIndexOf(' ');
+      var lineSubject = space < 0 ? anchor : key(head.substring(0, space));
+      var linePredicate = space < 0 ? head : head.substring(space + 1);
+      if (!lineSubject.equals(subject) || !linePredicate.equals(predicate)) {
+        continue;
+      }
+      for (var value : body.substring(colon + 2).split(", then ", -1)) {
+        var matcher = ANNOTATION.matcher(value);
+        if (matcher.find()
+            && matcher.group(1).startsWith("until ")
+            && value.substring(0, matcher.start()).equals(object)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private static String key(String entity) {

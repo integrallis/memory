@@ -386,7 +386,7 @@ tasks.register<JavaExec>("trunkRemovalSweep") {
 
 tasks.register<JavaExec>("trunkForgetSafetySweep") {
     group = "application"
-    description = "E128: whether trunks can be made forget-safe, four arms, after removal and after a later rebuild."
+    description = "E128: whether trunks can be made forget-safe, arms a-e (e: the production path, amendment of 2026-11-09), after removal and after a later rebuild."
     mainClass.set("com.integrallis.memory.bench.TrunkForgetSafetySweep")
     classpath = sourceSets["main"].runtimeClasspath
     maxHeapSize = providers.gradleProperty("trunkHeap").getOrElse("8g")

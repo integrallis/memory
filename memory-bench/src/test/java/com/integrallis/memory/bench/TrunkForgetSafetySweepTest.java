@@ -134,6 +134,97 @@ class TrunkForgetSafetySweepTest {
     }
   }
 
+  /**
+   * Amendment of 2026-11-09: the production arm does what arm d does on both fixtures, so its
+   * numbers are comparable to d's.
+   */
+  @Test
+  void theProductionArmMatchesArmDOnTheFixtures() {
+    for (var dataset : List.of(tenPeople(), onePerson())) {
+      for (var removal : List.of("delete", "forget")) {
+        var cell = TrunkForgetSafetySweep.measure(dataset, removal);
+        var d = get(cell, "d-rederive-forget-aware");
+        var e = get(cell, "e-production");
+        for (var key :
+            List.of(
+                "trunksWrittenAtRemoval",
+                "trunksRetiredAtRemoval",
+                "claimRecordsReadAtRemoval",
+                "rederivationsNotAdmitted",
+                "laterRebuildTrunksWritten")) {
+          assertThat(e.get(key)).as("%s %s", removal, key).isEqualTo(d.get(key));
+        }
+        assertThat(get(cell, "e-production", "afterRemoval"))
+            .isEqualTo(get(cell, "d-rederive-forget-aware", "afterRemoval"));
+        assertThat(get(cell, "e-production", "afterLaterRebuild"))
+            .isEqualTo(get(cell, "d-rederive-forget-aware", "afterLaterRebuild"));
+      }
+    }
+  }
+
+  /**
+   * A value replaced and then the replacement removed: one segment, town0 then town1 for ada; the
+   * only current claim, town1, is the one the 10 % sample removes. The trunk built before the
+   * removal dates town0; the production arm re-derives it without an end time.
+   */
+  @Test
+  void aTraceIsDatedByTheTrunkBuiltBeforeTheRemovalAndNotByTheProductionArm() {
+    var writes =
+        List.of(
+            new StaleTierSweep.Write(
+                "c0",
+                "ada lives in town0.",
+                Map.of("subject", "ada", "predicate", "residence", "object", "town0"),
+                T0),
+            new StaleTierSweep.Write(
+                "c1",
+                "ada lives in town1.",
+                Map.of("subject", "ada", "predicate", "residence", "object", "town1"),
+                T0.plusSeconds(60)));
+    var segment = new StaleTierSweep.Segment("s", writes, List.of(), Map.of());
+    var dataset = new StaleTierSweep.Dataset("fixture", List.of(segment), Map.of());
+    for (var removal : List.of("delete", "forget")) {
+      var cell = TrunkForgetSafetySweep.measure(dataset, removal);
+      assertThat(cell).as(removal).containsEntry("removedClaims", 1L);
+      assertThat(get(cell, "a-as-today", "afterRemoval"))
+          .containsEntry("removalTraces", 1L)
+          .containsEntry("removalTracesDated", 1L);
+      assertThat(get(cell, "e-production"))
+          .containsEntry("trunksRetiredAtRemoval", 1L)
+          .containsEntry("trunksWrittenAtRemoval", 1L);
+      for (var checkpoint : List.of("afterRemoval", "afterLaterRebuild")) {
+        assertThat(get(cell, "e-production", checkpoint))
+            .as("%s %s", removal, checkpoint)
+            .containsEntry("leak", 0L)
+            .containsEntry("removalTraces", 1L)
+            .containsEntry("removalTracesDated", 0L);
+      }
+    }
+  }
+
+  @Test
+  void parsesTheNotCurrentTagAndTellsADatedValueFromAnUndatedOne() {
+    var text =
+        "ada — residence; mentions town0, town2\n"
+            + "  residence: town0 [not current], then town2 [current]";
+    assertThat(TrunkForgetSafetySweep.lines(text, "ada"))
+        .containsExactly(
+            new TrunkForgetSafetySweep.Line("ada", "residence", List.of("town0", "town2")));
+    var town0 =
+        com.integrallis.memory.api.model.MemoryRecord.create(
+            "c0",
+            com.integrallis.memory.api.model.MemoryScope.of("bench", "s"),
+            "semantic",
+            "ada lives in town0.",
+            Map.of("subject", "ada", "predicate", "residence", "object", "town0"),
+            T0);
+    assertThat(TrunkForgetSafetySweep.dated(text, "ada", town0)).isFalse();
+    assertThat(
+            TrunkForgetSafetySweep.dated(
+                "ada — residence\n  residence: town0 [until 2024-01-01T00:01:00Z]", "ada", town0))
+        .isTrue();
+  }
+
   @Test
   void parsesTheNarrationThatClaimTrunkWrites() {
     var text =
