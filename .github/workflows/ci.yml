@@ -243,10 +243,6 @@ jobs:
       MEMORY_RESEARCH: ${{ github.workspace }}/../memory-research
     steps:
       - uses: actions/checkout@v5
-        with:
-          # Full history: index-scale-impact's inventory.py asks git whether each recorded jar's
-          # commit contains #88; a shallow clone answers "unknown" and the record drifts (#303).
-          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"

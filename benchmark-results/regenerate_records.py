@@ -22,8 +22,10 @@ not cover is a failure, so a new record cannot go unchecked. --require-external 
 external input into a failure (CI fetches the data first, so a missing file there is a defect).
 
 Git history: a step may ask git about the repository (index-scale-impact's inventory.py does).
-The copy has no .git, so GIT_DIR points at this repository's; a shallow clone answers "unknown"
-and the inventory drifts, so CI checks out the full history.
+The copy has no .git, so GIT_DIR points at this repository's. A step's "requires_commits" are
+looked up there; when one is absent the step is listed as requiring external data. A step marked
+"no_public_source" names an input no fetch can supply: it is listed with that reason and does not
+fail under --require-external.
 """
 import argparse, filecmp, fnmatch, json, os, shutil, subprocess, sys, tempfile, time
 
@@ -68,6 +70,10 @@ def missing_inputs(step):
             missing.append((var, None))
             continue
         missing += [(var, os.path.join(root, p)) for p in paths if not os.path.isfile(os.path.join(root, p))]
+    for sha in step.get("requires_commits") or []:
+        found = subprocess.run(["git", "-C", REPO, "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True)
+        if found.returncode != 0:
+            missing.append(("commit", sha))
     return missing
 
 
@@ -164,9 +170,15 @@ def main():
             cmd = " ".join(step["run"])
             missing = missing_inputs(step)
             if missing:
-                what = ", ".join(f"${v} unset" if p is None else os.path.basename(p) for v, p in missing)
-                msg = f"requires external data ({what}); fetch: {step.get('fetch', 'see the record README')}"
-                if args.require_external:
+                what = ", ".join(f"${v} unset" if p is None else (f"commit {p}" if v == "commit" else os.path.basename(p))
+                                 for v, p in missing)
+                if step.get("no_public_source"):
+                    # Not obtainable from any public copy: listed with the reason, never a CI failure,
+                    # because no fetch step could supply it.
+                    msg = f"requires external data ({what}); no public source: {step['no_public_source']}"
+                else:
+                    msg = f"requires external data ({what}); fetch: {step.get('fetch', 'see the record README')}"
+                if args.require_external and not step.get("no_public_source"):
                     failures.append(f"{rec}: {cmd}: {msg}")
                 lines.append(f"EXTERNAL {rec}: {cmd}: {msg}")
                 continue
