@@ -1,10 +1,11 @@
 {
   "confirmed": false,
-  "note": "PROPOSED in README.md (Decision rule). The owner sets confirmed to true, or changes the values, in a commit before the first measured run.",
+  "note": "PROPOSED in README.md (Decision rule). Comparators per the owner's 2026-11-09 decision: candidate (async purge) for erasure, baseline (main) for ingest, recall, open time and store size. The owner sets confirmed to true, or changes the values, in a commit before the first measured run.",
   "cell": "100000x100",
-  "ingest_p95_ratio_max": 1.25,
-  "recall_p95_ratio_max": 1.25,
-  "store_bytes_ratio_max": 1.6,
-  "open_ratio_max": 2.0,
-  "erasure_p95_ratio_max": 0.2
+  "ingest_p95_ratio_max_vs_baseline": 1.25,
+  "recall_p95_ratio_max_vs_baseline": 1.25,
+  "store_bytes_ratio_max_vs_baseline": 1.6,
+  "open_ratio_max_vs_baseline": 2.0,
+  "erasure_end_to_end_ratio_max_vs_candidate": 0.2,
+  "write_stall_p95_ratio_max_vs_candidate": 1.0
 }
