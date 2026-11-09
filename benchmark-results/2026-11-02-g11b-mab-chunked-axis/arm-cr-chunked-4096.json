@@ -1,0 +1,54 @@
+{
+  "name": "cr-chunked-4096",
+  "description": "The conflict-resolution cell on the paper's own ingestion axis (#80): the benchmark's sentence-packed 4,096-token chunks (chunk_text_into_sentences, ported verbatim, no overlap) stored as the memories, everything else as the deployable headline cell (facts + 3-hop narrated walk + supersede, production prompt, k=40, 10-token cap, 8 FactConsolidation samples x 100 questions, dataset pinned). Reported on its own axis beside E110, never in its place.",
+  "competency": "Conflict_Resolution",
+  "server": {
+    "env": {
+      "MEMORY_FACTS": "true",
+      "MEMORY_GRAPH_HOPS": "3",
+      "MEMORY_EMBEDDER": "gemma",
+      "MEMORY_FACTS_MODEL": "gpt-4o-mini-2024-07-18"
+    },
+    "jvm": [
+      "-Xmx12g",
+      "-Dvectors.gguf.threads=3"
+    ],
+    "workers_by_box": {
+      "ccx33": 2,
+      "cpx62": 5,
+      "cpx51": 5
+    },
+    "ready_timeout_seconds": 900
+  },
+  "require": {
+    "facts": "true",
+    "factsModel": "gpt-4o-mini-2024-07-18",
+    "graphHops": "3",
+    "supersede": "true"
+  },
+  "preflight": [
+    "--arm",
+    "walk"
+  ],
+  "harness": [
+    "--prompt",
+    "production-example",
+    "--model",
+    "gpt-4o-mini-2024-07-18",
+    "--retrieve-num",
+    "40",
+    "--chunk-size",
+    "4096",
+    "--chunk-overlap",
+    "100",
+    "--max-answer-tokens",
+    "10",
+    "--max-questions",
+    "100",
+    "--store-workers",
+    "4",
+    "--graph-walk",
+    "--chunker",
+    "benchmark"
+  ]
+}

@@ -70,3 +70,15 @@ comparison is not drawn here. What this cannot test: whether the drop comes from
 reaching the fact extractor or from the coarser unit reaching the reader; both change together in
 this arm.
 
+## Regeneration (#303)
+
+`regenerate.sh` reads the arm definition from this record (`arm-cr-chunked-4096.json`), copied from
+`memory-bench/vps/arms/` as of commit `6997fcb3`, when the runs were recorded. The live
+definition later gained a `factsRoute=hosted` requirement (#201, 2026-11-04) that these runs
+predate: the server they ran on reported no route, so they could not have asserted it. Against the
+live arm the summarizer reported every replicate as a `require` mismatch, which was a change in
+the definition, not in the runs. The summaries were also regenerated for the fields
+`summarize_replicates.py` gained since (`judge_protocol`, `judge_deviation`, `judge_configured`,
+#318); `judge_protocol` is `null` because the runs predate #318. `arm_file` now names the pinned
+copy. No number changed. `benchmark-results/regenerate_records.py --check` fails in CI if this
+record stops regenerating to its committed bytes.
