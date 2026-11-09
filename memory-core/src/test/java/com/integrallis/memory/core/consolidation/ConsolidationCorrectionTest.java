@@ -266,6 +266,32 @@ class ConsolidationCorrectionTest {
   }
 
   /**
+   * Under {@code off}, set explicitly, the store does nothing to a summary whose source a
+   * correction retired (#267), and the tier still re-derives it: the policy never lets a current
+   * summary keep the superseded value.
+   */
+  @Test
+  void underTheOffPolicyACorrectionStillLeavesNoSummaryCarryingTheSupersededValue() {
+    store.derivedSourcePolicy(com.integrallis.memory.api.model.DerivedSourcePolicy.OFF);
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    tier.onAdmission(claim("c2", "maria", "residence", "Maria lives in Lisbon.", at(2)), at(2));
+    var correction = claim("c3", "jordan", "employer", "Jordan works at Acme.", at(3));
+    assertThat(correction).isInstanceOf(AdmissionDecision.Contradicts.class);
+    tier.onAdmission(correction, at(3));
+    tier.flush(at(4));
+
+    assertThat(store.derivedSourcePolicy())
+        .isEqualTo(com.integrallis.memory.api.model.DerivedSourcePolicy.OFF);
+    assertThat(store.get(SCOPE, "sum-s1").orElseThrow().metadata())
+        .doesNotContainKey(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY);
+    assertThat(currentSummaries())
+        .isNotEmpty()
+        .allSatisfy(summary -> assertThat(summary.content()).doesNotContain("Initech"));
+    assertThat(store.get(SCOPE, tier.globalSummaryId()).orElseThrow().content())
+        .contains("Jordan works at Acme.", "Maria lives in Lisbon.");
+  }
+
+  /**
    * Under {@code flag} the store marks the section that condensed the superseded claim (#267); the
    * tier then replaces it, so nothing current carries the value or the mark, and every open
    * stale-source item names a version that is already closed.
