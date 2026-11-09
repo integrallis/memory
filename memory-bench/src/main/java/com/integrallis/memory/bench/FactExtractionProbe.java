@@ -91,7 +91,9 @@ public final class FactExtractionProbe {
     var loadStart = System.nanoTime();
     var batch = Integer.parseInt(System.getenv().getOrDefault("PROBE_BATCH", "1"));
     var workers = Integer.parseInt(System.getenv().getOrDefault("PROBE_WORKERS", "1"));
-    try (var model = LocalChatModel.open(modelId, batch);
+    // Local only, through the bench's one resolver (#255): a bare hosted id or openai: is refused.
+    var local = BenchModels.localOnly(BenchModels.resolve("model argument", modelId, Map.of()));
+    try (var model = LocalChatModel.open(local.configured(), batch);
         var extractor = new LocalFactExtractor(model, resolver, maxTokens);
         var writer = Files.newBufferedWriter(raw, StandardCharsets.UTF_8)) {
       var loadMs = (System.nanoTime() - loadStart) / 1_000_000;
