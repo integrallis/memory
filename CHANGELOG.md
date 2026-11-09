@@ -98,6 +98,65 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     with `--insecure-token`; and a 307 to another origin, which that origin never receives.
 
 ### Fixed
+- An application that keeps LangChain4j's history window in `MemoryChatMemoryStore` no longer
+  leaves the question of a failed model call in working memory as conversation (#349; owner
+  decision 2026-11-09: pair the store with the capture listener). LangChain4j's own `ChatMemory`
+  adds the user's message through the store before the model is called, and nothing on that path
+  learned of the failure.
+  - New `ConversationCaptureListener.Builder.pairedWith(MemoryChatMemoryStore)`. A paired listener
+    takes the store's sessions and scope resolution (setting either as well is refused) and writes
+    no turn the store writes: it announces each invocation and its question to the store as it
+    starts, the store gives each new user turn it saves to the running invocation whose question
+    it is (the question the stored text is, or begins with before a line break, since
+    LangChain4j may store the augmented message; the longest such question, not the oldest; a
+    contained question only when none begins it; two equal owners get nothing), and on
+    a failure the listener marks that turn failed through `markTurnFailed`, synchronously, before
+    the failure reaches the application, so the next request does not carry it. A completed
+    invocation needs nothing, because LangChain4j adds the answer through the store. An
+    invocation that never reaches the store (a service without chat memory, a failure before the
+    message is added) is written as an unpaired listener writes it. In summary mode a paired
+    listener also registers a started listener, because the summary arrives only when the
+    invocation has ended.
+  - Pairing is explicit because the store cannot detect the listener: LangChain4j hands a
+    `ChatMemoryStore` only a memory id and the messages (`ChatMemoryStore.java` in 1.6.0, 1.17.2
+    and 1.23.0), and the only thread-local that carries invocation state, `LangChain4jManaged`, is
+    `@Internal` and absent from 1.6.0. What the store can observe is whether a paired listener saw
+    the invocation start: LangChain4j fires the started event before it adds the user message on
+    every line (`DefaultAiServices.java` 1.6.0 `:250` then `:311`, 1.17.2 `:209` then `:267`,
+    1.23.0 `:408` then `:1026`), and dispatches listeners synchronously.
+  - `MemoryChatMemoryStore` logs one WARNING per store when it saves a new user turn that no
+    invocation a paired listener saw start asked: no listener, an unpaired one, or one registered
+    on another AI service.
+  - Not covered: below LangChain4j 1.23.0 a stream started with `ignoreErrors()` reports no failure
+    to any listener, and paired, that turn stays unmarked (measured on 1.6.0 and 1.17.2; marked on
+    1.23.0). Unpaired capture writes the turn marked failed at the start instead, but the store's
+    copy is the one LangChain4j reads back as the request's history, so it cannot start marked.
+  - `WorkingMemorySessions.replaceMessages` aligns a saved window with the stored conversation by
+    position: the longest run of the window that equals the stored conversation's last turns is
+    kept as stored, what comes after it is new even when an older stored turn has the same words,
+    and what comes before it (a summarising memory's summary, turns compaction removed between
+    LangChain4j's read and save) is matched one for one by role and content, as every message was
+    before. It matched by role and content across the whole transcript, so a third "continue" was
+    taken for the second (which the listener then marked failed, discarding what extraction had
+    staged from it as `FAILED_TURN`), and a stored failed turn could be taken for a retried
+    question, keeping it marked; on LangChain4j 1.6.0, which builds the request from
+    `chatMemory.messages()` after the add, the listener and store used together then sent the
+    model an empty request. Failed turns are never matched. System messages are matched by text
+    outside the alignment, because LangChain4j moves them, and a tool turn equals an assistant
+    turn with its text, because it is handed back as one. Failed turns are put back by position,
+    after the nearest earlier turn the window still holds, so they stay after a system message
+    kept first and keep their own order. A new overload takes `lastIsNew`, for a caller that knows
+    the window's last message was just added: the paired store passes it when the listener
+    announced that question, so a third "continue" in a window of two equal ones is a new turn.
+    Unpaired, such a save is taken as unchanged.
+  - The store treats a save as a question only when it adds a new trailing user turn: saving a
+    changed system message kept first (`alwaysKeepSystemMessageFirst`, 1.17.0+) can end the
+    window with another invocation's question.
+  - What the pairing holds for invocations whose outcome is never reported is bounded: 16 per
+    conversation and 4096 in all, an invocation silent for ten minutes forgotten before a recent
+    one. Forgetting a running one is counted (`MemoryChatMemoryStore.forgottenInvocations()`,
+    `ConversationCaptureListener.forgottenInvocations()`) and logged as a WARNING at most every ten
+    minutes. The listener's per-event maps are bounded at 4096 and count what they forget.
 - A failed model call no longer leaves the user's turn in working memory as a question nobody
   answered (#296; owner decision 2026-11-09: keep the turn, marked failed). Spring AI's
   `ConversationCaptureAdvisor` recorded the turn in `before`, and `BaseAdvisor.adviseCall` has no

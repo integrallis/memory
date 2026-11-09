@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * LangChain4j's {@link ChatMemoryStore} over this library's working memory.
@@ -38,10 +39,20 @@ import java.util.concurrent.Executor;
  * <p><b>Optional.</b> The write path into working memory is {@link ConversationCaptureListener},
  * which observes each AI Service invocation and leaves history with whatever store the application
  * already uses, the same layering the Spring AI adapter has. This store is for an application that
- * also wants the history window itself to live here. Do not combine the two on one session: this
- * store replaces the session's transcript with LangChain4j's window on every update, so it would
- * overwrite what the listener appended, and turns the window already holds would otherwise be
- * written twice.
+ * also wants the history window itself to live here.
+ *
+ * <p><b>Pair it with the listener (#349).</b> LangChain4j's own {@code ChatMemory} adds the user's
+ * message through this store before the model is called, and nothing on that path is told when the
+ * call fails, so on its own this store leaves the unanswered question in working memory as if it
+ * were conversation. Build the listener with {@code
+ * ConversationCaptureListener.builder().pairedWith(store)} and register its {@code listeners()} on
+ * the same AI Service: the store then writes the turns, and the listener marks the user's turn
+ * failed (#296) when the call fails and writes no second copy of anything. The store cannot see
+ * which listeners an AI Service has (LangChain4j hands a {@code ChatMemoryStore} only a memory id
+ * and the messages), so pairing is explicit. The store logs one warning when it saves a user turn
+ * that no paired listener saw start: the listener is missing, built unpaired, or registered on
+ * another service. One case stays uncovered: below LangChain4j 1.23.0 a stream started with {@code
+ * ignoreErrors()} reports no failure to any listener, and that turn stays unmarked.
  *
  * <p>Drop-in for any {@code MessageWindowChatMemory} or {@code TokenWindowChatMemory}: the
  * application keeps its own windowing policy and this becomes where the window lives — and, unlike
@@ -76,10 +87,18 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     MemoryScope resolve(Object memoryId);
   }
 
+  private static final System.Logger LOG = System.getLogger(MemoryChatMemoryStore.class.getName());
+
   private final WorkingMemorySessions sessions;
   private final ConversationScope scopes;
   private final Clock clock;
   private final Executor executor;
+  private final AtomicBoolean warnedUnpaired = new AtomicBoolean();
+  private final RateLimit ambiguous = new RateLimit();
+  private final RateLimit forgetting = new RateLimit();
+  private final StorePairing pairing =
+      new StorePairing(
+          StorePairing.PER_SESSION, StorePairing.TOTAL, System::nanoTime, this::warnForgotten);
 
   public MemoryChatMemoryStore(WorkingMemorySessions sessions, ConversationScope scopes) {
     this(sessions, scopes, Clock.systemUTC());
@@ -97,6 +116,28 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     this.scopes = Objects.requireNonNull(scopes, "scopes");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.executor = Objects.requireNonNull(executor, "executor");
+  }
+
+  WorkingMemorySessions sessions() {
+    return sessions;
+  }
+
+  ConversationScope scopes() {
+    return scopes;
+  }
+
+  StorePairing pairing() {
+    return pairing;
+  }
+
+  /**
+   * How many invocations the pairing with {@link ConversationCaptureListener} forgot while they
+   * were still running, because a conversation had more than {@value StorePairing#PER_SESSION}
+   * unsettled invocations or all conversations more than {@value StorePairing#TOTAL} (#349). A
+   * forgotten invocation's failure is not marked. Zero when the store is not paired.
+   */
+  public long forgottenInvocations() {
+    return pairing.forgotten();
   }
 
   /** {@code "tenant/subject/session"} when the id has that shape, else the given tenant/subject. */
@@ -138,7 +179,84 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     }
     // The transcript only (#294): the staging area, summary and data stay, so a window slide does
     // not drop a staged candidate that was never promoted.
-    sessions.replaceMessages(scopes.resolve(memoryId), window, now);
+    var scope = scopes.resolve(memoryId);
+    var last = window.isEmpty() ? null : window.getLast();
+    var question = last != null && last.role() == MemoryMessage.Role.USER;
+    // A paired listener announced this question, so the save's last message was just added: a new
+    // turn even when the window repeats it (two "continue"s stored, a third added, a window of
+    // two).
+    var announced = question && pairing.awaits(scope, last.content());
+    var saved = sessions.replaceMessages(scope, window, now, announced);
+    if (question) {
+      // LangChain4j's ChatMemory saves a window ending with the user's message when it adds it,
+      // before the model is called (#349). Only a save that added that message as a new turn is a
+      // question: replaceMessages stores a new turn as the instance it was given, and puts only
+      // failed turns around the window, so the window's last message is new exactly when it is the
+      // last turn of the saved conversation. A save that ends with an earlier question (a changed
+      // system message saved while another invocation runs) adds none.
+      if (saved.contextMessages().getLast() == last) {
+        switch (pairing.claim(scope, last)) {
+          case CLAIMED -> {}
+          case NONE -> warnUnpaired();
+          case AMBIGUOUS -> warnAmbiguous();
+        }
+      }
+    }
+  }
+
+  private void warnUnpaired() {
+    if (warnedUnpaired.compareAndSet(false, true)) {
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "MemoryChatMemoryStore saved a user turn that no ConversationCaptureListener paired with"
+              + " it saw start, so if that model call fails the question stays in working memory"
+              + " as if it were part of the conversation (#349). Build the listener with"
+              + " ConversationCaptureListener.builder().pairedWith(store) and register its"
+              + " listeners() on the same AI service. Logged once per store.");
+    }
+  }
+
+  /** Two running invocations asked what this turn says; it was given to neither (#349). */
+  private void warnAmbiguous() {
+    if (ambiguous.due()) {
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "MemoryChatMemoryStore saved a user turn that two running invocations on one conversation"
+              + " could each have asked; it was given to neither, so if either model call fails the"
+              + " turn is not marked failed (#349). Logged at most every "
+              + RateLimit.PERIOD.toMinutes()
+              + " minutes.");
+    }
+  }
+
+  /** The pairing's bounds forgot an invocation that was still running (#349). */
+  private void warnForgotten(int perSession, int total) {
+    if (forgetting.due()) {
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "MemoryChatMemoryStore's pairing forgot a running invocation: it keeps at most "
+              + perSession
+              + " unsettled invocations per conversation and "
+              + total
+              + " in all, so if that model call fails its turn is not marked failed (#349)."
+              + " forgottenInvocations() counts them. Logged at most every "
+              + RateLimit.PERIOD.toMinutes()
+              + " minutes.");
+    }
+  }
+
+  /** At most one log line per {@link #PERIOD}. */
+  static final class RateLimit {
+    static final java.time.Duration PERIOD = java.time.Duration.ofMinutes(10);
+    private final java.util.concurrent.atomic.AtomicLong next =
+        new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
+
+    boolean due() {
+      var now = System.nanoTime();
+      var at = next.get();
+      return (at == Long.MIN_VALUE || now - at >= 0)
+          && next.compareAndSet(at, now + PERIOD.toNanos());
+    }
   }
 
   @Override
