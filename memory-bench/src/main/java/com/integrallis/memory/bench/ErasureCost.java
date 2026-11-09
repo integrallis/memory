@@ -212,9 +212,11 @@ public final class ErasureCost {
     var dim = fixture.get("dim").asInt();
     var seed = options.integer("seed", 1);
     var requested = options.integer("erasures", 20);
-    var writerHz = options.decimal("writer-hz", 10);
-    var sessionHz = options.decimal("session-hz", 10);
-    var readerHz = options.decimal("reader-hz", 10);
+    var writerHz = options.decimal("writer-hz", 0.5);
+    var sessionHz = options.decimal("session-hz", 5);
+    var readerHz = options.decimal("reader-hz", 0.5);
+    var probeDelayMs = options.integer("probe-delay-ms", 50);
+    var quietProbes = options.integer("quiet-probes", 10);
     var quietSeconds = options.decimal("quiet-s", 10);
     var gapSeconds = options.decimal("gap-s", 1);
     var minFreeBytes = (long) (options.decimal("min-free-gb", 20) * 1e9);
@@ -253,7 +255,9 @@ public final class ErasureCost {
     config.put("session_hz", sessionHz);
     config.put("reader_hz", readerHz);
     config.put("reader_touch", true);
-    config.put("load", "paced closed loop; latency = end - start");
+    config.put("load", "paced closed loop; latency = end - start; a rate of 0 starts no thread");
+    config.put("probe_delay_ms", probeDelayMs);
+    config.put("quiet_probes", quietProbes);
     config.put("quiet_s", quietSeconds);
     config.put("gap_s", gapSeconds);
     config.put("min_free_bytes", minFreeBytes);
@@ -277,60 +281,55 @@ public final class ErasureCost {
       }
       result.put("disk_before", Disk.measure(work));
 
-      var stop = new AtomicBoolean();
-      var threads =
-          List.of(
-              Load.start(
-                  "memory-writer",
-                  Load.MEMORY_WRITE,
-                  writerHz,
-                  origin,
-                  stop,
-                  ops,
-                  i -> {
-                    var scope = segment((int) (i % kept));
-                    var who = Principal.user(scope.scopeId(), TENANT);
-                    memory.remember(
-                        who,
-                        MemoryRecord.create(
-                            "w" + String.format(java.util.Locale.ROOT, "%08d", i),
-                            scope,
-                            MemoryType.SEMANTIC,
-                            pool.get(i * 7919L) + " [w" + i + "]",
-                            AUTHORITY,
-                            Instant.now()));
-                  }),
-              Load.start(
-                  "session-writer",
-                  Load.SESSION_WRITE,
-                  sessionHz,
-                  origin,
-                  stop,
-                  ops,
-                  i -> {
-                    // A new session every 20 turns per segment: an append re-encodes the whole
-                    // session, so one
-                    // endless session would grow sessions.log quadratically for a reason no
-                    // deployment has.
-                    var scope = segment((int) (i % kept)).withSession("load" + i / (20L * kept));
-                    memory.append(
-                        scope,
-                        MemoryMessage.user(pool.get(i * 104729L) + " [l" + i + "]", Instant.now()));
-                  }),
-              Load.start(
-                  "reader",
-                  Load.RECALL,
-                  readerHz,
-                  origin,
-                  stop,
-                  ops,
-                  i -> {
-                    var scope = segment((int) (i % kept));
-                    var who = Principal.user(scope.scopeId(), TENANT);
-                    memory.recall(
-                        who, scope, pool.get(i * 15485863L), 10, MemoryFilter.any(), true);
-                  }));
+      // The three operations, shared by the background threads and the probes. Probe ids start
+      // at 1e9 so they never collide with a background operation's id.
+      Load.Op memoryWrite =
+          i -> {
+            var scope = segment((int) (i % kept));
+            var who = Principal.user(scope.scopeId(), TENANT);
+            memory.remember(
+                who,
+                MemoryRecord.create(
+                    "w" + String.format(java.util.Locale.ROOT, "%010d", i),
+                    scope,
+                    MemoryType.SEMANTIC,
+                    pool.get(i * 7919L) + " [w" + i + "]",
+                    AUTHORITY,
+                    Instant.now()));
+          };
+      // A new session every 20 turns per segment: an append re-encodes the whole session, so one
+      // endless session would grow sessions.log quadratically for a reason no deployment has.
+      Load.Op sessionWrite =
+          i ->
+              memory.append(
+                  segment((int) (i % kept)).withSession("load" + i / (20L * kept)),
+                  MemoryMessage.user(pool.get(i * 104729L) + " [l" + i + "]", Instant.now()));
+      Load.Op recall =
+          i -> {
+            var scope = segment((int) (i % kept));
+            var who = Principal.user(scope.scopeId(), TENANT);
+            memory.recall(who, scope, pool.get(i * 15485863L), 10, MemoryFilter.any(), true);
+          };
+      var probeOps = List.of(memoryWrite, sessionWrite, recall);
 
+      var stop = new AtomicBoolean();
+      var threads = new ArrayList<Thread>();
+      if (writerHz > 0) {
+        threads.add(
+            Load.start(
+                "memory-writer", Load.MEMORY_WRITE, writerHz, origin, stop, ops, memoryWrite));
+      }
+      if (sessionHz > 0) {
+        threads.add(
+            Load.start(
+                "session-writer", Load.SESSION_WRITE, sessionHz, origin, stop, ops, sessionWrite));
+      }
+      if (readerHz > 0) {
+        threads.add(Load.start("reader", Load.RECALL, readerHz, origin, stop, ops, recall));
+      }
+      var probeId = new java.util.concurrent.atomic.AtomicLong(1_000_000_000L);
+
+      Load.quietProbes(quietProbes, probeOps, probeId, origin, ops);
       sleepSeconds(quietSeconds);
       var gc = ManagementFactory.getGarbageCollectorMXBeans();
       String aborted = null;
@@ -351,6 +350,9 @@ public final class ErasureCost {
         var gcCountBefore = gc.stream().mapToLong(b -> Math.max(0, b.getCollectionCount())).sum();
         var gcTimeBefore = gc.stream().mapToLong(b -> Math.max(0, b.getCollectionTime())).sum();
         var event = new LinkedHashMap<String, Object>();
+        // One write, one session append and one touching recall, issued probe-delay-ms after the
+        // erasure starts: each one's latency is the stall an operation arriving then sees.
+        var probes = Load.probes(probeOps, probeId, e, probeDelayMs, origin, ops);
         var t0 = System.nanoTime();
         long t1;
         try {
@@ -363,6 +365,9 @@ public final class ErasureCost {
           t1 = System.nanoTime();
           event.put("ok", false);
           event.put("error", failure.toString());
+        }
+        for (var probe : probes) {
+          probe.join();
         }
         event.put("t0_ns", t0 - origin);
         event.put("t1_ns", t1 - origin);
@@ -388,6 +393,7 @@ public final class ErasureCost {
         sleepSeconds(gapSeconds);
       }
       sleepSeconds(quietSeconds);
+      Load.quietProbes(quietProbes, probeOps, probeId, origin, ops);
       stop.set(true);
       for (var thread : threads) {
         thread.join();
@@ -566,6 +572,20 @@ public final class ErasureCost {
     static final int MEMORY_WRITE = 0;
     static final int SESSION_WRITE = 1;
     static final int RECALL = 2;
+    static final int PROBE_MEMORY_WRITE = 3;
+    static final int PROBE_SESSION_WRITE = 4;
+    static final int PROBE_RECALL = 5;
+    static final List<String> NAMES =
+        List.of(
+            "memory_write",
+            "session_write",
+            "recall",
+            "probe_memory_write",
+            "probe_session_write",
+            "probe_recall");
+
+    /** Row tag for a background operation or a quiet probe; an erasure's probes carry its index. */
+    static final long UNTAGGED = -1L;
 
     interface Op {
       void run(long i);
@@ -598,7 +618,10 @@ public final class ErasureCost {
                     System.err.println("[run] " + name + " op " + i + " failed: " + failure);
                   }
                   var ended = System.nanoTime();
-                  sink.add(new long[] {kind, due - origin, began - origin, ended - origin, ok});
+                  sink.add(
+                      new long[] {
+                        kind, due - origin, began - origin, ended - origin, ok, UNTAGGED
+                      });
                   due = Math.max(due + period, ended);
                 }
               },
@@ -608,15 +631,76 @@ public final class ErasureCost {
       return thread;
     }
 
+    /**
+     * Starts one thread per operation; each waits {@code delayMs} and then runs its operation once,
+     * recording it with {@code tag}. The caller joins them.
+     */
+    static List<Thread> probes(
+        List<Op> operations,
+        java.util.concurrent.atomic.AtomicLong ids,
+        long tag,
+        long delayMs,
+        long origin,
+        ConcurrentLinkedQueue<long[]> sink) {
+      var started = new ArrayList<Thread>();
+      for (var k = 0; k < operations.size(); k++) {
+        var kind = PROBE_MEMORY_WRITE + k;
+        var operation = operations.get(k);
+        var id = ids.getAndIncrement();
+        var thread =
+            new Thread(
+                () -> {
+                  var due = System.nanoTime() + delayMs * 1_000_000L;
+                  java.util.concurrent.locks.LockSupport.parkNanos(due - System.nanoTime());
+                  var began = System.nanoTime();
+                  var ok = 1L;
+                  try {
+                    operation.run(id);
+                  } catch (RuntimeException failure) {
+                    ok = 0L;
+                    System.err.println(
+                        "[run] " + NAMES.get(kind) + " " + id + " failed: " + failure);
+                  }
+                  var ended = System.nanoTime();
+                  sink.add(
+                      new long[] {kind, due - origin, began - origin, ended - origin, ok, tag});
+                },
+                NAMES.get(kind));
+        thread.setDaemon(true);
+        thread.start();
+        started.add(thread);
+      }
+      return started;
+    }
+
+    /** {@code rounds} probe rounds one second apart, outside any erasure: the quiet reference. */
+    static void quietProbes(
+        int rounds,
+        List<Op> operations,
+        java.util.concurrent.atomic.AtomicLong ids,
+        long origin,
+        ConcurrentLinkedQueue<long[]> sink)
+        throws InterruptedException {
+      for (var r = 0; r < rounds; r++) {
+        var began = System.nanoTime();
+        for (var probe : probes(operations, ids, UNTAGGED, 0, origin, sink)) {
+          probe.join();
+        }
+        var rest = 1_000_000_000L - (System.nanoTime() - began);
+        if (rest > 0) {
+          Thread.sleep(rest / 1_000_000L);
+        }
+      }
+    }
+
     static Map<String, Long> failures(ConcurrentLinkedQueue<long[]> ops) {
       var out = new LinkedHashMap<String, Long>();
-      out.put("memory_write", 0L);
-      out.put("session_write", 0L);
-      out.put("recall", 0L);
-      var names = List.of("memory_write", "session_write", "recall");
+      for (var name : NAMES) {
+        out.put(name, 0L);
+      }
       for (var op : ops) {
         if (op[4] == 0L) {
-          out.merge(names.get((int) op[0]), 1L, Long::sum);
+          out.merge(NAMES.get((int) op[0]), 1L, Long::sum);
         }
       }
       return out;
@@ -624,12 +708,22 @@ public final class ErasureCost {
   }
 
   static void writeOps(Path file, ConcurrentLinkedQueue<long[]> ops) throws IOException {
-    var names = List.of("memory_write", "session_write", "recall");
     try (BufferedWriter out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-      out.write("kind,due_ns,start_ns,end_ns,ok\n");
+      out.write("kind,due_ns,start_ns,end_ns,ok,tag\n");
       for (var op : ops) {
         out.write(
-            names.get((int) op[0]) + "," + op[1] + "," + op[2] + "," + op[3] + "," + op[4] + "\n");
+            Load.NAMES.get((int) op[0])
+                + ","
+                + op[1]
+                + ","
+                + op[2]
+                + ","
+                + op[3]
+                + ","
+                + op[4]
+                + ","
+                + op[5]
+                + "\n");
       }
     }
   }
