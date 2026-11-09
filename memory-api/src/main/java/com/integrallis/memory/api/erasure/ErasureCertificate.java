@@ -18,6 +18,7 @@ package com.integrallis.memory.api.erasure;
 import com.integrallis.memory.api.model.MemoryScope;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
@@ -40,6 +41,14 @@ import java.util.OptionalInt;
  *     #complete()} — this is the field that distinguishes a finished erasure from one with a manual
  *     step outstanding, and it is reported rather than thrown because the records are already gone
  *     by the time it is known.
+ * @param purgeStatus whether the segment's bytes are still on primary storage ({@link
+ *     PurgeStatus#PENDING}) or have been physically removed from it ({@link PurgeStatus#PURGED})
+ *     (#317). An erasure hides the segment at once; the bytes leave every file-backed store in one
+ *     background pass by {@code purgeDeadline}
+ * @param purgeDeadline the instant by which the bytes leave primary storage: {@code erasedAt} plus
+ *     the configured purge window. Backups and copies outside the data directory are not covered
+ * @param purgedAt when the purge pass that removed them completed; present exactly when {@code
+ *     purgeStatus} is {@link PurgeStatus#PURGED}
  */
 public record ErasureCertificate(
     MemoryScope segment,
@@ -48,7 +57,56 @@ public record ErasureCertificate(
     long recordsErased,
     ErasureMethod method,
     String issuedBy,
-    OptionalInt journalEntriesRedacted) {
+    OptionalInt journalEntriesRedacted,
+    PurgeStatus purgeStatus,
+    Instant purgeDeadline,
+    Optional<Instant> purgedAt) {
+
+  /**
+   * A certificate whose bytes are still on primary storage, due to leave it by {@code deadline}.
+   */
+  public static ErasureCertificate pending(
+      MemoryScope segment,
+      String requestId,
+      Instant erasedAt,
+      long recordsErased,
+      ErasureMethod method,
+      String issuedBy,
+      OptionalInt journalEntriesRedacted,
+      Instant deadline) {
+    return new ErasureCertificate(
+        segment,
+        requestId,
+        erasedAt,
+        recordsErased,
+        method,
+        issuedBy,
+        journalEntriesRedacted,
+        PurgeStatus.PENDING,
+        deadline,
+        Optional.empty());
+  }
+
+  /** This certificate after the purge pass that completed at {@code at}. */
+  public ErasureCertificate purged(Instant at) {
+    Objects.requireNonNull(at, "at");
+    return new ErasureCertificate(
+        segment,
+        requestId,
+        erasedAt,
+        recordsErased,
+        method,
+        issuedBy,
+        journalEntriesRedacted,
+        PurgeStatus.PURGED,
+        purgeDeadline,
+        Optional.of(at));
+  }
+
+  /** Whether the purge completed after its deadline, as after a restart past it. */
+  public boolean purgedLate() {
+    return purgedAt.map(at -> at.isAfter(purgeDeadline)).orElse(false);
+  }
 
   public ErasureCertificate {
     Objects.requireNonNull(segment, "segment");
@@ -60,6 +118,20 @@ public record ErasureCertificate(
     Objects.requireNonNull(method, "method");
     issuedBy = requireNonBlank(issuedBy, "issuedBy");
     Objects.requireNonNull(journalEntriesRedacted, "journalEntriesRedacted");
+    Objects.requireNonNull(purgeStatus, "purgeStatus");
+    Objects.requireNonNull(purgeDeadline, "purgeDeadline");
+    Objects.requireNonNull(purgedAt, "purgedAt");
+    if (purgeDeadline.isBefore(erasedAt)) {
+      throw new IllegalArgumentException(
+          "purgeDeadline " + purgeDeadline + " is before erasedAt " + erasedAt);
+    }
+    if ((purgeStatus == PurgeStatus.PURGED) != purgedAt.isPresent()) {
+      throw new IllegalArgumentException(
+          "purgedAt must be present exactly when purgeStatus is PURGED: "
+              + purgeStatus
+              + " "
+              + purgedAt);
+    }
   }
 
   /**

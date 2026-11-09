@@ -319,220 +319,58 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     for `FLAT`, filed as integrallis/vectors#120.
   - `VectorCommitCadence` (memory-bench, `:memory-bench:vectorCommitCadence`) measures generations,
     bytes and rankings per operation.
-- A LangChain4j AI Service can keep its conversation in working memory and have a failed question
-  marked failed (#349). New `MemoryChatMemory` (a `ChatMemory`) and `MemoryChatMemoryProvider` (a
-  `ChatMemoryProvider`): LangChain4j adds each message to its chat memory once, and each add is one
-  new turn, so nothing infers which message is new, as a `ChatMemoryStore` handed the whole window
-  must. `messages()` is the session's `contextMessages()`, windowed by this library (the system
-  message first, then the newest turns within the session's token budget and an optional
-  `maxMessages`), so a failed question is never handed back to the model; nothing is evicted from
-  working memory by reading. `clear()` and `set` (1.17.0+) act on that view (below); the
-  asynchronous methods (1.20.0+) run on the provider's executor.
-  - Failed questions are marked by identity, with no words compared, and ownership is never
-    guessed: a turn added on a thread with no invocation on it (an application's own add, an
-    asynchronous service's add, a streaming tool round on a callback thread, a service without the
-    listener) belongs to no invocation, is never marked by another invocation's failure, and is
-    counted (`unattributedQuestions()` for questions). Built with the new
-    `ConversationCaptureListener.Builder.chatMemory(provider)`, the listener pushes each invocation
-    on a per-thread stack at its started event, and the memory's next user-message add on that
-    thread is that invocation's question; a failure marks that exact turn, synchronously, before
-    LangChain4j hands it to the application. LangChain4j names no invocation to a chat memory on
-    any line; it adds the question on the calling thread after augmentation and guardrails, and
-    fires listeners synchronously (source citations in `docs/framework-compatibility.md`). The stack
-    makes it safe for an AI service run inside an invocation (an LLM-as-judge guardrail). From
-    1.17.0 the request-issued event takes an invocation off the thread before its model call when
-    its service keeps its history elsewhere. Upstream, langchain4j/langchain4j#7047 proposes passing the
-    invocation's identity to chat-memory operations.
-  - `messages()` is a view, and each call hands out new message objects. Nothing LangChain4j does
-    through the memory removes a turn from working memory: a turn it takes out is hidden (marked in
-    the session's data, left out of later views, shown again if one of its objects is added back).
-    - A hidden turn takes the failed turns' path (owner decision 2026-11-10): the new
-      `WorkingMemory.HIDDEN_PREFIX` session-data mark and `WorkingMemory.isHidden`, and
-      `contextMessages()` and `unpersistedMessages()` leave hidden turns out, so they are neither
-      handed back to a model nor extracted; compaction may fold them and leaves them out of its
-      summary. memory-server's session response marks each turn `hidden`.
-      `TranscriptReadersTest` reviews hidden turns with failed ones.
-    - An answer an output guardrail rejected is hidden the moment it is rejected, found by the
-      identity of the message LangChain4j added (the `OutputGuardrailExecutedEvent` carries it),
-      and the mark is persisted then: it is out of every other reader's view and of a restarted
-      process's view at once. It is never extracted: until its invocation's outcome, or its
-      guardrails' acceptance, none of the invocation's turns is offered to extraction (an extraction
-      gate, `WorkingMemorySessions.addExtractionGate`), so no pass can stage the answer between
-      LangChain4j's add and the guardrail's verdict; and should anything have been staged from a
-      turn later hidden this way (a turn with no invocation to own it), it is discarded
-      (`Discard.HIDDEN_TURN`, `Discards.stagedHiddenTurn`, memory-server's
-      `sessionStagedHiddenTurn`), as a failed turn's is. Only the rejecting invocation's own reads
-      show it until its outcome, as LangChain4j's reprompt and its removal by position expect.
-      LangChain4j keeps a rejected answer in the chat memory when the reprompt that follows
-      succeeds; it is now never extracted. An extraction pass that was offered a turn which is
-      failed or hidden by the time the pass commits stages nothing, and its other turns stay
-      unconsumed. A wrapper that copies the answer on its way into the memory defeats this, and is
-      counted and reported once.
-    - Every turn has an id (`MemoryMessage.id()`, `turnId()`), assigned when a session holds it:
-      unique in the session and stable. A turn appended without one gets its time, or its time and
-      `#2`, `#3`... when another turn of the session has that id, so sessions stored before ids
-      read back with the ids their time-keyed data already used; an id is never given again in a
-      session: a turn whose time is not after the latest time the session retired (compaction
-      folded, a saved window dropped; `WorkingMemory.RETIRED_KEY`) gets its time, `~` and the
-      session's next sequence number. The codec writes ids (format `v3`) when they are not
-      derivable from times, which is always once the session has retired a turn. Every mark is keyed on the id: hidden marks,
-      the adapter's tool calls and content parts, and `EXTRACTED_FROM` (which still matches the
-      earlier role-time-words digest). Two turns sharing a time never share a mark.
-      `MemoryMessage.equals` does not compare ids; `isSameTurnAs` compares them when both turns have
-      one. Compaction removes a folded turn's marks with it (`WorkingMemorySessions.registerTurnData`
-      names the prefixes; the hidden mark is registered already).
-    - New core API: `WorkingMemorySessions.hideTurns(session, turns, withdraw, now)` and
-      `showTurn`. A chat memory's clear hides without withdrawing (what was staged from the turns
-      stays); a rejected answer is withdrawn.
-    - A streaming invocation's output guardrail runs on the model's callback thread and removes a
-      rejected answer there, synchronously within the guardrail's event dispatch
-      (`AiServiceStreamingResponseHandler` 1.17.2 `:289-292`/`:427`, 1.23.0 `:498`; the event is
-      fired by `AbstractGuardrailExecutor` 1.17.2 `:123`, 1.23.0 `:127`): the invocation is put on
-      that thread at its guardrail event until its outcome, so the removal's clear is its own and
-      no turn outside its view is hidden. The asynchronous chat-memory methods carry the calling
-      thread's invocation to the executor.
-    - A streaming invocation leaves its caller's thread once its model request is built (or at
-      the request-issued event, 1.17.0+), so a later call on that thread, such as the application's
-      own `clear()`, is never taken for it when its outcome never comes (a stream started with
-      `ignoreErrors()` below 1.23.0). An invocation with no event carrying its id for 30 minutes
-      (its start, request issued, guardrail executed) is settled as stale and counted
-      (`MemoryChatMemoryProvider.staleInvocations()`): it is unpinned and taken off any thread it
-      was put on for a guardrail event. A synchronous invocation stays on its own thread (that
-      thread is inside it until it returns), so its own reads stay its own if it is alive after
-      all. Only an event carrying its id is its activity: what its thread adds or reads is not, so a
-      lost invocation goes stale however busy the application is on that thread. Its identity is
-      kept as a tombstone for two hours after it was decided, so a late guardrail event or outcome
-      still hides, withdraws and marks failed as its own.
-    - An invocation's turns are decided without an outcome at the earlier of 30 silent minutes and
-      its session's expiry less a margin (a tenth of the session's TTL, at most five minutes), by
-      one rule in every capture mode (owner decision of #296: an unanswered question is kept,
-      marked failed). A time-based decision is a guess, so it does the least and is reversible:
-      the question is marked failed, nothing is hidden or withdrawn (those stay reserved for a
-      guardrail rejection or a reported failure), and the invocation's own view is unchanged: its
-      reads still show its question, so an invocation alive after all (a tool that ran longer than
-      the bound) sends the same request it would have sent. Any event carrying its id (request
-      issued, 1.17.0+; guardrail executed; its outcome) revives it: the mark comes off
-      (`revivedInvocations()`; new core `WorkingMemorySessions.unmarkTurnFailed`). Its turns stay
-      held from extraction through the decision, and turns added on its thread after it went stale
-      or was decided are attributed by thread alone, so they are held as doubtful: if an event
-      carrying its id revives it they are its own, held until its outcome (a failure then marks
-      them); if it is finally forgotten (two hours after the decision) they are released as
-      ordinary turns. So nothing an invocation's outcome may still condemn is extracted or promoted
-      in between. On 1.6.0, which has no request-issued event, a decided invocation that is alive
-      is revived only by its guardrail event or its outcome; until then its question shows as
-      failed in the session transcript (it is held from extraction either way, and nothing is
-      released). Counted (`MemoryChatMemoryProvider.decidedWithoutOutcome()`); a success after a
-      decision counts as a revival too, so `revivedInvocations()` means the same on every line.
-      Each decision and each revival is one step under the conversation's session lock: the
-      decision is re-checked there against a revival since the sweep prepared it (a generation
-      number), and counts only once its failed mark is stored, so a store failure leaves the
-      question undecided, held, and retried by the next sweep; a success also takes the mark off
-      unconditionally. A tombstone is decided before it is forgotten, two hours after its
-      decision, whatever the gap since the last check. Forgetting is final by every path (the
-      tombstone's age, or the bound of 4,096 tracked invocations): an undecided question is marked
-      failed and a clear the invocation was taken for is applied. An application's `clear()` on a
-      thread whose invocation is stale or decided is the application's (hidden for every thread);
-      one made while the invocation still looked alive is taken for its own, its cleared turns
-      held from extraction meanwhile, and takes effect when it is finally forgotten. The check
-      runs at every extraction pass (once, before the session is read) and every chat-memory
-      operation (at most once a second per provider), so it needs no other invocation to start. A cancelled stream is decided this way on 1.17.2, which reports no
-      cancellation; 1.23.0 reports it as an outcome (`AiServiceStreamingResponseHandler` 1.23.0
-      `:259-286`), with the same result.
-    - Providers built over one `WorkingMemorySessions` share one extraction gate and one
-      session-gone callback, kept inside the sessions instance (new core
-      `WorkingMemorySessions.extension(Class, Supplier)`, one instance per type, created outside
-      any lock so a `create` may itself ask for an extension; a `create` must be free of side
-      effects, and one that throws leaves nothing behind), so a discarded sessions instance and its
-      providers are collected together. New core `WorkingMemorySessions.ExtractionGate`
-      (`beforePass` once per pass, then `eligible` per turn) replaces the per-turn predicate. An idle provider is held weakly, so building providers per request or per
-      tenant adds none and a dropped one is collected. A provider with an invocation that claimed
-      its question and is neither settled nor forgotten is held strongly until it is, so its
-      question is decided and its turns released even when the application dropped it mid-stream;
-      the gate consults only those holding turns of the session being extracted. A listener whose
-      service has no chat memory never claims, so it never holds a provider. The adapter starts no
-      thread: every extraction pass and chat-memory operation of any provider over the sessions
-      sweeps the busy ones, and an application that wants decisions while its conversations are
-      idle calls `MemoryChatMemoryProvider.sweep()` or schedules it on its own executor
-      (`sweepEvery(scheduler, period)`). Every sweep catches, logs and skips a failure of one
-      provider, `Error`s included, and never throws; an unreadable session is decided by staleness
-      alone without stopping the provider's other decisions. The task `sweepEvery` schedules refers
-      to its provider weakly and cancels itself once the provider is collected. A question is
-      claimed (and any other turn attributed) in the locked step that stores it; indexing and
-      re-indexing a provider never interleave, and each extraction pass first indexes any busy
-      provider missing from the index for that session. A forgotten invocation's question and
-      cleared turns stay held from extraction until its finishing is stored, and its clear withdraws
-      anything staged from them. One gate's `beforePass` failing no longer aborts an extraction
-      pass.
-    - `setSystemMessage` retires the system turn it replaces, so its id is never given again.
-    - A message's large parts are written as attachments in the append's own step, after it has
-      expired a lapsed session, so an image sent after the session's TTL is never left pointing at
-      an attachment the expiry deleted.
-    - `clear()` inside an invocation (an output guardrail reading, clearing and adding back what
-      it keeps) records that the invocation cleared the view it last read and stores nothing;
-      objects of that view added back are kept by identity; at the invocation's outcome, reported
-      by its id, the view's turns not added back are hidden. Until then only that invocation's own
-      reads leave them out, so a concurrent invocation on the same conversation is never sent a
-      request without the history, as it could be when a clear took effect before its re-adds.
-    - `clear()` with no invocation on the thread hides every turn but the system message, at once,
-      whichever thread read the conversation last. `MemoryChatMemory.forget()` erases.
-    - `set` (a compensated tool) acts on the view that issued the objects it is given: the view's
-      objects it is not given are hidden, and a replacement goes right after the message it
-      replaces; given objects of no known view, it hides the conversation as a direct `clear()`
-      does and adds them.
-    - A view a running invocation read is kept with the invocation and pinned in the provider's
-      bound, so reading many other conversations meanwhile cannot make its re-adds store turns
-      twice. An object already stored is never stored again.
-  - The view always holds the current exchange (question and tool rounds), keeps tool requests
-    with their results, counts an oversized exchange (`oversizedWindows()`), and, when compaction
-    has folded earlier turns, carries the session's summary as a system note after the system
-    message (the note is never stored). A failed invocation's every turn is marked.
-  - A wrapper that copies the messages it is handed (equal objects, not the same ones) is
-    recognised only inside an invocation's own clear and re-add: a copy equal to an object of the
-    cleared view is taken as that object. A copy of the summary note is recognised by its "Summary
-    of the earlier conversation:" start, never replaces the system message and is never stored.
-    Copies are attributed to no invocation and never marked failed, are counted
-    (`copiedMessages()`), and are reported once in a WARNING ("the memory is wrapped by something
-    that copies messages; failure marking needs the original instances"). Outside that sequence a
-    message equal to an earlier one is a new turn.
-  - What a turn's text cannot hold is kept in the session's data for as long as the turn is in the
-    session, failed or hidden, so messages are rebuilt as they were, after a restart too: tool ids,
-    names and arguments, and a user message's name and parts (text, images with their detail level,
-    audio, video and PDF files, by URL or base64 data with their mime type). A part of any other type
-    is refused when the message is added, not dropped. Base64 data over 64 KiB is kept as a session
-    attachment (new `WorkingMemorySessions.putAttachment` / `attachment`: content-addressed, deleted
-    with the session when it is cleared, expires, is erased or ends with a task), so appending a
-    turn no longer rewrites it. Parts
-    count toward the view's budget at their stored size (four characters a token, as text), which
-    overstates what a vision model charges, so a large image leaves the view early.
-  - One lock: every chat-memory operation runs inside `WorkingMemorySessions.serialized` for the
-    conversation's session and waits for no other lock while holding it, so an application that
-    calls the memory inside `serialized` for the same session cannot deadlock against it (it could,
-    with a second lock on the adapter's views).
-  - Views are dropped when their session leaves working memory (deleted, expired, erased; the new
-    `WorkingMemorySessions.onSessionGone` hook on the #294 discard path), and at most 1,024
-    conversations' views are kept (least recently used dropped, a conversation with a running
-    invocation never), so no message text outlives its session in the adapter.
-  - `WorkingMemorySessions.appendTurn` gives each turn a time no other turn in its session has, so
-    the stored turn names exactly one turn; `WorkingMemorySessions.setSystemMessage` keeps one
-    system message, first.
-  - An invocation that did not add its question through the memory (a service without chat memory,
-    or with another) is written by the listener as an unbound listener writes one, in the words an
-    input guardrail left (nothing when a guardrail refused it), counted in
-    `unclaimedInvocations()`, and reported once in a WARNING.
-  - Not covered: asynchronous and reactive AI services (1.23.0) add the question off the
-    invocation's thread, so its failure is not marked (`unmarkedFailures()` counts it). LangChain4j's
-    output-guardrail removal takes out the last assistant message of the view, by position
-    (`OutputGuardrailExecutor` 1.17.2 `:121-132`, 1.23.0 `:229-240`); when another invocation's
-    answer on the same conversation landed after the rejected one, that answer is the one removed,
-    as with `MessageWindowChatMemory` (here it is hidden, not removed). On a synchronous invocation
-    with the listener the rejected answer is marked failed, so it stays out of every view all the
-    same. A clear without the listener registered is always a direct clear. On 1.6.0 an
-    invocation whose service keeps its history elsewhere stays on the thread until it ends; below
-    1.23.0 a stream started with `ignoreErrors()` reports no failure.
-  - `MemoryChatMemoryStore` stays as a plain store without failure semantics, for an application
-    that keeps LangChain4j's own chat memory; `docs/framework-compatibility.md` has the migration.
-    The adapter gains a `compileOnly` dependency on the `langchain4j` module, where
-    `ChatMemoryProvider` lives.
+- Segment erasure removes the erased content from the disk, in two steps (#317; owner decision
+  2026-11-09: asynchronous purge, window 24 hours). Before, with a data directory, an erasure
+  appended deletion records to `memories.log` and `sessions.log` and tombstoned the vectors, the
+  vector collection kept each record's text in every generation directory, nothing compacted any of
+  it, and the certificate said `PHYSICAL_DELETE`. Shown by a raw-byte scan before the fix: the
+  memory's text in `memories.log` and three `vectors/gen-*/metadata.bin`, the turn in
+  `sessions.log`.
+  - **Hidden at once.** `Memory.erase` and `POST /api/v1/admin/erasure` delete and hide the segment
+    as before, then record a pending purge in a durable erasure ledger and answer with the
+    certificate's new fields: `purgeStatus` `PENDING`, `purgeDeadline` (`erasedAt` + the window),
+    `purgedAt` null.
+  - **Purged in one background pass.** `ErasurePurge` (memory-facade) rewrites each file-backed
+    store once, however many erasures are pending: `memories.log`, the vector collection,
+    `sessions.log`, the audit journal, and `structured.log` (a step memory-server registers). It then
+    records each erasure `PURGED` with `purgedAt`. It runs `purge-margin` before the oldest deadline
+    (default 1 hour), or at once when `purge-batch` erasures are pending (default 100). 25 erasures
+    cost one compaction of each log and one journal rewrite, counted by the test.
+  - **Crash-safe and resumable.** Every rewrite is a forced temporary file, an atomic rename and a
+    forced directory. The ledger forces every write, and an erasure is recorded purged only after
+    every store was rewritten. On start, a purge past its deadline runs at once and is logged as
+    late; the others keep their deadline and the journal hides their lines again.
+  - **Restore guard.** On start, a ledger segment holding records recorded, or sessions created,
+    before its erasure (a restored backup) is erased again and pending again. The ledger is the API
+    #328 will reuse: `ErasureLedger` (memory-api), `FileErasureLedger` (memory-store-embedded,
+    `<data-dir>/erasures.log`, or `memory.server.erasure.ledger` to keep it out of a restore).
+  - New: `PurgeStatus`; `ErasureCertificate.purgeStatus`, `purgeDeadline`, `purgedAt`, `pending`,
+    `purged`, `purgedLate`; `GET /api/v1/admin/erasure/{requestId}`; `Memory.erasureStatus`,
+    `Memory.erasurePurge`, `Memory.purgePending` (a pass now, returning what it purged); `Memory.Builder.erasureLedger`, `purgeWindow` (at most 30 days),
+    `purgeSchedule`, `purgeScheduling`, `resumeErasuresOnBuild`, `admissionJournal`; properties
+    `memory.server.erasure.purge-window`, `purge-margin`, `purge-batch`, `ledger`.
+  - `DocumentStore.compact()` and `VectorIndex.compact()` are new required SPI methods (abstract, so
+    a durable store cannot inherit a no-op; owner decision). `FileDocumentStore.compact` always
+    forces its rewrite and the directory, deletes a stale `<log>.compact` on open, and counts its
+    rewrites (`compactions()`). `VectorCollectionIndex.compact` compacts the collection and deletes
+    every generation directory but the current one, so the collection can no longer walk back to an
+    earlier generation; the remedy is `memory.server.vectors.rebuild=true`.
+  - `AdmissionJournal.FileJournal.redact` now hides the segment's lines from reads and leaves their
+    removal to the new `AdmissionJournal.purgeRedactions()`; `EXCISED` lines are kept by the
+    rewrite. `GuardedSessions.erase` and `StructuredSessions.erase` no longer compact
+    `structured.log` themselves; `purge()` does, in the pass.
+  - Writes keep flowing during a pass: the logs and the journal compact copy-on-write (lock held
+    to snapshot, and to append the tail written meanwhile and swap), and a write landing mid-pass is
+    carried into the new file. The vector collection's compaction holds vectors' writer lock for its
+    rebuild. Not measured: how long a pass takes and the writer stall it causes (#337).
+    Not reached: backups, copies outside the data directory other than the journal and the CANTOR
+    receipts, and file-system or SSD remanence.
+  - `AsyncErasurePurgeTest` (facade: hidden and pending with the bytes on disk, then purged; one
+    rewrite for 25 erasures; a pass that fails mid-way; restart before and past the deadline; a
+    restored backup; writes during the pass; the guard keeping post-erasure records; the 30-day cap),
+    `ErasureLeavesNoBytesOnDiskTest` (server, through the scheduler), `StructuredSessionsErasureTest`,
+    and four `FileDocumentStoreTest` cases (one writes
+    during a compaction). Supersedes #325.
 - A failed model call no longer leaves the user's turn in working memory as a question nobody
   answered (#296; owner decision 2026-11-09: keep the turn, marked failed). Spring AI's
   `ConversationCaptureAdvisor` recorded the turn in `before`, and `BaseAdvisor.adviseCall` has no

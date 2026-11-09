@@ -23,6 +23,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -189,6 +191,131 @@ class FileDocumentStoreTest {
     try (var reopened = new FileDocumentStore(log())) {
       assertThat(reopened.get("k")).contains("value 49");
       assertThat(reopened.size()).isEqualTo(1);
+    }
+  }
+
+  /** #317: a deleted value's bytes stay in the log until a compaction, and none remain after it. */
+  @Test
+  void aDeletedValueLeavesTheFileOnlyWhenCompactedAndWritesContinueAfterward() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("erased", "Quillfeather7Z9");
+      store.put("kept", "Brightwater22");
+      store.delete("erased");
+      assertThat(Files.readString(log())).contains("Quillfeather7Z9");
+
+      store.compact();
+
+      assertThat(Files.readString(log()))
+          .doesNotContain("Quillfeather7Z9")
+          .contains("Brightwater22");
+      assertThat(Files.exists(directory.resolve("documents.log.compact"))).isFalse();
+      store.put("after", "written after the compaction");
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("kept")).contains("Brightwater22");
+      assertThat(reopened.get("after")).contains("written after the compaction");
+      assertThat(reopened.get("erased")).isEmpty();
+    }
+  }
+
+  /**
+   * #317: compaction is copy-on-write. Writes made between its snapshot and its swap neither wait
+   * for the rewrite nor get lost: they are carried into the new log, and replay reads the same
+   * state as the live index. A value erased before the compaction is gone from the file.
+   */
+  @Test
+  void writesDuringACompactionAreKeptAndDoNotWaitForTheRewrite() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("erased", "Quillfeather7Z9");
+      store.put("kept", "Brightwater22");
+      store.put("overwritten", "old value");
+      store.put("deleted-mid-pass", "Copperfield55");
+      store.delete("erased");
+      var writer = Executors.newSingleThreadExecutor();
+      try {
+        store.afterSnapshot(
+            () -> {
+              // On another thread, while the compaction holds no lock: these must complete now.
+              var done =
+                  writer.submit(
+                      () -> {
+                        store.put("mid-pass", "written during the rewrite");
+                        store.put("overwritten", "new value");
+                        store.delete("deleted-mid-pass");
+                      });
+              try {
+                done.get(5, TimeUnit.SECONDS);
+              } catch (Exception e) {
+                throw new AssertionError("a write waited for the compaction", e);
+              }
+            });
+
+        store.compact();
+      } finally {
+        writer.shutdownNow();
+      }
+
+      assertThat(Files.readString(log())).doesNotContain("Quillfeather7Z9");
+      assertThat(store.get("mid-pass")).contains("written during the rewrite");
+      assertThat(store.get("overwritten")).contains("new value");
+      assertThat(store.get("deleted-mid-pass")).isEmpty();
+      store.put("after", "written after the compaction");
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("kept")).contains("Brightwater22");
+      assertThat(reopened.get("mid-pass")).contains("written during the rewrite");
+      assertThat(reopened.get("overwritten")).contains("new value");
+      assertThat(reopened.get("deleted-mid-pass")).isEmpty();
+      assertThat(reopened.get("after")).contains("written after the compaction");
+      assertThat(reopened.get("erased")).isEmpty();
+    }
+  }
+
+  /**
+   * #317: a compaction that fails before its rename, the way a crash mid-rewrite would stop it,
+   * leaves the previous log byte for byte, and the store keeps writing to it.
+   */
+  @Test
+  void aCompactionThatFailsBeforeItsRenameLeavesThePreviousLogWhole() throws Exception {
+    var blocker = directory.resolve("documents.log.compact");
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k", "v1");
+      store.put("k", "v2");
+      var before = Files.readAllBytes(log());
+      // The temporary file cannot be created: a non-empty directory stands where it would go.
+      Files.createDirectories(blocker);
+      Files.writeString(blocker.resolve("occupied"), "x");
+
+      org.assertj.core.api.Assertions.assertThatThrownBy(store::compact)
+          .isInstanceOf(java.io.UncheckedIOException.class);
+
+      assertThat(Files.readAllBytes(log())).isEqualTo(before);
+      store.put("k", "v3");
+      assertThat(store.get("k")).contains("v3");
+    }
+    Files.delete(blocker.resolve("occupied"));
+    Files.delete(blocker);
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k")).contains("v3");
+    }
+  }
+
+  /**
+   * #317: a crash after the temporary file was written and before the rename leaves the previous
+   * log in place and the temporary copy beside it. Opening ignores the copy and deletes it, since
+   * it holds entries a later erasure's compaction would never reach.
+   */
+  @Test
+  void aCrashBeforeTheRenameLeavesThePreviousLogAndOpeningDeletesTheStaleCopy() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k", "from the log");
+    }
+    var stale = directory.resolve("documents.log.compact");
+    Files.writeString(stale, "1:P 1:k 0: 14:from the copy\n");
+
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k")).contains("from the log");
+      assertThat(Files.exists(stale)).isFalse();
     }
   }
 

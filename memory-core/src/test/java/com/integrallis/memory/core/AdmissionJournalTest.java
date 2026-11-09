@@ -179,6 +179,14 @@ class AdmissionJournalTest {
 
       assertThat(journal.redact("acme")).hasValue(2);
 
+      // Hidden from reads at once; still in the file until the erasure purge pass (#317).
+      assertThat(journal.read().orElseThrow())
+          .extracting(AdmissionJournal.Entry::scope)
+          .containsExactly("globex");
+      assertThat(Files.readString(file)).contains("jordan-quill");
+
+      assertThat(journal.purgeRedactions()).hasValue(2);
+
       // The erased subject must be gone from the bytes on disk, not merely from a view of them.
       var after = Files.readString(file);
       assertThat(after).doesNotContain("jordan-quill").contains("sam-ridge");
@@ -187,7 +195,7 @@ class AdmissionJournalTest {
       // Still appendable afterwards: redaction reopens the file, and a journal that silently
       // stopped recording after an erasure would lose the trail from the erasure onward -- which
       // is precisely the period an auditor asks about.
-      journal.record(forScope(3, "globex", "sam-ridge"));
+      journal.record(forScope(4, "globex", "sam-ridge"));
       assertThat(Files.readAllLines(file)).hasSize(2);
     }
     assertThat(Files.list(dir.resolve("nested")).map(Path::toString))

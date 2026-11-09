@@ -62,8 +62,8 @@ public final class StructuredMemorySession {
    * Erases this session's segment from the store (#309) and fences this instance: its policy
    * snapshot and every operation are deleted, its embedding cache is dropped, and any later call on
    * it is refused. A session opened afterwards over the same store starts the segment afresh. The
-   * caller owns physical removal from durable storage (a file-backed store keeps deleted values in
-   * its log until it is compacted).
+   * caller owns physical removal from durable storage: a file-backed store keeps deleted values in
+   * its log until {@link com.integrallis.memory.api.store.DocumentStore#compact()} runs.
    *
    * @return the number of stored entries deleted
    */

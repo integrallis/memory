@@ -516,6 +516,10 @@ public class MemoryServerConfig {
       @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
       @Value("${memory.server.tasks.outcome-gate:false}") boolean taskOutcomeGate,
+      @Value("${memory.server.erasure.purge-window:PT24H}") String purgeWindow,
+      @Value("${memory.server.erasure.purge-margin:PT1H}") String purgeMargin,
+      @Value("${memory.server.erasure.purge-batch:100}") int purgeBatch,
+      @Value("${memory.server.erasure.ledger:}") String erasureLedger,
       com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary,
@@ -531,7 +535,12 @@ public class MemoryServerConfig {
             .dreaming(dreamTriggers)
             // Task scopes (#292): promote only a verified success when on. Off by default, so the
             // scope ships as hygiene; /config reports it as taskOutcomeGate.
-            .taskOutcomeGate(taskOutcomeGate);
+            .taskOutcomeGate(taskOutcomeGate)
+            // Erasure purges in the background, by erasedAt + the window (#317). Resumed once
+            // every store has registered its purge step (erasureResume), not on build.
+            .purgeWindow(java.time.Duration.parse(purgeWindow))
+            .purgeSchedule(java.time.Duration.parse(purgeMargin), purgeBatch)
+            .resumeErasuresOnBuild(false);
     // The dreaming job (#29): a Dream bean when the application defines one, otherwise the
     // identity stage alone. /config reports which ("dreaming.dream").
     dreams.ifAvailable(builder::dream);
@@ -561,14 +570,14 @@ public class MemoryServerConfig {
     if (dataDir != null && !dataDir.isBlank()) {
       var directory = java.nio.file.Path.of(dataDir);
       System.out.println("[memory-server] persistence: " + directory.toAbsolutePath());
-      // The Spring-owned directory lease was acquired before this bean was invoked. It is
-      // released after this Memory closes, including when startup fails before build().
-      builder.documentStore(
-          new com.integrallis.memory.store.embedded.FileDocumentStore(
-              directory.resolve("memories.log")));
-      builder.sessionStore(
-          new com.integrallis.memory.store.embedded.FileDocumentStore(
-              directory.resolve("sessions.log")));
+      builder.persistentIn(directory);
+      if (erasureLedger != null && !erasureLedger.isBlank()) {
+        // Outside the data directory, so a restore of the data directory cannot roll it back
+        // and blind the restore guard (#317).
+        builder.erasureLedger(
+            new com.integrallis.memory.store.embedded.FileErasureLedger(
+                java.nio.file.Path.of(erasureLedger)));
+      }
       // A read-only attachment is an access-control decision; a restart must not widen it (#222).
       builder.attachmentStore(
           new com.integrallis.memory.store.embedded.FileDocumentStore(
@@ -660,6 +669,28 @@ public class MemoryServerConfig {
       }
     }
     return memory;
+  }
+
+  /**
+   * Resumes the erasures the ledger holds (#317) once every singleton exists, so the structured and
+   * guarded sessions have registered their purge step, and before the web server accepts a request:
+   * the restore guard re-erases what a restored backup brought back, and anything past its purge
+   * deadline is purged at once and logged as late.
+   */
+  @Bean
+  org.springframework.beans.factory.SmartInitializingSingleton erasureResume(Memory memory) {
+    return () -> {
+      var resumed = memory.erasurePurge().resume();
+      System.out.println(
+          "[memory-server] erasures: window="
+              + memory.engine().purgeWindow()
+              + " restored-and-re-erased="
+              + resumed.segmentsRestored()
+              + " purged-late="
+              + resumed.purgedLate()
+              + " pending="
+              + resumed.stillPending());
+    };
   }
 
   /**

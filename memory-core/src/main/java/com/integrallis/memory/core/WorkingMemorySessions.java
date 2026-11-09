@@ -1386,6 +1386,48 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * Physically removes what deletions left in the session store's durable medium (#317): one
+   * rewrite of the whole store, for the erasure purge pass.
+   */
+  public void compactStore() {
+    documents.compact();
+  }
+
+  /**
+   * The restore guard (#317): deletes every session of {@code scope}'s segment created before
+   * {@code erasedAt}, which only a restored backup can hold, since the erasure deleted them all.
+   *
+   * @return the number of sessions deleted
+   */
+  public int eraseRestored(MemoryScope scope, Instant erasedAt) {
+    Objects.requireNonNull(erasedAt, "erasedAt");
+    var segment = scope.segment();
+    return exclusive(
+        segment,
+        () -> {
+          var removed = 0;
+          for (var key : documents.keysWithPrefix(segmentPrefix(segment))) {
+            boolean gone =
+                locked(
+                        List.of(key),
+                        true,
+                        () -> {
+                          var session = stored(key).orElse(null);
+                          return session != null
+                              && session.createdAt().isBefore(erasedAt)
+                              && remove(key);
+                        })
+                    .orElseThrow()
+                    .value();
+            if (gone) {
+              removed++;
+            }
+          }
+          return removed;
+        });
+  }
+
+  /**
    * Removes every session in {@code scope}'s segment, live or expired, for a segment erasure
    * (#300): the turns, the staging area and any task state the session carries, and the records
    * {@link #recordSettled} kept for the segment's settled sessions. Each session's staged memories

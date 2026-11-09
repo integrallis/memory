@@ -51,8 +51,10 @@ import java.util.function.Supplier;
  * is available via {@link #syncEveryWrite(boolean)} at roughly an order of magnitude in cost;
  * measure before choosing it.
  *
- * <p>Compaction is manual ({@link #compact()}): the log grows with overwrites and deletions, and a
- * store that silently rewrote itself during a benchmark would perturb what is being measured.
+ * <p>Compaction ({@link #compact()}) runs only when called: the log grows with overwrites and
+ * deletions, and a store that silently rewrote itself during a benchmark would perturb what is
+ * being measured. Segment erasure calls it, because a deleted value stays in the file until then
+ * (#317).
  */
 public final class FileDocumentStore implements DocumentStore {
 
@@ -67,6 +69,7 @@ public final class FileDocumentStore implements DocumentStore {
   private volatile boolean syncEveryWrite;
   private final boolean strictReplay;
   private long tornBytesDropped;
+  private long compactions;
 
   private record Entry(String value, Instant expiresAt) {
     boolean isExpiredAt(Instant now) {
@@ -97,6 +100,10 @@ public final class FileDocumentStore implements DocumentStore {
       if (parent != null) {
         Files.createDirectories(parent);
       }
+      // A compaction that crashed before its rename left the previous log whole and this file
+      // beside it. It is never read, but it holds a copy of the entries live at that moment, which
+      // a later erasure's compaction would not reach (#317).
+      Files.deleteIfExists(compactionTemp());
       if (Files.exists(log)) {
         replay();
       }
@@ -200,48 +207,173 @@ public final class FileDocumentStore implements DocumentStore {
 
   /**
    * Rewrites the log to hold only what the index currently believes, dropping the history of
-   * overwrites, deletions and expiries. The old log is replaced atomically, so a crash mid-compact
-   * leaves the previous log intact. Under {@link #syncEveryWrite(boolean)} the new log is forced to
-   * the device before it replaces the old one. A deleted value's bytes leave the file only here.
+   * overwrites, deletions and expiries: a deleted value's bytes leave the file only here (#317).
+   *
+   * <p><b>Copy-on-write, so writes keep flowing.</b> The write lock is held twice, briefly, and not
+   * for the rewrite: once to copy the index and note where the log ends, and once at the end to
+   * append whatever was written meanwhile and swap the files. In between, the snapshot is written
+   * to {@code <log>.compact} with the lock released, so a {@code put} or {@code delete} during the
+   * rewrite waits for neither the write nor the device sync. What it wrote is in the log's tail and
+   * is copied, byte for byte, onto the end of the new file before the swap, so replay — last write
+   * wins — reads the same state. A value deleted <em>during</em> the rewrite is still in the
+   * snapshot, ahead of its deletion record, and leaves the file at the next compaction; erasure
+   * deletes before it compacts, so its values are not in the snapshot.
+   *
+   * <p><b>Crash-safe by write-then-rename.</b> The temporary file is forced to the device before
+   * the atomic rename and the directory after it. A crash before the rename leaves the previous log
+   * whole (the next open deletes the stale temporary file); a crash after it leaves the new one.
+   * The log is never edited in place, so a compaction cannot tear it. Forced whether or not {@link
+   * #syncEveryWrite(boolean)} is on, because erasure certifies a physical deletion on the strength
+   * of this call. Compactions of one store run one at a time.
+   *
+   * <p>Cost: one sequential write of every live entry and two device syncs, outside the write lock;
+   * inside it, a copy of the index and the tail appended since.
+   *
+   * @throws UncheckedIOException if the rewrite fails; the previous log is then left in place and
+   *     the store keeps appending to it
    */
+  @Override
   public void compact() {
-    synchronized (writeLock) {
-      var asOf = now();
-      var temp = log.resolveSibling(log.getFileName() + ".compact");
-      try {
-        try (var out =
-            Files.newBufferedWriter(
-                temp,
-                StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING)) {
-          for (var entry : entries.entrySet()) {
-            if (!entry.getValue().isExpiredAt(asOf)) {
-              out.write(
-                  record(
-                      PUT, entry.getKey(), entry.getValue().value(), entry.getValue().expiresAt()));
-            }
-          }
+    synchronized (compactLock) {
+      var temp = compactionTemp();
+      java.util.List<Map.Entry<String, Entry>> snapshot;
+      long mark;
+      Instant asOf;
+      synchronized (writeLock) {
+        try {
+          writer.flush();
+          mark = Files.size(log);
+        } catch (IOException e) {
+          throw new UncheckedIOException("cannot compact document log at " + log, e);
         }
-        if (syncEveryWrite) {
-          // A store that forces every write must not swap in a log whose bytes are still only in
-          // the page cache: erasure compacts the guarded journal this way (#309).
-          try (var channel = java.nio.channels.FileChannel.open(temp, StandardOpenOption.WRITE)) {
-            channel.force(true);
-          }
-        }
-        writer.close();
-        Files.move(
-            temp,
-            log,
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-            java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        writer =
-            Files.newBufferedWriter(
-                log, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-      } catch (IOException e) {
-        throw new UncheckedIOException("cannot compact document log at " + log, e);
+        snapshot = new java.util.ArrayList<>(entries.entrySet());
+        asOf = now();
       }
+      afterSnapshot.run();
+      try (var channel =
+              java.nio.channels.FileChannel.open(
+                  temp,
+                  StandardOpenOption.CREATE,
+                  StandardOpenOption.TRUNCATE_EXISTING,
+                  StandardOpenOption.WRITE);
+          var out =
+              new BufferedWriter(
+                  java.nio.channels.Channels.newWriter(channel, StandardCharsets.UTF_8))) {
+        for (var entry : snapshot) {
+          if (!entry.getValue().isExpiredAt(asOf)) {
+            out.write(
+                record(
+                    PUT, entry.getKey(), entry.getValue().value(), entry.getValue().expiresAt()));
+          }
+        }
+        out.flush();
+        channel.force(true);
+      } catch (IOException | RuntimeException e) {
+        deleteQuietly(temp);
+        throw new UncheckedIOException(
+            "cannot compact document log at " + log,
+            e instanceof IOException io ? io : new IOException(e));
+      }
+      synchronized (writeLock) {
+        try {
+          writer.flush();
+          appendTail(temp, mark);
+          // Closed before the rename, so a platform that cannot replace an open file can too.
+          writer.close();
+          try {
+            Files.move(
+                temp,
+                log,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+          } catch (IOException e) {
+            deleteQuietly(temp);
+            throw e;
+          } finally {
+            // On the new log after a rename, on the previous one, intact, after a failed one.
+            writer =
+                Files.newBufferedWriter(
+                    log,
+                    StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.APPEND);
+          }
+          forceDirectory(log);
+          compactions++;
+        } catch (IOException e) {
+          deleteQuietly(temp);
+          throw new UncheckedIOException("cannot compact document log at " + log, e);
+        }
+      }
+    }
+  }
+
+  /**
+   * Copies the log's bytes from {@code from} to its end onto the end of {@code temp}, and forces
+   * {@code temp}: the records written while the snapshot was being written, each already a whole
+   * line because every append is flushed under the write lock.
+   */
+  private void appendTail(Path temp, long from) throws IOException {
+    try (var source = java.nio.channels.FileChannel.open(log, StandardOpenOption.READ);
+        var target =
+            java.nio.channels.FileChannel.open(
+                temp, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
+      var size = source.size();
+      var at = from;
+      while (at < size) {
+        at += source.transferTo(at, size - at, target);
+      }
+      target.force(true);
+    }
+  }
+
+  /** Serialises compactions of this store; never held with {@link #writeLock} first. */
+  private final Object compactLock = new Object();
+
+  /** A seam for the test that writes between the snapshot and the swap; nothing otherwise. */
+  private volatile Runnable afterSnapshot = () -> {};
+
+  /** Runs {@code hook} after each compaction's snapshot, with the write lock released. */
+  void afterSnapshot(Runnable hook) {
+    this.afterSnapshot = Objects.requireNonNull(hook, "hook");
+  }
+
+  /**
+   * How many times {@link #compact()} has rewritten the log since this store was opened: the cost a
+   * batched erasure purge is meant to keep at one per pass (#317).
+   */
+  public long compactions() {
+    synchronized (writeLock) {
+      return compactions;
+    }
+  }
+
+  private Path compactionTemp() {
+    return log.resolveSibling(log.getFileName() + ".compact");
+  }
+
+  /**
+   * Forces {@code file}'s directory to the device, so a rename into it survives power loss. A
+   * platform that cannot open a directory for this (Windows) leaves the rename to its file system's
+   * own journal.
+   */
+  private static void forceDirectory(Path file) throws IOException {
+    var parent = file.toAbsolutePath().getParent();
+    if (parent == null) {
+      return;
+    }
+    try (var channel = java.nio.channels.FileChannel.open(parent, StandardOpenOption.READ)) {
+      channel.force(true);
+    } catch (java.nio.file.AccessDeniedException unsupported) {
+      // Windows refuses to open a directory as a channel; NTFS journals the rename itself.
+    }
+  }
+
+  private static void deleteQuietly(Path path) {
+    try {
+      Files.deleteIfExists(path);
+    } catch (IOException ignored) {
+      // The caller is already reporting the failure that left it.
     }
   }
 

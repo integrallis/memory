@@ -33,6 +33,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -247,6 +249,7 @@ public class ErasureController {
     // The recorded CANTOR model calls made for the segment, deleted from the receipts directory
     // (#331); 0 when CANTOR records no receipts or the segment had none.
     body.put("cantorReceiptsErased", receiptsErased[0]);
+    putPurge(body, certificate);
 
     if (!certificate.complete()) {
       log.error(
@@ -264,14 +267,74 @@ public class ErasureController {
           approvedBy);
     }
 
-    // 200 either way. The records are gone in both cases, and a non-2xx would invite a retry of an
+    // 200 either way. The records are hidden in both cases, and a non-2xx would invite a retry of
+    // an
     // operation that has already happened. `complete` is the field that says whether anything is
     // still owed.
     return ResponseEntity.ok(
         ApiResponse.success(
             body,
             certificate.complete()
-                ? "Segment erased"
+                ? "Segment erased; its bytes leave the disk by " + certificate.purgeDeadline()
                 : "Segment erased, but the admission journal could not be redacted"));
+  }
+
+  /**
+   * Where an erasure stands (#317): {@code PENDING} until the background purge pass has removed its
+   * bytes from every file-backed store, then {@code PURGED} with {@code purgedAt}. Gated like the
+   * erasure itself: 404 when erasure is disabled or no erasure fulfilled the request, 403 unless
+   * the erasure authority allows the caller for that segment.
+   */
+  @GetMapping("/{requestId}")
+  public ResponseEntity<ApiResponse<Map<String, Object>>> status(
+      @PathVariable String requestId,
+      @RequestHeader(value = "X-Erasure-Credential", required = false) String credential) {
+    if (!enabled) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+    }
+    var found = memory.erasureStatus(requestId);
+    if (found.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(ApiResponse.error("No erasure fulfilled request " + requestId));
+    }
+    var certificate = found.get();
+    var label = certificate.segment().tenantId() + "/" + certificate.segment().scopeId();
+    ErasureAuthority.Decision decision;
+    try {
+      decision =
+          authority.authorize(
+              new ErasureAuthority.Request(
+                  label,
+                  requestId,
+                  certificate.issuedBy(),
+                  Optional.ofNullable(credential).filter(value -> !value.isBlank())));
+    } catch (RuntimeException e) {
+      log.warn("erasure authority threw; refusing status of request {}", requestId, e);
+      decision = new ErasureAuthority.Decision.Denied("erasure authorisation failed");
+    }
+    if (decision instanceof ErasureAuthority.Decision.Denied denied) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(denied.reason()));
+    }
+    var body = new LinkedHashMap<String, Object>();
+    body.put("segment", label);
+    body.put("requestId", certificate.requestId());
+    body.put("erasedAt", certificate.erasedAt().toString());
+    body.put("recordsErased", certificate.recordsErased());
+    body.put("method", certificate.method().name());
+    body.put("issuedBy", certificate.issuedBy());
+    body.put("complete", certificate.complete());
+    putPurge(body, certificate);
+    return ResponseEntity.ok(ApiResponse.success(body));
+  }
+
+  /**
+   * The purge fields (#317): hidden at once, on disk until {@code purgeDeadline} at the latest.
+   * {@code purgedAt} is null while pending.
+   */
+  private static void putPurge(
+      Map<String, Object> body, com.integrallis.memory.api.erasure.ErasureCertificate certificate) {
+    body.put("purgeStatus", certificate.purgeStatus().name());
+    body.put("purgeDeadline", certificate.purgeDeadline().toString());
+    body.put("purgedAt", certificate.purgedAt().map(Object::toString).orElse(null));
   }
 }

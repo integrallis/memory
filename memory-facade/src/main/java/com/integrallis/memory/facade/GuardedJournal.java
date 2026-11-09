@@ -123,8 +123,8 @@ public final class GuardedJournal {
    * cached replay, so nothing of the scope is served or replayed afterwards. The journal header,
    * which names no scope, stays. A session bound before the erasure is refused on its next call,
    * since its scope header is gone; a session opened afterwards binds the scope afresh. The caller
-   * owns physical removal from durable storage (a file-backed store keeps deleted values in its log
-   * until it is compacted).
+   * owns physical removal from durable storage: a file-backed store keeps deleted values in its log
+   * until {@link com.integrallis.memory.api.store.DocumentStore#compact()} runs.
    *
    * @param scope the tenant/subject to erase; any agent or session narrowing is ignored
    * @return the number of stored entries deleted
