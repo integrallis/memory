@@ -19,7 +19,9 @@ launched from goes around that:
               model call's exception can carry the key (a masked tail, the whole key, a Bearer
               header), and keys are never printed, not even partially. ``traceback.print_exc()`` and
               a logger's ``exception``/``exc_info`` count too. ``check_key_redaction.py`` drives the
-              runners' retry paths against an endpoint that answers with the key.
+              runners' retry paths against an endpoint that answers with the key. On the Java side,
+              a hosted client (a class reading ``OPENAI_API_KEY``) may only parse, search or
+              ``KeyRedaction.redact`` a response body.
 
 Read from source (``ast`` for Python, text for Java, shell and JSON), so it needs no key, no network
 and none of the runners' dependencies.
@@ -262,6 +264,28 @@ def java_findings():
     return found
 
 
+# A hosted client's response body is parsed, searched, or redacted before it goes anywhere else: a
+# refusal's body can carry the key, and an exception message built from it reaches the server log.
+JAVA_BODY_USES = re.compile(r"(?:readTree|parse)\(\s*response\.body\(\)|response\.body\(\)\.contains\(|"
+                            r"KeyRedaction\.redact\(\s*response\.body\(\)")
+
+
+def java_body_findings():
+    """A Java hosted client (one that reads ``OPENAI_API_KEY``) using a response body other than to
+    parse it, search it, or pass it through ``KeyRedaction.redact``."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(REPO, "memory-*/src/main/java/**/*.java"), recursive=True)):
+        text = strip_java_comments(open(path, encoding="utf-8").read())
+        if "OPENAI_API_KEY" not in text:
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            uses = len(re.findall(r"\.body\(\)", line))
+            if uses > len(JAVA_BODY_USES.findall(line)):
+                found.append(("exception", f"{rel(path)}:{lineno} uses a hosted response body without "
+                                           "KeyRedaction.redact"))
+    return found
+
+
 SHELL_MODEL = re.compile(r"(--(?:[a-z0-9]+-)*(?:model|judge|llm|embed|embedder)|-Dmemory\.bench\.model)[ =]+[\"']?([^\s\"'\\]+)")
 
 
@@ -336,6 +360,7 @@ def findings():
     for path in python_files():
         found.extend(python_findings(path))
     found.extend(java_findings())
+    found.extend(java_body_findings())
     for path in shell_files():
         found.extend(shell_findings(path))
     found.extend(arm_findings())
