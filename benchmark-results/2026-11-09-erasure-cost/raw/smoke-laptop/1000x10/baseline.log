@@ -1,26 +1,26 @@
 WARNING: Using incubator modules: jdk.incubator.vector
-Nov 09, 2026 8:29:52 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+Nov 09, 2026 8:46:22 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
 INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
-Nov 09, 2026 8:29:52 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+Nov 09, 2026 8:46:22 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
 INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
-[run] erasure 1/20 segment=10 ms=547
-[run] erasure 2/20 segment=24 ms=454
-[run] erasure 3/20 segment=98 ms=366
-[run] erasure 4/20 segment=45 ms=373
-[run] erasure 5/20 segment=96 ms=336
-[run] erasure 6/20 segment=41 ms=324
-[run] erasure 7/20 segment=81 ms=307
-[run] erasure 8/20 segment=68 ms=294
-[run] erasure 9/20 segment=67 ms=272
-[run] erasure 10/20 segment=99 ms=376
-[run] erasure 11/20 segment=20 ms=556
-[run] erasure 12/20 segment=40 ms=314
-[run] erasure 13/20 segment=83 ms=279
-[run] erasure 14/20 segment=73 ms=322
-[run] erasure 15/20 segment=37 ms=301
-[run] erasure 16/20 segment=54 ms=316
-[run] erasure 17/20 segment=93 ms=345
-[run] erasure 18/20 segment=35 ms=434
-[run] erasure 19/20 segment=11 ms=302
-[run] erasure 20/20 segment=57 ms=226
+[run] erasure 1/20 segment=10 ms=458
+[run] erasure 2/20 segment=24 ms=295
+[run] erasure 3/20 segment=98 ms=346
+[run] erasure 4/20 segment=45 ms=223
+[run] erasure 5/20 segment=96 ms=364
+[run] erasure 6/20 segment=41 ms=343
+[run] erasure 7/20 segment=81 ms=381
+[run] erasure 8/20 segment=68 ms=378
+[run] erasure 9/20 segment=67 ms=314
+[run] erasure 10/20 segment=99 ms=382
+[run] erasure 11/20 segment=20 ms=383
+[run] erasure 12/20 segment=40 ms=373
+[run] erasure 13/20 segment=83 ms=291
+[run] erasure 14/20 segment=73 ms=426
+[run] erasure 15/20 segment=37 ms=333
+[run] erasure 16/20 segment=54 ms=422
+[run] erasure 17/20 segment=93 ms=343
+[run] erasure 18/20 segment=35 ms=362
+[run] erasure 19/20 segment=11 ms=404
+[run] erasure 20/20 segment=57 ms=353
 [run] wrote run.json and ops.csv in baseline
