@@ -54,6 +54,34 @@ def main():
         raise AssertionError("mixed splits must be refused")
     except SystemExit as e:
         assert "different splits" in str(e)
+    # #318: a result judged off the benchmark's hosted pin is a protocol deviation, never pooled with the pin
+    pinned = {"judge_protocol": {"pinned": "gpt-4o-2024-08-06", "matches": True}}
+    local = {"judge_protocol": {"pinned": "gpt-4o-2024-08-06", "matches": False},
+             "models": {"judge_model": {"configured": "local:qwen3-1.7b", "id": "qwen3-1.7b", "route": "local"}}}
+    assert not sr.judge_deviation(pinned) and sr.judge_deviation(local)
+    assert not sr.judge_deviation({}), "a result without the record (pre-#318, or unjudged) is not a deviation"
+    assert sr.judge_configured(local) == "local:qwen3-1.7b"
+
+    def judged(label, score, deviation):
+        return {"label": label, "status": "ok", "split": "s", "score": score, "secondary": score,
+                "metric": "judged acc", "secondary_metric": "task-avg", "per_sample": {}, "questions": 500,
+                "judge_deviation": deviation, "judge_configured": "local:qwen3-1.7b" if deviation else "openai:gpt-4o-2024-08-06",
+                "judge_protocol": {"pinned": "gpt-4o-2024-08-06", "matches": not deviation}}
+    try:
+        sr.aggregate([judged("r1", 68.0, False), judged("r2-local", 71.0, True)], 2)
+        raise AssertionError("a deviating replicate must never be pooled with protocol replicates")
+    except SystemExit as e:
+        assert "would be pooled" in str(e) and "r2-local" in str(e), str(e)
+    both = sr.aggregate([judged("r1", 70.0, True), judged("r2", 72.0, True)], 2)
+    assert both["judge_deviation"] and both["score_mean"] == 71.0, both
+    assert not sr.aggregate([judged("r1", 70.0, False)], 1)["judge_deviation"]
+    # a damaged deviating replicate is kept out of the mean, so it does not pool either
+    damaged = dict(judged("r2", 10.0, True), status="damaged")
+    assert sr.aggregate([judged("r1", 70.0, False), damaged], 2)["score_mean"] == 70.0
+    row = dict(judged("r1", 70.0, True), box_type="ccx33", jar_sha256="", commit="", reader_model="local:qwen3-1.7b")
+    md = sr.markdown({"arm": "lme-local-judge", "competency": "LongMemEval-S"}, [row],
+                     sr.aggregate([judged("r1", 70.0, True)], 1), [])
+    assert "PROTOCOL DEVIATION" in md and "local:qwen3-1.7b" in md, md
     print("check_summarize: ok")
     return 0
 

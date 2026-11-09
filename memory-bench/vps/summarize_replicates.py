@@ -174,6 +174,41 @@ def per_sample(result):
     return ordered, sources
 
 
+def judge_deviation(result):
+    """Whether a result was judged by a model other than its benchmark's hosted pin. The runners record
+    ``judge_protocol`` = ``{"pinned": ..., "matches": ...}`` since #318 (``model_ids.protocol_pin``): a
+    local judge, or a hosted one that is not the pin, is a protocol deviation and its number is never
+    comparable with a published-protocol score. A result without the record (unjudged, or written
+    before #318, when only the hosted endpoint was reachable) is not marked as a deviation."""
+    record = result.get("judge_protocol") if isinstance(result, dict) else None
+    return isinstance(record, dict) and record.get("matches") is False
+
+
+def judge_configured(result):
+    """The judge as the run named it (``local:<id>`` or ``openai:<id>``), from its ``models`` block."""
+    models = result.get("models") or {}
+    for dest in ("judge_model", "judge"):
+        if isinstance(models.get(dest), dict) and models[dest].get("configured"):
+            return models[dest]["configured"]
+    return result.get("judge_model")
+
+
+def is_deviation(row):
+    """A replicate (``judge_deviation``) or a rendered cell (``deviation``) that deviates (#318)."""
+    return bool(row.get("judge_deviation", row.get("deviation")))
+
+
+def require_one_protocol(rows, where):
+    """Refuses (``SystemExit``) to pool rows judged under the benchmark's pin with rows that deviate
+    from it (#318): they render in separate tables, labelled, and are never averaged together."""
+    if len({is_deviation(r) for r in rows}) > 1:
+        names = ", ".join(str(r.get("label") or r.get("arm") or r.get("source")) for r in rows if is_deviation(r))
+        raise SystemExit(f"{where}: rows judged by a model other than the benchmark's hosted pin ({names}) "
+                         "would be pooled with protocol rows. A protocol deviation is reported in its own "
+                         "labelled table and never averaged with published-protocol rows (#318).")
+    return rows
+
+
 def summarise_replicate(entry, base):
     directory = os.path.join(base, entry["dir"])
     out = {"label": entry["label"], "dir": entry["dir"], "box_type": entry.get("box_type", "unknown")}
@@ -230,6 +265,10 @@ def summarise_replicate(entry, base):
         "dataset_revision": ((result.get("dataset") or {}).get("revision") if isinstance(result, dict) else None),
         "reader_model": config.get("model"),
         "reader_models_resolved": result.get("reader_models_resolved"),
+        # the judge against the benchmark's hosted pin (#318); a deviation is never pooled with the pin
+        "judge_protocol": result.get("judge_protocol"),
+        "judge_deviation": judge_deviation(result),
+        "judge_configured": judge_configured(result),
         # the cost and latency columns (W1.8, #79): measured by the harness, "n/a" when the result
         # predates them -- never estimated from anything else
         "cost": cost_fields(result.get("cost"), result),
@@ -291,12 +330,13 @@ def aggregate(replicates, requested):
     if len(splits) > 1:
         raise SystemExit(f"replicates come from different splits {sorted(splits)}: a control split is never averaged "
                          "with a headline split (#78); summarise them separately")
-    ok = [r for r in replicates if r["status"] == "ok"]
+    ok = require_one_protocol([r for r in replicates if r["status"] == "ok"], "aggregate")
     scores = [r["score"] for r in ok]
     secondaries = [r["secondary"] for r in ok]
     cost = cost_aggregate(replicates)
     n = len(scores)
     agg = {"requested": requested, "completed": n,
+           "judge_deviation": any(is_deviation(r) for r in ok),
            "metric": ok[0]["metric"] if ok else None,
            "secondary_metric": ok[0]["secondary_metric"] if ok else None,
            "cost": cost,
@@ -332,6 +372,13 @@ def markdown(manifest, replicates, agg, mismatches):
     secondary = agg.get("secondary_metric") or "secondary"
     lines = [f"# {manifest.get('arm', 'arm')} — {manifest.get('competency', '')}, "
              f"{agg['completed']} of {agg['requested']} requested replicates", ""]
+    if agg.get("judge_deviation"):
+        devs = [r for r in replicates if r.get("judge_deviation")]
+        judges = sorted({str(r.get("judge_configured")) for r in devs})
+        pins = sorted({str((r.get("judge_protocol") or {}).get("pinned")) for r in devs})
+        lines += [f"**PROTOCOL DEVIATION**: judged by {', '.join(judges)}, not the benchmark's pinned hosted judge "
+                  f"{', '.join(pins)}. These numbers are not comparable to published-protocol scores and are "
+                  "never pooled with rows judged under the pin.", ""]
     head = (f"| replicate | box | jar | commit | prompt | reader | {metric} | {secondary} | "
             + " | ".join(short) + " |")
     lines += [head, "|" + "---|" * (8 + len(short))]
