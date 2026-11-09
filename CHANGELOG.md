@@ -186,6 +186,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     the only reaction. Under `retire-exclusive` a summary the store already closed is dropped, not
     closed again. Under `flag` the summary the store marked `staleSource` is the one the tier
     replaces; the mark and its review item stay on the closed version.
+  - The setting's documentation (`application.yml`, `DerivedSourcePolicy`, `MemoryServerConfig`,
+    `docs/journal-format.md`, `docs/profiles.md`) now says it decides only what the store does to
+    the derived record, and that a correction or a `PUT` re-derives the tier under every value.
+    `ConsolidationCorrectionTest` covers `off` set explicitly.
   - A tier rebuilt after a restart (#228) counts only current records, so neither a superseded
     source nor a replaced summary comes back.
   - Not covered here: `DELETE` and scoped forget retire sources too; what derived records do then
