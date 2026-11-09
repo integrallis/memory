@@ -410,6 +410,11 @@ public class ConfigController {
         "embeddingRecipe",
         space.isEmpty() ? "none" : space.get("model") + " " + space.get("version"));
     space.forEach((key, value) -> config.put("embeddingRecipe." + key, value));
+    // What the vector index found on its storage when it opened (#339): a collection whose retained
+    // generations could not be read is quarantined and rebuilt from the document store, and that
+    // must be visible here rather than only in a log line. Keys appear only for an index with
+    // storage; "vectors.damageRecoveries" above 0 means the index was rebuilt on this boot.
+    memory.engine().indexDiagnostics().forEach((key, value) -> config.put("vectors." + key, value));
     // The construction in force (#55), read off the engine that records it, never rebuilt here:
     // what scopes admitted to from now on are built under. Its fingerprint is one string to compare
     // across arms; the flat keys say which part differs. The census counts scopes by the

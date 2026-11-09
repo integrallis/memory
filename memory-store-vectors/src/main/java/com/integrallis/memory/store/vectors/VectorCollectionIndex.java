@@ -96,9 +96,17 @@ public final class VectorCollectionIndex implements VectorIndex {
 
   private final AtomicLong generation = new AtomicLong();
 
-  private VectorCollectionIndex(VectorCollection collection, int dimension) {
+  /** What opening found and did on disk; {@code null} for a collection with no storage root. */
+  private final OpenReport opened;
+
+  /** The generation the collection was at when opened, to tell whether this index published. */
+  private final long generationAtOpen;
+
+  private VectorCollectionIndex(VectorCollection collection, int dimension, OpenReport opened) {
     this.collection = Objects.requireNonNull(collection, "collection");
     this.dimension = dimension;
+    this.opened = opened;
+    this.generationAtOpen = collection.generationNumber();
   }
 
   /**
@@ -115,7 +123,7 @@ public final class VectorCollectionIndex implements VectorIndex {
   /** Embedded and VM-bound: nothing on disk, the first rung of the mandate's progression. */
   public static VectorCollectionIndex inMemory(int dimension) {
     return new VectorCollectionIndex(
-        VectorCollection.builder().dimension(dimension).metric(METRIC).build(), dimension);
+        VectorCollection.builder().dimension(dimension).metric(METRIC).build(), dimension, null);
   }
 
   /**
@@ -130,7 +138,8 @@ public final class VectorCollectionIndex implements VectorIndex {
             .metric(METRIC)
             .embeddingRecipe(recipe)
             .build(),
-        recipe.dimension());
+        recipe.dimension(),
+        null);
   }
 
   /**
@@ -148,7 +157,8 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   public static VectorCollectionIndex persistentIn(Path storageRoot, int dimension) {
     Objects.requireNonNull(storageRoot, "storageRoot");
-    var collection = openPersistent(storageRoot, dimension, null);
+    var opening = openPersistent(storageRoot, dimension, null);
+    var collection = opening.collection();
     var stored = collection.config().recipe();
     if (stored.isPresent()) {
       collection.close();
@@ -163,7 +173,7 @@ public final class VectorCollectionIndex implements VectorIndex {
           stored.get(),
           null);
     }
-    return new VectorCollectionIndex(collection, dimension);
+    return new VectorCollectionIndex(collection, dimension, opening.report());
   }
 
   /**
@@ -194,11 +204,12 @@ public final class VectorCollectionIndex implements VectorIndex {
     // Opened WITHOUT the recipe first, so the comparison and the refusal are ours rather than a
     // message to be pattern-matched: vectors keeps a stored recipe when none is requested, which is
     // exactly the read this needs.
-    var probe = openPersistent(storageRoot, dimension, null);
+    var opening = openPersistent(storageRoot, dimension, null);
+    var probe = opening.collection();
     var stored = probe.config().recipe();
     if (stored.isPresent()) {
       if (stored.get().recipeHash().equals(recipe.recipeHash())) {
-        return new VectorCollectionIndex(probe, dimension);
+        return new VectorCollectionIndex(probe, dimension, opening.report());
       }
       probe.close();
       throw new EmbeddingSpaceMismatchException(
@@ -227,7 +238,7 @@ public final class VectorCollectionIndex implements VectorIndex {
           null,
           recipe);
     }
-    return adopt(storageRoot, recipe);
+    return adopt(storageRoot, recipe, opening.report());
   }
 
   /**
@@ -260,7 +271,7 @@ public final class VectorCollectionIndex implements VectorIndex {
       }
       deleteRecursively(storageRoot);
     }
-    return adopt(storageRoot, recipe);
+    return adopt(storageRoot, recipe, OpenReport.NOTHING);
   }
 
   /**
@@ -275,38 +286,78 @@ public final class VectorCollectionIndex implements VectorIndex {
    * manifest anchors it, and vectors ignores an unanchored sidecar, so the early write is harmless
    * even if the build then fails; after the build it is exactly the file the anchor names.
    */
-  private static VectorCollectionIndex adopt(Path storageRoot, EmbeddingRecipe recipe) {
+  private static VectorCollectionIndex adopt(
+      Path storageRoot, EmbeddingRecipe recipe, OpenReport earlier) {
     try {
       Files.createDirectories(storageRoot);
       RecipeStore.write(storageRoot, recipe);
     } catch (IOException e) {
       throw new UncheckedIOException("cannot write the embedding recipe under " + storageRoot, e);
     }
+    var opening = openPersistent(storageRoot, recipe.dimension(), recipe);
     return new VectorCollectionIndex(
-        openPersistent(storageRoot, recipe.dimension(), recipe), recipe.dimension());
+        opening.collection(), recipe.dimension(), earlier.then(opening.report()));
   }
 
   /**
    * Generation directories kept on disk: the current one and one predecessor, which is vectors'
    * crash-recovery walk-back window (#329). A current generation that fails its checksums on open
-   * is skipped for the one before it; with both damaged the collection does not open, and the
-   * records are rebuilt from the document store ({@link #rebuildIn} then {@code reindex}).
+   * is skipped for the one before it. When no kept generation can be read, opening quarantines them
+   * and starts the collection empty, and the caller rebuilds it from its system of record ({@link
+   * #diagnostics}; memory's server and CLI re-embed every record the index lacks when they open).
    */
   static final int RETAINED_GENERATIONS = 2;
 
   /**
    * How often vectors' pruner deletes generation directories older than the retention window.
    *
-   * <p>Every commit with staged work writes a whole new generation, and before this nothing ever
-   * deleted one: 304 directories and 1.47 GB at 10^3 records (#339). The pruner is vectors' own
-   * ({@code VectorCollectionBuilder.backgroundCompaction}): it never deletes a generation a reader
-   * still holds, and on open it also reclaims what earlier processes left. Between ticks a burst of
-   * commits can briefly hold more than {@link #RETAINED_GENERATIONS}.
+   * <p>Every commit with staged work writes a whole new generation, and before #339 nothing ever
+   * deleted one: after 200 operations at 10^3 records a store held 202 or 203 generation
+   * directories, 0.58 to 0.79 GB (E129). The pruner is vectors' own ({@code
+   * VectorCollectionBuilder.backgroundCompaction}): it never deletes a generation a reader still
+   * holds. Its first tick comes one interval after open and {@code close()} cancels it, so a writer
+   * also prunes once as it closes ({@link #pruneClosed}). Between ticks a burst of commits can
+   * briefly hold more than {@link #RETAINED_GENERATIONS}.
    */
   static final java.time.Duration PRUNE_INTERVAL = java.time.Duration.ofSeconds(1);
 
-  private static VectorCollection openPersistent(
-      Path storageRoot, int dimension, EmbeddingRecipe recipe) {
+  private static final System.Logger LOG = System.getLogger(VectorCollectionIndex.class.getName());
+
+  /**
+   * What opening a persistent collection found and did.
+   *
+   * @param damageRecoveries how many opens found generations no recovery could read and quarantined
+   *     them (0 or 1 per open)
+   * @param quarantined generation directories moved aside
+   * @param quarantineDirectory where they went, or {@code null}
+   */
+  record OpenReport(int damageRecoveries, int quarantined, Path quarantineDirectory) {
+
+    static final OpenReport NOTHING = new OpenReport(0, 0, null);
+
+    /** This report followed by a later open of the same collection. */
+    OpenReport then(OpenReport later) {
+      return new OpenReport(
+          damageRecoveries + later.damageRecoveries,
+          quarantined + later.quarantined,
+          quarantineDirectory != null ? quarantineDirectory : later.quarantineDirectory);
+    }
+
+    Map<String, String> asMap() {
+      var map = new LinkedHashMap<String, String>();
+      map.put("damageRecoveries", String.valueOf(damageRecoveries));
+      map.put("generationsQuarantined", String.valueOf(quarantined));
+      map.put(
+          "quarantineDirectory",
+          quarantineDirectory == null ? "none" : quarantineDirectory.toString());
+      return Collections.unmodifiableMap(map);
+    }
+  }
+
+  /** A collection opened from disk, with what opening it found and did. */
+  private record Opening(VectorCollection collection, OpenReport report) {}
+
+  private static VectorCollection build(Path storageRoot, int dimension, EmbeddingRecipe recipe) {
     var builder =
         VectorCollection.builder()
             .dimension(dimension)
@@ -318,6 +369,156 @@ public final class VectorCollectionIndex implements VectorIndex {
       builder.embeddingRecipe(recipe);
     }
     return builder.build();
+  }
+
+  /**
+   * Opens the collection under {@code storageRoot}, refusing to serve it silently empty over
+   * damage.
+   *
+   * <p><b>Damage.</b> vectors' recovery takes the newest generation whose manifest and payload pass
+   * their checksums, and when none does it bootstraps an empty {@code gen-0} (vectors-db 0.1.32
+   * {@code GenerationDirectory.recover}, {@code GenerationDirectory.java:646-651}). Before the
+   * pruner that bootstrap failed loudly, because {@code gen-0} always existed; with {@code gen-0}
+   * pruned it succeeds, and the collection opens empty with the damaged directories still above it.
+   * Every later commit then climbs from {@code gen-1} until it reaches one of them and fails
+   * ("Failed to write generation N"). The same collision follows a walk-back, whose damaged newer
+   * generation stays in place.
+   *
+   * <p>So any generation directory numbered above the one recovery chose means damage. Every
+   * generation directory and the {@code CURRENT} pointer are then moved to a dated directory beside
+   * the collection ({@code <root>-quarantine/<UTC time>/}), logged at WARNING, and the collection
+   * is reopened empty. All of them, the readable one recovery may have chosen included: a
+   * walked-back generation is behind the document store and can still hold records forgotten or
+   * erased since, so the only clean state is a rebuild from the document store. The quarantined
+   * directories are kept for diagnosis, not deleted. With them gone from the root, the empty
+   * collection's numbering starts again at 0 and cannot collide with them.
+   */
+  private static Opening openPersistent(Path storageRoot, int dimension, EmbeddingRecipe recipe) {
+    var collection = build(storageRoot, dimension, recipe);
+    var damageRecoveries = 0;
+    var quarantined = 0;
+    Path quarantineDirectory = null;
+    var current = collection.generationNumber();
+    var above = generationsOnDisk(storageRoot).stream().filter(n -> n > current).toList();
+    if (!above.isEmpty()) {
+      collection.close();
+      quarantineDirectory = quarantineTarget(storageRoot);
+      quarantined = quarantine(storageRoot, quarantineDirectory);
+      damageRecoveries = 1;
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "vectors collection at "
+              + storageRoot
+              + ": generation(s) "
+              + above
+              + " above the recovered generation "
+              + current
+              + " cannot be read. Moved "
+              + quarantined
+              + " generation directories to "
+              + quarantineDirectory
+              + " and reopened the collection EMPTY; it is rebuilt from the document store"
+              + " (memory re-embeds every record the index lacks on open).");
+      collection = build(storageRoot, dimension, recipe);
+    }
+    return new Opening(
+        collection, new OpenReport(damageRecoveries, quarantined, quarantineDirectory));
+  }
+
+  /**
+   * Deletes the generation directories numbered at or below {@code current - RETAINED_GENERATIONS},
+   * once, after this index closed a collection it published to.
+   *
+   * <p><b>Why.</b> vectors' pruner first runs one {@link #PRUNE_INTERVAL} after open, and {@code
+   * close()} cancels it, so a process that opens, commits and closes inside that interval (a CLI
+   * command) never pruned: 20 such commands left 21 directories.
+   *
+   * <p><b>Why at close, and only after a write.</b> Not at open: a CLI recall without {@code
+   * --touch} promises to leave every file in the store byte-identical ({@code StoreLock}, {@code
+   * MemoryVerbsTest}), and an opener that only reads must not delete anything. A process that
+   * published a generation has changed the store anyway, and once its collection is closed it holds
+   * no reader on any generation.
+   *
+   * <p><b>The same rule as vectors' pruner</b> ({@code
+   * VectorCollectionImpl.pruneRetiredGenerations}, vectors-db 0.1.32 {@code
+   * VectorCollectionImpl.java:1529-1589}): only directories numbered at or below the current
+   * generation minus the retention window; never an in-flight {@code .gen-*.tmp} (vectors' {@code
+   * GenerationDirectory.listGenerationDirectories}, which this uses, lists only {@code gen-} names,
+   * {@code GenerationDirectory.java:666-686}); and none a reader holds, which is so because this
+   * process's collection is already closed. Deletion is vectors' own {@code
+   * GenerationDirectory.deleteRecursively}. vectors exposes no public synchronous or on-close prune
+   * to call instead (integrallis/vectors#120 asks for one); this is the one place memory deletes
+   * generations, and it is meant to go when that exists.
+   *
+   * <p><b>Precondition: no other process has the collection open.</b> Another process's readers are
+   * invisible here. Memory's two openers guarantee it: memory-server is the only process on its
+   * data directory, and the CLI opens a collection only while it holds the store's exclusive {@code
+   * StoreLock} ({@code EmbeddedBackend.open}).
+   *
+   * @return how many directories were deleted
+   */
+  static int pruneClosed(Path storageRoot, long current) {
+    if (current < 0) {
+      return 0;
+    }
+    var threshold = current - RETAINED_GENERATIONS;
+    var pruned = 0;
+    for (var number : generationsOnDisk(storageRoot)) {
+      if (number > threshold) {
+        continue;
+      }
+      var directory = storageRoot.resolve(FileFormat.generationDirName(number));
+      try {
+        com.integrallis.vectors.db.storage.GenerationDirectory.deleteRecursively(directory);
+        pruned++;
+      } catch (IOException e) {
+        LOG.log(System.Logger.Level.WARNING, "could not prune generation " + directory, e);
+      }
+    }
+    return pruned;
+  }
+
+  private static List<Long> generationsOnDisk(Path storageRoot) {
+    try {
+      return com.integrallis.vectors.db.storage.GenerationDirectory.listGenerationDirectories(
+          storageRoot);
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot list generations under " + storageRoot, e);
+    }
+  }
+
+  private static Path quarantineTarget(Path storageRoot) {
+    var stamp =
+        java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
+            .withZone(java.time.ZoneOffset.UTC)
+            .format(java.time.Instant.now());
+    var base = storageRoot.resolveSibling(storageRoot.getFileName() + "-quarantine").resolve(stamp);
+    var target = base;
+    for (var n = 1; Files.exists(target); n++) {
+      target = base.resolveSibling(stamp + "-" + n);
+    }
+    return target;
+  }
+
+  /** Moves every generation directory and the CURRENT pointer into {@code target}. */
+  private static int quarantine(Path storageRoot, Path target) {
+    var moved = 0;
+    try {
+      Files.createDirectories(target);
+      for (var number : generationsOnDisk(storageRoot)) {
+        var name = FileFormat.generationDirName(number);
+        Files.move(storageRoot.resolve(name), target.resolve(name));
+        moved++;
+      }
+      var pointer = storageRoot.resolve(FileFormat.CURRENT_FILE);
+      if (Files.exists(pointer)) {
+        Files.move(pointer, target.resolve(FileFormat.CURRENT_FILE));
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(
+          "cannot quarantine the damaged collection at " + storageRoot + " into " + target, e);
+    }
+    return moved;
   }
 
   /**
@@ -386,7 +587,7 @@ public final class VectorCollectionIndex implements VectorIndex {
 
   /** Wraps a collection a caller configured themselves — quantization, index type, object store. */
   public static VectorCollectionIndex over(VectorCollection collection, int dimension) {
-    return new VectorCollectionIndex(collection, dimension);
+    return new VectorCollectionIndex(collection, dimension, null);
   }
 
   /**
@@ -415,6 +616,15 @@ public final class VectorCollectionIndex implements VectorIndex {
     return Collections.unmodifiableMap(space);
   }
 
+  /**
+   * What opening this collection found and did (#339): damage recoveries, generations quarantined
+   * and where to, and generations pruned at open. Empty for a collection with nothing on disk.
+   */
+  @Override
+  public Map<String, String> diagnostics() {
+    return opened == null ? Map.of() : opened.asMap();
+  }
+
   @Override
   public int dimension() {
     return dimension;
@@ -437,9 +647,10 @@ public final class VectorCollectionIndex implements VectorIndex {
   /**
    * Refreshes a record's filterable attributes without re-embedding it.
    *
-   * <p>The common write on this path is not an ingest: it is an invalidation, a verification or an
-   * access-time touch, none of which change the text and so none of which should pay for an
-   * embedding. Returns false when the id is unknown rather than inventing a zero vector, because a
+   * <p>The common write on this path is not an ingest: it is an invalidation, a verification or a
+   * supersession, none of which change the text and so none of which should pay for an embedding.
+   * An access-time touch does not come here at all (#339): it changes nothing this collection
+   * stores. Returns false when the id is unknown rather than inventing a zero vector, because a
    * record with no embedding would be silently unreachable by search.
    */
   @Override
@@ -525,9 +736,10 @@ public final class VectorCollectionIndex implements VectorIndex {
     // conformance suite, and it would have been near-invisible in production: results quietly
     // short, worst at the small k that matters most.
     //
-    // This is not an incidental detail of the binding. Memory rewrites records constantly --
-    // invalidate, verify, supersede, and the access-time write-back on every recall -- so it
-    // generates tombstones at a rate a vector database does not usually see.
+    // This is not an incidental detail of the binding. Memory rewrites records often -- invalidate,
+    // verify, supersede -- so it generates tombstones at a rate a vector database does not usually
+    // see. (Recall's access-time touch used to add one per returned record; since #339 it does not
+    // write to this collection.)
     var tombstones = Math.max(0, collection.physicalSize() - collection.size());
     var unitQuery = normalised(query);
     var pushedDown = MemoryFilters.toFilter(filter);
@@ -663,7 +875,14 @@ public final class VectorCollectionIndex implements VectorIndex {
 
   @Override
   public void close() {
+    var root = collection.config().storageRoot();
+    var current = collection.generationNumber();
     collection.close();
     vectors.clear();
+    // Only collections this class opened from disk (opened != null), and only when this index
+    // published a generation: see pruneClosed.
+    if (opened != null && root != null && current > generationAtOpen) {
+      pruneClosed(root, current);
+    }
   }
 }

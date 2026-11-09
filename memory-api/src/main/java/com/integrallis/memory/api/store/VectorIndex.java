@@ -115,6 +115,16 @@ public interface VectorIndex extends AutoCloseable {
   }
 
   /**
+   * What opening and maintaining this index's storage found and did, as flat strings: counts of
+   * damaged generations quarantined, generations pruned, and the like (#339). Reported on the
+   * server's {@code /config} so that an index recovered from damage, and rebuilt from the document
+   * store, is visible rather than silent. Empty for an index with nothing on disk.
+   */
+  default Map<String, String> diagnostics() {
+    return Map.of();
+  }
+
+  /**
    * Publishes staged writes so subsequent searches observe them.
    *
    * @return the generation now published — increasing by one per commit, so a reader can tell
