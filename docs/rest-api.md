@@ -79,7 +79,7 @@ has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is name
 | consolidation summaries (sections, arcs, globals), every version | yes | long-term records of the segment, so physically deleted with it, current and closed alike (`RemovalReachesTierTest`, `RemovalReachesTierHttpTest`) |
 | consolidation tiers' own state (in process: pending sources and sections, arc ids, the global id, counters) | yes | every tier built over the segment (`Memory.consolidation`, which memory-server's tiers are) runs the erasure with itself locked, so no summary is derived meanwhile, then empties itself; a summary written afterwards names only records written after the erasure (#309; `RemovalReachesTierTest.anErasedSegmentLeavesNoSummaryOfAnyVersionAndTheTierNamesNoErasedId`, `RemovalReachesTierHttpTest`) |
 | guarded and structured sessions (`structured.log`) | yes, through the erasure route | the route erases them first, in the same exclusive section: the open session is fenced and dropped, the subject's scope header (or policy snapshot) and operations are deleted, and the journal file is rewritten without them, forced to the device first, so their bytes leave the disk. Other subjects' operations are kept and the server reopens over the rewritten journal. Counted as `structuredEntriesErased` in the response (#309; `StructuredSessionsErasureTest`). A library caller of `Memory.erase` holding its own `GuardedJournal` or `StructuredMemorySession` erases it with `GuardedJournal.erase` or `StructuredMemorySession.erase` |
-| CANTOR model receipts (`memory.server.cantor.receipts`, outside the data directory) | yes, through the erasure route | a receipt is the request sent to the model and its reply (document text and `docId`, questions, evidence values), kept under a directory per segment. After the guarded session is erased, in the same exclusive section, that directory is renamed to a tombstone, the parent is forced to the device, and the tombstone is deleted; a request still in flight over the erased session records nothing. Other segments' receipts are kept. Counted as `cantorReceiptsErased` (#331; `CantorReceiptsErasureTest`). Receipts written before #331 sit directly under the receipts directory, attributed to no segment, and are not reached |
+| CANTOR model receipts (`memory.server.cantor.receipts`, outside the data directory) | yes, through the erasure route | a receipt is the request sent to the model and its reply (document text and `docId`, questions, evidence values), kept under a directory per segment. After the guarded session is erased, in the same exclusive section, that directory is renamed to a tombstone, the parent is forced to the device, and the tombstone is deleted; a request still in flight over the erased session records nothing. Other segments' receipts are kept. Counted as `cantorReceiptsErased` (#331; `CantorReceiptsErasureTest`). Receipts written before #331 sat directly under the receipts directory, attributed to no segment; they are deleted on the first start after the upgrade (see below) |
 
 The erasure runs with the segment's sessions excluded (#305), so a promotion from one of them
 finishes before it or starts after it and finds no session (`EraseVersusPromoteTest`).
@@ -88,6 +88,13 @@ Only the guarded and structured journal is compacted by an erasure. The long-ter
 file log (`FileDocumentStore`, used with a data directory) records an erasure's deletions and keeps
 the deleted values' bytes in the file until it is compacted; nothing compacts it automatically
 (read at source, not yet shown by a test: #317).
+
+**Upgrading over pre-#331 receipts.** The first start after the upgrade deletes every model receipt
+left in the old flat layout, the call directories at the top of `memory.server.cantor.receipts`,
+because no erasure can attribute them to a segment (owner decision 2026-11-09). `segments/` is not
+touched. The count is logged once at INFO, and a marker file (`.receipts-layout-segments`) stops
+later starts from repeating it. A pending resume of an old receipt is lost with it; archive the
+directory before upgrading if one must be kept.
 
 ### Dreaming
 

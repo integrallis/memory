@@ -53,8 +53,8 @@ class RecordedCantorModelTest {
           String body =
               new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
           assertThat(body).contains("frozen-local-model", "max_tokens", "plan");
-          try (var paths = Files.list(directory.resolve("new/nested"))) {
-            var receipt = paths.findFirst().orElseThrow();
+          {
+            var receipt = onlyReceipt(directory.resolve("new/nested"));
             assertThat(Files.readString(receipt.resolve("request.json"))).isEqualTo(body);
             assertThat(Files.readString(receipt.resolve("operation.json")))
                 .contains("requestSha256");
@@ -128,7 +128,7 @@ class RecordedCantorModelTest {
       assertThat(bodies).hasSize(2);
       assertThat(bodies.stream().distinct()).hasSize(1);
       try (var paths = Files.list(directory)) {
-        var receipts = paths.toList();
+        var receipts = paths.filter(Files::isDirectory).toList();
         assertThat(receipts).hasSize(2);
         var scopes = new java.util.ArrayList<String>();
         for (var receipt : receipts) {
@@ -300,9 +300,8 @@ class RecordedCantorModelTest {
       } finally {
         server.stop(0);
       }
-      try (var paths = Files.list(receipts)) {
-        String recorded =
-            Files.readString(paths.findFirst().orElseThrow().resolve("response.json"));
+      {
+        String recorded = Files.readString(onlyReceipt(receipts).resolve("response.json"));
         if (status == 200) {
           // A successful reply is what a resume decodes: it is recorded exactly as received.
           assertThat(recorded).contains(scope, key);
@@ -342,16 +341,14 @@ class RecordedCantorModelTest {
       var working = directory.resolve("working");
       var completed = new RecordedCantorModel(endpoint, "fixture", working, 128, json);
       completed.complete("plan", Map.of("question", "q"));
-      try (var paths = Files.list(working)) {
-        // Simulate a delivery whose terminal response did not survive; request remains durable.
-        Files.delete(paths.findFirst().orElseThrow().resolve("response.json"));
-      }
+      // Simulate a delivery whose terminal response did not survive; request remains durable.
+      Files.delete(onlyReceipt(working).resolve("response.json"));
       var reopened = new RecordedCantorModel(endpoint, "fixture", working, 128, json);
       // One recorded redelivery is allowed; the first attempt is retained under attempt-1.
       reopened.complete("plan", Map.of("question", "q"));
       assertThat(calls.get()).isEqualTo(2);
-      try (var paths = Files.list(working)) {
-        var receipt = paths.findFirst().orElseThrow();
+      {
+        var receipt = onlyReceipt(working);
         assertThat(Files.exists(receipt.resolve("attempt-1/request.json"))).isTrue();
         Files.delete(receipt.resolve("response.json"));
       }
@@ -452,6 +449,50 @@ class RecordedCantorModelTest {
       }
     } finally {
       server.stop(0);
+    }
+  }
+
+  /**
+   * #331 follow-up: receipts written before #331 sit at the top of the receipts directory,
+   * attributed to no segment, so no erasure reaches them. The first construction after the upgrade
+   * deletes them, leaves {@code segments/} alone, and marks the directory so it never runs again.
+   */
+  @Test
+  void legacyFlatReceiptsAreDeletedOnceOnTheFirstConstructionAfterUpgrade() throws Exception {
+    var receipts = directory.resolve("legacy");
+    for (String content : List.of("Oakhaven", "Elmsworth")) {
+      var call = receipts.resolve(String.valueOf(content.hashCode()).repeat(8).substring(0, 64));
+      Files.createDirectories(call.resolve("attempt-1"));
+      Files.writeString(call.resolve("request.json"), "{\"text\":\"" + content + "\"}");
+      Files.writeString(call.resolve("response.json"), "{\"value\":\"" + content + "\"}");
+      Files.writeString(call.resolve("attempt-1/request.json"), content);
+    }
+    var kept = receipts.resolve(RecordedCantorModel.SEGMENTS).resolve("a".repeat(64)).resolve("c");
+    Files.createDirectories(kept);
+    Files.writeString(kept.resolve("request.json"), "Pinecrest");
+    assertThat(bytes(receipts)).contains("Oakhaven", "Elmsworth", "Pinecrest");
+
+    var base = URI.create("http://127.0.0.1:9/v1");
+    new RecordedCantorModel(base, "fixture", receipts, 128, json);
+    assertThat(bytes(receipts)).doesNotContain("Oakhaven", "Elmsworth").contains("Pinecrest");
+    try (var entries = Files.list(receipts)) {
+      assertThat(entries.filter(Files::isDirectory).map(p -> p.getFileName().toString()))
+          .containsExactly(RecordedCantorModel.SEGMENTS);
+    }
+
+    // The purge runs once: a flat receipt written after it (by the unscoped form) survives the next
+    // construction.
+    var later = receipts.resolve("b".repeat(64));
+    Files.createDirectories(later);
+    Files.writeString(later.resolve("request.json"), "Birchfield");
+    new RecordedCantorModel(base, "fixture", receipts, 128, json);
+    assertThat(bytes(receipts)).contains("Birchfield", "Pinecrest");
+  }
+
+  /** The one call directory a test's receipts directory holds, skipping the layout marker. */
+  private static Path onlyReceipt(Path receipts) throws java.io.IOException {
+    try (var entries = Files.list(receipts)) {
+      return entries.filter(Files::isDirectory).findFirst().orElseThrow();
     }
   }
 
