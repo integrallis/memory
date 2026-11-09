@@ -94,3 +94,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-11-08-removal-reaches-tier`: tier leak after delete and forget before and after routing them to the tier, and trunk option costs (#267, #309, E127); not a reader-scored arm
 - `benchmark-results/2026-11-08-trunk-forget-safety`: trunk forget-safety: four trunk arms after delete and forget and after a later rebuild, with a diagnosis of E127's narrated check (#267, E128); not a reader-scored arm
 - `benchmark-results/2026-11-08-x1-partition-vs-global`: #288 X1 step 1: best-in-record retrieval accuracy, oracle partition vs global BM25 store; no reader model
+- `benchmark-results/2026-11-09-vector-commit-cadence`: vector generations and bytes per write and recall, and ranking parity, before and after the commit-cadence fix (#339, E129); not a reader-scored arm

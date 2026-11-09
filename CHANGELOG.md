@@ -98,6 +98,32 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     with `--insecure-token`; and a 307 to another origin, which that origin never receives.
 
 ### Fixed
+- The persistent vector collection no longer grows without bound (#339, #329, E129). On main every
+  write and every recall that returned records committed a full new generation of the collection
+  (vectors' default `FLAT` index rewrites everything on a commit), and no generation was ever
+  deleted: after 200 operations, 202 or 203 generation directories, 0.58 to 0.79 GB at 10^3 records
+  and 4.7 to 6.0 GB at about 10^4.
+  - **Recall writes no generation.** `MemoryStore`'s access-time touch now updates the document
+    store and the text index only. It used to call `VectorIndex.upsertRecord` with a record whose
+    vector, text and filterable attributes were unchanged (a touch changes only `lastAccessedAt`
+    and `accessCount`), which on the vectors route was staged work and so a new generation. The
+    `VectorIndex.upsertRecord` contract now says access bookkeeping is not an indexed attribute,
+    and `GenerationRetentionTest` fails if `MemoryFilters.metadataOf` ever starts writing it.
+    Writes that change indexed attributes (invalidate, verify, supersede and the rest) still call
+    it.
+  - **Old generations are deleted.** `VectorCollectionIndex` opens persistent collections with
+    vectors' background pruner (`backgroundCompaction`, every second), keeping the current
+    generation and one predecessor, which is vectors' recovery walk-back window. On open it also
+    reclaims what earlier runs left behind. A burst of commits between ticks can briefly hold more.
+    With both retained generations damaged the collection does not open; the records are rebuilt
+    from the document store.
+  - **Measured** on LongMemEval-S and HotpotQA, write-heavy and recall-heavy: recalls create 0
+    generations, 2 directories remain (99% fewer bytes), and all 816 recall rankings are
+    byte-identical to main. Writes are unchanged: each still commits one whole generation before it
+    returns, so nothing about write durability moved. That remaining cost is vectors' full rewrite
+    for `FLAT`, filed as integrallis/vectors#120.
+  - `VectorCommitCadence` (memory-bench, `:memory-bench:vectorCommitCadence`) measures generations,
+    bytes and rankings per operation.
 - A failed model call no longer leaves the user's turn in working memory as a question nobody
   answered (#296; owner decision 2026-11-09: keep the turn, marked failed). Spring AI's
   `ConversationCaptureAdvisor` recorded the turn in `before`, and `BaseAdvisor.adviseCall` has no
