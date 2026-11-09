@@ -123,12 +123,12 @@ stage_machine() {
   mkdir -p "$RESULTS"
   {
     echo "recorded=$(date -u +%FT%TZ)"
-    echo "--- uname"; uname -a
+    echo "--- uname (no host name)"; uname -srvm
     echo "--- cpu"; (lscpu 2>/dev/null || sysctl -n machdep.cpu.brand_string hw.physicalcpu hw.logicalcpu)
     echo "--- memory"; (free -b 2>/dev/null || sysctl -n hw.memsize)
-    echo "--- disk under WORK"; df -h "$WORK" 2>/dev/null || true
+    echo "--- disk under WORK"; df -h "$WORK" 2>/dev/null | awk '{print $1, $2, $3, $4, $5}' || true
     (lsblk -o NAME,SIZE,ROTA,TYPE,MODEL 2>/dev/null || true)
-    (findmnt -T "$WORK" 2>/dev/null || mount | grep " on / " || true)
+    (findmnt -no SOURCE,FSTYPE,OPTIONS -T "$WORK" 2>/dev/null || mount | grep " on / " || true)
     echo "--- java"; java -version 2>&1
     echo "--- bundle"; cat "$BUNDLE/MANIFEST"
     echo "--- hetzner metadata (empty off-box)"
