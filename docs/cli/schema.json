@@ -37,7 +37,7 @@
   }, {
     "code" : 8,
     "name" : "INSECURE_TRANSPORT",
-    "meaning" : "insecure transport: the API token would go over plain http to a non-loopback server; nothing was sent"
+    "meaning" : "insecure: the token would go over plain http to a non-loopback host"
   } ],
   "environment" : [ {
     "name" : "MEMORY_HOME",

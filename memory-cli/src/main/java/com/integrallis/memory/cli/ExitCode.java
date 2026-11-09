@@ -50,10 +50,7 @@ public enum ExitCode {
    * machine's loopback interface (#253). Nothing was sent. Distinct from {@link #REFUSED}, which is
    * the store's policy, so a script can tell "fix the URL or the transport" from an access refusal.
    */
-  INSECURE_TRANSPORT(
-      8,
-      "insecure transport: the API token would go over plain http to a non-loopback server;"
-          + " nothing was sent");
+  INSECURE_TRANSPORT(8, "insecure: the token would go over plain http to a non-loopback host");
 
   private final int code;
   private final String meaning;
