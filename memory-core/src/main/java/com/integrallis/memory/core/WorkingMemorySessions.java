@@ -77,6 +77,10 @@ import java.util.function.UnaryOperator;
  * reads other sessions) never runs inside one. Summarization and extraction call a model outside
  * the lock and commit under it only what is still current.
  *
+ * <p>Each session call also holds its segment's read lock, and {@link #exclusive} its write lock,
+ * so a segment erasure never runs between two of a promotion's admissions from one of the segment's
+ * sessions.
+ *
  * <p>The locks are in-process. They serialize every thread of one JVM using one instance over a
  * store, which is how the server, the facade and the CLI open it; they do not serialize two
  * processes writing one file store, nor two instances over one store in one process. The embedded
