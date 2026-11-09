@@ -143,7 +143,7 @@ def resolver_checks():
         ref = model_ids.parse("--model", f"openai:{DATED}")
         assert (ref, ref.route, ref.hosted, ref.configured) == (DATED, "hosted", True, f"openai:{DATED}")
         refuses("alias", model_ids.parse, "--model", "openai:gpt-4o-mini")
-        refuses("unknown provider", model_ids.parse, "--model", "anthropic:x")
+        refuses("unknown provider", model_ids.parse, "--model", "acme:x")
         # unset with no local model configured: a refusal that names both ways forward
         message = refuses("no local model is configured", model_ids.resolve, "--model", None)
         assert "MEMORY_BENCH_LOCAL_MODEL" in message and "openai:" in message, message
