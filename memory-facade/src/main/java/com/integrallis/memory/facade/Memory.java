@@ -71,6 +71,10 @@ public final class Memory implements AutoCloseable {
   private final MemoryStore engine;
   private final SecuredMemoryStore secured;
   private final WorkingMemorySessions sessions;
+
+  /** The background purge that removes erased segments' bytes from the disk (#317). */
+  private final ErasurePurge erasurePurge;
+
   private final LifecycleMaintenance lifecycle;
   private final Compaction curation;
   private final WindowedEmbedder embedder;
@@ -158,6 +162,22 @@ public final class Memory implements AutoCloseable {
                 listener.stagedDiscarded(session, reason, discarded);
               }
             });
+    engine.erasureLedger(
+        builder.erasureLedger != null
+            ? builder.erasureLedger
+            : com.integrallis.memory.api.erasure.ErasureLedger.inMemory());
+    engine.purgeWindow(builder.purgeWindow);
+    if (builder.admissionJournal != null) {
+      engine.admissionJournal(builder.admissionJournal);
+    }
+    this.erasurePurge =
+        new ErasurePurge(
+            engine,
+            sessions,
+            builder.clock,
+            builder.purgeMargin,
+            builder.purgeBatch,
+            builder.purgeScheduling);
     this.lifecycle = new LifecycleMaintenance(builder.types, builder.maintenanceWriterId);
     this.curation = new Compaction(builder.maintenanceWriterId);
     this.types = builder.types;
@@ -187,6 +207,9 @@ public final class Memory implements AutoCloseable {
       dropped.put("attachments", attachmentLog.tornBytesDropped());
     }
     this.tornBytesDropped = Map.copyOf(dropped);
+    if (builder.resumeErasuresOnBuild) {
+      erasurePurge.resume();
+    }
   }
 
   // ------------------------------------------------------------------
@@ -593,11 +616,58 @@ public final class Memory implements AutoCloseable {
    * <p>It runs with the segment's sessions excluded (#305): a promotion from one of them either
    * finishes before the erasure, which then removes what it wrote, or starts after it and finds no
    * session. The caller is checked before anything is touched.
+   *
+   * <p>Two steps (#317). This call hides the segment from every read at once and records a pending
+   * purge in the erasure ledger; the certificate it returns is {@code PENDING} with a {@code
+   * purgeDeadline} of now plus the purge window. The bytes stay in file-backed stores until the
+   * {@linkplain #erasurePurge() purge pass}, which rewrites each store once for every erasure
+   * pending and records each {@code PURGED}; {@link #erasureStatus} reads that back.
    */
   public ErasureCertificate erase(Principal who, MemoryScope scope, String requestId) {
     requireActsFor(who, scope, "erase segment");
     secured.requireNotIsolatedAgent(who, scope, "erase segment " + scope.segmentKey());
     var segment = scope.segment();
+    // The read side of the purge lock (#317): a purge pass never runs between this erasure's
+    // journal redaction and its ledger entry.
+    erasurePurge.lock.readLock().lock();
+    ErasureCertificate certificate;
+    try {
+      certificate = eraseHidden(who, scope, requestId, segment);
+    } finally {
+      erasurePurge.lock.readLock().unlock();
+    }
+    erasurePurge.erased();
+    return certificate;
+  }
+
+  /**
+   * The state of the erasure fulfilling {@code requestId} (#317): {@code PENDING} with its {@code
+   * purgeDeadline} until the purge pass has removed its bytes from the disk, then {@code PURGED}
+   * with {@code purgedAt}. Empty when no erasure fulfilled that request. The certificate names the
+   * segment, never its content.
+   */
+  public java.util.Optional<ErasureCertificate> erasureStatus(String requestId) {
+    return erasurePurge.status(requestId);
+  }
+
+  /**
+   * Runs the erasure purge pass now (#317), as the scheduler would at a deadline: every file-backed
+   * store is rewritten once without every pending erasure, then each is recorded {@code PURGED}.
+   * Writes continue while it runs. Callable directly, for an operator and for the timing harness.
+   *
+   * @return the certificates it purged, now {@code PURGED}; empty when nothing was pending
+   */
+  public List<ErasureCertificate> purgePending() {
+    return erasurePurge.runNow();
+  }
+
+  /** The background purge (#317): its pending erasures, a pass on demand, deployment steps. */
+  public ErasurePurge erasurePurge() {
+    return erasurePurge;
+  }
+
+  private ErasureCertificate eraseHidden(
+      Principal who, MemoryScope scope, String requestId, MemoryScope segment) {
     return sessions.exclusive(
         segment,
         () -> {
@@ -1635,12 +1705,14 @@ public final class Memory implements AutoCloseable {
 
   @Override
   public void close() {
+    erasurePurge.close();
     dreaming.close();
     engine.close();
     sessions.close();
     if (attachmentStore != null) {
       attachmentStore.close();
     }
+    engine.erasureLedger().close();
   }
 
   // ------------------------------------------------------------------
@@ -1655,6 +1727,13 @@ public final class Memory implements AutoCloseable {
     private DocumentStore documentStore;
     private DocumentStore sessionStore;
     private DocumentStore attachmentStore;
+    private com.integrallis.memory.api.erasure.ErasureLedger erasureLedger;
+    private java.time.Duration purgeWindow = MemoryStore.DEFAULT_PURGE_WINDOW;
+    private java.time.Duration purgeMargin = java.time.Duration.ofHours(1);
+    private int purgeBatch = 100;
+    private boolean purgeScheduling = true;
+    private boolean resumeErasuresOnBuild = true;
+    private com.integrallis.memory.api.admission.AdmissionJournal admissionJournal;
     private VectorIndex vectorIndex;
     private TextIndex textIndex;
     private RetrievalSettings retrieval = RetrievalSettings.defaults();
@@ -1679,6 +1758,17 @@ public final class Memory implements AutoCloseable {
 
     public Builder embedder(Embedder embedder) {
       this.embedder = embedder;
+      return this;
+    }
+
+    /**
+     * The admission journal, installed before {@link #build()} resumes the erasures (#317), so a
+     * purge on build also rewrites the journal without the erased segments. Setting it later
+     * through {@code engine().admissionJournal} works too, but a purge {@code build()} already ran
+     * did not reach it.
+     */
+    public Builder admissionJournal(com.integrallis.memory.api.admission.AdmissionJournal journal) {
+      this.admissionJournal = Objects.requireNonNull(journal, "journal");
       return this;
     }
 
@@ -1778,12 +1868,76 @@ public final class Memory implements AutoCloseable {
      */
     public Builder persistentIn(java.nio.file.Path directory) {
       Objects.requireNonNull(directory, "directory");
+      // The erasure ledger beside the logs it describes (#317); erasureLedger() after this
+      // replaces it, which is how a deployment keeps it outside what its backups restore.
+      this.erasureLedger =
+          new com.integrallis.memory.store.embedded.FileErasureLedger(
+              directory.resolve("erasures.log"));
       this.documentStore =
           new com.integrallis.memory.store.embedded.FileDocumentStore(
               directory.resolve("memories.log"));
       this.sessionStore =
           new com.integrallis.memory.store.embedded.FileDocumentStore(
               directory.resolve("sessions.log"));
+      return this;
+    }
+
+    /**
+     * Where erasures are recorded (#317): the pending set of the background purge, the status read
+     * back by request id, and the restore guard. In memory unless given or {@link #persistentIn}
+     * set one; keep it out of whatever a backup restore overwrites, or the guard forgets.
+     */
+    public Builder erasureLedger(com.integrallis.memory.api.erasure.ErasureLedger ledger) {
+      this.erasureLedger = Objects.requireNonNull(ledger, "ledger");
+      return this;
+    }
+
+    /**
+     * How long an erased segment's bytes may stay on primary storage (#317): 24 hours unless given,
+     * never more than 30 days.
+     */
+    public Builder purgeWindow(java.time.Duration window) {
+      Objects.requireNonNull(window, "window");
+      if (window.isZero()
+          || window.isNegative()
+          || window.compareTo(MemoryStore.MAX_PURGE_WINDOW) > 0) {
+        throw new IllegalArgumentException(
+            "the purge window must be positive and at most "
+                + MemoryStore.MAX_PURGE_WINDOW
+                + ": "
+                + window);
+      }
+      this.purgeWindow = window;
+      return this;
+    }
+
+    /**
+     * When the purge pass runs (#317): {@code margin} before the oldest pending deadline (1 hour
+     * unless given), or at once when {@code batch} erasures are pending (100 unless given).
+     */
+    public Builder purgeSchedule(java.time.Duration margin, int batch) {
+      this.purgeMargin = Objects.requireNonNull(margin, "margin");
+      this.purgeBatch = batch;
+      return this;
+    }
+
+    /**
+     * Whether a daemon thread runs the purge pass on its schedule; on unless turned off. Off, the
+     * pass runs only through {@link ErasurePurge#runNow()} and {@link ErasurePurge#resume()}, which
+     * is for tests that move a clock themselves.
+     */
+    public Builder purgeScheduling(boolean scheduled) {
+      this.purgeScheduling = scheduled;
+      return this;
+    }
+
+    /**
+     * Whether {@link #build()} resumes the erasures the ledger holds (the restore guard, and a
+     * purge at once of anything past its deadline); on unless turned off. memory-server turns it
+     * off and resumes once its own stores have registered their purge steps.
+     */
+    public Builder resumeErasuresOnBuild(boolean resume) {
+      this.resumeErasuresOnBuild = resume;
       return this;
     }
 

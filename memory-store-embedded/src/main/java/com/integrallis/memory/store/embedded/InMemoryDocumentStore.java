@@ -117,6 +117,10 @@ public final class InMemoryDocumentStore implements DocumentStore {
     entries.clear();
   }
 
+  /** Nothing durable: a deleted entry is already gone from the map. */
+  @Override
+  public void compact() {}
+
   @Override
   public void close() {
     entries.clear();

@@ -120,6 +120,19 @@ public interface VectorIndex extends AutoCloseable {
   /** Removes every indexed memory. */
   void clear();
 
+  /**
+   * Physically removes every deleted memory's vector, text and attributes from whatever durable
+   * medium this index writes to — tombstoned slots and any earlier generations kept on disk alike —
+   * so none of it is readable from storage once this returns (#317). Call it after {@link
+   * #commit()}; an index that stages writes may commit them first.
+   *
+   * <p>{@link #delete} only has to make a memory unsearchable. Segment erasure calls this after its
+   * deletions, inside its exclusive section. An index holding nothing durable has nothing to remove
+   * and returns. Abstract rather than defaulted so that an index with a durable medium cannot
+   * silently inherit a no-op.
+   */
+  void compact();
+
   /** Releases resources. */
   @Override
   void close();
