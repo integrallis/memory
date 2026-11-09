@@ -4018,22 +4018,37 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Records that {@code record} was read at {@code now}, in both stores, if it is still stored.
-   * Applied to the stored version, not the one recall ranked: an erasure, a forget or a claim that
-   * landed since the read is kept, not overwritten (#338).
+   * Records that {@code record} was read at {@code now}, in the document store and the text index,
+   * if it is still stored. Applied to the stored version, not the one recall ranked: an erasure, a
+   * forget or a claim that landed since the read is kept, not overwritten (#338).
+   *
+   * <p><b>Not in the vector index (#339).</b> A touch changes {@code lastAccessedAt} and {@code
+   * accessCount} and nothing else, and no vector index stores either ({@link
+   * VectorIndex#upsertRecord}). Re-publishing the record anyway staged an identical entry, and on
+   * the persistent vectors collection staged work means a whole new generation at the next commit:
+   * every touching recall rewrote the collection (E129). Recall reads access bookkeeping from the
+   * document store, which this still writes.
    */
   private void touch(MemoryRecord record, Instant now) {
-    get(record.scope(), record.id())
-        .ifPresent(stored -> writeWithExistingEmbedding(stored.withAccess(now)));
+    get(record.scope(), record.id()).ifPresent(stored -> rewrite(stored.withAccess(now)));
   }
 
   /**
-   * Rewrites a stored record whose embedding is unchanged, in both stores. Under {@link #writeLock}
+   * Rewrites a stored record whose embedding is unchanged, in every store. Under {@link #writeLock}
    * only, and only over a record still stored: a rewrite never creates one (#338).
    *
    * @throws IllegalStateException when the lock is not held or the record is not stored
    */
   private void writeWithExistingEmbedding(MemoryRecord record) {
+    rewrite(record);
+    index.upsertRecord(record);
+  }
+
+  /**
+   * Rewrites a stored record in the document store, the lookups and the text index, under the same
+   * rules as {@link #writeWithExistingEmbedding}.
+   */
+  private void rewrite(MemoryRecord record) {
     requireWriteLock();
     var key = keyOf(record.scope(), record.id());
     if (!documents.contains(key)) {
@@ -4042,7 +4057,6 @@ public final class MemoryStore implements AutoCloseable {
     }
     documents.put(key, MemoryRecordCodec.encode(record));
     reindexLookups(record);
-    index.upsertRecord(record);
     textIndex.ifPresent(text -> text.index(record));
     // Every path that closes a record rewrites it here, so this is where a closed source is noticed
     // (#267); the cascade itself runs when the operation has journalled its own lines.

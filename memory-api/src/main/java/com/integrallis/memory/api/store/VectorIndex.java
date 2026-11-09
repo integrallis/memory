@@ -51,9 +51,14 @@ public interface VectorIndex extends AutoCloseable {
    * Refreshes the filterable attributes of an already-indexed memory, leaving its embedding
    * unchanged.
    *
-   * <p>Memories change without their meaning changing: an access is recorded, importance is
-   * rescored, a validity window is closed. Re-embedding for those would be wasteful, and requiring
-   * the caller to supply the original vector would force it to keep a copy the index already holds.
+   * <p>Memories change without their meaning changing: importance is rescored, a validity window is
+   * closed. Re-embedding for those would be wasteful, and requiring the caller to supply the
+   * original vector would force it to keep a copy the index already holds.
+   *
+   * <p><b>Access bookkeeping is not an indexed attribute.</b> The store does not call this when a
+   * recall records an access, because {@code lastAccessedAt} and {@code accessCount} are the only
+   * fields an access changes and an index has no use for them: no {@link MemoryFilter} constrains
+   * either. An implementation must not store or filter on them, or it will serve stale values.
    *
    * @return {@code true} if the memory was indexed and its attributes were refreshed; {@code false}
    *     if no entry exists for the record's identifier, in which case nothing is stored
