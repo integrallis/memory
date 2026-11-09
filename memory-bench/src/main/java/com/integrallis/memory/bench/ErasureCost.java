@@ -417,6 +417,19 @@ public final class ErasureCost {
       }
     }
     result.put("residue", Residue.scan(work, markers));
+    // The kept segments' markers, as plaintext: present in a store that writes plaintext (so the
+    // erasure did not take more than its segment), absent in one that encrypts values (#328's
+    // effect check that encryption is on).
+    var keptMarkers = new HashSet<String>();
+    for (var s = 0; s < kept; s++) {
+      for (var r = 0; r < perSegment; r++) {
+        keptMarkers.add("r" + recordId(s * perSegment + r));
+      }
+      for (var t = 0; t < turns; t++) {
+        keptMarkers.add(sessionMarker(s, t));
+      }
+    }
+    result.put("kept_plaintext", Residue.scan(work, keptMarkers));
     result.put("wall_ms", millisSince(origin));
     writeOps(outDir.resolve("ops.csv"), ops);
     JSON.writeValue(outDir.resolve("run.json").toFile(), result);
@@ -437,6 +450,14 @@ public final class ErasureCost {
             .anyMatch(m -> m.getName().equals("compact") && m.getParameterCount() == 0);
     identity.put("document_store_compact_spi", compacts);
     identity.put("kind", compacts ? "rewrite (#325)" : "baseline (no compaction on erasure)");
+    // #328's prototype is named in docs/proposals/per-segment-keys.md (4.2); present only there.
+    var encrypting = true;
+    try {
+      Class.forName("com.integrallis.memory.store.embedded.EncryptingDocumentStore");
+    } catch (ClassNotFoundException absent) {
+      encrypting = false;
+    }
+    identity.put("encrypting_document_store", encrypting);
     var source = MemoryStore.class.getProtectionDomain().getCodeSource();
     identity.put(
         "memory_core",

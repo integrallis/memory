@@ -15,6 +15,10 @@
 #   mid    100000x10 100000x100 100000x1000      refuses to run until summary-small exists
 #   large  1000000x10 1000000x100 1000000x1000   refuses to run until summary-mid exists, so the
 #                                                owner can re-project hours from mid before large
+#   keys-small  10000x100                        #328 overhead (third arm `keys`); needs KEYS_COMMIT
+#   keys-mid    100000x10 100000x100             refuses until summary-keys-small exists
+#   keys-large  1000000x100                      refuses until summary-keys-mid exists
+#   (protocol: ../2026-11-09-per-segment-keys-overhead/README.md)
 #
 # Environment:
 #   BUNDLE   where `prepare` puts the two builds   (default: $WORK/bundle)
@@ -25,6 +29,7 @@
 #   HEAP     JVM -Xmx, the same for both arms       (default: 24g)
 #   SEED     erasure order and arm order            (default: 1)
 #   BASELINE_COMMIT  the arm without compaction     (default: the #325 branch's parent, 76e8a92e)
+#   KEYS_COMMIT      the #328 prototype; when set, `prepare` also builds the `keys` arm
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -38,7 +43,15 @@ CONTENT_SHA256="d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442
 HEAP="${HEAP:-24g}"
 SEED="${SEED:-1}"
 BASELINE_COMMIT="${BASELINE_COMMIT:-76e8a92e}"
+KEYS_COMMIT="${KEYS_COMMIT:-}"
 ARMS="baseline rewrite"
+
+arms_for() {
+  case "$1" in
+    keys-*) echo "baseline rewrite keys" ;;
+    *) echo "baseline rewrite" ;;
+  esac
+}
 
 die() { echo "REFUSED: $*" >&2; exit 2; }
 
@@ -48,7 +61,10 @@ cells() {
     small) echo "1000x10 1000x100 10000x10 10000x100 10000x1000" ;;
     mid) echo "100000x10 100000x100 100000x1000" ;;
     large) echo "1000000x10 1000000x100 1000000x1000" ;;
-    *) die "unknown tier '$1' (smoke|small|mid|large)" ;;
+    keys-small) echo "10000x100" ;;
+    keys-mid) echo "100000x10 100000x100" ;;
+    keys-large) echo "1000000x100" ;;
+    *) die "unknown tier '$1' (smoke|small|mid|large|keys-small|keys-mid|keys-large)" ;;
   esac
 }
 
@@ -57,6 +73,9 @@ require_tier_prerequisite() {
   case "$1" in
     mid) [ -s "$RESULTS/summary-small.json" ] || die "mid needs $RESULTS/summary-small.json" ;;
     large) [ -s "$RESULTS/summary-mid.json" ] || die "large needs $RESULTS/summary-mid.json (re-project hours from it first)" ;;
+    keys-small) [ -d "$BUNDLE/keys/lib" ] || die "$1 needs the keys arm: run prepare with KEYS_COMMIT set" ;;
+    keys-mid) [ -s "$RESULTS/summary-keys-small.json" ] || die "keys-mid needs $RESULTS/summary-keys-small.json" ;;
+    keys-large) [ -s "$RESULTS/summary-keys-mid.json" ] || die "keys-large needs $RESULTS/summary-keys-mid.json" ;;
     *) ;;
   esac
 }
@@ -90,12 +109,27 @@ stage_prepare() {
   (cd "$repo" && ./gradlew :memory-bench:installDist -q --console=plain)
   cp -R "$base_tree/memory-bench/build/install/memory-bench" "$BUNDLE/baseline"
   cp -R "$repo/memory-bench/build/install/memory-bench" "$BUNDLE/rewrite"
+  local built="baseline rewrite"
+  if [ -n "$KEYS_COMMIT" ]; then
+    local keys_tree="$BUNDLE/.keys-tree"
+    rm -rf "$BUNDLE/keys"
+    (cd "$repo" && git worktree remove --force "$keys_tree" 2>/dev/null || true)
+    (cd "$repo" && git worktree add --detach "$keys_tree" "$KEYS_COMMIT")
+    cp "$repo/$runner" "$keys_tree/$runner"
+    cp "$repo/$buildfile" "$keys_tree/$buildfile"
+    (cd "$keys_tree" && ./gradlew :memory-bench:installDist -q --console=plain)
+    cp -R "$keys_tree/memory-bench/build/install/memory-bench" "$BUNDLE/keys"
+    echo "keys_commit=$(cd "$keys_tree" && git rev-parse HEAD)" > "$BUNDLE/.keys-commit"
+    (cd "$repo" && git worktree remove --force "$keys_tree")
+    built="$built keys"
+  fi
   {
     echo "prepared=$(date -u +%FT%TZ)"
     echo "rewrite_commit=$(cd "$repo" && git rev-parse HEAD)"
     echo "baseline_commit=$(cd "$base_tree" && git rev-parse HEAD)"
     echo "runner_sha256=$(shasum -a 256 "$repo/$runner" | cut -d' ' -f1)"
-    for arm in $ARMS; do
+    if [ -f "$BUNDLE/.keys-commit" ] && [ -n "$KEYS_COMMIT" ]; then cat "$BUNDLE/.keys-commit"; fi
+    for arm in $built; do
       for jar in memory-core memory-store-embedded memory-store-vectors memory-facade memory-bench; do
         f=$(ls "$BUNDLE/$arm/lib/$jar"-*.jar | head -1)
         echo "$arm.$jar=$(basename "$f") sha256=$(shasum -a 256 "$f" | cut -d' ' -f1)"
@@ -152,6 +186,20 @@ stage_fixtures() {
     mkdir -p "$RESULTS/$cell"
     cp "$dir/fixture.json" "$RESULTS/$cell/fixture.json"
   done
+  # The keys arm writes ciphertext, so it cannot open the plaintext fixture: it builds its own,
+  # from the same content, sizes and seed.
+  case "$tier" in
+    keys-*)
+      for cell in $(cells "$tier"); do
+        local n=${cell%x*} r=${cell#*x} dir="$WORK/fixtures/$cell-keys"
+        if [ -s "$dir/fixture.json" ]; then echo "fixture $cell-keys exists"; continue; fi
+        rm -rf "$dir"
+        java_for keys fixture "$dir" --records "$n" --per-segment "$r" --turns 10 \
+          --content "$CONTENT" --dim 768 --seed "$SEED"
+        cp "$dir/fixture.json" "$RESULTS/$cell/fixture-keys.json"
+      done
+      ;;
+  esac
 }
 
 stage_runs() {
@@ -163,13 +211,15 @@ stage_runs() {
   # generation (a full copy), which the baseline never deletes, so their rates set how fast the
   # baseline fills the disk. The stall itself is measured by the per-erasure probes.
   local erasures=20 whz=0.5 shz=5 rhz=0.5 quiet=10
-  if [ "$tier" = large ]; then erasures=5; whz=0; shz=2; rhz=0; quiet=3; fi
+  if [ "$tier" = large ] || [ "$tier" = keys-large ]; then erasures=5; whz=0; shz=2; rhz=0; quiet=3; fi
+  local tier_arms
+  tier_arms=$(arms_for "$tier")
   for cell in $(cells "$tier"); do
     local dir="$WORK/fixtures/$cell"
     [ -s "$dir/fixture.json" ] || die "no fixture for $cell: run the fixtures stage"
     # Arm order alternates by cell, from SEED, so neither arm always runs on a warmer box.
-    local order="$ARMS"
-    if [ $(( (i + SEED) % 2 )) -eq 1 ]; then order="rewrite baseline"; fi
+    local order="$tier_arms"
+    if [ $(( (i + SEED) % 2 )) -eq 1 ]; then order=$(echo "$tier_arms" | awk '{for (k = NF; k > 0; k--) printf "%s ", $k}'); fi
     i=$((i + 1))
     for arm in $order; do
       local out="$RESULTS/$cell/$arm"
@@ -177,7 +227,10 @@ stage_runs() {
       local copy="$WORK/scratch/$cell-$arm"
       rm -rf "$copy" "$out"
       mkdir -p "$WORK/scratch"
-      cp -a "$dir" "$copy"
+      local source="$dir"
+      if [ "$arm" = keys ]; then source="$dir-keys"; fi
+      [ -s "$source/fixture.json" ] || die "no fixture at $source"
+      cp -a "$source" "$copy"
       sync
       mkdir -p "$(dirname "$out")"
       # The runner's own exit status, not tee's: a failed arm must not read as a finished one.
@@ -199,12 +252,14 @@ stage_runs() {
 
 stage_summarize() {
   local tier=$1
+  local tier_arms
+  tier_arms=$(arms_for "$tier")
   for cell in $(cells "$tier"); do
-    for arm in $ARMS; do
+    for arm in $tier_arms; do
       [ -s "$RESULTS/$cell/$arm/run.json" ] || die "no $RESULTS/$cell/$arm/run.json"
     done
   done
-  python3 "$here/summarize.py" "$RESULTS" "$tier" $(cells "$tier")
+  ARMS="$tier_arms" python3 "$here/summarize.py" "$RESULTS" "$tier" $(cells "$tier")
 }
 
 case "${1:-}" in
