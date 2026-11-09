@@ -1,0 +1,14 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Nov 09, 2026 8:22:22 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 09, 2026 8:22:22 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+[run] erasure 1/8 segment=6 ms=354
+[run] erasure 2/8 segment=9 ms=351
+[run] erasure 3/8 segment=8 ms=649
+[run] erasure 4/8 segment=5 ms=532
+[run] erasure 5/8 segment=4 ms=598
+[run] erasure 6/8 segment=3 ms=530
+[run] erasure 7/8 segment=2 ms=637
+[run] erasure 8/8 segment=7 ms=395
+[run] wrote run.json and ops.csv in baseline

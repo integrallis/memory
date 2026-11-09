@@ -159,10 +159,11 @@ stage_runs() {
   require_tier_prerequisite "$tier"
   local i=0
   # 5 erasures per arm at large bound its cost; with 5 samples the p95 is the max.
-  # Load at 10 Hz per thread, 2 Hz at large: each memory write and each touching recall commits a
-  # whole new vector generation (a full copy), so the rate sets how fast the baseline fills the disk.
-  local erasures=20 hz=10
-  if [ "$tier" = large ]; then erasures=5; hz=2; fi
+  # Background load: every memory write and every touching recall commits a whole new vector
+  # generation (a full copy), which the baseline never deletes, so their rates set how fast the
+  # baseline fills the disk. The stall itself is measured by the per-erasure probes.
+  local erasures=20 whz=0.5 shz=5 rhz=0.5
+  if [ "$tier" = large ]; then erasures=5; whz=0; shz=2; rhz=0; fi
   for cell in $(cells "$tier"); do
     local dir="$WORK/fixtures/$cell"
     [ -s "$dir/fixture.json" ] || die "no fixture for $cell: run the fixtures stage"
@@ -182,8 +183,8 @@ stage_runs() {
       # The runner's own exit status, not tee's: a failed arm must not read as a finished one.
       set +e
       java_for "$arm" run "$copy" --out "$out" --content "$CONTENT" --erasures "$erasures" \
-        --writer-hz "$hz" --session-hz "$hz" --reader-hz "$hz" --quiet-s 10 --gap-s 1 --seed "$SEED" \
-        --min-free-gb 20 \
+        --writer-hz "$whz" --session-hz "$shz" --reader-hz "$rhz" --quiet-s 10 --gap-s 1 \
+        --probe-delay-ms 50 --quiet-probes 10 --seed "$SEED" --min-free-gb 20 \
         2>&1 | tee "$out.log"
       local status=${PIPESTATUS[0]}
       set -e
