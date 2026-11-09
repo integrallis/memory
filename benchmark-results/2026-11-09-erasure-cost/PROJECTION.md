@@ -12,35 +12,35 @@ box data before each larger spend: `mid` refuses to start before `small` has a s
 
 | tier | cell | fixture build s | baseline arm s | rewrite arm s |
 |---|---|---|---|---|
-| small | 1000x10 | 2 | 69 | 80 |
-| small | 1000x100 | 2 | 70 | 100 |
-| small | 10000x10 | 22 | 290 | 312 |
-| small | 10000x100 | 21 | 330 | 591 |
-| small | 10000x1000 | 18 | 330 | 591 |
-| mid | 100000x10 | 216 | 2487 | 2908 |
-| mid | 100000x100 | 206 | 2974 | 5707 |
-| mid | 100000x1000 | 182 | 2974 | 5707 |
-| large | 1000000x10 | 2160 | 7163 | 7656 |
-| large | 1000000x100 | 2056 | 8427 | 15014 |
-| large | 1000000x1000 | 1818 | 8427 | 15014 |
+| small | 1000x10 | 2 | 70 | 97 |
+| small | 1000x100 | 2 | 70 | 93 |
+| small | 10000x10 | 18 | 345 | 526 |
+| small | 10000x100 | 19 | 307 | 473 |
+| small | 10000x1000 | 17 | 307 | 473 |
+| mid | 100000x10 | 180 | 3012 | 5031 |
+| mid | 100000x100 | 195 | 2764 | 4536 |
+| mid | 100000x1000 | 174 | 2764 | 4536 |
+| large | 1000000x10 | 1800 | 8594 | 13599 |
+| large | 1000000x100 | 1947 | 7695 | 11862 |
+| large | 1000000x1000 | 1742 | 7695 | 11862 |
 
 | tier | box hours at 1x | at 2x | with session overhead (2x + 0.5 h) | cost at 2x + overhead |
 |---|---|---|---|---|
-| small | 0.79 | 1.57 | 2.07 | ccx33 USD 0.54 / cpx62 USD 0.51 |
-| mid | 6.49 | 12.98 | 13.48 | ccx33 USD 3.52 / cpx62 USD 3.30 |
-| large | 18.82 | 37.63 | 38.13 | ccx33 USD 9.96 / cpx62 USD 9.35 |
-| small + mid (one session) | 7.27 | 14.55 | 15.05 | ccx33 USD 3.93 / cpx62 USD 3.69 |
+| small | 0.78 | 1.57 | 2.07 | ccx33 USD 0.54 / cpx62 USD 0.51 |
+| mid | 6.44 | 12.88 | 13.38 | ccx33 USD 3.50 / cpx62 USD 3.28 |
+| large | 18.55 | 37.11 | 37.61 | ccx33 USD 9.82 / cpx62 USD 9.22 |
+| small + mid (one session) | 7.23 | 14.45 | 14.95 | ccx33 USD 3.91 / cpx62 USD 3.67 |
 
-## Part 2, #328 overhead (three arms, R=100 column)
+## Part 2, #328 overhead (three arms; tiers keys-small, keys-mid, keys-large of run.sh)
 
 Blocked until a per-segment-keys prototype exists; projected with the same model, the keys
 arm's erasure taken as the baseline's and its fixture built separately.
 
 | tier | box hours at 1x | at 2x + overhead | cost at 2x + overhead |
 |---|---|---|---|
-| small | 0.36 | 1.22 | ccx33 USD 0.32 / cpx62 USD 0.30 |
-| mid | 3.35 | 7.20 | ccx33 USD 1.88 / cpx62 USD 1.77 |
-| large | 9.99 | 20.49 | ccx33 USD 5.35 / cpx62 USD 5.02 |
+| keys-small | 0.31 | 1.13 | ccx33 USD 0.29 / cpx62 USD 0.28 |
+| keys-mid | 6.07 | 12.65 | ccx33 USD 3.30 / cpx62 USD 3.10 |
+| keys-large | 8.65 | 17.80 | ccx33 USD 4.65 / cpx62 USD 4.37 |
 
 ## Prices
 
@@ -64,7 +64,7 @@ From `Hetzner Cloud API GET /v1/pricing`, read 2026-11-09, currency USD, VAT rat
 
 | smoke cell | arm | erasure p50 s | open s | quiet probe round s | run wall s |
 |---|---|---|---|---|---|
-| 1000x10 | baseline | 0.323 | 0.797 | 0.750 | 87.9 |
-| 1000x10 | rewrite | 0.933 | 0.568 | 0.362 | 85.9 |
-| 1000x100 | baseline | 0.412 | 0.645 | 0.912 | 62.7 |
-| 1000x100 | rewrite | 1.938 | 0.522 | 0.759 | 67.6 |
+| 1000x10 | baseline | 0.362 | 0.648 | 0.981 | 96.7 |
+| 1000x10 | rewrite | 1.751 | 1.131 | 0.577 | 99.8 |
+| 1000x100 | baseline | 0.418 | 0.510 | 0.808 | 64.8 |
+| 1000x100 | rewrite | 1.568 | 0.509 | 0.544 | 66.2 |
