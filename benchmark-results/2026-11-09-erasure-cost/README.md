@@ -105,31 +105,38 @@ the summary says so.
 `ErasureCost run` opens a copy of the fixture through the `Memory` facade composed as the server
 composes it (`persistentIn(dir)` plus `vectorIndex(VectorCollectionIndex.persistentIn(...))`), calls
 `reindexAll()` and **refuses to continue if it re-embedded anything** (the fixture's vectors would
-not be the ones measured). It then starts three paced load threads on the kept segments (the first
-max(2, S/10) segments, never erased):
+not be the ones measured). Load then comes in two forms, both on the kept segments (the first
+max(2, S/10) segments, never erased).
 
-- **memory writer:** `Memory.remember` (admission: exact dedup, contradiction check, semantic dedup,
-  then the write), unique text, 10 operations per second target (2 at `large`);
-- **session writer:** `Memory.append` to a session that rolls over every 20 turns, 10 per second
-  (2 at `large`);
-- **reader:** `Memory.recall(..., k=10, any filter, touch=true)`, 10 per second (2 at `large`).
+**Probes (the stall measurement).** For each erasure the runner starts three probe threads just
+before calling `Memory.erase`; each waits 50 ms and then issues one operation:
 
-The rate is lower at `large` because of what the pilot's disk numbers showed (below, "Changes
-after the pilot"): every memory write and every touching recall commits a whole new vector
-generation, so the load rate decides how fast the baseline, which never deletes a generation,
-fills the disk. Before each erasure the runner checks free space and stops erasing, recording
-`aborted`, below 20 GB.
+- a long-term write, `Memory.remember` (admission: exact dedup, contradiction check, semantic
+  dedup, then the write), unique text;
+- a session append, `Memory.append`;
+- a recall, `Memory.recall(..., k=10, any filter, touch=true)`.
+
+A probe that arrives while the erasure holds a lock it needs waits for it, so its latency is the
+stall an operation arriving at that moment sees. Ten probe rounds one second apart before the
+first erasure, and ten after the last, give each probe's quiet latency on the same store.
+
+**Background load (realism, not the decision).** Paced closed-loop threads run throughout: a
+memory writer at 0.5 operations per second, a session writer at 5 per second and a touching reader
+at 0.5 per second. At `large` only the session writer runs, at 2 per second. The rates are low on
+purpose. The pilot's disk numbers (below, "Changes after the pilot") show that every memory write
+and every touching recall commits a whole new vector generation, a full copy of the collection,
+and the baseline never deletes one, so the rate of those two threads decides how fast the baseline
+fills the disk: at 10^5 records a generation is about 350 MB, at 10^6 about 3.5 GB. Before each
+erasure the runner checks free space and stops erasing, recording `aborted`, below 20 GB.
 
 Pacing is closed loop: the next operation is due one period after the last was due, or when the
-last one ends if later. An operation blocked behind an erasure is charged its own wait. The smoke
-pilot showed why this is closed loop: on a laptop an open-loop schedule at 10 Hz fell behind before
-any erasure ran, because the product's write path and its touching recall each commit a vector
-generation. A thread that cannot keep up while the store is quiet is reported as `saturated`.
+last one ends if later, so a slow operation builds no backlog. A thread that cannot keep its rate
+while the store is quiet is reported as `saturated`.
 
-After 10 quiet seconds, E segments are erased one at a time, in an order drawn from the seed,
-through `Memory.erase(Principal.user(<seg>, "bench"), scope, requestId)`, with 1 s between
-erasures, then 10 more quiet seconds. Every operation and every erasure is written with its
-start and end `System.nanoTime()` offsets (`ops.csv`, `run.json`).
+E segments are erased one at a time, in an order drawn from the seed, through
+`Memory.erase(Principal.user(<seg>, "bench"), scope, requestId)`, with 1 s between erasures and
+10 s of background-only load before the first and after the last. Every operation and every
+erasure is written with its start and end `System.nanoTime()` offsets (`ops.csv`, `run.json`).
 
 JVM: `-Xmx24g -Xms24g` for both arms, `--add-modules=jdk.incubator.vector`. Arm order alternates
 by cell from the seed.
@@ -139,16 +146,18 @@ by cell from the seed.
 Percentiles are nearest-rank.
 
 - **Erasure latency:** `t1 - t0` of `Memory.erase`, per erasure; p50, p95, max.
-- **Writer stall:** for each erasure, the longest `end - start` of any operation of that writer
-  whose interval overlaps `[t0, t1]`; then p50, p95 and max of that over erasures. Reported
-  separately for the memory writer and the session writer, with the number of erasures that any
-  operation overlapped. Also reported: the **stall excess**, the same per-erasure maximum less that
-  thread's quiet p95, which is the part the erasure added on top of what the load costs anyway. The
-  decision rule reads the raw stall, which is what a writer experiences.
-- **Recall during erasure:** `end - start` of reader operations overlapping any erasure window,
-  p50 and p95, beside the same for reader operations outside every window (after a 2 s warm-up).
-- **Quiet latencies:** each thread's `end - start` outside every erasure window, p50 and p95, and
-  its achieved rate. (These are also the ingest and recall latencies #328's overhead protocol uses.)
+- **Writer stall (decision metric):** the latency (`end - start`) of each erasure's write probe
+  and, separately, of its session-append probe; p50, p95 and max over erasures, beside the same
+  probe's quiet p50 and p95.
+- **Recall during erasure:** the latency of each erasure's recall probe, p50, p95, max, beside its
+  quiet p50 and p95.
+- **Background stall (reported, not gated):** for each erasure, the longest `end - start` of any
+  background operation of a thread whose interval overlaps `[t0, t1]`; p50, p95, max over
+  erasures, the number of erasures any operation overlapped, and the **excess** over that thread's
+  quiet p95.
+- **Quiet latencies:** each background thread's `end - start` outside every erasure window (after a
+  2 s warm-up), p50 and p95, and its achieved rate. The quiet probe latencies and these are the
+  ingest and recall latencies #328's overhead protocol reuses.
 - **Disk:** bytes of `memories.log`, `sessions.log`, `vectors/`, the whole directory, and the
   number of vector generation directories, before the first erasure, before and after each
   erasure, and after the last.
@@ -160,21 +169,21 @@ Percentiles are nearest-rank.
 ### Validity gates (a cell that fails one is reported as invalid, not as a result)
 
 - `open_reembedded == 0` for every run;
-- no failed erasure and no failed load operation in either arm;
+- no failed erasure and no failed probe or background operation in either arm;
 - the `rewrite` arm leaves **zero** residue occurrences, and the `baseline` arm leaves some — the
   effect check that the two jars are what they say they are;
 - every planned erasure ran (no `aborted` on low disk) in both arms.
 
-A load thread whose quiet p95 exceeds its period is reported as `saturated`. It is not a gate: the
-pacing is closed loop, so a slow thread builds no backlog, and the pilot showed that the memory
-writer and the touching reader cannot reach 10 Hz even on a 1,000-record store, because each of
-their operations commits a full vector generation.
+A background thread whose quiet p95 exceeds its period is reported as `saturated`. It is not a
+gate: the pacing is closed loop, so a slow thread builds no backlog, and the decision metric comes
+from the probes, not from the background threads.
 
 ## Decision rule (PROPOSED, owner to confirm before data)
 
 Anchor cell: **100000x100** (10^5 records in 1,000 segments of 100), `rewrite` arm.
 
-> **Merge #325** if erasure p95 ≤ **5 s** and both writer stalls (memory and session) p95 ≤ **1 s**.
+> **Merge #325** if erasure p95 ≤ **5 s** and both writer-stall probes (the long-term write probe
+> and the session-append probe) have p95 ≤ **1 s**.
 > **Otherwise ship per-segment keys (#328) first**, and hold #325 or merge it with the store-size
 > limit it implies written into `docs/rest-api.md` (owner's choice; see below).
 
@@ -185,7 +194,12 @@ Reasoning for the proposal:
   agent's turn; a pause of about a second is where an interactive exchange starts to feel stuck
   (a common UI heuristic, not something measured here). The writer stall and the erasure duration
   are expected to be close, since the compaction runs inside the lock; the rule names both because
-  the session store's lock is a different lock with a different hold time.
+  the session store's lock is a different lock with a different hold time. The probe measures the
+  stall as an absolute latency, so it includes what the write costs anyway; the quiet probe
+  latency is printed beside it, and if the quiet write alone is above 1 s at 10^5 (the pilot
+  suggests a full-collection commit per write may get there) the rule fails for a reason #325 did
+  not cause, which the owner should read as "#325 is not the bottleneck" rather than as a verdict
+  against it.
 - **Why 5 s for the erasure.** The erase call is a synchronous HTTP request. Erasures also come in
   batches: offboarding a tenant of 1,000 users is 1,000 erasures, each rewriting the whole store,
   so the store is rewritten S times for S segments. At 5 s each that is about 83 minutes of
@@ -241,20 +255,23 @@ the operator address only, `delete-by` label, delete and re-audit after). Raw ar
 The smoke pilot (laptop, 1000x10 and 1000x100, both arms) ran the harness end to end. Its
 timings are not results. What it changed in this protocol, all before any box run:
 
-1. **Load pacing became closed loop.** An open-loop schedule at 10 Hz fell behind on the laptop
-   before any erasure ran.
-2. **The saturation gate became a report.** See "Validity gates".
-3. **Stall excess was added** beside the raw stall.
-4. **A free-space guard and a lower `large` rate were added**, because of the disk numbers. These
-   are byte counts from the pilot's artifacts, not timings:
+1. **The stall became a probe.** The first draft measured stalls from three background threads at
+   10 Hz each. On the laptop an open-loop schedule at that rate fell behind before any erasure ran,
+   and the disk numbers below show that at 10 Hz the baseline would write hundreds of GB per mid
+   cell. A probe per erasure measures the same stall with three operations.
+2. **Background load became closed loop and slow**, and its saturation a report, not a gate.
+3. **Stall excess was added** beside the raw background stall.
+4. **A free-space guard and a lower `large` rate were added.** The disk numbers behind items 1, 2
+   and 4 are byte counts from the pilot's artifacts, not timings:
    - each generation directory of the fixture's vector collection holds `idmap.bin`,
      `manifest.bin`, `metadata.bin` and `vectors.bin` (1000 x 768 x 4 = 3,072,000 bytes), and no
      graph file: memory opens the collection with the vectors builder's default index type, which
      is `FLAT` in vectors-db 0.1.32 (`javap -c` on `VectorCollectionBuilder.<init>`: `getstatic
      IndexType.FLAT`, `putfield indexType`);
-   - after one baseline run of 1000x10 the collection held 289 generation directories and
-     1,388,069,114 bytes, from 3,532,701 bytes and 2 generations before it
-     (`raw/smoke-laptop/1000x10/baseline/run.json`, `disk_before`, `disk_after`).
+   - after one baseline run of 1000x10 the collection held 304 generation directories and
+     1,472,638,434 bytes, from 3,532,701 bytes and 2 generations before it
+     (`raw/smoke-laptop-draft1/1000x10/baseline/run.json`, `disk_before`, `disk_after`; that
+     draft pilot ran the 10 Hz background design, at the commit its `machine.txt` names).
 
    So on `main` today **every write and every touching recall rewrites the whole vector
    collection** as a new generation and keeps the old one. At 10^6 records that is about 3 GB of
