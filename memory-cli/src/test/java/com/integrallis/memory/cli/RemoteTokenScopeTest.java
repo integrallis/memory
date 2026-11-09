@@ -239,6 +239,31 @@ class RemoteTokenScopeTest {
     }
   }
 
+  /** Loopback is decided from the URL alone: no DNS lookup, so no name can resolve its way in. */
+  @Test
+  void loopbackIsLocalhostOrALoopbackLiteralAndNothingElse() {
+    for (var url :
+        List.of(
+            "http://localhost:8080",
+            "http://LOCALHOST",
+            "http://127.0.0.1:1",
+            "http://127.1.2.3",
+            "http://[::1]:8080")) {
+      assertThat(ServerToken.isLoopback(java.net.URI.create(url))).as(url).isTrue();
+    }
+    for (var url :
+        List.of(
+            "http://localhost.example.com",
+            "http://127.0.0.1.example.com",
+            "http://10.0.0.1",
+            "http://0.0.0.0",
+            "http://[::]",
+            "http://[fe80::1]",
+            "https://memory.example.com")) {
+      assertThat(ServerToken.isLoopback(java.net.URI.create(url))).as(url).isFalse();
+    }
+  }
+
   // ------------------------------------------------------------------ fixtures
 
   private void writeLocalTokenFile() throws Exception {

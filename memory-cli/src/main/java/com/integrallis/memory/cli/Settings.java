@@ -138,6 +138,7 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
    * @param user {@code --user}
    * @param agent {@code --agent}
    * @param output {@code -o}
+   * @param insecureToken {@code --insecure-token}; not a setting, so never saved to a profile
    */
   record Flags(
       String profile,
@@ -146,7 +147,8 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
       String tenant,
       String user,
       String agent,
-      String output) {
+      String output,
+      boolean insecureToken) {
 
     /** The connection settings given as flags, keyed as a profile keys them. */
     SortedMap<String, String> connection() {

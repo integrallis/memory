@@ -351,16 +351,18 @@ public interface Backend extends AutoCloseable {
   }
 
   /**
-   * The backend the settings select.
+   * The backend the invocation's settings select.
    *
-   * @param settings the resolved settings
-   * @param env the process environment: the embedder, the store policy, the token
+   * @param invocation the invocation: its resolved settings, its environment (the embedder, the
+   *     store policy, the token) and {@code --insecure-token}
    * @return the backend; the caller closes it
    */
-  static Backend open(Settings settings, CliEnvironment env) {
+  static Backend open(Invocation invocation) {
+    var settings = invocation.settings();
+    var env = invocation.env();
     return switch (settings.mode()) {
       case "embedded" -> new EmbeddedBackend(settings, env);
-      case "remote" -> new RemoteBackend(settings, env);
+      case "remote" -> new RemoteBackend(settings, env, invocation.flags().insecureToken());
       default -> throw new IllegalStateException("unknown mode " + settings.mode());
     };
   }
