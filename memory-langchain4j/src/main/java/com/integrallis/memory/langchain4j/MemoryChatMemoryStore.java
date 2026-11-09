@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * LangChain4j's {@link ChatMemoryStore} over this library's working memory.
@@ -38,10 +39,20 @@ import java.util.concurrent.Executor;
  * <p><b>Optional.</b> The write path into working memory is {@link ConversationCaptureListener},
  * which observes each AI Service invocation and leaves history with whatever store the application
  * already uses, the same layering the Spring AI adapter has. This store is for an application that
- * also wants the history window itself to live here. Do not combine the two on one session: this
- * store replaces the session's transcript with LangChain4j's window on every update, so it would
- * overwrite what the listener appended, and turns the window already holds would otherwise be
- * written twice.
+ * also wants the history window itself to live here.
+ *
+ * <p><b>Pair it with the listener (#349).</b> LangChain4j's own {@code ChatMemory} adds the user's
+ * message through this store before the model is called, and nothing on that path is told when the
+ * call fails, so on its own this store leaves the unanswered question in working memory as if it
+ * were conversation. Build the listener with {@code
+ * ConversationCaptureListener.builder().pairedWith(store)} and register its {@code listeners()} on
+ * the same AI Service: the store then writes the turns, and the listener marks the user's turn
+ * failed (#296) when the call fails and writes no second copy of anything. The store cannot see
+ * which listeners an AI Service has (LangChain4j hands a {@code ChatMemoryStore} only a memory id
+ * and the messages), so pairing is explicit. The store logs one warning when it saves a user turn
+ * that no paired listener saw start: the listener is missing, built unpaired, or registered on
+ * another service. One case stays uncovered: below LangChain4j 1.23.0 a stream started with {@code
+ * ignoreErrors()} reports no failure to any listener, and that turn stays unmarked.
  *
  * <p>Drop-in for any {@code MessageWindowChatMemory} or {@code TokenWindowChatMemory}: the
  * application keeps its own windowing policy and this becomes where the window lives — and, unlike
@@ -76,10 +87,14 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     MemoryScope resolve(Object memoryId);
   }
 
+  private static final System.Logger LOG = System.getLogger(MemoryChatMemoryStore.class.getName());
+
   private final WorkingMemorySessions sessions;
   private final ConversationScope scopes;
   private final Clock clock;
   private final Executor executor;
+  private final StorePairing pairing = new StorePairing();
+  private final AtomicBoolean warnedUnpaired = new AtomicBoolean();
 
   public MemoryChatMemoryStore(WorkingMemorySessions sessions, ConversationScope scopes) {
     this(sessions, scopes, Clock.systemUTC());
@@ -97,6 +112,18 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     this.scopes = Objects.requireNonNull(scopes, "scopes");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.executor = Objects.requireNonNull(executor, "executor");
+  }
+
+  WorkingMemorySessions sessions() {
+    return sessions;
+  }
+
+  ConversationScope scopes() {
+    return scopes;
+  }
+
+  StorePairing pairing() {
+    return pairing;
   }
 
   /** {@code "tenant/subject/session"} when the id has that shape, else the given tenant/subject. */
@@ -138,7 +165,29 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     }
     // The transcript only (#294): the staging area, summary and data stay, so a window slide does
     // not drop a staged candidate that was never promoted.
-    sessions.replaceMessages(scopes.resolve(memoryId), window, now);
+    var scope = scopes.resolve(memoryId);
+    var saved = sessions.replaceMessages(scope, window, now);
+    if (!window.isEmpty() && window.getLast().role() == MemoryMessage.Role.USER) {
+      // LangChain4j's ChatMemory saves a window ending with a user message when it adds one, before
+      // the model is called (#349). Its stored copy is the last turn of the saved conversation:
+      // replaceMessages keeps the window's order and puts only failed turns around it.
+      var turns = saved.contextMessages();
+      if (!pairing.claim(scope, turns.getLast())) {
+        warnUnpaired();
+      }
+    }
+  }
+
+  private void warnUnpaired() {
+    if (warnedUnpaired.compareAndSet(false, true)) {
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "MemoryChatMemoryStore saved a user turn that no ConversationCaptureListener paired with"
+              + " it saw start, so if that model call fails the question stays in working memory"
+              + " as if it were part of the conversation (#349). Build the listener with"
+              + " ConversationCaptureListener.builder().pairedWith(store) and register its"
+              + " listeners() on the same AI service. Logged once per store.");
+    }
   }
 
   @Override

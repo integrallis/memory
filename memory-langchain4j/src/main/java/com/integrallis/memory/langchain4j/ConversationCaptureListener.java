@@ -59,6 +59,18 @@ import java.util.concurrent.atomic.AtomicLong;
  * MemoryChatMemoryStore} remains for an application that also wants the history window to live
  * here, but it is optional; this listener is the write path.
  *
+ * <p><b>Paired with that store (#349).</b> When the AI Service keeps its history in {@link
+ * MemoryChatMemoryStore}, build this listener with {@link Builder#pairedWith}. LangChain4j's {@code
+ * ChatMemory} then writes the turns through the store, and this listener writes none of them: it
+ * announces each invocation to the store as it starts, the store hands back the exact user turn it
+ * saved for it, and on a failure this listener marks that turn failed. A completed invocation needs
+ * nothing more, because LangChain4j adds the answer through the store. An invocation that never
+ * reached the store (a service without chat memory, or a failure before the message was added) is
+ * written by this listener as an unpaired one would write it. Below LangChain4j 1.23.0 a stream
+ * started with {@code ignoreErrors()} reports no failure, and paired, its turn stays unmarked: the
+ * store's copy is the one LangChain4j reads back as history, so it cannot be written marked failed
+ * while the call runs as unpaired capture does.
+ *
  * <p>Register it on the AI Service: {@code AiServices.builder(...).registerListeners(
  * capture.listeners())}. It reads the user's message from the invocation's started event (the
  * message as the method and its template produced it, before retrieval augmentation, so recalled
@@ -156,9 +168,25 @@ public final class ConversationCaptureListener {
 
   private final AtomicLong failures = new AtomicLong();
 
+  /** The store this listener is paired with (#349), or null. */
+  private final StorePairing pairing;
+
   private ConversationCaptureListener(Builder builder) {
-    this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
-    this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
+    if (builder.store != null) {
+      if (builder.scopes != null
+          || (builder.sessions != null && builder.sessions != builder.store.sessions())) {
+        throw new IllegalStateException(
+            "A listener paired with a MemoryChatMemoryStore takes its sessions and scope"
+                + " resolution from that store; do not also set sessions or scopes");
+      }
+      this.sessions = builder.store.sessions();
+      this.scopes = builder.store.scopes();
+      this.pairing = builder.store.pairing();
+    } else {
+      this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
+      this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
+      this.pairing = null;
+    }
     this.clock = Objects.requireNonNull(builder.clock, "clock");
     this.executor = Objects.requireNonNull(builder.executor, "executor");
     this.mode = builder.mode == null ? availableMode() : builder.mode;
@@ -169,7 +197,13 @@ public final class ConversationCaptureListener {
     }
     this.listeners =
         mode == Mode.INVOCATION_SUMMARY
-            ? List.of(summaryListener(SUMMARY.orElseThrow()))
+            ? (pairing == null
+                ? List.of(summaryListener(SUMMARY.orElseThrow()))
+                // The summary arrives when the invocation has ended; the store needs to know of it
+                // when it starts, before LangChain4j's ChatMemory adds the user's message.
+                : List.of(
+                    summaryListener(SUMMARY.orElseThrow()),
+                    (AiServiceStartedListener) this::onPairedStarted))
             : List.of(
                 (AiServiceStartedListener) this::onStarted,
                 (AiServiceResponseReceivedListener) this::onResponse,
@@ -246,6 +280,15 @@ public final class ConversationCaptureListener {
       }
       var now = clock.instant();
       var memoryId = memoryIdOf((AiServiceEvent) summary);
+      var stored = settle((AiServiceEvent) summary);
+      if (stored.isPresent()) {
+        // Paired (#349): the store wrote the user's turn, and LangChain4j adds the answer through
+        // it on completion. Only a failure is this listener's to record.
+        if (!completed) {
+          markFailed(stored.get(), now);
+        }
+        return;
+      }
       var question = user == null ? null : MemoryMessage.of(MemoryMessage.Role.USER, user, now);
       var reply =
           completed && answer != null
@@ -273,6 +316,11 @@ public final class ConversationCaptureListener {
         if (id == null) {
           // Nothing to correlate an outcome with: record the turn as it arrives.
           record(memoryIdOf(event), List.of(question), now);
+        } else if (pairing != null) {
+          // Paired (#349): the store writes the turn, unmarked, when LangChain4j's ChatMemory adds
+          // it. Held unmarked here, for an invocation that never reaches the store.
+          pairing.expect(scopeOf(memoryIdOf(event)), id);
+          questions.put(id, question);
         } else {
           // Marked failed until a completion says otherwise: a failure may never be reported.
           questions.put(id, question);
@@ -310,6 +358,10 @@ public final class ConversationCaptureListener {
       }
       var question = questions.remove(id);
       var text = answers.remove(id);
+      if (settle(event).isPresent()) {
+        // Paired (#349): the store holds the turn, and LangChain4j adds the answer through it.
+        return;
+      }
       var now = clock.instant();
       var reply = text == null ? null : MemoryMessage.of(MemoryMessage.Role.ASSISTANT, text, now);
       recordExchange(memoryIdOf(event), question, reply, now);
@@ -324,12 +376,45 @@ public final class ConversationCaptureListener {
       if (id == null) {
         return;
       }
-      // The turn was written marked failed when the invocation started; it stays that way.
       answers.remove(id);
-      questions.remove(id);
+      var question = questions.remove(id);
+      var stored = settle(event);
+      if (stored.isPresent()) {
+        // Paired (#349): mark the turn the store wrote for this invocation.
+        markFailed(stored.get(), clock.instant());
+      } else if (pairing != null && question != null) {
+        // Paired, but the invocation never reached the store: record the turn, marked failed.
+        record(memoryIdOf(event), List.of(question.markFailed()), clock.instant());
+      }
+      // Unpaired, the turn was written marked failed when the invocation started; it stays so.
     } catch (RuntimeException failure) {
       failed(failure);
     }
+  }
+
+  /** Summary mode, paired: announces the invocation to the store as it starts (#349). */
+  private void onPairedStarted(AiServiceStartedEvent event) {
+    try {
+      var id = invocationIdOf(event);
+      if (id != null) {
+        pairing.expect(scopeOf(memoryIdOf(event)), id);
+      }
+    } catch (RuntimeException failure) {
+      failed(failure);
+    }
+  }
+
+  /** Paired: the turn the store wrote for this invocation, which is forgotten; else empty. */
+  private Optional<StorePairing.Claim> settle(AiServiceEvent event) {
+    var id = invocationIdOf(event);
+    return pairing == null || id == null
+        ? Optional.empty()
+        : pairing.settle(scopeOf(memoryIdOf(event)), id);
+  }
+
+  /** Marks the exact turn the store wrote failed, through the session's write chain. */
+  private void markFailed(StorePairing.Claim stored, Instant now) {
+    enqueue(stored.scope(), scope -> sessions.markTurnFailed(scope, stored.turn(), now));
   }
 
   private void recordAnswer(AiServiceEvent event, String text) {
@@ -346,7 +431,7 @@ public final class ConversationCaptureListener {
       return;
     }
     enqueue(
-        memoryId,
+        scopeOf(memoryId),
         scope ->
             sessions.serialized(
                 scope,
@@ -365,13 +450,17 @@ public final class ConversationCaptureListener {
       record(memoryId, answer == null ? List.of() : List.of(answer), now);
       return;
     }
-    enqueue(memoryId, scope -> sessions.recordExchange(scope, question, answer, now));
+    enqueue(scopeOf(memoryId), scope -> sessions.recordExchange(scope, question, answer, now));
   }
 
-  /** Resolves the session on the caller's thread and hands the write to the executor. */
-  private void enqueue(Object memoryId, java.util.function.Consumer<MemoryScope> body) {
+  /** The session a memory id names, resolved on the caller's thread. */
+  private MemoryScope scopeOf(Object memoryId) {
     var scope = scopes.resolve(memoryId == null ? DEFAULT_CONVERSATION_ID : memoryId);
-    Objects.requireNonNull(scope, "scope resolved for " + memoryId);
+    return Objects.requireNonNull(scope, "scope resolved for " + memoryId);
+  }
+
+  /** Hands a write to the session's chain on the executor. */
+  private void enqueue(MemoryScope scope, java.util.function.Consumer<MemoryScope> body) {
     var written = new CompletableFuture<Void>();
     var previous = tails.put(scope, written);
     written.whenComplete(
@@ -469,6 +558,20 @@ public final class ConversationCaptureListener {
     private Clock clock = Clock.systemUTC();
     private Executor executor = VirtualThreads.EXECUTOR;
     private Mode mode;
+    private MemoryChatMemoryStore store;
+
+    /**
+     * Pairs this listener with the {@link MemoryChatMemoryStore} its AI Service keeps LangChain4j's
+     * history window in (#349). The store writes the turns; the listener marks the user's turn
+     * failed when the model call fails, and writes no second copy of anything the store wrote.
+     * Sessions and scope resolution are taken from the store, so do not also set them. Register
+     * this listener's {@link ConversationCaptureListener#listeners()} on the same AI Service: the
+     * store recognises an invocation only from a paired listener that saw it start.
+     */
+    public Builder pairedWith(MemoryChatMemoryStore store) {
+      this.store = Objects.requireNonNull(store, "store");
+      return this;
+    }
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;

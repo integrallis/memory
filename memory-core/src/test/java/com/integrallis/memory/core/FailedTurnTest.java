@@ -315,4 +315,44 @@ class FailedTurnTest {
             "USER Book me to Porto.",
             "ASSISTANT Booked.");
   }
+
+  /**
+   * #349: a history window never carries a failed turn, so a message in it with a failed turn's
+   * words is the question asked again, a new turn. Matching it to the failed copy (#302's role and
+   * content matching) would keep the new question marked failed, out of every later window.
+   */
+  @Test
+  void aWindowAskingAFailedQuestionAgainCarriesANewTurnNotTheFailedOne() {
+    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T1).markFailed(), T1);
+
+    var window = new ArrayList<>(sessions.get(SESSION, T1).orElseThrow().contextMessages());
+    window.add(MemoryMessage.user("I moved to Lisbon.", T2));
+    sessions.replaceMessages(SESSION, window, T2);
+
+    assertThat(transcript())
+        .containsExactly("USER [failed] I moved to Lisbon.", "USER I moved to Lisbon.");
+    assertThat(sessions.get(SESSION, T2).orElseThrow().contextMessages())
+        .extracting(MemoryMessage::content)
+        .containsExactly("I moved to Lisbon.");
+  }
+
+  /** Turns written in one instant keep their order: a failed turn goes back where it was. */
+  @Test
+  void aFailedTurnKeepsItsPlaceAmongTurnsWrittenInTheSameInstant() {
+    sessions.append(SESSION, MemoryMessage.user("Hi.", T1), T1);
+    sessions.append(SESSION, MemoryMessage.assistant("Hello.", T1), T1);
+    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T1).markFailed(), T1);
+
+    var window = new ArrayList<>(sessions.get(SESSION, T1).orElseThrow().contextMessages());
+    window.add(MemoryMessage.user("I moved to Lisbon.", T1));
+    window.add(MemoryMessage.assistant("Noted.", T1));
+    sessions.replaceMessages(SESSION, window, T1);
+    window.removeFirst();
+    window.removeFirst();
+    sessions.replaceMessages(SESSION, window, T1);
+
+    assertThat(transcript())
+        .containsExactly(
+            "USER [failed] I moved to Lisbon.", "USER I moved to Lisbon.", "ASSISTANT Noted.");
+  }
 }
