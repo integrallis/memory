@@ -85,6 +85,8 @@ final class PurgeCost {
     var probeDelayMs = options.integer("probe-delay-ms", 50);
     var probePeriodMs = options.integer("probe-period-ms", 200);
     var quietProbes = options.integer("quiet-probes", 10);
+    // Amendment 2026-11-09: erase calls issued while a pass runs, up to this many per pulse.
+    var eraseProbes = options.integer("erase-probes-per-pulse", 5);
     var gapSeconds = options.decimal("gap-s", 1);
     var minFreeBytes = (long) (options.decimal("min-free-gb", 20) * 1e9);
     var purgeCall = options.values().getOrDefault("purge-call", "");
@@ -96,7 +98,7 @@ final class PurgeCost {
     var kept = Math.max(2, segments / 10);
     var needed = 0;
     for (var i = 0; i < pending.length; i++) {
-      needed += pending[i] * repsOf[i];
+      needed += pending[i] * repsOf[i] + eraseProbes * repsOf[i];
     }
     if (needed > segments - kept) {
       throw new IllegalStateException(
@@ -143,6 +145,7 @@ final class PurgeCost {
     config.put("probe_delay_ms", probeDelayMs);
     config.put("probe_period_ms", probePeriodMs);
     config.put("quiet_probes", quietProbes);
+    config.put("erase_probes_per_pulse", eraseProbes);
     config.put("gap_s", gapSeconds);
     config.put("min_free_bytes", minFreeBytes);
     config.put("seed", seed);
@@ -227,7 +230,10 @@ final class PurgeCost {
       var probeId = new AtomicLong(1_000_000_000L);
       ErasureCost.Load.quietProbes(quietProbes, probeOps, probeId, origin, ops);
 
-      var next = 0;
+      var cursor = new java.util.concurrent.atomic.AtomicInteger();
+      var probeErased = java.util.Collections.synchronizedList(new ArrayList<Integer>());
+      var probeHidden = new java.util.concurrent.atomic.AtomicInteger();
+      var probeEraseFailures = new java.util.concurrent.atomic.AtomicInteger();
       for (var pulse = 0; pulse < plan.size(); pulse++) {
         var free = Files.getFileStore(work).getUsableSpace();
         if (free < minFreeBytes) {
@@ -261,7 +267,7 @@ final class PurgeCost {
             System.out.println("[purge] ABORTED: " + aborted);
             break;
           }
-          var target = order.get(next++);
+          var target = order.get(cursor.getAndIncrement());
           batch.add(target);
           var scope = ErasureCost.segment(target);
           // Hide probes carry tag 1e6 + pulse; purge probes carry the pulse index.
@@ -293,6 +299,7 @@ final class PurgeCost {
 
         var running = new AtomicBoolean(true);
         var tag = (long) pulse;
+        var erasesLeft = new java.util.concurrent.atomic.AtomicInteger(eraseProbes);
         var prober =
             new Thread(
                 () -> {
@@ -301,8 +308,51 @@ final class PurgeCost {
                   do {
                     var began = System.nanoTime();
                     try {
-                      for (var probe :
-                          ErasureCost.Load.probes(probeOps, probeId, tag, 0, origin, ops)) {
+                      var round =
+                          new ArrayList<>(
+                              ErasureCost.Load.probes(probeOps, probeId, tag, 0, origin, ops));
+                      // Amendment 2026-11-09: an erase call issued while the pass runs, timed
+                      // like any probe (kind probe_erase, tag = pulse), on a fresh segment.
+                      if (erasesLeft.getAndDecrement() > 0) {
+                        var target = order.get(cursor.getAndIncrement());
+                        probeErased.add(target);
+                        var eraser =
+                            new Thread(
+                                () -> {
+                                  var scope = ErasureCost.segment(target);
+                                  var start = System.nanoTime();
+                                  var ok = 1L;
+                                  try {
+                                    memory.erase(
+                                        Principal.user(scope.scopeId(), ErasureCost.TENANT),
+                                        scope,
+                                        "bench-probe-" + target);
+                                  } catch (RuntimeException failure) {
+                                    ok = 0L;
+                                    probeEraseFailures.incrementAndGet();
+                                    System.err.println(
+                                        "[purge] probe erase of " + target + " failed: " + failure);
+                                  }
+                                  var end = System.nanoTime();
+                                  ops.add(
+                                      new long[] {
+                                        ErasureCost.Load.PROBE_ERASE,
+                                        start - origin,
+                                        start - origin,
+                                        end - origin,
+                                        ok,
+                                        tag
+                                      });
+                                  if (memory.engine().records(scope).isEmpty()) {
+                                    probeHidden.incrementAndGet();
+                                  }
+                                },
+                                "probe-erase");
+                        eraser.setDaemon(true);
+                        eraser.start();
+                        round.add(eraser);
+                      }
+                      for (var probe : round) {
                         probe.join();
                       }
                     } catch (InterruptedException e) {
@@ -352,6 +402,19 @@ final class PurgeCost {
         ErasureCost.sleepSeconds(gapSeconds);
       }
       ErasureCost.Load.quietProbes(quietProbes, probeOps, probeId, origin, ops);
+      // The probe erasures issued during the last pass are still pending: one untimed drain pass,
+      // so the residue scan covers every erased segment (amendment 2026-11-09).
+      if (purge != null) {
+        try {
+          result.put("drain_completion", String.valueOf(invoke(purge, memory)));
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+          result.put("drain_completion", "FAILED: " + failure);
+        }
+      }
+      result.put("probe_erases", probeErased.size());
+      result.put("probe_erases_hidden_immediately", probeHidden.get());
+      result.put("probe_erase_failures", probeEraseFailures.get());
+      purged.addAll(probeErased);
       stop.set(true);
       for (var thread : threads) {
         thread.join();

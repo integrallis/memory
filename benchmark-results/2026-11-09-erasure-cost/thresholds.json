@@ -15,5 +15,6 @@
     "max_s": 3600
   },
   "confirmed_by": "owner",
-  "confirmed_on": "2026-11-09"
+  "confirmed_on": "2026-11-09",
+  "erase_call_samples": "Clarification of the confirmed erase-call threshold, recorded 2026-11-09 before any data (README, \"Amendment 2026-11-09\"): the p95 is taken over the pulse hides on a quiet store AND the erase calls issued while a purge pass is running, together. The limit is unchanged."
 }
