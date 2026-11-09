@@ -90,11 +90,21 @@ def summarize_arm(run, ops):
             if op[2] >= first_due + WARMUP_NS and not in_any_window(op)
         ]
         during = [op[3] - op[2] for op in kind_ops if in_any_window(op)]
+        # The excess is the part of the stall the erasure added: the longest overlapping operation
+        # less the same thread's quiet p95. Raw is what a writer sees; excess is what it owes the
+        # erasure. Both are reported; the decision rule reads the raw stall.
+        quiet_p95 = pct(
+            [op[3] - op[2] for op in kind_ops if op[2] >= first_due + WARMUP_NS and not in_any_window(op)],
+            0.95,
+        ) or 0
+        excess = [max(0, v - quiet_p95) for v in per_erasure]
         out["stall_ms"][kind] = {
             "p50": ms(pct(per_erasure, 0.50)),
             "p95": ms(pct(per_erasure, 0.95)),
             "max": ms(max(per_erasure) if per_erasure else None),
+            "excess_over_quiet_p95": {"p50": ms(pct(excess, 0.50)), "p95": ms(pct(excess, 0.95))},
             "erasures_with_an_overlapping_op": with_ops,
+            "samples": len(per_erasure),
         }
         out["quiet_ms"][kind] = {"n": len(quiet), "p50": ms(pct(quiet, 0.50)), "p95": ms(pct(quiet, 0.95))}
         if kind == "recall":
@@ -120,6 +130,9 @@ def summarize_arm(run, ops):
     out["residue_occurrences"] = run["residue"]["occurrences"]
     out["residue_files"] = run["residue"]["files"]
     out["open_ms"] = run["open_ms"]
+    out["open_reembedded"] = run["open_reembedded"]
+    out["aborted"] = run.get("aborted")
+    out["erasures_planned"] = run["config"]["erasures"]
     out["arm_identity"] = run["arm"]["kind"]
     out["load_after_last_erasure_ms"] = ms(max((op[3] for op in ops), default=0) - last_window_end)
     return out
@@ -142,7 +155,9 @@ def evaluate(summary, thresholds):
         "no_failed_ops": all(v == 0 for v in rw["ops_failed"].values()),
         "rewrite_leaves_no_residue": rw["residue_occurrences"] == 0,
         "baseline_leaves_residue": cell["baseline"]["residue_occurrences"] > 0,
-        "load_not_saturated": not rw["saturated"] and not cell["baseline"]["saturated"],
+        "no_disk_abort": rw["aborted"] is None and cell["baseline"]["aborted"] is None,
+        "erasures_completed": rw["erasures"] == rw["erasures_planned"],
+        "fixture_vectors_used": rw["open_reembedded"] == 0 and cell["baseline"]["open_reembedded"] == 0,
     }
     return {
         "applied": True,
