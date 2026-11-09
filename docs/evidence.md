@@ -94,3 +94,5 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-11-08-removal-reaches-tier`: tier leak after delete and forget before and after routing them to the tier, and trunk option costs (#267, #309, E127); not a reader-scored arm
 - `benchmark-results/2026-11-08-trunk-forget-safety`: trunk forget-safety: four trunk arms after delete and forget and after a later rebuild, with a diagnosis of E127's narrated check (#267, E128); not a reader-scored arm
 - `benchmark-results/2026-11-08-x1-partition-vs-global`: #288 X1 step 1: best-in-record retrieval accuracy, oracle partition vs global BM25 store; no reader model
+- `benchmark-results/2026-11-09-erasure-cost`: #325 erasure latency, writer stall and disk bytes, compaction against none; protocol and laptop smoke only, no measured run yet; not a reader-scored arm
+- `benchmark-results/2026-11-09-per-segment-keys-overhead`: #328 per-segment keys overhead against #325 and main; protocol only, waits for a prototype; not a reader-scored arm
