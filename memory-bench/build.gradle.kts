@@ -253,6 +253,15 @@ tasks.withType<JavaExec> {
 tasks.withType<Test> {
     // Same pass-through for tests: the embed-speed probe is enabled by -D on the gradle command.
     System.getProperty("memory.bench.embedProbe")?.let { systemProperty("memory.bench.embedProbe", it) }
+    // LocalReaderHarnessEndToEndTest: the harness it drives, the published data it reads (outside
+    // the repository), and the Python with the harness's dependencies. Each absent one is a skip.
+    systemProperty("memory.bench.harnessDir", layout.projectDirectory.dir("harness").asFile.absolutePath)
+    systemProperty(
+        "memory.bench.datasetCache",
+        rootProject.projectDir.resolveSibling("memory-datasets/cache").absolutePath,
+    )
+    System.getenv("MEMORY_BENCH_PYTHON")?.let { environment("MEMORY_BENCH_PYTHON", it) }
+    maxHeapSize = "2g"
 }
 
 tasks.register<JavaExec>("runPoisoning") {
