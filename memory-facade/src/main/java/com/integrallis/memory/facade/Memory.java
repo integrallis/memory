@@ -460,13 +460,32 @@ public final class Memory implements AutoCloseable {
   /**
    * Segment erasure with a certificate — the one operation that removes bytes.
    *
+   * <p>It reaches every per-segment store this facade holds (#300): the long-term records, their
+   * indexes and lookups, the review queue and the journal (redacted, then one content-free {@code
+   * EXCISED} line), as {@link MemoryStore#erase} documents; and here, the segment's working-memory
+   * sessions, with their turns, staged memories, task state and the records of settled tasks
+   * ({@link WorkingMemorySessions#erase}, each staged memory counted and announced as {@code
+   * ERASED} and none journalled), and the dreaming proposals kept for the segment. A forget preview
+   * taken before the erasure is refused by its state hash.
+   *
    * <p>It runs with the segment's sessions excluded (#305): a promotion from one of them either
-   * finishes before the erasure, which then removes what it wrote, or starts after it. Without
-   * that, an erasure between two of a promotion's admissions left the later ones standing.
+   * finishes before the erasure, which then removes what it wrote, or starts after it and finds no
+   * session. The caller is checked before anything is touched.
    */
   public ErasureCertificate erase(Principal who, MemoryScope scope, String requestId) {
+    requireActsFor(who, scope, "erase segment");
+    secured.requireNotIsolatedAgent(who, scope, "erase segment " + scope.segmentKey());
+    var segment = scope.segment();
     return sessions.exclusive(
-        scope.segment(), () -> secured.erase(who, scope, requestId, clock.instant()));
+        segment,
+        () -> {
+          var now = clock.instant();
+          sessions.erase(segment, now);
+          for (var proposal : dreaming.proposals(segment)) {
+            dreaming.discard(proposal.id());
+          }
+          return secured.erase(who, scope, requestId, now);
+        });
   }
 
   /**

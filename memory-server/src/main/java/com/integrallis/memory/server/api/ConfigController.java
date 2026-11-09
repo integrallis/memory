@@ -271,6 +271,8 @@ public class ConfigController {
     config.put("sessionStagedFailed", String.valueOf(discards.stagedFailed()));
     config.put("sessionStagedAbandoned", String.valueOf(discards.stagedAbandoned()));
     config.put("sessionStagedUnverified", String.valueOf(discards.stagedUnverified()));
+    // Staged memories a segment erasure removed (#300): counted here, never journalled.
+    config.put("sessionStagedErased", String.valueOf(discards.stagedErased()));
     // The embedder's window is handled, not relayed as a refusal (#65): the policy's name and how
     // often it has been hit, so an arm can report what fraction of its texts were pooled.
     var longTexts = memory.longTexts();
