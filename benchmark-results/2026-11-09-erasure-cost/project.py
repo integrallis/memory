@@ -167,12 +167,30 @@ def main():
                 f"| through {tier} | {cum['A'] + oh:.2f} | {cum['B'] + oh:.2f} | USD {(cum['A'] + oh) * rate:.2f} | USD {(cum['B'] + oh) * rate:.2f} | "
                 f"{'yes' if (cum['B'] + oh) * rate <= BUDGET_USD else 'only under A' if (cum['A'] + oh) * rate <= BUDGET_USD else 'no'} |"
             )
+    # Sensitivity: scenario B with every disk bandwidth four times slower than assumed.
+    saved = dict(A)
+    for k in ("write_gb_per_s", "rewrite_gb_per_s", "scan_gb_per_s", "copy_gb_per_s"):
+        A[k] = A[k] / 4
+    slow = 0.0
+    slow_lines = []
+    for tier, cells in TIERS.items():
+        for cell, cand, base, quiet in cells:
+            ps = project(cell, cand, base, quiet, pl, "B")
+            slow += (ps["fixture_s"] + ps["candidate"] + ps["baseline"]) / 3600 * A["margin"]
+            slow_lines.append((tier, slow + A["session_overhead_h"]))
+    A.clear()
+    A.update(saved)
+    cum_lines = [
+        line.rstrip(" |") + f" | {h:.2f} h, USD {h * rate:.2f} |"
+        for line, (_, h) in zip(cum_lines, slow_lines)
+    ]
     lines += [
         "",
-        "Cumulative, one box session (plus overhead):",
+        "Cumulative, one box session (plus overhead); the last column is scenario B with every disk",
+        "bandwidth four times slower than assumed:",
         "",
-        "| run through | hours A | hours B | cost A | cost B | within USD 5 |",
-        "|---|---|---|---|---|---|",
+        "| run through | hours A | hours B | cost A | cost B | within USD 5 (B) | B, disk 4x slower |",
+        "|---|---|---|---|---|---|---|",
         *cum_lines,
         "",
         "## Part 2, #328 overhead (blocked until a prototype exists; scenario B)",
