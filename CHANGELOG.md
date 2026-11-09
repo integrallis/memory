@@ -116,8 +116,8 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     rebuild never brings a removed claim back. The rebuild moved from `TrunkService` into the
     facade, `Memory.rebuildTrunks`, which `TrunkService.rebuild` calls. Like curation, it is refused
     to an agent while agent memories are private; `POST /trunks` runs as the user, so the route is
-    unchanged. `ClaimTrunk.toRecord` is the
-    one place a trunk record and its metadata are built, for both paths. The shorter
+    unchanged. `ClaimTrunk.toRecord` is the one place a trunk record and its metadata are built,
+    for both paths. The shorter
     `ClaimTrunk.compact` overloads now leave removed claims out; the overload taking a predicate
     filters by that predicate only.
   - **No end time from a removed replacement.** A claim closed by a replacement that was later
@@ -128,7 +128,12 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     earliest closing claim whose cause was not removed, the cause found through the claim's
     `causeContentHash` (new `MemoryStore.withContentHash` lookup) or else its `supersededBy`. The
     walk's narration (`ClaimTrunk.narrateClaims`, which now takes the store) uses the same rule; it
-    narrates only claims valid now, so it never printed an end time.
+    narrates only claims valid now, so it never printed an end time. On a removal,
+    `rederiveCiting` also retires and re-writes a current trunk that cites a claim the removed one
+    closed without citing the removed one, which happens when a trunk's claim limit took the
+    earlier value and not its replacement; otherwise that trunk would keep the `[until t]` until the
+    next rebuild. The claims are found in the removed claim's history (new
+    `MemoryStore.withClaimKeyOf` lookup) and through its `supersedes` pointer.
   - **Other surfaces that show such a claim's end** were checked and left unchanged. Record reads
     (`GET /records`, `/records/{id}/versions`, `/memories/{type}/{id}`, the audit routes, the CLI's
     `history`), the projection and the OKF export show `validTo`, the invalidation claims and
@@ -147,8 +152,8 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     rebuild's own instant.
   - **Library changes.** `ClaimTrunk.narrateClaims(store, anchor, claims, asOf)` replaces
     `narrateClaims(anchor, claims, asOf)`. New: `ClaimTrunk.notRemoved`, `shownEnd`,
-    `rederiveCiting` (with `ClaimTrunk.Rederived`), `toRecord`; `MemoryStore.withContentHash`;
-    `Memory.rebuildTrunks`.
+    `rederiveCiting` (with `ClaimTrunk.Rederived`), `toRecord`; `MemoryStore.withContentHash`,
+    `withClaimKeyOf`; `Memory.rebuildTrunks`.
   - Tests: `ClaimTrunkTest` (core), `TrunkForgetSafetyTest` (facade) and
     `TrunkForgetSafetyHttpTest` (server) check trunk ids, `derivedFrom` and text after a delete, a
     forget, a rebuild and an erasure. They also check the end-time rule both ways. The pinned
