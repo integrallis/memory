@@ -1,9 +1,9 @@
 # Asynchronous erasure (#317): what the erase call, the purge pass and its pulse cost
 
 Protocol written and committed before any measured run. Results are added after the run in a
-separate section and change nothing above it. The thresholds below are **proposed**; the owner
-confirms or changes them before the first measured run, by committing `thresholds.json` with
-`"confirmed": true`. `summarize_purge.py` applies no rule until then.
+separate section and change nothing above it. The thresholds below were **confirmed by the owner
+on 2026-11-09, as proposed**, before any measured run (`thresholds.json`, `"confirmed": true`, in
+its own commit).
 
 **History.** The first version of this protocol timed #325's inline design, where every erase call
 rewrote the whole store under the write lock. On 2026-11-09 the owner changed the design, before
@@ -150,7 +150,7 @@ Percentiles are nearest-rank.
 - no failed erase call, probe or background operation; no `aborted`;
 - `open_reembedded == 0`.
 
-## Decision rule (PROPOSED, owner to confirm before data)
+## Decision rule (CONFIRMED by the owner, 2026-11-09)
 
 > **Merge the async purge** if, in the decision cell (10^5 records, 1,000 segments), on the
 > candidate:
