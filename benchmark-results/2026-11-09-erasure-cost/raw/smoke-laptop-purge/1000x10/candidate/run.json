@@ -1,0 +1,276 @@
+{
+  "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+  "mode" : "async purge pulses",
+  "arm" : {
+    "document_store_compact_spi" : true,
+    "kind" : "rewrite (#325)",
+    "encrypting_document_store" : false,
+    "memory_core" : "memory-core-0.0.1-SNAPSHOT.jar",
+    "purge_call" : "com.integrallis.memory.facade.Memory#reindexAll"
+  },
+  "fixture" : {
+    "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+    "records" : 1000,
+    "per_segment" : 10,
+    "segments" : 100,
+    "turns_per_session" : 10,
+    "dim" : 768,
+    "seed" : 1,
+    "embedder" : "synthetic: sha256(text)-seeded Gaussian unit vector, 768 dims",
+    "content" : {
+      "source" : "LongMemEval-S user turns, unique, file order, cycled",
+      "file" : "longmemeval-s.json",
+      "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "unique_turns" : 93931,
+      "mean_bytes" : 248.1233884447094
+    },
+    "timings" : {
+      "records_ms" : 1296,
+      "sessions_ms" : 1581,
+      "vectors_ms" : 1035
+    },
+    "disk" : {
+      "memories_log" : 521018,
+      "sessions_log" : 1916712,
+      "vectors" : 3532701,
+      "total" : 5970431,
+      "vector_generations" : 2
+    },
+    "runtime" : {
+      "java_version" : "25.0.3",
+      "java_vm" : "OpenJDK 64-Bit Server VM",
+      "os" : "Mac OS X 26.6.2",
+      "arch" : "x86_64",
+      "available_processors" : 12,
+      "max_heap_bytes" : 4294967296,
+      "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+    }
+  },
+  "config" : {
+    "pending" : [ 1, 10 ],
+    "reps" : 2,
+    "pulse_order" : [ 1, 10, 10, 1 ],
+    "kept_segments" : 10,
+    "writer_hz" : 0.5,
+    "session_hz" : 5.0,
+    "reader_hz" : 0.5,
+    "probe_delay_ms" : 50,
+    "probe_period_ms" : 200,
+    "quiet_probes" : 10,
+    "gap_s" : 1.0,
+    "min_free_bytes" : 20000000000,
+    "seed" : 1
+  },
+  "runtime" : {
+    "java_version" : "25.0.3",
+    "java_vm" : "OpenJDK 64-Bit Server VM",
+    "os" : "Mac OS X 26.6.2",
+    "arch" : "x86_64",
+    "available_processors" : 12,
+    "max_heap_bytes" : 4294967296,
+    "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+  },
+  "open_ms" : 1178,
+  "open_reembedded" : 0,
+  "disk_before" : {
+    "memories_log" : 521018,
+    "sessions_log" : 1916712,
+    "vectors" : 3532701,
+    "total" : 5971560,
+    "vector_generations" : 2
+  },
+  "pulses" : [ {
+    "pulse" : 0,
+    "pending" : 1,
+    "disk_before_hide" : {
+      "memories_log" : 610172,
+      "sessions_log" : 1970694,
+      "vectors" : 118799231,
+      "total" : 121383066,
+      "vector_generations" : 32
+    },
+    "hide_ns" : [ [ 11465019284, 13145003713 ] ],
+    "hide_failures" : 0,
+    "hidden_immediately" : 1,
+    "disk_after_hide" : {
+      "memories_log" : 527201,
+      "sessions_log" : 435883,
+      "vectors" : 3558585,
+      "total" : 4522798,
+      "vector_generations" : 1
+    },
+    "purge_ok" : true,
+    "purge_t0_ns" : 13149163941,
+    "purge_t1_ns" : 13467585997,
+    "purge_completion" : "0",
+    "disk_after_purge" : {
+      "memories_log" : 538114,
+      "sessions_log" : 450415,
+      "vectors" : 17981979,
+      "total" : 18971637,
+      "vector_generations" : 5
+    }
+  }, {
+    "pulse" : 1,
+    "pending" : 10,
+    "disk_before_hide" : {
+      "memories_log" : 538114,
+      "sessions_log" : 551434,
+      "vectors" : 17981979,
+      "total" : 19072656,
+      "vector_generations" : 5
+    },
+    "hide_ns" : [ [ 15163273093, 15767152473 ], [ 16519521413, 17153046821 ], [ 17474935389, 18829989655 ], [ 18830524531, 19799470452 ], [ 19986003520, 21382913365 ], [ 21406905972, 22556420566 ], [ 22557008261, 23202926121 ], [ 23624859315, 24475218841 ], [ 24475940032, 24818585875 ], [ 24988789306, 25345033375 ] ],
+    "hide_failures" : 0,
+    "hidden_immediately" : 10,
+    "disk_after_hide" : {
+      "memories_log" : 498614,
+      "sessions_log" : 510727,
+      "vectors" : 9925344,
+      "total" : 10935814,
+      "vector_generations" : 3
+    },
+    "purge_ok" : true,
+    "purge_t0_ns" : 25514027788,
+    "purge_t1_ns" : 25917288117,
+    "purge_completion" : "0",
+    "disk_after_purge" : {
+      "memories_log" : 512969,
+      "sessions_log" : 520911,
+      "vectors" : 30197000,
+      "total" : 31232009,
+      "vector_generations" : 9
+    }
+  }, {
+    "pulse" : 2,
+    "pending" : 10,
+    "disk_before_hide" : {
+      "memories_log" : 512969,
+      "sessions_log" : 630518,
+      "vectors" : 30197000,
+      "total" : 31341616,
+      "vector_generations" : 9
+    },
+    "hide_ns" : [ [ 27116789617, 27547582431 ], [ 27711249766, 28210975620 ], [ 28335567376, 28749169711 ], [ 29038614077, 29604229401 ], [ 30183307769, 30751342502 ], [ 30751946217, 31156288071 ], [ 31437759758, 32193663065 ], [ 32194208261, 32748920660 ], [ 33003725303, 33441873876 ], [ 33619201184, 34327396850 ] ],
+    "hide_failures" : 0,
+    "hidden_immediately" : 10,
+    "disk_after_hide" : {
+      "memories_log" : 451025,
+      "sessions_log" : 415397,
+      "vectors" : 2981507,
+      "total" : 3867555,
+      "vector_generations" : 1
+    },
+    "purge_ok" : true,
+    "purge_t0_ns" : 34330589035,
+    "purge_t1_ns" : 34579754987,
+    "purge_completion" : "0",
+    "disk_after_purge" : {
+      "memories_log" : 457098,
+      "sessions_log" : 444553,
+      "vectors" : 9019356,
+      "total" : 9922136,
+      "vector_generations" : 3
+    }
+  }, {
+    "pulse" : 3,
+    "pending" : 1,
+    "disk_before_hide" : {
+      "memories_log" : 463588,
+      "sessions_log" : 545149,
+      "vectors" : 15103514,
+      "total" : 16113380,
+      "vector_generations" : 5
+    },
+    "hide_ns" : [ [ 35764254388, 36366262703 ] ],
+    "hide_failures" : 0,
+    "hidden_immediately" : 1,
+    "disk_after_hide" : {
+      "memories_log" : 451720,
+      "sessions_log" : 435997,
+      "vectors" : 8925115,
+      "total" : 9813961,
+      "vector_generations" : 3
+    },
+    "purge_ok" : true,
+    "purge_t0_ns" : 36553008730,
+    "purge_t1_ns" : 36610392484,
+    "purge_completion" : "0",
+    "disk_after_purge" : {
+      "memories_log" : 461114,
+      "sessions_log" : 441909,
+      "vectors" : 14981846,
+      "total" : 15885998,
+      "vector_generations" : 5
+    }
+  } ],
+  "aborted" : null,
+  "disk_after" : {
+    "memories_log" : 573826,
+    "sessions_log" : 859311,
+    "vectors" : 129573824,
+    "total" : 131008090,
+    "vector_generations" : 39
+  },
+  "ops_failed" : {
+    "memory_write" : 0,
+    "session_write" : 0,
+    "recall" : 0,
+    "probe_memory_write" : 0,
+    "probe_session_write" : 0,
+    "probe_recall" : 0
+  },
+  "residue" : {
+    "markers" : 440,
+    "occurrences" : 0,
+    "files" : { }
+  },
+  "kept_plaintext" : {
+    "markers" : 200,
+    "occurrences" : 6490,
+    "files" : {
+      "memories.log" : 216,
+      "sessions.log" : 100,
+      "vectors/gen-0000000000000164/metadata.bin" : 100,
+      "vectors/gen-0000000000000165/metadata.bin" : 108,
+      "vectors/gen-0000000000000166/metadata.bin" : 108,
+      "vectors/gen-0000000000000167/metadata.bin" : 113,
+      "vectors/gen-0000000000000168/metadata.bin" : 113,
+      "vectors/gen-0000000000000169/metadata.bin" : 113,
+      "vectors/gen-0000000000000170/metadata.bin" : 121,
+      "vectors/gen-0000000000000171/metadata.bin" : 121,
+      "vectors/gen-0000000000000172/metadata.bin" : 126,
+      "vectors/gen-0000000000000173/metadata.bin" : 126,
+      "vectors/gen-0000000000000174/metadata.bin" : 133,
+      "vectors/gen-0000000000000175/metadata.bin" : 133,
+      "vectors/gen-0000000000000176/metadata.bin" : 139,
+      "vectors/gen-0000000000000177/metadata.bin" : 139,
+      "vectors/gen-0000000000000178/metadata.bin" : 145,
+      "vectors/gen-0000000000000179/metadata.bin" : 145,
+      "vectors/gen-0000000000000180/metadata.bin" : 151,
+      "vectors/gen-0000000000000181/metadata.bin" : 151,
+      "vectors/gen-0000000000000182/metadata.bin" : 156,
+      "vectors/gen-0000000000000183/metadata.bin" : 156,
+      "vectors/gen-0000000000000184/metadata.bin" : 161,
+      "vectors/gen-0000000000000185/metadata.bin" : 161,
+      "vectors/gen-0000000000000186/metadata.bin" : 169,
+      "vectors/gen-0000000000000187/metadata.bin" : 169,
+      "vectors/gen-0000000000000188/metadata.bin" : 175,
+      "vectors/gen-0000000000000189/metadata.bin" : 176,
+      "vectors/gen-0000000000000190/metadata.bin" : 181,
+      "vectors/gen-0000000000000191/metadata.bin" : 181,
+      "vectors/gen-0000000000000192/metadata.bin" : 187,
+      "vectors/gen-0000000000000193/metadata.bin" : 187,
+      "vectors/gen-0000000000000194/metadata.bin" : 194,
+      "vectors/gen-0000000000000195/metadata.bin" : 194,
+      "vectors/gen-0000000000000196/metadata.bin" : 199,
+      "vectors/gen-0000000000000197/metadata.bin" : 199,
+      "vectors/gen-0000000000000198/metadata.bin" : 204,
+      "vectors/gen-0000000000000199/metadata.bin" : 204,
+      "vectors/gen-0000000000000200/metadata.bin" : 210,
+      "vectors/gen-0000000000000201/metadata.bin" : 210,
+      "vectors/gen-0000000000000202/metadata.bin" : 216
+    }
+  },
+  "wall_ms" : 50949
+}

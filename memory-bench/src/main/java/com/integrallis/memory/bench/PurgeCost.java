@@ -268,7 +268,9 @@ final class PurgeCost {
         var prober =
             new Thread(
                 () -> {
-                  while (running.get()) {
+                  // At least one round, so a purge shorter than a round, and an arm with no purge,
+                  // still have a probe sample for the pulse.
+                  do {
                     var began = System.nanoTime();
                     try {
                       for (var probe :
@@ -280,16 +282,15 @@ final class PurgeCost {
                       return;
                     }
                     var rest = probePeriodMs * 1_000_000L - (System.nanoTime() - began);
-                    if (rest > 0) {
+                    if (rest > 0 && running.get()) {
                       java.util.concurrent.locks.LockSupport.parkNanos(rest);
                     }
-                  }
+                  } while (running.get());
                 },
                 "purge-prober");
         prober.setDaemon(true);
         var t0 = System.nanoTime();
         prober.start();
-        // The first probe round goes out with the purge, so a short purge still has one.
         String completion;
         try {
           completion =
