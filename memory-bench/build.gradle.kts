@@ -500,3 +500,12 @@ tasks.register<JavaExec>("indexScaleReplay") {
         "$embeddings/w0.1-2026-11-01/gemma-300m-shard-b2.vec",
     )
 }
+
+// #339: vector generations and bytes per memory operation on the persistent route, with every
+// recall's ranking recorded. Protocol: benchmark-results/2026-11-09-vector-commit-cadence/README.md.
+tasks.register<JavaExec>("vectorCommitCadence") {
+    group = "application"
+    description = "Measures vector generations and bytes per memory operation on the persistent route."
+    mainClass.set("com.integrallis.memory.bench.VectorCommitCadence")
+    classpath = sourceSets["main"].runtimeClasspath
+}

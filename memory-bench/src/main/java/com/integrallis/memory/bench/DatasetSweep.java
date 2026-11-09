@@ -377,7 +377,7 @@ public final class DatasetSweep {
     }
   }
 
-  private static EvalSet load(String key, Path file, int limit) {
+  static EvalSet load(String key, Path file, int limit) {
     return switch (key) {
       case "musique" -> MusiqueEvalSet.load(file, limit);
       case "longmemeval-s" ->
