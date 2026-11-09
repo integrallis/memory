@@ -1,0 +1,961 @@
+{
+  "tier": "smoke",
+  "machine": "recorded=2026-11-09T15:20:00Z\n--- uname (no host name)\nDarwin 25.6.0 Darwin Kernel Version 25.6.0: Fri Jul 31 19:11:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_X86_64 x86_64\n--- cpu\nIntel(R) Core(TM) i7-9750H CPU @ 2.60GHz\n6\n12\n--- memory\n34359738368\n--- disk under WORK\nFilesystem Size Used Avail Capacity\n/dev/disk1s2 932Gi 648Gi 251Gi 73%\n/dev/disk1s1s1 on / (apfs, sealed, local, read-only, journaled)\n--- java\nopenjdk version \"25.0.3\" 2026-04-21 LTS\nOpenJDK Runtime Environment Temurin-25.0.3+9 (build 25.0.3+9-LTS)\nOpenJDK 64-Bit Server VM Temurin-25.0.3+9 (build 25.0.3+9-LTS, mixed mode)\n--- bundle\nprepared=2026-11-09T15:19:56Z\nrewrite_commit=3067d251422dc17eb17dcdefe20fa08c6056d547\nbaseline_commit=76e8a92eb294711edd27a87fbd0cfe592bbb1c15\nrunner_sha256=c953185f23bea4a2cd7ca4d73db778d7071df331763800869200347e62515a27\nbaseline.memory-core=memory-core-0.0.1-SNAPSHOT.jar sha256=915d95c8d78e414190e76f619cb3d0d715d3c103346af59dc810ed334a3dad04\nbaseline.memory-store-embedded=memory-store-embedded-0.0.1-SNAPSHOT.jar sha256=70cce00080858a4a52f6bb33e677834b2a0c52611dd81c407e9d82035332fd65\nbaseline.memory-store-vectors=memory-store-vectors-0.0.1-SNAPSHOT.jar sha256=82b7e50a3581fec642950558061c320fac0c49f96a87cdb28d79bf5961257c2d\nbaseline.memory-facade=memory-facade-0.0.1-SNAPSHOT.jar sha256=30b44898914be786ecc6c941806d70f74674065e7db4c71e14baff371cbc9939\nbaseline.memory-bench=memory-bench-0.0.1-SNAPSHOT.jar sha256=af4a29d179e2882623e3de5d5b86c695022d028f0ef42a597fd3e004add012d3\nrewrite.memory-core=memory-core-0.0.1-SNAPSHOT.jar sha256=4f8f8d294a4826120d2d85a12556601df81a9c53fcd7594f105dd39e644504c0\nrewrite.memory-store-embedded=memory-store-embedded-0.0.1-SNAPSHOT.jar sha256=dea4b49b9be1c85b92b086daec211055e626a17d0b789a26462d6fceea342b3e\nrewrite.memory-store-vectors=memory-store-vectors-0.0.1-SNAPSHOT.jar sha256=c0fa6d09aa83e7f8546efb118c0f7dfc8d4873e183e1b51c3883cf13cb9da24c\nrewrite.memory-facade=memory-facade-0.0.1-SNAPSHOT.jar sha256=18aa9a7fa38f9ea9d86a07a6457cdad1c103511f82ccd161973d97d82eb09e53\nrewrite.memory-bench=memory-bench-0.0.1-SNAPSHOT.jar sha256=ee8e8147abb4d4d35c70750c810cb8b02a9492e3dbdca7014f2689f05c768153\n--- hetzner metadata (empty off-box)\n",
+  "cells": {
+    "1000x10": {
+      "baseline": {
+        "erasures": 20,
+        "erasures_failed": 0,
+        "erasure_ms": {
+          "p50": 311.282,
+          "p95": 492.097,
+          "max": 532.058
+        },
+        "records_erased_per_erasure": [
+          10
+        ],
+        "gc_ms_during_erasures": 0,
+        "ops_failed": {
+          "memory_write": 0,
+          "session_write": 0,
+          "recall": 0
+        },
+        "stall_ms": {
+          "memory_write": {
+            "p50": 511.806,
+            "p95": 555.364,
+            "max": 560.059,
+            "excess_over_quiet_p95": {
+              "p50": 46.938,
+              "p95": 90.497
+            },
+            "erasures_with_an_overlapping_op": 20,
+            "samples": 20
+          },
+          "session_write": {
+            "p50": 17.365,
+            "p95": 29.251,
+            "max": 34.042,
+            "excess_over_quiet_p95": {
+              "p50": 0.0,
+              "p95": 6.593
+            },
+            "erasures_with_an_overlapping_op": 20,
+            "samples": 20
+          },
+          "recall": {
+            "p50": 504.446,
+            "p95": 567.398,
+            "max": 635.239,
+            "excess_over_quiet_p95": {
+              "p50": 41.444,
+              "p95": 104.396
+            },
+            "erasures_with_an_overlapping_op": 20,
+            "samples": 20
+          }
+        },
+        "quiet_ms": {
+          "memory_write": {
+            "n": 95,
+            "p50": 332.403,
+            "p95": 464.868,
+            "achieved_hz": 2.888
+          },
+          "session_write": {
+            "n": 401,
+            "p50": 7.237,
+            "p95": 22.658,
+            "achieved_hz": 10.019
+          },
+          "recall": {
+            "n": 103,
+            "p50": 333.307,
+            "p95": 463.002,
+            "achieved_hz": 2.857
+          }
+        },
+        "saturated": [
+          "memory_write",
+          "recall"
+        ],
+        "recall_during_erasure_ms": {
+          "n": 32,
+          "p50": 392.627,
+          "p95": 567.398
+        },
+        "disk_bytes": {
+          "memories_log": {
+            "before": 521018,
+            "after": 1430374
+          },
+          "sessions_log": {
+            "before": 1916712,
+            "after": 4622756
+          },
+          "vectors": {
+            "before": 3532701,
+            "after": 1472638434
+          },
+          "total": {
+            "before": 5971558,
+            "after": 1478692691
+          },
+          "vector_generations": {
+            "before": 2,
+            "after": 304
+          }
+        },
+        "residue_occurrences": 43000,
+        "residue_files": {
+          "memories.log": 200,
+          "sessions.log": 1100,
+          "vectors/gen-0000000000000001/metadata.bin": 200,
+          "vectors/gen-0000000000000002/metadata.bin": 200,
+          "vectors/gen-0000000000000003/metadata.bin": 200,
+          "vectors/gen-0000000000000004/metadata.bin": 200,
+          "vectors/gen-0000000000000005/metadata.bin": 200,
+          "vectors/gen-0000000000000006/metadata.bin": 200,
+          "vectors/gen-0000000000000007/metadata.bin": 200,
+          "vectors/gen-0000000000000008/metadata.bin": 200,
+          "vectors/gen-0000000000000009/metadata.bin": 200,
+          "vectors/gen-0000000000000010/metadata.bin": 200,
+          "vectors/gen-0000000000000011/metadata.bin": 200,
+          "vectors/gen-0000000000000012/metadata.bin": 200,
+          "vectors/gen-0000000000000013/metadata.bin": 200,
+          "vectors/gen-0000000000000014/metadata.bin": 200,
+          "vectors/gen-0000000000000015/metadata.bin": 200,
+          "vectors/gen-0000000000000016/metadata.bin": 200,
+          "vectors/gen-0000000000000017/metadata.bin": 200,
+          "vectors/gen-0000000000000018/metadata.bin": 200,
+          "vectors/gen-0000000000000019/metadata.bin": 200,
+          "vectors/gen-0000000000000020/metadata.bin": 200,
+          "vectors/gen-0000000000000021/metadata.bin": 200,
+          "vectors/gen-0000000000000022/metadata.bin": 200,
+          "vectors/gen-0000000000000023/metadata.bin": 200,
+          "vectors/gen-0000000000000024/metadata.bin": 200,
+          "vectors/gen-0000000000000025/metadata.bin": 200,
+          "vectors/gen-0000000000000026/metadata.bin": 200,
+          "vectors/gen-0000000000000027/metadata.bin": 200,
+          "vectors/gen-0000000000000028/metadata.bin": 200,
+          "vectors/gen-0000000000000029/metadata.bin": 200,
+          "vectors/gen-0000000000000030/metadata.bin": 200,
+          "vectors/gen-0000000000000031/metadata.bin": 200,
+          "vectors/gen-0000000000000032/metadata.bin": 200,
+          "vectors/gen-0000000000000033/metadata.bin": 200,
+          "vectors/gen-0000000000000034/metadata.bin": 200,
+          "vectors/gen-0000000000000035/metadata.bin": 200,
+          "vectors/gen-0000000000000036/metadata.bin": 200,
+          "vectors/gen-0000000000000037/metadata.bin": 200,
+          "vectors/gen-0000000000000038/metadata.bin": 200,
+          "vectors/gen-0000000000000039/metadata.bin": 200,
+          "vectors/gen-0000000000000040/metadata.bin": 200,
+          "vectors/gen-0000000000000041/metadata.bin": 200,
+          "vectors/gen-0000000000000042/metadata.bin": 200,
+          "vectors/gen-0000000000000043/metadata.bin": 200,
+          "vectors/gen-0000000000000044/metadata.bin": 200,
+          "vectors/gen-0000000000000045/metadata.bin": 200,
+          "vectors/gen-0000000000000046/metadata.bin": 200,
+          "vectors/gen-0000000000000047/metadata.bin": 200,
+          "vectors/gen-0000000000000048/metadata.bin": 200,
+          "vectors/gen-0000000000000049/metadata.bin": 200,
+          "vectors/gen-0000000000000050/metadata.bin": 200,
+          "vectors/gen-0000000000000051/metadata.bin": 200,
+          "vectors/gen-0000000000000052/metadata.bin": 200,
+          "vectors/gen-0000000000000053/metadata.bin": 200,
+          "vectors/gen-0000000000000054/metadata.bin": 200,
+          "vectors/gen-0000000000000055/metadata.bin": 200,
+          "vectors/gen-0000000000000056/metadata.bin": 200,
+          "vectors/gen-0000000000000057/metadata.bin": 200,
+          "vectors/gen-0000000000000058/metadata.bin": 200,
+          "vectors/gen-0000000000000059/metadata.bin": 200,
+          "vectors/gen-0000000000000060/metadata.bin": 200,
+          "vectors/gen-0000000000000061/metadata.bin": 200,
+          "vectors/gen-0000000000000062/metadata.bin": 200,
+          "vectors/gen-0000000000000063/metadata.bin": 200,
+          "vectors/gen-0000000000000064/metadata.bin": 200,
+          "vectors/gen-0000000000000065/metadata.bin": 200,
+          "vectors/gen-0000000000000066/metadata.bin": 200,
+          "vectors/gen-0000000000000067/metadata.bin": 200,
+          "vectors/gen-0000000000000068/metadata.bin": 200,
+          "vectors/gen-0000000000000069/metadata.bin": 200,
+          "vectors/gen-0000000000000070/metadata.bin": 200,
+          "vectors/gen-0000000000000071/metadata.bin": 200,
+          "vectors/gen-0000000000000072/metadata.bin": 200,
+          "vectors/gen-0000000000000073/metadata.bin": 200,
+          "vectors/gen-0000000000000074/metadata.bin": 200,
+          "vectors/gen-0000000000000075/metadata.bin": 200,
+          "vectors/gen-0000000000000076/metadata.bin": 200,
+          "vectors/gen-0000000000000077/metadata.bin": 200,
+          "vectors/gen-0000000000000078/metadata.bin": 200,
+          "vectors/gen-0000000000000079/metadata.bin": 200,
+          "vectors/gen-0000000000000080/metadata.bin": 200,
+          "vectors/gen-0000000000000081/metadata.bin": 200,
+          "vectors/gen-0000000000000082/metadata.bin": 200,
+          "vectors/gen-0000000000000083/metadata.bin": 200,
+          "vectors/gen-0000000000000084/metadata.bin": 200,
+          "vectors/gen-0000000000000085/metadata.bin": 200,
+          "vectors/gen-0000000000000086/metadata.bin": 200,
+          "vectors/gen-0000000000000087/metadata.bin": 200,
+          "vectors/gen-0000000000000088/metadata.bin": 200,
+          "vectors/gen-0000000000000089/metadata.bin": 200,
+          "vectors/gen-0000000000000090/metadata.bin": 200,
+          "vectors/gen-0000000000000091/metadata.bin": 200,
+          "vectors/gen-0000000000000092/metadata.bin": 200,
+          "vectors/gen-0000000000000093/metadata.bin": 200,
+          "vectors/gen-0000000000000094/metadata.bin": 200,
+          "vectors/gen-0000000000000095/metadata.bin": 200,
+          "vectors/gen-0000000000000096/metadata.bin": 200,
+          "vectors/gen-0000000000000097/metadata.bin": 200,
+          "vectors/gen-0000000000000098/metadata.bin": 200,
+          "vectors/gen-0000000000000099/metadata.bin": 200,
+          "vectors/gen-0000000000000100/metadata.bin": 200,
+          "vectors/gen-0000000000000101/metadata.bin": 200,
+          "vectors/gen-0000000000000102/metadata.bin": 200,
+          "vectors/gen-0000000000000103/metadata.bin": 200,
+          "vectors/gen-0000000000000104/metadata.bin": 200,
+          "vectors/gen-0000000000000105/metadata.bin": 200,
+          "vectors/gen-0000000000000106/metadata.bin": 200,
+          "vectors/gen-0000000000000107/metadata.bin": 200,
+          "vectors/gen-0000000000000108/metadata.bin": 200,
+          "vectors/gen-0000000000000109/metadata.bin": 200,
+          "vectors/gen-0000000000000110/metadata.bin": 200,
+          "vectors/gen-0000000000000111/metadata.bin": 200,
+          "vectors/gen-0000000000000112/metadata.bin": 200,
+          "vectors/gen-0000000000000113/metadata.bin": 200,
+          "vectors/gen-0000000000000114/metadata.bin": 200,
+          "vectors/gen-0000000000000115/metadata.bin": 200,
+          "vectors/gen-0000000000000116/metadata.bin": 200,
+          "vectors/gen-0000000000000117/metadata.bin": 200,
+          "vectors/gen-0000000000000118/metadata.bin": 200,
+          "vectors/gen-0000000000000119/metadata.bin": 200,
+          "vectors/gen-0000000000000120/metadata.bin": 200,
+          "vectors/gen-0000000000000121/metadata.bin": 200,
+          "vectors/gen-0000000000000122/metadata.bin": 200,
+          "vectors/gen-0000000000000123/metadata.bin": 200,
+          "vectors/gen-0000000000000124/metadata.bin": 200,
+          "vectors/gen-0000000000000125/metadata.bin": 200,
+          "vectors/gen-0000000000000126/metadata.bin": 200,
+          "vectors/gen-0000000000000127/metadata.bin": 200,
+          "vectors/gen-0000000000000128/metadata.bin": 200,
+          "vectors/gen-0000000000000129/metadata.bin": 200,
+          "vectors/gen-0000000000000130/metadata.bin": 200,
+          "vectors/gen-0000000000000131/metadata.bin": 200,
+          "vectors/gen-0000000000000132/metadata.bin": 200,
+          "vectors/gen-0000000000000133/metadata.bin": 200,
+          "vectors/gen-0000000000000134/metadata.bin": 200,
+          "vectors/gen-0000000000000135/metadata.bin": 200,
+          "vectors/gen-0000000000000136/metadata.bin": 200,
+          "vectors/gen-0000000000000137/metadata.bin": 200,
+          "vectors/gen-0000000000000138/metadata.bin": 200,
+          "vectors/gen-0000000000000139/metadata.bin": 200,
+          "vectors/gen-0000000000000140/metadata.bin": 200,
+          "vectors/gen-0000000000000141/metadata.bin": 200,
+          "vectors/gen-0000000000000142/metadata.bin": 200,
+          "vectors/gen-0000000000000143/metadata.bin": 200,
+          "vectors/gen-0000000000000144/metadata.bin": 200,
+          "vectors/gen-0000000000000145/metadata.bin": 200,
+          "vectors/gen-0000000000000146/metadata.bin": 200,
+          "vectors/gen-0000000000000147/metadata.bin": 200,
+          "vectors/gen-0000000000000148/metadata.bin": 200,
+          "vectors/gen-0000000000000149/metadata.bin": 200,
+          "vectors/gen-0000000000000150/metadata.bin": 200,
+          "vectors/gen-0000000000000151/metadata.bin": 200,
+          "vectors/gen-0000000000000152/metadata.bin": 200,
+          "vectors/gen-0000000000000153/metadata.bin": 200,
+          "vectors/gen-0000000000000154/metadata.bin": 200,
+          "vectors/gen-0000000000000155/metadata.bin": 200,
+          "vectors/gen-0000000000000156/metadata.bin": 200,
+          "vectors/gen-0000000000000157/metadata.bin": 200,
+          "vectors/gen-0000000000000158/metadata.bin": 200,
+          "vectors/gen-0000000000000159/metadata.bin": 200,
+          "vectors/gen-0000000000000160/metadata.bin": 200,
+          "vectors/gen-0000000000000161/metadata.bin": 200,
+          "vectors/gen-0000000000000162/metadata.bin": 200,
+          "vectors/gen-0000000000000163/metadata.bin": 200,
+          "vectors/gen-0000000000000164/metadata.bin": 200,
+          "vectors/gen-0000000000000165/metadata.bin": 200,
+          "vectors/gen-0000000000000166/metadata.bin": 200,
+          "vectors/gen-0000000000000167/metadata.bin": 200,
+          "vectors/gen-0000000000000168/metadata.bin": 200,
+          "vectors/gen-0000000000000169/metadata.bin": 200,
+          "vectors/gen-0000000000000170/metadata.bin": 200,
+          "vectors/gen-0000000000000171/metadata.bin": 200,
+          "vectors/gen-0000000000000172/metadata.bin": 200,
+          "vectors/gen-0000000000000173/metadata.bin": 200,
+          "vectors/gen-0000000000000174/metadata.bin": 200,
+          "vectors/gen-0000000000000175/metadata.bin": 200,
+          "vectors/gen-0000000000000176/metadata.bin": 200,
+          "vectors/gen-0000000000000177/metadata.bin": 200,
+          "vectors/gen-0000000000000178/metadata.bin": 50,
+          "vectors/gen-0000000000000179/metadata.bin": 50,
+          "vectors/gen-0000000000000180/metadata.bin": 50,
+          "vectors/gen-0000000000000181/metadata.bin": 50,
+          "vectors/gen-0000000000000182/metadata.bin": 50,
+          "vectors/gen-0000000000000183/metadata.bin": 50,
+          "vectors/gen-0000000000000184/metadata.bin": 50,
+          "vectors/gen-0000000000000185/metadata.bin": 50,
+          "vectors/gen-0000000000000186/metadata.bin": 50,
+          "vectors/gen-0000000000000187/metadata.bin": 50,
+          "vectors/gen-0000000000000188/metadata.bin": 50,
+          "vectors/gen-0000000000000189/metadata.bin": 50,
+          "vectors/gen-0000000000000190/metadata.bin": 50,
+          "vectors/gen-0000000000000191/metadata.bin": 50,
+          "vectors/gen-0000000000000192/metadata.bin": 50,
+          "vectors/gen-0000000000000193/metadata.bin": 50,
+          "vectors/gen-0000000000000194/metadata.bin": 50,
+          "vectors/gen-0000000000000195/metadata.bin": 50,
+          "vectors/gen-0000000000000196/metadata.bin": 50,
+          "vectors/gen-0000000000000197/metadata.bin": 50,
+          "vectors/gen-0000000000000198/metadata.bin": 50,
+          "vectors/gen-0000000000000199/metadata.bin": 50,
+          "vectors/gen-0000000000000200/metadata.bin": 50,
+          "vectors/gen-0000000000000201/metadata.bin": 50,
+          "vectors/gen-0000000000000202/metadata.bin": 50,
+          "vectors/gen-0000000000000203/metadata.bin": 50,
+          "vectors/gen-0000000000000204/metadata.bin": 50,
+          "vectors/gen-0000000000000205/metadata.bin": 50,
+          "vectors/gen-0000000000000206/metadata.bin": 50,
+          "vectors/gen-0000000000000207/metadata.bin": 50,
+          "vectors/gen-0000000000000208/metadata.bin": 50,
+          "vectors/gen-0000000000000209/metadata.bin": 50,
+          "vectors/gen-0000000000000210/metadata.bin": 50,
+          "vectors/gen-0000000000000211/metadata.bin": 50,
+          "vectors/gen-0000000000000212/metadata.bin": 50,
+          "vectors/gen-0000000000000213/metadata.bin": 50,
+          "vectors/gen-0000000000000214/metadata.bin": 50,
+          "vectors/gen-0000000000000215/metadata.bin": 50,
+          "vectors/gen-0000000000000216/metadata.bin": 50,
+          "vectors/gen-0000000000000217/metadata.bin": 50,
+          "vectors/gen-0000000000000218/metadata.bin": 50,
+          "vectors/gen-0000000000000219/metadata.bin": 50,
+          "vectors/gen-0000000000000220/metadata.bin": 50,
+          "vectors/gen-0000000000000221/metadata.bin": 50,
+          "vectors/gen-0000000000000222/metadata.bin": 50,
+          "vectors/gen-0000000000000223/metadata.bin": 50,
+          "vectors/gen-0000000000000224/metadata.bin": 50,
+          "vectors/gen-0000000000000225/metadata.bin": 50,
+          "vectors/gen-0000000000000226/metadata.bin": 50,
+          "vectors/gen-0000000000000227/metadata.bin": 50,
+          "vectors/gen-0000000000000228/metadata.bin": 50,
+          "vectors/gen-0000000000000229/metadata.bin": 50,
+          "vectors/gen-0000000000000230/metadata.bin": 50,
+          "vectors/gen-0000000000000231/metadata.bin": 50,
+          "vectors/gen-0000000000000232/metadata.bin": 50,
+          "vectors/gen-0000000000000233/metadata.bin": 50,
+          "vectors/gen-0000000000000234/metadata.bin": 50,
+          "vectors/gen-0000000000000235/metadata.bin": 50,
+          "vectors/gen-0000000000000236/metadata.bin": 50,
+          "vectors/gen-0000000000000237/metadata.bin": 50,
+          "vectors/gen-0000000000000238/metadata.bin": 50,
+          "vectors/gen-0000000000000239/metadata.bin": 50,
+          "vectors/gen-0000000000000240/metadata.bin": 50,
+          "vectors/gen-0000000000000241/metadata.bin": 50,
+          "vectors/gen-0000000000000242/metadata.bin": 50,
+          "vectors/gen-0000000000000243/metadata.bin": 50,
+          "vectors/gen-0000000000000244/metadata.bin": 50,
+          "vectors/gen-0000000000000245/metadata.bin": 50,
+          "vectors/gen-0000000000000246/metadata.bin": 50,
+          "vectors/gen-0000000000000247/metadata.bin": 50,
+          "vectors/gen-0000000000000248/metadata.bin": 50,
+          "vectors/gen-0000000000000249/metadata.bin": 50,
+          "vectors/gen-0000000000000250/metadata.bin": 50,
+          "vectors/gen-0000000000000251/metadata.bin": 50,
+          "vectors/gen-0000000000000252/metadata.bin": 50,
+          "vectors/gen-0000000000000253/metadata.bin": 50,
+          "vectors/gen-0000000000000254/metadata.bin": 50,
+          "vectors/gen-0000000000000255/metadata.bin": 50,
+          "vectors/gen-0000000000000256/metadata.bin": 50,
+          "vectors/gen-0000000000000257/metadata.bin": 50,
+          "vectors/gen-0000000000000258/metadata.bin": 50,
+          "vectors/gen-0000000000000259/metadata.bin": 50,
+          "vectors/gen-0000000000000260/metadata.bin": 50,
+          "vectors/gen-0000000000000261/metadata.bin": 50,
+          "vectors/gen-0000000000000262/metadata.bin": 50,
+          "vectors/gen-0000000000000263/metadata.bin": 50,
+          "vectors/gen-0000000000000264/metadata.bin": 50,
+          "vectors/gen-0000000000000265/metadata.bin": 50,
+          "vectors/gen-0000000000000266/metadata.bin": 50,
+          "vectors/gen-0000000000000267/metadata.bin": 50,
+          "vectors/gen-0000000000000268/metadata.bin": 50,
+          "vectors/gen-0000000000000269/metadata.bin": 50,
+          "vectors/gen-0000000000000270/metadata.bin": 50,
+          "vectors/gen-0000000000000271/metadata.bin": 50,
+          "vectors/gen-0000000000000272/metadata.bin": 50,
+          "vectors/gen-0000000000000273/metadata.bin": 50,
+          "vectors/gen-0000000000000274/metadata.bin": 50,
+          "vectors/gen-0000000000000275/metadata.bin": 50,
+          "vectors/gen-0000000000000276/metadata.bin": 50,
+          "vectors/gen-0000000000000277/metadata.bin": 50,
+          "vectors/gen-0000000000000278/metadata.bin": 50,
+          "vectors/gen-0000000000000279/metadata.bin": 50,
+          "vectors/gen-0000000000000280/metadata.bin": 50,
+          "vectors/gen-0000000000000281/metadata.bin": 50,
+          "vectors/gen-0000000000000282/metadata.bin": 50,
+          "vectors/gen-0000000000000283/metadata.bin": 50,
+          "vectors/gen-0000000000000284/metadata.bin": 50,
+          "vectors/gen-0000000000000285/metadata.bin": 50,
+          "vectors/gen-0000000000000286/metadata.bin": 50,
+          "vectors/gen-0000000000000287/metadata.bin": 50,
+          "vectors/gen-0000000000000288/metadata.bin": 50,
+          "vectors/gen-0000000000000289/metadata.bin": 50,
+          "vectors/gen-0000000000000290/metadata.bin": 50,
+          "vectors/gen-0000000000000291/metadata.bin": 50,
+          "vectors/gen-0000000000000292/metadata.bin": 50,
+          "vectors/gen-0000000000000293/metadata.bin": 50,
+          "vectors/gen-0000000000000294/metadata.bin": 50,
+          "vectors/gen-0000000000000295/metadata.bin": 50,
+          "vectors/gen-0000000000000296/metadata.bin": 50,
+          "vectors/gen-0000000000000297/metadata.bin": 50,
+          "vectors/gen-0000000000000298/metadata.bin": 50,
+          "vectors/gen-0000000000000299/metadata.bin": 50,
+          "vectors/gen-0000000000000300/metadata.bin": 50,
+          "vectors/gen-0000000000000301/metadata.bin": 50,
+          "vectors/gen-0000000000000302/metadata.bin": 50,
+          "vectors/gen-0000000000000303/metadata.bin": 50
+        },
+        "open_ms": 447,
+        "open_reembedded": 0,
+        "aborted": null,
+        "erasures_planned": 20,
+        "arm_identity": "baseline (no compaction on erasure)",
+        "load_after_last_erasure_ms": 11403.364
+      },
+      "fixture": {
+        "records": 1000,
+        "per_segment": 10,
+        "segments": 100,
+        "turns_per_session": 10,
+        "dim": 768,
+        "timings": {
+          "records_ms": 420,
+          "sessions_ms": 652,
+          "vectors_ms": 1030
+        },
+        "disk": {
+          "memories_log": 521018,
+          "sessions_log": 1916712,
+          "vectors": 3532701,
+          "total": 5970431,
+          "vector_generations": 2
+        }
+      },
+      "rewrite": {
+        "erasures": 20,
+        "erasures_failed": 0,
+        "erasure_ms": {
+          "p50": 1099.335,
+          "p95": 1255.086,
+          "max": 1276.866
+        },
+        "records_erased_per_erasure": [
+          10
+        ],
+        "gc_ms_during_erasures": 0,
+        "ops_failed": {
+          "memory_write": 0,
+          "session_write": 0,
+          "recall": 0
+        },
+        "stall_ms": {
+          "memory_write": {
+            "p50": 1009.708,
+            "p95": 1163.034,
+            "max": 1241.234,
+            "excess_over_quiet_p95": {
+              "p50": 572.194,
+              "p95": 725.52
+            },
+            "erasures_with_an_overlapping_op": 20,
+            "samples": 20
+          },
+          "session_write": {
+            "p50": 107.105,
+            "p95": 367.814,
+            "max": 406.635,
+            "excess_over_quiet_p95": {
+              "p50": 81.0,
+              "p95": 341.71
+            },
+            "erasures_with_an_overlapping_op": 20,
+            "samples": 20
+          },
+          "recall": {
+            "p50": 1004.959,
+            "p95": 1201.515,
+            "max": 1276.44,
+            "excess_over_quiet_p95": {
+              "p50": 563.971,
+              "p95": 760.526
+            },
+            "erasures_with_an_overlapping_op": 20,
+            "samples": 20
+          }
+        },
+        "quiet_ms": {
+          "memory_write": {
+            "n": 85,
+            "p50": 362.993,
+            "p95": 437.514,
+            "achieved_hz": 2.164
+          },
+          "session_write": {
+            "n": 389,
+            "p50": 8.667,
+            "p95": 26.104,
+            "achieved_hz": 9.781
+          },
+          "recall": {
+            "n": 78,
+            "p50": 359.655,
+            "p95": 440.988,
+            "achieved_hz": 2.126
+          }
+        },
+        "saturated": [
+          "memory_write",
+          "recall"
+        ],
+        "recall_during_erasure_ms": {
+          "n": 52,
+          "p50": 425.766,
+          "p95": 1174.879
+        },
+        "disk_bytes": {
+          "memories_log": {
+            "before": 521018,
+            "after": 688305
+          },
+          "sessions_log": {
+            "before": 1916712,
+            "after": 982028
+          },
+          "vectors": {
+            "before": 3532701,
+            "after": 239562943
+          },
+          "total": {
+            "before": 5971558,
+            "after": 241234403
+          },
+          "vector_generations": {
+            "before": 2,
+            "after": 63
+          }
+        },
+        "residue_occurrences": 0,
+        "residue_files": {},
+        "open_ms": 768,
+        "open_reembedded": 0,
+        "aborted": null,
+        "erasures_planned": 20,
+        "arm_identity": "rewrite (#325)",
+        "load_after_last_erasure_ms": 11269.323
+      }
+    },
+    "1000x100": {
+      "baseline": {
+        "erasures": 8,
+        "erasures_failed": 0,
+        "erasure_ms": {
+          "p50": 530.453,
+          "p95": 649.224,
+          "max": 649.224
+        },
+        "records_erased_per_erasure": [
+          100
+        ],
+        "gc_ms_during_erasures": 0,
+        "ops_failed": {
+          "memory_write": 0,
+          "session_write": 0,
+          "recall": 0
+        },
+        "stall_ms": {
+          "memory_write": {
+            "p50": 660.01,
+            "p95": 880.823,
+            "max": 880.823,
+            "excess_over_quiet_p95": {
+              "p50": 228.084,
+              "p95": 448.897
+            },
+            "erasures_with_an_overlapping_op": 8,
+            "samples": 8
+          },
+          "session_write": {
+            "p50": 16.832,
+            "p95": 32.742,
+            "max": 32.742,
+            "excess_over_quiet_p95": {
+              "p50": 0.0,
+              "p95": 6.683
+            },
+            "erasures_with_an_overlapping_op": 8,
+            "samples": 8
+          },
+          "recall": {
+            "p50": 350.447,
+            "p95": 704.839,
+            "max": 704.839,
+            "excess_over_quiet_p95": {
+              "p50": 0.0,
+              "p95": 217.365
+            },
+            "erasures_with_an_overlapping_op": 8,
+            "samples": 8
+          }
+        },
+        "quiet_ms": {
+          "memory_write": {
+            "n": 67,
+            "p50": 335.349,
+            "p95": 431.926,
+            "achieved_hz": 2.721
+          },
+          "session_write": {
+            "n": 266,
+            "p50": 8.53,
+            "p95": 26.06,
+            "achieved_hz": 10.018
+          },
+          "recall": {
+            "n": 67,
+            "p50": 347.514,
+            "p95": 487.474,
+            "achieved_hz": 2.766
+          }
+        },
+        "saturated": [
+          "memory_write",
+          "recall"
+        ],
+        "recall_during_erasure_ms": {
+          "n": 19,
+          "p50": 327.666,
+          "p95": 704.839
+        },
+        "disk_bytes": {
+          "memories_log": {
+            "before": 521018,
+            "after": 1133831
+          },
+          "sessions_log": {
+            "before": 170082,
+            "after": 2111414
+          },
+          "vectors": {
+            "before": 3532701,
+            "after": 554008927
+          },
+          "total": {
+            "before": 4224926,
+            "after": 557255297
+          },
+          "vector_generations": {
+            "before": 2,
+            "after": 191
+          }
+        },
+        "residue_occurrences": 85395,
+        "residue_files": {
+          "memories.log": 800,
+          "sessions.log": 440,
+          "vectors/gen-0000000000000001/metadata.bin": 800,
+          "vectors/gen-0000000000000002/metadata.bin": 800,
+          "vectors/gen-0000000000000003/metadata.bin": 800,
+          "vectors/gen-0000000000000004/metadata.bin": 800,
+          "vectors/gen-0000000000000005/metadata.bin": 800,
+          "vectors/gen-0000000000000006/metadata.bin": 800,
+          "vectors/gen-0000000000000007/metadata.bin": 800,
+          "vectors/gen-0000000000000008/metadata.bin": 800,
+          "vectors/gen-0000000000000009/metadata.bin": 800,
+          "vectors/gen-0000000000000010/metadata.bin": 800,
+          "vectors/gen-0000000000000011/metadata.bin": 800,
+          "vectors/gen-0000000000000012/metadata.bin": 800,
+          "vectors/gen-0000000000000013/metadata.bin": 800,
+          "vectors/gen-0000000000000014/metadata.bin": 800,
+          "vectors/gen-0000000000000015/metadata.bin": 800,
+          "vectors/gen-0000000000000016/metadata.bin": 800,
+          "vectors/gen-0000000000000017/metadata.bin": 800,
+          "vectors/gen-0000000000000018/metadata.bin": 800,
+          "vectors/gen-0000000000000019/metadata.bin": 800,
+          "vectors/gen-0000000000000020/metadata.bin": 800,
+          "vectors/gen-0000000000000021/metadata.bin": 800,
+          "vectors/gen-0000000000000022/metadata.bin": 800,
+          "vectors/gen-0000000000000023/metadata.bin": 800,
+          "vectors/gen-0000000000000024/metadata.bin": 800,
+          "vectors/gen-0000000000000025/metadata.bin": 800,
+          "vectors/gen-0000000000000026/metadata.bin": 800,
+          "vectors/gen-0000000000000027/metadata.bin": 800,
+          "vectors/gen-0000000000000028/metadata.bin": 800,
+          "vectors/gen-0000000000000029/metadata.bin": 800,
+          "vectors/gen-0000000000000030/metadata.bin": 800,
+          "vectors/gen-0000000000000031/metadata.bin": 800,
+          "vectors/gen-0000000000000032/metadata.bin": 800,
+          "vectors/gen-0000000000000033/metadata.bin": 800,
+          "vectors/gen-0000000000000034/metadata.bin": 800,
+          "vectors/gen-0000000000000035/metadata.bin": 800,
+          "vectors/gen-0000000000000036/metadata.bin": 800,
+          "vectors/gen-0000000000000037/metadata.bin": 800,
+          "vectors/gen-0000000000000038/metadata.bin": 800,
+          "vectors/gen-0000000000000039/metadata.bin": 800,
+          "vectors/gen-0000000000000040/metadata.bin": 800,
+          "vectors/gen-0000000000000041/metadata.bin": 800,
+          "vectors/gen-0000000000000042/metadata.bin": 800,
+          "vectors/gen-0000000000000043/metadata.bin": 800,
+          "vectors/gen-0000000000000044/metadata.bin": 800,
+          "vectors/gen-0000000000000045/metadata.bin": 800,
+          "vectors/gen-0000000000000046/metadata.bin": 800,
+          "vectors/gen-0000000000000047/metadata.bin": 800,
+          "vectors/gen-0000000000000048/metadata.bin": 800,
+          "vectors/gen-0000000000000049/metadata.bin": 800,
+          "vectors/gen-0000000000000050/metadata.bin": 800,
+          "vectors/gen-0000000000000051/metadata.bin": 800,
+          "vectors/gen-0000000000000052/metadata.bin": 800,
+          "vectors/gen-0000000000000053/metadata.bin": 800,
+          "vectors/gen-0000000000000054/metadata.bin": 800,
+          "vectors/gen-0000000000000055/metadata.bin": 800,
+          "vectors/gen-0000000000000056/metadata.bin": 800,
+          "vectors/gen-0000000000000057/metadata.bin": 800,
+          "vectors/gen-0000000000000058/metadata.bin": 800,
+          "vectors/gen-0000000000000059/metadata.bin": 800,
+          "vectors/gen-0000000000000060/metadata.bin": 800,
+          "vectors/gen-0000000000000061/metadata.bin": 800,
+          "vectors/gen-0000000000000062/metadata.bin": 800,
+          "vectors/gen-0000000000000063/metadata.bin": 800,
+          "vectors/gen-0000000000000064/metadata.bin": 800,
+          "vectors/gen-0000000000000065/metadata.bin": 800,
+          "vectors/gen-0000000000000066/metadata.bin": 800,
+          "vectors/gen-0000000000000067/metadata.bin": 800,
+          "vectors/gen-0000000000000068/metadata.bin": 800,
+          "vectors/gen-0000000000000069/metadata.bin": 800,
+          "vectors/gen-0000000000000070/metadata.bin": 800,
+          "vectors/gen-0000000000000071/metadata.bin": 800,
+          "vectors/gen-0000000000000072/metadata.bin": 800,
+          "vectors/gen-0000000000000073/metadata.bin": 800,
+          "vectors/gen-0000000000000074/metadata.bin": 800,
+          "vectors/gen-0000000000000075/metadata.bin": 800,
+          "vectors/gen-0000000000000076/metadata.bin": 800,
+          "vectors/gen-0000000000000077/metadata.bin": 800,
+          "vectors/gen-0000000000000078/metadata.bin": 800,
+          "vectors/gen-0000000000000079/metadata.bin": 800,
+          "vectors/gen-0000000000000080/metadata.bin": 800,
+          "vectors/gen-0000000000000081/metadata.bin": 800,
+          "vectors/gen-0000000000000082/metadata.bin": 800,
+          "vectors/gen-0000000000000083/metadata.bin": 800,
+          "vectors/gen-0000000000000084/metadata.bin": 800,
+          "vectors/gen-0000000000000085/metadata.bin": 800,
+          "vectors/gen-0000000000000086/metadata.bin": 405,
+          "vectors/gen-0000000000000087/metadata.bin": 405,
+          "vectors/gen-0000000000000088/metadata.bin": 405,
+          "vectors/gen-0000000000000089/metadata.bin": 405,
+          "vectors/gen-0000000000000090/metadata.bin": 405,
+          "vectors/gen-0000000000000091/metadata.bin": 405,
+          "vectors/gen-0000000000000092/metadata.bin": 405,
+          "vectors/gen-0000000000000093/metadata.bin": 405,
+          "vectors/gen-0000000000000094/metadata.bin": 405,
+          "vectors/gen-0000000000000095/metadata.bin": 405,
+          "vectors/gen-0000000000000096/metadata.bin": 405,
+          "vectors/gen-0000000000000097/metadata.bin": 405,
+          "vectors/gen-0000000000000098/metadata.bin": 405,
+          "vectors/gen-0000000000000099/metadata.bin": 405,
+          "vectors/gen-0000000000000100/metadata.bin": 405,
+          "vectors/gen-0000000000000101/metadata.bin": 405,
+          "vectors/gen-0000000000000102/metadata.bin": 405,
+          "vectors/gen-0000000000000103/metadata.bin": 405,
+          "vectors/gen-0000000000000104/metadata.bin": 405,
+          "vectors/gen-0000000000000105/metadata.bin": 405,
+          "vectors/gen-0000000000000106/metadata.bin": 405,
+          "vectors/gen-0000000000000107/metadata.bin": 405,
+          "vectors/gen-0000000000000108/metadata.bin": 405,
+          "vectors/gen-0000000000000109/metadata.bin": 405,
+          "vectors/gen-0000000000000110/metadata.bin": 405,
+          "vectors/gen-0000000000000111/metadata.bin": 405,
+          "vectors/gen-0000000000000112/metadata.bin": 405,
+          "vectors/gen-0000000000000113/metadata.bin": 405,
+          "vectors/gen-0000000000000114/metadata.bin": 405,
+          "vectors/gen-0000000000000115/metadata.bin": 405,
+          "vectors/gen-0000000000000116/metadata.bin": 405,
+          "vectors/gen-0000000000000117/metadata.bin": 100,
+          "vectors/gen-0000000000000118/metadata.bin": 100,
+          "vectors/gen-0000000000000119/metadata.bin": 100,
+          "vectors/gen-0000000000000120/metadata.bin": 100,
+          "vectors/gen-0000000000000121/metadata.bin": 100,
+          "vectors/gen-0000000000000122/metadata.bin": 100,
+          "vectors/gen-0000000000000123/metadata.bin": 100,
+          "vectors/gen-0000000000000124/metadata.bin": 100,
+          "vectors/gen-0000000000000125/metadata.bin": 100,
+          "vectors/gen-0000000000000126/metadata.bin": 100,
+          "vectors/gen-0000000000000127/metadata.bin": 100,
+          "vectors/gen-0000000000000128/metadata.bin": 100,
+          "vectors/gen-0000000000000129/metadata.bin": 100,
+          "vectors/gen-0000000000000130/metadata.bin": 100,
+          "vectors/gen-0000000000000131/metadata.bin": 100,
+          "vectors/gen-0000000000000132/metadata.bin": 100,
+          "vectors/gen-0000000000000133/metadata.bin": 100,
+          "vectors/gen-0000000000000134/metadata.bin": 100,
+          "vectors/gen-0000000000000135/metadata.bin": 100,
+          "vectors/gen-0000000000000136/metadata.bin": 100,
+          "vectors/gen-0000000000000137/metadata.bin": 100,
+          "vectors/gen-0000000000000138/metadata.bin": 100,
+          "vectors/gen-0000000000000139/metadata.bin": 100,
+          "vectors/gen-0000000000000140/metadata.bin": 100,
+          "vectors/gen-0000000000000141/metadata.bin": 100,
+          "vectors/gen-0000000000000142/metadata.bin": 100,
+          "vectors/gen-0000000000000143/metadata.bin": 100,
+          "vectors/gen-0000000000000144/metadata.bin": 100,
+          "vectors/gen-0000000000000145/metadata.bin": 100,
+          "vectors/gen-0000000000000146/metadata.bin": 100,
+          "vectors/gen-0000000000000147/metadata.bin": 100,
+          "vectors/gen-0000000000000148/metadata.bin": 100,
+          "vectors/gen-0000000000000149/metadata.bin": 100,
+          "vectors/gen-0000000000000150/metadata.bin": 100,
+          "vectors/gen-0000000000000151/metadata.bin": 100,
+          "vectors/gen-0000000000000152/metadata.bin": 100
+        },
+        "open_ms": 399,
+        "open_reembedded": 0,
+        "aborted": null,
+        "erasures_planned": 8,
+        "arm_identity": "baseline (no compaction on erasure)",
+        "load_after_last_erasure_ms": 11318.096
+      },
+      "fixture": {
+        "records": 1000,
+        "per_segment": 100,
+        "segments": 10,
+        "turns_per_session": 10,
+        "dim": 768,
+        "timings": {
+          "records_ms": 335,
+          "sessions_ms": 201,
+          "vectors_ms": 846
+        },
+        "disk": {
+          "memories_log": 521018,
+          "sessions_log": 170082,
+          "vectors": 3532701,
+          "total": 4223801,
+          "vector_generations": 2
+        }
+      },
+      "rewrite": {
+        "erasures": 8,
+        "erasures_failed": 0,
+        "erasure_ms": {
+          "p50": 1220.627,
+          "p95": 1679.057,
+          "max": 1679.057
+        },
+        "records_erased_per_erasure": [
+          100
+        ],
+        "gc_ms_during_erasures": 0,
+        "ops_failed": {
+          "memory_write": 0,
+          "session_write": 0,
+          "recall": 0
+        },
+        "stall_ms": {
+          "memory_write": {
+            "p50": 1297.783,
+            "p95": 1751.682,
+            "max": 1751.682,
+            "excess_over_quiet_p95": {
+              "p50": 893.711,
+              "p95": 1347.61
+            },
+            "erasures_with_an_overlapping_op": 8,
+            "samples": 8
+          },
+          "session_write": {
+            "p50": 78.491,
+            "p95": 136.912,
+            "max": 136.912,
+            "excess_over_quiet_p95": {
+              "p50": 57.817,
+              "p95": 116.237
+            },
+            "erasures_with_an_overlapping_op": 8,
+            "samples": 8
+          },
+          "recall": {
+            "p50": 771.58,
+            "p95": 991.294,
+            "max": 991.294,
+            "excess_over_quiet_p95": {
+              "p50": 370.347,
+              "p95": 590.061
+            },
+            "erasures_with_an_overlapping_op": 8,
+            "samples": 8
+          }
+        },
+        "quiet_ms": {
+          "memory_write": {
+            "n": 65,
+            "p50": 342.963,
+            "p95": 404.072,
+            "achieved_hz": 2.349
+          },
+          "session_write": {
+            "n": 263,
+            "p50": 7.622,
+            "p95": 20.675,
+            "achieved_hz": 10.007
+          },
+          "recall": {
+            "n": 65,
+            "p50": 342.548,
+            "p95": 401.233,
+            "achieved_hz": 2.539
+          }
+        },
+        "saturated": [
+          "memory_write",
+          "recall"
+        ],
+        "recall_during_erasure_ms": {
+          "n": 28,
+          "p50": 450.97,
+          "p95": 845.373
+        },
+        "disk_bytes": {
+          "memories_log": {
+            "before": 521018,
+            "after": 335718
+          },
+          "sessions_log": {
+            "before": 170082,
+            "after": 582373
+          },
+          "vectors": {
+            "before": 3532701,
+            "after": 96956378
+          },
+          "total": {
+            "before": 4224926,
+            "after": 97875594
+          },
+          "vector_generations": {
+            "before": 2,
+            "after": 68
+          }
+        },
+        "residue_occurrences": 0,
+        "residue_files": {},
+        "open_ms": 435,
+        "open_reembedded": 0,
+        "aborted": null,
+        "erasures_planned": 8,
+        "arm_identity": "rewrite (#325)",
+        "load_after_last_erasure_ms": 11364.396
+      }
+    }
+  },
+  "decision": {
+    "applied": false,
+    "reason": "thresholds.json is not confirmed by the owner"
+  }
+}
