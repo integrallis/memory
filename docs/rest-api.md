@@ -75,8 +75,8 @@ has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is name
 | construction records (`construction:` keys) | no | build provenance (extractor, prompt, recipe fingerprints), no memory content; the segment key itself is kept by the `EXCISED` line too |
 | dreaming cadence counters | no | turn and admission counts keyed by segment and session, no content |
 | attachments (`attachment:` keys) | no | access grants of principals to the segment; configuration, not the subject's memory |
-| memory-server consolidation tiers (in process) | no | hold memory ids, not content, and resolve each through a read that finds nothing after the erasure; a later summary's `derivedFrom` can still name an erased id. Not done yet |
-| guarded and structured sessions (`structured.log`) | no | a separate append-only journal with its own replay contract, outside `Memory`; their erasure needs its own design. Not done yet |
+| memory-server consolidation tiers (in process) | no | hold memory ids, not content, and resolve each through a read that finds nothing after the erasure; a later summary's `derivedFrom` can still name an erased id. Not done yet (#309) |
+| guarded and structured sessions (`structured.log`) | no | a separate append-only journal with its own replay contract, outside `Memory`; their erasure needs its own design. Not done yet (#309) |
 
 The erasure runs with the segment's sessions excluded (#305), so a promotion from one of them
 finishes before it or starts after it and finds no session (`EraseVersusPromoteTest`).

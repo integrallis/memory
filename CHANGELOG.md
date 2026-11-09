@@ -100,7 +100,7 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     session listener with the new `WorkingMemoryListener.Discard.ERASED`.
   - `docs/rest-api.md` lists every per-segment store and whether erasure reaches it. Not reached:
     construction records, dreaming cadence counters and attachments (no memory content), and, not
-    done yet, memory-server's consolidation tiers and the guarded and structured sessions.
+    done yet (#309), memory-server's consolidation tiers and the guarded and structured sessions.
   - The erasure runs inside #305's `exclusive(segment)`, so no session call of the segment
     interleaves with it, and a settled task's status record goes too.
   - `MemoryErasureCoverageTest` (facade) and `ErasureEndpointTest.anErasureRemovesTheSegmentsOpenTasksAndCountsTheirStagedNotes`.
