@@ -166,24 +166,69 @@ public final class ClaimTrunk {
       MemoryStore store,
       MemoryRecord claim,
       com.integrallis.memory.api.temporal.InvalidationClaim closing) {
+    var causes = causesOf(store, claim, closing);
+    return !causes.isEmpty() && causes.stream().allMatch(ClaimTrunk::removed);
+  }
+
+  /**
+   * The record a closing claim names as its cause, as {@link #shownEnd} resolves it: the records
+   * stored under its {@code causeContentHash}, else the claim's {@code supersededBy} when the
+   * closing claim is a supersession or a contradiction. Empty when it names none.
+   */
+  private static List<MemoryRecord> causesOf(
+      MemoryStore store,
+      MemoryRecord claim,
+      com.integrallis.memory.api.temporal.InvalidationClaim closing) {
     if (closing.causeContentHash().isPresent()) {
       var causes =
           store.withContentHash(claim.scope(), closing.causeContentHash().get()).stream()
               .filter(cause -> !cause.id().equals(claim.id()))
               .toList();
       if (!causes.isEmpty()) {
-        return causes.stream().allMatch(ClaimTrunk::removed);
+        return causes;
       }
     } else if (closing.reason() != com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED
         && closing.reason()
             != com.integrallis.memory.api.temporal.InvalidationReason.CONTRADICTED) {
-      return false;
+      return List.of();
     }
     var successor = claim.metadata().get(MemoryStore.SUPERSEDED_BY_KEY);
     if (successor == null || successor.isBlank()) {
-      return false;
+      return List.of();
     }
-    return store.get(claim.scope(), successor).map(ClaimTrunk::removed).orElse(false);
+    return store.get(claim.scope(), successor).map(List::of).orElse(List.of());
+  }
+
+  /**
+   * The claims, not themselves removed, that {@code cause} closed: in its history (same subject and
+   * predicate) or named by its {@link MemoryStore#SUPERSEDES_KEY}, with a closing claim whose cause
+   * resolves to it. Once {@code cause} is removed, these are the claims whose end time a narration
+   * stops showing.
+   */
+  private static List<MemoryRecord> closedBy(MemoryStore store, MemoryRecord cause) {
+    var candidates = new LinkedHashMap<String, MemoryRecord>();
+    for (var record : store.withClaimKeyOf(cause)) {
+      candidates.put(record.id(), record);
+    }
+    var supersedes = cause.metadata().get(MemoryStore.SUPERSEDES_KEY);
+    if (supersedes != null && !supersedes.isBlank()) {
+      store.get(cause.scope(), supersedes).ifPresent(r -> candidates.put(r.id(), r));
+    }
+    candidates.remove(cause.id());
+    var closed = new ArrayList<MemoryRecord>();
+    for (var candidate : candidates.values()) {
+      if (removed(candidate)) {
+        continue;
+      }
+      for (var closing : candidate.validity().invalidations()) {
+        if (causesOf(store, candidate, closing).stream()
+            .anyMatch(found -> found.id().equals(cause.id()))) {
+          closed.add(candidate);
+          break;
+        }
+      }
+    }
+    return closed;
   }
 
   /**
@@ -198,11 +243,27 @@ public final class ClaimTrunk {
       java.util.Collection<String> removedIds,
       Instant at,
       String writerId) {
+    return retireCiting(
+        store,
+        scope,
+        removedIds,
+        at,
+        writerId,
+        source -> "compacted claim " + source + " was removed");
+  }
+
+  private static List<String> retireCiting(
+      MemoryStore store,
+      MemoryScope scope,
+      java.util.Collection<String> sourceIds,
+      Instant at,
+      String writerId,
+      java.util.function.Function<String, String> provenance) {
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(at, "at");
     var retired = new LinkedHashSet<String>();
-    for (var source : removedIds) {
+    for (var source : sourceIds) {
       for (var derived : store.currentDerivedOf(scope, source)) {
         if (!TRUNK_TYPE.equals(derived.typeId()) || retired.contains(derived.id())) {
           continue;
@@ -214,7 +275,7 @@ public final class ClaimTrunk {
                     com.integrallis.memory.api.temporal.InvalidationReason.SOURCE_RETIRED,
                     writerId,
                     at)
-                .withProvenance("compacted claim " + source + " was removed");
+                .withProvenance(provenance.apply(source));
         if (store.invalidate(derived.scope(), derived.id(), claim)) {
           retired.add(derived.id());
         }
@@ -226,17 +287,23 @@ public final class ClaimTrunk {
   /**
    * What {@link #rederiveCiting} did.
    *
-   * @param retired the trunks retired because they cited a removed claim
+   * @param retired the trunks retired: those that cited a removed claim, then those that cited only
+   *     a claim whose end time a removed claim gave
+   * @param retiredForEndTime how many of {@code retired} are the second kind
    * @param written the trunks written in their place and admitted
    * @param notAdmitted re-derived trunks the store did not admit (an exact duplicate of a current
    *     trunk, or a refusal)
    * @param claimsRead claim records read to re-derive
    */
   public record Rederived(
-      List<String> retired, List<String> written, int notAdmitted, int claimsRead) {
+      List<String> retired,
+      int retiredForEndTime,
+      List<String> written,
+      int notAdmitted,
+      int claimsRead) {
 
     /** Nothing cited a removed claim. */
-    public static final Rederived NONE = new Rederived(List.of(), List.of(), 0, 0);
+    public static final Rederived NONE = new Rederived(List.of(), 0, List.of(), 0, 0);
 
     public Rederived {
       retired = List.copyOf(retired);
@@ -252,9 +319,15 @@ public final class ClaimTrunk {
    * the same anchor from its cited claims that pass {@link #notRemoved}, in the same order, through
    * {@code admit}. A trunk left with no claim is not written again.
    *
-   * <p>E128 measured this design in a harness prototype on MemoryAgentBench and LongMemEval-S: no
-   * current trunk cited or narrated a removed claim afterwards, every still-current claim stayed
-   * covered, and it wrote about 1/1,100 of a full rebuild per {@code DELETE}.
+   * <p>A trunk that does not cite the removed claim but cites a claim it closed is retired and
+   * written again too. That trunk dated the closed claim by the removed one ({@code [until t]}),
+   * and the end-time rule ({@link #shownEnd}) says a narration must stop showing that date. Such a
+   * trunk exists when a trunk's claim limit took the earlier value and not its replacement.
+   *
+   * <p>E128 measured the first half of this design in a harness prototype (arm d) on
+   * MemoryAgentBench and LongMemEval-S: no current trunk cited or narrated a removed claim
+   * afterwards, every still-current claim stayed covered, and it wrote about 1/1,100 of a full
+   * rebuild per {@code DELETE}.
    *
    * @param ids the memories just closed; the ones not removed are ignored
    * @param at when the removal happened: the retirement's time and the narration's "now"
@@ -282,7 +355,22 @@ public final class ClaimTrunk {
     if (removedIds.isEmpty()) {
       return Rederived.NONE;
     }
-    var retired = retireCiting(store, scope, removedIds, at, writerId);
+    var retired = new ArrayList<>(retireCiting(store, scope, removedIds, at, writerId));
+    var undated = new LinkedHashSet<String>();
+    for (var id : removedIds) {
+      for (var closed : closedBy(store, store.get(scope, id).orElseThrow())) {
+        undated.add(closed.id());
+      }
+    }
+    var forEndTime =
+        retireCiting(
+            store,
+            scope,
+            undated,
+            at,
+            writerId,
+            source -> "compacted claim " + source + " lost the end time a removed claim gave it");
+    retired.addAll(forEndTime);
     var written = new ArrayList<String>();
     var notAdmitted = 0;
     var claimsRead = 0;
@@ -310,7 +398,7 @@ public final class ClaimTrunk {
         notAdmitted++;
       }
     }
-    return new Rederived(retired, written, notAdmitted, claimsRead);
+    return new Rederived(retired, forEndTime.size(), written, notAdmitted, claimsRead);
   }
 
   /**
