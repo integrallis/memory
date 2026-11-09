@@ -1,7 +1,8 @@
 # G1 (#67) — The retrieval unit: one memory per session, under E112's protocol
 
-Status: protocol frozen; harness committed; runs pending (this record is updated when they land).
-Every number here is re-derived by `regenerate.sh` from `raw/`.
+Status: protocol frozen; harness committed; **not measured** (the only attempt failed on 2026-11-03
+and spend then stopped; see Log). This record reports no number; `regenerate.sh` re-derives the
+record of the failed attempt from `raw/` (see Regeneration).
 
 **Why.** W1.4 (E114) measured the one calibrated gap on LongMemEval-S: MemPalace raw, a 22M
 MiniLM over one document per session, scores 71.60 ± 0.80 at five sessions (13,568 reader tokens)
@@ -63,3 +64,15 @@ close the gap, the embedder's handling of long session documents is the next sus
   arm is not re-run. `replicates.sh` now writes `damaged (N questions failed)` into the manifest
   for such a run instead of `ok`.
 
+## Regeneration (#303)
+
+**Not measured.** `replicates-k5.json` and `replicates-k10.json` were never written, not lost: they
+are the manifests of the n=3 runs above, and those runs never happened (the only attempt failed, see
+Log; git history holds no version of either file). This record therefore reports no number, and
+there is nothing for `regenerate.sh` to derive one from. When neither manifest is present,
+`regenerate.sh` says so and re-derives the record of the failure instead: the attempt's summaries in
+`raw/attempt-2026-11-03/k5/` and `k10/` from their own manifests (0 valid replicates in each).
+Those were regenerated on 2026-11-09 for the fields `summarize_replicates.py` gained since
+(`judge_protocol`, `judge_deviation`, `judge_configured`, #318); nothing else in them changed.
+`benchmark-results/regenerate_records.py --check` runs this in CI and lists the record as not
+measured.
