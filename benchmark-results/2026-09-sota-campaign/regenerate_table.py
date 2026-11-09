@@ -222,6 +222,7 @@ def cell_from_replicates(source, arm, competency, requested, reps):
     resolved = [r.get("reader_models_resolved") for r in present]
     timestamps = [r.get("timestamp") for r in present]
     splits = {r.get("split") for r in ok}
+    deviating = [r for r in present if r.get("judge_deviation")]
     return {
         "source": source, "arm": arm, "competency": competency,
         "split": splits.pop() if len(splits) == 1 else None,
@@ -236,6 +237,10 @@ def cell_from_replicates(source, arm, competency, requested, reps):
         "dates": dates_cell(timestamps) if present else NOT_RECORDED,
         "e110": e110_flag(requested_readers, resolved, timestamps) if present else False,
         "floor_arm": "floor" in (arm or "").lower(),
+        # judged by a model other than the benchmark's hosted pin (#318): its own labelled table
+        "deviation": bool(a.get("judge_deviation")),
+        "judge": set_cell([r.get("judge_configured") for r in deviating]) if deviating else "",
+        "judge_pin": set_cell([(r.get("judge_protocol") or {}).get("pinned") for r in deviating]) if deviating else "",
     }
 
 
@@ -261,14 +266,18 @@ def unmanifested_result_cells():
 
 
 def attach_floors(cells):
-    """A floor is a no-memory arm (its manifest's arm name says floor) on the same benchmark, split
-    and metric; it is shown beside every arm it matches, with its source."""
+    """A floor is a no-memory arm (its manifest's arm name says floor) on the same benchmark, split,
+    metric and judge protocol; it is shown beside every arm it matches, with its source. A floor judged
+    off the benchmark's pin never stands beside a protocol arm, nor the reverse (#318)."""
+    def key(c):
+        return (c["competency"], c["split"], c["metric"], bool(c.get("deviation")))
+
     floors = {}
     for c in cells:
         if c["floor_arm"] and c["mean"] is not None:
-            floors.setdefault((c["competency"], c["split"], c["metric"]), c)
+            floors.setdefault(key(c), c)
     for c in cells:
-        f = None if c["floor_arm"] else floors.get((c["competency"], c["split"], c["metric"]))
+        f = None if c["floor_arm"] else floors.get(key(c))
         c["floor"] = f"{fmt(f['mean'])} (`{f['source']}`)" if f else NOT_RECORDED
 
 
@@ -300,7 +309,7 @@ def campaign_cells(runs):
             "prompt": set_cell([r["prompt"] for r in rs]), "reader": readers_cell(requested, resolved),
             "jar": NOT_RECORDED, "box": NOT_RECORDED, "dates": dates_cell(timestamps),
             "e110": e110_flag(requested, resolved, timestamps), "floor": NOT_RECORDED,
-            "files": len(rs),
+            "files": len(rs), "deviation": False,
         })
     return cells
 
@@ -335,6 +344,18 @@ UNCOVERED_REASON = {
     "2026-11-08-c10-stale-tier": "stale-value rate of consolidation summaries after corrections (#276, C10); not a reader-scored arm",
     "2026-11-08-removal-reaches-tier": "tier leak after delete and forget before and after routing them to the tier, and trunk option costs (#267, #309, E127); not a reader-scored arm",
 }
+
+
+DEVIATION_HEADING = "## Protocol deviations: judged off the benchmark's pinned hosted judge"
+DEVIATION_NOTE = ("These arms were scored by a judge other than the benchmark's own pinned hosted judge (a local "
+                  "model, or another hosted snapshot), as the result file's `judge_protocol` records (#318). A number "
+                  "here is not comparable with the rows above or with any published-protocol score, and is never "
+                  "pooled with them.")
+
+
+def split_by_protocol(cells):
+    """(cells judged under the benchmark's pin, cells that deviate from it), each in input order."""
+    return [c for c in cells if not c.get("deviation")], [c for c in cells if c.get("deviation")]
 
 
 def evidence_page():
@@ -393,16 +414,22 @@ def evidence_page():
                 f"{c['floor']} | {c['prompt']} | {c['reader']} | {c['jar']} | {c['box']} | {c['dates']} | "
                 f"{'**E110**' if c['e110'] else ''} | `{c['source']}` |")
 
+    protocol, deviating = split_by_protocol(cells)
     L += ["## Replicate arms", "",
           "One row per replicate manifest (`replicates*.json`) under `benchmark-results/`, plus single runs a "
           "record's own `regenerate.sh` reads without a manifest.", "", head, sep]
-    L += [row(c) for c in cells]
+    L += [row(c) for c in sr.require_one_protocol(protocol, "evidence page, replicate arms")]
+    if deviating:
+        L += ["", DEVIATION_HEADING, "", DEVIATION_NOTE, "",
+              head.replace(" | source |", " | judge | pinned judge | source |"), "|" + "---|" * 17]
+        L += [row(c).replace(f" | `{c['source']}` |", f" | {c['judge']} | {c['judge_pin']} | `{c['source']}` |")
+              for c in sr.require_one_protocol(deviating, "evidence page, protocol deviations")]
     L += ["", "## The 2026-09 campaign (Conflict Resolution and Accurate Retrieval, MemoryAgentBench)", "",
           "The campaign table `RESULTS.txt`, with the provenance its result files carry. These runs recorded "
           "neither the jar's sha256 nor the box type, and none recorded a response-named reader snapshot. "
           "Arms marked * received 2048 answer tokens, not 10, and are not budget-matched; the gpt-5-mini "
           "benchmark arm is one run of 8 samples (one file per sample), so n is 1.", "", head, sep]
-    L += [row(c) for c in camp]
+    L += [row(c) for c in sr.require_one_protocol(camp, "evidence page, 2026-09 campaign")]
     L += ["", "## Result sets without a cell on this page", "",
           "Records in `benchmark-results/` that this page does not summarise, and why. A record listed here "
           "carries no number on this page.", ""]
@@ -469,17 +496,28 @@ def readme_block():
     cells = manifest_cells()
     attach_floors(cells)
     by_source = {c["source"]: c for c in cells}
-    L = [README_BEGIN, "",
-         "| benchmark | metric | with memory | sd | n | no-memory floor | reader | measured | note |",
-         "|---|---|---|---|---|---|---|---|---|"]
-    for source, label in README_ROWS:
+    head = ["| benchmark | metric | with memory | sd | n | no-memory floor | reader | measured | note |",
+            "|---|---|---|---|---|---|---|---|---|"]
+
+    def line(source, label):
         c = by_source[source]
         floor = c["floor"].split(" (")[0]
         note = index_route_status(c, manifest_result_files(source))
         if c["e110"]:
             note = "; ".join(x for x in (note, "E110: reader not pinned") if x)
-        L.append(f"| {label} | {c['metric']} | {fmt(c['mean'])} | {fmt(c['sd'])} | "
-                 f"{c['completed']} of {c['requested']} | {floor} | {c['reader']} | {c['dates']} | {note} |")
+        if c.get("deviation"):
+            note = "; ".join(x for x in (f"protocol deviation: judged by {c['judge']}, pin {c['judge_pin']}", note) if x)
+        return (f"| {label} | {c['metric']} | {fmt(c['mean'])} | {fmt(c['sd'])} | "
+                f"{c['completed']} of {c['requested']} | {floor} | {c['reader']} | {c['dates']} | {note} |")
+
+    rows = [dict(by_source[s], label=label, source=s) for s, label in README_ROWS]
+    protocol, deviating = split_by_protocol(rows)
+    L = [README_BEGIN, ""] + head
+    L += [line(c["source"], c["label"]) for c in sr.require_one_protocol(protocol, "README block")]
+    if deviating:
+        L += ["", "Protocol deviations: judged by a model other than the benchmark's pinned hosted judge. Not "
+                  "comparable with the table above or with published-protocol scores.", ""] + head
+        L += [line(c["source"], c["label"]) for c in sr.require_one_protocol(deviating, "README block, deviations")]
     L += ["", "Rows from " + ", ".join(f"`{s}`" for s, _ in README_ROWS) + ", in that order.", "", README_END]
     return "\n".join(L)
 
