@@ -126,7 +126,9 @@ The same reason keeps P = 1,000 out of `purge-large`.
 
 Percentiles are nearest-rank.
 
-- **Erase call:** latency of every `Memory.erase` call, p50, p95 and max, overall and per P.
+- **Erase call:** latency of every `Memory.erase` call, p50, p95 and max, overall and per P;
+  separately for the erase calls issued during a pass (`probe_erase`); and for both together,
+  which is what the erase-call threshold reads (amendment 2026-11-09).
 - **Purge duration:** each pulse's purge call, p50 and max per P, per cell. Store size is the cell;
   batch size is P.
 - **Purge pulse stall:** the latency of every write, session-append and recall probe issued during
@@ -156,7 +158,8 @@ Percentiles are nearest-rank.
 > candidate:
 > - the write probe and the session-append probe during the purge each have p95 ≤ **1 s**, for the
 >   worst P measured (1, 10 or 100);
-> - the erase call has p95 ≤ **1 s**;
+> - the erase call has p95 ≤ **1 s**, over erase calls on a quiet store **and** erase calls issued
+>   while a purge pass is running (clarified 2026-11-09, see "Amendment 2026-11-09");
 >
 > and the purge duration has max ≤ **10 min** for 1,000 pending segments at 10^5 records
 > (`purge-batch`), and max ≤ **1 h** at 10^6 records (`purge-large`, the largest P run there).
@@ -186,6 +189,37 @@ Reasoning:
   keep each stall short while taking arbitrarily long.
 - The `recall` probe during the purge is reported, not gated: recall with `touch=true` writes, so
   it waits like a write, and the write probe already covers that.
+
+## Amendment 2026-11-09 (before any data): erase calls during a running pass
+
+Recorded and pushed before the first measured run. It clarifies the confirmed erase-call threshold;
+it does not add one, and no limit changes.
+
+**Clarification.** The confirmed threshold "erase call p95 ≤ 1 s" holds for erase calls issued
+**while a purge pass is running**, not only on a quiet store. A pass that made new erasures wait
+for it would move the stall from writers to the subject's own request, which the threshold exists
+to bound.
+
+**Measurement added.** During each purge call, alongside the write, session-append and recall
+probes, the prober issues one `Memory.erase` on a fresh, never-erased segment per probe round, up
+to 5 per pulse (`--erase-probes-per-pulse 5`). Each is timed (kind `probe_erase`, tagged with the
+pulse) and checked for being hidden at once. At least one probe round runs per pulse, so every pulse
+has at least one erase call during its pass, unless the pass ends first. A pass shorter than one
+round can finish before the erase call starts, in which case the call measures a quiet store.
+These segments come from the same seeded order as the pulse hides; each cell's
+segment budget includes them.
+
+**Evaluation.** `summarize_purge.py` takes the erase-call p95 over the pulse hides and the
+during-pass erase calls together (`erase_call_ms.quiet_and_during_purge`), and also reports each
+set alone. New validity gates: the candidate made at least one erase call during a pass with no
+failure, and every such call hid its segment at once.
+
+**Residue.** Erase calls made during the last pass are still pending when it returns, so the runner
+makes one untimed drain call to the purge entry point after the last quiet probes. The residue scan
+covers the during-pass segments too. The drain's result is recorded, and a failed drain invalidates
+the cell.
+
+`thresholds.json` records the clarification in `erase_call_samples`; its values are unchanged.
 
 ## What the pilots showed (byte counts, not timings)
 
