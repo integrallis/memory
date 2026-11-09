@@ -4161,6 +4161,17 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * The segment's records with {@code claim}'s subject and predicate, any state, {@code claim}
+   * included, from the admission lookup rather than a scan (#267): a claim's history, where a claim
+   * it closed is found. Empty for a record without claim shape.
+   */
+  public List<MemoryRecord> withClaimKeyOf(MemoryRecord claim) {
+    Objects.requireNonNull(claim, "claim");
+    var key = claimKeyOf(claim);
+    return key == null ? List.of() : lookup(idsByClaimKey, claim.scope(), key);
+  }
+
+  /**
    * The segment's records stored under {@code contentHash}, any state, from the admission lookup
    * rather than a scan (#267). The lookup is additive within this process, so a record whose hash
    * later changed (a {@code supersededBy} pointer added) is still found by the hash it had; after a
