@@ -155,6 +155,69 @@ class AdmissionJournalTest {
     assertThat(sink).hasSize(19);
   }
 
+  private static AdmissionJournal.Entry excised(long sequence, String scope) {
+    return new AdmissionJournal.Entry(
+        sequence,
+        Instant.parse("2026-09-07T12:00:00Z"),
+        scope,
+        "request",
+        AdmissionJournal.Outcome.EXCISED,
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        "erased");
+  }
+
+  /**
+   * #317: a segment erased, purged, used again, and erased again while a purge rewrites the
+   * journal, its redaction before the rewrite's snapshot and its {@code EXCISED} line after it. The
+   * rewrite cannot judge the second life's lines, so it keeps the segment's marker: they stay
+   * hidden from reads and leave the file in the next purge.
+   */
+  @Test
+  @DisplayName("an erasure whose EXCISED line lands mid-purge is purged by the next purge")
+  void anErasureStraddlingAPurgeIsKeptForTheNext(@TempDir Path dir) throws Exception {
+    var file = dir.resolve("admissions.ndjson");
+    try (var journal = AdmissionJournal.toFile(file)) {
+      journal.record(forScope(0, "acme", "first-life-secret"));
+      journal.record(excised(1, "acme"));
+      journal.record(forScope(2, "acme", "second-life-secret"));
+      journal.redact("acme");
+      journal.purgeRedactions();
+      assertThat(Files.readString(file)).contains("second-life-secret");
+
+      journal.redact("acme");
+      journal.purgeHooks(() -> journal.record(excised(3, "acme")));
+      journal.purgeRedactions();
+      journal.purgeHooks(() -> {});
+
+      assertThat(journal.read().orElseThrow())
+          .noneMatch(entry -> entry.subject().orElse("").contains("second-life-secret"));
+      journal.purgeRedactions();
+      assertThat(Files.readString(file)).doesNotContain("second-life-secret");
+      assertThat(journal.read().orElseThrow())
+          .filteredOn(entry -> entry.outcome() == AdmissionJournal.Outcome.EXCISED)
+          .hasSize(2);
+    }
+  }
+
+  /** #317: the redaction and its EXCISED line are one step under the journal's lock. */
+  @Test
+  @DisplayName("redactAndRecord writes the EXCISED line in the same step as the redaction")
+  void redactAndRecordIsOneStep(@TempDir Path dir) throws Exception {
+    var file = dir.resolve("admissions.ndjson");
+    try (var journal = AdmissionJournal.toFile(file)) {
+      journal.record(forScope(0, "acme", "jordan-quill"));
+      var redacted = journal.redactAndRecord("acme", count -> excised(1, "acme"));
+      assertThat(redacted).hasValue(1);
+      assertThat(journal.read().orElseThrow())
+          .extracting(AdmissionJournal.Entry::outcome)
+          .containsExactly(AdmissionJournal.Outcome.EXCISED);
+      journal.purgeRedactions();
+      assertThat(Files.readString(file)).doesNotContain("jordan-quill");
+    }
+  }
+
   private static AdmissionJournal.Entry forScope(long sequence, String scope, String subject) {
     return new AdmissionJournal.Entry(
         sequence,

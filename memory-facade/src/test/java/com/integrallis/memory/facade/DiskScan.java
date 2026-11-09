@@ -42,19 +42,44 @@ final class DiskScan {
 
   /** Every regular file under {@code root}, relative to it, so a report names what was scanned. */
   static List<String> files(Path root) {
-    try (var files = Files.walk(root)) {
-      return files
-          .filter(Files::isRegularFile)
-          .map(file -> root.relativize(file).toString())
-          .sorted()
-          .toList();
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
+    for (var attempt = 1; ; attempt++) {
+      try (var files = Files.walk(root)) {
+        return files
+            .filter(Files::isRegularFile)
+            .map(file -> root.relativize(file).toString())
+            .sorted()
+            .toList();
+      } catch (IOException | UncheckedIOException e) {
+        if (attempt == 10) {
+          throw e instanceof UncheckedIOException u ? u : new UncheckedIOException((IOException) e);
+        }
+      }
     }
   }
 
-  /** Each hit as {@code <relative path> (<encoding>)}; empty when the string is nowhere. */
+  /**
+   * Each hit as {@code <relative path> (<encoding>)}; empty when the string is nowhere.
+   *
+   * <p>A file can vanish while the directory is walked (vectors' pruner deletes retired generation
+   * directories on its own thread), so a scan that meets one is run again from the start, up to ten
+   * times: every scan that returns read every file that existed throughout it.
+   */
   static List<String> find(Path root, String needle) {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return findOnce(root, needle);
+      } catch (UncheckedIOException e) {
+        var vanished =
+            e.getCause() instanceof java.nio.file.NoSuchFileException
+                || e.getCause() instanceof java.nio.file.NotDirectoryException;
+        if (!vanished || attempt == 10) {
+          throw e;
+        }
+      }
+    }
+  }
+
+  private static List<String> findOnce(Path root, String needle) {
     var hits = new ArrayList<String>();
     if (!Files.exists(root)) {
       return hits;

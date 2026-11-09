@@ -481,6 +481,24 @@ public interface AdmissionJournal {
   }
 
   /**
+   * Redacts the segment and records the {@code EXCISED} entry that closes it, as one step (#317):
+   * no read and no purge sees the redaction without its {@code EXCISED} line. A journal whose purge
+   * decides what to remove by where a segment's last {@code EXCISED} line stands must do both under
+   * one lock; the default does them in turn, which is enough for a journal that removes entries in
+   * {@link #redact} itself.
+   *
+   * @param excision builds the entry from the redaction's result
+   * @return what {@link #redact} returned
+   */
+  default OptionalInt redactAndRecord(
+      String segment, java.util.function.Function<OptionalInt, Entry> excision) {
+    Objects.requireNonNull(excision, "excision");
+    var redacted = redact(segment);
+    record(excision.apply(redacted));
+    return redacted;
+  }
+
+  /**
    * Physically removes what {@link #redact} has hidden since the last call (#317), for a journal
    * whose redaction is deferred to the erasure purge pass so that many erasures cost one rewrite. A
    * journal whose {@link #redact} already removes entries has nothing left to remove and returns
@@ -780,6 +798,18 @@ public interface AdmissionJournal {
       }
     }
 
+    /** The redaction and its {@code EXCISED} line under the journal's lock, as one step. */
+    @Override
+    public OptionalInt redactAndRecord(
+        String segment, java.util.function.Function<OptionalInt, Entry> excision) {
+      Objects.requireNonNull(excision, "excision");
+      synchronized (lock) {
+        var redacted = redact(segment);
+        record(excision.apply(redacted));
+        return redacted;
+      }
+    }
+
     /**
      * Rewrites the file without the lines of every segment redacted since the last purge, then
      * reopens for append (#317).
@@ -842,6 +872,7 @@ public interface AdmissionJournal {
           }
           out.flush();
         }
+        var keptBytes = Files.size(temp);
         synchronized (lock) {
           writer.flush();
           // The lines journalled while the rewrite ran, byte for byte, then the whole file forced:
@@ -857,6 +888,24 @@ public interface AdmissionJournal {
             }
             target.force(true);
           }
+          // A segment whose last EXCISED line was written after the snapshot has lines this
+          // rewrite could not judge (they precede that line but sit in the copied tail): its
+          // marker stays, so they stay hidden and the next purge removes them.
+          var tail =
+              new String(
+                  java.util.Arrays.copyOfRange(
+                      Files.readAllBytes(temp), Math.toIntExact(keptBytes), (int) Files.size(temp)),
+                  StandardCharsets.UTF_8);
+          var excisedInTail = new java.util.HashSet<String>();
+          for (var line : tail.split("\\R")) {
+            if (line.contains(EXCISED_MARKER)) {
+              for (var marker : markers) {
+                if (line.contains(marker)) {
+                  excisedInTail.add(marker);
+                }
+              }
+            }
+          }
           writer.close();
           try {
             replace(temp, file);
@@ -866,7 +915,12 @@ public interface AdmissionJournal {
           forceDirectory(file);
           // A segment redacted again while the rewrite ran (an erasure that arrived mid-pass) may
           // have lines the rewrite did not see as erasable; it stays hidden for the next purge.
-          snapshot.forEach((marker, count) -> redacting.remove(marker, count));
+          snapshot.forEach(
+              (marker, count) -> {
+                if (!excisedInTail.contains(marker)) {
+                  redacting.remove(marker, count);
+                }
+              });
           rewrites++;
         }
         return OptionalInt.of(lines.size() - kept.size());
@@ -977,6 +1031,22 @@ public interface AdmissionJournal {
       }
 
       @Override
+      public OptionalInt redactAndRecord(
+          String segment, java.util.function.Function<OptionalInt, Entry> excision) {
+        var total = 0;
+        var complete = true;
+        for (var journal : all) {
+          var redacted = journal.redactAndRecord(segment, excision);
+          if (redacted.isEmpty()) {
+            complete = false;
+          } else {
+            total += redacted.getAsInt();
+          }
+        }
+        return complete ? OptionalInt.of(total) : OptionalInt.empty();
+      }
+
+      @Override
       public OptionalInt purgeRedactions() {
         var total = 0;
         var complete = true;
@@ -1038,6 +1108,17 @@ public interface AdmissionJournal {
         Objects.requireNonNull(segment, "segment");
         try {
           return delegate.redact(segment);
+        } catch (RuntimeException e) {
+          return OptionalInt.empty();
+        }
+      }
+
+      /** Reported rather than swallowed, for the reason {@link #redact} gives. */
+      @Override
+      public OptionalInt redactAndRecord(
+          String segment, java.util.function.Function<OptionalInt, Entry> excision) {
+        try {
+          return delegate.redactAndRecord(segment, excision);
         } catch (RuntimeException e) {
           return OptionalInt.empty();
         }
