@@ -165,9 +165,10 @@ Runs:
   policy, and the section index), `-PstaleHeap=12g`.
 - `diagnosis-fix-server.txt` / `.json`: `-Pstale.only=memoryagentbench-cr -Pstale.tiers=server
   -Pstale.diagnose=true` on `1587db4`, naming each key the fix run still counts stale.
-- The branch was rebased once more after these runs, onto `main` `8b14fbe` (#292 task verbs, no
-  change to consolidation or admission): `cdae3af` / `87c0f92` is now `28af450`, `1587db4` is now
-  `324e1a2`. The runs were not repeated on the rebased commits.
+- The branch was rebased once more after these runs, onto `main` `8b14fbe` (#292 task verbs, #294
+  staged-discard journalling). Between `f0fdabe` and `8b14fbe`, `MemoryStore` gains two journal
+  methods and nothing else, and the consolidation code is unchanged. `cdae3af` / `87c0f92` is now
+  `28af450`, `1587db4` is now `324e1a2`. The runs were not repeated on the rebased commits.
 
 Data as hashed in both results: LongMemEval-S `d6f21ea9...a3c442`, the claims export
 `mab-cr-claims.json` `9ade82af...d6606` (contexts `e46cb14b53ee`, `2a44d6ad3264`, `e2789821b46e`,
