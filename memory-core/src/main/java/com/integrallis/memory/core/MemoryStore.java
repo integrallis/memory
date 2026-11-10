@@ -648,11 +648,55 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Whether a journal is installed (#317): {@link AdmissionJournal#none()} counts, as a deployment
-   * declaring it has none; null, a journal not yet attached, does not.
+   * Whether this process holds the store as its writer (#317), so attaching a journal may rewrite
+   * it: a journal attached after an erasure was certified has the erasure re-applied to it, and
+   * only a writer removes the lines from the file (a reader hides them). True unless the host says
+   * otherwise; set before the journal.
    */
-  public boolean journalAttached() {
-    return journal != null;
+  public void writer(boolean writer) {
+    this.writer = writer;
+  }
+
+  private volatile boolean writer = true;
+
+  /**
+   * Re-applies every recorded erasure to a journal being attached (#317): its lines below each
+   * erasure's epoch are hidden at once and, by a writer, removed from the file, before the journal
+   * serves a read. So a journal attached late, after an erasure was certified PURGED while it was
+   * not attached, never keeps that erasure's lines, whatever the wiring order.
+   */
+  private void reapplyErasures(
+      AdmissionJournal installed, java.util.Map<String, Long> lowestEpoch) {
+    var ledger = erasureLedger;
+    if (ledger == null) {
+      return;
+    }
+    var marked = false;
+    for (var entry : ledger.entries()) {
+      var segmentKey = entry.segment().segmentKey();
+      // Only a segment that has a line below the erasure's epoch: one read of the journal decides,
+      // not one per ledger entry, which the ledger keeps for good.
+      var lowest = lowestEpoch.get(segmentKey);
+      if (lowest == null || lowest >= entry.segmentEpoch()) {
+        continue;
+      }
+      var hidden = installed.redactBelow(segmentKey, entry.segmentEpoch());
+      marked |= hidden.isPresent() && hidden.getAsInt() > 0;
+    }
+    if (marked && writer) {
+      installed.purgeRedactions();
+    }
+  }
+
+  /**
+   * Removes from the journal file the lines erasures hid there (#317): for a writer's start, when
+   * the journal was attached by a process that may not rewrite it.
+   */
+  public void purgeJournalRedactions() {
+    var current = journal;
+    if (current != null) {
+      current.purgeRedactions();
+    }
   }
 
   private void admissionJournalLocked(AdmissionJournal value) {
@@ -665,13 +709,20 @@ public final class MemoryStore implements AutoCloseable {
                 AdmissionJournal.stamping(value, this::journalStampOf, this::epochOf));
     if (journal != null) {
       journalEpochs.clear();
+      var lowestEpoch = new java.util.HashMap<String, Long>();
       value
           .read()
           .ifPresent(
               entries ->
                   entries.forEach(
-                      entry -> journalEpochs.merge(entry.scope(), entry.epoch(), Math::max)));
+                      entry -> {
+                        journalEpochs.merge(entry.scope(), entry.epoch(), Math::max);
+                        if (entry.outcome() != AdmissionJournal.Outcome.EXCISED) {
+                          lowestEpoch.merge(entry.scope(), entry.epoch(), Math::min);
+                        }
+                      }));
       epochs.clear();
+      reapplyErasures(journal, lowestEpoch);
     }
     // Monotonic across a restart (#50): continue each scope's sequence after what the journal
     // already holds, or "replay from N" would meet the same N twice.

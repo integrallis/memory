@@ -245,9 +245,9 @@ store lock) never resumes erasures or runs a pass, and opening a store deletes n
 that is itself a derivation (`POST /api/v1/memories/trunks`, `/memories/consolidate`,
 `/dreaming/run`) and races an erasure answers **409 Conflict** with a retry message; a write whose
 follow-on derivation (a consolidation section, a trunk re-derivation) is refused still succeeds.
-An erasure never waits for a consolidation summarizer call in flight. A persistent deployment
-certifies `PURGED` only with its admission journal attached (a deployment with none declares
-`AdmissionJournal.none()`); otherwise the erasure stays `PENDING` and the pass is retried.
+An erasure never waits for a consolidation summarizer call in flight. An admission journal is
+optional; one attached after an erasure was certified has every recorded erasure re-applied as it
+is attached, so it never keeps an erased segment's lines.
 `/config` reports `erasure.followOnDerivationsDropped` and `erasure.tierDerivationsDropped`, and
 the maintenance response's consolidation block reports `droppedByErasure`.
 

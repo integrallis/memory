@@ -172,9 +172,13 @@ public final class Memory implements AutoCloseable {
             ? builder.erasureLedger
             : com.integrallis.memory.api.erasure.ErasureLedger.inMemory());
     engine.purgeWindow(builder.purgeWindow);
-    if (builder.admissionJournal != null) {
-      engine.admissionJournal(builder.admissionJournal);
-    }
+    // A reader (a host that does not resume erasures here) hides re-applied erasures in a journal
+    // but never rewrites it (#317); a journal is optional, none() when not given.
+    engine.writer(builder.resumeErasuresOnBuild);
+    engine.admissionJournal(
+        builder.admissionJournal != null
+            ? builder.admissionJournal
+            : com.integrallis.memory.api.admission.AdmissionJournal.none());
     this.erasurePurge =
         new ErasurePurge(
             engine,
@@ -226,10 +230,6 @@ public final class Memory implements AutoCloseable {
                 instanceof com.integrallis.memory.api.admission.AdmissionJournal.FileJournal file
             ? file
             : null;
-    // A persistent deployment certifies nothing until its journal is attached (#317); one with no
-    // journal says so with AdmissionJournal.none().
-    erasurePurge.requireJournal(
-        builder.erasureLedger instanceof com.integrallis.memory.store.embedded.FileErasureLedger);
     if (builder.resumeErasuresOnBuild) {
       repairAsWriter();
       erasurePurge.resume();
@@ -598,6 +598,9 @@ public final class Memory implements AutoCloseable {
       fileJournal.deleteStaleRewrite();
       fileJournal.cutTornTail();
     }
+    // Lines a reader's attach could only hide (#317) leave the file now.
+    engine.writer(true);
+    engine.purgeJournalRedactions();
   }
 
   private volatile Runnable tierBuilt = () -> {};
@@ -1927,9 +1930,12 @@ public final class Memory implements AutoCloseable {
 
     /**
      * The admission journal, installed before {@link #build()} resumes the erasures (#317), so a
-     * purge on build also rewrites the journal without the erased segments. Setting it later
-     * through {@code engine().admissionJournal} works too, but a purge {@code build()} already ran
-     * did not reach it.
+     * purge on build also rewrites the journal without the erased segments. Optional: without one
+     * the memory keeps no journal ({@link
+     * com.integrallis.memory.api.admission.AdmissionJournal#none()}) and purges normally. A journal
+     * attached later through {@code engine().admissionJournal} has every recorded erasure
+     * re-applied as it is attached, before it serves a read, so it never keeps an erased segment's
+     * lines, whichever order the wiring ran in.
      */
     public Builder admissionJournal(com.integrallis.memory.api.admission.AdmissionJournal journal) {
       this.admissionJournal = Objects.requireNonNull(journal, "journal");
@@ -2032,9 +2038,9 @@ public final class Memory implements AutoCloseable {
      * memory-server (with a data directory) and the CLI's embedded store (#199) do; reindexing then
      * embeds only the records it lacks.
      *
-     * <p>Build acquires the directory's {@code writer.lock} before opening either log or running
-     * restart maintenance. A second writer is refused immediately; {@link Memory#close()} releases
-     * the lock. An abandoned builder opens nothing. Concurrent clients should use memory-server.
+     * <p>An admission journal is optional here (#317): set one with {@link #admissionJournal} when
+     * the deployment keeps an audit trail. One attached after {@code build()} has the erasures the
+     * ledger records re-applied to it as it is attached.
      */
     public Builder persistentIn(java.nio.file.Path directory) {
       Objects.requireNonNull(directory, "directory");

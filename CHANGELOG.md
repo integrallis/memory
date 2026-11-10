@@ -457,9 +457,12 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     store with the unfiltered index, so a hidden source is never "another segment".
   - **The journal is attached before any pass.** The CLI, memory-server, memory-mcp-server and
     the Spring starter hand the journal to the builder (or `AdmissionJournal.none()` when they
-    keep none), so it is attached before `build()` resumes erasures. A persistent deployment's
-    pass with no journal attached certifies nothing: the erasures stay pending, with a WARNING,
-    and the pass is retried. Before, a CLI write rolled an overdue erasure to `PURGED` before the
+    keep none), so it is attached before `build()` resumes erasures. A journal is optional: a
+    memory built without one keeps none (`AdmissionJournal.none()`) and purges normally. A journal
+    attached later (`engine().admissionJournal`) has every erasure in the ledger re-applied as it is
+    attached, before it serves a read: its lines below each erasure's epoch are hidden and, by a
+    writer, removed from the file (a reader only hides them; `Memory.repairAsWriter` removes them
+    at the writer's start). Before, a CLI write rolled an overdue erasure to `PURGED` before the
     CLI attached the journal, and the segment's lines stayed in it.
   - **A tier built before an erasure and registered after it** is read back from the store once
     registered (`Consolidation.resync`), so it never condenses what the erasure removed.
