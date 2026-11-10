@@ -490,6 +490,26 @@ class DreamCadenceTest {
     }
   }
 
+  /** #317: the epochs kept beside the proposals are evicted with them, so both stay bounded. */
+  @Test
+  void proposalEpochsAreBoundedLikeTheProposals() {
+    try (var cadence =
+        new DreamCadence(
+            DreamTriggers.off(),
+            DreamCadence.defaultDream(clock),
+            store,
+            s -> List.of(),
+            clock,
+            ticker)) {
+      for (var i = 0; i < DreamCadence.RETAINED + 20; i++) {
+        clock.advance(Duration.ofSeconds(1));
+        cadence.runNow(SEGMENT);
+      }
+      assertThat(cadence.proposalsDropped()).as("distinct proposals were made").isPositive();
+      assertThat(cadence.epochsHeld()).isLessThanOrEqualTo(DreamCadence.RETAINED);
+    }
+  }
+
   // ------------------------------------------------------------------ failure containment
 
   @Test

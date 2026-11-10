@@ -640,6 +640,24 @@ class AgentIsolationConformanceTest {
                                 AdmissionSettings.defaults(),
                                 MemoryGovernor.none(),
                                 later()))));
+    // #317, #340: the derived-write form, with the read epoch; the same checks apply.
+    f.add(
+        cell(
+            "SecuredMemoryStore.admit(Principal,MemoryRecord,Function,AdmissionSettings,"
+                + "MemoryGovernor,Instant,long)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .admit(
+                                who,
+                                ownedBy("planner", "w5", "x5"),
+                                EMBEDDER::embed,
+                                AdmissionSettings.defaults(),
+                                MemoryGovernor.none(),
+                                later(),
+                                x.memory.engine().erasureEpoch(JORDAN)))));
     f.add(
         cell(
             "SecuredMemoryStore.invalidate(Principal,MemoryScope,String,InvalidationClaim)",
