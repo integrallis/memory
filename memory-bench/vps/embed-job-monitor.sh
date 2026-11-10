@@ -12,7 +12,7 @@
 # The delete runs whatever happened before it. Every step is appended to $KIT/monitor.log, and the
 # final outcome to $KIT/OUTCOME.
 set -u
-KIT=$(cd "$(dirname "$0")" && pwd)
+KIT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck disable=SC1091
 source "$KIT/monitor.env" # NAME ID IP DEADLINE_EPOCH PROJECTS JAVA POLL
 EMB=$PROJECTS/memory-datasets/embeddings
@@ -87,7 +87,9 @@ verify_and_merge() { # <fetched dir>
   fi
 }
 
-log "monitor start: $NAME id $ID ip $IP deadline $(date -u -r "$DEADLINE_EPOCH" +%FT%TZ) poll ${POLL}s"
+# Sourced with MONITOR_LIB=1, only the functions load (for testing verify_and_merge and delete_box).
+[[ ${MONITOR_LIB:-} == 1 ]] && return 0
+log "monitor start:$NAME id $ID ip $IP deadline $(date -u -r "$DEADLINE_EPOCH" +%FT%TZ) poll ${POLL}s"
 while true; do
   now=$(date +%s)
   status=$("${SSH[@]}" 'cat /root/work/out/full/status 2>/dev/null; echo "service=$(systemctl is-active embed-job)"' 2>/dev/null)
