@@ -227,7 +227,7 @@ public final class Memory implements AutoCloseable {
             ? file
             : null;
     if (builder.resumeErasuresOnBuild) {
-      deleteStaleTemporaryFiles();
+      repairAsWriter();
       erasurePurge.resume();
     }
   }
@@ -578,16 +578,21 @@ public final class Memory implements AutoCloseable {
   private final com.integrallis.memory.api.admission.AdmissionJournal.FileJournal fileJournal;
 
   /**
-   * Deletes the temporary files a crashed compaction or journal rewrite left beside this facade's
-   * file stores (#317). Only the process holding the store as its writer calls it: it runs on build
-   * when erasures are resumed there ({@link Builder#resumeErasuresOnBuild}), and a host that
-   * resumes later (memory-server) calls it first. A reader never deletes anything.
+   * Repairs what a crash left in this facade's file stores (#317): deletes the temporary files of a
+   * crashed compaction or journal rewrite, and cuts a torn final record or line. Only the process
+   * holding the store as its writer calls it: it runs on build when erasures are resumed there
+   * ({@link Builder#resumeErasuresOnBuild}), and a host that resumes later (memory-server) calls it
+   * first. A reader never modifies a file: it skips an unfinished final line in memory, since it
+   * may be another process's line still being written.
    */
-  public void deleteStaleTemporaryFiles() {
-    fileStores.forEach(
-        com.integrallis.memory.store.embedded.FileDocumentStore::deleteStaleTemporaryFile);
+  public void repairAsWriter() {
+    for (var store : fileStores) {
+      store.deleteStaleTemporaryFile();
+      store.cutTornTail();
+    }
     if (fileJournal != null) {
       fileJournal.deleteStaleRewrite();
+      fileJournal.cutTornTail();
     }
   }
 

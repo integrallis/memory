@@ -803,7 +803,11 @@ public interface AdmissionJournal {
         }
         // Opening deletes nothing (#317): a reader may open the journal while a writer rewrites
         // it. A stale rewrite copy a crash left is the writer's to remove (deleteStaleRewrite).
-        this.tornBytesDropped = cutTornTail(file);
+        // Measured, never cut, at open (#317): a reader may open the journal while a writer is
+        // mid-line, and that line is not torn, only unfinished. The cut is the first write's.
+        var torn = tornTail(file);
+        this.tornBytesDropped = torn[1] - torn[0];
+        this.pendingCut = this.tornBytesDropped > 0 ? torn : null;
         this.writer = open(file);
       } catch (IOException e) {
         throw new UncheckedIOException("cannot open admission journal: " + file, e);
@@ -825,21 +829,42 @@ public interface AdmissionJournal {
       }
     }
 
+    /** {@code [end of the last complete line, size]} found at open, while a cut is owed. */
+    private long[] pendingCut;
+
     /**
-     * Truncates an unterminated final line, which only a crash mid-write leaves, and forces the cut
-     * to the device before anything is appended (#234). Only the newline commits a line, so the
-     * tail is cut even when it happens to parse. Before this, the writer appended after the torn
-     * bytes, the next line was glued onto them, and every read of the file failed.
-     *
-     * @return the bytes cut off, 0 when the file ended at a complete line or does not exist
+     * Cuts a torn final line found at open now, rather than at the first write (#317): for the
+     * process that holds the journal as its writer. A reader never calls this.
      */
-    private static long cutTornTail(Path file) throws IOException {
-      if (!Files.exists(file)) {
-        return 0;
+    public void cutTornTail() {
+      synchronized (lock) {
+        try {
+          cutTornTailBeforeWriting();
+        } catch (IOException e) {
+          throw new UncheckedIOException("cannot cut the torn tail of " + file, e);
+        }
       }
-      try (var channel =
-          java.nio.channels.FileChannel.open(
-              file, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+    }
+
+    private volatile Runnable midLine;
+
+    /**
+     * Test seam (#317): runs {@code hook} after the first half of each line is written and flushed,
+     * before the rest, as a writer mid-append leaves the file; null to stop.
+     */
+    public void midLineHook(Runnable hook) {
+      this.midLine = hook;
+    }
+
+    /**
+     * Where the last complete line ends and where the file ends: a final line without its newline
+     * is unfinished, by a crash or by a writer still writing it. Reads nothing but the tail.
+     */
+    private static long[] tornTail(Path file) throws IOException {
+      if (!Files.exists(file)) {
+        return new long[] {0, 0};
+      }
+      try (var channel = java.nio.channels.FileChannel.open(file, StandardOpenOption.READ)) {
         var size = channel.size();
         var end = size;
         var one = java.nio.ByteBuffer.allocate(1);
@@ -851,22 +876,45 @@ public interface AdmissionJournal {
           }
           end--;
         }
-        var dropped = size - end;
-        if (dropped == 0) {
-          return 0;
-        }
-        channel.truncate(end);
-        channel.force(true);
-        System.getLogger(AdmissionJournal.class.getName())
-            .log(
-                System.Logger.Level.WARNING,
-                "admission journal {0}: dropped a torn final line of {1} bytes at offset {2}; the"
-                    + " journal now ends at its last complete line",
-                file,
-                dropped,
-                end);
-        return dropped;
+        return new long[] {end, size};
       }
+    }
+
+    /**
+     * Cuts the unterminated final line found at open, before this journal's first write (#234,
+     * #317): only the newline commits a line, and a line appended after torn bytes would be glued
+     * onto them. Done by the first write, never by opening, because only a writer may modify the
+     * file: a reader that opened while another process was mid-line leaves that line alone. If the
+     * file has grown since open, another process is writing it and this one refuses to write.
+     * Called holding the lock.
+     */
+    private void cutTornTailBeforeWriting() throws IOException {
+      var cut = pendingCut;
+      if (cut == null) {
+        return;
+      }
+      try (var channel =
+          java.nio.channels.FileChannel.open(
+              file, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+        if (channel.size() != cut[1]) {
+          throw new IllegalStateException(
+              "admission journal "
+                  + file
+                  + " grew since it was opened with an unfinished final line: another process is"
+                  + " writing it, so this one will not");
+        }
+        channel.truncate(cut[0]);
+        channel.force(true);
+      }
+      pendingCut = null;
+      System.getLogger(AdmissionJournal.class.getName())
+          .log(
+              System.Logger.Level.WARNING,
+              "admission journal {0}: dropped a torn final line of {1} bytes at offset {2}; the"
+                  + " journal now ends at its last complete line",
+              file,
+              cut[1] - cut[0],
+              cut[0]);
     }
 
     @Override
@@ -887,7 +935,18 @@ public interface AdmissionJournal {
     public void record(Entry entry) {
       try {
         synchronized (lock) {
-          writer.write(entry.toJsonLine());
+          cutTornTailBeforeWriting();
+          var line = entry.toJsonLine();
+          var hook = midLine;
+          if (hook != null) {
+            // Test seam: half a line written and flushed, as a writer mid-append leaves the file.
+            writer.write(line, 0, line.length() / 2);
+            writer.flush();
+            hook.run();
+            writer.write(line, line.length() / 2, line.length() - line.length() / 2);
+          } else {
+            writer.write(line);
+          }
           writer.write(System.lineSeparator());
           writer.flush();
         }
@@ -983,6 +1042,7 @@ public interface AdmissionJournal {
       Objects.requireNonNull(segment, "segment");
       synchronized (lock) {
         try {
+          cutTornTailBeforeWriting();
           writer.flush();
           var floor = java.util.Map.of(segment, epoch);
           var removed = 0;
@@ -1043,9 +1103,10 @@ public interface AdmissionJournal {
           return OptionalInt.of(0);
         }
         try {
+          cutTornTailBeforeWriting();
           writer.flush();
           mark = Files.size(file);
-        } catch (IOException e) {
+        } catch (IOException | IllegalStateException e) {
           return OptionalInt.empty();
         }
         snapshot = java.util.Map.copyOf(floors);

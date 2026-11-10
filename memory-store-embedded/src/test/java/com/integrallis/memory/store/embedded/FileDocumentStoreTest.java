@@ -139,10 +139,11 @@ class FileDocumentStoreTest {
       Files.write(log(), java.util.Arrays.copyOf(full, cut));
       try (var reopened = new FileDocumentStore(log())) {
         assertThat(reopened.get("k3")).as("cut at %d", cut).isEmpty();
-        // The tear is reported, byte for byte, and cut off before anything is appended.
+        // The tear is reported, byte for byte; opening cuts nothing (#317), the first write does.
         assertThat(reopened.tornBytesDropped()).as("cut at %d", cut).isEqualTo(cut - intact.length);
-        assertThat(Files.size(log())).as("cut at %d", cut).isEqualTo(intact.length);
+        assertThat(Files.size(log())).as("cut at %d", cut).isEqualTo(cut);
         reopened.put("k4", "four");
+        assertThat(Files.size(log())).as("cut at %d", cut).isGreaterThan(intact.length);
         reopened.put("k5", "five");
       }
       try (var again = new FileDocumentStore(log())) {
@@ -320,6 +321,68 @@ class FileDocumentStoreTest {
       assertThat(Files.exists(stale)).as("opening deletes nothing").isTrue();
       reopened.deleteStaleTemporaryFile();
       assertThat(Files.exists(stale)).isFalse();
+    }
+  }
+
+  /**
+   * #317: a reader opening the log while a writer is mid-record treats the unfinished record as not
+   * yet written. It skips it in memory and never modifies the file, and the writer's record then
+   * completes intact. Before, opening cut the "torn" tail, which was the writer's line.
+   */
+  @Test
+  void aReaderOpeningMidRecordNeitherCutsTheFileNorSeesTheRecord() throws Exception {
+    try (var writer = new FileDocumentStore(log())) {
+      writer.put("a", "one");
+      var readerSawB = new java.util.concurrent.atomic.AtomicBoolean(true);
+      var unchanged = new java.util.concurrent.atomic.AtomicBoolean();
+      writer.midRecordHook(
+          () -> {
+            try {
+              var before = Files.readAllBytes(log());
+              try (var reader = new FileDocumentStore(log())) {
+                readerSawB.set(reader.get("b").isPresent());
+                assertThat(reader.get("a")).contains("one");
+                assertThat(reader.tornBytesDropped()).as("skipped, in memory").isPositive();
+              }
+              unchanged.set(java.util.Arrays.equals(before, Files.readAllBytes(log())));
+            } catch (java.io.IOException e) {
+              throw new java.io.UncheckedIOException(e);
+            }
+          });
+
+      writer.put("b", "two");
+
+      assertThat(readerSawB).as("the unfinished record is not yet written").isFalse();
+      assertThat(unchanged).as("the reader left the file byte for byte").isTrue();
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("b")).contains("two");
+      assertThat(reopened.tornBytesDropped()).isZero();
+    }
+  }
+
+  /**
+   * A torn tail a crash left is cut by the store's first write, not by opening: a store opened only
+   * to read leaves it, and the first record written after it starts on a line of its own.
+   */
+  @Test
+  void aCrashTornTailIsCutByTheFirstWriteNotByOpening() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k", "v");
+    }
+    Files.writeString(log(), "1:P 1:x 0: 5:torn", java.nio.file.StandardOpenOption.APPEND);
+    var torn = Files.readAllBytes(log());
+    try (var reader = new FileDocumentStore(log())) {
+      assertThat(reader.get("k")).contains("v");
+    }
+    assertThat(Files.readAllBytes(log())).as("opening cut nothing").isEqualTo(torn);
+    try (var writer = new FileDocumentStore(log())) {
+      writer.put("after", "w");
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("after")).contains("w");
+      assertThat(reopened.get("x")).isEmpty();
+      assertThat(reopened.tornBytesDropped()).isZero();
     }
   }
 

@@ -125,6 +125,31 @@ public final class FileDocumentStore implements DocumentStore {
   }
 
   /**
+   * Cuts a torn final record found at open now, rather than at this store's first write (#317): for
+   * the process that holds the log as its writer, so a restart reports a tear once. A reader never
+   * calls this.
+   */
+  public void cutTornTail() {
+    synchronized (writeLock) {
+      try {
+        cutTornTailBeforeWriting();
+      } catch (IOException e) {
+        throw new UncheckedIOException("cannot cut the torn tail of " + log, e);
+      }
+    }
+  }
+
+  private volatile Runnable midRecord;
+
+  /**
+   * Test seam (#317): runs {@code hook} after the first half of each record is written and flushed,
+   * before the rest, as a writer mid-append leaves the file; null to stop.
+   */
+  public void midRecordHook(Runnable hook) {
+    this.midRecord = hook;
+  }
+
+  /**
    * Deletes the temporary file a compaction that crashed before its rename left beside the log
    * (#317). It is never read, but it holds a copy of the entries live at that moment. Only the
    * process holding the store as its writer calls this: a reader opening the log while a writer
@@ -256,6 +281,7 @@ public final class FileDocumentStore implements DocumentStore {
       Instant asOf;
       synchronized (writeLock) {
         try {
+          cutTornTailBeforeWriting();
           writer.flush();
           mark = Files.size(log);
         } catch (IOException e) {
@@ -427,7 +453,19 @@ public final class FileDocumentStore implements DocumentStore {
 
   private void append(String kind, String key, String value, Instant expiresAt) {
     try {
-      writer.write(record(kind, key, value, expiresAt));
+      cutTornTailBeforeWriting();
+      var line = record(kind, key, value, expiresAt);
+      var hook = midRecord;
+      if (hook != null && line.length() > 1) {
+        // Test seam: half a record written and flushed, as a writer mid-append leaves the file.
+        var half = line.length() / 2;
+        writer.write(line, 0, half);
+        writer.flush();
+        hook.run();
+        writer.write(line, half, line.length() - half);
+      } else {
+        writer.write(line);
+      }
       flush();
     } catch (IOException e) {
       throw new UncheckedIOException("cannot append to document log at " + log, e);
@@ -586,7 +624,11 @@ public final class FileDocumentStore implements DocumentStore {
           throw new IllegalStateException(
               "document log corrupt at record " + (replayed + 1) + " of " + log, torn);
         }
-        repairTornTail(start, bytes.length - start, torn.getMessage());
+        // Skipped, never cut, at open (#317): a reader may open the log while a writer is mid-
+        // record, and that record is unfinished, not torn. The cut is this store's first write's.
+        this.tornBytesDropped = bytes.length - start;
+        this.pendingCut = new long[] {start, bytes.length};
+        this.pendingCutReason = torn.getMessage();
         return;
       }
       start = end + 1;
@@ -610,17 +652,38 @@ public final class FileDocumentStore implements DocumentStore {
     }
   }
 
+  /** {@code [end of the last complete record, size]} found at open, while a cut is owed. */
+  private long[] pendingCut;
+
+  private String pendingCutReason;
+
   /**
    * Cuts the log back to the end of its last complete record and forces the cut to the device
-   * before anything is appended, so the next record starts on a line of its own (#229). Without the
-   * cut, the writer appended after the torn bytes and the next open refused the log.
+   * before this store's first write, so the next record starts on a line of its own (#229). Never
+   * at open (#317): only a writer may modify the log, and a reader that opened while another
+   * process was mid-record leaves that record alone. If the log grew since open, another process is
+   * writing it, and this one refuses to write. Called holding the write lock.
    */
-  private void repairTornTail(long goodLength, long dropped, String why) throws IOException {
+  private void cutTornTailBeforeWriting() throws IOException {
+    var cut = pendingCut;
+    if (cut == null) {
+      return;
+    }
+    long goodLength = cut[0];
+    long dropped = cut[1] - cut[0];
+    String why = pendingCutReason;
     try (var channel = java.nio.channels.FileChannel.open(log, StandardOpenOption.WRITE)) {
+      if (channel.size() != cut[1]) {
+        throw new IllegalStateException(
+            "document log "
+                + log
+                + " grew since it was opened with an unfinished final record: another process is"
+                + " writing it, so this one will not");
+      }
       channel.truncate(goodLength);
       channel.force(true);
     }
-    this.tornBytesDropped = dropped;
+    pendingCut = null;
     System.getLogger(FileDocumentStore.class.getName())
         .log(
             System.Logger.Level.WARNING,
