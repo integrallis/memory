@@ -83,3 +83,33 @@ Byte identity: the 64 held texts re-embedded on the box under every split (and w
 laptop re-embedding 32 of the box's new texts gives 32/32 byte-identical.
 
 Pilot vectors kept: 1,184 new manifest texts (merged without conflict), outside git.
+
+## Full run, control record before provisioning (owner approval 2026-11-10: "Run the embedding run")
+
+```
+Job:                           all 205,220 manifest texts (289 + C5), skipping the 1,184 pilot vectors
+                               (seeded from memory-datasets/embeddings/longmemeval-embed-pilot-2026-11-10/,
+                               sha 552575dc...), split 4x2, 64-text chunks forced to disk, status file per chunk.
+Code:                          bench/longmemeval-embed-job @ d57af986; payload b4b0c230...
+Box:                           one ccx33, fsn1, ubuntu-24.04; USD 0.2612/h net; delete-by = creation + 84 h.
+Detached:                      systemd embed-job.service (Restart=on-failure, enabled across reboots).
+Spend cap:                     USD 22 hard. The local monitor deletes at creation + 82 h at the latest
+                               (<= 83 billed hours = USD 21.68, leaving room for the IPv4 address charge).
+Projected:                     ~43-50 h at the pilot's rates (projection), about USD 11.5-13.5.
+Monitor:                       local, detached (nohup + caffeinate), polls every 30 min; on DONE fetches
+                               (sha-checked), 64-text laptop identity check, merges with E130's cache into
+                               memory-datasets/embeddings/longmemeval-full-2026-11-10/, then deletes; on the
+                               deadline or a failed service fetches what is done and deletes regardless.
+Secrets on the box:            none.
+Identity guard:                delete only the id recorded below.
+```
+- 2026-11-10T07:30:43Z inventory: empty (0 servers, 0 firewalls, 0 volumes, 0 IPs, 0 snapshots).
+- 2026-11-10T07:31:05Z server memory-embed-full created: id 175437409, ccx33, IPv4 138.201.184.110 (a
+  recycled address; host key reset), firewall 12015340 (TCP/22 operator /32), delete-by
+  2026-11-13-1930Z. Identity guard: delete only 175437409.
+- 07:32:35Z payload and dataset shas OK, pilot cache seeded (sha checked on the box), systemd
+  embed-job.service active, split 4x2. First status: held_at_start=1184 (the pilot's vectors skipped).
+  The manifest runs #289's long turns first and C5's short texts last, so the early texts/s ETA
+  overstates the total.
+- 07:35:11Z local monitor started: pid 86136 (parent 1, under caffeinate), kit and log in
+  memory-datasets/embedjob-full-2026-11-10/; deadline 2026-11-13T17:31:05Z (creation + 82 h).
