@@ -299,7 +299,7 @@ final class InvocationTurns {
    */
   synchronized Optional<UUID> claimQuestion(MemoryScope scope, MemoryMessage turn) {
     var top = top(scope);
-    if (top != null && doubtful(top)) {
+    if (top != null && top.turn != null && doubtful(top)) {
       top.doubtful.add(turn); // held, not its own, unless an event with its id revives it
       return Optional.empty();
     }
@@ -350,23 +350,6 @@ final class InvocationTurns {
       owner.added.add(turn);
       owner.pending.add(turn);
     }
-  }
-
-  /**
-   * The store refused {@code turn} after it was claimed or attributed (in the append's own step):
-   * it was never stored, so no invocation holds it.
-   */
-  synchronized void unstored(MemoryScope scope, MemoryMessage turn) {
-    var top = top(scope);
-    if (top == null) {
-      return;
-    }
-    if (top.turn != null && top.turn.isSameTurnAs(turn)) {
-      top.turn = null;
-    }
-    top.pending.removeIf(turn::isSameTurnAs);
-    top.added.removeIf(turn::isSameTurnAs);
-    top.doubtful.removeIf(turn::isSameTurnAs);
   }
 
   /**
@@ -450,16 +433,26 @@ final class InvocationTurns {
       return Settled.unknown();
     }
     unstack(entry);
-    return new Settled(
-        true,
-        entry.scope,
-        entry.text(),
-        entry.refused,
-        entry.onThread,
-        entry.turn,
-        withDoubtful(entry),
-        hiddenAtOutcome(entry),
-        List.copyOf(entry.decided));
+    var settled =
+        new Settled(
+            true,
+            entry.scope,
+            entry.text(),
+            entry.refused,
+            entry.onThread,
+            entry.turn,
+            withDoubtful(entry),
+            hiddenAtOutcome(entry),
+            List.copyOf(entry.decided));
+    settling.add(settled);
+    return settled;
+  }
+
+  /** Outcomes remain held until their marks and clears have been persisted. */
+  private final List<Settled> settling = new ArrayList<>();
+
+  synchronized void finished(Settled outcome) {
+    settling.remove(outcome);
   }
 
   /** Its added turns, and the doubtful ones: an outcome by its id makes those its own too. */
@@ -654,7 +647,7 @@ final class InvocationTurns {
    * forgotten: its provider must stay reachable, to decide it and release its turns.
    */
   synchronized boolean hasUndecided() {
-    if (!evicted.isEmpty() || !finalizing.isEmpty()) {
+    if (!evicted.isEmpty() || !finalizing.isEmpty() || !settling.isEmpty()) {
       return true;
     }
     for (var entry : tracked.values()) {
@@ -870,6 +863,7 @@ final class InvocationTurns {
     for (var last : finalizing) {
       scopes.add(last.scope());
     }
+    settling.forEach(outcome -> scopes.add(outcome.scope()));
     return scopes;
   }
 
@@ -890,7 +884,7 @@ final class InvocationTurns {
         return true;
       }
     }
-    return false;
+    return settling.stream().anyMatch(outcome -> outcome.scope().equals(scope));
   }
 
   /** Whether a live (not stale) invocation on {@code scope} runs: its views are then pinned. */
@@ -910,6 +904,14 @@ final class InvocationTurns {
   synchronized boolean isPending(MemoryScope scope, MemoryMessage turn) {
     for (var entry : tracked.values()) {
       if (holds(entry, scope, turn)) {
+        return true;
+      }
+    }
+    for (var outcome : settling) {
+      if (outcome.scope().equals(scope)
+          && ((outcome.turn() != null && turn.isSameTurnAs(outcome.turn()))
+              || outcome.added().stream().anyMatch(turn::isSameTurnAs)
+              || outcome.hide().stream().anyMatch(turn::isSameTurnAs))) {
         return true;
       }
     }

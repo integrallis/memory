@@ -2695,4 +2695,233 @@ class RejectedAndHiddenTurnsTest {
     assertThat(extract()).isEmpty();
     assertThat(SessionProviders.work(sessions)[2] - repairedBefore).isEqualTo(1);
   }
+
+  @Test
+  void aCommittedWriteWhoseAcknowledgementFailsKeepsItsTurnOwned() {
+    var armed = new AtomicBoolean();
+    var inner = new InMemoryDocumentStore();
+    var store =
+        (com.integrallis.memory.api.store.DocumentStore)
+            java.lang.reflect.Proxy.newProxyInstance(
+                com.integrallis.memory.api.store.DocumentStore.class.getClassLoader(),
+                new Class<?>[] {com.integrallis.memory.api.store.DocumentStore.class},
+                (proxy, method, args) -> {
+                  Object result;
+                  try {
+                    result = method.invoke(inner, args);
+                  } catch (java.lang.reflect.InvocationTargetException e) {
+                    throw e.getCause();
+                  }
+                  if (method.getName().equals("put") && armed.compareAndSet(true, false)) {
+                    throw new IllegalStateException(
+                        "timeout waiting for the write acknowledgement");
+                  }
+                  return result;
+                });
+    var shared = new WorkingMemorySessions(store, engine);
+    var memory =
+        MemoryChatMemoryProvider.builder()
+            .sessions(shared)
+            .conversationScoped("acme", "jordan")
+            .clock(clock)
+            .executor(Runnable::run)
+            .build();
+    var offeredDuring = new ArrayList<String>();
+    Throwable thrown = null;
+    try {
+      AiServices.builder(Assistant.class)
+          .chatModel(
+              new Scripted()
+                  .then(
+                      request -> {
+                        armed.set(true); // the answer's append commits, then reports a failure
+                        return ChatResponse.builder()
+                            .aiMessage(AiMessage.from("BAD: you owe 40000 euros"))
+                            .build();
+                      }))
+          .chatMemoryProvider(memory)
+          .registerListeners(capture(memory).listeners())
+          .build()
+          .chat(ID, "What do I owe?");
+    } catch (Throwable t) {
+      thrown = t;
+    }
+    var offered = extract(shared);
+    System.out.println(
+        "P14 invocation threw="
+            + thrown
+            + " transcript="
+            + Lines.of(shared, SESSION, clock.instant())
+            + " offered="
+            + offered);
+    assertThat(offered).noneMatch(t -> t.contains("40000"));
+  }
+
+  @Test
+  void aFailedOutcomeHoldsItsTurnsUntilTheFailureIsStored() throws Exception {
+    var memory = provider(0);
+    var inModel = new CountDownLatch(1);
+    var locked = new CountDownLatch(1);
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(
+                new Scripted()
+                    .then(
+                        request -> {
+                          inModel.countDown();
+                          try {
+                            locked.await();
+                          } catch (InterruptedException e) {
+                            throw new IllegalStateException(e);
+                          }
+                          throw new IllegalStateException("model timed out");
+                        }))
+            .chatMemoryProvider(memory)
+            .registerListeners(capture(memory).listeners())
+            .build();
+    var caller =
+        Thread.ofPlatform()
+            .start(
+                () ->
+                    swallowing(
+                        () ->
+                            assistant.chat(
+                                ID, "I am secretly filing for bankruptcy, draft a letter")));
+    inModel.await();
+    List<String> offered;
+    long admitted;
+    synchronized (memory.indexLock) {
+      locked.countDown();
+      var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+      while (caller.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+        Thread.sleep(5);
+      }
+      assertThat(caller.getState()).isEqualTo(Thread.State.BLOCKED);
+      offered = extract();
+      admitted =
+          sessions
+              .promote(
+                  SESSION,
+                  EMBEDDER,
+                  AdmissionSettings.defaults(),
+                  MemoryGovernor.none(),
+                  clock.instant(),
+                  true)
+              .admitted();
+    }
+    caller.join();
+    System.out.println(
+        "P17 offered while the outcome was between settle and mark="
+            + offered
+            + " admitted="
+            + admitted
+            + " transcript="
+            + lines()
+            + " longTerm="
+            + longTerm(engine));
+    assertThat(longTerm(engine)).noneMatch(t -> t.contains("bankruptcy"));
+  }
+
+  @Test
+  void aQuestionAddedAfterItsInvocationWentStaleStaysHeld() throws Exception {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    Thread.ofPlatform()
+        .start(
+            () ->
+                AiServices.builder(Streamer.class)
+                    .streamingChatModel(HUNG)
+                    .chatMemoryProvider(memory)
+                    .registerListeners(capture(memory).listeners())
+                    .build()
+                    .chat("acme/jordan/other", "another conversation's hung question")
+                    .onPartialResponse(token -> {})
+                    .onCompleteResponse(response -> {})
+                    .onError(error -> {})
+                    .start())
+        .join();
+    var id = java.util.UUID.randomUUID();
+    memory
+        .turns()
+        .started(SESSION, id, "my PIN is 4321", true); // the started event, on this thread
+    age(memory, Duration.ofMinutes(31));
+    memory.sweep(); // staleness settles it before its question arrives
+    memory.get(ID).add(UserMessage.from("my PIN is 4321"));
+    var pending =
+        memory
+            .turns()
+            .isPending(
+                SESSION, sessions.get(SESSION, clock.instant()).orElseThrow().messages().getLast());
+    var offered = extract();
+    age(memory, Duration.ofHours(6));
+    memory.sweep();
+    System.out.println(
+        "P18 isPending="
+            + pending
+            + " offered="
+            + offered
+            + " decided="
+            + memory.decidedWithoutOutcome()
+            + " transcript="
+            + lines());
+    assertThat(offered).noneMatch(t -> t.contains("4321"));
+  }
+
+  @Test
+  void aFailedOutcomeWriteStaysHeldUntilASweepPersistsIt() {
+    var armed = new AtomicBoolean();
+    var inner = new InMemoryDocumentStore();
+    var store =
+        (com.integrallis.memory.api.store.DocumentStore)
+            java.lang.reflect.Proxy.newProxyInstance(
+                com.integrallis.memory.api.store.DocumentStore.class.getClassLoader(),
+                new Class<?>[] {com.integrallis.memory.api.store.DocumentStore.class},
+                (proxy, method, args) -> {
+                  if (method.getName().equals("put") && armed.get()) {
+                    throw new IllegalStateException("outcome write unavailable");
+                  }
+                  Object result;
+                  try {
+                    result = method.invoke(inner, args);
+                  } catch (java.lang.reflect.InvocationTargetException e) {
+                    throw e.getCause();
+                  }
+                  return result;
+                });
+    var shared = new WorkingMemorySessions(store, engine);
+    var memory =
+        MemoryChatMemoryProvider.builder()
+            .sessions(shared)
+            .conversationScoped("acme", "jordan")
+            .clock(clock)
+            .executor(Runnable::run)
+            .build();
+    var offeredDuring = new ArrayList<String>();
+    Throwable thrown = null;
+    try {
+      AiServices.builder(Assistant.class)
+          .chatModel(
+              new Scripted()
+                  .then(
+                      request -> {
+                        armed.set(true);
+                        throw new IllegalStateException("model failed");
+                      }))
+          .chatMemoryProvider(memory)
+          .registerListeners(capture(memory).listeners())
+          .build()
+          .chat(ID, "What do I owe?");
+    } catch (Throwable t) {
+      thrown = t;
+    }
+    assertThat(thrown).isNotNull();
+    assertThat(extract(shared)).isEmpty();
+    assertThat(memory.turns().tracks(SESSION)).isTrue();
+    armed.set(false);
+    age(memory, Duration.ofSeconds(2));
+    memory.sweep();
+    assertThat(Lines.of(shared, SESSION, clock.instant())).contains("USER [failed] What do I owe?");
+    assertThat(memory.turns().tracks(SESSION)).isFalse();
+    assertThat(extract(shared)).isEmpty();
+  }
 }

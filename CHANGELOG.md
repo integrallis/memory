@@ -10,6 +10,11 @@ Central with the first release (#49). Production readiness, API stability and co
 claimed. `PORTING.md` records what has been ported from the reference system and what has not.
 
 ### Behaviour change
+- **LangChain4j invocation outcomes remain held through persistence (#349).** Failure marks and
+  deferred clears are saved under the session lock before turns become extractable. Failed outcome
+  writes are retried by sweeps while the turns remain held. An append whose write acknowledgement
+  fails retains turn ownership, since the store may already have committed it. A question added
+  after its invocation becomes stale is still claimed and indexed.
 - **LangChain4j: `ChatMemory.clear()` no longer erases the conversation (#349).** With
   `MemoryChatMemoryProvider`, `clear()` removes nothing from working memory. Called by an
   application (no AI Service invocation on the thread), it hides every turn of the conversation but

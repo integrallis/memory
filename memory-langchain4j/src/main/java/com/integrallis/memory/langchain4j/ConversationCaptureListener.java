@@ -552,7 +552,7 @@ public final class ConversationCaptureListener {
     if (id == null) {
       return InvocationTurns.Settled.unknown();
     }
-    var settled = turns.settle(id);
+    var settled = memory == null ? turns.settle(id) : memory.settle(id);
     if (memory != null) {
       memory.releaseIfIdle();
     }
@@ -575,37 +575,12 @@ public final class ConversationCaptureListener {
     if (!settled.known()) {
       return false;
     }
-    if (completed && settled.claimed()) {
-      try {
-        if (settled.wasDecided()) {
-          // Decided without an outcome (silent too long), it succeeded after all.
-          memory.undecide(settled);
-        } else {
-          // A success leaves its question unmarked whatever a racing sweep did (idempotent).
-          memory.succeeded(settled);
-        }
-      } catch (RuntimeException failure) {
-        failed(failure);
-      }
-    }
-    if (!settled.hide().isEmpty()) {
-      // The invocation cleared its view: what it did not add back is hidden now, at its outcome,
-      // and not before, so no concurrent invocation saw the conversation without it.
-      try {
-        MemoryChatMemory.hide(memory, settled.scope(), settled.hide(), now);
-      } catch (RuntimeException failure) {
-        failed(failure);
-      }
+    try {
+      memory.complete(settled, completed, now);
+    } catch (RuntimeException failure) {
+      failed(failure); // the provider retains the hold and retries the outcome on its next sweep
     }
     if (settled.claimed()) {
-      if (!completed) {
-        // Every turn the invocation added, its answers and tool rounds as well as its question:
-        // none of them is conversation once the call has failed.
-        markFailed(settled.scope(), settled.turn(), now);
-        for (var turn : settled.added()) {
-          markFailed(settled.scope(), turn, now);
-        }
-      }
       return false;
     }
     if (!settled.onThread()) {
@@ -633,14 +608,6 @@ public final class ConversationCaptureListener {
               + " per listener.");
     }
     return true;
-  }
-
-  private void markFailed(MemoryScope scope, MemoryMessage turn, Instant now) {
-    try {
-      sessions.markTurnFailed(scope, turn, now);
-    } catch (RuntimeException failure) {
-      failed(failure);
-    }
   }
 
   private void recordAnswer(AiServiceEvent event, String text) {

@@ -367,3 +367,17 @@ break on 2026-11-03 as well: changing `memory-spring-ai`'s `spring-ai-model` fro
 There is no publish workflow in this repository yet. Both checks run in `./gradlew build`, which a
 publish will run; wiring the compat matrix as a required gate of that workflow is part of the
 release work (#49).
+
+### Outcome persistence and ambiguous writes (#349)
+
+An invocation's outcome does not release its turns until its failure marks and deferred clear
+have been saved under the conversation's session lock. A failed outcome write leaves the turns
+held; the provider retries it on the next sweep. An append that throws after reaching the store
+keeps its ownership, because an exception may be an acknowledgement failure after a commit.
+Marking an owned turn that never reached the store is harmless. A question added after the
+invocation became stale is still claimed and indexed, so extraction cannot miss its hold.
+
+The 2026-11-10 outcome-persistence checks pass on all three LangChain4j lines: 171 tests
+(14 skipped) on 1.6.0, 180 (3 skipped) on 1.17.2, and 216 (none skipped) on 1.23.0. The
+concurrent workload checks both one and two providers sharing sessions; it identifies the model
+call by its invoking thread, and checks successful outcomes from calls that actually returned.

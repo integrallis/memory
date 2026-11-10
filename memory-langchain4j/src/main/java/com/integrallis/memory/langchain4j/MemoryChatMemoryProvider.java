@@ -89,6 +89,56 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
 
   private final AtomicLong decided = new AtomicLong();
   private final AtomicLong lastSweep = new AtomicLong(Long.MIN_VALUE);
+  private final java.util.concurrent.ConcurrentHashMap<InvocationTurns.Settled, Boolean> outcomes =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** Settle under the same session lock as a sweep's decision, retaining the extraction hold. */
+  InvocationTurns.Settled settle(java.util.UUID id) {
+    var scope = turns.scopeOf(id);
+    return scope == null
+        ? InvocationTurns.Settled.unknown()
+        : sessions.serialized(scope, () -> turns.settle(id));
+  }
+
+  /** Persist an outcome before releasing its turns; a failed write is retried by a sweep. */
+  void complete(InvocationTurns.Settled outcome, boolean succeeded, java.time.Instant at) {
+    outcomes.put(outcome, succeeded);
+    persistOutcome(outcome, at);
+    releaseIfIdle();
+  }
+
+  private void persistOutcome(InvocationTurns.Settled outcome, java.time.Instant at) {
+    sessions.serialized(
+        outcome.scope(),
+        () -> {
+          var succeeded = outcomes.get(outcome);
+          if (succeeded == null) {
+            return null;
+          }
+          if (outcome.turn() != null) {
+            if (succeeded) {
+              sessions.unmarkTurnFailed(outcome.scope(), outcome.turn(), at);
+            } else {
+              sessions.markTurnFailed(outcome.scope(), outcome.turn(), at);
+            }
+          }
+          if (!succeeded && outcome.claimed()) {
+            for (var turn : outcome.added()) {
+              sessions.markTurnFailed(outcome.scope(), turn, at);
+            }
+          }
+          if (!outcome.hide().isEmpty()) {
+            MemoryChatMemory.hide(this, outcome.scope(), outcome.hide(), at);
+          }
+          if (succeeded && outcome.wasDecided()) {
+            turns.countRevived();
+          }
+          turns.finished(outcome);
+          outcomes.remove(outcome);
+          return null;
+        });
+  }
+
   private static final long SWEEP_EVERY_NANOS = 1_000_000_000L;
 
   /**
@@ -129,6 +179,16 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
         LOG.log(
             System.Logger.Level.WARNING,
             "could not read a session to check its expiry; it is decided by staleness only (#349)",
+            failure);
+      }
+    }
+    for (var outcome : outcomes.keySet()) {
+      try {
+        persistOutcome(outcome, at);
+      } catch (Throwable failure) {
+        LOG.log(
+            System.Logger.Level.WARNING,
+            "could not persist an invocation outcome; its turns remain held for retry (#349)",
             failure);
       }
     }
@@ -333,7 +393,6 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    * unmarked (the decision hid nothing).
    */
   void undecide(InvocationTurns.Settled settled) {
-    turns.countRevived();
     succeeded(settled);
   }
 
@@ -343,9 +402,7 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    * invocation carries no question.
    */
   void succeeded(InvocationTurns.Settled settled) {
-    if (settled.turn() != null) {
-      sessions.unmarkTurnFailed(settled.scope(), settled.turn(), clock.instant());
-    }
+    complete(settled, true, clock.instant());
   }
 
   /**
