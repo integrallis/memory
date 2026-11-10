@@ -366,18 +366,67 @@ class GenerationRetentionTest {
   @DisplayName("an unreadable payload file fails the open loudly and deletes nothing")
   void otherReadFailuresPropagate(@TempDir Path dir) throws Exception {
     // Not every failure is damage: a payload file that exists but cannot be read must propagate,
-    // naming the file, with nothing discarded.
+    // naming the file, with nothing discarded. In EVERY generation, so a misclassification as
+    // damage would reach the all-generations-corrupt discard and fail this test.
     org.junit.jupiter.api.Assumptions.assumeTrue(
         dir.getFileSystem().supportedFileAttributeViews().contains("posix"));
     var root = dir.resolve("vectors");
     writeThree(root);
     var before = GenerationDirectory.listGenerationDirectories(root);
-    var payload =
-        root.resolve(FileFormat.generationDirName(GenerationDirectory.readCurrent(root)))
-            .resolve(FileFormat.METADATA_FILE);
+    var payloads =
+        before.stream()
+            .map(
+                n ->
+                    root.resolve(FileFormat.generationDirName(n)).resolve(FileFormat.METADATA_FILE))
+            .toList();
+    for (var payload : payloads) {
+      Files.setPosixFilePermissions(
+          payload, java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
+    }
+    org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(payloads.getFirst()));
+    try {
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> VectorCollectionIndex.persistentIn(root, 2).close())
+          .hasStackTraceContaining("nothing was deleted");
+      assertThat(GenerationDirectory.listGenerationDirectories(root))
+          .containsExactlyInAnyOrderElementsOf(before);
+      assertThat(Files.exists(dir.resolve("vectors-damage"))).isFalse();
+    } finally {
+      for (var payload : payloads) {
+        Files.setPosixFilePermissions(
+            payload, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+      }
+    }
+    try (var restored = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(restored.size()).isEqualTo(3);
+    }
+  }
+
+  @Test
+  @DisplayName("a payload that cannot be stat'ed in every generation is not missing: refused")
+  void statFailureIsNotDamage(@TempDir Path dir) throws Exception {
+    // Re-check probe X1: each generation's vectors.bin is a symlink to an intact file in a
+    // directory
+    // the process cannot search, so stat fails with EACCES. Files.exists reports false for that,
+    // which used to read as "missing" in every generation: proven corruption, discarded.
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        dir.getFileSystem().supportedFileAttributeViews().contains("posix"));
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    var before = GenerationDirectory.listGenerationDirectories(root);
+    var locked = dir.resolve("locked");
+    Files.createDirectories(locked);
+    for (var number : before) {
+      var payload =
+          root.resolve(FileFormat.generationDirName(number)).resolve(FileFormat.VECTORS_FILE);
+      var target = locked.resolve("vectors-" + number + ".bin");
+      Files.move(payload, target);
+      Files.createSymbolicLink(payload, target);
+    }
     Files.setPosixFilePermissions(
-        payload, java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
-    org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(payload));
+        locked, java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
+    org.junit.jupiter.api.Assumptions.assumeFalse(
+        Files.isReadable(locked.resolve("vectors-" + before.getFirst() + ".bin")));
     try {
       org.assertj.core.api.Assertions.assertThatThrownBy(
               () -> VectorCollectionIndex.persistentIn(root, 2).close())
@@ -387,7 +436,7 @@ class GenerationRetentionTest {
       assertThat(Files.exists(dir.resolve("vectors-damage"))).isFalse();
     } finally {
       Files.setPosixFilePermissions(
-          payload, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+          locked, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
     }
     try (var restored = VectorCollectionIndex.persistentIn(root, 2)) {
       assertThat(restored.size()).isEqualTo(3);
