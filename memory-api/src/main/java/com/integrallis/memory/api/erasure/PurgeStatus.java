@@ -25,6 +25,14 @@ package com.integrallis.memory.api.erasure;
  */
 public enum PurgeStatus {
 
+  /**
+   * Written ahead, before the immediate step: the epoch is open and the obligation recorded, but
+   * not every deletion is known to have succeeded. A pass never snapshots it. It becomes {@link
+   * #PENDING} when the immediate step completes, or when a retry of the request or the next start
+   * rolls it forward by redoing the deletions by epoch. A caller whose erasure threw sees this.
+   */
+  BEGUN,
+
   /** Hidden from every read; its bytes may still be in the store files until the purge pass. */
   PENDING,
 

@@ -199,7 +199,8 @@ public interface AdmissionJournal {
       Optional<String> otherId,
       String detail,
       Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority,
-      Optional<String> agent) {
+      Optional<String> agent,
+      long epoch) {
 
     /** The line format's version. Bumped when a field changes meaning, never when one is added. */
     public static final int FORMAT_VERSION = 1;
@@ -218,6 +219,37 @@ public interface AdmissionJournal {
       Objects.requireNonNull(detail, "detail");
       Objects.requireNonNull(authority, "authority");
       Objects.requireNonNull(agent, "agent");
+      if (epoch < 0) {
+        throw new IllegalArgumentException("epoch must not be negative: " + epoch);
+      }
+    }
+
+    /**
+     * An entry with no erasure epoch yet (0): every writer builds these, and the store stamps the
+     * segment's epoch on as it records them (#317, {@link AdmissionJournal#stamping}).
+     */
+    public Entry(
+        long sequence,
+        Instant at,
+        String scope,
+        String recordId,
+        Outcome outcome,
+        Optional<String> subject,
+        Optional<String> predicate,
+        Optional<String> otherId,
+        String detail,
+        Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority,
+        Optional<String> agent) {
+      this(
+          sequence, at, scope, recordId, outcome, subject, predicate, otherId, detail, authority,
+          agent, 0L);
+    }
+
+    /** This entry stamped with its segment's erasure epoch at the time it is recorded (#317). */
+    public Entry withEpoch(long value) {
+      return new Entry(
+          sequence, at, scope, recordId, outcome, subject, predicate, otherId, detail, authority,
+          agent, value);
     }
 
     /** An entry naming no agent: every path that writes for no agent component. */
@@ -287,6 +319,11 @@ public interface AdmissionJournal {
       // "replay from position N" is expressible and a gap is detectable rather than invisible.
       out.append("{\"v\":").append(FORMAT_VERSION);
       out.append(",\"seq\":").append(sequence);
+      // The segment's erasure epoch when the line was written (#317); absent, and read as 0, on
+      // lines written before epochs existed.
+      if (epoch > 0) {
+        out.append(",\"epoch\":").append(epoch);
+      }
       out.append(",\"at\":\"").append(at).append('"');
       field(out, "scope", scope);
       field(out, "recordId", recordId);
@@ -385,7 +422,8 @@ public interface AdmissionJournal {
               ? Optional.empty()
               : Optional.of(
                   com.integrallis.memory.api.provenance.WriteAuthority.valueOf(authority)),
-          Optional.ofNullable(fields.get("agent")));
+          Optional.ofNullable(fields.get("agent")),
+          fields.containsKey("epoch") ? Long.parseLong(fields.get("epoch")) : 0L);
     }
 
     /** Package-private so {@link FileJournal} can build the same encoding when it matches lines. */
@@ -491,11 +529,76 @@ public interface AdmissionJournal {
    * @return what {@link #redact} returned
    */
   default OptionalInt redactAndRecord(
-      String segment, java.util.function.Function<OptionalInt, Entry> excision) {
+      String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
     Objects.requireNonNull(excision, "excision");
-    var redacted = redact(segment);
+    var redacted = redactBelow(segment, epoch);
     record(excision.apply(redacted));
     return redacted;
+  }
+
+  /**
+   * Removes (or hides until the next {@link #purgeRedactions()}) every entry of the segment written
+   * under an erasure epoch below {@code epoch}, except {@code EXCISED} entries (#317). Entries
+   * written before epochs existed read as epoch 0. The default removes every entry of the segment,
+   * which is {@link #redact}.
+   *
+   * @return how many entries are removed or will be, or empty if this journal cannot redact
+   */
+  default OptionalInt redactBelow(String segment, long epoch) {
+    return redact(segment);
+  }
+
+  /**
+   * A journal that stamps every entry it records with the erasure epoch {@code epochOf} gives for
+   * the entry's scope, unless the entry already carries one (#317). The store installs its journal
+   * through this, so every line, the {@code EXCISED} line included, says which erasure epoch it was
+   * written under.
+   */
+  static AdmissionJournal stamping(
+      AdmissionJournal delegate, java.util.function.ToLongFunction<String> epochOf) {
+    Objects.requireNonNull(delegate, "delegate");
+    Objects.requireNonNull(epochOf, "epochOf");
+    return new AdmissionJournal() {
+      private Entry stamped(Entry entry) {
+        return entry.epoch() > 0 ? entry : entry.withEpoch(epochOf.applyAsLong(entry.scope()));
+      }
+
+      @Override
+      public void record(Entry entry) {
+        delegate.record(stamped(entry));
+      }
+
+      @Override
+      public Optional<List<Entry>> read() {
+        return delegate.read();
+      }
+
+      @Override
+      public long tornBytesDropped() {
+        return delegate.tornBytesDropped();
+      }
+
+      @Override
+      public OptionalInt redact(String segment) {
+        return delegate.redact(segment);
+      }
+
+      @Override
+      public OptionalInt redactBelow(String segment, long epoch) {
+        return delegate.redactBelow(segment, epoch);
+      }
+
+      @Override
+      public OptionalInt redactAndRecord(
+          String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
+        return delegate.redactAndRecord(segment, epoch, r -> stamped(excision.apply(r)));
+      }
+
+      @Override
+      public OptionalInt purgeRedactions() {
+        return delegate.purgeRedactions();
+      }
+    };
   }
 
   /**
@@ -696,7 +799,7 @@ public interface AdmissionJournal {
             }
           }
           var out = new ArrayList<Entry>();
-          for (var line : kept(lines, redacting.keySet())) {
+          for (var line : kept(lines, floors)) {
             out.add(Entry.parse(line));
           }
           return Optional.of(out);
@@ -707,89 +810,69 @@ public interface AdmissionJournal {
     }
 
     /**
-     * Segments redacted since the last {@link #purgeRedactions()}, as their encoded {@code
-     * "scope":"..."} markers: hidden from {@link #read()} at once, removed from the file by the
-     * purge.
+     * The erasure epoch each redacted segment is erased up to (#317): an entry of the segment
+     * written under a lower epoch, other than an {@code EXCISED} entry, is hidden from {@link
+     * #read()} at once and removed from the file by {@link #purgeRedactions()}.
      */
-    private final java.util.Map<String, Integer> redacting = new java.util.LinkedHashMap<>();
+    private final java.util.Map<String, Long> floors = new java.util.LinkedHashMap<>();
 
-    private static final String EXCISED_MARKER = "\"outcome\":\"EXCISED\"";
+    /** Whether {@code entry} is erased under {@code floors}. */
+    private static boolean erased(Entry entry, java.util.Map<String, Long> floors) {
+      var floor = floors.get(entry.scope());
+      return floor != null && entry.outcome() != Outcome.EXCISED && entry.epoch() < floor;
+    }
 
     /**
-     * The lines that survive redaction of {@code markers}: for each segment, every line naming it
-     * that precedes its last {@code EXCISED} line goes, or every line naming it when no {@code
-     * EXCISED} line has been written yet. {@code EXCISED} lines stay, being content-free by design,
-     * and so does anything written after the last of them, which is the segment used afresh.
-     *
-     * <p>Decided from the file alone, so the rule needs no state that a crash could lose: after a
-     * restart the erasure ledger redacts the pending segments again and this gives the same lines.
+     * The lines that survive {@code floors}. Decided per line from the epoch it was written under,
+     * never from where an {@code EXCISED} line stands, so a journal restored from a backup, a crash
+     * between an erasure's write-ahead entry and its deletions, or a segment erased again while a
+     * purge runs all come out the same way.
      */
-    private static List<String> kept(List<String> lines, java.util.Set<String> markers) {
-      if (markers.isEmpty()) {
+    private static List<String> kept(List<String> lines, java.util.Map<String, Long> floors) {
+      if (floors.isEmpty()) {
         return lines;
       }
-      var lastExcised = new java.util.HashMap<String, Integer>();
-      for (var i = 0; i < lines.size(); i++) {
-        var line = lines.get(i);
-        if (line.contains(EXCISED_MARKER)) {
-          for (var marker : markers) {
-            if (line.contains(marker)) {
-              lastExcised.put(marker, i);
-            }
-          }
-        }
-      }
       var out = new ArrayList<String>(lines.size());
-      for (var i = 0; i < lines.size(); i++) {
-        var line = lines.get(i);
-        var drop = false;
-        if (!line.contains(EXCISED_MARKER)) {
-          for (var marker : markers) {
-            if (line.contains(marker) && i < lastExcised.getOrDefault(marker, Integer.MAX_VALUE)) {
-              drop = true;
-              break;
-            }
-          }
-        }
-        if (!drop) {
+      for (var line : lines) {
+        if (!erased(Entry.parse(line), floors)) {
           out.add(line);
         }
       }
       return out;
     }
 
-    private static String markerOf(String segment) {
-      return "\"scope\":\"" + Entry.escape(segment) + "\"";
+    /** Every entry of the segment, as {@link #redactBelow} with no upper bound. */
+    @Override
+    public OptionalInt redact(String segment) {
+      return redactBelow(segment, Long.MAX_VALUE);
     }
 
     /**
-     * Hides the segment's lines from {@link #read()} at once and leaves their removal from the file
-     * to {@link #purgeRedactions()} (#317), so many erasures cost one rewrite of the journal rather
-     * than one each.
+     * Hides the segment's entries written under an epoch below {@code epoch} from {@link #read()}
+     * at once and leaves their removal from the file to {@link #purgeRedactions()} (#317), so many
+     * erasures cost one rewrite of the journal rather than one each. Nothing is recorded when there
+     * is nothing to remove.
      *
-     * <p>Matching is on the encoded {@code "scope":"..."} field rather than a decode of each line.
-     * The journal is not a document store and a redaction should not need a parser; the field is
-     * written by {@link Entry#toJsonLine()} with the same escaping used here, and a subject or
-     * detail containing that text cannot forge a match because quotes are escaped on write.
-     *
-     * @return how many lines naming the segment the purge will remove
+     * @return how many entries the purge will remove
      */
     @Override
-    public OptionalInt redact(String segment) {
+    public OptionalInt redactBelow(String segment, long epoch) {
       Objects.requireNonNull(segment, "segment");
-      var marker = markerOf(segment);
       synchronized (lock) {
         try {
           writer.flush();
+          var floor = java.util.Map.of(segment, epoch);
           var removed = 0;
           for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-            if (line.contains(marker) && !line.contains(EXCISED_MARKER)) {
+            if (!line.isBlank() && erased(Entry.parse(line), floor)) {
               removed++;
             }
           }
-          redacting.merge(marker, 1, Integer::sum);
+          if (removed > 0) {
+            floors.merge(segment, epoch, Math::max);
+          }
           return OptionalInt.of(removed);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
           // Reported, never thrown: the caller has to be able to say "the records are gone but the
           // journal still names them", and an exception here would abort an erasure that had
           // already destroyed the records.
@@ -801,18 +884,18 @@ public interface AdmissionJournal {
     /** The redaction and its {@code EXCISED} line under the journal's lock, as one step. */
     @Override
     public OptionalInt redactAndRecord(
-        String segment, java.util.function.Function<OptionalInt, Entry> excision) {
+        String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
       Objects.requireNonNull(excision, "excision");
       synchronized (lock) {
-        var redacted = redact(segment);
+        var redacted = redactBelow(segment, epoch);
         record(excision.apply(redacted));
         return redacted;
       }
     }
 
     /**
-     * Rewrites the file without the lines of every segment redacted since the last purge, then
-     * reopens for append (#317).
+     * Rewrites the file without the entries every redacted segment is erased past, then reopens for
+     * append (#317).
      *
      * <p>Rewrite-and-swap rather than in-place editing: a partially rewritten audit log is worse
      * than either outcome, so the replacement is published only once it is complete. It is forced
@@ -820,8 +903,9 @@ public interface AdmissionJournal {
      * journal or the new one and never a torn one.
      *
      * <p>Copy-on-write, so admissions keep journalling meanwhile: the lock is held only to note
-     * where the file ends and, at the end, to append the lines written since and swap the files.
-     * The rewrite of everything before that point happens with the lock released.
+     * where the file ends and, at the end, to append the lines written since and swap the files. A
+     * segment's redaction is cleared only if its floor did not move during the rewrite and no line
+     * in the copied tail is below it; otherwise it stays, hidden, for the next purge.
      *
      * @return how many lines were removed, or empty when the rewrite failed and they are still in
      *     the file (they stay hidden from reads, and the next purge tries again)
@@ -829,11 +913,10 @@ public interface AdmissionJournal {
     @Override
     public OptionalInt purgeRedactions() {
       var temp = file.resolveSibling(file.getFileName() + ".redacting");
-      java.util.Map<String, Integer> snapshot;
-      java.util.Set<String> markers;
+      java.util.Map<String, Long> snapshot;
       long mark;
       synchronized (lock) {
-        if (redacting.isEmpty()) {
+        if (floors.isEmpty()) {
           return OptionalInt.of(0);
         }
         try {
@@ -842,8 +925,7 @@ public interface AdmissionJournal {
         } catch (IOException e) {
           return OptionalInt.empty();
         }
-        snapshot = java.util.Map.copyOf(redacting);
-        markers = snapshot.keySet();
+        snapshot = java.util.Map.copyOf(floors);
       }
       afterSnapshot.run();
       try {
@@ -856,7 +938,7 @@ public interface AdmissionJournal {
             lines.add(line);
           }
         }
-        var kept = kept(lines, markers);
+        var kept = kept(lines, snapshot);
         try (var channel =
                 java.nio.channels.FileChannel.open(
                     temp,
@@ -888,21 +970,17 @@ public interface AdmissionJournal {
             }
             target.force(true);
           }
-          // A segment whose last EXCISED line was written after the snapshot has lines this
-          // rewrite could not judge (they precede that line but sit in the copied tail): its
-          // marker stays, so they stay hidden and the next purge removes them.
           var tail =
               new String(
                   java.util.Arrays.copyOfRange(
                       Files.readAllBytes(temp), Math.toIntExact(keptBytes), (int) Files.size(temp)),
                   StandardCharsets.UTF_8);
-          var excisedInTail = new java.util.HashSet<String>();
+          var staleInTail = new java.util.HashSet<String>();
           for (var line : tail.split("\\R")) {
-            if (line.contains(EXCISED_MARKER)) {
-              for (var marker : markers) {
-                if (line.contains(marker)) {
-                  excisedInTail.add(marker);
-                }
+            if (!line.isBlank()) {
+              var entry = Entry.parse(line);
+              if (erased(entry, snapshot)) {
+                staleInTail.add(entry.scope());
               }
             }
           }
@@ -913,12 +991,10 @@ public interface AdmissionJournal {
             writer = open(file);
           }
           forceDirectory(file);
-          // A segment redacted again while the rewrite ran (an erasure that arrived mid-pass) may
-          // have lines the rewrite did not see as erasable; it stays hidden for the next purge.
           snapshot.forEach(
-              (marker, count) -> {
-                if (!excisedInTail.contains(marker)) {
-                  redacting.remove(marker, count);
+              (segment, floor) -> {
+                if (!staleInTail.contains(segment)) {
+                  floors.remove(segment, floor);
                 }
               });
           rewrites++;
@@ -1031,12 +1107,27 @@ public interface AdmissionJournal {
       }
 
       @Override
-      public OptionalInt redactAndRecord(
-          String segment, java.util.function.Function<OptionalInt, Entry> excision) {
+      public OptionalInt redactBelow(String segment, long epoch) {
         var total = 0;
         var complete = true;
         for (var journal : all) {
-          var redacted = journal.redactAndRecord(segment, excision);
+          var redacted = journal.redactBelow(segment, epoch);
+          if (redacted.isEmpty()) {
+            complete = false;
+          } else {
+            total += redacted.getAsInt();
+          }
+        }
+        return complete ? OptionalInt.of(total) : OptionalInt.empty();
+      }
+
+      @Override
+      public OptionalInt redactAndRecord(
+          String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
+        var total = 0;
+        var complete = true;
+        for (var journal : all) {
+          var redacted = journal.redactAndRecord(segment, epoch, excision);
           if (redacted.isEmpty()) {
             complete = false;
           } else {
@@ -1115,10 +1206,19 @@ public interface AdmissionJournal {
 
       /** Reported rather than swallowed, for the reason {@link #redact} gives. */
       @Override
-      public OptionalInt redactAndRecord(
-          String segment, java.util.function.Function<OptionalInt, Entry> excision) {
+      public OptionalInt redactBelow(String segment, long epoch) {
         try {
-          return delegate.redactAndRecord(segment, excision);
+          return delegate.redactBelow(segment, epoch);
+        } catch (RuntimeException e) {
+          return OptionalInt.empty();
+        }
+      }
+
+      @Override
+      public OptionalInt redactAndRecord(
+          String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
+        try {
+          return delegate.redactAndRecord(segment, epoch, excision);
         } catch (RuntimeException e) {
           return OptionalInt.empty();
         }

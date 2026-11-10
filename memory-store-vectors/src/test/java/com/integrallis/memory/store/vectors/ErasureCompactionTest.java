@@ -148,6 +148,39 @@ class ErasureCompactionTest {
     }
   }
 
+  private static final String PLACEHOLDER = "memory.erasure-purge.placeholder";
+
+  /**
+   * The placeholder is never a memory: not counted by {@code size()} while live, deleted on open
+   * when a pass failed between its two commits, and refused as a memory id.
+   */
+  @Test
+  void thePlaceholderIsNeverCountedSurvivesNoReopenAndIsRefusedAsAnId(@TempDir Path dir) {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
+      index.commit();
+      index.compactionHooks(
+          () -> {
+            index.commit();
+            assertThat(index.size()).as("counted while live").isEqualTo(1);
+            throw new IllegalStateException("crash after the placeholder's commit");
+          });
+      assertThatThrownBy(index::compact).hasMessageContaining("crash after");
+      assertThat(index.size()).isEqualTo(1);
+    }
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
+      assertThat(reopened.size()).isEqualTo(1);
+      assertThat(reopened.contains(PLACEHOLDER)).as("deleted on open").isFalse();
+      assertThatThrownBy(
+              () -> reopened.upsert(record(PLACEHOLDER, "a memory"), new float[] {1, 0, 0}))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("reserved");
+      assertThatThrownBy(() -> reopened.upsertRecord(record(PLACEHOLDER, "a memory")))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
   @Test
   void anEmptiedCollectionIsCompactedCleanAndHoldsNoPlaceholder(@TempDir Path dir)
       throws Exception {
