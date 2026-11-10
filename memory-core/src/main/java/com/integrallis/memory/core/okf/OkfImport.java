@@ -173,69 +173,23 @@ public final class OkfImport {
     var loaded = OkfBundle.load(bundle);
     var items = new ArrayList<Item>();
     var homeless = new TreeMap<String, List<String>>();
-    // Every reading of every imported concept, closed ones included, by claim subject, read once:
-    // a lookup per concept would make an import quadratic in the scope's size.
-    var readings = new java.util.HashMap<String, List<MemoryRecord>>();
-    for (var existing : store.records(scope)) {
-      if (PREDICATE.equals(existing.metadata().get("predicate"))) {
-        readings
-            .computeIfAbsent(existing.metadata().get("subject"), k -> new ArrayList<>())
-            .add(existing);
-      }
-    }
     for (var concept : loaded.concepts().values()) {
-      var all = readings.getOrDefault(PREFIX + concept.id(), List.of());
-      var mapped = map(concept, scope, now, Vouched.of(all));
-      if (mapped.skip() != null) {
-        items.add(new Item(concept.id(), "", Outcome.SKIPPED, mapped.skip()));
+      // Mapped once outside the lock, for what does not depend on the store: whether it is a
+      // concept at all, and the embedding of its content.
+      var draft = map(concept, scope, now, Vouched.NONE);
+      if (draft.skip() != null) {
+        items.add(new Item(concept.id(), "", Outcome.SKIPPED, draft.skip()));
         continue;
       }
-      var priors =
-          all.stream()
-              .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
-              .toList();
-      if (!mapped.homeless().isEmpty()) {
-        homeless.put(concept.id(), mapped.homeless());
+      var embedding = embedder.embed(draft.record().content());
+      // Read, compare, admit and supersede as one step under the store's write lock (#367), so
+      // two imports of one concept cannot each admit a reading without seeing the other's.
+      var imported =
+          store.atomically(() -> importOne(store, scope, concept, embedding, settings, now));
+      if (!imported.homeless().isEmpty()) {
+        homeless.put(concept.id(), imported.homeless());
       }
-      var record = mapped.record();
-      // Unchanged once normalised (#367): the same content, keys and instants, however the
-      // timestamps are spelt, is no new reading. Verifications are not part of the comparison;
-      // the stored reading keeps its own.
-      var unchanged = priors.stream().filter(p -> sameReading(p, record)).findFirst();
-      if (unchanged.isPresent()) {
-        items.add(new Item(concept.id(), unchanged.get().id(), Outcome.DUPLICATE, "unchanged"));
-        continue;
-      }
-      var decision = store.admit(record, embedder.embed(record.content()), settings, d -> {}, now);
-      if (!priors.isEmpty()
-          && (decision instanceof AdmissionDecision.Admitted
-              || decision instanceof AdmissionDecision.NearDuplicate)) {
-        // Admission compares claims only when their text differs, so a reading whose front matter
-        // changed and whose body did not was stored beside the old one, both current. The import
-        // closes the older of the two itself, by when each became true, as admission would.
-        items.add(
-            new Item(
-                concept.id(),
-                record.id(),
-                Outcome.SUPERSEDED,
-                "closed " + supersede(store, scope, record, priors, settings, now)));
-        continue;
-      }
-      items.add(
-          switch (decision) {
-            case AdmissionDecision.Refused refused ->
-                new Item(concept.id(), "", Outcome.REFUSED, refused.reason());
-            case AdmissionDecision.ExactDuplicate duplicate ->
-                new Item(concept.id(), duplicate.existingId(), Outcome.DUPLICATE, "unchanged");
-            case AdmissionDecision.Contradicts contradicts ->
-                new Item(
-                    concept.id(),
-                    record.id(),
-                    Outcome.SUPERSEDED,
-                    "closed " + contradicts.invalidatedId());
-            default ->
-                new Item(concept.id(), record.id(), Outcome.ADMITTED, decisionName(decision));
-          });
+      items.add(imported.item());
     }
     var timestampWarnings = new ArrayList<String>();
     homeless.forEach(
@@ -246,46 +200,87 @@ public final class OkfImport {
     return new Report(loaded.declaredVersion(), items, homeless, timestampWarnings);
   }
 
-  /**
-   * Closes the older of a newly written reading and each prior current reading of the same concept,
-   * by {@code validFrom}: the later one stays current, as admission orders claims.
-   *
-   * @return the ids closed, comma-separated
-   */
-  private static String supersede(
+  /** One concept's outcome and the keys it left homeless. */
+  private record Imported(Item item, List<String> homeless) {}
+
+  /** Imports one concept against every stored reading of it; runs under the store's write lock. */
+  private static Imported importOne(
       MemoryStore store,
       MemoryScope scope,
-      MemoryRecord written,
-      List<MemoryRecord> priors,
+      OkfBundle.Concept concept,
+      float[] embedding,
       AdmissionSettings settings,
       Instant now) {
-    var closed = new ArrayList<String>();
-    for (var prior : priors) {
-      if (written.validity().validFrom().isBefore(prior.validity().validFrom())) {
-        store.invalidate(
-            scope,
-            written.id(),
-            com.integrallis.memory.api.temporal.InvalidationClaim.causedBy(
-                prior.validity().validFrom(),
-                com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
-                prior.contentHash(),
-                settings.writerId(),
-                now));
-        closed.add(written.id());
-      } else {
-        store.invalidate(
-            scope,
-            prior.id(),
-            com.integrallis.memory.api.temporal.InvalidationClaim.causedBy(
-                written.validity().validFrom(),
-                com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
-                written.contentHash(),
-                settings.writerId(),
-                now));
-        closed.add(prior.id());
-      }
+    var all = store.history(scope, PREFIX + concept.id(), PREDICATE);
+    var mapped = map(concept, scope, now, Vouched.of(all));
+    var record = mapped.record();
+    var priors =
+        all.stream()
+            .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+            .toList();
+    // Unchanged once normalised (#367): the same content and keys, however the timestamps are
+    // spelt, is no new reading.
+    var unchanged = priors.stream().filter(p -> sameReading(p, record)).findFirst();
+    if (unchanged.isPresent()) {
+      return new Imported(
+          new Item(concept.id(), unchanged.get().id(), Outcome.DUPLICATE, "unchanged"),
+          mapped.homeless());
     }
-    return String.join(",", closed);
+    var decision = store.admit(record, embedding, settings, d -> {}, now);
+    if (!priors.isEmpty()
+        && (decision instanceof AdmissionDecision.Admitted
+            || decision instanceof AdmissionDecision.NearDuplicate)) {
+      // Admission compares claims only when their text differs, so a reading whose front matter
+      // changed and whose body did not is stored beside the old one. The store supersedes it
+      // under the gates admission applies: the write policy and trust.
+      var closed = new ArrayList<String>();
+      var refused = new ArrayList<String>();
+      for (var prior : priors) {
+        var superseded = store.supersedeReading(scope, prior.id(), record.id(), settings, now);
+        switch (superseded) {
+          case AdmissionDecision.Contradicts c -> closed.add(prior.id());
+          case AdmissionDecision.SupersessionDenied denied ->
+              refused.add(
+                  "SupersessionDenied: "
+                      + denied.deniedAuthority()
+                      + " may not supersede "
+                      + prior.id());
+          case AdmissionDecision.ContradictsUntrusted untrusted ->
+              refused.add(
+                  "ContradictsUntrusted: "
+                      + untrusted.candidateTrust()
+                      + " may not retire "
+                      + prior.id()
+                      + " at "
+                      + untrusted.incumbentTrust());
+          default -> {}
+        }
+      }
+      return new Imported(
+          refused.isEmpty()
+              ? new Item(
+                  concept.id(),
+                  record.id(),
+                  Outcome.SUPERSEDED,
+                  "closed " + String.join(",", closed))
+              : new Item(concept.id(), record.id(), Outcome.ADMITTED, String.join("; ", refused)),
+          mapped.homeless());
+    }
+    return new Imported(
+        switch (decision) {
+          case AdmissionDecision.Refused refused ->
+              new Item(concept.id(), "", Outcome.REFUSED, refused.reason());
+          case AdmissionDecision.ExactDuplicate duplicate ->
+              new Item(concept.id(), duplicate.existingId(), Outcome.DUPLICATE, "unchanged");
+          case AdmissionDecision.Contradicts contradicts ->
+              new Item(
+                  concept.id(),
+                  record.id(),
+                  Outcome.SUPERSEDED,
+                  "closed " + contradicts.invalidatedId());
+          default -> new Item(concept.id(), record.id(), Outcome.ADMITTED, decisionName(decision));
+        },
+        mapped.homeless());
   }
 
   /**

@@ -74,13 +74,20 @@ compared.
   own verifications.
 - Different: the new reading is admitted and the earlier one is closed, so there is one current
   reading. When only the front matter changed (a title, a tag, a status), admission does not
-  compare the two, because it compares claims only when their text differs. The import then closes
-  whichever of the two became true earlier itself, with a `SUPERSEDED` claim. Before #367 such a
-  re-import left two current readings.
+  compare the two, because it compares claims only when their text differs. The import then asks
+  the store to supersede the old reading (`MemoryStore.supersedeReading`), which closes whichever of
+  the two became true earlier with a `SUPERSEDED` claim. Before #367 such a re-import left two
+  current readings.
 
-A scope write policy that refuses supersession to `IMPORT`, or a reading less trusted than the
-incumbent, still leaves the incumbent current beside the new reading, as for any write. The outcome
-says so.
+Each concept is read, compared, admitted and superseded as one step under the store's write lock
+(`MemoryStore.atomically`), so two imports running at once cannot each admit a reading without
+seeing the other's (`OkfReimportTest.p8ConcurrentFrontMatterOnlyReimportsLeaveOneCurrentReading`,
+300 racing trials).
+
+`supersedeReading` applies the gates admission applies to a contradiction. A scope write policy that
+refuses supersession to `IMPORT` (`SupersessionDenied`), or an incumbent trusted above the new
+reading (`ContradictsUntrusted`), leaves the incumbent current beside the new reading, as for any
+write. The item's outcome is then `ADMITTED`, and its detail names the gate.
 
 ## Verifications and changed content: rule (c) (#367)
 
