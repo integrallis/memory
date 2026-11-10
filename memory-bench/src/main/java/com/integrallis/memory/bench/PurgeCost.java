@@ -162,6 +162,7 @@ final class PurgeCost {
       var reembedded = memory.reindexAll();
       result.put("open_ms", ErasureCost.millisSince(opened));
       result.put("open_reembedded", reembedded);
+      result.put("erasure_api", erasureApi(memory));
       if (reembedded != 0) {
         throw new IllegalStateException(
             "opening re-embedded " + reembedded + " records: the fixture's vectors were not used");
@@ -448,6 +449,36 @@ final class PurgeCost {
     ErasureCost.writeOps(outDir.resolve("ops.csv"), ops);
     ErasureCost.JSON.writeValue(outDir.resolve("run.json").toFile(), result);
     System.out.println("[purge] wrote run.json and ops.csv in " + outDir.getFileName());
+  }
+
+  /**
+   * What this jar's erasure API is, read from the jar: the certificate's fields, the engine's purge
+   * window (r5: {@code MemoryStore.purgeWindow()}), and whether the facade has {@code
+   * repairAsWriter()}, which the builder runs by default for the process that writes the store.
+   * Read by reflection so the runner still compiles against main, which has none of them.
+   */
+  static Map<String, Object> erasureApi(Memory memory) {
+    var out = new LinkedHashMap<String, Object>();
+    var certificate = com.integrallis.memory.api.erasure.ErasureCertificate.class;
+    out.put(
+        "certificate_fields",
+        certificate.isRecord()
+            ? Arrays.stream(certificate.getRecordComponents()).map(c -> c.getName()).toList()
+            : List.of());
+    try {
+      out.put(
+          "purge_window",
+          String.valueOf(
+              memory.engine().getClass().getMethod("purgeWindow").invoke(memory.engine())));
+    } catch (ReflectiveOperationException absent) {
+      out.put("purge_window", "absent (no asynchronous purge in this jar)");
+    }
+    var repair = false;
+    for (var method : Memory.class.getMethods()) {
+      repair |= method.getName().equals("repairAsWriter") && method.getParameterCount() == 0;
+    }
+    out.put("repair_as_writer", repair);
+    return out;
   }
 
   /** The purge entry point named on the command line, or null when the arm has none. */
