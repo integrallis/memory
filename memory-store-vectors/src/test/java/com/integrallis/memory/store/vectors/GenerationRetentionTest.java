@@ -324,27 +324,16 @@ class GenerationRetentionTest {
     }
   }
 
-  @Test
-  @DisplayName(
-      "an unpublished generation vectors cannot load is discarded; the previous one serves")
-  void unloadableUnpublishedGenerationFallsBack(@TempDir Path dir) throws Exception {
-    var root = dir.resolve("vectors");
-    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
-      for (var i = 0; i < 3; i++) {
-        index.upsert(record("m" + i), new float[] {1, i});
-        index.commit();
-      }
-    }
-    var newest = GenerationDirectory.readCurrent(root);
-    GenerationDirectory.writeCurrentAtomic(root, newest - 1);
-    // Re-review scenario E: the newest generation's idmap is garbage whose CRC the manifest
-    // records, so every checksum passes and vectors still cannot load it.
-    var top = root.resolve(FileFormat.generationDirName(newest));
-    var idmap = top.resolve(FileFormat.IDMAP_FILE);
+  /**
+   * Makes the generation unloadable while every checksum still passes: its idmap becomes garbage
+   * and its manifest records the garbage's CRC (re-review scenario E).
+   */
+  static void forgeUnloadable(Path generation) throws Exception {
+    var idmap = generation.resolve(FileFormat.IDMAP_FILE);
     var garbage = new byte[(int) Files.size(idmap)];
     java.util.Arrays.fill(garbage, (byte) 0x7f);
     Files.write(idmap, garbage);
-    var manifest = Manifest.readFrom(top.resolve(FileFormat.MANIFEST_FILE));
+    var manifest = Manifest.readFrom(generation.resolve(FileFormat.MANIFEST_FILE));
     var crc = Checksums.ofFilePrefix(idmap, garbage.length).crc32();
     var components = Manifest.class.getRecordComponents();
     var values = new Object[components.length];
@@ -356,11 +345,31 @@ class GenerationRetentionTest {
               ? crc
               : components[i].getAccessor().invoke(manifest);
     }
-    Files.delete(top.resolve(FileFormat.MANIFEST_FILE));
+    Files.delete(generation.resolve(FileFormat.MANIFEST_FILE));
     Manifest.class
         .getDeclaredConstructor(types)
         .newInstance(values)
-        .writeTo(top.resolve(FileFormat.MANIFEST_FILE));
+        .writeTo(generation.resolve(FileFormat.MANIFEST_FILE));
+  }
+
+  private static void writeThree(Path root) {
+    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+      for (var i = 0; i < 3; i++) {
+        index.upsert(record("m" + i), new float[] {1, i});
+        index.commit();
+      }
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "an unpublished generation vectors cannot load is discarded; the previous one serves")
+  void unloadableUnpublishedGenerationFallsBack(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    var newest = GenerationDirectory.readCurrent(root);
+    GenerationDirectory.writeCurrentAtomic(root, newest - 1);
+    forgeUnloadable(root.resolve(FileFormat.generationDirName(newest)));
 
     try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
       assertThat(reopened.diagnostics())
@@ -378,7 +387,167 @@ class GenerationRetentionTest {
   }
 
   @Test
-  @DisplayName("a collection written by another manifest format version is refused, not discarded")
+  @DisplayName("CURRENT naming a generation vectors cannot load (a crash mid-adoption) still opens")
+  void unloadableCurrentGenerationFallsBack(@TempDir Path dir) throws Exception {
+    // Re-review probe R3 P1: the state an adoption leaves when the process dies between its
+    // pointer write and its guarded reopen. The FIRST open must apply the same fallback.
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    var newest = GenerationDirectory.readCurrent(root);
+    forgeUnloadable(root.resolve(FileFormat.generationDirName(newest)));
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(reopened.diagnostics()).containsEntry("generationsDiscarded", "1");
+      assertThat(reopened.size()).isEqualTo(2);
+      assertThat(GenerationDirectory.readCurrent(root)).isEqualTo(newest - 1);
+    }
+    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(again.size()).isEqualTo(2);
+      assertThat(again.diagnostics()).containsEntry("damageRecoveries", "0");
+    }
+  }
+
+  @Test
+  @DisplayName("with no loadable generation left, the fallback discards all and opens fresh")
+  void noLoadableGenerationLeftOpensFresh(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    var retained = GenerationDirectory.listGenerationDirectories(root);
+    for (var number : retained) {
+      forgeUnloadable(root.resolve(FileFormat.generationDirName(number)));
+    }
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(reopened.diagnostics())
+          .containsEntry("generationsDiscarded", String.valueOf(retained.size()));
+      assertThat(reopened.size()).isZero();
+      assertThat(filesContaining(dir, "memory m")).isEmpty();
+      reopened.upsert(record("n0"), new float[] {1, 0});
+      reopened.commit();
+    }
+    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(again.size()).isEqualTo(1);
+    }
+  }
+
+  @Test
+  @DisplayName("an unreadable payload file fails the open loudly and deletes nothing")
+  void otherReadFailuresPropagate(@TempDir Path dir) throws Exception {
+    // Not every failure is damage: a payload file that exists but cannot be read must propagate,
+    // naming the file, with nothing discarded.
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        dir.getFileSystem().supportedFileAttributeViews().contains("posix"));
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    var before = GenerationDirectory.listGenerationDirectories(root);
+    var payload =
+        root.resolve(FileFormat.generationDirName(GenerationDirectory.readCurrent(root)))
+            .resolve(FileFormat.METADATA_FILE);
+    Files.setPosixFilePermissions(
+        payload, java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
+    org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(payload));
+    try {
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> VectorCollectionIndex.persistentIn(root, 2).close())
+          .isInstanceOf(RuntimeException.class);
+      assertThat(GenerationDirectory.listGenerationDirectories(root))
+          .containsExactlyInAnyOrderElementsOf(before);
+      assertThat(Files.exists(dir.resolve("vectors-damage"))).isFalse();
+    } finally {
+      Files.setPosixFilePermissions(
+          payload, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+    }
+    try (var restored = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(restored.size()).isEqualTo(3);
+    }
+  }
+
+  @Test
+  @DisplayName("an unreadable manifest (permission) fails the open loudly and deletes nothing")
+  void permissionErrorIsNotDamage(@TempDir Path dir) throws Exception {
+    // Re-review probe R3 P2.
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        dir.getFileSystem().supportedFileAttributeViews().contains("posix"));
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    var before = GenerationDirectory.listGenerationDirectories(root);
+    var none = java.nio.file.attribute.PosixFilePermissions.fromString("---------");
+    var readWrite = java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--");
+    for (var number : before) {
+      Files.setPosixFilePermissions(
+          root.resolve(FileFormat.generationDirName(number)).resolve(FileFormat.MANIFEST_FILE),
+          none);
+    }
+    // A superuser reads through mode 000, and then there is nothing to test.
+    org.junit.jupiter.api.Assumptions.assumeFalse(
+        Files.isReadable(
+            root.resolve(FileFormat.generationDirName(before.getFirst()))
+                .resolve(FileFormat.MANIFEST_FILE)));
+    try {
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> VectorCollectionIndex.persistentIn(root, 2).close())
+          .hasStackTraceContaining("nothing was deleted");
+      assertThat(GenerationDirectory.listGenerationDirectories(root))
+          .containsExactlyInAnyOrderElementsOf(before);
+      assertThat(Files.exists(dir.resolve("vectors-damage"))).isFalse();
+    } finally {
+      for (var number : before) {
+        Files.setPosixFilePermissions(
+            root.resolve(FileFormat.generationDirName(number)).resolve(FileFormat.MANIFEST_FILE),
+            readWrite);
+      }
+    }
+    try (var restored = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(restored.size()).isEqualTo(3);
+      assertThat(restored.diagnostics()).containsEntry("damageRecoveries", "0");
+    }
+  }
+
+  @Test
+  @DisplayName("a bit flip in gen-0's version word is damage, not a foreign format")
+  void corruptVersionWordIsDamage(@TempDir Path dir) throws Exception {
+    // Re-review probe R3 P3a.
+    var root = dir.resolve("vectors");
+    VectorCollectionIndex.persistentIn(root, 2).close();
+    var manifest = root.resolve(FileFormat.generationDirName(0)).resolve(FileFormat.MANIFEST_FILE);
+    var bytes = Files.readAllBytes(manifest);
+    bytes[7] ^= 0x01; // the version word's high byte
+    Files.write(manifest, bytes);
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(reopened.diagnostics()).containsEntry("damageRecoveries", "1");
+    }
+    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(again.diagnostics()).containsEntry("damageRecoveries", "0");
+    }
+  }
+
+  @Test
+  @DisplayName("newest version word flipped, predecessor's metadata flipped: damage, opens twice")
+  void corruptVersionWordAndPredecessorIsDamage(@TempDir Path dir) throws Exception {
+    // Re-review probe R3 P3b.
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    var retained = GenerationDirectory.listGenerationDirectories(root).stream().sorted().toList();
+    var newest =
+        root.resolve(FileFormat.generationDirName(retained.getLast()))
+            .resolve(FileFormat.MANIFEST_FILE);
+    var bytes = Files.readAllBytes(newest);
+    bytes[7] ^= 0x01;
+    Files.write(newest, bytes);
+    corruptMetadata(root.resolve(FileFormat.generationDirName(retained.getFirst())));
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(reopened.diagnostics()).containsEntry("damageRecoveries", "1");
+      assertThat(reopened.size()).isZero();
+    }
+    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(again.diagnostics()).containsEntry("damageRecoveries", "0");
+    }
+  }
+
+  @Test
+  @DisplayName("an intact manifest of another format version is refused, not discarded")
   void foreignFormatIsNotDiscarded(@TempDir Path dir) throws Exception {
     var root = dir.resolve("vectors");
     try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
@@ -386,13 +555,21 @@ class GenerationRetentionTest {
       index.commit();
     }
     var before = GenerationDirectory.listGenerationDirectories(root);
+    // What a newer vectors build writes: version 6, with its self-CRC recomputed, so the manifest
+    // is
+    // intact and only its format is unknown here.
     for (var number : before) {
       var file =
           root.resolve(FileFormat.generationDirName(number)).resolve(FileFormat.MANIFEST_FILE);
       var bytes = Files.readAllBytes(file);
-      bytes[4] = 99; // the version word, after the magic
+      var buffer = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+      buffer.putInt(4, FileFormat.VERSION_MANIFEST + 1);
+      var crc = new java.util.zip.CRC32();
+      crc.update(bytes, 0, Manifest.SELF_CRC_OFFSET);
+      buffer.putInt(Manifest.SELF_CRC_OFFSET, (int) crc.getValue());
       Files.write(file, bytes);
     }
+    assertThat(VectorCollectionIndex.foreignFormat(root, before)).isTrue();
 
     org.assertj.core.api.Assertions.assertThatThrownBy(
             () -> VectorCollectionIndex.persistentIn(root, 2).close())
