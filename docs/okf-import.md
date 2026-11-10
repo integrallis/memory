@@ -106,21 +106,25 @@ write. The item's outcome is then `ADMITTED`, and its detail names the gate.
 
 ## Verifications and changed content: rule (c) (#367)
 
-The owner's decision on #367. A verification checks the content it arrives with:
+The owner's decision on #367, as the table row above states it:
 
-- **An entry never carried before** is carried as vouching for the content it arrives with,
-  whatever its date relative to `generated.at`. The normative text says `verified` "is independent
-  of `generated.at`" (SPEC.md:392-393), and its own example verifies before it regenerates
-  (SPEC.md:937-938). That covers a first import and a re-confirmation (above).
-- **An entry already carried** is carried again only onto the content it vouched for. The import
-  reads what each `by|at` entry vouched for from every reading of the concept, closed ones included,
-  so a check dropped once cannot come back one import later onto other content.
-- So on **a re-import that supersedes the concept with different content**, an entry that checked
-  the earlier content is not carried. It is reported as `verified[i] (not carried: it vouched for
-  other content of this concept ...)`. Otherwise the new reading would be `VALIDATED`
-  (`IdentityProfile`) by a check of text nobody checked. That would break the invariant that an
-  edited statement is unverified until it is checked again (`IdentityProfile.java:56`). The rule
-  reads content only: an entry's date relative to `generated.at` plays no part.
+- **First import, or a re-import with unchanged content (a re-confirmation included):** every
+  complete `verified` entry is carried, including one older than `generated.at`. The normative text
+  says `verified` "is independent of `generated.at`" (SPEC.md:392-393), and its own example
+  verifies before it regenerates (SPEC.md:937-938).
+- **A re-import that supersedes the concept with changed content:** an entry is not carried when it
+  is older than the new `generated.at`, whether or not it was carried before. It cannot have checked
+  text written after it. It is reported as `verified[i] (not carried: older than generated.at, and
+  the concept's content changed since reading ...)`. An entry dated at or after the new
+  `generated.at` is carried, unless the next rule applies.
+- **On every import, an entry already carried is carried again only onto the content it vouched
+  for.** The import reads what each `by|at` entry vouched for from every reading of the concept,
+  closed ones included. So a check dropped once cannot come back one import later onto other
+  content. It is reported as `verified[i] (not carried: it vouched for other content of this
+  concept ...)`.
+- Either way, a changed reading is never `VALIDATED` (`IdentityProfile`) by a check of text nobody
+  checked. That keeps the invariant that an edited statement is unverified until it is checked again
+  (`IdentityProfile.java:56`).
 - Each carried event's note records `okf: verified content sha256:<fingerprint>`. The fingerprint is
   the same normalised fingerprint the re-import comparison uses, so what a verification vouched for
   is explicit on the record.

@@ -112,15 +112,17 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     `staleAfter` field takes both forms. On the spec owner's `acme_retail` bundle, 7 of 7
     `stale_after` values are now carried as lifecycle (0 before), and the validator's 16 timestamp
     warnings are gone.
-  - **Verifications older than `generated.at`, rule (c), decided on content.** The spec says
-    `verified` "is independent of `generated.at`" (SPEC.md:392-393), and its own example verifies
-    before it regenerates. The import dropped such an entry as "OKF's superseded verification" and
-    the validator gated it; the validator no longer does. A carried verification now notes the
-    fingerprint of the content it vouched for, and the import reads that note back from every
-    reading of the concept, closed ones included. An entry never carried before is carried. One
-    already carried is carried again only onto the content it vouched for, so a changed reading is
-    never `VALIDATED` by a check of earlier content, and a check dropped once does not return one
-    import later. An entry's date relative to `generated.at` plays no part.
+  - **Verifications older than `generated.at`, rule (c).** The spec says `verified` "is
+    independent of `generated.at`" (SPEC.md:392-393), and its own example verifies before it
+    regenerates. The import dropped such an entry as "OKF's superseded verification" and the
+    validator gated it; the validator no longer does. The import now follows the owner's rule (c):
+    - such an entry is carried on a first import and on an unchanged re-import, a re-confirmation
+      included;
+    - it is not carried onto a re-import that supersedes the concept with changed content.
+    A carried verification also notes the fingerprint of the content it vouched for. The import
+    reads that note back from every reading of the concept, closed ones included, and carries an
+    entry again only onto the content it vouched for. So a changed reading is never `VALIDATED` by
+    a check of earlier content, and a check dropped once does not return one import later.
     `MemoryStore.verify`'s rule (a live check may not predate `recordedAt`) is unchanged; its
     documentation no longer calls it OKF's.
   - **Re-import.** A re-imported concept is compared with every stored reading of it by a

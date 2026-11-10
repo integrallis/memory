@@ -220,12 +220,24 @@ public final class OkfImport {
       AdmissionSettings settings,
       Instant now) {
     var all = store.history(scope, PREFIX + concept.id(), PREDICATE);
-    var mapped = map(concept, scope, now, Vouched.of(all));
-    var record = mapped.record();
+    var vouched = Vouched.of(all);
+    var mapped = map(concept, scope, now, vouched);
     var priors =
         all.stream()
             .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
             .toList();
+    var content = fingerprint(mapped.record());
+    if (!priors.isEmpty() && priors.stream().noneMatch(p -> fingerprint(p).equals(content))) {
+      // A re-import that supersedes the concept with changed content: rule (c)'s date clause.
+      mapped =
+          map(
+              concept,
+              scope,
+              now,
+              vouched.changedFrom(
+                  String.join(",", priors.stream().map(MemoryRecord::id).toList())));
+    }
+    var record = mapped.record();
     // Unchanged once normalised (#367): the same content and keys, however the timestamps are
     // spelt, is no new reading.
     var unchanged = priors.stream().filter(p -> sameReading(p, record)).findFirst();
@@ -402,9 +414,17 @@ public final class OkfImport {
    * Rule (c)'s memory (#367): for each verification entry ({@code by|at}) already carried on some
    * reading of the concept, the content fingerprints it vouched for.
    */
-  record Vouched(java.util.Map<String, Set<String>> byEntry) {
+  record Vouched(java.util.Map<String, Set<String>> byEntry, String changedFrom) {
     /** None: a first import, where every complete verification is carried. */
-    static final Vouched NONE = new Vouched(java.util.Map.of());
+    static final Vouched NONE = new Vouched(java.util.Map.of(), null);
+
+    /**
+     * The same, for a re-import that supersedes the readings {@code ids} with changed content: an
+     * entry older than the new {@code generated.at} is then not carried (rule (c)).
+     */
+    Vouched changedFrom(String ids) {
+      return new Vouched(byEntry, ids);
+    }
 
     /**
      * What each {@code by|at} entry has vouched for across every reading of a concept, closed ones
@@ -423,7 +443,7 @@ public final class OkfImport {
           map.computeIfAbsent(key(v), k -> new java.util.HashSet<>()).add(vouched);
         }
       }
-      return new Vouched(java.util.Map.copyOf(map));
+      return new Vouched(java.util.Map.copyOf(map), null);
     }
 
     /** The fingerprints {@code v} has vouched for; empty when it has never been carried. */
@@ -599,18 +619,32 @@ public final class OkfImport {
             0L,
             MemoryRecord.DEFAULT_IMPORTANCE,
             com.integrallis.memory.api.security.AccessPolicy.defaults());
-    // Rule (c), the owner's decision on #367, decided on content. A carried verification records
-    // the fingerprint of the content it vouched for, and that note is read back from every reading
-    // of the concept, closed ones included (Vouched). An entry never carried before is carried as
-    // vouching for this content, whatever its date relative to generated.at: the normative text
-    // makes the two independent (SPEC.md:392-393). An entry already carried is carried again only
-    // onto the content it vouched for. Otherwise a check of earlier content would make a changed
-    // reading VALIDATED (IdentityProfile: an edited statement is unverified until checked), and a
-    // check dropped once would come back one import later.
+    // Rule (c), the owner's decision on #367. A carried verification records the fingerprint of
+    // the content it vouched for, and that note is read back from every reading of the concept,
+    // closed ones included (Vouched). On a first import and on an unchanged re-import (a
+    // re-confirmation included) an entry is carried whatever its date relative to generated.at:
+    // the normative text makes the two independent (SPEC.md:392-393). On a re-import that
+    // supersedes the concept with changed content, an entry is not carried when it is older than
+    // the new generated.at (it cannot have checked text written after it), or when it already
+    // vouched for other content. Otherwise a check of earlier content would make a changed reading
+    // VALIDATED (IdentityProfile: an edited statement is unverified until checked), and a check
+    // dropped once would come back one import later.
     var fingerprint = fingerprint(unverified);
     var carried = new ArrayList<Verification>();
     for (var k = 0; k < verifications.size(); k++) {
       var v = verifications.get(k);
+      if (vouched.changedFrom() != null
+          && !generatedAt.equals(Instant.MIN)
+          && v.at().isBefore(generatedAt)) {
+        homeless.add(
+            "verified["
+                + positions.get(k)
+                + "] (not carried: older than generated.at, and the concept's content changed since"
+                + " reading "
+                + vouched.changedFrom()
+                + ")");
+        continue;
+      }
       var before = vouched.of(v);
       if (!before.isEmpty() && !before.contains(fingerprint)) {
         homeless.add(
