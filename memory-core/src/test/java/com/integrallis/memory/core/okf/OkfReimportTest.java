@@ -837,4 +837,49 @@ class OkfReimportTest {
       assertThat(item(again).detail()).contains("repaired");
     }
   }
+
+  // ---- round 5, HIGH-1: a gate's refusal is never reversed by a later import ----
+
+  /**
+   * Q1: A, then B refused by the write policy or by trust (both current), then A re-imported
+   * unchanged. Nothing about A changed and the import has no more right than before: B, which the
+   * gate left current, and A both stay current.
+   */
+  @Test
+  void q1AnUnchangedReimportNeverRetiresAReadingAGateLeftCurrent() throws IOException {
+    for (var mode : List.of("policy", "trust")) {
+      try (var s = store()) {
+        if (mode.equals("policy")) {
+          s.writePolicies(
+              com.integrallis.memory.api.admission.WritePolicies.of(
+                  com.integrallis.memory.api.admission.WritePolicy.of("ALL", "HUMAN"),
+                  java.util.Map.of()));
+        }
+        var a = write(dir.resolve("a" + mode), GENERATED + "title: A\n", "Same body.");
+        var b =
+            write(
+                dir.resolve("b" + mode),
+                GENERATED.replace("06-20", "07-20") + "title: B\n",
+                "Same body.");
+        importAt(s, a, NOW);
+        if (mode.equals("trust")) {
+          s.verify(
+              SCOPE,
+              onlyCurrent(s).id(),
+              Verification.by(
+                  "human:boss", NOW, com.integrallis.memory.api.provenance.Trust.AUTHORITATIVE));
+        }
+        importAt(s, b, LATER);
+        assertThat(current(s)).as(mode).hasSize(2);
+
+        var again = importAt(s, a, LATER.plusSeconds(60));
+
+        assertThat(item(again).outcome()).as(mode).isEqualTo(Outcome.DUPLICATE);
+        assertThat(current(s))
+            .as(mode)
+            .extracting(r -> r.metadata().get("okf.title"))
+            .containsExactlyInAnyOrder("A", "B");
+      }
+    }
+  }
 }
