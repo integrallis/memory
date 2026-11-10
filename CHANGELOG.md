@@ -277,8 +277,7 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     `Memory.followOnDerivationsDroppedByErasure`) and logged at DEBUG; the write or delete
     succeeds. A request that is itself the derivation (`POST /api/v1/memories/trunks`,
     `/memories/consolidate`, `/dreaming/run`) answers 409 Conflict with a retry message
-    (`ErasureConflictAdvice`), never 500; MCP tools answer "Erased meanwhile ... Retry", never
-    "Cannot do that". An exhausted re-dream is logged at WARN.
+    (`ErasureConflictAdvice`), never 500. An exhausted re-dream is logged at WARN.
   - **An erasure never waits for a summarizer.** `Consolidation.erase` takes no tier lock: a
     derivation in flight is refused at its write by its read epoch, and the tier's state is rebuilt
     from the store before the next derivation. Before, an erasure waited on the tier's lock for as
@@ -294,6 +293,19 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     skips it in memory (it may be a writer's line still being written) and the writer cuts it
     (`repairAsWriter`, or its first write, which refuses if the file grew since open). `requireDerivationWithinSegment` compares the raw
     store with the unfiltered index, so a hidden source is never "another segment".
+  - **The journal is attached before any pass.** The CLI, memory-server, memory-mcp-server and
+    the Spring starter hand the journal to the builder (or `AdmissionJournal.none()` when they
+    keep none), so it is attached before `build()` resumes erasures. A persistent deployment's
+    pass with no journal attached certifies nothing: the erasures stay pending, with a WARNING,
+    and the pass is retried. Before, a CLI write rolled an overdue erasure to `PURGED` before the
+    CLI attached the journal, and the segment's lines stayed in it.
+  - **A tier built before an erasure and registered after it** is read back from the store once
+    registered (`Consolidation.resync`), so it never condenses what the erasure removed.
+  - **Drops are visible.** `CompactionStats.droppedByErasure` (and `droppedByErasure` in the
+    maintenance response) tells a consolidation an erasure refused from one whose summarizer
+    returned nothing; `/config` reports `erasure.followOnDerivationsDropped` and
+    `erasure.tierDerivationsDropped`. The MCP "Erased meanwhile" message is removed: no tool can
+    reach that refusal.
   - **Backstop.** Each purge pass re-runs the stamp-filtered deletion for every pending erasure's
     segment, under that segment's exclusion, before it compacts, and logs anything it finds.
   - **CLI reads never purge.** A CLI command that takes no store lock no longer resumes erasures,

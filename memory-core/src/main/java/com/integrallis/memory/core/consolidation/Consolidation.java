@@ -215,6 +215,16 @@ public final class Consolidation {
         });
   }
 
+  /**
+   * Drops the tier's state and reads it back from the store now (#317): for a host that registers
+   * the tier where erasures reach it only after it was built, so an erasure in between is not
+   * missed.
+   */
+  public void resync() {
+    resetPending = true;
+    locked(() -> null);
+  }
+
   /** How many tier derivations an erasure refused and the tier dropped (#317). */
   public long derivationsDroppedByErasure() {
     return droppedByErasure.get();

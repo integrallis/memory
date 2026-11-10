@@ -513,18 +513,11 @@ final class EmbeddedBackend implements Backend {
       vectors = vectorIndex(persisted, write, index);
       var builder =
           Memory.builder().embedder(embedder).vectorIndex(vectors).taskOutcomeGate(taskOutcomeGate);
-      if (persisted) {
-        builder.persistentIn(store);
-      }
-      if (lock == null) {
-        // A read takes no store lock, so another process may be writing (#317): it must leave
-        // every file byte-identical (StoreLock's contract). It never resumes erasures, never runs
-        // a purge pass and schedules none; only a process holding the writer lock does.
-        builder.resumeErasuresOnBuild(false).purgeScheduling(false);
-      }
-      memory = builder.build();
+      // The journal goes to the builder, so it is attached before build() resumes any erasure or
+      // runs a pass (#317): a pass with it detached would certify PURGED over its lines.
       AdmissionJournal journal;
       if (persisted) {
+        builder.persistentIn(store);
         var file = AdmissionJournal.toFile(store.resolve(JOURNAL_FILE));
         if (lock != null) {
           // Only the writer repairs what a crash left (#317); a read modifies nothing.
@@ -535,7 +528,15 @@ final class EmbeddedBackend implements Backend {
       } else {
         journal = AdmissionJournal.inMemory(Collections.synchronizedList(new ArrayList<>()));
       }
-      memory.engine().admissionJournal(journal);
+      builder.admissionJournal(journal);
+      if (lock == null) {
+        // A read takes no store lock, so another process may be writing (#317): it must leave
+        // every file byte-identical (StoreLock's contract). It never resumes erasures, never runs
+        // a purge pass and schedules none; only a process holding the writer lock does.
+        builder.resumeErasuresOnBuild(false).purgeScheduling(false);
+      }
+      memory = builder.build();
+
       memory.engine().writePolicies(writePolicies);
       memory.secured().isolation(isolation);
     } else if (index && vectors instanceof UnopenedVectorIndex) {

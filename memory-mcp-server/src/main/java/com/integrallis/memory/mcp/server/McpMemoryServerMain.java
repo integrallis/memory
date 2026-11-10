@@ -102,6 +102,9 @@ public final class McpMemoryServerMain {
   public static Memory open(Options options, Embedder embedder) {
     var builder = Memory.builder().embedder(embedder);
     options.dataDir().ifPresent(builder::persistentIn);
+    // This server keeps no admission journal, and says so (#317): a persistent memory's purge
+    // otherwise waits for a journal to be attached before it certifies an erasure.
+    builder.admissionJournal(com.integrallis.memory.api.admission.AdmissionJournal.none());
     var memory = builder.build();
     if (options.dataDir().isPresent()) {
       var restored = memory.reindexAll();

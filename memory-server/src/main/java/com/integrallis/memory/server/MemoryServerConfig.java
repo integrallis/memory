@@ -616,8 +616,11 @@ public class MemoryServerConfig {
             + (dataDir == null || dataDir.isBlank() ? "off" : dataDir)
             + " index="
             + indexKind);
+    // Attached before build() (#317), so no pass runs with the journal detached; with no audit
+    // journal configured, the deployment says it has none.
+    builder.admissionJournal(
+        journal.orElseGet(com.integrallis.memory.api.admission.AdmissionJournal::none));
     var memory = builder.build();
-    journal.ifPresent(memory.engine()::admissionJournal);
     // Every policy setting, from the one profile (#36): the path the ablation test exercises.
     com.integrallis.memory.server.profile.ProfileApplier.afterBuild(memory, profile);
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
