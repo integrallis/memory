@@ -97,8 +97,23 @@ final class InvocationTurns {
     /** A streaming invocation (its method returns a {@code TokenStream}). */
     final boolean streaming;
 
-    /** When it started, for the staleness bound ({@link #STALE_AFTER}). */
-    final long startedNanos = System.nanoTime();
+    /** When it was last active (an event, an add or a read for it): the staleness clock. */
+    long lastActivity;
+
+    /**
+     * Settled as stale: off every thread and unpinned, but still known (a tombstone), so a late
+     * guardrail event or outcome is handled as its own. Active again, it is no longer stale.
+     */
+    boolean stale;
+
+    /** Left its caller's thread on purpose: a streaming invocation once its request was built. */
+    boolean leftCaller;
+
+    /**
+     * Its turns not yet eligible for extraction (owner decision, round 5): its question and the
+     * turns it added, until its outcome or a guardrail's success for that turn.
+     */
+    final List<MemoryMessage> pending = new ArrayList<>();
 
     /** Other threads it was put on: a streaming guardrail's callback thread ({@link #adopt}). */
     final List<Thread> adopted = new ArrayList<>();
@@ -178,11 +193,27 @@ final class InvocationTurns {
   private final AtomicLong stale = new AtomicLong();
 
   /**
-   * How long an invocation may run without an outcome before it is settled as stale: a stream
-   * started with {@code ignoreErrors()} below LangChain4j 1.23.0 reports no failure to any
-   * listener, so its outcome may never come.
+   * How long an invocation may be silent (no event, add or read for it) before it is settled as
+   * stale: taken off every thread and unpinned, its identity kept. A stream started with {@code
+   * ignoreErrors()} below LangChain4j 1.23.0 reports no failure to any listener, so its outcome may
+   * never come.
    */
   static final java.time.Duration STALE_AFTER = java.time.Duration.ofMinutes(30);
+
+  /** How long a stale invocation's tombstone is kept before it is forgotten. */
+  static final java.time.Duration TOMBSTONE_AFTER = java.time.Duration.ofHours(2);
+
+  /** The staleness clock, in nanoseconds; replaced by tests that age invocations. */
+  private java.util.function.LongSupplier ticker = System::nanoTime;
+
+  synchronized void ticker(java.util.function.LongSupplier ticker) {
+    this.ticker = java.util.Objects.requireNonNull(ticker, "ticker");
+  }
+
+  private void touch(Entry entry) {
+    entry.lastActivity = ticker.getAsLong();
+    entry.stale = false;
+  }
 
   private final AtomicLong unattributed = new AtomicLong();
   private final AtomicLong unattributedTurns = new AtomicLong();
@@ -202,16 +233,22 @@ final class InvocationTurns {
    */
   synchronized void started(
       MemoryScope scope, UUID id, String question, boolean onThread, boolean streaming) {
-    var now = System.nanoTime();
+    var now = ticker.getAsLong();
     for (var it = tracked.values().iterator(); it.hasNext(); ) {
       var old = it.next();
-      if (now - old.startedNanos > STALE_AFTER.toNanos()) {
+      var silent = now - old.lastActivity;
+      if (silent > TOMBSTONE_AFTER.toNanos()) {
         it.remove();
+        unstack(old);
+        forgotten.incrementAndGet();
+      } else if (!old.stale && silent > STALE_AFTER.toNanos()) {
+        old.stale = true;
         unstack(old);
         stale.incrementAndGet();
       }
     }
     var entry = new Entry(id, scope, question, onThread, Thread.currentThread(), streaming);
+    touch(entry);
     tracked.put(id, entry);
     var oldest = tracked.values().iterator();
     while (tracked.size() > LIMIT) {
@@ -229,6 +266,7 @@ final class InvocationTurns {
   synchronized void rewrote(UUID id, String text) {
     var entry = tracked.get(id);
     if (entry != null && text != null) {
+      touch(entry);
       entry.rewrites.add(text);
     }
   }
@@ -237,6 +275,7 @@ final class InvocationTurns {
   synchronized void refused(UUID id) {
     var entry = tracked.get(id);
     if (entry != null) {
+      touch(entry);
       entry.refused = true;
     }
   }
@@ -247,16 +286,47 @@ final class InvocationTurns {
    * Answers that invocation; empty when there is none, which is counted.
    */
   synchronized Optional<UUID> claimQuestion(MemoryScope scope, MemoryMessage turn) {
-    var stack = stacks.get(Thread.currentThread());
-    if (stack != null && !stack.isEmpty()) {
-      var top = stack.peekLast();
-      if (top.scope.equals(scope) && top.turn == null) {
-        top.turn = turn;
-        return Optional.of(top.id);
-      }
+    var top = top(scope);
+    if (top != null && top.turn == null) {
+      top.turn = turn;
+      top.pending.add(turn);
+      return Optional.of(top.id);
     }
     unattributed.incrementAndGet();
     return Optional.empty();
+  }
+
+  /**
+   * The innermost invocation on this thread when it is on {@code scope}, touched; else a stale
+   * invocation that ran on this thread for {@code scope} and did not leave it on purpose (a
+   * synchronous one whose thread is still inside it), put back on the thread; else null.
+   */
+  private Entry top(MemoryScope scope) {
+    var here = Thread.currentThread();
+    var stack = stacks.get(here);
+    if (stack != null && !stack.isEmpty()) {
+      var top = stack.peekLast();
+      if (!top.scope.equals(scope)) {
+        return null;
+      }
+      touch(top);
+      return top;
+    }
+    Entry revived = null;
+    for (var entry : tracked.values()) {
+      if (entry.stale
+          && entry.onThread
+          && !entry.leftCaller
+          && entry.thread == here
+          && entry.scope.equals(scope)) {
+        revived = entry;
+      }
+    }
+    if (revived != null) {
+      touch(revived);
+      stacks.computeIfAbsent(here, t -> new ArrayDeque<>()).addLast(revived);
+    }
+    return revived;
   }
 
   /**
@@ -269,6 +339,7 @@ final class InvocationTurns {
       unattributedTurns.incrementAndGet();
     } else {
       owner.added.add(turn);
+      owner.pending.add(turn);
     }
   }
 
@@ -278,12 +349,8 @@ final class InvocationTurns {
    * no invocation's.
    */
   private Entry owner(MemoryScope scope) {
-    var stack = stacks.get(Thread.currentThread());
-    if (stack == null || stack.isEmpty()) {
-      return null;
-    }
-    var top = stack.peekLast();
-    return top.scope.equals(scope) && top.turn != null ? top : null;
+    var top = top(scope);
+    return top != null && top.turn != null ? top : null;
   }
 
   /**
@@ -291,12 +358,8 @@ final class InvocationTurns {
    * claimed one: the window the model is given must hold it and everything added after it.
    */
   synchronized Optional<MemoryMessage> currentQuestion(MemoryScope scope) {
-    var stack = stacks.get(Thread.currentThread());
-    if (stack == null || stack.isEmpty()) {
-      return Optional.empty();
-    }
-    var top = stack.peekLast();
-    return top.scope.equals(scope) ? Optional.ofNullable(top.turn) : Optional.empty();
+    var top = top(scope);
+    return top == null ? Optional.empty() : Optional.ofNullable(top.turn);
   }
 
   /**
@@ -305,8 +368,11 @@ final class InvocationTurns {
    */
   synchronized void requestIssued(UUID id) {
     var entry = tracked.get(id);
-    if (entry != null && (entry.turn == null || entry.streaming)) {
-      leaveCallerThread(entry);
+    if (entry != null) {
+      touch(entry);
+      if (entry.turn == null || entry.streaming) {
+        leaveCallerThread(entry);
+      }
     }
   }
 
@@ -322,6 +388,7 @@ final class InvocationTurns {
   }
 
   private void leaveCallerThread(Entry entry) {
+    entry.leftCaller = true;
     var stack = stacks.get(entry.thread);
     if (stack != null) {
       stack.remove(entry);
@@ -342,6 +409,7 @@ final class InvocationTurns {
     if (entry == null) {
       return;
     }
+    touch(entry);
     var here = Thread.currentThread();
     var stack = stacks.computeIfAbsent(here, t -> new ArrayDeque<>());
     if (!stack.contains(entry)) {
@@ -372,12 +440,7 @@ final class InvocationTurns {
 
   /** The innermost invocation on this thread when it is on {@code scope}; else null. */
   synchronized Entry innermost(MemoryScope scope) {
-    var stack = stacks.get(Thread.currentThread());
-    if (stack == null || stack.isEmpty()) {
-      return null;
-    }
-    var top = stack.peekLast();
-    return top.scope.equals(scope) ? top : null;
+    return top(scope);
   }
 
   /** The invocation read {@code view}. */
@@ -534,18 +597,41 @@ final class InvocationTurns {
   synchronized void rejected(UUID id, MemoryMessage turn) {
     var entry = tracked.get(id);
     if (entry != null && entry.rejected.stream().noneMatch(turn::isSameTurnAs)) {
+      touch(entry);
       entry.rejected.add(turn);
     }
   }
 
-  /** Whether an invocation on {@code scope} is running: its views are then pinned. */
+  /** Whether a live (not stale) invocation on {@code scope} runs: its views are then pinned. */
   synchronized boolean hasRunning(MemoryScope scope) {
     for (var entry : tracked.values()) {
-      if (entry.scope.equals(scope)) {
+      if (entry.scope.equals(scope) && !entry.stale) {
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * Whether {@code turn} is the question, or a turn added, of an invocation that has no outcome yet
+   * and whose guardrails have not accepted that turn: it is not offered to extraction.
+   */
+  synchronized boolean isPending(MemoryScope scope, MemoryMessage turn) {
+    for (var entry : tracked.values()) {
+      if (entry.scope.equals(scope) && entry.pending.stream().anyMatch(turn::isSameTurnAs)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** An output guardrail of the invocation accepted the answer stored as {@code turn}. */
+  synchronized void accepted(UUID id, MemoryMessage turn) {
+    var entry = tracked.get(id);
+    if (entry != null) {
+      touch(entry);
+      entry.pending.removeIf(turn::isSameTurnAs);
+    }
   }
 
   private void unstack(Entry entry) {

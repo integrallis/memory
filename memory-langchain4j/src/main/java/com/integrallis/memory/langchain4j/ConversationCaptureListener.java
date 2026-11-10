@@ -486,11 +486,11 @@ public final class ConversationCaptureListener {
       var id = invocationIdOf(event);
       var result = event.result();
       var request = event.request();
-      if (id == null
-          || result == null
-          || result.isSuccess()
-          || request == null
-          || request.responseFromLLM() == null) {
+      if (id == null || result == null || request == null || request.responseFromLLM() == null) {
+        return;
+      }
+      if (result.isSuccess()) {
+        memory.accepted(id, request.responseFromLLM().aiMessage());
         return;
       }
       // A streaming invocation's guardrail runs here, on the model's callback thread, and removes

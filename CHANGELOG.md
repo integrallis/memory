@@ -22,6 +22,19 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   discard path. An application that called `clear()` to start over and expects the turns gone
   must call `forget()` instead. `docs/framework-compatibility.md` opens its migration guide with
   this.
+- **LangChain4j: extraction lags one exchange (#349).** With the capture listener built on
+  `MemoryChatMemoryProvider`, the turns an AI Service invocation adds (its question, answers and
+  tool rounds) are not offered to extraction until the invocation's outcome, or, for an answer,
+  until its output guardrails accept it: LangChain4j stores an answer before its guardrails judge
+  it, and a rejected answer must never become memory. Turns added with no invocation to own them
+  (an asynchronous service's, an application's own) are offered as before.
+
+### Upgrade note: rollback
+- Working-memory sessions written by this version may use codec format `v3` (#349: a turn id
+  that cannot be derived from its time, as after compaction or a saved window retired a turn).
+  A build before this one cannot read them and fails with "unknown working-memory format
+  version: v3", as builds before #296 could not read `v2`. Roll back only with an empty working
+  memory, or not at all.
 
 ### Documentation
 - The README is the product's front page (#185): what the library does, quick starts for the
@@ -206,9 +219,13 @@ claimed. `PORTING.md` records what has been ported from the reference system and
       `TranscriptReadersTest` reviews hidden turns with failed ones.
     - An answer an output guardrail rejected is hidden the moment it is rejected, found by the
       identity of the message LangChain4j added (the `OutputGuardrailExecutedEvent` carries it),
-      and the mark is persisted then: it is out of extraction, of every other reader's view and of
-      a restarted process's view at once, and what an extraction pass already staged from it is
-      discarded (`Discard.HIDDEN_TURN`, `Discards.stagedHiddenTurn`, memory-server's
+      and the mark is persisted then: it is out of every other reader's view and of a restarted
+      process's view at once. It is never extracted: until its invocation's outcome, or its
+      guardrails' acceptance, none of the invocation's turns is offered to extraction (an extraction
+      gate, `WorkingMemorySessions.addExtractionGate`), so no pass can stage the answer between
+      LangChain4j's add and the guardrail's verdict; and should anything have been staged from a
+      turn later hidden this way (a turn with no invocation to own it), it is discarded
+      (`Discard.HIDDEN_TURN`, `Discards.stagedHiddenTurn`, memory-server's
       `sessionStagedHiddenTurn`), as a failed turn's is. Only the rejecting invocation's own reads
       show it until its outcome, as LangChain4j's reprompt and its removal by position expect.
       LangChain4j keeps a rejected answer in the chat memory when the reprompt that follows
@@ -219,8 +236,11 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     - Every turn has an id (`MemoryMessage.id()`, `turnId()`), assigned when a session holds it:
       unique in the session and stable. A turn appended without one gets its time, or its time and
       `#2`, `#3`... when another turn of the session has that id, so sessions stored before ids
-      read back with the ids their time-keyed data already used; the codec writes ids (format
-      `v3`) only when they are no longer derivable. Every mark is keyed on the id: hidden marks,
+      read back with the ids their time-keyed data already used; an id is never given again in a
+      session: a turn whose time is not after the latest time the session retired (compaction
+      folded, a saved window dropped; `WorkingMemory.RETIRED_KEY`) gets its time, `~` and the
+      session's next sequence number. The codec writes ids (format `v3`) when they are not
+      derivable from times, which is always once the session has retired a turn. Every mark is keyed on the id: hidden marks,
       the adapter's tool calls and content parts, and `EXTRACTED_FROM` (which still matches the
       earlier role-time-words digest). Two turns sharing a time never share a mark.
       `MemoryMessage.equals` does not compare ids; `isSameTurnAs` compares them when both turns have
@@ -239,8 +259,13 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     - A streaming invocation leaves its caller's thread once its model request is built (or at
       the request-issued event, 1.17.0+), so a later call on that thread, such as the application's
       own `clear()`, is never taken for it when its outcome never comes (a stream started with
-      `ignoreErrors()` below 1.23.0). Invocations without an outcome after 30 minutes are settled
-      as stale and counted (`MemoryChatMemoryProvider.staleInvocations()`).
+      `ignoreErrors()` below 1.23.0). An invocation silent for 30 minutes (no event, add or read
+      for it; a long tool chain is not silent) is settled as stale and counted
+      (`MemoryChatMemoryProvider.staleInvocations()`): it is taken off every thread and unpinned,
+      and nothing else. Its identity is kept as a tombstone for two hours, so a late guardrail event
+      or outcome still hides, withdraws and marks failed as its own, and its own `clear()` is still
+      its own; activity on its own thread or by its id makes it live again. Its turns stay out of
+      extraction until its outcome or until the tombstone is forgotten.
     - A message's large parts are written as attachments in the append's own step, after it has
       expired a lapsed session, so an image sent after the session's TTL is never left pointing at
       an attachment the expiry deleted.

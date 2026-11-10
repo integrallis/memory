@@ -152,6 +152,9 @@ public final class WorkingMemorySessions {
    * Prefixes of session-data keys that hold something about one turn, followed by its turn id
    * (#349): removed with the turn when compaction folds it, so a mark never outlives its turn.
    */
+  private final List<java.util.function.BiPredicate<MemoryScope, MemoryMessage>> extractionGates =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
+
   private final java.util.Set<String> turnDataPrefixes =
       new java.util.concurrent.CopyOnWriteArraySet<>(List.of(WorkingMemory.HIDDEN_PREFIX));
 
@@ -599,6 +602,15 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * Adds a gate extraction asks of every unconsumed turn (#349): a turn it answers false for is not
+   * offered, and stays unconsumed for a later pass. A framework adapter holds back the turns of an
+   * invocation still running, whose answer a guardrail may yet reject.
+   */
+  public void addExtractionGate(java.util.function.BiPredicate<MemoryScope, MemoryMessage> gate) {
+    extractionGates.add(Objects.requireNonNull(gate, "gate"));
+  }
+
+  /**
    * Hides these turns (#349), under the session's lock: each, found by {@link
    * MemoryMessage#isSameTurnAs}, is marked {@link WorkingMemory#HIDDEN_PREFIX} and from then on is
    * left out of {@link WorkingMemory#contextMessages()} and of extraction, as a failed turn is, and
@@ -962,7 +974,7 @@ public final class WorkingMemorySessions {
               || !current.summary().equals(memory.summary())) {
             return 0;
           }
-          var compacted = current.compacted(count, summary);
+          var compacted = current.compacted(count, summary).retiring(summarized);
           var data = new java.util.LinkedHashMap<>(compacted.data());
           for (var turn : summarized) {
             for (var prefix : turnDataPrefixes) {
@@ -1099,11 +1111,20 @@ public final class WorkingMemorySessions {
               next.add(match);
             }
           }
+          // A failed (#296) or hidden (#349) turn is never in a framework's window: keep it.
           var failed =
               current.messages().stream()
-                  .filter(message -> message.isFailed() && !kept.contains(message))
+                  .filter(
+                      message ->
+                          (message.isFailed() || current.isHidden(message))
+                              && !kept.contains(message))
                   .toList();
-          var updated = current.withMessages(withFailedTurns(next, failed)).touched(now);
+          var dropped =
+              current.messages().stream()
+                  .filter(message -> !kept.contains(message) && !failed.contains(message))
+                  .toList();
+          var updated =
+              current.retiring(dropped).withMessages(withFailedTurns(next, failed)).touched(now);
           write(updated);
           for (var message : fresh) {
             announce(() -> listener.messageAppended(scope, message));
@@ -1743,7 +1764,10 @@ public final class WorkingMemorySessions {
     if (memory == null) {
       return List.of();
     }
-    var unconsumed = memory.unpersistedMessages();
+    var unconsumed =
+        memory.unpersistedMessages().stream()
+            .filter(message -> extractionGates.stream().allMatch(gate -> gate.test(scope, message)))
+            .toList();
     if (unconsumed.isEmpty()) {
       return List.of();
     }

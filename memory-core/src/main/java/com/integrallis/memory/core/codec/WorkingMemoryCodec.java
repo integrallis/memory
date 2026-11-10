@@ -54,7 +54,10 @@ public final class WorkingMemoryCodec {
   public static String encode(WorkingMemory memory) {
     Objects.requireNonNull(memory, "memory");
     var out = new StringBuilder();
-    var turnIds = !WorkingMemory.turnIdsAreDerived(memory.messages());
+    // Once the session has retired a turn, new ids may not be derivable from times alone.
+    var turnIds =
+        memory.data().containsKey(WorkingMemory.RETIRED_KEY)
+            || !WorkingMemory.turnIdsAreDerived(memory.messages());
     var failedTurns = turnIds || memory.messages().stream().anyMatch(MemoryMessage::isFailed);
     LengthPrefixed.append(
         out, turnIds ? VERSION_WITH_TURN_IDS : failedTurns ? VERSION_WITH_FAILED_TURNS : VERSION);

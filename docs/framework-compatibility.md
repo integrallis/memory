@@ -18,9 +18,9 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 114 tests, 12 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 119 tests, 3 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 155 tests (both capture modes) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 124 tests, 14 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 129 tests, 3 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 165 tests (both capture modes) |
 
 On the two older LangChain4j lines one test is skipped: it exercises an asynchronous AI service,
 which only the newest line in the matrix offers. On the oldest line two more are skipped, the
@@ -141,8 +141,16 @@ summary; memory-server's session response marks it `hidden`.
   `AbstractGuardrailExecutor` 1.17.2 `:123`, 1.23.0 `:127`). The invocation is put on that thread
   at its guardrail event until its outcome, so the removal's clear is its own. A streaming
   invocation leaves its caller's thread once its request is built, so a later call there is never
-  taken for it if its outcome never comes; invocations without an outcome after 30 minutes are
-  settled as stale (`staleInvocations()`).
+  taken for it if its outcome never comes. An invocation silent for 30 minutes (no event, add or
+  read for it) is settled as stale (`staleInvocations()`): taken off its threads and unpinned,
+  its identity kept for two hours, so a late guardrail event or outcome is still handled as its
+  own.
+- **Extraction lags one exchange.** The turns an invocation adds are offered to extraction only
+  after its outcome, or, for an answer, once its output guardrails accept it, because LangChain4j
+  stores an answer before its guardrails judge it. Turns no invocation owns (an asynchronous
+  service's, an application's own) are offered at once, as before; a rejected answer among them
+  cannot be told from the rest until it is hidden, and what was staged from it is then
+  discarded.
 - **Turn ids.** Every turn has an id, unique in its session and stable, and every mark is keyed on
   it (hidden marks, tool calls, content parts, what extraction staged from a turn), so two turns
   sharing a time never share a mark; compaction removes a folded turn's marks with it.

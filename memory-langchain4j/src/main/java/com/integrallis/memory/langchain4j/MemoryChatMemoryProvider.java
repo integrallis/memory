@@ -85,6 +85,9 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     // What is kept for a turn goes with the turn when compaction folds it.
     sessions.registerTurnData(ToolCalls.PREFIX);
     sessions.registerTurnData(ContentParts.PREFIX);
+    // An invocation's turns wait for its outcome (or its guardrail's acceptance) before extraction
+    // is offered them: LangChain4j stores an answer before its output guardrails judge it.
+    sessions.addExtractionGate((scope, turn) -> !turns.isPending(scope, turn));
   }
 
   public static Builder builder() {
@@ -215,6 +218,27 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
           // invocation's own reads still show it until its outcome.
           views.hid();
           sessions.hideTurns(scope, java.util.List.of(turn), true, clock.instant());
+          return null;
+        });
+  }
+
+  /**
+   * An output guardrail of invocation {@code id} accepted {@code answer}: the turn this memory
+   * stored it as may be extracted before the invocation's outcome.
+   */
+  void accepted(java.util.UUID id, dev.langchain4j.data.message.ChatMessage answer) {
+    var scope = turns.scopeOf(id);
+    if (scope == null || answer == null) {
+      return;
+    }
+    sessions.serialized(
+        scope,
+        () -> {
+          var views = existingView(scope);
+          var turn = views == null ? null : views.storedAs(answer);
+          if (turn != null) {
+            turns.accepted(id, turn);
+          }
           return null;
         });
   }

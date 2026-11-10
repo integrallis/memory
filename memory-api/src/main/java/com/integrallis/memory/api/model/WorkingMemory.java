@@ -66,9 +66,10 @@ public record WorkingMemory(
     if (scope.sessionId().isEmpty()) {
       throw new IllegalArgumentException("working memory requires a session id on its scope");
     }
-    messages = List.copyOf(withTurnIds(messages));
+    var assigned = new java.util.LinkedHashMap<>(data);
+    messages = List.copyOf(withTurnIds(messages, assigned));
     staged = List.copyOf(staged);
-    data = Map.copyOf(data);
+    data = Map.copyOf(assigned);
     Objects.requireNonNull(summary, "summary");
     Objects.requireNonNull(ttl, "ttl");
     Objects.requireNonNull(createdAt, "createdAt");
@@ -92,10 +93,24 @@ public record WorkingMemory(
    * sharing a time never share a mark.
    */
   private static List<MemoryMessage> withTurnIds(List<MemoryMessage> messages) {
+    return withTurnIds(messages, new java.util.HashMap<>());
+  }
+
+  /**
+   * As {@link #withTurnIds(List)}, never reissuing an id the session retired (#349): a turn without
+   * an id whose time is not after {@link #RETIRED_KEY} (the latest time of a turn compaction folded
+   * or a saved window dropped) gets its time, {@code ~} and the session's next sequence number
+   * ({@link #ID_SEQUENCE_KEY}, advanced in {@code data}), so a turn restored with an earlier turn's
+   * time never takes that turn's id, its marks or what was extracted from it.
+   */
+  private static List<MemoryMessage> withTurnIds(
+      List<MemoryMessage> messages, Map<String, String> data) {
     var copy = List.copyOf(messages);
     if (copy.stream().allMatch(message -> message.id() != null)) {
       return copy;
     }
+    var retired = data.containsKey(RETIRED_KEY) ? Instant.parse(data.get(RETIRED_KEY)) : null;
+    var sequence = Long.parseLong(data.getOrDefault(ID_SEQUENCE_KEY, "0"));
     var taken = new java.util.HashSet<String>();
     for (var message : copy) {
       if (message.id() != null) {
@@ -109,14 +124,45 @@ public record WorkingMemory(
         continue;
       }
       var base = message.createdAt().toString();
-      var id = base;
-      for (var n = 2; taken.contains(id); n++) {
-        id = base + "#" + n;
+      String id;
+      if (retired != null && !message.createdAt().isAfter(retired)) {
+        do {
+          id = base + "~" + ++sequence;
+        } while (taken.contains(id));
+        data.put(ID_SEQUENCE_KEY, Long.toString(sequence));
+      } else {
+        id = base;
+        for (var n = 2; taken.contains(id); n++) {
+          id = base + "#" + n;
+        }
       }
       taken.add(id);
       out.add(message.withId(id));
     }
     return List.copyOf(out);
+  }
+
+  /**
+   * Session data: the latest time of a turn the session retired (folded by compaction, dropped by a
+   * saved window), at or before which a new turn's id is drawn from {@link #ID_SEQUENCE_KEY}.
+   */
+  public static final String RETIRED_KEY = "wm.retiredThrough";
+
+  /** Session data: the last sequence number given to a turn id (see {@link #RETIRED_KEY}). */
+  public static final String ID_SEQUENCE_KEY = "wm.idSequence";
+
+  /** This session with {@code turns} recorded as retired: their ids are never given again. */
+  public WorkingMemory retiring(List<MemoryMessage> turns) {
+    if (turns.isEmpty()) {
+      return this;
+    }
+    var latest = data.containsKey(RETIRED_KEY) ? Instant.parse(data.get(RETIRED_KEY)) : null;
+    for (var turn : turns) {
+      if (latest == null || turn.createdAt().isAfter(latest)) {
+        latest = turn.createdAt();
+      }
+    }
+    return withData(RETIRED_KEY, latest.toString());
   }
 
   /**

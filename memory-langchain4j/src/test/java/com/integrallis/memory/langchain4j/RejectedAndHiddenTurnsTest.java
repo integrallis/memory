@@ -307,8 +307,9 @@ class RejectedAndHiddenTurnsTest {
   // --- 1. A rejected answer is withdrawn when it is rejected (X1, O1b) -----------------
 
   /**
-   * X1a: an extraction pass runs while the reprompt's model call is in flight. The rejected answer
-   * is already hidden, so it is not offered; nothing staged or promoted carries it.
+   * X1a: an extraction pass runs while the reprompt's model call is in flight. None of the running
+   * invocation's turns is offered (round 5); after the outcome the question is, the rejected answer
+   * never; nothing staged or promoted carries it.
    */
   @Test
   void aRejectedAnswerIsNotOfferedToAnExtractionDuringTheReprompt() {
@@ -334,9 +335,10 @@ class RejectedAndHiddenTurnsTest {
 
     assistant.chat(ID, "Where do I live?");
 
-    assertThat(offeredDuring).containsExactly("Where do I live?");
+    assertThat(offeredDuring).isEmpty();
     assertThat(lines())
         .containsExactly("USER Where do I live?", "ASSISTANT [hidden] BAD: you live in Madrid");
+    assertThat(extract()).containsExactly("Where do I live?");
     sessions.promote(
         SESSION,
         EMBEDDER,
@@ -348,8 +350,11 @@ class RejectedAndHiddenTurnsTest {
   }
 
   /**
-   * X1a, the other order: an extraction pass consumed the answer before the guardrail rejected it.
-   * What it staged from the answer is discarded at the rejection, as a failed turn's is.
+   * W1 and X1a, the other order: an extraction pass runs between the answer's add and its rejection
+   * (LangChain4j stores an answer before its output guardrails judge it). It is offered none of the
+   * invocation's turns, so nothing from the answer is staged; after the outcome the question is
+   * offered, the answer never. (What an unattributed path stages from a turn hidden later is
+   * discarded as a failed turn's is; the core tests cover that.)
    */
   @Test
   void whatWasStagedFromAnAnswerBeforeItWasRejectedIsDiscarded() {
@@ -378,8 +383,6 @@ class RejectedAndHiddenTurnsTest {
 
     var staged = sessions.get(SESSION, clock.instant()).orElseThrow().staged();
     assertThat(staged).extracting(MemoryRecord::content).noneMatch(text -> text.contains("Madrid"));
-    assertThat(sessions.discards().stagedHiddenTurn()).isPositive();
-    // The question the withdrawn pass consumed is offered again, without the answer.
     assertThat(extract()).containsExactly("Where do I live?");
   }
 
@@ -684,8 +687,9 @@ class RejectedAndHiddenTurnsTest {
   }
 
   /**
-   * T1c: chat-memory adds racing server-path appends stamped before the lock produce turns that
-   * share a time; their ids never do, and hiding every chat-memory turn hides no server turn.
+   * T1c: chat-memory adds racing server-path appends stamped before the lock; the server path also
+   * writes each exchange's two turns with one timestamp, so turns certainly share a time (asserted
+   * first). Their ids never do, and hiding every chat-memory turn hides no server turn.
    */
   @Test
   void racingWritersNeverShareATurnId() throws Exception {
@@ -696,7 +700,7 @@ class RejectedAndHiddenTurnsTest {
             .executor(Runnable::run)
             .build();
     var chat = memory.get(ID);
-    var n = 3000;
+    var n = 2000;
     var go = new CountDownLatch(1);
     var a =
         Thread.ofPlatform()
@@ -712,8 +716,11 @@ class RejectedAndHiddenTurnsTest {
             .start(
                 () -> {
                   awaitQuietly(go);
+                  var at = Instant.now();
                   for (var i = 0; i < n; i++) {
-                    var at = Instant.now();
+                    if (i % 2 == 0) {
+                      at = Instant.now(); // the exchange's second turn reuses its first's time
+                    }
                     sessions.append(
                         SESSION, MemoryMessage.of(MemoryMessage.Role.USER, "server " + i, at), at);
                   }
@@ -748,6 +755,8 @@ class RejectedAndHiddenTurnsTest {
             + " serverTurnsHidden="
             + interfered);
     assertThat(stored.messages()).hasSize(2 * n);
+    assertThat(times.values().stream().filter(c -> c > 1).mapToInt(Integer::intValue).sum())
+        .isGreaterThanOrEqualTo(n);
     assertThat(ids.values()).allMatch(count -> count == 1);
     assertThat(interfered).isZero();
   }
@@ -897,5 +906,299 @@ class RejectedAndHiddenTurnsTest {
     assertThat(warnings)
         .filteredOn(w -> w.contains("copies messages"))
         .allMatch(w -> w.contains("rejected answer"));
+  }
+
+  // --- Round 5: staleness from last activity, tombstones, the extraction gate, ids --------
+
+  /** Every tracked invocation silent for {@code by} longer: the staleness clock moved forward. */
+  private static void age(MemoryChatMemoryProvider memory, Duration by) {
+    var offset = by.toNanos();
+    memory.turns().ticker(() -> System.nanoTime() + offset);
+  }
+
+  /** Another conversation's invocation starts on another thread: the staleness sweep runs. */
+  private void anotherInvocationStarts(
+      MemoryChatMemoryProvider memory, ConversationCaptureListener listener) {
+    var other =
+        AiServices.builder(Assistant.class)
+            .chatModel(new Scripted().answer("other ok"))
+            .chatMemoryProvider(memory)
+            .registerListeners(listener.listeners())
+            .build();
+    try {
+      Thread.ofPlatform().start(() -> other.chat("acme/jordan/other", "hi")).join();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  /**
+   * ST1: an invocation silent past the staleness bound (a slow model call) is settled as stale
+   * while it runs; its guardrail then rejects the answer. The tombstone keeps its identity: the
+   * answer is hidden and never extracted, as without staleness.
+   */
+  @ParameterizedTest
+  @CsvSource({"false", "true"})
+  void aStaleInvocationsRejectedAnswerIsStillHidden(boolean stale) {
+    var memory = provider(0);
+    var listener = capture(memory);
+    var model =
+        new Scripted()
+            .then(
+                request -> {
+                  if (stale) {
+                    age(memory, Duration.ofMinutes(31));
+                    anotherInvocationStarts(memory, listener);
+                  }
+                  return ChatResponse.builder()
+                      .aiMessage(AiMessage.from("BAD: you live in Madrid"))
+                      .build();
+                })
+            .answer("A polite answer.");
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(model)
+            .chatMemoryProvider(memory)
+            .outputGuardrails(new Reprompt())
+            .registerListeners(listener.listeners())
+            .build();
+
+    assistant.chat(ID, "Where do I live?");
+
+    assertThat(memory.staleInvocations()).isEqualTo(stale ? 1 : 0);
+    assertThat(lines())
+        .containsExactly("USER Where do I live?", "ASSISTANT [hidden] BAD: you live in Madrid");
+    assertThat(extract()).containsExactly("Where do I live?");
+  }
+
+  /**
+   * ST2: the same with LangChain4j's removal and a message window: the stale invocation's own clear
+   * is still its own (never a clear of the whole conversation), so only its answer is hidden.
+   */
+  @ParameterizedTest
+  @CsvSource({"false", "true"})
+  void aStaleInvocationsClearIsStillItsOwn(boolean stale) {
+    Assumptions.assumeTrue(removalSupported(), "output guardrails remove messages from 1.17.0");
+    var memory = provider(4);
+    var listener = capture(memory);
+    var chat = memory.get(ID);
+    for (var i = 0; i < 4; i++) {
+      chat.add(UserMessage.from("h" + i));
+      chat.add(AiMessage.from("r" + i));
+    }
+    var model =
+        new Scripted()
+            .then(
+                request -> {
+                  if (stale) {
+                    age(memory, Duration.ofMinutes(31));
+                    anotherInvocationStarts(memory, listener);
+                  }
+                  return ChatResponse.builder().aiMessage(AiMessage.from("BAD answer")).build();
+                });
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(model)
+            .chatMemoryProvider(memory)
+            .outputGuardrails(new RemoveBad())
+            .registerListeners(listener.listeners())
+            .build();
+
+    swallowing(() -> assistant.chat(ID, "question A"));
+
+    assertThat(memory.staleInvocations()).isEqualTo(stale ? 1 : 0);
+    var after = lines();
+    assertThat(after.subList(0, 8)).noneMatch(line -> line.contains("["));
+    assertThat(after.subList(8, after.size()))
+        .containsExactly("USER [failed] question A", "ASSISTANT [failed] [hidden] BAD answer");
+  }
+
+  /** ST3: a stale invocation whose model call then fails still has its question marked failed. */
+  @ParameterizedTest
+  @CsvSource({"false", "true"})
+  void aStaleInvocationsFailureIsStillMarked(boolean stale) {
+    var memory = provider(0);
+    var listener = capture(memory);
+    var model =
+        new Scripted()
+            .then(
+                request -> {
+                  if (stale) {
+                    age(memory, Duration.ofMinutes(31));
+                    anotherInvocationStarts(memory, listener);
+                  }
+                  throw new IllegalStateException("model timed out");
+                });
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(model)
+            .chatMemoryProvider(memory)
+            .registerListeners(listener.listeners())
+            .build();
+
+    swallowing(() -> assistant.chat(ID, "a long question"));
+
+    assertThat(memory.staleInvocations()).isEqualTo(stale ? 1 : 0);
+    assertThat(lines()).containsExactly("USER [failed] a long question");
+  }
+
+  /**
+   * W1: LangChain4j stores an answer before its output guardrails judge it; a slow guardrail (a
+   * model as judge) leaves a window in which a background extraction and promotion run. The
+   * invocation's turns are not offered before its outcome, so nothing is admitted then; the
+   * question is offered after it, the rejected answer never.
+   */
+  @Test
+  void nothingIsPromotedWhileAGuardrailJudges() {
+    var memory = provider(0);
+    var during = new ArrayList<String>();
+    var admitted = new AtomicLong(-1);
+    OutputGuardrail slowJudge =
+        new OutputGuardrail() {
+          @Override
+          public OutputGuardrailResult validate(AiMessage message) {
+            if (admitted.get() < 0) {
+              during.addAll(extract());
+              admitted.set(
+                  sessions
+                      .promote(
+                          SESSION,
+                          EMBEDDER,
+                          AdmissionSettings.defaults(),
+                          MemoryGovernor.none(),
+                          clock.instant(),
+                          true)
+                      .admitted());
+            }
+            return message.text().contains("BAD") ? reprompt("bad", "Try again.") : success();
+          }
+        };
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(new Scripted().answer("BAD: you live in Madrid").answer("A polite answer."))
+            .chatMemoryProvider(memory)
+            .outputGuardrails(slowJudge)
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    assistant.chat(ID, "Where do I live?");
+
+    assertThat(during).isEmpty();
+    assertThat(admitted.get()).isZero();
+    assertThat(longTerm(engine)).isEmpty();
+    assertThat(extract()).containsExactly("Where do I live?");
+  }
+
+  /**
+   * The asynchronous chat-memory methods carry the calling thread's invocation to the executor
+   * ({@code runAs}): a question added through {@code addAsync} from within an invocation is its
+   * own.
+   */
+  @Test
+  void theAsynchronousMethodsCarryTheCallersInvocation() throws Exception {
+    var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+    try {
+      var memory =
+          MemoryChatMemoryProvider.builder()
+              .sessions(sessions)
+              .conversationScoped("acme", "jordan")
+              .clock(clock)
+              .executor(executor)
+              .build();
+      var id = java.util.UUID.randomUUID();
+      memory.turns().started(SESSION, id, "asked", true);
+      var chat = (MemoryChatMemory) memory.get(ID);
+
+      chat.addAsync(List.of(UserMessage.from("asked"))).get(5, TimeUnit.SECONDS);
+      var view = chat.messagesAsync().get(5, TimeUnit.SECONDS);
+
+      assertThat(view).extracting(ChatMessages::textOf).containsExactly("asked");
+      assertThat(memory.unattributedQuestions()).isZero();
+      assertThat(memory.turns().settle(id).claimed()).isTrue();
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  /** Compaction removes what the adapter kept for a folded turn (its tool call, its parts). */
+  @Test
+  void compactionRemovesWhatWasKeptForAFoldedTurn() {
+    var chat = provider(0).get(ID);
+    chat.add(
+        UserMessage.from(
+            TextContent.from("what is this?"),
+            ImageContent.from(
+                dev.langchain4j.data.image.Image.builder()
+                    .url(java.net.URI.create("https://example.com/cat.png"))
+                    .build())));
+    chat.add(
+        AiMessage.from(
+            dev.langchain4j.agent.tool.ToolExecutionRequest.builder()
+                .id("call-1")
+                .name("lookup")
+                .arguments("{\"query\":\"cat\"}")
+                .build()));
+    chat.add(
+        dev.langchain4j.data.message.ToolExecutionResultMessage.from("call-1", "lookup", "cat"));
+    for (var i = 0; i < 3; i++) {
+      chat.add(UserMessage.from("q" + i));
+      chat.add(AiMessage.from("a" + i));
+    }
+    var before = sessions.get(SESSION, clock.instant()).orElseThrow();
+    var folded = before.messages().subList(0, 3);
+    assertThat(before.data())
+        .containsKeys(ContentParts.keyOf(folded.get(0)), ToolCalls.keyOf(folded.get(1)));
+    extract();
+    sessions.update(SESSION, clock.instant(), m -> m.withMaxTokens(1));
+
+    assertThat(sessions.compact(SESSION, (texts, instruction) -> "summary", 2, clock.instant()))
+        .isGreaterThanOrEqualTo(3);
+
+    var after = sessions.get(SESSION, clock.instant()).orElseThrow().data();
+    for (var turn : folded) {
+      assertThat(after)
+          .doesNotContainKeys(
+              ContentParts.keyOf(turn), ToolCalls.keyOf(turn), WorkingMemory.hiddenKey(turn));
+    }
+  }
+
+  /**
+   * ID2: a turn restored with the time of a turn compaction folded gets an id never used in the
+   * session, so hiding it (withdrawn) does not drop what was extracted from the folded turn.
+   */
+  @Test
+  void aRestoredTurnNeverTakesAFoldedTurnsId() {
+    var at = Instant.parse("2026-03-01T00:00:10Z");
+    sessions.append(SESSION, MemoryMessage.of(MemoryMessage.Role.USER, "I am vegetarian", at), at);
+    extract();
+    for (var i = 1; i <= 4; i++) {
+      sessions.append(
+          SESSION,
+          MemoryMessage.of(MemoryMessage.Role.USER, "later " + i, at.plusSeconds(i)),
+          at.plusSeconds(i));
+    }
+    extract();
+    var first = sessions.get(SESSION, at.plusSeconds(9)).orElseThrow().messages().getFirst();
+    sessions.update(SESSION, at.plusSeconds(10), m -> m.withMaxTokens(1));
+    assertThat(sessions.compact(SESSION, (texts, instruction) -> "summary", 2, at.plusSeconds(10)))
+        .isPositive();
+    var stagedBefore = sessions.get(SESSION, at.plusSeconds(11)).orElseThrow().staged();
+
+    sessions.append(
+        SESSION,
+        MemoryMessage.of(MemoryMessage.Role.ASSISTANT, "restored answer", at),
+        at.plusSeconds(12));
+    var restored =
+        sessions.get(SESSION, at.plusSeconds(13)).orElseThrow().messages().stream()
+            .filter(m -> m.content().equals("restored answer"))
+            .findFirst()
+            .orElseThrow();
+    extract();
+    sessions.hideTurns(SESSION, List.of(restored), true, at.plusSeconds(14));
+
+    assertThat(restored.id()).isNotEqualTo(first.id());
+    assertThat(sessions.get(SESSION, at.plusSeconds(15)).orElseThrow().staged())
+        .extracting(MemoryRecord::content)
+        .containsAll(stagedBefore.stream().map(MemoryRecord::content).toList());
   }
 }

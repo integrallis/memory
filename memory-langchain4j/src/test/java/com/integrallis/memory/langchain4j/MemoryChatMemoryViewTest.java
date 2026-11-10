@@ -581,8 +581,9 @@ class MemoryChatMemoryViewTest {
     var memory = provider(0);
     var during = new ArrayList<String>();
     var model = new Scripted().answer("BAD one");
-    // An extraction pass while the reprompt's model call is in flight (round 4, X1a): the rejected
-    // answer is hidden from the moment it is rejected, so it is not offered then either.
+    // An extraction pass while the reprompt's model call is in flight: the invocation has no
+    // outcome
+    // yet, so none of its turns is offered (round 5); the rejected answer is hidden for good.
     model.steps.add(
         request -> {
           during.addAll(extracted());
@@ -599,12 +600,14 @@ class MemoryChatMemoryViewTest {
     // The invocation succeeds; what it returns differs by line (1.6.0 returns the first answer).
     assistant.chat(ID, "Hello there.");
     assertThat(model.requests).hasSize(2);
-    assertThat(during).containsExactly("Hello there.");
+    assertThat(during).isEmpty();
 
     // LangChain4j keeps the rejected answer in memory when the reprompt succeeds (and stores the
     // accepted one nowhere); it is hidden, so neither extracted nor handed back.
     assertThat(lines()).containsExactly("USER Hello there.", "ASSISTANT [hidden] BAD one");
     assertThat(shape(memory.get(ID).messages())).containsExactly("U(Hello there.)");
+    // After the outcome the question is offered; the rejected answer never is.
+    assertThat(extracted()).containsExactly("Hello there.");
     assertThat(staged()).isPositive();
     assertThat(extracted()).isEmpty();
   }
