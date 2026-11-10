@@ -136,8 +136,15 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     - **No generation readable at all,** `gen-0` included: decided before vectors opens, because
       vectors' empty bootstrap over a damaged `gen-0` failed every open ("generation directory
       already exists"). Discarded and rebuilt as below.
-    - **A manifest of another format version** is never treated as damage: vectors refuses it with
-      its migration message, and nothing is deleted.
+    - **Not damage, never deleted:** a file that exists but cannot be read (a permission, an I/O
+      error) fails the open with a message naming it; and an intact manifest of another format
+      version (its own self-CRC verifies, its version is plausible) is refused by vectors with its
+      migration message. A corrupted version word fails that CRC and is damage. Only content
+      failures count: a missing or short file, a bad magic or version, a CRC mismatch, or a
+      generation whose checksums pass but which vectors cannot load (judged under the generation's
+      own recorded dimension and metric, so a caller's configuration error cannot cost data).
+    - The same unloadable-generation fallback guards the first open, so a crash between an
+      adoption's pointer write and its reopen cannot leave the store unopenable.
     - **Any unreadable:** the collection is discarded and rebuilt from the document store, the
       readable generation vectors chose included, because a walked-back generation can still hold
       forgotten or erased records. No record text is kept: a JSON report of manifest numbers,
