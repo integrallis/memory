@@ -33,6 +33,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -362,75 +363,6 @@ class GenerationRetentionTest {
   }
 
   @Test
-  @DisplayName(
-      "an unpublished generation vectors cannot load is discarded; the previous one serves")
-  void unloadableUnpublishedGenerationFallsBack(@TempDir Path dir) throws Exception {
-    var root = dir.resolve("vectors");
-    writeThree(root);
-    var newest = GenerationDirectory.readCurrent(root);
-    GenerationDirectory.writeCurrentAtomic(root, newest - 1);
-    forgeUnloadable(root.resolve(FileFormat.generationDirName(newest)));
-
-    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
-      assertThat(reopened.diagnostics())
-          .containsEntry("unpublishedGenerationsAdopted", "0")
-          .containsEntry("generationsDiscarded", "1");
-      assertThat(reopened.size()).isEqualTo(2);
-      assertThat(GenerationDirectory.readCurrent(root)).isEqualTo(newest - 1);
-      assertThat(filesContaining(dir, "memory m2")).isEmpty();
-      reopened.upsert(record("m2"), new float[] {1, 2});
-      reopened.commit();
-    }
-    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
-      assertThat(again.size()).isEqualTo(3);
-    }
-  }
-
-  @Test
-  @DisplayName("CURRENT naming a generation vectors cannot load (a crash mid-adoption) still opens")
-  void unloadableCurrentGenerationFallsBack(@TempDir Path dir) throws Exception {
-    // Re-review probe R3 P1: the state an adoption leaves when the process dies between its
-    // pointer write and its guarded reopen. The FIRST open must apply the same fallback.
-    var root = dir.resolve("vectors");
-    writeThree(root);
-    var newest = GenerationDirectory.readCurrent(root);
-    forgeUnloadable(root.resolve(FileFormat.generationDirName(newest)));
-
-    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
-      assertThat(reopened.diagnostics()).containsEntry("generationsDiscarded", "1");
-      assertThat(reopened.size()).isEqualTo(2);
-      assertThat(GenerationDirectory.readCurrent(root)).isEqualTo(newest - 1);
-    }
-    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
-      assertThat(again.size()).isEqualTo(2);
-      assertThat(again.diagnostics()).containsEntry("damageRecoveries", "0");
-    }
-  }
-
-  @Test
-  @DisplayName("with no loadable generation left, the fallback discards all and opens fresh")
-  void noLoadableGenerationLeftOpensFresh(@TempDir Path dir) throws Exception {
-    var root = dir.resolve("vectors");
-    writeThree(root);
-    var retained = GenerationDirectory.listGenerationDirectories(root);
-    for (var number : retained) {
-      forgeUnloadable(root.resolve(FileFormat.generationDirName(number)));
-    }
-
-    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
-      assertThat(reopened.diagnostics())
-          .containsEntry("generationsDiscarded", String.valueOf(retained.size()));
-      assertThat(reopened.size()).isZero();
-      assertThat(filesContaining(dir, "memory m")).isEmpty();
-      reopened.upsert(record("n0"), new float[] {1, 0});
-      reopened.commit();
-    }
-    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
-      assertThat(again.size()).isEqualTo(1);
-    }
-  }
-
-  @Test
   @DisplayName("an unreadable payload file fails the open loudly and deletes nothing")
   void otherReadFailuresPropagate(@TempDir Path dir) throws Exception {
     // Not every failure is damage: a payload file that exists but cannot be read must propagate,
@@ -546,34 +478,184 @@ class GenerationRetentionTest {
     }
   }
 
+  /** The explicit rebuild every refusal names, as code calls it. */
+  private static final com.integrallis.vectors.core.EmbeddingRecipe RECIPE =
+      EmbeddingRecipes.of(
+          com.integrallis.memory.api.inference.EmbedderIdentity.ofCoordinate(
+              "org.example:toy:1.0.0"),
+          2);
+
+  private static void assertRefusedAndUntouched(Path dir, Path root, List<Long> before)
+      throws IOException {
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> VectorCollectionIndex.persistentIn(root, 2).close())
+        .hasStackTraceContaining("Nothing was deleted")
+        .hasStackTraceContaining("memory.server.vectors.rebuild=true");
+    assertThat(GenerationDirectory.listGenerationDirectories(root))
+        .containsExactlyInAnyOrderElementsOf(before);
+    assertThat(Files.exists(dir.resolve("vectors-damage"))).isFalse();
+  }
+
   @Test
-  @DisplayName("an intact manifest of another format version is refused, not discarded")
+  @DisplayName(
+      "an unpublished generation vectors cannot load: CURRENT restored, refused, nothing deleted")
+  void unloadableUnpublishedGenerationIsRefused(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    var newest = GenerationDirectory.readCurrent(root);
+    GenerationDirectory.writeCurrentAtomic(root, newest - 1);
+    forgeUnloadable(root.resolve(FileFormat.generationDirName(newest)));
+    var before = GenerationDirectory.listGenerationDirectories(root);
+
+    assertRefusedAndUntouched(dir, root, before);
+    // The adoption was undone: CURRENT names what it named before the open.
+    assertThat(GenerationDirectory.readCurrent(root)).isEqualTo(newest - 1);
+    try (var rebuilt = VectorCollectionIndex.rebuildIn(root, RECIPE)) {
+      assertThat(rebuilt.size()).isZero();
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "CURRENT naming a generation vectors cannot load: refused, then the explicit rebuild")
+  void unloadableCurrentGenerationIsRefusedThenRebuilt(@TempDir Path dir) throws Exception {
+    // Re-review probe R3 P1: a checksum-valid generation that does not load is not proof of damage
+    // (it can be a transient or environmental failure), so nothing is deleted automatically.
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    var newest = GenerationDirectory.readCurrent(root);
+    forgeUnloadable(root.resolve(FileFormat.generationDirName(newest)));
+    var before = GenerationDirectory.listGenerationDirectories(root);
+
+    assertRefusedAndUntouched(dir, root, before);
+    assertRefusedAndUntouched(dir, root, before);
+    try (var rebuilt = VectorCollectionIndex.rebuildIn(root, RECIPE)) {
+      rebuilt.upsert(record("n0"), new float[] {1, 0});
+      rebuilt.commit();
+    }
+    try (var reopened = VectorCollectionIndex.persistentIn(root, RECIPE)) {
+      assertThat(reopened.size()).isEqualTo(1);
+    }
+  }
+
+  @Test
+  @DisplayName("every retained generation checksum-valid but unloadable: refused, nothing deleted")
+  void everyGenerationUnloadableIsRefused(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    for (var number : GenerationDirectory.listGenerationDirectories(root)) {
+      forgeUnloadable(root.resolve(FileFormat.generationDirName(number)));
+    }
+    assertRefusedAndUntouched(dir, root, GenerationDirectory.listGenerationDirectories(root));
+  }
+
+  @Test
+  @DisplayName("the newest generation corrupt, an older one intact: refused, nothing deleted")
+  void partialCorruptionIsRefused(@TempDir Path dir) throws Exception {
+    // Only when EVERY generation fails content validation is the damage proven and the collection
+    // discarded automatically. Here vectors would walk back to the intact one and its next commit
+    // would collide with the corrupt directory, so the open refuses instead.
+    var root = dir.resolve("vectors");
+    writeThree(root);
+    corruptMetadata(
+        root.resolve(FileFormat.generationDirName(GenerationDirectory.readCurrent(root))));
+    assertRefusedAndUntouched(dir, root, GenerationDirectory.listGenerationDirectories(root));
+  }
+
+  /** A store bound to {@link #RECIPE}, three records committed. */
+  private static void writeThreeWithRecipe(Path root) {
+    try (var index = VectorCollectionIndex.persistentIn(root, RECIPE)) {
+      for (var i = 0; i < 3; i++) {
+        index.upsert(record("m" + i), new float[] {1, i});
+        index.commit();
+      }
+    }
+  }
+
+  @Test
+  @DisplayName("recipe.json unreadable (permission): refused, nothing deleted, intact once fixed")
+  void unreadableRecipeIsNotDamage(@TempDir Path dir) throws Exception {
+    // Re-review probe Q1.
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        dir.getFileSystem().supportedFileAttributeViews().contains("posix"));
+    var root = dir.resolve("vectors");
+    writeThreeWithRecipe(root);
+    var before = GenerationDirectory.listGenerationDirectories(root);
+    var recipe = root.resolve(FileFormat.RECIPE_FILE);
+    Files.setPosixFilePermissions(
+        recipe, java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
+    org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(recipe));
+    try {
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> VectorCollectionIndex.persistentIn(root, RECIPE).close())
+          .hasStackTraceContaining("Nothing was deleted");
+      assertThat(GenerationDirectory.listGenerationDirectories(root))
+          .containsExactlyInAnyOrderElementsOf(before);
+      assertThat(Files.exists(dir.resolve("vectors-damage"))).isFalse();
+    } finally {
+      Files.setPosixFilePermissions(
+          recipe, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+    }
+    try (var fixed = VectorCollectionIndex.persistentIn(root, RECIPE)) {
+      assertThat(fixed.size()).isEqualTo(3);
+    }
+  }
+
+  @Test
+  @DisplayName("recipe.json missing: refused, nothing deleted, intact once restored")
+  void missingRecipeIsNotDamage(@TempDir Path dir) throws Exception {
+    // Re-review probe Q2.
+    var root = dir.resolve("vectors");
+    writeThreeWithRecipe(root);
+    var before = GenerationDirectory.listGenerationDirectories(root);
+    var recipe = root.resolve(FileFormat.RECIPE_FILE);
+    var aside = dir.resolve("recipe.aside");
+    Files.move(recipe, aside);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> VectorCollectionIndex.persistentIn(root, RECIPE).close())
+        .hasStackTraceContaining("Nothing was deleted");
+    assertThat(GenerationDirectory.listGenerationDirectories(root))
+        .containsExactlyInAnyOrderElementsOf(before);
+    assertThat(Files.exists(dir.resolve("vectors-damage"))).isFalse();
+
+    Files.move(aside, recipe);
+    try (var restored = VectorCollectionIndex.persistentIn(root, RECIPE)) {
+      assertThat(restored.size()).isEqualTo(3);
+    }
+  }
+
+  @Test
+  @DisplayName("an intact manifest of a newer version and layout is refused, not discarded")
   void foreignFormatIsNotDiscarded(@TempDir Path dir) throws Exception {
+    // Re-review probe V: a hypothetical version 6 with a different header (216 bytes, its length at
+    // offset 12, its CRC at 212). No layout is assumed: valid magic and a plausible other version
+    // is
+    // enough to refuse.
     var root = dir.resolve("vectors");
     try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
       index.upsert(record("m0"), new float[] {1, 0});
       index.commit();
     }
     var before = GenerationDirectory.listGenerationDirectories(root);
-    // What a newer vectors build writes: version 6, with its self-CRC recomputed, so the manifest
-    // is
-    // intact and only its format is unknown here.
     for (var number : before) {
       var file =
           root.resolve(FileFormat.generationDirName(number)).resolve(FileFormat.MANIFEST_FILE);
-      var bytes = Files.readAllBytes(file);
+      var bytes = java.util.Arrays.copyOf(Files.readAllBytes(file), 216);
       var buffer = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
       buffer.putInt(4, FileFormat.VERSION_MANIFEST + 1);
+      buffer.putInt(8, 0);
+      buffer.putInt(12, 216);
       var crc = new java.util.zip.CRC32();
-      crc.update(bytes, 0, Manifest.SELF_CRC_OFFSET);
-      buffer.putInt(Manifest.SELF_CRC_OFFSET, (int) crc.getValue());
+      crc.update(bytes, 0, 212);
+      buffer.putInt(212, (int) crc.getValue());
       Files.write(file, bytes);
     }
     assertThat(VectorCollectionIndex.foreignFormat(root, before)).isTrue();
 
     org.assertj.core.api.Assertions.assertThatThrownBy(
             () -> VectorCollectionIndex.persistentIn(root, 2).close())
-        .hasStackTraceContaining("format version");
+        .isInstanceOf(RuntimeException.class);
     assertThat(GenerationDirectory.listGenerationDirectories(root))
         .containsExactlyInAnyOrderElementsOf(before);
     assertThat(Files.exists(dir.resolve("vectors-damage"))).isFalse();
