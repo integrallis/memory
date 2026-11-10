@@ -537,6 +537,145 @@ class OkfSpecConformanceTest {
     return records(store);
   }
 
+  // ---- rule (c): a carried verification belongs to the content it verified (#367 review 1) ----
+
+  private static final String IDENTITY_CONCEPT =
+      """
+      ---
+      type: identity
+      generated: { by: agent:profiler, at: GENERATED }
+      verified:
+      VERIFIED
+      ---
+      BODY
+      """;
+
+  private static Path identity(Path bundle, String body, String generated, String... verified)
+      throws IOException {
+    Files.createDirectories(bundle);
+    Files.writeString(bundle.resolve("index.md"), "- [me](me.md) - me\n");
+    var entries = new StringBuilder();
+    for (var v : verified) {
+      entries.append("  - { by: human:ana, at: ").append(v).append(" }\n");
+    }
+    Files.writeString(
+        bundle.resolve("me.md"),
+        IDENTITY_CONCEPT
+            .replace("GENERATED", generated)
+            .replace("VERIFIED\n", entries.toString())
+            .replace("BODY", body));
+    return bundle;
+  }
+
+  private com.integrallis.memory.core.types.IdentityProfile.Standing standing() {
+    var all = com.integrallis.memory.core.types.IdentityProfile.of(store1Records(), NOW).all();
+    assertThat(all).hasSize(1);
+    return all.getFirst().standing();
+  }
+
+  private List<MemoryRecord> store1Records() {
+    return first.records(SCOPE);
+  }
+
+  @Test
+  void aFirstImportKeepsAVerificationOlderThanGeneratedAtTiedToTheContentItVerified()
+      throws IOException {
+    var report =
+        importInto(
+            first,
+            identity(
+                dir.resolve("b"),
+                "Ana works in Lisbon.",
+                "2026-06-28T14:00:00+01:00",
+                "2026-06-25T09:30:00-03:00"));
+
+    var record = record(first, report, "me");
+    assertThat(standing())
+        .isEqualTo(com.integrallis.memory.core.types.IdentityProfile.Standing.VALIDATED);
+    assertThat(Verification.allOf(record.metadata()))
+        .singleElement()
+        .satisfies(
+            v -> {
+              assertThat(v.at()).isEqualTo(Instant.parse("2026-06-25T12:30:00Z"));
+              assertThat(v.note())
+                  .hasValueSatisfying(n -> assertThat(n).contains(OkfImport.fingerprint(record)));
+            });
+  }
+
+  @Test
+  void anUnchangedReimportKeepsTheReadingValidated() throws IOException {
+    var bundle = dir.resolve("b");
+    importInto(
+        first,
+        identity(bundle, "Ana works in Lisbon.", "2026-06-28T14:00:00Z", "2026-06-25T09:00:00Z"));
+
+    var again =
+        importInto(
+            first,
+            identity(
+                bundle,
+                "Ana works in Lisbon.",
+                "2026-06-28T15:00:00+01:00",
+                "2026-06-25T09:00:00Z"));
+
+    assertThat(again.items())
+        .singleElement()
+        .satisfies(i -> assertThat(i.outcome()).isEqualTo(Outcome.DUPLICATE));
+    assertThat(standing())
+        .isEqualTo(com.integrallis.memory.core.types.IdentityProfile.Standing.VALIDATED);
+  }
+
+  @Test
+  void aReimportWithChangedContentDropsTheVerificationOfTheEarlierContent() throws IOException {
+    var bundle = dir.resolve("b");
+    importInto(
+        first,
+        identity(bundle, "Ana works in Lisbon.", "2026-06-28T14:00:00Z", "2026-06-25T09:00:00Z"));
+
+    // Regenerated with new content; the file still lists the check of the old content.
+    var again =
+        importInto(
+            first,
+            identity(
+                bundle, "Ana works in Porto.", "2026-07-10T10:00:00Z", "2026-06-25T09:00:00Z"));
+
+    assertThat(again.items())
+        .singleElement()
+        .satisfies(i -> assertThat(i.outcome()).isEqualTo(Outcome.SUPERSEDED));
+    var current = record(first, again, "me");
+    assertThat(current.content()).isEqualTo("Ana works in Porto.");
+    assertThat(Verification.allOf(current.metadata())).isEmpty();
+    assertThat(standing())
+        .isNotEqualTo(com.integrallis.memory.core.types.IdentityProfile.Standing.VALIDATED);
+    assertThat(again.homeless().get("me"))
+        .anyMatch(k -> k.startsWith("verified[0] (not carried:") && k.contains("earlier content"));
+  }
+
+  @Test
+  void aReimportWithChangedContentKeepsAVerificationOfTheNewContent() throws IOException {
+    var bundle = dir.resolve("b");
+    importInto(
+        first,
+        identity(bundle, "Ana works in Lisbon.", "2026-06-28T14:00:00Z", "2026-06-25T09:00:00Z"));
+
+    var again =
+        importInto(
+            first,
+            identity(
+                bundle,
+                "Ana works in Porto.",
+                "2026-07-10T10:00:00Z",
+                "2026-06-25T09:00:00Z",
+                "2026-07-11T08:00:00+02:00"));
+
+    var current = record(first, again, "me");
+    assertThat(Verification.allOf(current.metadata()))
+        .singleElement()
+        .satisfies(v -> assertThat(v.at()).isEqualTo(Instant.parse("2026-07-11T06:00:00Z")));
+    assertThat(standing())
+        .isEqualTo(com.integrallis.memory.core.types.IdentityProfile.Standing.VALIDATED);
+  }
+
   @Test
   void aNonUtcBundleRoundTripsIntoTheSameRecords(@TempDir Path bundle) throws IOException {
     Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
