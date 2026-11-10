@@ -13,8 +13,9 @@ claimed. `PORTING.md` records what has been ported from the reference system and
 - **LangChain4j: `ChatMemory.clear()` no longer erases the conversation (#349).** With
   `MemoryChatMemoryProvider`, `clear()` removes nothing from working memory. Called by an
   application (no AI Service invocation on the thread), it hides every turn of the conversation but
-  its system message from later views: the turns stay in working memory, extraction and erasure
-  still see them, and adding one of their message objects back shows it again. Called inside an
+  its system message: the turns stay in working memory for erasure and audit, are left out of
+  later views and of extraction (owner decision 2026-11-10), and adding one of their message
+  objects back shows it again. Called inside an
   invocation (LangChain4j's output guardrail clearing and adding back what it keeps), it hides the
   turns that invocation did not add back, at the invocation's outcome. To erase a conversation,
   staged memories included, call `MemoryChatMemory.forget()`, which deletes the session through the
@@ -197,6 +198,16 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - `messages()` is a view, and each call hands out new message objects. Nothing LangChain4j does
     through the memory removes a turn from working memory: a turn it takes out is hidden (marked in
     the session's data, left out of later views, shown again if one of its objects is added back).
+    - A hidden turn takes the failed turns' path (owner decision 2026-11-10): the new
+      `WorkingMemory.HIDDEN_PREFIX` session-data mark and `WorkingMemory.isHidden`, and
+      `contextMessages()` and `unpersistedMessages()` leave hidden turns out, so they are neither
+      handed back to a model nor extracted; compaction may fold them and leaves them out of its
+      summary. memory-server's session response marks each turn `hidden`.
+      `TranscriptReadersTest` reviews hidden turns with failed ones.
+    - An answer an output guardrail rejected is hidden at its invocation's outcome, whatever the
+      outcome, found by the identity of the message LangChain4j added (the
+      `OutputGuardrailExecutedEvent` carries it). LangChain4j keeps a rejected answer in the chat
+      memory when the reprompt that follows succeeds; it is now never extracted.
     - `clear()` inside an invocation (an output guardrail reading, clearing and adding back what
       it keeps) records that the invocation cleared the view it last read and stores nothing;
       objects of that view added back are kept by identity; at the invocation's outcome, reported

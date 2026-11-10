@@ -557,6 +557,72 @@ class MemoryChatMemoryViewTest {
     }
   }
 
+  /** What one extraction pass is offered. */
+  private List<String> extracted() {
+    var offered = new ArrayList<String>();
+    sessions.extractAndStage(
+        SESSION,
+        (messages, now) -> {
+          messages.forEach(m -> offered.add(m.content()));
+          return messages.stream()
+              .map(m -> ExtractedMemory.semantic("fact " + m.content()))
+              .toList();
+        },
+        clock.instant());
+    return offered;
+  }
+
+  /**
+   * Owner decision 2026-11-10: an answer an output guardrail rejected is never extracted, also when
+   * the reprompt that follows succeeds.
+   */
+  @Test
+  void aRejectedAnswerIsNeverExtractedWhenTheRepromptSucceeds() {
+    var memory = provider(0);
+    var model = new Scripted().answer("BAD one").answer("A polite answer.");
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(model)
+            .chatMemoryProvider(memory)
+            .outputGuardrails(new Reprompt())
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    // The invocation succeeds; what it returns differs by line (1.6.0 returns the first answer).
+    assistant.chat(ID, "Hello there.");
+    assertThat(model.requests).hasSize(2);
+
+    // LangChain4j keeps the rejected answer in memory when the reprompt succeeds (and stores the
+    // accepted one nowhere); it is hidden, so neither extracted nor handed back.
+    assertThat(lines()).containsExactly("USER Hello there.", "ASSISTANT [hidden] BAD one");
+    assertThat(shape(memory.get(ID).messages())).containsExactly("U(Hello there.)");
+    assertThat(extracted()).containsExactly("Hello there.");
+    assertThat(staged()).isPositive();
+    assertThat(extracted()).isEmpty();
+  }
+
+  /**
+   * Owner decision 2026-11-10: turns an application cleared before extraction saw them are never
+   * extracted after the clear; turns added after it are.
+   */
+  @Test
+  void anAppClearedConversationIsNeverExtractedAfterTheClear() {
+    var chat = provider(0).get(ID);
+    chat.add(UserMessage.from("I moved to Lisbon."));
+    chat.add(AiMessage.from("Lisbon is lovely."));
+
+    chat.clear();
+    chat.add(UserMessage.from("I prefer window seats."));
+
+    assertThat(extracted()).containsExactly("I prefer window seats.");
+    assertThat(lines())
+        .containsExactly(
+            "USER [hidden] I moved to Lisbon.",
+            "ASSISTANT [hidden] Lisbon is lovely.",
+            "USER I prefer window seats.");
+    assertThat(extracted()).isEmpty();
+  }
+
   /**
    * A reprompt, then the model fails: the rejected answer is the failed invocation's too, so the
    * next request carries neither it nor the question.
@@ -583,7 +649,8 @@ class MemoryChatMemoryViewTest {
 
     later.chat(ID, "Second.");
 
-    assertThat(lines()).startsWith("USER [failed] Hello there.", "ASSISTANT [failed] BAD one");
+    assertThat(lines())
+        .startsWith("USER [failed] Hello there.", "ASSISTANT [failed] [hidden] BAD one");
     assertThat(shape(next.requests.getFirst().messages())).containsExactly("U(Second.)");
   }
 

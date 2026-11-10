@@ -18,9 +18,9 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 98 tests, 10 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 103 tests, 3 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 139 tests (both capture modes) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 100 tests, 10 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 105 tests, 3 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 141 tests (both capture modes) |
 
 On the two older LangChain4j lines one test is skipped: it exercises an asynchronous AI service,
 which only the newest line in the matrix offers. On the oldest line two more are skipped, the
@@ -118,9 +118,19 @@ guardrail that removes a message reads `messages()`, calls `clear()` and adds th
 memory with `set` on a copy of `messages()` (`ToolService.java` 1.17.2 `:682-700`, 1.23.0
 `:1594`). So `MemoryChatMemory` treats `messages()` as a view of working memory. Each call hands out
 new message objects. **Nothing LangChain4j does through the memory removes a turn from working
-memory**: a turn it takes out is *hidden*, marked in the session's data, left out of every later
-view, still seen by extraction, compaction, `forget()` and erasure, and shown again if one of its
-message objects is added back.
+memory**: a turn it takes out is *hidden*, marked in the session's data
+(`WorkingMemory.HIDDEN_PREFIX`), and shown again if one of its message objects is added back. A
+hidden turn takes the failed turns' path (owner decision 2026-11-10): it stays in the transcript for
+erasure and audit, and `contextMessages()` and `unpersistedMessages()` leave it out, so it is
+neither handed back to a model nor extracted; compaction may fold it and leaves it out of the
+summary; memory-server's session response marks it `hidden`.
+
+- **A rejected answer.** When an output guardrail rejects an answer (the `OutputGuardrailExecutedEvent`
+  carries the message LangChain4j added, so the turn is found by identity), the answer is hidden at
+  the invocation's outcome, whatever the outcome. LangChain4j keeps the rejected answer in the chat
+  memory when the reprompt that follows succeeds (`OutputGuardrailExecutor` 1.17.2 `:80-96`), and
+  stores the accepted answer nowhere; the rejected one is now never extracted. Until the outcome
+  the invocation's own reads still show it, as LangChain4j's reprompt and removal expect.
 
 - **`clear()` inside an invocation** (the capture listener puts the invocation on its thread, so
   the memory knows it) records that the invocation cleared the view it last read, and stores
@@ -193,8 +203,9 @@ message objects is added back.
 ### Migrating from `MemoryChatMemoryStore` to `MemoryChatMemory`
 
 **Behaviour change: `clear()` no longer erases the conversation.** It removes nothing from working
-memory. Called by the application, it hides the conversation from later views (the turns stay in
-working memory; adding their message objects back shows them again); called inside an invocation
+memory. Called by the application, it hides the conversation from later views and from extraction
+(the turns stay in working memory for erasure and audit; adding their message objects back shows
+them again); called inside an invocation
 by LangChain4j's clear-and-re-add, it hides what that invocation did not add back, at its outcome.
 To erase a conversation, staged memories included, call `MemoryChatMemory.forget()`.
 

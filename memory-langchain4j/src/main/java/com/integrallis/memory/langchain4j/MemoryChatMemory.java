@@ -77,9 +77,11 @@ import java.util.function.Supplier;
  *
  * <p><b>Nothing is ever removed from working memory by {@code clear()} or {@code set}.</b> Each
  * call of {@link #messages()} hands out new message objects. A turn LangChain4j takes out is
- * <em>hidden</em>: marked in the session's data, left out of every later view, still in working
- * memory (extraction, compaction, {@link #forget()} and erasure see it), and shown again if one of
- * its objects is added back.
+ * <em>hidden</em> ({@link WorkingMemory#HIDDEN_PREFIX}): it takes the failed turns' path, left out
+ * of {@code contextMessages()} and of extraction, still in the transcript for erasure and audit
+ * (compaction may fold it, and leaves it out of the summary), and shown again if one of its objects
+ * is added back. An answer an output guardrail rejected is hidden at its invocation's outcome too,
+ * whatever the outcome: LangChain4j keeps it in memory when the reprompt that follows succeeds.
  *
  * <ul>
  *   <li>{@link #clear()} on an invocation's thread (LangChain4j's output guardrail reads, clears
@@ -128,8 +130,8 @@ public final class MemoryChatMemory implements ChatMemory {
   /** How the summary of folded turns is introduced in the view. */
   static final String SUMMARY_NOTE = SUMMARY_NOTE_MARKER + "\n";
 
-  /** Session data marking a turn hidden from LangChain4j's view, keyed by the turn's time. */
-  static final String HIDDEN = "langchain4j.hidden:";
+  /** Session data marking a turn hidden, keyed by the turn's time: the core's marker. */
+  static final String HIDDEN = WorkingMemory.HIDDEN_PREFIX;
 
   private final MemoryChatMemoryProvider provider;
   private final Object id;

@@ -27,12 +27,14 @@ import dev.langchain4j.observability.api.event.AiServiceEvent;
 import dev.langchain4j.observability.api.event.AiServiceResponseReceivedEvent;
 import dev.langchain4j.observability.api.event.AiServiceStartedEvent;
 import dev.langchain4j.observability.api.event.InputGuardrailExecutedEvent;
+import dev.langchain4j.observability.api.event.OutputGuardrailExecutedEvent;
 import dev.langchain4j.observability.api.listener.AiServiceCompletedListener;
 import dev.langchain4j.observability.api.listener.AiServiceErrorListener;
 import dev.langchain4j.observability.api.listener.AiServiceListener;
 import dev.langchain4j.observability.api.listener.AiServiceResponseReceivedListener;
 import dev.langchain4j.observability.api.listener.AiServiceStartedListener;
 import dev.langchain4j.observability.api.listener.InputGuardrailExecutedListener;
+import dev.langchain4j.observability.api.listener.OutputGuardrailExecutedListener;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -227,6 +229,7 @@ public final class ConversationCaptureListener {
     }
     if (turns != null) {
       registered.add((InputGuardrailExecutedListener) this::onInputGuardrail);
+      registered.add((OutputGuardrailExecutedListener) this::onOutputGuardrail);
       requestIssuedListener().ifPresent(registered::add);
     }
     this.listeners = List.copyOf(registered);
@@ -465,6 +468,31 @@ public final class ConversationCaptureListener {
         case SUCCESS_WITH_RESULT -> turns.rewrote(id, userText(event.rewrittenUserMessage()));
         default -> {}
       }
+    } catch (RuntimeException failure) {
+      failed(failure);
+    }
+  }
+
+  /**
+   * An output guardrail rejected an answer (owner decision 2026-11-10, #349): the answer's turn,
+   * found by the identity of the message LangChain4j added, is hidden at the invocation's outcome,
+   * whatever the outcome. LangChain4j keeps a rejected answer in the chat memory when the reprompt
+   * that follows succeeds ({@code OutputGuardrailExecutor} 1.17.2 {@code :80-96}), and it must not
+   * be extracted or handed back as conversation.
+   */
+  private void onOutputGuardrail(OutputGuardrailExecutedEvent event) {
+    try {
+      var id = invocationIdOf(event);
+      var result = event.result();
+      var request = event.request();
+      if (id == null
+          || result == null
+          || result.isSuccess()
+          || request == null
+          || request.responseFromLLM() == null) {
+        return;
+      }
+      memory.rejected(id, request.responseFromLLM().aiMessage());
     } catch (RuntimeException failure) {
       failed(failure);
     }

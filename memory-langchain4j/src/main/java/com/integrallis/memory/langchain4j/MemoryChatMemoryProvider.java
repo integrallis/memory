@@ -176,6 +176,28 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     }
   }
 
+  /**
+   * An output guardrail of invocation {@code id} rejected {@code answer}: the turn this memory
+   * stored it as, by identity, is hidden at the invocation's outcome. Nothing when this memory did
+   * not store it.
+   */
+  void rejected(java.util.UUID id, dev.langchain4j.data.message.ChatMessage answer) {
+    var scope = turns.scopeOf(id);
+    if (scope == null || answer == null) {
+      return;
+    }
+    sessions.serialized(
+        scope,
+        () -> {
+          var views = existingView(scope);
+          var turn = views == null ? null : views.storedAs(answer);
+          if (turn != null) {
+            turns.rejected(id, turn);
+          }
+          return null;
+        });
+  }
+
   void oversized() {
     oversized.incrementAndGet();
   }

@@ -761,10 +761,13 @@ public final class WorkingMemorySessions {
     var messages = memory.messages();
     var foldable = Math.max(0, messages.size() - keepRecent);
     var folded = 0;
-    // A failed turn (#296) is never consumed, because extraction is never offered it; it folds
-    // like a consumed one, so it cannot hold compaction back, and is left out of the summary.
+    // A failed turn (#296) or a hidden one (#349) is never consumed, because extraction is never
+    // offered it; it folds like a consumed one, so it cannot hold compaction back, and is left out
+    // of the summary, so its content is never promoted through it.
     while (folded < foldable
-        && (messages.get(folded).isPersisted() || messages.get(folded).isFailed())) {
+        && (messages.get(folded).isPersisted()
+            || messages.get(folded).isFailed()
+            || memory.isHidden(messages.get(folded)))) {
       folded++;
     }
     if (folded == 0) {
@@ -774,7 +777,7 @@ public final class WorkingMemorySessions {
     memory.summary().ifPresent(existing -> transcript.append(existing).append("\n\n"));
     for (var i = 0; i < folded; i++) {
       var message = messages.get(i);
-      if (message.isFailed()) {
+      if (message.isFailed() || memory.isHidden(message)) {
         continue;
       }
       transcript.append(message.role()).append(": ").append(message.content()).append('\n');

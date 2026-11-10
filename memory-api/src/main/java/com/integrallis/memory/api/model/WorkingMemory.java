@@ -238,22 +238,41 @@ public record WorkingMemory(
   }
 
   /**
+   * Session data key, followed by a turn's time, that marks the turn hidden (#349): a framework
+   * took it out of the conversation (LangChain4j's output guardrail removing a rejected answer, or
+   * a chat memory's {@code clear()}). A hidden turn stays in the transcript, for erasure and audit,
+   * and is treated as a failed one is: out of {@link #contextMessages()} and {@link
+   * #unpersistedMessages()}, so neither handed back to a model nor extracted; compaction may fold
+   * it, and leaves it out of the summary. The mark names a turn by its time, so it is for sessions
+   * whose turn times are unique, as {@code WorkingMemorySessions.appendTurn} keeps them.
+   */
+  public static final String HIDDEN_PREFIX = "wm.hidden:";
+
+  /** Whether {@code message} is marked hidden in this session's data ({@link #HIDDEN_PREFIX}). */
+  public boolean isHidden(MemoryMessage message) {
+    return data.containsKey(HIDDEN_PREFIX + message.createdAt());
+  }
+
+  /**
    * The turns extraction has not consumed yet, in order. A failed turn (#296) is never among them:
-   * a question nobody answered is not conversation to learn from.
+   * a question nobody answered is not conversation to learn from; nor is a hidden turn (#349),
+   * which a framework took out of the conversation. A hidden turn shown again is offered then.
    */
   public List<MemoryMessage> unpersistedMessages() {
     return messages.stream()
-        .filter(message -> !message.isPersisted() && !message.isFailed())
+        .filter(message -> !message.isPersisted() && !message.isFailed() && !isHidden(message))
         .toList();
   }
 
   /**
-   * The transcript as conversation, in order: every turn except the failed ones (#296). This is
-   * what any surface that hands earlier turns back to a model, or reads them as what was said,
-   * reads; {@link #messages()} is the full transcript, failed turns included and marked.
+   * The transcript as conversation, in order: every turn except the failed ones (#296) and the
+   * hidden ones (#349). This is what any surface that hands earlier turns back to a model, or reads
+   * them as what was said, reads; {@link #messages()} is the full transcript, failed and hidden
+   * turns included, and a surface showing it marks them ({@link MemoryMessage#isFailed()}, {@link
+   * #isHidden}).
    */
   public List<MemoryMessage> contextMessages() {
-    return messages.stream().filter(message -> !message.isFailed()).toList();
+    return messages.stream().filter(message -> !message.isFailed() && !isHidden(message)).toList();
   }
 
   /**

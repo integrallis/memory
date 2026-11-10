@@ -109,6 +109,12 @@ final class InvocationTurns {
     /** Turns of an earlier clear of this invocation that were not added back. */
     final List<MemoryMessage> toHide = new ArrayList<>();
 
+    /**
+     * Answers an output guardrail of this invocation rejected: hidden at its outcome, and shown to
+     * its own reads until then, as LangChain4j expects (its reprompt and its removal read them).
+     */
+    final List<MemoryMessage> rejected = new ArrayList<>();
+
     Entry(UUID id, MemoryScope scope, String question, boolean onThread, Thread thread) {
       this.id = id;
       this.scope = scope;
@@ -274,7 +280,7 @@ final class InvocationTurns {
         entry.onThread,
         entry.turn,
         List.copyOf(entry.added),
-        pendingHide(entry));
+        hiddenAtOutcome(entry));
   }
 
   // --- Views and clears within an invocation --------------------------------------
@@ -342,6 +348,18 @@ final class InvocationTurns {
     return null;
   }
 
+  /** What is hidden at the invocation's outcome: what its clears took out, and rejected answers. */
+  private static List<MemoryMessage> hiddenAtOutcome(Entry entry) {
+    var hide = new ArrayList<>(entry.toHide);
+    hide.addAll(notReadded(entry));
+    for (var turn : entry.rejected) {
+      if (hide.stream().noneMatch(turn::isSameTurnAs)) {
+        hide.add(turn);
+      }
+    }
+    return List.copyOf(hide);
+  }
+
   /** The turns the invocation's clears took out of its view so far, hidden at its outcome. */
   synchronized List<MemoryMessage> pendingHide(Entry entry) {
     var hide = new ArrayList<>(entry.toHide);
@@ -363,6 +381,20 @@ final class InvocationTurns {
       }
     }
     return out;
+  }
+
+  /** The conversation of a tracked invocation, or null. */
+  synchronized MemoryScope scopeOf(UUID id) {
+    var entry = tracked.get(id);
+    return entry == null ? null : entry.scope;
+  }
+
+  /** An output guardrail of the invocation rejected the answer stored as {@code turn}. */
+  synchronized void rejected(UUID id, MemoryMessage turn) {
+    var entry = tracked.get(id);
+    if (entry != null && entry.rejected.stream().noneMatch(turn::isSameTurnAs)) {
+      entry.rejected.add(turn);
+    }
   }
 
   /** Whether an invocation on {@code scope} is running: its views are then pinned. */

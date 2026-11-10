@@ -236,7 +236,8 @@ public class SessionController {
                         m.content(),
                         m.createdAt(),
                         m.isPersisted(),
-                        m.isFailed()))
+                        m.isFailed(),
+                        session.isHidden(m)))
             .toList();
     return new SessionResponse(
         sessionId,
