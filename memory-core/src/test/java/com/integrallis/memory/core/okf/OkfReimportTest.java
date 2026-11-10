@@ -1105,7 +1105,7 @@ class OkfReimportTest {
       try (var second = roundTrip(record)) {
         assertThat(onlyCurrent(second).metadata().get("okf.notes"))
             .as("value [%s]", value)
-            .isEqualTo(value.strip());
+            .isEqualTo(value);
       }
     }
   }

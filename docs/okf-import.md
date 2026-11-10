@@ -130,7 +130,8 @@ The owner's decision on #367, as the table row above states it:
   complete `verified` entry is carried, including one older than `generated.at`. The normative text
   says `verified` "is independent of `generated.at`" (SPEC.md:392-393), and its own example
   verifies before it regenerates (SPEC.md:937-938).
-- **A re-import that supersedes the concept with changed content:** an entry is not carried when it
+- **A re-import with changed content** (content no earlier reading of the concept holds, open or
+  closed): an entry is not carried when it
   is older than the new `generated.at`, whether or not it was carried before. It cannot have checked
   text written after it. It is reported as `verified[i] (not carried: older than generated.at, and
   the concept's content changed since reading ...)`. An entry dated at or after the new
@@ -254,6 +255,17 @@ This library's own keys follow under `memory.`: id, type id, content hash, `vali
 - A key kept verbatim whose value was a one-line block (for example `attester:` with one indented
   line) goes back as a block. Before #367 it was written inline, which read back as a different
   value.
+- **Unknown keys and values: export then import is the identity on `okf.*`** (#367,
+  `OkfReimportTest` Q4, Q5).
+  - An unknown key's name is written as it is when it is a plain name. Any other name the spec
+    allows (`$schema`, `owner team`, `a:b`, a non-ASCII letter) is written as a quoted YAML key,
+    which the import reads back, as the spec asks (SPEC.md:205-206).
+  - Only a name holding a line break, or one under `memory.`, is left out. The concept lists such
+    names under `memory.unexportedKeys`.
+  - The import reads a one-line double-quoted value that is a valid JSON string as its text
+    (`owner: "platform team"` keeps `platform team`); an invalid one is kept as written.
+  - So the export quotes any one-line value a reader would take for a quoted string (`"C:\new"`,
+    `""`), and any multi-line value whose lines cannot go back as a block.
 
 **Lossiness, stated:**
 - Bi-temporal validity survives only for this library's reader. OKF readers ignore `memory.*`, and

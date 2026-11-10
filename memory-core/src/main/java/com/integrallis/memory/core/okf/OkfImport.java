@@ -699,7 +699,7 @@ public final class OkfImport {
         homeless.add(extra.getKey() + " (ignored: memory.* is read only by this library's reader)");
         continue;
       }
-      keep(metadata, homeless, extra.getKey(), decodeQuotedMultiline(extra.getValue()));
+      keep(metadata, homeless, extra.getKey(), decodeQuoted(extra.getValue()));
     }
     keep(metadata, homeless, "path", concept.path());
     homeless.remove("path");
@@ -808,22 +808,18 @@ public final class OkfImport {
   }
 
   /**
-   * A kept value as the text it holds when it is a one-line JSON-quoted string that decodes to
-   * several lines (#367): the form {@code OkfExport} writes a multi-line value in when its lines
-   * could not go back as a block. A plain one-line value cannot hold a line break, so such a value
-   * was quoted to carry one, and its text is what the author wrote. Any other value is kept
-   * verbatim, quoting included, as before.
+   * A kept one-line value as the text it holds when it is a double-quoted YAML scalar that is a
+   * valid JSON string (#367): {@code owner: "platform team"} keeps {@code platform team}, as a YAML
+   * reader reads it. {@code OkfExport} writes back quoted any value that would otherwise be read
+   * this way, so export followed by import is the identity. An invalid quoted string (a bad escape)
+   * and every other value is kept verbatim.
    */
-  static String decodeQuotedMultiline(String value) {
-    if (value == null
-        || value.contains("\n")
-        || value.length() < 2
-        || !value.startsWith("\"")
-        || !value.endsWith("\"")) {
+  static String decodeQuoted(String value) {
+    if (value == null || value.contains("\n")) {
       return value;
     }
-    var decoded = OkfBundle.unquote(value);
-    return decoded.contains("\n") ? decoded : value;
+    var decoded = OkfBundle.decodeJsonString(value);
+    return decoded == null ? value : decoded;
   }
 
   /** Whether a homeless entry reports a timestamp that was not read. */

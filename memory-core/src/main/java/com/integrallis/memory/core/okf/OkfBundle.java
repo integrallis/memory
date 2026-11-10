@@ -662,6 +662,20 @@ public final class OkfBundle {
     return s;
   }
 
+  /**
+   * A double-quoted YAML scalar's text, read as JSON, or null when {@code quoted} is not a valid
+   * JSON string (#367): an invalid one is kept as written by the caller, never guessed at.
+   */
+  static String decodeJsonString(String quoted) {
+    if (quoted == null
+        || quoted.length() < 2
+        || quoted.charAt(0) != '"'
+        || quoted.charAt(quoted.length() - 1) != '"') {
+      return null;
+    }
+    return jsonString(quoted);
+  }
+
   /** {@code json.Unmarshal} into a string: the common escapes, or null when it would fail. */
   private static String jsonString(String quoted) {
     var out = new StringBuilder();

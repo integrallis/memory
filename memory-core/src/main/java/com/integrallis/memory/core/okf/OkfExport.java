@@ -298,14 +298,20 @@ public final class OkfExport {
         continue;
       }
       var name = key.substring(META.length());
-      if (!SAFE_KEY.matcher(name).matches() || name.startsWith(OkfImport.MEMORY_NAMESPACE)) {
-        // A name that is not a plain key (a line break, a colon, a quote, this library's own
-        // namespace) would write a front-matter line of its choosing (#367). It is not written,
-        // and the concept says which keys were left out.
+      if (name.isEmpty()
+          || name.indexOf('\n') >= 0
+          || name.indexOf('\r') >= 0
+          || name.startsWith(OkfImport.MEMORY_NAMESPACE)) {
+        // A name holding a line break would write front-matter lines of its choosing, and one
+        // under memory. would pose as this library's own key (#367). It is not written, and the
+        // concept says which keys were left out.
         unexported.add(key);
         continue;
       }
-      verbatim(out, name, entry.getValue());
+      // Any other name the spec allows is preserved (SPEC.md:205-206): a plain one as it is, any
+      // other ('$schema', 'owner team', 'a:b') as a quoted YAML key, which the import reads back.
+      verbatim(
+          out, SAFE_KEY.matcher(name).matches() ? name : Projection.quote(name), entry.getValue());
     }
 
     var validity = record.validity();
@@ -367,6 +373,12 @@ public final class OkfExport {
    * value ({@code attester: resource: x}), so it goes back as a block (#367).
    */
   private static void verbatim(StringBuilder out, String name, String value) {
+    if (!value.contains("\n") && OkfBundle.decodeJsonString(value) != null) {
+      // A one-line value that a reader would take for a quoted string ('"C:\\new"', '""') is
+      // quoted once more, so the import's reading of quoted strings gives it back unchanged.
+      out.append(name).append(": ").append(Projection.quote(value)).append('\n');
+      return;
+    }
     if (!blockSafe(value)) {
       // A line after the first that is neither indented nor a list item would be read as a key of
       // its own, or end the front matter ("---"): written as it is, a value could inject keys
