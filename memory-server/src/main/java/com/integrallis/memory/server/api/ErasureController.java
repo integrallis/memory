@@ -89,6 +89,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/erasure")
 public class ErasureController {
 
+  /**
+   * {@code hidden} until the purge pass, {@code removed} once it has removed the lines, {@code
+   * cannot-redact} when the journal cannot remove them at all (#317).
+   */
+  static String journalState(com.integrallis.memory.api.erasure.ErasureCertificate certificate) {
+    if (!certificate.journalRedactable()) {
+      return "cannot-redact";
+    }
+    return certificate.purgeStatus() == com.integrallis.memory.api.erasure.PurgeStatus.PURGED
+        ? "removed"
+        : "hidden";
+  }
+
   private static final Logger log = LoggerFactory.getLogger(ErasureController.class);
 
   private final Memory memory;
@@ -254,7 +267,10 @@ public class ErasureController {
     body.put("approvedBy", approvedBy);
     body.put("complete", certificate.complete());
     // Reported rather than hidden behind `complete`: an operator who has to finish the job by hand
-    // needs to know whether the trail was reached, and how much of it.
+    // needs to know whether the trail was reached. At erasure the segment's journal lines are
+    // hidden, not yet removed or counted (#317): the count exists only once the purge pass has
+    // removed them, so it is null until then rather than a number nobody computed.
+    body.put("journal", journalState(certificate));
     body.put(
         "journalEntriesRedacted",
         certificate.journalEntriesRedacted().isPresent()

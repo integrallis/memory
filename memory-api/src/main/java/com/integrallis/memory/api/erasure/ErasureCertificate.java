@@ -49,6 +49,8 @@ import java.util.OptionalInt;
  *     the configured purge window. Backups and copies outside the data directory are not covered
  * @param purgedAt when the purge pass that removed them completed; present exactly when {@code
  *     purgeStatus} is {@link PurgeStatus#PURGED}
+ * @param journalRedactable whether the journal can remove entries at all ({@code
+ *     AdmissionJournal.canRedact}); false makes the erasure incomplete, truthfully, at every stage
  * @param segmentEpoch the segment's erasure epoch this erasure opened (#317): everything the store
  *     wrote to the segment before it is stamped with a lower epoch, which is how the restore guard
  *     recognises data a restored backup brought back without trusting any clock
@@ -64,7 +66,8 @@ public record ErasureCertificate(
     PurgeStatus purgeStatus,
     Instant purgeDeadline,
     Optional<Instant> purgedAt,
-    long segmentEpoch) {
+    long segmentEpoch,
+    boolean journalRedactable) {
 
   /**
    * A certificate whose bytes are still on primary storage, due to leave it by {@code deadline}.
@@ -78,7 +81,8 @@ public record ErasureCertificate(
       String issuedBy,
       OptionalInt journalEntriesRedacted,
       Instant deadline,
-      long segmentEpoch) {
+      long segmentEpoch,
+      boolean journalRedactable) {
     return new ErasureCertificate(
         segment,
         requestId,
@@ -90,7 +94,8 @@ public record ErasureCertificate(
         PurgeStatus.PENDING,
         deadline,
         Optional.empty(),
-        segmentEpoch);
+        segmentEpoch,
+        journalRedactable);
   }
 
   /** This certificate after the purge pass that completed at {@code at}. */
@@ -107,7 +112,8 @@ public record ErasureCertificate(
         PurgeStatus.PURGED,
         purgeDeadline,
         Optional.of(at),
-        segmentEpoch);
+        segmentEpoch,
+        journalRedactable);
   }
 
   /** Whether the purge completed after its deadline, as after a restart past it. */
@@ -153,7 +159,11 @@ public record ErasureCertificate(
    * has to act on. It exists so that "we erased them" cannot be said without checking.
    */
   public boolean complete() {
-    return journalEntriesRedacted.isPresent();
+    // Until the purge pass, the journal's erased lines are hidden from every read and nothing is
+    // counted yet; the erasure is complete if the journal can remove them. Once purged, it is
+    // complete if the pass did remove (and counted) them.
+    return journalRedactable
+        && (purgeStatus != PurgeStatus.PURGED || journalEntriesRedacted.isPresent());
   }
 
   private static String requireNonBlank(String value, String name) {

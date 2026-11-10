@@ -240,6 +240,38 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     when its `EXCISED` line lands after the rewrite's snapshot. The pass records purged only
     snapshotted entries still unchanged (compare-and-set), and the restore guard takes the pass
     lock.
+  - **Hidden from every read in every store, from the write-ahead step.** Once an erasure's epoch
+    opens, a record or review item stamped below it is left out of every read of the long-term store
+    (records, recall, review queues, consolidation, trunks, dreaming, re-keying and supersession all
+    read through that view), and a session created below it reads as absent. Before, records stayed
+    readable between the write-ahead step and the deletions (the `alsoErase` window, or until a
+    failed erasure was rolled forward), so a consolidation, re-key, revert, dream run or inferred
+    record computed in that window was written at the new epoch and survived `PURGED`
+    (`ErasureWindowDerivationTest`, every derivation entry point in both windows).
+  - **Derived records carry their sources' epoch.** A new record that names sources
+    (`derivedFrom`, `rekeyedFrom`) is stamped with the lowest epoch among them, and a source no
+    longer stored counts as 0, so anything computed from content an erasure removed is below that
+    erasure's epoch however late it is written. A derived record that names a source which never
+    existed is therefore hidden once its segment has been erased.
+  - **Rewrites keep stamps in every store.** A review item keeps its first stamp when it is resolved
+    or closed. A session keeps the epoch it was created under, and each turn and staged memory the
+    epoch it was first written under (`~<session>~#<turns>;<staged>#` before the session JSON;
+    values without the header read every element as the session's stamp). Before, both were
+    re-stamped on every rewrite, so a session or review item from before a failed erasure, touched
+    while it was `BEGUN`, survived the roll-forward.
+  - **Journal lines carry their record's epoch.** `queueInferred` and `applyEvent` journal under the
+    write lock (where an erasure raises the epoch), and the store stamps a line with the epoch of
+    the record it names (`AdmissionJournal.stamping(delegate, stampOf, epochOf)`). Before, a line
+    recorded after the lock could take the erasure's epoch and outlive its erased record.
+  - **A dream run that straddles an erasure.** Its review item is stamped with the epoch the run
+    read under, and a proposal held after the erasure's `discardBelow` ran is dropped.
+  - **No count before there is one.** The erasure no longer reports `journalEntriesRedacted` (it was
+    always 0): the certificate has it once the pass has removed and counted the lines, and the
+    erase response's new `journal` field says `hidden`, `removed` or `cannot-redact`. The `EXCISED`
+    line no longer says "journal redacted (0 entries)". `AdmissionJournal.canRedact` is abstract (it
+    defaulted to true, so a journal that never implemented removal certified complete erasures);
+    `ErasureCertificate.journalRedactable` records it, and `complete()` is false whenever it is.
+    Ledger entries written before this read as redactable.
   - **One lock order.** The purge lock, then the segment's session exclusion, then the store's write
     lock. `Memory.erase` takes them in that order and refuses to run inside the segment's exclusion;
     memory-server's route erases its own stores through the new `Memory.erase(..., alsoErase)`.

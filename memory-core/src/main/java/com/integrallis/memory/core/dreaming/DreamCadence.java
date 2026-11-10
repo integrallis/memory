@@ -549,11 +549,17 @@ public final class DreamCadence implements AutoCloseable {
     var id = proposal.id();
     if (!proposal.isIdentity()) {
       // Queued before it is held, so a reviewer never finds a held proposal missing its item.
+      // Stamped with the run's epoch, not the one current when it is queued: an erasure that
+      // landed while the run read leaves the item below the segment's epoch, hidden and erased.
       store.queueProposal(
-          segment, id, actsOn(proposal), evidenceOf(proposal), proposal.proposedAt());
+          segment, id, actsOn(proposal), evidenceOf(proposal), proposal.proposedAt(), epoch);
     }
     proposalEpochs.put(id, epoch);
     proposals.put(id, proposal);
+    if (epoch < store.erasureEpoch(segment)) {
+      // An erasure's discardBelow ran before this proposal was held, and missed it.
+      discard(id);
+    }
     for (var gone = droppedProposals.poll(); gone != null; gone = droppedProposals.poll()) {
       store.closeProposalReview(
           gone.scope(),

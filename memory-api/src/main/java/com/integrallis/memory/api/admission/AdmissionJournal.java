@@ -555,10 +555,11 @@ public interface AdmissionJournal {
    * Whether this journal can remove entries at all (#317): what an erasure reports on its
    * certificate without scanning the journal. A journal that cannot ({@link #appendOnly}) makes
    * every erasure over it incomplete, truthfully.
+   *
+   * <p>Abstract rather than defaulted (#317): a default of true let any journal that never
+   * implemented removal certify complete erasures it could not perform.
    */
-  default boolean canRedact() {
-    return true;
-  }
+  boolean canRedact();
 
   /** Whether {@code entry} belongs to {@code segment} and predates its erasure at {@code epoch}. */
   static boolean erasedBelow(Entry entry, String segment, long epoch) {
@@ -578,11 +579,26 @@ public interface AdmissionJournal {
    */
   static AdmissionJournal stamping(
       AdmissionJournal delegate, java.util.function.ToLongFunction<String> epochOf) {
+    Objects.requireNonNull(epochOf, "epochOf");
+    return stamping(delegate, entry -> epochOf.applyAsLong(entry.scope()), epochOf);
+  }
+
+  /**
+   * As {@link #stamping(AdmissionJournal, java.util.function.ToLongFunction)}, with each entry
+   * stamped with {@code stampOf}'s epoch for it rather than its scope's current one (#317): the
+   * store stamps a line with the epoch of the record the line describes, so a line recorded after
+   * the record's write lock was released cannot carry an epoch above the record's own.
+   */
+  static AdmissionJournal stamping(
+      AdmissionJournal delegate,
+      java.util.function.ToLongFunction<Entry> stampOf,
+      java.util.function.ToLongFunction<String> epochOf) {
     Objects.requireNonNull(delegate, "delegate");
+    Objects.requireNonNull(stampOf, "stampOf");
     Objects.requireNonNull(epochOf, "epochOf");
     return new AdmissionJournal() {
       private Entry stamped(Entry entry) {
-        return entry.epoch() > 0 ? entry : entry.withEpoch(epochOf.applyAsLong(entry.scope()));
+        return entry.epoch() > 0 ? entry : entry.withEpoch(stampOf.applyAsLong(entry));
       }
 
       @Override
@@ -669,6 +685,11 @@ public interface AdmissionJournal {
         Objects.requireNonNull(segment, "segment");
         return OptionalInt.of(0);
       }
+
+      @Override
+      public boolean canRedact() {
+        return true;
+      }
     };
   }
 
@@ -730,6 +751,11 @@ public interface AdmissionJournal {
           sink.removeIf(entry -> erasedBelow(entry, segment, epoch));
           return OptionalInt.of(before - sink.size());
         }
+      }
+
+      @Override
+      public boolean canRedact() {
+        return true;
       }
     };
   }
@@ -933,6 +959,11 @@ public interface AdmissionJournal {
      *
      * @return how many entries the purge will remove
      */
+    @Override
+    public boolean canRedact() {
+      return true;
+    }
+
     @Override
     public OptionalInt redactBelow(String segment, long epoch) {
       Objects.requireNonNull(segment, "segment");

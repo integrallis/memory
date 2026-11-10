@@ -154,7 +154,17 @@ public final class MemoryStore implements AutoCloseable {
   /** Collects the derived ids a cascade touches for {@link #collectingDerived}, per thread. */
   private final ThreadLocal<java.util.LinkedHashSet<String>> cascadeSink = new ThreadLocal<>();
 
+  /**
+   * The documents as every read sees them (#317): a record or review item stamped below its
+   * segment's current erasure epoch is not there. Once an erasure's epoch has opened, the content
+   * it erases is unreadable everywhere in this store, so nothing can be read, recalled, superseded,
+   * consolidated or dreamed from it; deleting it is cleanup.
+   */
   private final DocumentStore documents;
+
+  /** The documents as stored, for the erasure's own deletions and for stamping. */
+  private final DocumentStore rawDocuments;
+
   private final VectorIndex index;
   private final Optional<TextIndex> textIndex;
   private final ReciprocalRankFusion fusion;
@@ -262,7 +272,8 @@ public final class MemoryStore implements AutoCloseable {
       RetrievalSettings settings,
       com.integrallis.memory.api.inference.Reranker reranker,
       int rerankOverFetch) {
-    this.documents = Objects.requireNonNull(documents, "documents");
+    this.rawDocuments = Objects.requireNonNull(documents, "documents");
+    this.documents = new BelowEpochHidden(documents);
     this.index = Objects.requireNonNull(index, "index");
     this.textIndex = Optional.ofNullable(textIndex);
     this.settings = Objects.requireNonNull(settings, "settings");
@@ -638,7 +649,8 @@ public final class MemoryStore implements AutoCloseable {
     this.journal =
         value == null
             ? null
-            : AdmissionJournal.quiet(AdmissionJournal.stamping(value, this::epochOf));
+            : AdmissionJournal.quiet(
+                AdmissionJournal.stamping(value, this::journalStampOf, this::epochOf));
     if (journal != null) {
       journalEpochs.clear();
       value
@@ -719,10 +731,11 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * The segment's epoch: the highest of every durable source (#317), because any one of them can be
-   * rolled back or missing on its own: the document store's own key, the ledger's completed
-   * erasures of the segment, and the highest epoch the journal stamped on a line of it. A journal
-   * that outlived its store (persistence off, or a store restored from an older backup) must never
-   * see an epoch handed out twice.
+   * rolled back or missing on its own: the document store's own key (raised at each erasure's
+   * write-ahead step), the ledger's erasures of the segment other than BEGUN ones (whose epoch the
+   * key already carries once raised), and the highest epoch the journal stamped on a line of it. A
+   * journal that outlived its store (persistence off, or a store restored from an older backup)
+   * must never see an epoch handed out twice.
    */
   private long epochOf(String segmentKey) {
     return epochs.computeIfAbsent(
@@ -818,7 +831,33 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   private void putRecord(String key, MemoryRecord record) {
-    documents.put(key, stamped(record.scope().segmentKey(), MemoryRecordCodec.encode(record)));
+    rawDocuments.put(key, stamp(provenanceEpoch(record), MemoryRecordCodec.encode(record)));
+  }
+
+  /**
+   * The epoch a new record is stamped with (#317): its segment's current epoch, or, for a record
+   * derived from others, the lowest epoch among its sources, so anything derived from content below
+   * an erasure's epoch is itself below it, however late it is written. A source no longer stored
+   * was erased, and counts as epoch 0.
+   */
+  private long provenanceEpoch(MemoryRecord record) {
+    var segmentKey = record.scope().segmentKey();
+    var epoch = epochOf(segmentKey);
+    var prefix = keyPrefixOf(record.scope().segment());
+    var sources =
+        new ArrayList<String>(com.integrallis.memory.api.model.Derivation.sourceIdsOf(record));
+    var rekeyedFrom =
+        record
+            .metadata()
+            .get(com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_FROM_KEY);
+    if (rekeyedFrom != null && !rekeyedFrom.isBlank()) {
+      sources.add(rekeyedFrom);
+    }
+    for (var sourceId : sources) {
+      var source = rawDocuments.get(prefix + sourceId).orElse(null);
+      epoch = Math.min(epoch, source == null ? 0L : stampOf(source));
+    }
+    return epoch;
   }
 
   /**
@@ -827,13 +866,25 @@ public final class MemoryStore implements AutoCloseable {
    * an erased record above the erasure's epoch and out of its reach.
    */
   private void rewriteRecord(String key, MemoryRecord record, String stored) {
-    documents.put(key, stamp(stampOf(stored), MemoryRecordCodec.encode(record)));
+    rawDocuments.put(key, stamp(stampOf(stored), MemoryRecordCodec.encode(record)));
   }
 
   /** Review keys are {@code review:<segment key><separator><item id>}. */
   private void putReview(String key, String encoded) {
+    // A rewrite (resolving, closing) keeps the item's first stamp, so it cannot lift an item
+    // written before an erasure above the erasure's epoch (#317).
+    var existing = rawDocuments.get(key).orElse(null);
+    if (existing != null) {
+      rawDocuments.put(key, stamp(stampOf(existing), encoded));
+      return;
+    }
     var segmentKey = key.substring(REVIEW_KEY_PREFIX.length(), key.lastIndexOf(KEY_SEPARATOR));
-    documents.put(key, stamped(segmentKey, encoded));
+    rawDocuments.put(key, stamped(segmentKey, encoded));
+  }
+
+  /** A new review item stamped with {@code epoch}: a dream run's, captured before it read. */
+  private void putReviewAt(String key, String encoded, long epoch) {
+    rawDocuments.put(key, stamp(epoch, encoded));
   }
 
   /**
@@ -917,20 +968,20 @@ public final class MemoryStore implements AutoCloseable {
     var reviews = 0;
     synchronized (writeLock) {
       raiseEpoch(segmentKey, epoch);
-      for (var key : documents.keysWithPrefix(prefix)) {
-        var stored = documents.get(key).orElse(null);
+      for (var key : rawDocuments.keysWithPrefix(prefix)) {
+        var stored = rawDocuments.get(key).orElse(null);
         if (stored != null && stampOf(stored) < epoch) {
           var id = key.substring(prefix.length());
-          documents.delete(key);
-          index.delete(id);
-          textIndex.ifPresent(text -> text.delete(id));
-          removed.add(id);
+          if (rawDocuments.delete(key)) {
+            index.delete(id);
+            textIndex.ifPresent(text -> text.delete(id));
+            removed.add(id);
+          }
         }
       }
-      for (var key : documents.keysWithPrefix(REVIEW_KEY_PREFIX + segmentKey + KEY_SEPARATOR)) {
-        var stored = documents.get(key).orElse(null);
-        if (stored != null && stampOf(stored) < epoch) {
-          documents.delete(key);
+      for (var key : rawDocuments.keysWithPrefix(REVIEW_KEY_PREFIX + segmentKey + KEY_SEPARATOR)) {
+        var stored = rawDocuments.get(key).orElse(null);
+        if (stored != null && stampOf(stored) < epoch && rawDocuments.delete(key)) {
           reviews++;
         }
       }
@@ -2635,7 +2686,21 @@ public final class MemoryStore implements AutoCloseable {
       if (!closed.isEmpty()) {
         commitIndexes();
       }
+      // Journalled under the lock (#317), so every line carries the epoch its record was closed
+      // under; recorded after the lock, an erasure in between gave it the erasure's epoch.
+      journalEvent(scope, event, appliedBy, closed, matching);
     }
+    cascadeRetiredSources();
+    return closed;
+  }
+
+  /** The journal lines of an applied invalidation event; called under the write lock. */
+  private void journalEvent(
+      MemoryScope scope,
+      com.integrallis.memory.api.temporal.InvalidationEvent event,
+      String appliedBy,
+      List<String> closed,
+      List<MemoryRecord> matching) {
     var current = journal;
     if (current != null) {
       var cause =
@@ -2647,7 +2712,7 @@ public final class MemoryStore implements AutoCloseable {
               + (event.reference().isBlank() ? "" : ": " + event.reference())
               + (appliedBy == null || appliedBy.isBlank() ? "" : "; applied by " + appliedBy);
       for (var id : closed) {
-        var record = get(scope, id).orElseThrow();
+        var record = matching.stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow();
         current.record(
             new AdmissionJournal.Entry(
                 nextSequence(scope),
@@ -2681,8 +2746,6 @@ public final class MemoryStore implements AutoCloseable {
                 java.util.Optional.of(event.authority())));
       }
     }
-    cascadeRetiredSources();
-    return closed;
   }
 
   /**
@@ -3228,16 +3291,18 @@ public final class MemoryStore implements AutoCloseable {
       write(held, embedding);
       putReview(reviewKeyOf(candidate.scope(), item.id()), ReviewItemCodec.encode(item));
       commitIndexes();
-    }
-    var current = journal;
-    if (current != null) {
-      current.record(
-          entryFor(
-              held,
-              AdmissionJournal.Outcome.ADMITTED,
-              null,
-              "held for review " + item.id() + " (" + item.evidence() + ")",
-              now));
+      // Journalled under the lock (#317): an erasure raises the segment's epoch under it too, so
+      // the line is stamped with the epoch the record was written under, never a later one.
+      var current = journal;
+      if (current != null) {
+        current.record(
+            entryFor(
+                held,
+                AdmissionJournal.Outcome.ADMITTED,
+                null,
+                "held for review " + item.id() + " (" + item.evidence() + ")",
+                now));
+      }
     }
     return item;
   }
@@ -3260,6 +3325,21 @@ public final class MemoryStore implements AutoCloseable {
    */
   public com.integrallis.memory.api.review.ReviewItem queueProposal(
       MemoryScope segment, String proposalId, List<String> actsOn, String evidence, Instant now) {
+    return queueProposal(segment, proposalId, actsOn, evidence, now, erasureEpoch(segment));
+  }
+
+  /**
+   * As {@link #queueProposal(MemoryScope, String, List, String, Instant)}, with the item stamped
+   * with {@code epoch}, the erasure epoch the dream run read under (#317): an item for a proposal
+   * dreamed from data an erasure then removed is below the erasure's epoch, hidden and erased.
+   */
+  public com.integrallis.memory.api.review.ReviewItem queueProposal(
+      MemoryScope segment,
+      String proposalId,
+      List<String> actsOn,
+      String evidence,
+      Instant now,
+      long epoch) {
     Objects.requireNonNull(segment, "segment");
     Objects.requireNonNull(proposalId, "proposalId");
     Objects.requireNonNull(actsOn, "actsOn");
@@ -3281,7 +3361,7 @@ public final class MemoryStore implements AutoCloseable {
               com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
               now,
               java.util.Optional.empty());
-      putReview(reviewKeyOf(segment, item.id()), ReviewItemCodec.encode(item));
+      putReviewAt(reviewKeyOf(segment, item.id()), ReviewItemCodec.encode(item), epoch);
       return item;
     }
   }
@@ -4289,14 +4369,13 @@ public final class MemoryStore implements AutoCloseable {
     // (the store's journal reads leave out lines below the segment's epoch); the purge pass removes
     // them from the file and counts them on the certificate.
     var current = journal;
-    // Counted by the purge pass, which removes the lines; empty already if the journal cannot
-    // remove any, so the certificate says the erasure is incomplete.
-    var redacted =
-        current == null || current.canRedact()
-            ? java.util.OptionalInt.of(0)
-            : java.util.OptionalInt.empty();
+    // Nothing is counted here: the erased lines are hidden, and the purge pass removes them and
+    // puts the count on the certificate it records PURGED. Whether the journal can remove them at
+    // all is known now, and the certificate says so (complete() is false if it cannot).
+    var redacted = java.util.OptionalInt.empty();
+    var redactable = current == null || current.canRedact();
     if (current != null) {
-      current.record(excisionEntry(segment, requestId, at, issuedBy, erased, redacted));
+      current.record(excisionEntry(segment, requestId, at, issuedBy, erased, redactable));
     }
     // Hidden now; on disk until the purge pass (#317). Recorded durably before the certificate is
     // returned, so a crash cannot lose the obligation the certificate states.
@@ -4310,7 +4389,8 @@ public final class MemoryStore implements AutoCloseable {
             issuedBy,
             redacted,
             begun.purgeDeadline(),
-            epoch);
+            epoch,
+            redactable);
     return complete ? completeErasure(certificate) : certificate;
   }
 
@@ -4373,7 +4453,8 @@ public final class MemoryStore implements AutoCloseable {
         com.integrallis.memory.api.erasure.PurgeStatus.PENDING,
         deadline.isBefore(entry.erasedAt()) ? entry.erasedAt() : deadline,
         java.util.Optional.empty(),
-        entry.segmentEpoch());
+        entry.segmentEpoch(),
+        entry.journalRedactable());
   }
 
   /**
@@ -4426,7 +4507,8 @@ public final class MemoryStore implements AutoCloseable {
               com.integrallis.memory.api.erasure.PurgeStatus.BEGUN,
               at.plus(purgeWindow),
               java.util.Optional.empty(),
-              epoch);
+              epoch,
+              journal == null || journal.canRedact());
       erasureLedger.record(begun);
       raiseEpoch(segment.segmentKey(), epoch);
       return begun;
@@ -4460,7 +4542,9 @@ public final class MemoryStore implements AutoCloseable {
       Instant at,
       String issuedBy,
       long erased,
-      java.util.OptionalInt redacted) {
+      boolean redactable) {
+    // No count here: the erasure hides the segment's lines and the purge pass removes and counts
+    // them, on the certificate. Claiming a number no one has computed would be false.
     var detail =
         "erased "
             + erased
@@ -4468,9 +4552,9 @@ public final class MemoryStore implements AutoCloseable {
             + requestId
             + " by "
             + issuedBy
-            + (redacted.isPresent()
-                ? "; journal redacted (" + redacted.getAsInt() + " entries)"
-                : "; JOURNAL NOT REDACTED -- entries naming this segment may remain");
+            + (redactable
+                ? "; journal lines naming this segment hidden, removed by the purge pass"
+                : "; JOURNAL CANNOT REDACT -- entries naming this segment remain");
     return new AdmissionJournal.Entry(
         nextSequence(segment),
         at,
@@ -4769,5 +4853,119 @@ public final class MemoryStore implements AutoCloseable {
    */
   private static String keyPrefixOf(MemoryScope scope) {
     return RECORD_KEY_PREFIX + scope.segmentKey() + KEY_SEPARATOR;
+  }
+
+  /**
+   * The epoch a journal line is stamped with (#317): the epoch of the record it describes, when
+   * that record is stored, so a line written after the write lock was released (an inferred claim,
+   * an invalidation event) cannot outlive an erasure of the record it names; otherwise its
+   * segment's current epoch.
+   */
+  private long journalStampOf(AdmissionJournal.Entry entry) {
+    var segmentKey = entry.scope();
+    var current = epochOf(segmentKey);
+    var sep = segmentKey.indexOf(KEY_SEPARATOR);
+    if (sep < 0 || entry.recordId().isEmpty()) {
+      return current;
+    }
+    var stored =
+        rawDocuments.get(RECORD_KEY_PREFIX + segmentKey + KEY_SEPARATOR + entry.recordId());
+    return stored.map(value -> Math.min(current, stampOf(value))).orElse(current);
+  }
+
+  /**
+   * The documents with every record and review item stamped below its segment's current erasure
+   * epoch left out of every read (#317). Writes pass through.
+   */
+  private final class BelowEpochHidden implements DocumentStore {
+    private final DocumentStore raw;
+
+    BelowEpochHidden(DocumentStore raw) {
+      this.raw = raw;
+    }
+
+    /** The segment key of a record or review key; null for any other key. */
+    private String segmentOf(String key) {
+      String rest;
+      if (key.startsWith(RECORD_KEY_PREFIX)) {
+        rest = key.substring(RECORD_KEY_PREFIX.length());
+      } else if (key.startsWith(REVIEW_KEY_PREFIX)) {
+        rest = key.substring(REVIEW_KEY_PREFIX.length());
+      } else {
+        return null;
+      }
+      var last = rest.lastIndexOf(KEY_SEPARATOR);
+      return last < 0 ? null : rest.substring(0, last);
+    }
+
+    private boolean hidden(String key, String value) {
+      var segmentKey = segmentOf(key);
+      return segmentKey != null && stampOf(value) < epochOf(segmentKey);
+    }
+
+    @Override
+    public void put(String key, String value) {
+      raw.put(key, value);
+    }
+
+    @Override
+    public void put(String key, String value, java.time.Duration ttl) {
+      raw.put(key, value, ttl);
+    }
+
+    @Override
+    public boolean putIfAbsent(String key, String value) {
+      return raw.putIfAbsent(key, value);
+    }
+
+    @Override
+    public Optional<String> get(String key) {
+      return raw.get(key).filter(value -> !hidden(key, value));
+    }
+
+    @Override
+    public boolean contains(String key) {
+      return get(key).isPresent();
+    }
+
+    @Override
+    public boolean delete(String key) {
+      return raw.delete(key);
+    }
+
+    @Override
+    public List<String> keysWithPrefix(String prefix) {
+      var keys = raw.keysWithPrefix(prefix);
+      if (!prefix.startsWith(RECORD_KEY_PREFIX) && !prefix.startsWith(REVIEW_KEY_PREFIX)) {
+        return keys;
+      }
+      var out = new ArrayList<String>(keys.size());
+      for (var key : keys) {
+        if (get(key).isPresent()) {
+          out.add(key);
+        }
+      }
+      return out;
+    }
+
+    @Override
+    public int size() {
+      return raw.size();
+    }
+
+    @Override
+    public void clear() {
+      raw.clear();
+    }
+
+    @Override
+    public void compact() {
+      raw.compact();
+    }
+
+    @Override
+    public void close() {
+      raw.close();
+    }
   }
 }
