@@ -437,4 +437,38 @@ class OkfReimportTest {
     assertThat(record.metadata().get("okf.notes")).doesNotContain("\r");
     assertThat(record.content()).isEqualTo("Ana works in Lisbon.\nSecond line.");
   }
+
+  // ---- LOW-9: an earlier reading arriving late is history, and is reported as such ----
+
+  /** P6b: A, then B (later generated.at), then A again: A again is bounded, B stays current. */
+  @Test
+  void p6bAnOutOfOrderRegressionIsReportedAsHistoryNotAsSuperseding() throws IOException {
+    var ga = "type: identity\ngenerated: { by: agent:x, at: 2026-06-20T00:00:00Z }\n";
+    var gb = "type: identity\ngenerated: { by: agent:x, at: 2026-07-20T00:00:00Z }\n";
+    importAt(store, write(ga, "Ana works in Lisbon."), NOW);
+    importAt(store, write(gb, "Ana works in Porto."), NOW.plusSeconds(60));
+    var porto = onlyCurrent(store);
+
+    var again = importAt(store, write(ga, "Ana works in Lisbon."), LATER);
+
+    assertThat(onlyCurrent(store)).isEqualTo(porto);
+    assertThat(item(again).outcome()).isEqualTo(Outcome.ADMITTED);
+    assertThat(item(again).detail()).isEqualTo("admitted as history, bounded by " + porto.id());
+  }
+
+  /** The same for a front-matter-only regression, which the store bounds rather than admission. */
+  @Test
+  void aFrontMatterOnlyRegressionIsReportedAsHistory() throws IOException {
+    importAt(store, write(GENERATED + "title: One\n", "Same body."), NOW);
+    importAt(
+        store, write(GENERATED.replace("06-20", "07-20") + "title: Two\n", "Same body."), LATER);
+    var two = onlyCurrent(store);
+
+    var again =
+        importAt(store, write(GENERATED + "title: Three\n", "Same body."), LATER.plusSeconds(60));
+
+    assertThat(onlyCurrent(store)).isEqualTo(two);
+    assertThat(item(again).outcome()).isEqualTo(Outcome.ADMITTED);
+    assertThat(item(again).detail()).isEqualTo("admitted as history, bounded by " + two.id());
+  }
 }
