@@ -59,8 +59,9 @@ import java.util.TreeMap;
  *       that someone checked, not how strongly). Every complete entry is carried, including one
  *       older than {@code generated.at}: the normative text makes the two independent;
  *   <li>the concept id becomes the claim key, subject {@code okf:<id>} and predicate {@code
- *       okf:concept}, so re-importing a changed concept contradicts and supersedes the old reading
- *       through admission rather than duplicating it;
+ *       okf:concept}, so re-importing a changed concept supersedes the old reading rather than
+ *       duplicating it; when only its front matter changed, the import closes the old reading
+ *       itself, because admission compares claims only when their text differs;
  *   <li>{@code status} and {@code stale_after} become the record's authored lifecycle (#58), under
  *       the same keys ({@link com.integrallis.memory.api.model.AuthoredStatus}, {@link
  *       StaleAfter}), {@code stale_after} as the author wrote it (a datetime with an offset, or a
@@ -81,8 +82,9 @@ import java.util.TreeMap;
  * </ul>
  *
  * <p>The record id is {@code <concept id>--<12 hex digits of the record's content hash>}, so the
- * same concept imported twice names the same record, and a second import of an unchanged bundle is
- * a no-op.
+ * same concept imported twice names the same record. A concept whose {@link #fingerprint} equals
+ * its current reading's (the same statement, however its timestamps are spelt) is a {@code
+ * DUPLICATE} and writes nothing, so a second import of an unchanged bundle is a no-op.
  */
 public final class OkfImport {
 
@@ -170,6 +172,18 @@ public final class OkfImport {
     var loaded = OkfBundle.load(bundle);
     var items = new ArrayList<Item>();
     var homeless = new TreeMap<String, List<String>>();
+    // The scope's current readings of imported concepts, by claim subject, read once: a lookup per
+    // concept would make an import quadratic in the scope's size.
+    var current = new java.util.HashMap<String, List<MemoryRecord>>();
+    for (var existing : store.records(scope)) {
+      if (PREDICATE.equals(existing.metadata().get("predicate"))
+          && existing.validity().isOpenValidity()
+          && existing.validity().isCurrentRecord()) {
+        current
+            .computeIfAbsent(existing.metadata().get("subject"), k -> new ArrayList<>())
+            .add(existing);
+      }
+    }
     for (var concept : loaded.concepts().values()) {
       var mapped = map(concept, scope, now);
       if (mapped.skip() != null) {
@@ -180,7 +194,31 @@ public final class OkfImport {
         homeless.put(concept.id(), mapped.homeless());
       }
       var record = mapped.record();
+      var priors = current.getOrDefault(PREFIX + concept.id(), List.of());
+      // Unchanged once normalised (#367): the same content, keys and instants, however the
+      // timestamps are spelt, is no new reading. Verifications are not part of the comparison;
+      // the stored reading keeps its own.
+      var fingerprint = fingerprint(record);
+      var unchanged = priors.stream().filter(p -> fingerprint(p).equals(fingerprint)).findFirst();
+      if (unchanged.isPresent()) {
+        items.add(new Item(concept.id(), unchanged.get().id(), Outcome.DUPLICATE, "unchanged"));
+        continue;
+      }
       var decision = store.admit(record, embedder.embed(record.content()), settings, d -> {}, now);
+      if (!priors.isEmpty()
+          && (decision instanceof AdmissionDecision.Admitted
+              || decision instanceof AdmissionDecision.NearDuplicate)) {
+        // Admission compares claims only when their text differs, so a reading whose front matter
+        // changed and whose body did not was stored beside the old one, both current. The import
+        // closes the older of the two itself, by when each became true, as admission would.
+        items.add(
+            new Item(
+                concept.id(),
+                record.id(),
+                Outcome.SUPERSEDED,
+                "closed " + supersede(store, scope, record, priors, settings, now)));
+        continue;
+      }
       items.add(
           switch (decision) {
             case AdmissionDecision.Refused refused ->
@@ -204,6 +242,92 @@ public final class OkfImport {
                 .filter(OkfImport::isTimestampWarning)
                 .forEach(k -> timestampWarnings.add(concept + ": " + k)));
     return new Report(loaded.declaredVersion(), items, homeless, timestampWarnings);
+  }
+
+  /**
+   * Closes the older of a newly written reading and each prior current reading of the same concept,
+   * by {@code validFrom}: the later one stays current, as admission orders claims.
+   *
+   * @return the ids closed, comma-separated
+   */
+  private static String supersede(
+      MemoryStore store,
+      MemoryScope scope,
+      MemoryRecord written,
+      List<MemoryRecord> priors,
+      AdmissionSettings settings,
+      Instant now) {
+    var closed = new ArrayList<String>();
+    for (var prior : priors) {
+      if (written.validity().validFrom().isBefore(prior.validity().validFrom())) {
+        store.invalidate(
+            scope,
+            written.id(),
+            com.integrallis.memory.api.temporal.InvalidationClaim.causedBy(
+                prior.validity().validFrom(),
+                com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
+                prior.contentHash(),
+                settings.writerId(),
+                now));
+        closed.add(written.id());
+      } else {
+        store.invalidate(
+            scope,
+            prior.id(),
+            com.integrallis.memory.api.temporal.InvalidationClaim.causedBy(
+                written.validity().validFrom(),
+                com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
+                written.contentHash(),
+                settings.writerId(),
+                now));
+        closed.add(prior.id());
+      }
+    }
+    return String.join(",", closed);
+  }
+
+  /**
+   * What an imported reading says, normalised (#367): its type, content and {@code validFrom}, and
+   * the keys the import writes, with {@code stale_after} as its instant. Two readings with the same
+   * fingerprint are the same statement however their timestamps were spelt. Verifications, and
+   * every key the store adds after admission (supersession pointers, trust, access), are left out.
+   * A SHA-256, hex.
+   */
+  static String fingerprint(MemoryRecord record) {
+    var out = new StringBuilder();
+    out.append(record.typeId()).append('\u0000');
+    out.append(record.content()).append('\u0000');
+    out.append(record.validity().validFrom()).append('\u0000');
+    for (var entry : new TreeMap<>(record.metadata()).entrySet()) {
+      var key = entry.getKey();
+      if (!isImportOwned(key)) {
+        continue;
+      }
+      var value =
+          key.equals(StaleAfter.KEY)
+              ? StaleAfter.parse(entry.getValue()).map(Instant::toString).orElse(entry.getValue())
+              : entry.getValue();
+      out.append(key).append('\u0001').append(value).append('\u0000');
+    }
+    try {
+      return java.util.HexFormat.of()
+          .formatHex(
+              java.security.MessageDigest.getInstance("SHA-256")
+                  .digest(out.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static boolean isImportOwned(String key) {
+    return key.startsWith(META)
+        || key.startsWith(com.integrallis.memory.api.provenance.Attestation.PREFIX)
+        || key.startsWith(com.integrallis.memory.api.provenance.ComputationContract.PREFIX)
+        || key.equals("subject")
+        || key.equals("predicate")
+        || key.equals(WriteAuthority.KEY)
+        || key.equals(com.integrallis.memory.api.model.AuthoredStatus.KEY)
+        || key.equals(StaleAfter.KEY);
   }
 
   private static String decisionName(AdmissionDecision decision) {

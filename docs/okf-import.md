@@ -44,7 +44,7 @@ warning, and the round trip changes nothing but this library's `memory.*` keys a
 
 | OKF | memory | note |
 |---|---|---|
-| concept id (path without `.md`) | claim subject `okf:<id>`, predicate `okf:concept` | a changed concept re-imported contradicts and supersedes its earlier reading |
+| concept id (path without `.md`) | claim subject `okf:<id>`, predicate `okf:concept` | a changed concept re-imported supersedes its earlier reading; there is never more than one current reading of a concept (below) |
 | `type` | type id, lower-cased, other characters as `-` | concept skipped when empty |
 | body | content | the title, else the description, when the body is empty; skipped when all three are |
 | `generated.at` | `validFrom` | when the concept became true; `recordedAt` is the import, when this store learned it |
@@ -55,9 +55,26 @@ warning, and the round trip changes nothing but this library's `memory.*` keys a
 | `type: Attested Computation`: top-level `runtime`, `computation`, `parameters`, `executor`, `attester` | metadata `contract.*` (`ComputationContract`) | first-class (#367): `runtime`, `computation`, `parameters[]` (`name`, `type`, `required`), `executor.resource`, `executor.receipt[]`, `attester.resource`. Read only on a concept of that type; on any other type these are unknown keys. The memory stays asserted (below). A contract that cannot be read, or one without a `runtime`, stays key by key as `okf.*` and is reported as `attested computation (not carried as contract: ...)` |
 | everything else | `okf.<key>` metadata, verbatim | `title`, `description`, `resource`, `tags`, `governance`, `code_refs`, `sources` (as JSON), `generated.by`, body links (`okf.links`, resolved concept ids) and unknown keys; `okf.path` records the file |
 
-The record id is `<concept id>--<12 hex digits of the record's content hash>`, so an unchanged
-concept imported again names the same record and is an `ExactDuplicate`: a second import of an
-unchanged bundle writes nothing.
+The record id is `<concept id>--<12 hex digits of the record's content hash>`.
+
+**Re-import (#367).** Before admitting a concept, the import compares it with the scope's current
+reading of the same concept, normalised: type, content, `validFrom`, and the keys the import writes,
+with `stale_after` compared as its instant. Verifications and the keys the store adds later are not
+compared.
+
+- Equal: nothing is written and the outcome is `DUPLICATE`. A second import of an unchanged bundle
+  writes nothing, and neither does one that only respells a timestamp (`+00:00` for `Z`, another
+  offset for the same instant, the basic format). The stored reading keeps its own spelling and its
+  own verifications.
+- Different: the new reading is admitted and the earlier one is closed, so there is one current
+  reading. When only the front matter changed (a title, a tag, a status), admission does not
+  compare the two, because it compares claims only when their text differs. The import then closes
+  whichever of the two became true earlier itself, with a `SUPERSEDED` claim. Before #367 such a
+  re-import left two current readings.
+
+A scope write policy that refuses supersession to `IMPORT`, or a reading less trusted than the
+incumbent, still leaves the incumbent current beside the new reading, as for any write. The outcome
+says so.
 
 ## What has no home, and is reported
 
