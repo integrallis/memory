@@ -155,4 +155,47 @@ class OkfReimportTest {
     assertThat(item(again).outcome()).isEqualTo(Outcome.DUPLICATE);
     assertThat(verifiers(onlyCurrent(store))).containsExactly("human:ana@2026-06-25T09:00:00Z");
   }
+
+  // ---- HIGH-2: a dropped verification never comes back onto other content ----
+
+  /** P2: A is verified, B (changed) drops the check, C carries the same entry again. */
+  @Test
+  void p2ADroppedVerificationIsNotCarriedOntoLaterContent() throws IOException {
+    var fm = "type: identity\n" + VERIFIED;
+    importAt(store, write(fm, "Ana works in Lisbon."), NOW);
+    importAt(store, write(fm, "Ana works in Porto."), LATER);
+    assertThat(verifiers(onlyCurrent(store))).isEmpty();
+
+    var c = importAt(store, write(fm, "Ana works in Faro."), LATER.plusSeconds(60));
+
+    assertThat(onlyCurrent(store).content()).isEqualTo("Ana works in Faro.");
+    assertThat(verifiers(onlyCurrent(store))).isEmpty();
+    assertThat(c.homeless().get("me"))
+        .anyMatch(k -> k.startsWith("verified[0] (not carried:") && k.contains("other content"));
+  }
+
+  /** P2b: the same with a generated.at that is present but never bumped. */
+  @Test
+  void p2bTheSameWithAnUnbumpedGeneratedAt() throws IOException {
+    var fm = "type: identity\ngenerated: { by: agent:x, at: 2026-06-20T00:00:00Z }\n" + VERIFIED;
+    importAt(store, write(fm, "Ana works in Lisbon."), NOW);
+    importAt(store, write(fm, "Ana works in Porto."), NOW);
+
+    importAt(store, write(fm, "Ana works in Faro."), LATER);
+
+    assertThat(verifiers(onlyCurrent(store))).isEmpty();
+  }
+
+  /** The recorded fingerprint is read back: returning to the verified content is vouched for. */
+  @Test
+  void aVerificationIsCarriedAgainOntoTheContentItVerified() throws IOException {
+    var fm = "type: identity\n" + VERIFIED;
+    importAt(store, write(fm, "Ana works in Lisbon."), NOW);
+    importAt(store, write(fm, "Ana works in Porto."), LATER);
+
+    importAt(store, write(fm, "Ana works in Lisbon."), LATER.plusSeconds(60));
+
+    assertThat(onlyCurrent(store).content()).isEqualTo("Ana works in Lisbon.");
+    assertThat(verifiers(onlyCurrent(store))).containsExactly("human:ana@2026-06-25T09:00:00Z");
+  }
 }
