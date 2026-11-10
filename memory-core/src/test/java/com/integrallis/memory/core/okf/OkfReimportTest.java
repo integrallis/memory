@@ -726,4 +726,115 @@ class OkfReimportTest {
         .contains("okf.c: d")
         .contains("okf.memory.id");
   }
+
+  // ---- round 4, LOW-E: a failure between admit and supersede is repaired by a re-run ----
+
+  /** A document store that fails its n-th put, to stop an import between two writes. */
+  static final class FailingDocuments implements com.integrallis.memory.api.store.DocumentStore {
+    final InMemoryDocumentStore delegate = new InMemoryDocumentStore();
+    int puts;
+    int failAt = -1;
+
+    private void count() {
+      puts++;
+      if (puts == failAt) {
+        throw new IllegalStateException("injected put failure #" + puts);
+      }
+    }
+
+    @Override
+    public void put(String key, String value) {
+      count();
+      delegate.put(key, value);
+    }
+
+    @Override
+    public void put(String key, String value, java.time.Duration ttl) {
+      count();
+      delegate.put(key, value, ttl);
+    }
+
+    @Override
+    public boolean putIfAbsent(String key, String value) {
+      count();
+      return delegate.putIfAbsent(key, value);
+    }
+
+    @Override
+    public java.util.Optional<String> get(String key) {
+      return delegate.get(key);
+    }
+
+    @Override
+    public boolean contains(String key) {
+      return delegate.contains(key);
+    }
+
+    @Override
+    public boolean delete(String key) {
+      return delegate.delete(key);
+    }
+
+    @Override
+    public List<String> keysWithPrefix(String prefix) {
+      return delegate.keysWithPrefix(prefix);
+    }
+
+    @Override
+    public int size() {
+      return delegate.size();
+    }
+
+    @Override
+    public void clear() {
+      delegate.clear();
+    }
+
+    @Override
+    public void close() {
+      delegate.close();
+    }
+  }
+
+  static MemoryStore storeOn(FailingDocuments documents) {
+    return new MemoryStore(
+        documents, new BruteForceVectorIndex(8), null, RetrievalSettings.defaults().semanticOnly());
+  }
+
+  /**
+   * N8: the import stops after admitting B and before superseding A, so both are current. A re-run
+   * of the same bundle must not call that a DUPLICATE and leave it: it closes the extra reading
+   * through the same gated supersede.
+   */
+  @Test
+  void n8AReRunRepairsTwoCurrentReadingsLeftByAFailureMidConcept() throws IOException {
+    var a = write(dir.resolve("a"), GENERATED + "title: A\n", "Same body.");
+    var b =
+        write(dir.resolve("b"), GENERATED.replace("06-20", "06-21") + "title: B\n", "Same body.");
+    // How many puts a clean second import makes, so the failure can land on its last write.
+    var reference = new FailingDocuments();
+    int during;
+    try (var s = storeOn(reference)) {
+      importAt(s, a, NOW);
+      var before = reference.puts;
+      importAt(s, b, LATER);
+      during = reference.puts - before;
+    }
+    var documents = new FailingDocuments();
+    try (var s = storeOn(documents)) {
+      importAt(s, a, NOW);
+      documents.failAt = documents.puts + during;
+      assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> importAt(s, b, LATER)))
+          .hasMessageContaining("injected put failure");
+      assertThat(current(s)).hasSize(2);
+      documents.failAt = -1;
+
+      var again = importAt(s, b, LATER.plusSeconds(60));
+
+      assertThat(current(s))
+          .singleElement()
+          .satisfies(r -> assertThat(r.metadata()).containsEntry("okf.title", "B"));
+      assertThat(item(again).detail()).contains("repaired");
+    }
+  }
 }
