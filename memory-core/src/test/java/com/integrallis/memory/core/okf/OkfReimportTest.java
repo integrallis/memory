@@ -409,4 +409,32 @@ class OkfReimportTest {
     }
     assertThat(refused).isEmpty();
   }
+
+  // ---- LOW-8: line endings are not content ----
+
+  /** P10: the same bundle checked out with CRLF line endings is the same concept. */
+  @Test
+  void p10ACrlfCheckoutOfTheSameConceptIsADuplicateAndKeepsItsVerification() throws IOException {
+    var lf =
+        "---\ntype: identity\n"
+            + VERIFIED
+            + "description: |\n  line one\n\n  line two\nnotes: |\n  kept\n    indented\n"
+            + "---\nAna works in Lisbon.\nSecond line.\n";
+    var bundle = dir.resolve("b");
+    Files.createDirectories(bundle);
+    Files.writeString(bundle.resolve("index.md"), "- [me](me.md) - me\n");
+    Files.writeString(bundle.resolve("me.md"), lf);
+    importAt(store, bundle, NOW);
+
+    Files.writeString(bundle.resolve("index.md"), "- [me](me.md) - me\r\n");
+    Files.writeString(bundle.resolve("me.md"), lf.replace("\n", "\r\n"));
+    var again = importAt(store, bundle, LATER);
+
+    assertThat(item(again).outcome()).isEqualTo(Outcome.DUPLICATE);
+    var record = onlyCurrent(store);
+    assertThat(verifiers(record)).containsExactly("human:ana@2026-06-25T09:00:00Z");
+    assertThat(record.metadata().get("okf.description")).isEqualTo("line one\n\nline two");
+    assertThat(record.metadata().get("okf.notes")).doesNotContain("\r");
+    assertThat(record.content()).isEqualTo("Ana works in Lisbon.\nSecond line.");
+  }
 }
