@@ -337,6 +337,53 @@ class OkfSpecConformanceTest {
         .hasSize(7);
   }
 
+  /**
+   * #367 review 5: {@code generated.at} and {@code verified[].at} are timestamps too, and "every
+   * timestamp-valued key in OKF is an ISO 8601 datetime with an explicit UTC offset"
+   * (SPEC.md:284-285; :378 and :389 name both keys as ISO 8601 datetimes). One without an offset is
+   * not read as UTC: it is refused, counted and reported, by the import and by the validator alike.
+   */
+  @Test
+  void anOffsetLessGeneratedOrVerifiedAtIsRefusedCountedAndReported(@TempDir Path bundle)
+      throws IOException {
+    Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
+    Files.writeString(
+        bundle.resolve("c.md"),
+        """
+        ---
+        type: Fact
+        generated: { by: human:ana, at: 2026-06-30T14:00:00 }
+        verified:
+          - { by: human:ben, at: 2026-07-01 09:00:00 }
+          - { by: human:cy, at: 2026-07-02T09:00:00+02:00 }
+        ---
+        A fact.
+        """);
+
+    var report = importInto(first, bundle);
+
+    var record = record(first, report, "c");
+    // Not read as UTC: validFrom falls back to the import, and the text is kept and reported.
+    assertThat(record.validity().validFrom()).isEqualTo(NOW);
+    assertThat(record.metadata()).containsEntry("okf.generated.at", "2026-06-30T14:00:00");
+    assertThat(Verification.allOf(record.metadata()))
+        .singleElement()
+        .satisfies(
+            v -> {
+              assertThat(v.by()).isEqualTo("human:cy");
+              assertThat(v.at()).isEqualTo(Instant.parse("2026-07-02T07:00:00Z"));
+            });
+    assertThat(report.homeless().get("c"))
+        .anyMatch(k -> k.startsWith("generated.at (not read:") && k.contains("no UTC offset"))
+        .anyMatch(k -> k.startsWith("verified[0] (not carried:") && k.contains("offset"));
+    assertThat(report.timestampWarnings()).hasSize(2);
+
+    var warnings = OkfValidator.validate(bundle, VALIDATED_ON).warnings();
+    assertThat(warnings)
+        .filteredOn(w -> w.contains("no UTC offset") || w.contains("not an ISO 8601"))
+        .hasSize(2);
+  }
+
   @Test
   void theValidatorStillWarnsOnATimestampThatIsNeither(@TempDir Path bundle) throws IOException {
     Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
