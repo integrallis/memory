@@ -246,4 +246,51 @@ class OkfReimportTest {
     assertThat(item(again).detail()).contains("ContradictsUntrusted");
     assertThat(store.get(SCOPE, first.id()).orElseThrow().validity().isOpenValidity()).isTrue();
   }
+
+  // ---- MEDIUM-4: concurrent imports never leave two current readings ----
+
+  /** P8: two front-matter-only re-imports racing, 300 times. */
+  @Test
+  void p8ConcurrentFrontMatterOnlyReimportsLeaveOneCurrentReading() throws Exception {
+    var a = write(dir.resolve("a"), GENERATED + "title: A\n", "Same body.");
+    var b =
+        write(dir.resolve("b"), GENERATED.replace("06-20", "06-21") + "title: B\n", "Same body.");
+    var c =
+        write(dir.resolve("c"), GENERATED.replace("06-20", "06-22") + "title: C\n", "Same body.");
+    var trials = 300;
+    var notOne = 0;
+    for (var t = 0; t < trials; t++) {
+      try (var s = store()) {
+        importAt(s, a, NOW);
+        var barrier = new java.util.concurrent.CyclicBarrier(2);
+        var failures = new java.util.concurrent.ConcurrentLinkedQueue<Throwable>();
+        var tb =
+            Thread.ofPlatform().start(() -> race(barrier, failures, () -> importAt(s, b, LATER)));
+        var tc =
+            Thread.ofPlatform().start(() -> race(barrier, failures, () -> importAt(s, c, LATER)));
+        tb.join();
+        tc.join();
+        assertThat(failures).isEmpty();
+        if (current(s).size() != 1) {
+          notOne++;
+        }
+        // The later generated.at wins, whichever thread finished last.
+        assertThat(current(s))
+            .allSatisfy(r -> assertThat(r.metadata()).containsEntry("okf.title", "C"));
+      }
+    }
+    assertThat(notOne).as("trials of %d with other than one current reading", trials).isZero();
+  }
+
+  private static void race(
+      java.util.concurrent.CyclicBarrier barrier,
+      java.util.Queue<Throwable> failures,
+      Runnable work) {
+    try {
+      barrier.await();
+      work.run();
+    } catch (Throwable e) {
+      failures.add(e);
+    }
+  }
 }
