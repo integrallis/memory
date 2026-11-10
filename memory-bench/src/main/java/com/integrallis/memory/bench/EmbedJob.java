@@ -17,7 +17,6 @@ package com.integrallis.memory.bench;
 
 import com.integrallis.memory.bench.dataset.LongMemEvalEvalSet;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,7 +24,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -35,13 +33,13 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * One embedding job for the two LongMemEval-S legs that need texts nobody has embedded yet, run on a
- * bench box and merged back into the laptop's digest-keyed caches.
+ * One embedding job for the two LongMemEval-S legs that need texts nobody has embedded yet, run on
+ * a bench box and merged back into the laptop's digest-keyed caches.
  *
  * <ul>
- *   <li><b>{@code 289}</b>: #289's confirmation run, LongMemEval-S questions 125–499, every query and
- *       document text exactly as {@link DatasetSweep#embeddingInputs} builds it with prefixes {@code
- *       none} (E130's route).
+ *   <li><b>{@code 289}</b>: #289's confirmation run, LongMemEval-S questions 125–499, every query
+ *       and document text exactly as {@link DatasetSweep#embeddingInputs} builds it with prefixes
+ *       {@code none} (E130's route).
  *   <li><b>{@code c5}</b>: C5 (#266), the LongMemEval-S fact leg: every query and record key of the
  *       arms {@code raw}, {@code only|fused|expand|merge:userfact} exactly as {@link
  *       DerivativeKeySweep#entries} builds them from the derived haystack file.
@@ -132,7 +130,8 @@ public final class EmbedJob {
     for (var i = 4; i < args.length; i++) {
       var records = EmbeddingCache.readRecords(Path.of(args[i])).keySet();
       held.addAll(records);
-      System.out.printf("held: %s, %d records%n", DisplayPaths.of(Path.of(args[i])), records.size());
+      System.out.printf(
+          "held: %s, %d records%n", DisplayPaths.of(Path.of(args[i])), records.size());
     }
     var lines = new ArrayList<String>();
     lines.add("digest\tjobs\tchars\tlocator");
@@ -161,7 +160,13 @@ public final class EmbedJob {
         }
       }
       var row =
-          need.digest() + "\t" + String.join(",", need.jobs()) + "\t" + chars + "\t" + need.locator();
+          need.digest()
+              + "\t"
+              + String.join(",", need.jobs())
+              + "\t"
+              + chars
+              + "\t"
+              + need.locator();
       if (isHeld) {
         check.add(row);
       } else {
@@ -234,17 +239,26 @@ public final class EmbedJob {
           Duration.between(opened, Instant.now()).toSeconds(),
           embedder.dimension());
       if (embedder.dimension() != DIMENSION) {
-        throw new IllegalStateException("expected " + DIMENSION + "-d, got " + embedder.dimension());
+        throw new IllegalStateException(
+            "expected " + DIMENSION + "-d, got " + embedder.dimension());
       }
       var cache = EmbeddingCache.open(MODEL, DIMENSION);
+      var heldAtStart = cache.cachedCount(texts);
       System.out.printf(
           "cache %s: %d held, %d of the selection held%n",
-          cache.file(), cache.loadedCount(), cache.cachedCount(texts));
-      var log = new ArrayList<String>();
-      log.add("chunk\ttexts\tchars\tseconds\tcum_texts\tcum_seconds\tstarted_utc");
-      Files.write(timing, log, StandardCharsets.UTF_8);
+          cache.file(), cache.loadedCount(), heldAtStart);
+      // A resumed run appends to the timing it found, so a restart never erases earlier evidence.
+      if (!Files.exists(timing)) {
+        Files.writeString(
+            timing,
+            "chunk\ttexts\tchars\tseconds\tcum_texts\tcum_seconds\tstarted_utc\n",
+            StandardCharsets.UTF_8);
+      }
+      var status = System.getProperty("embedjob.status");
       var started = Instant.now();
       var cumTexts = 0;
+      var embeddedNow = 0;
+      writeStatus(status, "RUNNING", heldAtStart, 0, texts.size(), started);
       for (var from = 0; from < texts.size(); from += chunk) {
         if (minutes > 0
             && Duration.between(started, Instant.now()).toMillis() > (long) (minutes * 60_000)) {
@@ -253,10 +267,12 @@ public final class EmbedJob {
         }
         var part = texts.subList(from, Math.min(texts.size(), from + chunk));
         var chars = part.stream().mapToLong(String::length).sum();
+        var heldInPart = cache.cachedCount(part);
         var t0 = Instant.now();
         cache.embedAll(part, embedder);
         var seconds = Duration.between(t0, Instant.now()).toMillis() / 1000.0;
         cumTexts += part.size();
+        embeddedNow += part.size() - heldInPart;
         var line =
             String.format(
                 "%d\t%d\t%d\t%.3f\t%d\t%.3f\t%s",
@@ -268,17 +284,60 @@ public final class EmbedJob {
                 Duration.between(started, Instant.now()).toMillis() / 1000.0,
                 t0);
         Files.writeString(
-            timing,
-            line + "\n",
-            StandardCharsets.UTF_8,
-            java.nio.file.StandardOpenOption.APPEND);
+            timing, line + "\n", StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.APPEND);
+        writeStatus(status, "RUNNING", heldAtStart, embeddedNow, texts.size(), started);
       }
+      writeStatus(
+          status,
+          cumTexts == texts.size() ? "DONE" : "STOPPED",
+          heldAtStart,
+          embeddedNow,
+          texts.size(),
+          started);
       System.out.printf(
           "done: %d texts in %.1fs, %d shortened to fit the window%n",
           cumTexts,
           Duration.between(started, Instant.now()).toMillis() / 1000.0,
           embedder.truncatedCount());
     }
+  }
+
+  /**
+   * The job's state for a poller, rewritten atomically after every chunk: texts held when this run
+   * started, texts embedded by it, the rate over this run, and the time left at that rate.
+   */
+  private static void writeStatus(
+      String path, String state, int held, int embedded, int total, Instant started)
+      throws IOException {
+    if (path == null) {
+      return;
+    }
+    var seconds = Math.max(1e-3, Duration.between(started, Instant.now()).toMillis() / 1000.0);
+    var rate = embedded / seconds;
+    var left = Math.max(0, total - held - embedded);
+    var etaHours = rate > 0 ? left / rate / 3600.0 : -1;
+    var body =
+        String.format(
+            "state=%s%ntotal=%d%nheld_at_start=%d%nembedded_this_run=%d%ndone=%d%nleft=%d%n"
+                + "rate_texts_per_s=%.4f%neta_hours=%.2f%nrun_started=%s%nupdated=%s%n",
+            state,
+            total,
+            held,
+            embedded,
+            held + embedded,
+            left,
+            rate,
+            etaHours,
+            started,
+            Instant.now());
+    var target = Path.of(path);
+    var tmp = target.resolveSibling(target.getFileName() + ".tmp");
+    Files.writeString(tmp, body, StandardCharsets.UTF_8);
+    Files.move(
+        tmp,
+        target,
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
   }
 
   private static void compare(Path a, Path b) {

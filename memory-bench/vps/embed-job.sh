@@ -68,7 +68,7 @@ case ${1:-} in
     "$repo/gradlew" -p "$repo" :memory-bench:installDist -PreleasedArtifactsOnly=true -q --console=plain
     stage=$OUT/payload; rm -rf "$stage"; mkdir -p "$stage/data"
     cp -R "$repo/memory-bench/build/install/memory-bench" "$stage/app"
-    cp "$here/embed-pilot-remote.sh" "$stage/"
+    cp "$here/embed-pilot-remote.sh" "$here/embed-full-remote.sh" "$stage/"
     cp "$OUT/manifest/manifest.tsv" "$OUT/manifest/check-held.tsv" "$stage/data/"
     gzip -c "$LME" > "$stage/data/longmemeval-s.json.gz"
     gzip -c "$DERIVED" > "$stage/data/longmemeval-s.jsonl.gz"
@@ -76,7 +76,7 @@ case ${1:-} in
     printf 'commit=%s\ndirty=%s\nbuilt=%s\n' "$(git -C "$repo" rev-parse --short HEAD)" \
       "$(git -C "$repo" status --porcelain --untracked-files=no | wc -l | tr -d ' ')" "$(date -u +%FT%TZ)" > "$stage/BUILD"
     # Explicit members, so the archive carries no ./ entry (never-untar-into-root).
-    tar -czf "$OUT/payload.tgz" -C "$stage" app data embed-pilot-remote.sh BUILD
+    tar -czf "$OUT/payload.tgz" -C "$stage" app data embed-pilot-remote.sh embed-full-remote.sh BUILD
     (cd "$OUT" && shasum -a 256 payload.tgz > payload.tgz.sha256 && cat payload.tgz.sha256)
     ls -la "$OUT/payload.tgz"
     ;;
@@ -117,6 +117,42 @@ case ${1:-} in
   run)
     name=$2 script=$3; guard "$name" >/dev/null; ip=$(ip_of "$name")
     ssh "${SSH_OPTS[@]}" root@"$ip" "cd /root/work && nohup bash $script > /root/work/run.log 2>&1 < /dev/null & echo started"
+    ;;
+  start-full) # <name> <seed.vec>: seed out/full with already-embedded vectors, start the systemd job
+    name=$2 seed=$3; guard "$name" >/dev/null; ip=$(ip_of "$name")
+    ssh "${SSH_OPTS[@]}" root@"$ip" 'mkdir -p /root/work/out/full; test ! -e /root/work/out/full/8abc2805873cd76c6771768874f08411.vec' \
+      || { echo "out/full already has a cache; refusing to overwrite"; exit 6; }
+    scp "${SSH_OPTS[@]}" -q "$seed" root@"$ip":/root/work/out/full/8abc2805873cd76c6771768874f08411.vec
+    ssh "${SSH_OPTS[@]}" root@"$ip" "set -e; printf '%s  %s\n' $(shasum -a 256 "$seed" | cut -d' ' -f1) \
+        /root/work/out/full/8abc2805873cd76c6771768874f08411.vec | sha256sum -c
+      cat > /etc/systemd/system/embed-job.service <<'UNIT'
+[Unit]
+Description=LongMemEval-S embedding job
+StartLimitIntervalSec=3600
+StartLimitBurst=5
+[Service]
+Type=simple
+WorkingDirectory=/root/work
+Environment=SPLIT=${SPLIT:-4x2}
+ExecStart=/bin/bash /root/work/embed-full-remote.sh
+Restart=on-failure
+RestartSec=60
+[Install]
+WantedBy=multi-user.target
+UNIT
+      systemctl daemon-reload && systemctl enable --now embed-job && sleep 5 && systemctl is-active embed-job"
+    ;;
+  monitor) # <name> <deadline-epoch>: stage a self-contained kit in $KIT and start the detached watcher
+    name=$2 deadline=$3; id=$(guard "$name"); ip=$(ip_of "$name")
+    KIT=${KIT:?set KIT to a directory outside any worktree}
+    mkdir -p "$KIT"; rm -rf "$KIT/app"
+    cp -R "$repo/memory-bench/build/install/memory-bench" "$KIT/app"
+    cp "$here/embed-job-monitor.sh" "$KIT/"
+    printf 'NAME=%s\nID=%s\nIP=%s\nDEADLINE_EPOCH=%s\nPROJECTS=%s\nJAVA=%s\nPOLL=%s\n' "$name" "$id" "$ip" \
+      "$deadline" "$projects" "$(/usr/libexec/java_home -v 25)/bin/java" "${POLL:-1800}" > "$KIT/monitor.env"
+    nohup caffeinate -i /bin/bash "$KIT/embed-job-monitor.sh" > "$KIT/monitor.out" 2>&1 < /dev/null &
+    pid=$!; disown "$pid" 2>/dev/null || true
+    echo "$pid" > "$KIT/monitor.pid"; echo "monitor pid $pid, log $KIT/monitor.log"
     ;;
   fetch)
     name=$2 dest=$3; guard "$name" >/dev/null; ip=$(ip_of "$name")
