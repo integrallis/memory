@@ -399,6 +399,86 @@ class AsyncErasurePurgeTest {
   }
 
   /**
+   * StuckPending (#317): the documented library setup, {@code persistentIn} with no admission
+   * journal, purges on time and leaves nothing of the erased segment on disk. A journal is
+   * optional; a memory without one keeps none and is never held pending for want of it.
+   */
+  @Test
+  void aPersistentMemoryWithNoJournalPurgesOnTime() {
+    var dir = directory.resolve("library");
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .persistentIn(dir)
+            .purgeScheduling(false)
+            .build()) {
+      memory.remember(JORDAN_SELF, record(memory, JORDAN, "m1", ERASED_MEMORY, "Quillsubj"));
+      memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
+      clock.advance(Duration.ofHours(23));
+
+      memory.purgePending();
+
+      assertThat(memory.erasureStatus("acme", "DSAR-317").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+      assertThat(DiskScan.find(dir, "Quillfeather7Z9")).isEmpty();
+    }
+  }
+
+  /**
+   * A journal attached after an erasure was certified PURGED without it has the erasure re-applied
+   * as it is attached (#317): the erased segment's lines leave the file before the journal serves a
+   * read, whatever the wiring order.
+   */
+  @Test
+  void aJournalAttachedAfterAnErasureWasCertifiedLosesThatSegmentsLinesOnAttach() throws Exception {
+    var dir = directory.resolve("late");
+    var file = dir.resolve("journal.ndjson");
+    // 1: a process with the journal writes the segment's line.
+    try (var memory =
+            Memory.builder()
+                .embedder(EMBEDDER)
+                .clock(clock)
+                .persistentIn(dir)
+                .purgeScheduling(false)
+                .build();
+        var journal = AdmissionJournal.toFile(file)) {
+      memory.engine().admissionJournal(journal);
+      memory.remember(JORDAN_SELF, record(memory, JORDAN, "m1", ERASED_MEMORY, "Quillsubj"));
+    }
+    assertThat(java.nio.file.Files.readString(file)).contains("Quillsubj");
+    // 2: a process without it erases and certifies PURGED.
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .persistentIn(dir)
+            .purgeScheduling(false)
+            .build()) {
+      memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "DSAR-317").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+    }
+    assertThat(java.nio.file.Files.readString(file)).contains("Quillsubj");
+    // 3: the journal attached after build, late.
+    try (var memory =
+            Memory.builder()
+                .embedder(EMBEDDER)
+                .clock(clock)
+                .persistentIn(dir)
+                .purgeScheduling(false)
+                .build();
+        var journal = AdmissionJournal.toFile(file)) {
+      memory.engine().admissionJournal(journal);
+
+      assertThat(java.nio.file.Files.readString(file)).doesNotContain("Quillsubj");
+      assertThat(memory.engine().journalEntries(JORDAN).orElseThrow())
+          .noneMatch(e -> e.subject().orElse("").equals("Quillsubj"));
+    }
+  }
+
+  /**
    * A crash during a rewrite, between the complete temporary file and the rename: the old log is
    * left whole and the temporary file beside it, as a crash would leave them. Nothing is certified
    * purged, the other stores are still rewritten, every file reopens, and the next pass purges.
@@ -957,8 +1037,8 @@ class AsyncErasurePurgeTest {
   /**
    * The journal is restored from a backup taken between a segment's first and second erasures. Its
    * second-life lines are newer than the first erasure's EXCISED line, so a rule keyed off the last
-   * EXCISED line keeps them; by epoch they predate the second erasure, so they are hidden on open,
-   * the second erasure is pending again, and the next pass removes them.
+   * EXCISED line keeps them; by epoch they predate the second erasure, so attaching the journal
+   * removes them at once.
    */
   @Test
   void aJournalRestoredFromBetweenTwoErasuresLosesTheSecondLife() throws Exception {
@@ -976,13 +1056,11 @@ class AsyncErasurePurgeTest {
       var memory = reopened.memory;
       assertThat(memory.engine().journalEntries(JORDAN).orElseThrow())
           .noneMatch(entry -> entry.subject().orElse("").contains("Kestrel"));
-      assertThat(status(memory, "E2")).isEqualTo(PurgeStatus.PENDING);
-
-      memory.purgePending();
-
-      assertThat(status(memory, "E2")).isEqualTo(PurgeStatus.PURGED);
+      // Re-applied as the journal is attached (#317): the restored lines leave the file at once,
+      // so the erasure needs no further pass and stays certified.
       assertThat(DiskScan.find(directory, "Kestrelsubj")).isEmpty();
       assertThat(DiskScan.find(directory, "Lifeonesubj")).isEmpty();
+      assertThat(status(memory, "E2")).isEqualTo(PurgeStatus.PURGED);
     }
   }
 
