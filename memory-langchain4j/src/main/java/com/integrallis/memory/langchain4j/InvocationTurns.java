@@ -107,8 +107,8 @@ final class InvocationTurns {
     boolean stale;
 
     /**
-     * Its turns were decided without an outcome ({@link #due}): its question marked failed and
-     * the turns it added hidden. A late outcome that is a success undoes it.
+     * Its turns were decided without an outcome ({@link #due}): its question marked failed and the
+     * turns it added hidden. A late outcome that is a success undoes it.
      */
     final List<MemoryMessage> decided = new ArrayList<>();
 
