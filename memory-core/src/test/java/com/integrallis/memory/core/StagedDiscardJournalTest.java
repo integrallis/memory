@@ -379,7 +379,7 @@ class StagedDiscardJournalTest {
     assertThat(heard).isEmpty();
     assertThat(retired()).isEmpty();
     assertThat(sessions.discards())
-        .isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0, 0, 0, 0, 0, 0));
+        .isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
   }
 
   @Test
@@ -433,7 +433,7 @@ class StagedDiscardJournalTest {
     assertThat(lines).extracting(AdmissionJournal.Entry::recordId).contains("x-a", "x-b");
     assertThat(heard).isEmpty();
     assertThat(sessions.discards())
-        .isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0, 0, 0, 0, 0, 0));
+        .isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
   }
 
   /**

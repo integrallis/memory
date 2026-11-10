@@ -45,7 +45,7 @@ final class Lines {
             m ->
                 m.role()
                     + (m.isFailed() ? " [failed]" : "")
-                    + (data.containsKey(MemoryChatMemory.HIDDEN + m.createdAt()) ? " [hidden]" : "")
+                    + (memory.isHidden(m) ? " [hidden]" : "")
                     + " "
                     + (m.content().length() > width
                         ? m.content().substring(0, width) + "..."

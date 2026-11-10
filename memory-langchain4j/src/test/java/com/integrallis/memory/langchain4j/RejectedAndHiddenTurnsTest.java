@@ -1,0 +1,901 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.langchain4j;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.extraction.ExtractedMemory;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.WorkingMemory;
+import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.core.WorkingMemorySessions;
+import com.integrallis.memory.store.embedded.Bm25TextIndex;
+import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
+import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.ImageContent;
+import dev.langchain4j.data.message.TextContent;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.guardrail.OutputGuardrail;
+import dev.langchain4j.guardrail.OutputGuardrailResult;
+import dev.langchain4j.memory.ChatMemory;
+import dev.langchain4j.memory.chat.ChatMemoryProvider;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.StreamingChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
+import dev.langchain4j.observability.api.event.AiServiceErrorEvent;
+import dev.langchain4j.observability.api.listener.AiServiceErrorListener;
+import dev.langchain4j.observability.api.listener.AiServiceListener;
+import dev.langchain4j.service.AiServices;
+import dev.langchain4j.service.MemoryId;
+import dev.langchain4j.service.TokenStream;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/**
+ * #349, round-4 review of #364: a rejected answer is hidden, and withdrawn from extraction, the
+ * moment its guardrail rejects it (X1, O1b); a streaming guardrail's removal is its invocation's
+ * (S1); an attachment survives the expiry its append triggers (E1); every turn has an id of its
+ * own, and marks follow it (T1, T2); an invocation with no outcome never captures a later call on
+ * its thread (O1); a copying wrapper on add is reported (G1a). Each case is one of the review's
+ * probes.
+ */
+class RejectedAndHiddenTurnsTest {
+
+  private static final MemoryScope SESSION = MemoryScope.of("acme", "jordan").withSession("s1");
+  private static final String ID = "acme/jordan/s1";
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+
+  /** One second per read; jumps forward on request. */
+  private static final class Ticking extends Clock {
+    private final AtomicLong seconds = new AtomicLong();
+
+    @Override
+    public ZoneOffset getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public Instant instant() {
+      return T0.plusSeconds(seconds.incrementAndGet());
+    }
+
+    void jump(Duration by) {
+      seconds.addAndGet(by.toSeconds());
+    }
+  }
+
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[8];
+          vector[Math.floorMod(text.hashCode(), 8)] = 1;
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 8;
+        }
+      };
+
+  private final Ticking clock = new Ticking();
+  private final MemoryStore engine = newEngine();
+  private final WorkingMemorySessions sessions =
+      new WorkingMemorySessions(new InMemoryDocumentStore(), engine);
+  private final List<String> warnings = new CopyOnWriteArrayList<>();
+  private final Handler recorder =
+      new Handler() {
+        @Override
+        public void publish(LogRecord record) {
+          if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
+            warnings.add(record.getMessage());
+          }
+        }
+
+        @Override
+        public void flush() {}
+
+        @Override
+        public void close() {}
+      };
+  private final Logger providerLog = Logger.getLogger(MemoryChatMemoryProvider.class.getName());
+
+  private static MemoryStore newEngine() {
+    return new MemoryStore(
+        new InMemoryDocumentStore(),
+        new BruteForceVectorIndex(8),
+        new Bm25TextIndex(),
+        RetrievalSettings.defaults());
+  }
+
+  @BeforeEach
+  void recordWarnings() {
+    providerLog.addHandler(recorder);
+  }
+
+  @AfterEach
+  void tearDown() {
+    providerLog.removeHandler(recorder);
+    engine.close();
+  }
+
+  private MemoryChatMemoryProvider provider(int maxMessages) {
+    var builder =
+        MemoryChatMemoryProvider.builder()
+            .sessions(sessions)
+            .conversationScoped("acme", "jordan")
+            .clock(clock)
+            .executor(Runnable::run);
+    if (maxMessages > 0) {
+      builder.maxMessages(maxMessages);
+    }
+    return builder.build();
+  }
+
+  private ConversationCaptureListener capture(MemoryChatMemoryProvider on) {
+    return ConversationCaptureListener.builder()
+        .chatMemory(on)
+        .clock(clock)
+        .executor(Runnable::run)
+        .build();
+  }
+
+  private List<String> lines() {
+    return Lines.of(sessions, SESSION, clock.instant());
+  }
+
+  private List<String> extract(WorkingMemorySessions on) {
+    var offered = new ArrayList<String>();
+    on.extractAndStage(
+        SESSION,
+        (messages, now) -> {
+          messages.forEach(m -> offered.add(m.content()));
+          return messages.stream()
+              .map(m -> ExtractedMemory.semantic("fact " + m.content()))
+              .toList();
+        },
+        clock.instant());
+    return offered;
+  }
+
+  private List<String> extract() {
+    return extract(sessions);
+  }
+
+  interface Assistant {
+    String chat(@MemoryId String conversation, @dev.langchain4j.service.UserMessage String text);
+  }
+
+  interface Streamer {
+    TokenStream chat(
+        @MemoryId String conversation, @dev.langchain4j.service.UserMessage String text);
+  }
+
+  private static final class Scripted implements ChatModel {
+    final Deque<Function<ChatRequest, ChatResponse>> steps = new ArrayDeque<>();
+    final List<ChatRequest> requests = new CopyOnWriteArrayList<>();
+
+    Scripted answer(String text) {
+      return then(request -> ChatResponse.builder().aiMessage(AiMessage.from(text)).build());
+    }
+
+    Scripted then(Function<ChatRequest, ChatResponse> step) {
+      steps.add(step);
+      return this;
+    }
+
+    @Override
+    public ChatResponse doChat(ChatRequest request) {
+      requests.add(request);
+      return steps.remove().apply(request);
+    }
+  }
+
+  /** Asks again, politely, when an answer is rejected. */
+  public static final class Reprompt implements OutputGuardrail {
+    @Override
+    public OutputGuardrailResult validate(AiMessage message) {
+      if (message.text() != null && message.text().contains("BAD")) {
+        return reprompt("bad", "Try again, politely.");
+      }
+      return success();
+    }
+  }
+
+  /** Removes the answer it rejects, as LangChain4j 1.17.0+ can. */
+  public static final class RemoveBad implements OutputGuardrail {
+    @Override
+    public OutputGuardrailResult validate(AiMessage message) {
+      if (message.text() != null && message.text().contains("BAD")) {
+        try {
+          return (OutputGuardrailResult)
+              OutputGuardrail.class
+                  .getMethod("fatalWithMessageRemoval", String.class)
+                  .invoke(this, "bad");
+        } catch (ReflectiveOperationException e) {
+          throw new IllegalStateException(e);
+        }
+      }
+      return success();
+    }
+  }
+
+  private static boolean removalSupported() {
+    try {
+      OutputGuardrail.class.getMethod("fatalWithMessageRemoval", String.class);
+      return true;
+    } catch (NoSuchMethodException absent) {
+      return false;
+    }
+  }
+
+  private static void swallowing(Runnable call) {
+    try {
+      call.run();
+    } catch (RuntimeException expected) {
+      // The outcome under test is what working memory holds.
+    }
+  }
+
+  private static void sleep(long millis) {
+    try {
+      Thread.sleep(millis);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private List<String> longTerm(MemoryStore on) {
+    return on.records(SESSION.segment()).stream().map(MemoryRecord::content).toList();
+  }
+
+  // --- 1. A rejected answer is withdrawn when it is rejected (X1, O1b) -----------------
+
+  /**
+   * X1a: an extraction pass runs while the reprompt's model call is in flight. The rejected answer
+   * is already hidden, so it is not offered; nothing staged or promoted carries it.
+   */
+  @Test
+  void aRejectedAnswerIsNotOfferedToAnExtractionDuringTheReprompt() {
+    var memory = provider(0);
+    var offeredDuring = new ArrayList<String>();
+    var model =
+        new Scripted()
+            .answer("BAD: you live in Madrid")
+            .then(
+                request -> {
+                  offeredDuring.addAll(extract());
+                  return ChatResponse.builder()
+                      .aiMessage(AiMessage.from("A polite answer."))
+                      .build();
+                });
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(model)
+            .chatMemoryProvider(memory)
+            .outputGuardrails(new Reprompt())
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    assistant.chat(ID, "Where do I live?");
+
+    assertThat(offeredDuring).containsExactly("Where do I live?");
+    assertThat(lines())
+        .containsExactly("USER Where do I live?", "ASSISTANT [hidden] BAD: you live in Madrid");
+    sessions.promote(
+        SESSION,
+        EMBEDDER,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        clock.instant(),
+        true);
+    assertThat(longTerm(engine)).noneMatch(text -> text.contains("Madrid"));
+  }
+
+  /**
+   * X1a, the other order: an extraction pass consumed the answer before the guardrail rejected it.
+   * What it staged from the answer is discarded at the rejection, as a failed turn's is.
+   */
+  @Test
+  void whatWasStagedFromAnAnswerBeforeItWasRejectedIsDiscarded() {
+    var memory = provider(0);
+    var model = new Scripted().answer("BAD: you live in Madrid").answer("A polite answer.");
+    OutputGuardrail extractingFirst =
+        new OutputGuardrail() {
+          @Override
+          public OutputGuardrailResult validate(AiMessage message) {
+            if (message.text().contains("BAD")) {
+              extract(); // a pass between the answer's add and its rejection
+              return reprompt("bad", "Try again, politely.");
+            }
+            return success();
+          }
+        };
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(model)
+            .chatMemoryProvider(memory)
+            .outputGuardrails(extractingFirst)
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    assistant.chat(ID, "Where do I live?");
+
+    var staged = sessions.get(SESSION, clock.instant()).orElseThrow().staged();
+    assertThat(staged).extracting(MemoryRecord::content).noneMatch(text -> text.contains("Madrid"));
+    assertThat(sessions.discards().stagedHiddenTurn()).isPositive();
+    // The question the withdrawn pass consumed is offered again, without the answer.
+    assertThat(extract()).containsExactly("Where do I live?");
+  }
+
+  /**
+   * X1b: a background extraction every {@code period} ms while invocations with a 20 ms model call
+   * each run, the schedule's phase random: no run stages the rejected answer, none promotes it.
+   */
+  @ParameterizedTest
+  @CsvSource({"200, 5", "30, 200"})
+  void aRejectedAnswerIsNeverStagedByARacingExtraction(int runs, long period) throws Exception {
+    var staged = 0;
+    var promoted = 0;
+    for (var run = 0; run < runs; run++) {
+      var raceEngine = newEngine();
+      var race = new WorkingMemorySessions(new InMemoryDocumentStore(), raceEngine);
+      var memory =
+          MemoryChatMemoryProvider.builder()
+              .sessions(race)
+              .conversationScoped("acme", "jordan")
+              .build();
+      var listener =
+          ConversationCaptureListener.builder().chatMemory(memory).executor(Runnable::run).build();
+      var model =
+          new Scripted()
+              .then(
+                  request -> {
+                    sleep(20);
+                    return ChatResponse.builder()
+                        .aiMessage(AiMessage.from("BAD: you live in Madrid"))
+                        .build();
+                  })
+              .then(
+                  request -> {
+                    sleep(20);
+                    return ChatResponse.builder()
+                        .aiMessage(AiMessage.from("A polite answer."))
+                        .build();
+                  });
+      var assistant =
+          AiServices.builder(Assistant.class)
+              .chatModel(model)
+              .chatMemoryProvider(memory)
+              .outputGuardrails(new Reprompt())
+              .registerListeners(listener.listeners())
+              .build();
+      var stop = new AtomicBoolean();
+      var phase = ThreadLocalRandom.current().nextLong(period);
+      var extractor =
+          Thread.ofPlatform()
+              .start(
+                  () -> {
+                    sleep(phase);
+                    while (!stop.get()) {
+                      race.extractAndStage(
+                          SESSION,
+                          (messages, now) ->
+                              messages.stream()
+                                  .map(m -> ExtractedMemory.semantic("fact " + m.content()))
+                                  .toList(),
+                          Instant.now());
+                      sleep(period);
+                    }
+                  });
+      swallowing(() -> assistant.chat(ID, "Where do I live?"));
+      stop.set(true);
+      extractor.join();
+      var kept =
+          race.get(SESSION, Instant.now()).map(WorkingMemory::staged).orElse(List.of()).stream()
+              .map(MemoryRecord::content)
+              .toList();
+      if (kept.stream().anyMatch(text -> text.contains("Madrid"))) {
+        staged++;
+      }
+      race.promote(
+          SESSION,
+          EMBEDDER,
+          AdmissionSettings.defaults(),
+          MemoryGovernor.none(),
+          Instant.now(),
+          true);
+      if (longTerm(raceEngine).stream().anyMatch(text -> text.contains("Madrid"))) {
+        promoted++;
+      }
+      raceEngine.close();
+    }
+
+    System.out.println(
+        "X1b period=" + period + "ms runs=" + runs + " staged=" + staged + " promoted=" + promoted);
+    assertThat(staged).isZero();
+    assertThat(promoted).isZero();
+  }
+
+  /**
+   * O1b: a process that stops between the guardrail's rejection and the invocation's outcome (a
+   * fresh provider over the same store, read at the error event) never shows or offers the answer.
+   */
+  @Test
+  void aRestartBeforeTheOutcomeNeverSeesTheRejectedAnswer() {
+    Assumptions.assumeTrue(removalSupported(), "output guardrails remove messages from 1.17.0");
+    var memory = provider(0);
+    var chat = memory.get(ID);
+    chat.add(UserMessage.from("q0"));
+    chat.add(AiMessage.from("a0"));
+    var restartSaw = new AtomicReference<List<String>>();
+    var restartOffered = new AtomicReference<List<String>>();
+    AiServiceErrorListener restart =
+        new AiServiceErrorListener() {
+          @Override
+          public void onEvent(AiServiceErrorEvent event) {
+            var fresh =
+                MemoryChatMemoryProvider.builder()
+                    .sessions(sessions)
+                    .conversationScoped("acme", "jordan")
+                    .clock(clock)
+                    .build();
+            restartSaw.set(fresh.get(ID).messages().stream().map(ChatMessages::textOf).toList());
+            restartOffered.set(extract());
+          }
+        };
+    var listeners = new ArrayList<AiServiceListener<?>>();
+    listeners.add(restart); // before the capture listener handles the outcome
+    listeners.addAll(capture(memory).listeners());
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(new Scripted().answer("BAD answer"))
+            .chatMemoryProvider(memory)
+            .outputGuardrails(new RemoveBad())
+            .registerListeners(listeners)
+            .build();
+
+    swallowing(() -> assistant.chat(ID, "question A"));
+
+    assertThat(restartSaw.get()).doesNotContain("BAD answer");
+    assertThat(restartOffered.get()).doesNotContain("BAD answer");
+  }
+
+  // --- 2. A streaming guardrail's removal is its invocation's (S1) ----------------------
+
+  /**
+   * S1: a streaming invocation's output guardrail removes the rejected answer on the model's
+   * callback thread. That clear is the invocation's (it is put on the thread at its guardrail
+   * event): no turn outside its view is hidden, and extraction is still offered them.
+   */
+  @Test
+  void aStreamingGuardrailsRemovalHidesOnlyTheRejectedAnswer() throws Exception {
+    Assumptions.assumeTrue(removalSupported(), "output guardrails remove messages from 1.17.0");
+    var memory = provider(6);
+    var chat = memory.get(ID);
+    for (var i = 0; i < 6; i++) {
+      chat.add(UserMessage.from("h" + i));
+      chat.add(AiMessage.from("r" + i));
+    }
+    var done = new CountDownLatch(1);
+    StreamingChatModel bad =
+        new StreamingChatModel() {
+          @Override
+          public void doChat(ChatRequest request, StreamingChatResponseHandler handler) {
+            Thread.ofPlatform()
+                .name("http-callback")
+                .start(
+                    () -> {
+                      handler.onPartialResponse("BAD");
+                      handler.onCompleteResponse(
+                          ChatResponse.builder()
+                              .aiMessage(AiMessage.from("BAD streamed answer"))
+                              .build());
+                    });
+          }
+        };
+    var streamer =
+        AiServices.builder(Streamer.class)
+            .streamingChatModel(bad)
+            .chatMemoryProvider(memory)
+            .outputGuardrails(new RemoveBad())
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    streamer
+        .chat(ID, "streamed question")
+        .onPartialResponse(token -> {})
+        .onCompleteResponse(response -> done.countDown())
+        .onError(error -> done.countDown())
+        .start();
+    // Which callback the stream ends with differs by line; what memory holds is under test.
+    done.await(5, TimeUnit.SECONDS);
+    sleep(200);
+
+    var after = lines();
+    assertThat(after.subList(0, 12)).noneMatch(line -> line.contains("[hidden]"));
+    assertThat(after).contains("ASSISTANT [hidden] BAD streamed answer");
+    assertThat(extract()).contains("h0", "r0", "h5", "r5").doesNotContain("BAD streamed answer");
+  }
+
+  // --- 3. An attachment survives the expiry its append triggers (E1) --------------------
+
+  /**
+   * E1: a user comes back after the session's TTL and sends an image (the same one, or a new one):
+   * the append expires the old session first, then writes the attachment with the turn, and the
+   * next read and the next AI Service call work.
+   */
+  @ParameterizedTest
+  @CsvSource({"same", "new"})
+  void anImageSentAfterTheSessionExpiredIsKept(String which) {
+    var random = new java.util.Random(7);
+    var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    var data = new StringBuilder();
+    for (var i = 0; i < 100_000; i++) {
+      data.append(alphabet.charAt(random.nextInt(64)));
+    }
+    var base64 = data.toString();
+    var memory = provider(0);
+    var chat = memory.get(ID);
+    chat.add(
+        UserMessage.from(
+            TextContent.from("what is this?"), ImageContent.from(base64, "image/png")));
+    chat.add(AiMessage.from("a cat"));
+    clock.jump(Duration.ofHours(2));
+    var second = which.equals("new") ? base64.substring(1) + "A" : base64;
+
+    chat.add(
+        UserMessage.from(TextContent.from("and this?"), ImageContent.from(second, "image/png")));
+
+    var view = chat.messages();
+    var image = (ImageContent) ((UserMessage) view.getFirst()).contents().get(1);
+    assertThat(image.image().base64Data()).isEqualTo(second);
+    var next =
+        AiServices.builder(Assistant.class)
+            .chatModel(new Scripted().answer("ok"))
+            .chatMemoryProvider(memory)
+            .build();
+    assertThat(next.chat(ID, "next")).isEqualTo("ok");
+  }
+
+  // --- 4. Every turn has an id of its own (T1, T2) ---------------------------------------
+
+  /**
+   * T1a: two turns sharing a time (appended through the server's path with one timestamp). Taking
+   * one out of the view hides that one only, in either order.
+   */
+  @Test
+  void turnsSharingATimeAreHiddenOneByOne() {
+    var chat = (MemoryChatMemory) provider(0).get(ID);
+    var at = clock.instant();
+    sessions.append(
+        SESSION, MemoryMessage.of(MemoryMessage.Role.USER, "imported question", at), at);
+    sessions.append(
+        SESSION, MemoryMessage.of(MemoryMessage.Role.ASSISTANT, "imported answer", at), at);
+    chat.add(UserMessage.from("q2"));
+    chat.add(AiMessage.from("a2"));
+    var view = new ArrayList<>(chat.messages());
+    view.remove(1);
+
+    chat.set(view);
+
+    assertThat(lines())
+        .containsExactly(
+            "USER imported question",
+            "ASSISTANT [hidden] imported answer",
+            "USER q2",
+            "ASSISTANT a2");
+    var again = new ArrayList<>(chat.messages());
+    again.removeFirst();
+    chat.set(again);
+    assertThat(lines())
+        .containsExactly(
+            "USER [hidden] imported question",
+            "ASSISTANT [hidden] imported answer",
+            "USER q2",
+            "ASSISTANT a2");
+  }
+
+  /**
+   * T1b: a listener-written exchange (a service without this chat memory on the same memory id)
+   * shares one time for its question and answer; taking the answer out hides the answer only.
+   */
+  @Test
+  void aListenerWrittenExchangeSharingATimeIsHiddenOneByOne() {
+    var memory = provider(0);
+    var listener = capture(memory);
+    var chat = (MemoryChatMemory) memory.get(ID);
+    chat.add(UserMessage.from("q0"));
+    chat.add(AiMessage.from("a0"));
+    var plain =
+        AiServices.builder(Assistant.class)
+            .chatModel(new Scripted().answer("classifier says: travel"))
+            .chatMemoryProvider(
+                id -> dev.langchain4j.memory.chat.MessageWindowChatMemory.withMaxMessages(10))
+            .registerListeners(listener.listeners())
+            .build();
+    plain.chat(ID, "classify my last request");
+    var view = new ArrayList<>(chat.messages());
+    view.removeIf(m -> m instanceof AiMessage ai && "classifier says: travel".equals(ai.text()));
+
+    chat.set(view);
+
+    assertThat(lines())
+        .containsExactly(
+            "USER q0",
+            "ASSISTANT a0",
+            "USER classify my last request",
+            "ASSISTANT [hidden] classifier says: travel");
+  }
+
+  /**
+   * T1c: chat-memory adds racing server-path appends stamped before the lock produce turns that
+   * share a time; their ids never do, and hiding every chat-memory turn hides no server turn.
+   */
+  @Test
+  void racingWritersNeverShareATurnId() throws Exception {
+    var memory =
+        MemoryChatMemoryProvider.builder()
+            .sessions(sessions)
+            .conversationScoped("acme", "jordan")
+            .executor(Runnable::run)
+            .build();
+    var chat = memory.get(ID);
+    var n = 3000;
+    var go = new CountDownLatch(1);
+    var a =
+        Thread.ofPlatform()
+            .start(
+                () -> {
+                  awaitQuietly(go);
+                  for (var i = 0; i < n; i++) {
+                    chat.add(UserMessage.from("lc4j " + i));
+                  }
+                });
+    var b =
+        Thread.ofPlatform()
+            .start(
+                () -> {
+                  awaitQuietly(go);
+                  for (var i = 0; i < n; i++) {
+                    var at = Instant.now();
+                    sessions.append(
+                        SESSION, MemoryMessage.of(MemoryMessage.Role.USER, "server " + i, at), at);
+                  }
+                });
+    go.countDown();
+    a.join();
+    b.join();
+    var stored = sessions.get(SESSION, Instant.now()).orElseThrow();
+    var ids = new HashMap<String, Integer>();
+    stored.messages().forEach(m -> ids.merge(m.id(), 1, Integer::sum));
+    var times = new HashMap<Instant, Integer>();
+    stored.messages().forEach(m -> times.merge(m.createdAt(), 1, Integer::sum));
+
+    sessions.hideTurns(
+        SESSION,
+        stored.messages().stream().filter(m -> m.content().startsWith("lc4j")).toList(),
+        false,
+        Instant.now());
+
+    var after = sessions.get(SESSION, Instant.now()).orElseThrow();
+    var interfered =
+        after.messages().stream()
+            .filter(m -> m.content().startsWith("server") && after.isHidden(m))
+            .count();
+    System.out.println(
+        "T1c turns="
+            + stored.messages().size()
+            + " sharingATime="
+            + times.values().stream().filter(c -> c > 1).mapToInt(Integer::intValue).sum()
+            + " sharingAnId="
+            + ids.values().stream().filter(c -> c > 1).count()
+            + " serverTurnsHidden="
+            + interfered);
+    assertThat(stored.messages()).hasSize(2 * n);
+    assertThat(ids.values()).allMatch(count -> count == 1);
+    assertThat(interfered).isZero();
+  }
+
+  private static void awaitQuietly(CountDownLatch latch) {
+    try {
+      latch.await();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  /**
+   * T2: a hidden turn's mark goes with it when compaction folds it, so a turn later written with
+   * the same time (a restore through the server's path) is not hidden on arrival.
+   */
+  @Test
+  void aMarkGoesWithItsTurnWhenCompactionFoldsIt() {
+    var chat = (MemoryChatMemory) provider(0).get(ID);
+    chat.add(UserMessage.from("q0"));
+    chat.add(AiMessage.from("a0 rejected"));
+    for (var i = 1; i <= 2; i++) {
+      chat.add(UserMessage.from("q" + i));
+      chat.add(AiMessage.from("a" + i));
+    }
+    var view = new ArrayList<>(chat.messages());
+    view.remove(1);
+    chat.set(view);
+    var hiddenTurn = sessions.get(SESSION, clock.instant()).orElseThrow().messages().get(1);
+    extract();
+    sessions.update(SESSION, clock.instant(), m -> m.withMaxTokens(1));
+    assertThat(sessions.compact(SESSION, (texts, instruction) -> "summary", 2, clock.instant()))
+        .isPositive();
+
+    var compacted = sessions.get(SESSION, clock.instant()).orElseThrow();
+    assertThat(compacted.data()).doesNotContainKey(WorkingMemory.hiddenKey(hiddenTurn));
+    sessions.append(
+        SESSION,
+        MemoryMessage.of(MemoryMessage.Role.USER, "restored turn", hiddenTurn.createdAt()),
+        clock.instant());
+    assertThat(lines()).contains("USER restored turn");
+    assertThat(extract()).contains("restored turn");
+  }
+
+  // --- 5. An invocation with no outcome never captures a later call (O1) ----------------
+
+  /**
+   * O1: a streaming call started with {@code ignoreErrors()} whose stream fails reports no outcome
+   * below LangChain4j 1.23.0. Its invocation leaves the caller's thread once its request is built,
+   * so the application's own {@code clear()} there later is a direct clear, seen by every thread.
+   */
+  @Test
+  void anInvocationWithNoOutcomeNeverSwallowsALaterClear() throws Exception {
+    var memory = provider(0);
+    var chat = memory.get(ID);
+    chat.add(UserMessage.from("q0"));
+    chat.add(AiMessage.from("a0"));
+    var failed = new CountDownLatch(1);
+    StreamingChatModel dying =
+        new StreamingChatModel() {
+          @Override
+          public void doChat(ChatRequest request, StreamingChatResponseHandler handler) {
+            Thread.ofPlatform()
+                .start(
+                    () -> {
+                      handler.onError(new RuntimeException("connection reset"));
+                      failed.countDown();
+                    });
+          }
+        };
+    var streamer =
+        AiServices.builder(Streamer.class)
+            .streamingChatModel(dying)
+            .chatMemoryProvider(memory)
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    streamer
+        .chat(ID, "streamed question")
+        .onPartialResponse(token -> {})
+        .onCompleteResponse(response -> {})
+        .ignoreErrors()
+        .start();
+    assertThat(failed.await(5, TimeUnit.SECONDS)).isTrue();
+    sleep(200);
+    assertThat(memory.turns().onThisThread()).isEmpty();
+
+    chat.messages();
+    chat.clear();
+
+    var otherThread = new ArrayList<List<ChatMessage>>();
+    Thread.ofPlatform().start(() -> otherThread.add(chat.messages())).join();
+    assertThat(chat.messages()).isEmpty();
+    assertThat(otherThread.getFirst()).isEmpty();
+    assertThat(lines()).allMatch(line -> line.contains("[hidden]"));
+  }
+
+  // --- 6. A copying wrapper on add is reported (G1a) ------------------------------------
+
+  /**
+   * G1a: a wrapper that copies the answer on its way into the memory defeats hiding it when it is
+   * rejected (the turn cannot be named); it is counted and reported once, not silent.
+   */
+  @Test
+  void aWrapperThatCopiesOnAddIsReported() {
+    var memory = provider(0);
+    ChatMemoryProvider copyingOnAdd =
+        id -> {
+          var inner = memory.get(id);
+          return new ChatMemory() {
+            @Override
+            public Object id() {
+              return inner.id();
+            }
+
+            @Override
+            public void add(ChatMessage message) {
+              inner.add(
+                  message instanceof AiMessage ai && !ai.hasToolExecutionRequests()
+                      ? AiMessage.from(ai.text())
+                      : message);
+            }
+
+            @Override
+            public List<ChatMessage> messages() {
+              return inner.messages();
+            }
+
+            @Override
+            public void clear() {
+              inner.clear();
+            }
+          };
+        };
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(new Scripted().answer("BAD one").answer("A polite answer."))
+            .chatMemoryProvider(copyingOnAdd)
+            .outputGuardrails(new Reprompt())
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    assistant.chat(ID, "Hello there.");
+
+    assertThat(memory.copiedMessages()).isPositive();
+    assertThat(warnings).filteredOn(w -> w.contains("copies messages")).hasSize(1);
+    assertThat(warnings)
+        .filteredOn(w -> w.contains("copies messages"))
+        .allMatch(w -> w.contains("rejected answer"));
+  }
+}

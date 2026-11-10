@@ -93,6 +93,16 @@ final class InvocationTurns {
     final String question;
     final boolean onThread;
     final Thread thread;
+
+    /** A streaming invocation (its method returns a {@code TokenStream}). */
+    final boolean streaming;
+
+    /** When it started, for the staleness bound ({@link #STALE_AFTER}). */
+    final long startedNanos = System.nanoTime();
+
+    /** Other threads it was put on: a streaming guardrail's callback thread ({@link #adopt}). */
+    final List<Thread> adopted = new ArrayList<>();
+
     final List<String> rewrites = new ArrayList<>();
     final List<MemoryMessage> added = new ArrayList<>();
     boolean refused;
@@ -115,12 +125,19 @@ final class InvocationTurns {
      */
     final List<MemoryMessage> rejected = new ArrayList<>();
 
-    Entry(UUID id, MemoryScope scope, String question, boolean onThread, Thread thread) {
+    Entry(
+        UUID id,
+        MemoryScope scope,
+        String question,
+        boolean onThread,
+        Thread thread,
+        boolean streaming) {
       this.id = id;
       this.scope = scope;
       this.question = question;
       this.onThread = onThread;
       this.thread = thread;
+      this.streaming = streaming;
     }
 
     /** The question as an input guardrail left it: its last rewrite, else the question. */
@@ -158,6 +175,15 @@ final class InvocationTurns {
   private final LinkedHashMap<UUID, Entry> tracked = new LinkedHashMap<>();
 
   private final AtomicLong forgotten = new AtomicLong();
+  private final AtomicLong stale = new AtomicLong();
+
+  /**
+   * How long an invocation may run without an outcome before it is settled as stale: a stream
+   * started with {@code ignoreErrors()} below LangChain4j 1.23.0 reports no failure to any
+   * listener, so its outcome may never come.
+   */
+  static final java.time.Duration STALE_AFTER = java.time.Duration.ofMinutes(30);
+
   private final AtomicLong unattributed = new AtomicLong();
   private final AtomicLong unattributedTurns = new AtomicLong();
 
@@ -166,7 +192,26 @@ final class InvocationTurns {
    * one known to add its question off this thread, which is then not pushed.
    */
   synchronized void started(MemoryScope scope, UUID id, String question, boolean onThread) {
-    var entry = new Entry(id, scope, question, onThread, Thread.currentThread());
+    started(scope, id, question, onThread, false);
+  }
+
+  /**
+   * As {@link #started(MemoryScope, UUID, String, boolean)}, for a streaming invocation when {@code
+   * streaming}. Invocations running longer than {@link #STALE_AFTER} without an outcome are settled
+   * as stale first, and counted ({@link #stale()}).
+   */
+  synchronized void started(
+      MemoryScope scope, UUID id, String question, boolean onThread, boolean streaming) {
+    var now = System.nanoTime();
+    for (var it = tracked.values().iterator(); it.hasNext(); ) {
+      var old = it.next();
+      if (now - old.startedNanos > STALE_AFTER.toNanos()) {
+        it.remove();
+        unstack(old);
+        stale.incrementAndGet();
+      }
+    }
+    var entry = new Entry(id, scope, question, onThread, Thread.currentThread(), streaming);
     tracked.put(id, entry);
     var oldest = tracked.values().iterator();
     while (tracked.size() > LIMIT) {
@@ -260,8 +305,48 @@ final class InvocationTurns {
    */
   synchronized void requestIssued(UUID id) {
     var entry = tracked.get(id);
-    if (entry != null && entry.turn == null) {
-      unstack(entry);
+    if (entry != null && (entry.turn == null || entry.streaming)) {
+      leaveCallerThread(entry);
+    }
+  }
+
+  /**
+   * The invocation read its conversation to build its model request: a streaming one, which has
+   * claimed its question, leaves its caller's thread (its answer and guardrails run on the model's
+   * callback thread), so that thread's later calls are never taken for it.
+   */
+  synchronized void readForRequest(Entry entry) {
+    if (entry.streaming && entry.turn != null && Thread.currentThread() == entry.thread) {
+      leaveCallerThread(entry);
+    }
+  }
+
+  private void leaveCallerThread(Entry entry) {
+    var stack = stacks.get(entry.thread);
+    if (stack != null) {
+      stack.remove(entry);
+      if (stack.isEmpty()) {
+        stacks.remove(entry.thread);
+      }
+    }
+  }
+
+  /**
+   * An event of invocation {@code id} is being handled on this thread, which does not hold it: a
+   * streaming invocation's output guardrail runs on the model's callback thread, and removes a
+   * rejected answer there ({@code clear()} and re-adds), synchronously within the guardrail's event
+   * dispatch. The invocation is put on this thread until its outcome, so that clear is its own.
+   */
+  synchronized void adopt(UUID id) {
+    var entry = tracked.get(id);
+    if (entry == null) {
+      return;
+    }
+    var here = Thread.currentThread();
+    var stack = stacks.computeIfAbsent(here, t -> new ArrayDeque<>());
+    if (!stack.contains(entry)) {
+      stack.addLast(entry);
+      entry.adopted.add(here);
     }
   }
 
@@ -389,6 +474,62 @@ final class InvocationTurns {
     return entry == null ? null : entry.scope;
   }
 
+  /**
+   * Runs {@code body} with {@code entry} on this thread, when it is given and still tracked: an
+   * asynchronous chat-memory call made from within the invocation runs on the provider's executor.
+   */
+  void runAs(Entry entry, Runnable body) {
+    var pushed = false;
+    if (entry != null) {
+      synchronized (this) {
+        if (tracked.containsValue(entry)) {
+          var stack = stacks.computeIfAbsent(Thread.currentThread(), t -> new ArrayDeque<>());
+          if (!stack.contains(entry)) {
+            stack.addLast(entry);
+            pushed = true;
+          }
+        }
+      }
+    }
+    try {
+      body.run();
+    } finally {
+      if (pushed) {
+        synchronized (this) {
+          var stack = stacks.get(Thread.currentThread());
+          if (stack != null) {
+            stack.remove(entry);
+            if (stack.isEmpty()) {
+              stacks.remove(Thread.currentThread());
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Whether an output guardrail of the invocation rejected the answer stored as {@code turn}. */
+  synchronized boolean isRejected(Entry entry, MemoryMessage turn) {
+    return entry.rejected.stream().anyMatch(turn::isSameTurnAs);
+  }
+
+  /**
+   * Whether the invocation added, on its thread, an answer with these words: when the rejected
+   * answer's own object was never stored, a wrapper copied it on its way to the memory.
+   */
+  synchronized boolean addedAnswerWithText(UUID id, String text) {
+    var entry = tracked.get(id);
+    return entry != null
+        && entry.added.stream()
+            .anyMatch(
+                turn -> turn.role() == MemoryMessage.Role.ASSISTANT && turn.content().equals(text));
+  }
+
+  /** How many invocations were settled as stale, with no outcome after {@link #STALE_AFTER}. */
+  long stale() {
+    return stale.get();
+  }
+
   /** An output guardrail of the invocation rejected the answer stored as {@code turn}. */
   synchronized void rejected(UUID id, MemoryMessage turn) {
     var entry = tracked.get(id);
@@ -408,11 +549,15 @@ final class InvocationTurns {
   }
 
   private void unstack(Entry entry) {
-    var stack = stacks.get(entry.thread);
-    if (stack != null) {
-      stack.remove(entry);
-      if (stack.isEmpty()) {
-        stacks.remove(entry.thread);
+    var threads = new ArrayList<Thread>(entry.adopted);
+    threads.add(entry.thread);
+    for (var thread : threads) {
+      var stack = stacks.get(thread);
+      if (stack != null) {
+        stack.remove(entry);
+        if (stack.isEmpty()) {
+          stacks.remove(thread);
+        }
       }
     }
   }

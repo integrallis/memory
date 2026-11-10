@@ -39,7 +39,7 @@ final class ToolCalls {
   private ToolCalls() {}
 
   static String keyOf(MemoryMessage turn) {
-    return PREFIX + turn.createdAt();
+    return PREFIX + turn.turnId();
   }
 
   /** The data to keep for {@code message}, if any. */

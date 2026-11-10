@@ -66,6 +66,31 @@ final class AsyncServices {
     return found;
   }
 
+  /**
+   * Whether every method of that name on the invocation's interface returns LangChain4j's {@code
+   * TokenStream}: a streaming invocation, whose answer, tool rounds and guardrails run on the
+   * model's callback thread.
+   */
+  static boolean isStreaming(InvocationContext context) {
+    if (context == null || context.interfaceName() == null || context.methodName() == null) {
+      return false;
+    }
+    var type = load(context.interfaceName());
+    if (type == null) {
+      return false;
+    }
+    var found = false;
+    for (var method : type.getMethods()) {
+      if (method.getName().equals(context.methodName())) {
+        found = true;
+        if (!method.getReturnType().getName().equals("dev.langchain4j.service.TokenStream")) {
+          return false;
+        }
+      }
+    }
+    return found;
+  }
+
   static boolean isAsynchronousType(Class<?> type) {
     if (CompletionStage.class.isAssignableFrom(type)
         || Future.class.isAssignableFrom(type)

@@ -82,6 +82,9 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     // A session that leaves working memory (cleared, expired, erased) takes its views with it, so
     // no message text outlives it here.
     sessions.onSessionGone(this::forget);
+    // What is kept for a turn goes with the turn when compaction folds it.
+    sessions.registerTurnData(ToolCalls.PREFIX);
+    sessions.registerTurnData(ContentParts.PREFIX);
   }
 
   public static Builder builder() {
@@ -120,6 +123,15 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    */
   public long oversizedWindows() {
     return oversized.get();
+  }
+
+  /**
+   * How many invocations were settled as stale: running longer than {@code
+   * InvocationTurns.STALE_AFTER} (30 minutes) without an outcome, as a stream started with {@code
+   * ignoreErrors()} below LangChain4j 1.23.0 can.
+   */
+  public long staleInvocations() {
+    return turns.stale();
   }
 
   /** How many running invocations the tracking bound forgot ({@value InvocationTurns#LIMIT}). */
@@ -191,9 +203,18 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
         () -> {
           var views = existingView(scope);
           var turn = views == null ? null : views.storedAs(answer);
-          if (turn != null) {
-            turns.rejected(id, turn);
+          if (turn == null) {
+            if (turns.addedAnswerWithText(id, ChatMessages.textOf(answer))) {
+              copied(); // A wrapper copied the answer on its way in: it cannot be named.
+            }
+            return null;
           }
+          turns.rejected(id, turn);
+          // Hidden now, persisted: out of extraction and of every other reader's view at once, and
+          // what an extraction pass already staged from it is discarded. The rejecting
+          // invocation's own reads still show it until its outcome.
+          views.hid();
+          sessions.hideTurns(scope, java.util.List.of(turn), true, clock.instant());
           return null;
         });
   }
@@ -209,8 +230,9 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
       LOG.log(
           System.Logger.Level.WARNING,
           "MemoryChatMemory was handed a copy of a message it handed out: the memory is wrapped by"
-              + " something that copies messages. Failure marking needs the original instances;"
-              + " a copy is attributed to no invocation and never marked failed."
+              + " something that copies messages. Failure marking and hiding a rejected answer"
+              + " need the original instances; a copy is attributed to no invocation, never"
+              + " marked failed, and a copied rejected answer is not hidden."
               + " copiedMessages() counts these (#349). Logged once per provider.");
     }
   }

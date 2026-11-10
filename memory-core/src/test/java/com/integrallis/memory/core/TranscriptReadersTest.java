@@ -83,15 +83,16 @@ class TranscriptReadersTest {
               "session.isHidden(m)"),
           "memory-core/src/main/java/com/integrallis/memory/core/codec/WorkingMemoryCodec.java",
           new Reviewed(
-              3,
+              4,
               Kind.STORES_THE_MARK,
-              "encodes the transcript; v2 carries the failed flag per message",
+              "encodes the transcript; v2 carries the failed flag per message, v3 the turn id"
+                  + " when it is not derivable",
               "isFailed()"),
           "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
           new Reviewed(
-              13,
+              19,
               Kind.SESSION_LIFECYCLE,
-              "append, appendTurn and setSystemMessage (#349), compaction,"
+              "append, appendTurn, setSystemMessage, hideTurns and showTurn (#349), compaction,"
                   + " replaceMessages,"
                   + " extraction's commit, marking and settling;"
                   + " extraction is offered unpersistedMessages(), which excludes failed turns",
@@ -116,11 +117,12 @@ class TranscriptReadersTest {
               "request.messages()"),
           "memory-langchain4j/src/main/java/com/integrallis/memory/langchain4j/MemoryChatMemory.java",
           new Reviewed(
-              5,
+              6,
               Kind.SESSION_LIFECYCLE,
               "keeps what was stored for every turn still in the session, failed or hidden, marks"
                   + " turns hidden (never removes them), copies the session with new data, and"
-                  + " inserts a replacement after the turn it replaces (#349); the view LangChain4j"
+                  + " inserts a replacement after the turn it replaces (#349), and reads the whole transcript"
+                  + " only to show the rejecting invocation its own rejected answer; the view LangChain4j"
                   + " is shown reads contextMessages()",
               "memory.contextMessages()"),
           "demos/src/main/java/com/integrallis/memory/demos/WorkbenchScenarios.java",

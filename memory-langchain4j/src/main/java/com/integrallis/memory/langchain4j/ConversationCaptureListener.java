@@ -448,7 +448,8 @@ public final class ConversationCaptureListener {
             scopeOf(memoryIdOf(event)),
             id,
             userText(event.userMessage()),
-            !AsyncServices.isAsynchronous(event.invocationContext()));
+            !AsyncServices.isAsynchronous(event.invocationContext()),
+            AsyncServices.isStreaming(event.invocationContext()));
       }
     } catch (RuntimeException failure) {
       failed(failure);
@@ -492,6 +493,9 @@ public final class ConversationCaptureListener {
           || request.responseFromLLM() == null) {
         return;
       }
+      // A streaming invocation's guardrail runs here, on the model's callback thread, and removes
+      // the answer on it synchronously: the invocation is put on this thread until its outcome.
+      turns.adopt(id);
       memory.rejected(id, request.responseFromLLM().aiMessage());
     } catch (RuntimeException failure) {
       failed(failure);

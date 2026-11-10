@@ -66,7 +66,7 @@ public record WorkingMemory(
     if (scope.sessionId().isEmpty()) {
       throw new IllegalArgumentException("working memory requires a session id on its scope");
     }
-    messages = List.copyOf(messages);
+    messages = List.copyOf(withTurnIds(messages));
     staged = List.copyOf(staged);
     data = Map.copyOf(data);
     Objects.requireNonNull(summary, "summary");
@@ -82,6 +82,61 @@ public record WorkingMemory(
             "staged memory " + record.id() + " belongs to another segment");
       }
     }
+  }
+
+  /**
+   * The messages, each with a turn id (#349): one already given is kept; a message without one gets
+   * its time ({@code createdAt.toString()}), or its time and {@code #2}, {@code #3}, ... when
+   * another turn of the session already has that id. Deterministic, so a session stored before
+   * turns had ids reads back with the ids its time-keyed data already used; unique, so two turns
+   * sharing a time never share a mark.
+   */
+  private static List<MemoryMessage> withTurnIds(List<MemoryMessage> messages) {
+    var copy = List.copyOf(messages);
+    if (copy.stream().allMatch(message -> message.id() != null)) {
+      return copy;
+    }
+    var taken = new java.util.HashSet<String>();
+    for (var message : copy) {
+      if (message.id() != null) {
+        taken.add(message.id());
+      }
+    }
+    var out = new java.util.ArrayList<MemoryMessage>(copy.size());
+    for (var message : copy) {
+      if (message.id() != null) {
+        out.add(message);
+        continue;
+      }
+      var base = message.createdAt().toString();
+      var id = base;
+      for (var n = 2; taken.contains(id); n++) {
+        id = base + "#" + n;
+      }
+      taken.add(id);
+      out.add(message.withId(id));
+    }
+    return List.copyOf(out);
+  }
+
+  /**
+   * Whether every turn's id is the one {@link #withTurnIds} would derive for the same turns without
+   * ids: then a store need not keep the ids, since reading derives them again.
+   */
+  public static boolean turnIdsAreDerived(List<MemoryMessage> messages) {
+    var stripped = messages.stream().map(message -> message.withId(null)).toList();
+    var derived = withTurnIds(stripped);
+    for (var i = 0; i < messages.size(); i++) {
+      if (!derived.get(i).id().equals(messages.get(i).turnId())) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** The session-data key that marks {@code message} hidden ({@link #HIDDEN_PREFIX}). */
+  public static String hiddenKey(MemoryMessage message) {
+    return HIDDEN_PREFIX + message.turnId();
   }
 
   /** A fresh, empty session at {@code at}. */
@@ -243,14 +298,14 @@ public record WorkingMemory(
    * a chat memory's {@code clear()}). A hidden turn stays in the transcript, for erasure and audit,
    * and is treated as a failed one is: out of {@link #contextMessages()} and {@link
    * #unpersistedMessages()}, so neither handed back to a model nor extracted; compaction may fold
-   * it, and leaves it out of the summary. The mark names a turn by its time, so it is for sessions
-   * whose turn times are unique, as {@code WorkingMemorySessions.appendTurn} keeps them.
+   * it, and leaves it out of the summary. The mark names a turn by its id ({@link
+   * MemoryMessage#id()}), unique in the session, so two turns sharing a time never share it.
    */
   public static final String HIDDEN_PREFIX = "wm.hidden:";
 
   /** Whether {@code message} is marked hidden in this session's data ({@link #HIDDEN_PREFIX}). */
   public boolean isHidden(MemoryMessage message) {
-    return data.containsKey(HIDDEN_PREFIX + message.createdAt());
+    return data.containsKey(hiddenKey(message));
   }
 
   /**

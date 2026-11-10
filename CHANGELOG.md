@@ -204,10 +204,46 @@ claimed. `PORTING.md` records what has been ported from the reference system and
       handed back to a model nor extracted; compaction may fold them and leaves them out of its
       summary. memory-server's session response marks each turn `hidden`.
       `TranscriptReadersTest` reviews hidden turns with failed ones.
-    - An answer an output guardrail rejected is hidden at its invocation's outcome, whatever the
-      outcome, found by the identity of the message LangChain4j added (the
-      `OutputGuardrailExecutedEvent` carries it). LangChain4j keeps a rejected answer in the chat
-      memory when the reprompt that follows succeeds; it is now never extracted.
+    - An answer an output guardrail rejected is hidden the moment it is rejected, found by the
+      identity of the message LangChain4j added (the `OutputGuardrailExecutedEvent` carries it),
+      and the mark is persisted then: it is out of extraction, of every other reader's view and of
+      a restarted process's view at once, and what an extraction pass already staged from it is
+      discarded (`Discard.HIDDEN_TURN`, `Discards.stagedHiddenTurn`, memory-server's
+      `sessionStagedHiddenTurn`), as a failed turn's is. Only the rejecting invocation's own reads
+      show it until its outcome, as LangChain4j's reprompt and its removal by position expect.
+      LangChain4j keeps a rejected answer in the chat memory when the reprompt that follows
+      succeeds; it is now never extracted. An extraction pass that was offered a turn which is
+      failed or hidden by the time the pass commits stages nothing, and its other turns stay
+      unconsumed. A wrapper that copies the answer on its way into the memory defeats this, and is
+      counted and reported once.
+    - Every turn has an id (`MemoryMessage.id()`, `turnId()`), assigned when a session holds it:
+      unique in the session and stable. A turn appended without one gets its time, or its time and
+      `#2`, `#3`... when another turn of the session has that id, so sessions stored before ids
+      read back with the ids their time-keyed data already used; the codec writes ids (format
+      `v3`) only when they are no longer derivable. Every mark is keyed on the id: hidden marks,
+      the adapter's tool calls and content parts, and `EXTRACTED_FROM` (which still matches the
+      earlier role-time-words digest). Two turns sharing a time never share a mark.
+      `MemoryMessage.equals` does not compare ids; `isSameTurnAs` compares them when both turns have
+      one. Compaction removes a folded turn's marks with it (`WorkingMemorySessions.registerTurnData`
+      names the prefixes; the hidden mark is registered already).
+    - New core API: `WorkingMemorySessions.hideTurns(session, turns, withdraw, now)` and
+      `showTurn`. A chat memory's clear hides without withdrawing (what was staged from the turns
+      stays); a rejected answer is withdrawn.
+    - A streaming invocation's output guardrail runs on the model's callback thread and removes a
+      rejected answer there, synchronously within the guardrail's event dispatch
+      (`AiServiceStreamingResponseHandler` 1.17.2 `:289-292`/`:427`, 1.23.0 `:498`; the event is
+      fired by `AbstractGuardrailExecutor` 1.17.2 `:123`, 1.23.0 `:127`): the invocation is put on
+      that thread at its guardrail event until its outcome, so the removal's clear is its own and
+      no turn outside its view is hidden. The asynchronous chat-memory methods carry the calling
+      thread's invocation to the executor.
+    - A streaming invocation leaves its caller's thread once its model request is built (or at
+      the request-issued event, 1.17.0+), so a later call on that thread, such as the application's
+      own `clear()`, is never taken for it when its outcome never comes (a stream started with
+      `ignoreErrors()` below 1.23.0). Invocations without an outcome after 30 minutes are settled
+      as stale and counted (`MemoryChatMemoryProvider.staleInvocations()`).
+    - A message's large parts are written as attachments in the append's own step, after it has
+      expired a lapsed session, so an image sent after the session's TTL is never left pointing at
+      an attachment the expiry deleted.
     - `clear()` inside an invocation (an output guardrail reading, clearing and adding back what
       it keeps) records that the invocation cleared the view it last read and stores nothing;
       objects of that view added back are kept by identity; at the invocation's outcome, reported

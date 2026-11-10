@@ -18,9 +18,9 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 100 tests, 10 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 105 tests, 3 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 141 tests (both capture modes) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 114 tests, 12 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 119 tests, 3 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 155 tests (both capture modes) |
 
 On the two older LangChain4j lines one test is skipped: it exercises an asynchronous AI service,
 which only the newest line in the matrix offers. On the oldest line two more are skipped, the
@@ -126,11 +126,26 @@ neither handed back to a model nor extracted; compaction may fold it and leaves 
 summary; memory-server's session response marks it `hidden`.
 
 - **A rejected answer.** When an output guardrail rejects an answer (the `OutputGuardrailExecutedEvent`
-  carries the message LangChain4j added, so the turn is found by identity), the answer is hidden at
-  the invocation's outcome, whatever the outcome. LangChain4j keeps the rejected answer in the chat
-  memory when the reprompt that follows succeeds (`OutputGuardrailExecutor` 1.17.2 `:80-96`), and
-  stores the accepted answer nowhere; the rejected one is now never extracted. Until the outcome
-  the invocation's own reads still show it, as LangChain4j's reprompt and removal expect.
+  carries the message LangChain4j added, so the turn is found by identity), the answer is hidden
+  at that moment and the mark persisted: it is out of extraction, of every other reader's view and
+  of a restarted process's view at once, and whatever an extraction pass already staged from it is
+  discarded as `HIDDEN_TURN`, as a failed turn's is. Only the rejecting invocation's own reads
+  still show it until its outcome, as LangChain4j's reprompt and its removal by position expect.
+  LangChain4j keeps the rejected answer in the chat memory when the reprompt that follows succeeds
+  (`OutputGuardrailExecutor` 1.17.2 `:80-96`), and stores the accepted answer nowhere. Hiding a
+  rejected answer needs the message object LangChain4j added: a wrapper that copies it on its way
+  into the memory defeats it, and is counted (`copiedMessages()`) and reported once.
+- **Streaming.** A streaming invocation's output guardrail runs on the model's callback thread and
+  removes a rejected answer there, synchronously within the guardrail's event dispatch
+  (`AiServiceStreamingResponseHandler` 1.17.2 `:289-292` and `:427`, 1.23.0 `:498`; the event from
+  `AbstractGuardrailExecutor` 1.17.2 `:123`, 1.23.0 `:127`). The invocation is put on that thread
+  at its guardrail event until its outcome, so the removal's clear is its own. A streaming
+  invocation leaves its caller's thread once its request is built, so a later call there is never
+  taken for it if its outcome never comes; invocations without an outcome after 30 minutes are
+  settled as stale (`staleInvocations()`).
+- **Turn ids.** Every turn has an id, unique in its session and stable, and every mark is keyed on
+  it (hidden marks, tool calls, content parts, what extraction staged from a turn), so two turns
+  sharing a time never share a mark; compaction removes a folded turn's marks with it.
 
 - **`clear()` inside an invocation** (the capture listener puts the invocation on its thread, so
   the memory knows it) records that the invocation cleared the view it last read, and stores

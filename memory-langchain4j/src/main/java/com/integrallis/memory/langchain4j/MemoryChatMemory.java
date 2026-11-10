@@ -216,6 +216,22 @@ public final class MemoryChatMemory implements ChatMemory {
     append(message, now);
   }
 
+  /**
+   * A user message's kept parts; refuses a part that cannot be rebuilt. Data to keep as attachments
+   * is collected in {@code attachments}, for the caller to write in its own step.
+   */
+  private static Optional<String> encodeParts(ChatMessage message, List<String> attachments) {
+    if (!(message instanceof UserMessage user)) {
+      return Optional.empty();
+    }
+    return ContentParts.encode(
+        user,
+        data -> {
+          attachments.add(data);
+          return WorkingMemorySessions.attachmentId(data);
+        });
+  }
+
   private static boolean isSummaryNote(ChatMessage message) {
     return message instanceof SystemMessage system
         && system.text() != null
@@ -263,13 +279,22 @@ public final class MemoryChatMemory implements ChatMemory {
       sessions().setSystemMessage(scope, turn, now);
       return;
     }
-    var parts =
-        message instanceof UserMessage user
-            ? ContentParts.encode(user, data -> sessions().putAttachment(scope, data))
-            : Optional.<String>empty();
+    var attachments = new ArrayList<String>();
+    var parts = encodeParts(message, attachments);
     var tools = ToolCalls.encode(message);
+    // The attachments are written in the append's own step, after it has expired a lapsed session
+    // (whose discard deletes that session's attachments), so the turn never refers to a deleted
+    // one.
     var stored =
-        sessions().appendTurn(scope, turn, now, (s, memory) -> dataWith(memory, s, tools, parts));
+        sessions()
+            .appendTurn(
+                scope,
+                turn,
+                now,
+                (s, memory) -> {
+                  attachments.forEach(data -> sessions().putAttachment(scope, data));
+                  return dataWith(memory, s, tools, parts);
+                });
     views().stored(message, stored);
     if (stored.role() == MemoryMessage.Role.USER) {
       turns().claimQuestion(scope, stored);
@@ -294,7 +319,7 @@ public final class MemoryChatMemory implements ChatMemory {
   private static LinkedHashMap<String, String> pruned(WorkingMemory memory) {
     var present = new HashSet<String>();
     for (var turn : memory.messages()) {
-      present.add(turn.createdAt().toString());
+      present.add(turn.turnId());
     }
     var next = new LinkedHashMap<String, String>();
     for (var entry : memory.data().entrySet()) {
@@ -307,7 +332,7 @@ public final class MemoryChatMemory implements ChatMemory {
     return next;
   }
 
-  /** The turn time a data key is kept for, or null for a key that is not this memory's. */
+  /** The turn id a data key is kept for, or null for a key that is not this memory's. */
   private static String keptFor(String key) {
     for (var prefix : List.of(ToolCalls.PREFIX, ContentParts.PREFIX, HIDDEN)) {
       if (key.startsWith(prefix)) {
@@ -318,14 +343,6 @@ public final class MemoryChatMemory implements ChatMemory {
   }
 
   // --- hiding --------------------------------------------------------------------
-
-  private static String hiddenKey(MemoryMessage turn) {
-    return HIDDEN + turn.createdAt();
-  }
-
-  private static boolean hidden(Map<String, String> data, MemoryMessage turn) {
-    return data.containsKey(hiddenKey(turn));
-  }
 
   /** Hides these turns from LangChain4j's views; nothing is removed. */
   static void hide(
@@ -344,21 +361,7 @@ public final class MemoryChatMemory implements ChatMemory {
           if (views != null) {
             views.hid();
           }
-          return sessions.update(
-              scope,
-              now,
-              memory -> {
-                var data = pruned(memory);
-                var changed = false;
-                for (var stored : memory.messages()) {
-                  if (stored.role() != MemoryMessage.Role.SYSTEM
-                      && turns.stream().anyMatch(stored::isSameTurnAs)
-                      && data.put(hiddenKey(stored), "1") == null) {
-                    changed = true;
-                  }
-                }
-                return changed ? withData(memory, data) : memory;
-              });
+          return sessions.hideTurns(scope, turns, false, now);
         });
   }
 
@@ -379,18 +382,11 @@ public final class MemoryChatMemory implements ChatMemory {
     if (turn == null || (view != null && view.hides == views().hides())) {
       return;
     }
-    sessions()
-        .update(
-            scope,
-            now,
-            memory -> {
-              if (!hidden(memory.data(), turn)) {
-                return memory;
-              }
-              var data = new LinkedHashMap<>(memory.data());
-              data.remove(hiddenKey(turn));
-              return withData(memory, data);
-            });
+    var entry = turns().innermost(scope);
+    if (entry != null && turns().isRejected(entry, turn)) {
+      return; // An answer this invocation's guardrail rejected is never shown again by it.
+    }
+    sessions().showTurn(scope, turn, now);
   }
 
   private static WorkingMemory withData(WorkingMemory memory, Map<String, String> data) {
@@ -421,9 +417,17 @@ public final class MemoryChatMemory implements ChatMemory {
     if (session.isPresent()) {
       var memory = session.get();
       var data = memory.data();
+      var context = new HashSet<String>();
+      memory.contextMessages().forEach(turn -> context.add(turn.turnId()));
       var visible = new ArrayList<MemoryMessage>();
-      for (var turn : memory.contextMessages()) {
-        if (!hidden(data, turn) && pending.stream().noneMatch(turn::isSameTurnAs)) {
+      for (var turn : memory.messages()) {
+        var shown =
+            context.contains(turn.turnId()) && pending.stream().noneMatch(turn::isSameTurnAs);
+        // An answer this invocation's guardrail rejected is hidden from everyone else at once;
+        // the invocation's own reads still show it until its outcome, as LangChain4j's reprompt and
+        // its removal by position expect.
+        var rejected = entry != null && !turn.isFailed() && turns().isRejected(entry, turn);
+        if (shown || rejected) {
           visible.add(turn);
         }
       }
@@ -450,6 +454,10 @@ public final class MemoryChatMemory implements ChatMemory {
     views().register(view);
     if (entry != null) {
       turns().viewed(entry, view);
+      // A streaming invocation's model request is built from this read; the rest of it (its answer,
+      // its tool rounds, its guardrails) runs on the model's callback thread, so it leaves the
+      // caller's thread now, and a later call on that thread is never taken for it.
+      turns().readForRequest(entry);
     }
     return new ArrayList<>(view.messages);
   }
@@ -669,10 +677,8 @@ public final class MemoryChatMemory implements ChatMemory {
 
   /** Stores {@code message} right after the (hidden) turn it replaces, with a time of its own. */
   private void insertAfter(MemoryMessage replaced, ChatMessage message, Instant now) {
-    var parts =
-        message instanceof UserMessage user
-            ? ContentParts.encode(user, data -> sessions().putAttachment(scope, data))
-            : Optional.<String>empty();
+    var attachments = new ArrayList<String>();
+    var parts = encodeParts(message, attachments);
     var tools = ToolCalls.encode(message);
     var stored = new MemoryMessage[1];
     sessions()
@@ -680,6 +686,7 @@ public final class MemoryChatMemory implements ChatMemory {
             scope,
             now,
             memory -> {
+              attachments.forEach(data -> sessions().putAttachment(scope, data));
               var list = new ArrayList<>(memory.messages());
               var at = list.size();
               var times = new HashSet<Instant>();
@@ -693,9 +700,9 @@ public final class MemoryChatMemory implements ChatMemory {
               while (times.contains(time)) {
                 time = time.plusNanos(1);
               }
-              stored[0] = ChatMessages.toTurn(message, time);
-              list.add(Math.min(at, list.size()), stored[0]);
+              list.add(Math.min(at, list.size()), ChatMessages.toTurn(message, time));
               var next = memory.withMessages(list);
+              stored[0] = next.messages().get(Math.min(at, list.size() - 1));
               return withData(next, dataWith(next, stored[0], tools, parts));
             });
     if (stored[0] == null) {
@@ -711,20 +718,35 @@ public final class MemoryChatMemory implements ChatMemory {
 
   // --- asynchronous ----------------------------------------------------------------
 
-  /** {@link #add(ChatMessage)} for each message, on the provider's executor (1.20.0+). */
+  /**
+   * {@link #add(ChatMessage)} for each message, on the provider's executor (1.20.0+). An invocation
+   * on the calling thread is carried to the executor for the call, as the asynchronous methods are
+   * called from within its guardrail's continuation.
+   */
   public CompletableFuture<Void> addAsync(List<ChatMessage> messages) {
     var copy = List.copyOf(Objects.requireNonNull(messages, "messages"));
-    return CompletableFuture.runAsync(() -> copy.forEach(this::add), provider.executor());
+    var entry = turns().innermost(scope);
+    return CompletableFuture.runAsync(
+        () -> turns().runAs(entry, () -> copy.forEach(this::add)), provider.executor());
   }
 
-  /** {@link #set(Iterable)} on the provider's executor (1.20.0+). */
+  /** {@link #set(Iterable)} on the provider's executor (1.20.0+), as {@link #addAsync} does. */
   public CompletableFuture<Void> setAsync(List<ChatMessage> messages) {
     var copy = List.copyOf(Objects.requireNonNull(messages, "messages"));
-    return CompletableFuture.runAsync(() -> set(copy), provider.executor());
+    var entry = turns().innermost(scope);
+    return CompletableFuture.runAsync(
+        () -> turns().runAs(entry, () -> set(copy)), provider.executor());
   }
 
-  /** {@link #messages()} on the provider's executor (1.20.0+). */
+  /** {@link #messages()} on the provider's executor (1.20.0+), as {@link #addAsync} does. */
   public CompletableFuture<List<ChatMessage>> messagesAsync() {
-    return CompletableFuture.supplyAsync(() -> messages(), provider.executor());
+    var entry = turns().innermost(scope);
+    return CompletableFuture.supplyAsync(
+        () -> {
+          var out = new ArrayList<ChatMessage>();
+          turns().runAs(entry, () -> out.addAll(messages()));
+          return (List<ChatMessage>) out;
+        },
+        provider.executor());
   }
 }

@@ -61,7 +61,7 @@ final class ContentParts {
   private ContentParts() {}
 
   static String keyOf(MemoryMessage turn) {
-    return PREFIX + turn.createdAt();
+    return PREFIX + turn.turnId();
   }
 
   /**
