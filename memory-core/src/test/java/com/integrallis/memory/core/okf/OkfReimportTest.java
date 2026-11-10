@@ -510,4 +510,75 @@ class OkfReimportTest {
 
     assertThat(file).contains("notes: |\n  one\n\n  - two\n");
   }
+
+  // ---- round 4, HIGH-A: rule (c) keeps its date clause on a changed-content re-import ----
+
+  /**
+   * N1: Lisbon (generated 06-20), then Porto (generated 07-10) with a never-carried check dated
+   * 06-25. The check is older than Porto's text, so it did not check Porto: the owner's rule (c)
+   * drops it when a re-import supersedes the concept with changed content.
+   */
+  @Test
+  void n1ANeverCarriedCheckOlderThanChangedContentIsDropped() throws IOException {
+    importAt(
+        store,
+        write(
+            "type: identity\ngenerated: { by: agent:x, at: 2026-06-20T00:00:00Z }\n",
+            "Ana works in Lisbon."),
+        NOW);
+
+    var again =
+        importAt(
+            store,
+            write(
+                "type: identity\ngenerated: { by: agent:x, at: 2026-07-10T00:00:00Z }\n" + VERIFIED,
+                "Ana works in Porto."),
+            LATER);
+
+    assertThat(onlyCurrent(store).content()).isEqualTo("Ana works in Porto.");
+    assertThat(verifiers(onlyCurrent(store))).isEmpty();
+    assertThat(again.homeless().get("me"))
+        .anyMatch(
+            k ->
+                k.startsWith("verified[0] (not carried:") && k.contains("older than generated.at"));
+    assertThat(
+            com.integrallis.memory.core.types.IdentityProfile.of(store.records(SCOPE), LATER)
+                .all()
+                .getFirst()
+                .standing())
+        .isNotEqualTo(com.integrallis.memory.core.types.IdentityProfile.Standing.VALIDATED);
+  }
+
+  /** The same check dated after Porto's generated.at checked Porto, and is carried. */
+  @Test
+  void aNeverCarriedCheckNewerThanChangedContentIsCarried() throws IOException {
+    importAt(
+        store,
+        write(
+            "type: identity\ngenerated: { by: agent:x, at: 2026-06-20T00:00:00Z }\n",
+            "Ana works in Lisbon."),
+        NOW);
+
+    importAt(
+        store,
+        write(
+            "type: identity\ngenerated: { by: agent:x, at: 2026-06-24T00:00:00Z }\n" + VERIFIED,
+            "Ana works in Porto."),
+        LATER);
+
+    assertThat(verifiers(onlyCurrent(store))).containsExactly("human:ana@2026-06-25T09:00:00Z");
+  }
+
+  /** On a first import an older check is kept, as rule (c) says. */
+  @Test
+  void aFirstImportStillKeepsACheckOlderThanGeneratedAt() throws IOException {
+    importAt(
+        store,
+        write(
+            "type: identity\ngenerated: { by: agent:x, at: 2026-07-10T00:00:00Z }\n" + VERIFIED,
+            "Ana works in Porto."),
+        NOW);
+
+    assertThat(verifiers(onlyCurrent(store))).containsExactly("human:ana@2026-06-25T09:00:00Z");
+  }
 }
