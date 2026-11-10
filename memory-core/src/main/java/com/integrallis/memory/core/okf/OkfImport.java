@@ -254,15 +254,18 @@ public final class OkfImport {
     var mapped = map(concept, scope, now, vouched);
     var priors = current(all);
     var content = fingerprint(mapped.record());
-    if (!priors.isEmpty() && priors.stream().noneMatch(p -> fingerprint(p).equals(content))) {
-      // A re-import that supersedes the concept with changed content: rule (c)'s date clause.
+    var earlier = all;
+    if (!earlier.isEmpty() && earlier.stream().noneMatch(p -> fingerprint(p).equals(content))) {
+      // Changed content: no earlier reading of the concept, open or closed, says this. Judged
+      // against the whole history, so closing the previous reading first does not skip rule (c)'s
+      // date clause (#367).
       mapped =
           map(
               concept,
               scope,
               now,
               vouched.changedFrom(
-                  String.join(",", priors.stream().map(MemoryRecord::id).toList())));
+                  String.join(",", earlier.stream().map(MemoryRecord::id).toList())));
     }
     var record = mapped.record();
     // Unchanged once normalised (#367): the same content and keys, however the timestamps are
