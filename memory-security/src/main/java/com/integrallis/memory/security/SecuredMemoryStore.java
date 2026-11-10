@@ -713,12 +713,22 @@ public final class SecuredMemoryStore {
    */
   public com.integrallis.memory.api.erasure.ErasureCertificate erase(
       Principal principal, MemoryScope scope, String requestId, Instant at) {
+    return erase(principal, scope, requestId, at, true);
+  }
+
+  /**
+   * Segment erasure as {@link #erase(Principal, MemoryScope, String, Instant)}, leaving the ledger
+   * entry {@code BEGUN} when {@code complete} is false, for a caller with further stages to run
+   * before it calls {@code MemoryStore.completeErasure} (#317).
+   */
+  public com.integrallis.memory.api.erasure.ErasureCertificate erase(
+      Principal principal, MemoryScope scope, String requestId, Instant at, boolean complete) {
     requireTenant(principal, scope);
     if (!principal.canActFor(scope.scopeId())) {
       throw new AccessDeniedException(principal, "erase segment " + scope.segmentKey());
     }
     requireNotIsolatedAgent(principal, scope, "erase segment " + scope.segmentKey());
-    return store.erase(scope, requestId, at, principal.id());
+    return store.erase(scope, requestId, at, principal.id(), complete);
   }
 
   private MemoryRecord applyPiiPolicy(Principal principal, MemoryRecord candidate) {

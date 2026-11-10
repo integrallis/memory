@@ -106,9 +106,10 @@ class AdmissionJournalTest {
   @DisplayName("a failing journal never fails the admission it was describing")
   void quietSwallowsFailure() {
     AdmissionJournal broken =
-        e -> {
-          throw new IllegalStateException("audit disk full");
-        };
+        AdmissionJournal.appendOnly(
+            e -> {
+              throw new IllegalStateException("audit disk full");
+            });
 
     assertThatCode(
             () ->
@@ -233,6 +234,68 @@ class AdmissionJournalTest {
     }
   }
 
+  static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> journals() {
+    return java.util.stream.Stream.of(
+        org.junit.jupiter.params.provider.Arguments.of(
+            "inMemory",
+            (java.util.function.Function<Path, AdmissionJournal>)
+                d -> AdmissionJournal.inMemory(new ArrayList<>())),
+        org.junit.jupiter.params.provider.Arguments.of(
+            "toFile",
+            (java.util.function.Function<Path, AdmissionJournal>)
+                d -> AdmissionJournal.toFile(d.resolve("journal.ndjson"))),
+        org.junit.jupiter.params.provider.Arguments.of(
+            "quiet(inMemory)",
+            (java.util.function.Function<Path, AdmissionJournal>)
+                d -> AdmissionJournal.quiet(AdmissionJournal.inMemory(new ArrayList<>()))),
+        org.junit.jupiter.params.provider.Arguments.of(
+            "stamping(inMemory)",
+            (java.util.function.Function<Path, AdmissionJournal>)
+                d ->
+                    AdmissionJournal.stamping(
+                        AdmissionJournal.inMemory(new ArrayList<>()), scope -> 0L)),
+        org.junit.jupiter.params.provider.Arguments.of(
+            "quiet(stamping(toFile))",
+            (java.util.function.Function<Path, AdmissionJournal>)
+                d ->
+                    AdmissionJournal.quiet(
+                        AdmissionJournal.stamping(
+                            AdmissionJournal.toFile(d.resolve("journal.ndjson")), scope -> 0L))));
+  }
+
+  /**
+   * #317: every journal that can redact removes exactly the segment's entries below the epoch,
+   * EXCISED entries excepted, and nothing of another segment or of the segment's later life.
+   */
+  @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+  @org.junit.jupiter.params.provider.MethodSource("journals")
+  void redactBelowRemovesExactlyTheEntriesBelowTheEpoch(
+      String name, java.util.function.Function<Path, AdmissionJournal> open, @TempDir Path dir) {
+    var journal = open.apply(dir);
+    journal.record(forScope(0, "acme", "life-zero"));
+    journal.record(excised(1, "acme").withEpoch(1));
+    journal.record(forScope(2, "acme", "life-one").withEpoch(1));
+    journal.record(forScope(3, "acme", "life-two").withEpoch(2));
+    journal.record(forScope(4, "globex", "other-segment"));
+
+    assertThat(journal.redactBelow("acme", 2)).as(name).hasValue(2);
+
+    assertThat(journal.read().orElseThrow())
+        .as(name)
+        .extracting(entry -> entry.subject().orElse(entry.outcome().name()))
+        .containsExactly("EXCISED", "life-two", "other-segment");
+    // Removed now (in memory) or by the purge (a file journal); either way, then none is left.
+    assertThat(journal.purgeRedactions()).as(name).isPresent();
+    assertThat(journal.redactBelow("acme", 2)).as(name + " again").hasValue(0);
+  }
+
+  @Test
+  @DisplayName("none() redacts nothing successfully; appendOnly() cannot redact")
+  void noneAndAppendOnlyRedactBelow() {
+    assertThat(AdmissionJournal.none().redactBelow("acme", 5)).hasValue(0);
+    assertThat(AdmissionJournal.appendOnly(entry -> {}).redactBelow("acme", 5)).isEmpty();
+  }
+
   /** #317: the redaction and its EXCISED line are one step under the journal's lock. */
   @Test
   @DisplayName("redactAndRecord writes the EXCISED line in the same step as the redaction")
@@ -315,7 +378,7 @@ class AdmissionJournalTest {
   @Test
   @DisplayName("an append-only journal reports that it cannot redact, rather than doing nothing")
   void appendOnlyJournalCannotRedact() {
-    AdmissionJournal appendOnly = entry -> {};
+    AdmissionJournal appendOnly = AdmissionJournal.appendOnly(entry -> {});
 
     // The default has to be "cannot". "Did nothing" and "cannot" are different facts, and a caller
     // that conflates them attests to an erasure over a trail that still names the subject.
@@ -335,6 +398,11 @@ class AdmissionJournalTest {
 
           @Override
           public java.util.OptionalInt redact(String segment) {
+            throw new IllegalStateException("audit disk full");
+          }
+
+          @Override
+          public java.util.OptionalInt redactBelow(String segment, long epoch) {
             throw new IllegalStateException("audit disk full");
           }
         };

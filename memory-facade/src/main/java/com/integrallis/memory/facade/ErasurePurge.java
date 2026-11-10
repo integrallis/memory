@@ -126,6 +126,9 @@ public final class ErasurePurge implements AutoCloseable {
   private long passes;
   private int consecutiveFailures;
 
+  /** How many BEGUN entries the last pass could not roll forward. */
+  private int stuckBegun;
+
   ErasurePurge(
       MemoryStore engine,
       WorkingMemorySessions sessions,
@@ -236,11 +239,16 @@ public final class ErasurePurge implements AutoCloseable {
     try {
       var ledger = engine.erasureLedger();
       List<ErasureCertificate> pending;
+      int stuck;
       lock.writeLock().lock();
       try {
+        stuck = rollForwardFailed();
         pending = ledger.pending();
       } finally {
         lock.writeLock().unlock();
+      }
+      synchronized (this) {
+        stuckBegun = stuck;
       }
       if (pending.isEmpty()) {
         return List.of();
@@ -349,40 +357,24 @@ public final class ErasurePurge implements AutoCloseable {
     var now = clock.instant();
     var restored = 0;
     for (var entry : ledger.entries()) {
-      var segment = entry.segment();
-      var epoch = entry.segmentEpoch();
-      var found =
-          engine.eraseRestored(segment, epoch)
-              + sessions.eraseRestored(segment, epoch)
-              + engine.reRedactJournal(entry);
-      for (var store : guards) {
-        found += store.eraseRestored(entry);
-      }
       if (entry.purgeStatus() == PurgeStatus.BEGUN) {
-        // Rolled forward: the deletions are redone by epoch above, in every store, so the
-        // obligation is now an ordinary pending purge.
-        LOG.log(
-            System.Logger.Level.WARNING,
-            "erasure {0} of segment {1}/{2} had not completed its immediate step; rolled forward",
-            entry.requestId(),
-            segment.tenantId(),
-            segment.scopeId());
-        ledger.record(MemoryStore.pendingFrom(entry, entry.purgeDeadline()));
+        rollForward(entry);
         continue;
       }
-      if (found == 0) {
+      var removed = eraseBelowEpoch(entry);
+      if (removed.total() == 0) {
         continue;
       }
       restored++;
       LOG.log(
           System.Logger.Level.WARNING,
           "erasure {0}: segment {1}/{2} held {3} entries from before its erasure (epoch {4}), as a"
-              + " restored backup or a crash before its deletions would; erased them again",
+              + " restored backup would; erased them again",
           entry.requestId(),
-          segment.tenantId(),
-          segment.scopeId(),
-          found,
-          epoch);
+          entry.segment().tenantId(),
+          entry.segment().scopeId(),
+          removed.total(),
+          entry.segmentEpoch());
       // Pending again: the bytes the guard just deleted are on disk until the next pass. A
       // pending entry keeps its deadline; a purged one gets a fresh window from now.
       var deadline =
@@ -394,6 +386,76 @@ public final class ErasurePurge implements AutoCloseable {
     return restored;
   }
 
+  /** What one erasure's epoch-based deletions removed, store by store. */
+  private record Removed(long records, int sessions, java.util.OptionalInt journal, int others) {
+    long total() {
+      return records + sessions + journal.orElse(0) + others;
+    }
+  }
+
+  /** Deletes, in every store, what is stamped below the erasure's epoch. */
+  private Removed eraseBelowEpoch(ErasureCertificate entry) {
+    var segment = entry.segment();
+    var epoch = entry.segmentEpoch();
+    var records = engine.eraseRestored(segment, epoch);
+    var sessionCount = sessions.eraseRestored(segment, epoch);
+    var journal = engine.reRedactJournal(entry);
+    var others = 0;
+    for (var store : guards) {
+      others += store.eraseRestored(entry);
+    }
+    return new Removed(records, sessionCount, journal, others);
+  }
+
+  /**
+   * Completes a {@code BEGUN} erasure whose immediate step threw (#317): its deletions are redone
+   * by epoch in every store, and it is recorded {@code PENDING} with the counts of what was
+   * actually removed, so the certificate says truthfully what this step did ({@code complete} is
+   * false only if the journal could not be redacted).
+   */
+  private void rollForward(ErasureCertificate entry) {
+    var removed = eraseBelowEpoch(entry);
+    LOG.log(
+        System.Logger.Level.WARNING,
+        "erasure {0} of segment {1}/{2} had not completed its immediate step; rolled forward,"
+            + " {3} records and review items removed",
+        entry.requestId(),
+        entry.segment().tenantId(),
+        entry.segment().scopeId(),
+        removed.records());
+    engine
+        .erasureLedger()
+        .record(
+            MemoryStore.rolledForward(
+                entry, entry.purgeDeadline(), removed.records(), removed.journal()));
+  }
+
+  /**
+   * Rolls forward every {@code BEGUN} entry, under the write side of the purge lock, where no
+   * erasure is in its immediate step: any {@code BEGUN} entry then is one whose step threw. A
+   * roll-forward that throws leaves its entry {@code BEGUN}, and the scheduler retries with
+   * backoff.
+   *
+   * @return how many could not be rolled forward
+   */
+  private int rollForwardFailed() {
+    var failed = 0;
+    for (var entry : engine.erasureLedger().entries()) {
+      if (entry.purgeStatus() == PurgeStatus.BEGUN) {
+        try {
+          rollForward(entry);
+        } catch (RuntimeException failure) {
+          failed++;
+          LOG.log(
+              System.Logger.Level.ERROR,
+              "erasure " + entry.requestId() + " could not be rolled forward; it stays BEGUN",
+              failure);
+        }
+      }
+    }
+    return failed;
+  }
+
   /** Called after each erasure: a pass may now be due sooner. */
   void erased() {
     reschedule();
@@ -403,12 +465,31 @@ public final class ErasurePurge implements AutoCloseable {
     if (scheduler == null || scheduler.isShutdown()) {
       return;
     }
-    var pending = engine.erasureLedger().pending();
-    if (pending.isEmpty()) {
+    var open =
+        engine.erasureLedger().entries().stream()
+            .filter(entry -> entry.purgeStatus() != PurgeStatus.PURGED)
+            .sorted(java.util.Comparator.comparing(ErasureCertificate::purgeDeadline))
+            .toList();
+    if (open.isEmpty()) {
       return;
     }
     var now = clock.instant();
-    var due = pending.size() >= batch ? now : pending.getFirst().purgeDeadline().minus(margin);
+    var begun = open.stream().anyMatch(entry -> entry.purgeStatus() == PurgeStatus.BEGUN);
+    // A BEGUN entry is rolled forward by the next pass: due at once, unless the last pass could
+    // not, in which case the pass backs off as a failed one does.
+    var due =
+        open.size() >= batch || (begun && stuckBegun == 0)
+            ? now
+            : open.getFirst().purgeDeadline().minus(margin);
+    if (begun && stuckBegun > 0) {
+      var factor = 1L << Math.min(stuckBegun - 1, 10);
+      var wait = FIRST_RETRY.multipliedBy(factor);
+      if (wait.compareTo(LONGEST_RETRY) > 0) {
+        wait = LONGEST_RETRY;
+      }
+      var retry = now.plus(wait);
+      due = due.isBefore(retry) ? retry : due;
+    }
     schedule(due.isBefore(now) ? now : due);
   }
 

@@ -354,12 +354,17 @@ public class ErasureController {
 
   /**
    * The purge fields (#317): hidden at once, on disk until {@code purgeDeadline} at the latest.
-   * {@code purgedAt} is null while pending.
+   * {@code purgedAt} is null until purged. {@code overdue} is true when the deadline has passed and
+   * the erasure is not purged yet, a {@code BEGUN} one whose immediate step threw included.
    */
-  private static void putPurge(
+  private void putPurge(
       Map<String, Object> body, com.integrallis.memory.api.erasure.ErasureCertificate certificate) {
     body.put("purgeStatus", certificate.purgeStatus().name());
     body.put("purgeDeadline", certificate.purgeDeadline().toString());
     body.put("purgedAt", certificate.purgedAt().map(Object::toString).orElse(null));
+    body.put(
+        "overdue",
+        certificate.purgeStatus() != com.integrallis.memory.api.erasure.PurgeStatus.PURGED
+            && java.time.Instant.now().isAfter(certificate.purgeDeadline()));
   }
 }

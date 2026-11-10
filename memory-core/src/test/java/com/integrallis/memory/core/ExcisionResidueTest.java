@@ -170,7 +170,7 @@ class ExcisionResidueTest {
   void unredactableJournalIsReportedIncomplete() {
     // The default `redact` is "cannot" -- an implementation that only knows how to append. The
     // records still go; what must not happen is the caller being told the erasure was complete.
-    AdmissionJournal appendOnly = entry -> {};
+    AdmissionJournal appendOnly = AdmissionJournal.appendOnly(entry -> {});
     try (var store = store(appendOnly)) {
       store.remember(claim("c1", "asthma"), new float[] {1, 0, 0});
 
