@@ -373,7 +373,8 @@ public final class OkfExport {
    * value ({@code attester: resource: x}), so it goes back as a block (#367).
    */
   private static void verbatim(StringBuilder out, String name, String value) {
-    if (!value.contains("\n") && OkfBundle.decodeJsonString(value) != null) {
+    if (!value.contains("\n")
+        && (OkfBundle.decodeJsonString(value) != null || !value.equals(value.stripTrailing()))) {
       // A one-line value that a reader would take for a quoted string ('"C:\\new"', '""') is
       // quoted once more, so the import's reading of quoted strings gives it back unchanged.
       out.append(name).append(": ").append(Projection.quote(value)).append('\n');

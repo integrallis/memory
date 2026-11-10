@@ -298,11 +298,10 @@ public final class OkfImport {
     }
     // When a supersession must follow, the reading is admitted marked pending, and the mark is
     // cleared once the supersession is settled, so a failed write between the two is recognisable.
-    var candidate =
+    var decision =
         priors.isEmpty()
-            ? record
-            : record.withMetadata(MemoryStore.SUPERSESSION_PENDING_KEY, "okf-import");
-    var decision = store.admit(candidate, embedding, settings, d -> {}, now);
+            ? store.admit(record, embedding, settings, d -> {}, now)
+            : store.admitForSupersession(record, embedding, settings, now);
     switch (decision) {
       case AdmissionDecision.Refused refused -> {
         return new Imported(

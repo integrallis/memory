@@ -1038,6 +1038,7 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(embedding, "embedding");
     synchronized (writeLock) {
+      requireOwnedSupersessionMarker(record);
       recordConstruction(record.scope(), record.validity().recordedAt());
       write(record, embedding);
       commitIndexes();
@@ -1099,6 +1100,7 @@ public final class MemoryStore implements AutoCloseable {
     }
     String reasserted = null;
     synchronized (writeLock) {
+      requireOwnedSupersessionMarker(candidate);
       recordConstruction(candidate.scope(), now);
       decision = decide(candidate, embedding, settings, policy, now);
       // Read under the lock, so the closed reading named is the one this decision saw; and only
@@ -2094,6 +2096,7 @@ public final class MemoryStore implements AutoCloseable {
       String writerId) {
     Objects.requireNonNull(replacement, "replacement");
     synchronized (writeLock) {
+      requireOwnedSupersessionMarker(replacement);
       var current = requireCurrent(scope, id, expectedHash, replacement, now);
       // Every reason the replacement might not be stored is settled BEFORE the old version is
       // closed (#15). Closing first and admitting second left a refused replacement with the
@@ -3810,13 +3813,50 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Metadata key a caller sets on a reading it admits as the first of two writes, the second being
-   * {@link #supersedeReading} (#367): while it is present, the reading's supersession is
-   * unfinished. A write that fails between the two leaves the key behind, which is how a later run
-   * tells an orphan of its own failed write from a reading a gate decision left current on purpose,
-   * and finishes only the former. Not part of what a reading says to an OKF import's comparison.
+   * Reserved metadata key set by {@link #admitForSupersession} on the first of two writes, the
+   * second being {@link #supersedeReading} (#367): while it is present, the reading's supersession
+   * is unfinished. A write that fails between the two leaves the key behind, which is how a later
+   * run tells an orphan of its own failed write from a reading a gate decision left current on
+   * purpose, and finishes only the former. Not part of what a reading says to an OKF import's
+   * comparison.
    */
   public static final String SUPERSESSION_PENDING_KEY = "supersessionPending";
+
+  // Only explicit supersession admission can create the reserved marker. Guarded by writeLock.
+  private MemoryRecord pendingAdmission;
+
+  /**
+   * Admits a reading whose caller will finish a gated supersession under {@link #atomically}. The
+   * durable pending marker is store-owned: ordinary admit/remember and other new-record writes
+   * refuse it. A failed write leaves it for the next import; settling removes it.
+   */
+  public AdmissionDecision admitForSupersession(
+      MemoryRecord candidate, float[] embedding, AdmissionSettings settings, Instant now) {
+    Objects.requireNonNull(candidate, "candidate");
+    synchronized (writeLock) {
+      if (candidate.metadata().containsKey(SUPERSESSION_PENDING_KEY)) {
+        throw new IllegalArgumentException("reserved metadata: " + SUPERSESSION_PENDING_KEY);
+      }
+      var previous = pendingAdmission;
+      var marked = candidate.withMetadata(SUPERSESSION_PENDING_KEY, "okf-import");
+      pendingAdmission = marked;
+      try {
+        return admit(marked, embedding, settings, d -> {}, now);
+      } finally {
+        pendingAdmission = previous;
+      }
+    }
+  }
+
+  private void requireOwnedSupersessionMarker(MemoryRecord record) {
+    requireWriteLock();
+    if (record.metadata().containsKey(SUPERSESSION_PENDING_KEY)
+        && (pendingAdmission == null
+            || !record.id().equals(pendingAdmission.id())
+            || !record.scope().equals(pendingAdmission.scope()))) {
+      throw new IllegalArgumentException("reserved metadata: " + SUPERSESSION_PENDING_KEY);
+    }
+  }
 
   /**
    * Removes {@link #SUPERSESSION_PENDING_KEY} from a stored reading once its supersession is
@@ -4300,6 +4340,7 @@ public final class MemoryStore implements AutoCloseable {
   private void write(MemoryRecord record, float[] embedding) {
     requireWriteLock();
     requireDerivationWithinSegment(record);
+    requireOwnedSupersessionMarker(record);
     documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
     reindexLookups(record);
     index.upsert(record, embedding);

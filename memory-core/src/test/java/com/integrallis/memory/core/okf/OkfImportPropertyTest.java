@@ -107,8 +107,15 @@ class OkfImportPropertyTest {
 
   @Test
   void importSequencesKeepTheInvariants() throws IOException {
-    for (var c = 0; c < CASES; c++) {
+    for (var c = 0; c < Integer.getInteger("okf.property.cases", CASES); c++) {
       replay(FIRST_SEED + c);
+    }
+  }
+
+  @Test
+  void repairHistoryDoesNotMisclassifyTheNewCurrentReading() throws IOException {
+    for (long seed : new long[] {57085341L, 57086281L, 57086552L}) {
+      replay(seed);
     }
   }
 
@@ -249,12 +256,11 @@ class OkfImportPropertyTest {
         current.forEach(r -> currentIds.add(r.id()));
         var bounding =
             java.util.regex.Pattern.compile("bounded by ([^\\s;,]+)").matcher(item.detail());
-        var history = false;
+
         while (bounding.find()) {
           kept.add(bounding.group(1));
-          history = true;
         }
-        if (history || !currentIds.contains(item.recordId())) {
+        if (!currentIds.contains(item.recordId())) {
           kept.addAll(allowed);
         } else {
           kept.add(item.recordId());

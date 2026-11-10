@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **OKF supersession repair uses a reserved store marker (#367).** Ordinary admissions and direct
+  writes refuse `supersessionPending` metadata. `MemoryStore.admitForSupersession` creates the
+  marker for a deliberate two-step supersession; the import uses that path and still applies the
+  trust and write-policy gates when settling it. Single-line unknown values retain trailing
+  whitespace through export and re-import.
+
 Nothing has been released: there is no published artifact, no GitHub release and no version claim.
 The build's version (`gradle.properties`) is a development snapshot; artifacts publish to Maven
 Central with the first release (#49). Production readiness, API stability and completeness are not

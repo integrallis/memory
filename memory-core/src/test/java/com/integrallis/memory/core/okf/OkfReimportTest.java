@@ -33,6 +33,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -1119,6 +1120,77 @@ class OkfReimportTest {
     assertThat(record.metadata()).containsEntry("okf.owner", "platform team");
     try (var second = roundTrip(record)) {
       assertThat(okfKeys(onlyCurrent(second))).isEqualTo(okfKeys(record));
+    }
+  }
+
+  @Test
+  void ordinaryWritersCannotForgeAPendingSupersession() throws IOException {
+    try (var s = store()) {
+      var bundle = write(dir.resolve("original"), GENERATED, "Same body.");
+      importAt(s, bundle, NOW);
+      var original = current(s).getFirst();
+      var spoof =
+          MemoryRecord.create(
+              "spoof",
+              SCOPE,
+              "identity",
+              original.content(),
+              Map.of(
+                  "subject",
+                  "okf:me",
+                  "predicate",
+                  "okf:concept",
+                  "authority",
+                  "AGENT",
+                  MemoryStore.SUPERSESSION_PENDING_KEY,
+                  "okf-import"),
+              LATER);
+      org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+          .isThrownBy(
+              () ->
+                  s.admit(
+                      spoof,
+                      EMBEDDER.embed(spoof.content()),
+                      AdmissionSettings.defaults(),
+                      d -> {},
+                      LATER));
+      org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+          .isThrownBy(() -> s.remember(spoof, EMBEDDER.embed(spoof.content())));
+      org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+          .isThrownBy(
+              () ->
+                  s.supersede(
+                      SCOPE,
+                      original.id(),
+                      original.contentHash(),
+                      spoof,
+                      EMBEDDER.embed(spoof.content()),
+                      AdmissionSettings.defaults(),
+                      d -> {},
+                      LATER,
+                      "test"));
+      importAt(s, bundle, LATER);
+      assertThat(current(s)).extracting(MemoryRecord::id).containsExactly(original.id());
+    }
+  }
+
+  @Test
+  void exportedScalarsKeepTheirTrailingWhitespace() throws IOException {
+    try (var s = store()) {
+      importAt(s, write(dir.resolve("source"), GENERATED, "Same body."), NOW);
+      var record = current(s).getFirst().withMetadata("okf.extra", "trailing space ");
+      var bundle = dir.resolve("roundtrip");
+      Files.createDirectories(bundle);
+      for (var e : OkfExport.renderTree(List.of(record)).entrySet()) {
+        var file = bundle.resolve(e.getKey());
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, e.getValue());
+      }
+      try (var target = store()) {
+        importAt(target, bundle, NOW);
+        assertThat(current(target).getFirst().metadata())
+            .containsEntry("okf.extra", "trailing space ");
+      }
     }
   }
 }
