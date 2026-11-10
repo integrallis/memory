@@ -1,0 +1,37 @@
+# LongMemEval-S embedding job — pilot on a bench box (#289 confirmation, C5 #266)
+
+Control record, written before provisioning (`hetzner-bench-boxes` routine). It lives here rather
+than in `memory-research/research/` because this run's worktree is isolated from that checkout.
+Owner approval 2026-11-09: pilot only, project the full job, report back before any full run.
+
+```
+Purpose:                       Measure gemma-300m (ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1)
+                               embedding throughput on the job manifest, choose the parallelism, and
+                               project the full job; bring back the pilot vectors and check byte identity
+                               against the laptop caches and the laptop embedder.
+Job:                           #289 confirmation (LongMemEval-S q125-499, E130 route, prefixes none) +
+                               C5 LongMemEval-S fact leg (raw, only/fused/expand/merge:userfact + queries).
+                               Manifest: 205,220 texts to embed (289: 128,985; c5: 76,235; none shared).
+Code:                          bench/longmemeval-embed-job @ 21618f8c (EmbedJob, embed-job.sh,
+                               embed-pilot-remote.sh); payload.tgz sha256
+                               318da2e061ea446065fa46a165e1897bf578a6d2d305c694f1ebd0678971b6f2.
+Data on the box:               longmemeval-s.json (MIT) sha d6f21ea9...a3c442; derived longmemeval-s.jsonl
+                               sha df66d262...0421f59; manifest (digests + locators, no texts).
+Box:                           one cpx62 (16 shared vCPU, 32 GB), fsn1, ubuntu-24.04; USD 0.2452/h net
+                               (pricing-2026-11-09.json, bench/317-async-purge-timing-r3).
+Budget / stop condition:       pilot = 4 splits x 3.5 min timed + setup; stop and delete at 75 min of box
+                               time, or on any failure. Expected spend: 1-2 billed hours, < USD 0.50.
+Secrets on the box:            none (no API key needed).
+Identity guard:                delete only the server id recorded below, never 147840357, never another
+                               session's server.
+Evidence:                      this directory (timing, logs, summaries); vectors stay outside git.
+```
+
+## Log
+- 2026-11-10T04:18:21Z inventory before creation: 1 server (175404190 vecwidth-2026-11-10, cpx62,
+  purpose=vector-width-bisect, another session's, delete-by 2026-11-10-2359Z), 1 firewall (12014092,
+  its own), 0 volumes, 2 primary IPs (that server's), 0 floating IPs, 0 snapshots. Not touched.
+- 2026-11-10T04:19:16Z create refused before any server existed: firewall 12014418 was created, then
+  `hcloud server create` cpx62 fsn1 failed with "shared core limit exceeded (resource_limit_exceeded)":
+  the account's 16 shared vCPU are held by 175404190. Firewall 12014418 deleted at once; inventory back
+  to the 04:18 state. No spend. Waiting for the shared slot rather than substituting another type.

@@ -44,5 +44,9 @@ for split in $SPLITS; do
   job "$w" "$t" "out/held-$split" data/check-held.tsv
   i=$((i + 1))
 done
+# The embedder is vectors-core's Panama path, whose vector width follows the CPU (256 bits on the
+# AVX2 laptop). If the box offers 512, summation order can differ; this run caps it at the laptop's
+# width so the identity check can tell a width effect from anything else.
+job 4 4 out/held-4x4-maxbits256 data/check-held.tsv -Dvectors.maxBits=256
 kill $sampler
 echo "$(date -u +%FT%TZ) PILOT DONE"
