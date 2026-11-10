@@ -303,48 +303,105 @@ public final class OkfImport {
             ? record
             : record.withMetadata(MemoryStore.SUPERSESSION_PENDING_KEY, "okf-import");
     var decision = store.admit(candidate, embedding, settings, d -> {}, now);
-    if (!priors.isEmpty()
-        && (decision instanceof AdmissionDecision.Admitted
-            || decision instanceof AdmissionDecision.NearDuplicate)) {
-      // Admission compares claims only when their text differs, so a reading whose front matter
-      // changed and whose body did not is stored beside the old one. The store supersedes it
-      // under the gates admission applies: the write policy and trust.
-      var outcome = supersedeAll(store, scope, record.id(), priors, settings, now);
-      store.settleSupersession(scope, record.id());
-      return new Imported(
-          new Item(concept.id(), record.id(), outcome.outcome(), repaired + outcome.detail()),
-          mapped.homeless());
+    switch (decision) {
+      case AdmissionDecision.Refused refused -> {
+        return new Imported(
+            new Item(concept.id(), "", Outcome.REFUSED, repaired + refused.reason()),
+            mapped.homeless());
+      }
+      case AdmissionDecision.ExactDuplicate duplicate -> {
+        return new Imported(
+            new Item(
+                concept.id(), duplicate.existingId(), Outcome.DUPLICATE, repaired + "unchanged"),
+            mapped.homeless());
+      }
+      default -> {}
     }
-    if (!priors.isEmpty()
-        && !(decision instanceof AdmissionDecision.Refused)
-        && !(decision instanceof AdmissionDecision.ExactDuplicate)) {
+    // What admission decided about the one incumbent it compared, then every other current
+    // reading, which admission did not compare (it compares one incumbent, and only when the text
+    // differs): each is superseded by the new reading through the store's gated supersedeReading,
+    // so after an import the only readings current beside the new one are those a gate kept.
+    var closed = new ArrayList<String>();
+    var refused = new ArrayList<String>();
+    var bounded = new ArrayList<String>();
+    var compared = note(decision, closed, refused, bounded);
+    if (bounded.isEmpty()) {
+      for (var prior : priors) {
+        var open = store.get(scope, prior.id()).map(r -> r.validity().isOpenValidity());
+        if (prior.id().equals(record.id()) || prior.id().equals(compared) || !open.orElse(false)) {
+          continue;
+        }
+        note(
+            store.supersedeReading(scope, prior.id(), record.id(), settings, now),
+            closed,
+            refused,
+            bounded);
+        if (!bounded.isEmpty()) {
+          break;
+        }
+      }
+    }
+    if (!priors.isEmpty()) {
       store.settleSupersession(scope, record.id());
     }
-    var item =
-        switch (decision) {
-          case AdmissionDecision.Refused refused ->
-              new Item(concept.id(), "", Outcome.REFUSED, refused.reason());
-          case AdmissionDecision.ExactDuplicate duplicate ->
-              new Item(concept.id(), duplicate.existingId(), Outcome.DUPLICATE, "unchanged");
-          // Admission bounds an earlier reading that arrives after a later one, and leaves the
-          // later one current: history, not a supersession.
-          case AdmissionDecision.Contradicts contradicts ->
-              contradicts.candidate().validity().isOpenValidity()
-                  ? new Item(
-                      concept.id(),
-                      record.id(),
-                      Outcome.SUPERSEDED,
-                      "closed " + contradicts.invalidatedId())
-                  : new Item(
-                      concept.id(),
-                      record.id(),
-                      Outcome.ADMITTED,
-                      HISTORY + contradicts.invalidatedId());
-          default -> new Item(concept.id(), record.id(), Outcome.ADMITTED, decisionName(decision));
-        };
+    Item item;
+    if (!bounded.isEmpty()) {
+      item =
+          new Item(
+              concept.id(), record.id(), Outcome.ADMITTED, HISTORY + String.join(",", bounded));
+    } else if (!refused.isEmpty()) {
+      item = new Item(concept.id(), record.id(), Outcome.ADMITTED, String.join("; ", refused));
+    } else if (!closed.isEmpty()) {
+      item =
+          new Item(
+              concept.id(), record.id(), Outcome.SUPERSEDED, "closed " + String.join(",", closed));
+    } else {
+      item = new Item(concept.id(), record.id(), Outcome.ADMITTED, decisionName(decision));
+    }
     return new Imported(
         new Item(item.conceptId(), item.recordId(), item.outcome(), repaired + item.detail()),
         mapped.homeless());
+  }
+
+  /**
+   * Sorts one supersession decision about the new reading into what it closed, what a gate refused
+   * (naming the reading the gate kept), and what bounded the new reading as history.
+   *
+   * @return the id of the reading the decision compared the new one with, or null
+   */
+  private static String note(
+      AdmissionDecision decision, List<String> closed, List<String> refused, List<String> bounded) {
+    switch (decision) {
+      case AdmissionDecision.Contradicts c -> {
+        if (c.candidate().validity().isOpenValidity()) {
+          closed.add(c.invalidatedId());
+        } else {
+          bounded.add(c.invalidatedId());
+        }
+        return c.invalidatedId();
+      }
+      case AdmissionDecision.SupersessionDenied denied -> {
+        refused.add(
+            "SupersessionDenied: "
+                + denied.deniedAuthority()
+                + " may not supersede "
+                + denied.unseatedId());
+        return denied.unseatedId();
+      }
+      case AdmissionDecision.ContradictsUntrusted untrusted -> {
+        refused.add(
+            "ContradictsUntrusted: "
+                + untrusted.candidateTrust()
+                + " may not retire "
+                + untrusted.unseatedId()
+                + " at "
+                + untrusted.incumbentTrust());
+        return untrusted.unseatedId();
+      }
+      default -> {
+        return null;
+      }
+    }
   }
 
   /** The open, current readings among {@code readings}. */
@@ -375,31 +432,11 @@ public final class OkfImport {
       if (prior.id().equals(supersedingId)) {
         continue;
       }
-      var superseded = store.supersedeReading(scope, prior.id(), supersedingId, settings, now);
-      switch (superseded) {
-        case AdmissionDecision.Contradicts c -> {
-          if (c.candidate().validity().isOpenValidity()) {
-            closed.add(prior.id());
-          } else {
-            bounded.add(prior.id());
-          }
-        }
-        case AdmissionDecision.SupersessionDenied denied ->
-            refused.add(
-                "SupersessionDenied: "
-                    + denied.deniedAuthority()
-                    + " may not supersede "
-                    + prior.id());
-        case AdmissionDecision.ContradictsUntrusted untrusted ->
-            refused.add(
-                "ContradictsUntrusted: "
-                    + untrusted.candidateTrust()
-                    + " may not retire "
-                    + prior.id()
-                    + " at "
-                    + untrusted.incumbentTrust());
-        default -> {}
-      }
+      note(
+          store.supersedeReading(scope, prior.id(), supersedingId, settings, now),
+          closed,
+          refused,
+          bounded);
     }
     if (!refused.isEmpty()) {
       return new Superseded(Outcome.ADMITTED, String.join("; ", refused));

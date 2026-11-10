@@ -109,6 +109,11 @@ write of the import tried as the failing one). Only marked readings are touched.
 decision left current carries no mark, so no later import reverses the gate
 (`q1AnUnchangedReimportNeverRetiresAReadingAGateLeftCurrent`).
 
+Admission compares a new reading with one incumbent only: the most trusted current reading whose
+text differs. After admission, the import supersedes every other current reading of the concept with
+the new one, through `supersedeReading`. So after an import, the only readings current beside the
+new one are those a gate kept, and the item's detail names each such reading.
+
 `supersedeReading` makes admission's checks in admission's order:
 
 1. A new reading that became true before the incumbent is history. It is bounded where the incumbent
