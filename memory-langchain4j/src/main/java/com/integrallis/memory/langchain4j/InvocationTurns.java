@@ -112,6 +112,12 @@ final class InvocationTurns {
      */
     final List<MemoryMessage> decided = new ArrayList<>();
 
+    /** Bumped by every revival: a decision prepared before it no longer applies. */
+    long generation;
+
+    /** When it was decided, on the staleness clock: the tombstone's age counts from here. */
+    long decidedAt;
+
     /**
      * Turns added on its thread after it went stale or was decided: attributed by thread alone, so
      * doubtful. Held from extraction until an event carrying its id revives it (they are then its
@@ -249,18 +255,6 @@ final class InvocationTurns {
    */
   synchronized void started(
       MemoryScope scope, UUID id, String question, boolean onThread, boolean streaming) {
-    var now = ticker.getAsLong();
-    for (var it = tracked.values().iterator(); it.hasNext(); ) {
-      var old = it.next();
-      var silent = now - old.lastActivity;
-      if (silent > TOMBSTONE_AFTER.toNanos() && !undecided(old)) {
-        it.remove();
-        unstack(old);
-        forgotten.incrementAndGet();
-      } else if (!old.stale && silent > STALE_AFTER.toNanos()) {
-        settleStale(old);
-      }
-    }
     var entry = new Entry(id, scope, question, onThread, Thread.currentThread(), streaming);
     touch(entry);
     tracked.put(id, entry);
@@ -270,6 +264,10 @@ final class InvocationTurns {
       oldest.remove();
       unstack(gone);
       forgotten.incrementAndGet();
+      // Forgotten all the same: its question is marked failed if undecided, and a clear it was
+      // taken
+      // for takes effect, at the next sweep.
+      evicted.add(gone);
     }
     if (onThread) {
       stacks.computeIfAbsent(entry.thread, t -> new ArrayDeque<>()).addLast(entry);
@@ -465,6 +463,7 @@ final class InvocationTurns {
       return null;
     }
     touch(entry);
+    entry.generation++;
     entry.added.addAll(entry.doubtful);
     entry.pending.addAll(entry.doubtful);
     entry.doubtful.clear();
@@ -474,6 +473,11 @@ final class InvocationTurns {
     entry.decided.clear();
     revived.incrementAndGet();
     return entry.turn;
+  }
+
+  /** A decided invocation's success undid its decision: counted as revived, on every line. */
+  void countRevived() {
+    revived.incrementAndGet();
   }
 
   private final AtomicLong revived = new AtomicLong();
@@ -491,37 +495,89 @@ final class InvocationTurns {
    * older than {@link #TOMBSTONE_AFTER} are forgotten. Runs whatever else is happening: no other
    * invocation needs to start.
    */
-  synchronized List<Decision> due(java.util.function.Predicate<MemoryScope> expiring) {
+  synchronized Due due(java.util.function.Predicate<MemoryScope> expiring) {
     var now = ticker.getAsLong();
-    var due = new ArrayList<Decision>();
+    var candidates = new ArrayList<Candidate>();
+    var finals = new ArrayList<Final>();
+    finals.addAll(retrying);
+    retrying.clear();
+    for (var gone : evicted) {
+      finals.add(new Final(gone.scope, undecided(gone) ? gone.turn : null, hiddenAtOutcome(gone)));
+    }
+    evicted.clear();
     for (var it = tracked.values().iterator(); it.hasNext(); ) {
       var entry = it.next();
       var silent = now - entry.lastActivity;
-      // Decided first, forgotten only on a later sweep: a tombstone is never forgotten undecided,
-      // whatever the gap since the last sweep. Forgotten is final: its held and doubtful turns
-      // are released as ordinary turns, and a clear it was taken for takes effect.
-      if (silent > TOMBSTONE_AFTER.toNanos() && !undecided(entry)) {
+      // Decided first, forgotten two hours after the decision: a tombstone is never forgotten
+      // undecided, whatever the gap since the last sweep. Forgotten is final: its held and doubtful
+      // turns are released as ordinary turns, and a clear it was taken for takes effect.
+      if (!entry.decided.isEmpty() && now - entry.decidedAt > TOMBSTONE_AFTER.toNanos()) {
         it.remove();
         unstack(entry);
         forgotten.incrementAndGet();
-        var hide = hiddenAtOutcome(entry);
-        if (!hide.isEmpty()) {
-          due.add(new Decision(entry.id, entry.scope, null, hide));
-        }
+        finals.add(new Final(entry.scope, null, hiddenAtOutcome(entry)));
         continue;
       }
       if (!entry.stale && silent > STALE_AFTER.toNanos()) {
         settleStale(entry);
       }
       if (undecided(entry) && (silent > STALE_AFTER.toNanos() || expiring.test(entry.scope))) {
-        // Weak evidence, the least done, and reversible: the question is marked failed (#296);
-        // its turns stay held until an event with its id revives it or it is forgotten; its own
-        // view, should it be alive after all, is unchanged.
-        entry.decided.add(entry.turn);
-        due.add(new Decision(entry.id, entry.scope, entry.turn, List.of()));
+        candidates.add(new Candidate(entry.id, entry.scope, entry.turn, entry.generation));
       }
     }
-    return due;
+    return new Due(List.copyOf(candidates), List.copyOf(finals));
+  }
+
+  /**
+   * Whether the candidate is still due, unchanged since {@link #due}: tracked, undecided, and not
+   * revived since. Called under the conversation's session lock, before its question is marked.
+   */
+  synchronized boolean stillDue(Candidate candidate) {
+    var entry = tracked.get(candidate.id());
+    return entry != null && undecided(entry) && entry.generation == candidate.generation();
+  }
+
+  /**
+   * The candidate's question has been marked failed: it is decided now. Weak evidence, the least
+   * done, and reversible: its turns stay held until an event with its id revives it or it is
+   * forgotten; its own view, should it be alive after all, is unchanged. Answers whether it was.
+   */
+  synchronized boolean decide(Candidate candidate) {
+    if (!stillDue(candidate)) {
+      return false;
+    }
+    var entry = tracked.get(candidate.id());
+    entry.decided.add(entry.turn);
+    entry.decidedAt = ticker.getAsLong();
+    return true;
+  }
+
+  /**
+   * An undecided invocation whose question is due to be marked failed: as prepared by {@link #due}.
+   */
+  record Candidate(UUID id, MemoryScope scope, MemoryMessage question, long generation) {}
+
+  /**
+   * A forgotten invocation, for good: its question to mark failed if it was never decided (null
+   * otherwise), and the turns a clear it was taken for hides.
+   */
+  record Final(MemoryScope scope, MemoryMessage question, List<MemoryMessage> hide) {}
+
+  /** What one sweep is to do. */
+  record Due(List<Candidate> candidates, List<Final> finals) {}
+
+  /** Entries the tracking bound dropped, still to be finalized by the next sweep. */
+  private final List<Entry> evicted = new ArrayList<>();
+
+  /** Finals a sweep could not persist: retried by the next, their turns held from extraction. */
+  private final List<Final> retrying = new ArrayList<>();
+
+  /**
+   * Applying {@code last} failed (a store failure): it is retried by the next sweep, and until then
+   * its question and the turns it hides stay held from extraction, never released unmarked.
+   */
+  synchronized void retry(Final last) {
+    retrying.add(last);
   }
 
   private static boolean undecided(Entry entry) {
@@ -553,6 +609,9 @@ final class InvocationTurns {
    * forgotten: its provider must stay reachable, to decide it and release its turns.
    */
   synchronized boolean hasUndecided() {
+    if (!evicted.isEmpty() || !retrying.isEmpty()) {
+      return true;
+    }
     for (var entry : tracked.values()) {
       if (entry.turn != null) {
         return true;
@@ -560,9 +619,6 @@ final class InvocationTurns {
     }
     return false;
   }
-
-  /** An invocation whose turns are decided without an outcome: its question and added turns. */
-  record Decision(UUID id, MemoryScope scope, MemoryMessage question, List<MemoryMessage> hide) {}
 
   /** The scopes of the tracked invocations not yet decided, for the expiry check. */
   synchronized java.util.Set<MemoryScope> undecidedScopes() {
@@ -755,6 +811,23 @@ final class InvocationTurns {
     }
   }
 
+  /** The conversations of the claimed invocations tracked: where this provider may hold turns. */
+  synchronized java.util.Set<MemoryScope> scopesInUse() {
+    var scopes = new java.util.HashSet<MemoryScope>();
+    for (var entry : tracked.values()) {
+      if (entry.turn != null) {
+        scopes.add(entry.scope);
+      }
+    }
+    for (var entry : evicted) {
+      scopes.add(entry.scope);
+    }
+    for (var last : retrying) {
+      scopes.add(last.scope());
+    }
+    return scopes;
+  }
+
   /** Whether a live (not stale) invocation on {@code scope} runs: its views are then pinned. */
   synchronized boolean hasRunning(MemoryScope scope) {
     for (var entry : tracked.values()) {
@@ -771,13 +844,33 @@ final class InvocationTurns {
    */
   synchronized boolean isPending(MemoryScope scope, MemoryMessage turn) {
     for (var entry : tracked.values()) {
-      if (entry.scope.equals(scope)
-          && (entry.pending.stream().anyMatch(turn::isSameTurnAs)
-              || entry.doubtful.stream().anyMatch(turn::isSameTurnAs))) {
+      if (holds(entry, scope, turn)) {
+        return true;
+      }
+    }
+    // Forgotten, but not yet finalized (or its finalizing failed): still held.
+    for (var entry : evicted) {
+      if (holds(entry, scope, turn)) {
+        return true;
+      }
+    }
+    for (var last : retrying) {
+      if (last.scope().equals(scope)
+          && ((last.question() != null && turn.isSameTurnAs(last.question()))
+              || last.hide().stream().anyMatch(turn::isSameTurnAs))) {
         return true;
       }
     }
     return false;
+  }
+
+  private boolean holds(Entry entry, MemoryScope scope, MemoryMessage turn) {
+    return entry.scope.equals(scope)
+        && (entry.pending.stream().anyMatch(turn::isSameTurnAs)
+            || entry.doubtful.stream().anyMatch(turn::isSameTurnAs)
+            // What a clear took out is never extractable, whether it is applied yet or not.
+            || notReadded(entry).stream().anyMatch(turn::isSameTurnAs)
+            || entry.toHide.stream().anyMatch(turn::isSameTurnAs));
   }
 
   /** An output guardrail of the invocation accepted the answer stored as {@code turn}. */

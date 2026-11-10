@@ -299,7 +299,7 @@ public final class MemoryChatMemory implements ChatMemory {
     views().stored(message, stored);
     if (stored.role() == MemoryMessage.Role.USER) {
       if (turns().claimQuestion(scope, stored).isPresent()) {
-        provider.busy();
+        provider.busy(scope);
       }
     } else {
       turns().attribute(scope, stored);

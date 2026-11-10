@@ -152,8 +152,22 @@ public final class WorkingMemorySessions {
    * Prefixes of session-data keys that hold something about one turn, followed by its turn id
    * (#349): removed with the turn when compaction folds it, so a mark never outlives its turn.
    */
-  private final List<java.util.function.BiPredicate<MemoryScope, MemoryMessage>> extractionGates =
+  private final List<ExtractionGate> extractionGates =
       new java.util.concurrent.CopyOnWriteArrayList<>();
+
+  /**
+   * A gate extraction asks of every unconsumed turn (#349): {@link #beforePass} once per pass, then
+   * {@link #eligible} per turn; a turn it answers false for is not offered and stays unconsumed.
+   */
+  @FunctionalInterface
+  public interface ExtractionGate {
+
+    /** Called once before a pass over {@code session}'s turns asks {@link #eligible}. */
+    default void beforePass(MemoryScope session) {}
+
+    /** Whether {@code turn} of {@code session} may be offered to extraction now. */
+    boolean eligible(MemoryScope session, MemoryMessage turn);
+  }
 
   private final java.util.Set<String> turnDataPrefixes =
       new java.util.concurrent.CopyOnWriteArraySet<>(List.of(WorkingMemory.HIDDEN_PREFIX));
@@ -596,19 +610,29 @@ public final class WorkingMemorySessions {
         });
   }
 
-  private final java.util.concurrent.ConcurrentHashMap<Object, Object> extensions =
+  private final java.util.concurrent.ConcurrentHashMap<Class<?>, Object> extensions =
       new java.util.concurrent.ConcurrentHashMap<>();
 
   /**
-   * State a framework adapter keeps with this instance (#349), created once per {@code key}: it
-   * lives exactly as long as this instance, so an adapter's state that refers back to it never
-   * keeps a discarded instance (and its stores) reachable.
+   * State a framework adapter keeps with this instance (#349), one per {@code type}: it lives
+   * exactly as long as this instance, so an adapter's state that refers back to it never keeps a
+   * discarded instance (and its stores) reachable.
+   *
+   * <p>{@code create} runs outside any lock, so it may itself call this method; two callers racing
+   * may both run it, and the one that loses is discarded. So {@code create} must be free of side
+   * effects: an adapter registers callbacks after it has the instance this method answers, once. A
+   * {@code create} that throws leaves nothing behind.
    */
-  @SuppressWarnings("unchecked")
-  public <T> T extension(Object key, java.util.function.Supplier<T> create) {
-    Objects.requireNonNull(key, "key");
+  public <T> T extension(Class<T> type, java.util.function.Supplier<? extends T> create) {
+    Objects.requireNonNull(type, "type");
     Objects.requireNonNull(create, "create");
-    return (T) extensions.computeIfAbsent(key, k -> create.get());
+    var existing = extensions.get(type);
+    if (existing != null) {
+      return type.cast(existing);
+    }
+    T created = Objects.requireNonNull(create.get(), "created");
+    var winner = extensions.putIfAbsent(type, created);
+    return winner == null ? created : type.cast(winner);
   }
 
   /**
@@ -625,7 +649,7 @@ public final class WorkingMemorySessions {
    * offered, and stays unconsumed for a later pass. A framework adapter holds back the turns of an
    * invocation still running, whose answer a guardrail may yet reject.
    */
-  public void addExtractionGate(java.util.function.BiPredicate<MemoryScope, MemoryMessage> gate) {
+  public void addExtractionGate(ExtractionGate gate) {
     extractionGates.add(Objects.requireNonNull(gate, "gate"));
   }
 
@@ -1814,13 +1838,18 @@ public final class WorkingMemorySessions {
   public List<MemoryRecord> extractAndStage(
       MemoryScope scope, MemoryExtractor extractor, Instant now) {
     Objects.requireNonNull(extractor, "extractor");
+    // Before the session is read: what a gate's pass marks or hides is then already excluded.
+    for (var gate : extractionGates) {
+      gate.beforePass(scope);
+    }
     var memory = get(scope, now).orElse(null);
     if (memory == null) {
       return List.of();
     }
     var unconsumed =
         memory.unpersistedMessages().stream()
-            .filter(message -> extractionGates.stream().allMatch(gate -> gate.test(scope, message)))
+            .filter(
+                message -> extractionGates.stream().allMatch(gate -> gate.eligible(scope, message)))
             .toList();
     if (unconsumed.isEmpty()) {
       return List.of();

@@ -217,4 +217,41 @@ class WorkingMemorySessionsTest {
 
     assertThat(sessions.get(SESSION, T1).orElseThrow().staged()).hasSize(1);
   }
+
+  record Outer(Inner inner) {}
+
+  record Inner(String name) {}
+
+  /**
+   * #349 review r9 (P5): an adapter's {@code create} runs outside any map lock, so it may itself
+   * ask for another extension (the old {@code computeIfAbsent} threw "Recursive update"), and the
+   * instance answered is the one kept.
+   */
+  @Test
+  void anExtensionMayCreateAnotherExtension() {
+    var outer =
+        sessions.extension(
+            Outer.class, () -> new Outer(sessions.extension(Inner.class, () -> new Inner("i"))));
+
+    assertThat(outer.inner().name()).isEqualTo("i");
+    assertThat(sessions.extension(Outer.class, () -> new Outer(null))).isSameAs(outer);
+    assertThat(sessions.extension(Inner.class, () -> new Inner("other"))).isSameAs(outer.inner());
+  }
+
+  /** A {@code create} that throws leaves nothing behind: the next call creates it. */
+  @Test
+  void aFailedExtensionCreateLeavesNothingBehind() {
+    try {
+      sessions.extension(
+          Inner.class,
+          () -> {
+            throw new IllegalStateException("adapter misconfigured");
+          });
+    } catch (IllegalStateException expected) {
+      // reported to the caller
+    }
+
+    assertThat(sessions.extension(Inner.class, () -> new Inner("second")).name())
+        .isEqualTo("second");
+  }
 }

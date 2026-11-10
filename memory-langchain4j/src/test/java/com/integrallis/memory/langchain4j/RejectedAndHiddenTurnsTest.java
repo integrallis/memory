@@ -1429,8 +1429,9 @@ class RejectedAndHiddenTurnsTest {
 
   /**
    * G3: providers built per request or per tenant over one sessions instance add one gate and one
-   * session-gone callback in all; with 1,001 providers held, extraction passes that consult the
-   * gate (the turns stay unconsumed: the extractor fails each pass) stay as fast.
+   * session-gone callback in all; with 1,001 providers held, 200 of them busy with invocations on
+   * other conversations, extraction passes that consult the gate (the turns stay unconsumed: the
+   * extractor fails each pass) stay as fast.
    */
   @Test
   void providersShareOneGatePerSessions() throws Exception {
@@ -1444,11 +1445,29 @@ class RejectedAndHiddenTurnsTest {
     for (var i = 0; i < 20; i++) {
       sessions.append(SESSION, MemoryMessage.user("turn " + i, clock.instant()), clock.instant());
     }
+    setTtl(Duration.ofDays(3650));
     timeGatedExtractions(); // warm up
     var oneProvider = timeGatedExtractions();
-    for (var i = 0; i < 1000; i++) {
+    for (var i = 0; i < 800; i++) {
       held.add(provider(0));
     }
+    // r9 P6: busy providers, each with an invocation running on another conversation, cost the
+    // pass one throttled sweep each, and the gate asks only the providers indexed by its session.
+    for (var i = 0; i < 200; i++) {
+      var busy = provider(0);
+      held.add(busy);
+      AiServices.builder(Streamer.class)
+          .streamingChatModel(HUNG)
+          .chatMemoryProvider(busy)
+          .registerListeners(capture(busy).listeners())
+          .build()
+          .chat("acme/jordan/busy" + i, "question " + i)
+          .onPartialResponse(token -> {})
+          .onCompleteResponse(response -> {})
+          .onError(error -> {})
+          .start();
+    }
+    assertThat(SessionProviders.busy(sessions)).isEqualTo(200);
     assertThat((List<?>) gates.get(sessions)).hasSize(1);
     assertThat((List<?>) gone.get(sessions)).hasSize(1);
     sessions.addExtractionGate(
@@ -1457,27 +1476,34 @@ class RejectedAndHiddenTurnsTest {
           return true;
         });
 
+    var before = SessionProviders.work(sessions);
     var manyProviders = timeGatedExtractions();
+    var work = SessionProviders.work(sessions);
 
     System.out.println(
         "G3 200 gated passes over 20 turns: 1 provider "
             + oneProvider
-            + " ms, 1001 held providers "
+            + " ms, 1001 held providers (200 busy) "
             + manyProviders
             + " ms, gate checks "
             + calls.get());
-    assertThat(calls.get()).isEqualTo(3 * 200L * 20);
+    assertThat(calls.get()).isEqualTo(5 * 200L * 20);
+    // One sweep per pass, not per turn; no busy provider holds turns of this session, so the gate
+    // asks none of them.
+    assertThat(work[0] - before[0]).isEqualTo(5 * 200L);
+    assertThat(work[1] - before[1]).isZero();
     assertThat(held).hasSize(1001);
     assertThat(manyProviders).isLessThan(Math.max(100, oneProvider * 5));
   }
 
-  /** The best of three timings of 200 gated passes: the least disturbed by GC and scheduling. */
+  /** The median of five timings of 200 gated passes: robust to one disturbed round. */
   private long timeGatedExtractions() {
-    var best = Long.MAX_VALUE;
-    for (var round = 0; round < 3; round++) {
-      best = Math.min(best, timeGatedExtractionsOnce());
+    var rounds = new long[5];
+    for (var round = 0; round < rounds.length; round++) {
+      rounds[round] = timeGatedExtractionsOnce();
     }
-    return best;
+    java.util.Arrays.sort(rounds);
+    return rounds[rounds.length / 2];
   }
 
   /** 200 extraction passes whose extractor fails, so every pass offers (and gates) every turn. */
@@ -2014,5 +2040,400 @@ class RejectedAndHiddenTurnsTest {
         .start();
 
     assertThat(SessionProviders.busy(sessions)).isZero();
+  }
+
+  // --- Round 9: forgetting applies a pending clear; atomic decisions; no thread -------------
+
+  /**
+   * r9 P1: an application's clear taken for a lost invocation's own is held, then applied when the
+   * invocation is forgotten, by whatever path forgets it. The cleared turns are never offered to
+   * extraction meanwhile, and the next invocation's start does not drop the clear.
+   */
+  @Test
+  void aDeferredClearIsHeldAndAppliedWhenTheInvocationIsForgotten() throws Exception {
+    var seed = provider(0);
+    seed.get(ID).add(UserMessage.from("earlier question: my SSN is 123-45-6789"));
+    seed.get(ID).add(AiMessage.from("earlier answer"));
+    var memory = lostInvocation("lost question");
+    memory.get(ID).clear(); // the application's clear, taken for the lost invocation's own
+
+    assertThat(extract()).noneMatch(turn -> turn.contains("earlier"));
+
+    age(memory, Duration.ofHours(3));
+    extract(); // decides it
+    age(memory, Duration.ofHours(6));
+    AiServices.builder(Assistant.class)
+        .chatModel(new Scripted().answer("ok"))
+        .chatMemoryProvider(memory)
+        .registerListeners(capture(memory).listeners())
+        .build()
+        .chat(ID, "next question");
+    sleep(1100); // past the sweep's once-a-second throttle
+    var offered = extract();
+    var other = new ArrayList<List<ChatMessage>>();
+    Thread.ofPlatform().start(() -> other.add(memory.get(ID).messages())).join();
+
+    assertThat(offered).noneMatch(turn -> turn.contains("earlier"));
+    assertThat(lines())
+        .filteredOn(line -> line.contains("earlier"))
+        .hasSize(2)
+        .allMatch(line -> line.contains("[hidden]"));
+    assertThat(other.getFirst()).noneMatch(message -> message.toString().contains("earlier"));
+  }
+
+  /** r9 P1, the tracking bound's path: an evicted invocation's pending clear takes effect too. */
+  @Test
+  void aDeferredClearIsAppliedWhenTheTrackingBoundForgetsTheInvocation() {
+    var seed = provider(0);
+    seed.get(ID).add(UserMessage.from("earlier question: my SSN is 123-45-6789"));
+    seed.get(ID).add(AiMessage.from("earlier answer"));
+    var memory = lostInvocation("lost question");
+    memory.get(ID).clear();
+    for (var i = 0; i < InvocationTurns.LIMIT; i++) {
+      memory
+          .turns()
+          .started(
+              memory.scopeOf("acme/jordan/other" + i), java.util.UUID.randomUUID(), "q" + i, false);
+    }
+    age(memory, Duration.ofSeconds(2)); // past the sweep's once-a-second throttle
+
+    var offered = extract();
+
+    assertThat(offered).noneMatch(turn -> turn.contains("earlier"));
+    assertThat(lines())
+        .filteredOn(line -> line.contains("earlier"))
+        .hasSize(2)
+        .allMatch(line -> line.contains("[hidden]"));
+  }
+
+  /** r9 P2: a sweep and a revival racing never leave a succeeded question marked failed. */
+  @Test
+  void aSweepRacingARevivalNeverLeavesASucceededQuestionFailed() throws Exception {
+    var bad = 0;
+    var runs = 500;
+    for (var i = 0; i < runs; i++) {
+      var memory = provider(0);
+      var conv = "acme/jordan/race" + i;
+      var scope = memory.scopeOf(conv);
+      var id = java.util.UUID.randomUUID();
+      memory.turns().started(scope, id, "q" + i, true);
+      memory.get(conv).add(UserMessage.from("q" + i));
+      age(memory, Duration.ofMinutes(31));
+      var barrier = new java.util.concurrent.CyclicBarrier(2);
+      var a =
+          Thread.ofPlatform()
+              .start(
+                  () -> {
+                    await(barrier);
+                    memory.sweepOwn();
+                  });
+      var b =
+          Thread.ofPlatform()
+              .start(
+                  () -> {
+                    await(barrier);
+                    memory.revive(id);
+                  });
+      a.join();
+      b.join();
+      var settled = memory.turns().settle(id); // its success, as the listener settles it
+      if (settled.wasDecided()) {
+        memory.undecide(settled);
+      } else {
+        memory.succeeded(settled);
+      }
+      if (Lines.of(sessions, scope, clock.instant()).getFirst().contains("[failed]")) {
+        bad++;
+      }
+    }
+    assertThat(bad).isZero();
+  }
+
+  private static void await(java.util.concurrent.CyclicBarrier barrier) {
+    try {
+      barrier.await();
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static int stripeOf(MemoryScope scope) throws Exception {
+    var keyOf = WorkingMemorySessions.class.getDeclaredMethod("keyOf", MemoryScope.class);
+    keyOf.setAccessible(true);
+    var stripe = WorkingMemorySessions.class.getDeclaredMethod("stripeIndexOf", String.class);
+    stripe.setAccessible(true);
+    return (int) stripe.invoke(null, keyOf.invoke(null, scope));
+  }
+
+  /**
+   * r9 P2b: a sweep prepares X and Y; while it waits for X's session lock (held by another writer),
+   * Y's request-issued event revives Y. The decision of Y is re-checked under Y's lock against the
+   * revival's generation, so Y is not marked failed.
+   */
+  @Test
+  void aRevivalWhileTheSweepWaitsForAnotherLockCancelsItsDecision() throws Exception {
+    var memory = provider(0);
+    var convX = "acme/jordan/x";
+    String convY = null;
+    for (var i = 0; ; i++) {
+      if (stripeOf(memory.scopeOf("acme/jordan/y" + i)) != stripeOf(memory.scopeOf(convX))) {
+        convY = "acme/jordan/y" + i;
+        break;
+      }
+    }
+    var scopeX = memory.scopeOf(convX);
+    var scopeY = memory.scopeOf(convY);
+    var x = java.util.UUID.randomUUID();
+    var y = java.util.UUID.randomUUID();
+    memory.turns().started(scopeX, x, "qX", true);
+    memory.get(convX).add(UserMessage.from("question X"));
+    memory.turns().started(scopeY, y, "qY", true);
+    memory.get(convY).add(UserMessage.from("question Y"));
+    age(memory, Duration.ofMinutes(31));
+
+    var holding = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var holder =
+        Thread.ofPlatform()
+            .start(
+                () ->
+                    sessions.serialized(
+                        scopeX,
+                        () -> {
+                          holding.countDown();
+                          try {
+                            release.await();
+                          } catch (InterruptedException e) {
+                            throw new IllegalStateException(e);
+                          }
+                          return null;
+                        }));
+    holding.await();
+    var sweeper = Thread.ofPlatform().start(memory::sweepOwn);
+    while (sweeper.getState() != Thread.State.WAITING) { // blocked on X's lock
+      Thread.sleep(5);
+    }
+    memory.revive(y); // Y's request-issued event: Y is alive
+    release.countDown();
+    sweeper.join();
+    holder.join();
+
+    assertThat(Lines.of(sessions, scopeY, clock.instant())).noneMatch(l -> l.contains("[failed]"));
+    assertThat(Lines.of(sessions, scopeX, clock.instant())).allMatch(l -> l.contains("[failed]"));
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+    assertThat(memory.turns().settle(y).wasDecided()).isFalse();
+  }
+
+  /** A store whose {@code put} throws once, when armed. */
+  private static com.integrallis.memory.api.store.DocumentStore flakyStore(AtomicBoolean armed) {
+    var inner = new InMemoryDocumentStore();
+    return (com.integrallis.memory.api.store.DocumentStore)
+        java.lang.reflect.Proxy.newProxyInstance(
+            com.integrallis.memory.api.store.DocumentStore.class.getClassLoader(),
+            new Class<?>[] {com.integrallis.memory.api.store.DocumentStore.class},
+            (proxy, method, args) -> {
+              if (method.getName().equals("put") && armed.compareAndSet(true, false)) {
+                throw new IllegalStateException("document store timeout");
+              }
+              try {
+                return method.invoke(inner, args);
+              } catch (java.lang.reflect.InvocationTargetException e) {
+                throw e.getCause();
+              }
+            });
+  }
+
+  private MemoryChatMemoryProvider providerOver(WorkingMemorySessions over) {
+    return MemoryChatMemoryProvider.builder()
+        .sessions(over)
+        .conversationScoped("acme", "jordan")
+        .clock(clock)
+        .executor(Runnable::run)
+        .build();
+  }
+
+  /**
+   * r9 P10: a transient store failure while marking a question leaves it undecided, held from
+   * extraction, and retried by the next sweep; it is never released unmarked.
+   */
+  @Test
+  void aStoreFailureWhileMarkingLeavesTheQuestionHeldAndRetried() {
+    var armed = new AtomicBoolean();
+    var flaky = new WorkingMemorySessions(flakyStore(armed), engine);
+    var memory = providerOver(flaky);
+    age(memory, Duration.ZERO);
+    startHung(memory, "I owe the bank 40000 euros, what should I do?");
+    assertThat(extract(flaky)).isEmpty();
+
+    age(memory, Duration.ofMinutes(31));
+    armed.set(true);
+    assertThat(extract(flaky)).isEmpty();
+    assertThat(memory.decidedWithoutOutcome()).isZero();
+
+    age(memory, Duration.ofHours(3));
+    assertThat(extract(flaky)).isEmpty();
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+    assertThat(Lines.of(flaky, SESSION, clock.instant()))
+        .containsExactly("USER [failed] I owe the bank 40000 euros, what should I do?");
+
+    age(memory, Duration.ofHours(6)); // forgotten: it stays marked
+    assertThat(extract(flaky)).isEmpty();
+    assertThat(memory.forgottenInvocations()).isEqualTo(1);
+  }
+
+  /** r9 P10, the tracking bound's path: a failed mark at eviction is retried, the question held. */
+  @Test
+  void aStoreFailureWhileFinishingAnEvictedInvocationIsRetried() {
+    var armed = new AtomicBoolean();
+    var flaky = new WorkingMemorySessions(flakyStore(armed), engine);
+    var memory = providerOver(flaky);
+    age(memory, Duration.ZERO);
+    startHung(memory, "I owe the bank 40000 euros, what should I do?");
+    for (var i = 0; i < InvocationTurns.LIMIT; i++) {
+      memory
+          .turns()
+          .started(
+              memory.scopeOf("acme/jordan/other" + i), java.util.UUID.randomUUID(), "q" + i, false);
+    }
+    age(memory, Duration.ofSeconds(2));
+    armed.set(true);
+    assertThat(extract(flaky)).isEmpty();
+
+    age(memory, Duration.ofSeconds(4));
+    assertThat(extract(flaky)).isEmpty();
+    assertThat(Lines.of(flaky, SESSION, clock.instant()))
+        .containsExactly("USER [failed] I owe the bank 40000 euros, what should I do?");
+    assertThat(SessionProviders.busy(flaky)).isZero();
+  }
+
+  /** r9 P9: a decided invocation that succeeds counts as revived on every LangChain4j line. */
+  @Test
+  void aDecidedInvocationThatSucceedsCountsAsRevivedOnEveryLine() {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    var tool =
+        new SlowTool(
+            () -> {
+              age(memory, Duration.ofMinutes(31));
+              extract();
+            });
+    AiServices.builder(Assistant.class)
+        .chatModel(new Scripted().then(request -> toolCall("slowLookup")).answer("It is hot."))
+        .chatMemoryProvider(memory)
+        .tools(tool)
+        .registerListeners(capture(memory).listeners())
+        .build()
+        .chat(ID, "Weather in Madrid?");
+
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+    assertThat(memory.revivedInvocations()).isEqualTo(1);
+    assertThat(lines()).noneMatch(line -> line.contains("[failed]"));
+  }
+
+  /** r9 P11: a decided invocation is forgotten two hours after its decision, not its activity. */
+  @Test
+  void aTombstoneIsForgottenTwoHoursAfterItsDecision() {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    startHung(memory, "hung question");
+    age(memory, Duration.ofMinutes(31));
+    extract();
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+
+    age(memory, Duration.ofMinutes(125)); // 94 minutes after the decision
+    memory.get(ID).messages(); // any operation sweeps
+    assertThat(memory.forgottenInvocations()).isZero();
+
+    age(memory, Duration.ofMinutes(152)); // 121 minutes after the decision
+    memory.get(ID).messages();
+    assertThat(memory.forgottenInvocations()).isEqualTo(1);
+  }
+
+  /**
+   * r9 P4: one sweep entry point, called by the application: a provider whose sweep throws an Error
+   * (a poisoned store) is logged and skipped, the others are swept, nothing escapes, and the next
+   * sweep runs normally.
+   */
+  @Test
+  void aSweepSurvivesAnErrorFromOneProvider() {
+    var poisoned = new AtomicBoolean();
+    var inner = new InMemoryDocumentStore();
+    var store =
+        (com.integrallis.memory.api.store.DocumentStore)
+            java.lang.reflect.Proxy.newProxyInstance(
+                com.integrallis.memory.api.store.DocumentStore.class.getClassLoader(),
+                new Class<?>[] {com.integrallis.memory.api.store.DocumentStore.class},
+                (proxy, method, args) -> {
+                  if (poisoned.get()
+                      && args != null
+                      && java.util.Arrays.toString(args).contains("poisoned")) {
+                    throw new NoClassDefFoundError("simulated: web app class loader closed");
+                  }
+                  try {
+                    return method.invoke(inner, args);
+                  } catch (java.lang.reflect.InvocationTargetException e) {
+                    throw e.getCause();
+                  }
+                });
+    var shared = new WorkingMemorySessions(store, engine);
+    var sick = providerOver(shared);
+    var healthy = providerOver(shared);
+    for (var pair :
+        List.of(List.of(sick, "acme/jordan/poisoned"), List.of(healthy, "acme/jordan/healthy"))) {
+      var memory = (MemoryChatMemoryProvider) pair.get(0);
+      age(memory, Duration.ZERO);
+      AiServices.builder(Streamer.class)
+          .streamingChatModel(HUNG)
+          .chatMemoryProvider(memory)
+          .registerListeners(capture(memory).listeners())
+          .build()
+          .chat((String) pair.get(1), "hung question")
+          .onPartialResponse(token -> {})
+          .onCompleteResponse(response -> {})
+          .onError(error -> {})
+          .start();
+    }
+    assertThat(SessionProviders.busy(shared)).isEqualTo(2);
+    age(sick, Duration.ofMinutes(31));
+    age(healthy, Duration.ofMinutes(31));
+    poisoned.set(true);
+
+    sick.sweep(); // never throws
+
+    assertThat(healthy.decidedWithoutOutcome()).isEqualTo(1);
+    assertThat(sick.decidedWithoutOutcome()).isZero();
+
+    poisoned.set(false);
+    age(sick, Duration.ofMinutes(32)); // past the throttle
+    healthy.sweep();
+    assertThat(sick.decidedWithoutOutcome()).isEqualTo(1);
+  }
+
+  /**
+   * r9: the library starts no thread; an application that wants decisions while its conversations
+   * are idle schedules them on its own executor, and cancels them.
+   */
+  @Test
+  void sweepsRunOnTheApplicationsScheduler() throws Exception {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    startHung(memory, "hung question");
+    age(memory, Duration.ofMinutes(31));
+    var scheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+    try {
+      var future = memory.sweepEvery(scheduler, Duration.ofMillis(10));
+      for (var i = 0; i < 500 && memory.decidedWithoutOutcome() == 0; i++) {
+        Thread.sleep(10);
+      }
+      future.cancel(false);
+    } finally {
+      scheduler.shutdownNow();
+    }
+
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+    assertThat(lines()).containsExactly("USER [failed] hung question");
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> memory.sweepEvery(scheduler, Duration.ZERO))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }

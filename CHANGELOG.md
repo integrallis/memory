@@ -286,26 +286,40 @@ claimed. `PORTING.md` records what has been ported from the reference system and
       in between. On 1.6.0, which has no request-issued event, a decided invocation that is alive
       is revived only by its guardrail event or its outcome; until then its question shows as
       failed in the session transcript (it is held from extraction either way, and nothing is
-      released). Counted (`MemoryChatMemoryProvider.decidedWithoutOutcome()`). A tombstone is
-      decided before it is forgotten, whatever the gap since the last check. An application's
-      `clear()` on a thread whose invocation is stale or decided is the application's (hidden for
-      every thread); one made while the invocation still looked alive is taken for its own, and
-      takes effect when it is finally forgotten. The check runs at every extraction gate
-      check and every chat-memory operation (at most once a second), so it needs no other
-      invocation to start. A cancelled stream is decided this way on 1.17.2, which reports no
+      released). Counted (`MemoryChatMemoryProvider.decidedWithoutOutcome()`); a success after a
+      decision counts as a revival too, so `revivedInvocations()` means the same on every line.
+      Each decision and each revival is one step under the conversation's session lock: the
+      decision is re-checked there against a revival since the sweep prepared it (a generation
+      number), and counts only once its failed mark is stored, so a store failure leaves the
+      question undecided, held, and retried by the next sweep; a success also takes the mark off
+      unconditionally. A tombstone is decided before it is forgotten, two hours after its
+      decision, whatever the gap since the last check. Forgetting is final by every path (the
+      tombstone's age, or the bound of 4,096 tracked invocations): an undecided question is marked
+      failed and a clear the invocation was taken for is applied. An application's `clear()` on a
+      thread whose invocation is stale or decided is the application's (hidden for every thread);
+      one made while the invocation still looked alive is taken for its own, its cleared turns
+      held from extraction meanwhile, and takes effect when it is finally forgotten. The check
+      runs at every extraction pass (once, before the session is read) and every chat-memory
+      operation (at most once a second per provider), so it needs no other invocation to start. A cancelled stream is decided this way on 1.17.2, which reports no
       cancellation; 1.23.0 reports it as an outcome (`AiServiceStreamingResponseHandler` 1.23.0
       `:259-286`), with the same result.
     - Providers built over one `WorkingMemorySessions` share one extraction gate and one
       session-gone callback, kept inside the sessions instance (new core
-      `WorkingMemorySessions.extension`), so a discarded sessions instance and its providers are
-      collected together. An idle provider is held weakly, so building providers per request or per
+      `WorkingMemorySessions.extension(Class, Supplier)`, one instance per type, created outside
+      any lock so a `create` may itself ask for an extension; a `create` must be free of side
+      effects, and one that throws leaves nothing behind), so a discarded sessions instance and its
+      providers are collected together. New core `WorkingMemorySessions.ExtractionGate`
+      (`beforePass` once per pass, then `eligible` per turn) replaces the per-turn predicate. An idle provider is held weakly, so building providers per request or per
       tenant adds none and a dropped one is collected. A provider with an invocation that claimed
       its question and is neither settled nor forgotten is held strongly until it is, so its
       question is decided and its turns released even when the application dropped it mid-stream;
-      only such providers are consulted by the gate. A listener whose service has no chat memory
-      never claims, so it never holds a provider. Every chat-memory operation of any provider over
-      the sessions sweeps them, and so does one low-frequency daemon thread per JVM (every 60 s),
-      which refers to each sessions instance weakly.
+      the gate consults only those holding turns of the session being extracted. A listener whose
+      service has no chat memory never claims, so it never holds a provider. The adapter starts no
+      thread: every extraction pass and chat-memory operation of any provider over the sessions
+      sweeps the busy ones, and an application that wants decisions while its conversations are
+      idle calls `MemoryChatMemoryProvider.sweep()` or schedules it on its own executor
+      (`sweepEvery(scheduler, period)`). Every sweep catches, logs and skips a failure of one
+      provider, `Error`s included, and never throws.
     - `setSystemMessage` retires the system turn it replaces, so its id is never given again.
     - A message's large parts are written as attachments in the append's own step, after it has
       expired a lapsed session, so an image sent after the session's TTL is never left pointing at

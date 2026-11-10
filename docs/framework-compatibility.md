@@ -18,9 +18,9 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 149 tests, 14 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 158 tests, 3 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 194 tests (both capture modes) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 160 tests, 14 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 169 tests, 3 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 205 tests (both capture modes) |
 
 On the two older LangChain4j lines one test is skipped: it exercises an asynchronous AI service,
 which only the newest line in the matrix offers. On the oldest line two more are skipped, the
@@ -154,11 +154,26 @@ summary; memory-server's session response marks it `hidden`.
   adds after it went stale or was decided are held as doubtful until it is revived (then they are
   its own) or finally forgotten (then they are released). On 1.6.0, without a request-issued
   event, a live decided invocation is revived only by its guardrail event or outcome, and shows its
-  question as failed until then. A tombstone is decided before it is forgotten, and a provider with
-  such an invocation is held until then. An application's `clear()` on the thread of a stale or
-  decided invocation is the application's. This covers a
-  stream the user cancelled on 1.17.2, which reports no cancellation; 1.23.0 reports one, with
-  the same result.
+  question as failed until then. A success after a decision counts as a revival too, so
+  `revivedInvocations()` means the same on every line. Each decision and each revival is one step
+  under the conversation's session lock, the decision re-checked there against any revival since
+  the sweep prepared it, and a decision counts only once its failed mark is stored: a store failure
+  leaves the question undecided and held, and the next sweep retries it. A tombstone is forgotten
+  two hours after its decision, and a provider with such an invocation is held until then.
+  Forgetting is final whichever path forgets (the tombstone's age, or the bound of 4,096 tracked
+  invocations): an undecided question is marked failed, held and doubtful turns are released, and
+  a clear the invocation was taken for is applied, its cleared turns held from extraction until
+  then. An application's `clear()` on the thread of a stale or decided invocation is the
+  application's. This covers a stream the user cancelled on 1.17.2, which reports no cancellation;
+  1.23.0 reports one, with the same result.
+- **Sweeps, and no thread.** The adapter starts no thread. Decisions and forgetting run in a sweep
+  of every busy provider over the sessions instance, at most once a second per provider, at each
+  extraction pass (once per pass, before the session is read) and each chat-memory operation. An
+  application that wants them made while its conversations are idle calls
+  `MemoryChatMemoryProvider.sweep()`, or schedules it on its own executor with
+  `sweepEvery(scheduler, period)` and cancels the returned future when done. Every sweep catches,
+  logs and skips a failure of one provider, `Error`s included, and never throws. The extraction
+  gate asks only the providers holding turns of the session being extracted.
 - **Extraction lags one exchange.** The turns an invocation adds are offered to extraction only
   after its outcome, or, for an answer, once its output guardrails accept it, because LangChain4j
   stores an answer before its guardrails judge it. Turns no invocation owns (an asynchronous

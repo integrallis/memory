@@ -23,26 +23,26 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The {@link MemoryChatMemoryProvider}s built over one {@link WorkingMemorySessions} (#349): one
  * extraction gate and one session-gone callback per sessions instance. The registry is kept inside
  * the sessions instance ({@link WorkingMemorySessions#extension}), so it, its providers and the
- * sessions are collected together once the application drops them all.
+ * sessions are collected together once the application drops them all. It starts no thread.
  *
  * <p>An idle provider is held weakly, so building providers per request or per tenant adds no gate
  * and a dropped one is collected. A provider with an invocation that has claimed its question and
- * is neither settled nor forgotten is held strongly ({@link #hold}): its question must still be
- * decided and its turns released. Every chat-memory operation of any provider over the sessions
- * sweeps the busy ones, and so does one low-frequency daemon per JVM, which refers to each sessions
- * instance weakly, so a dropped busy provider is decided without any extraction.
+ * is neither settled nor forgotten is held strongly ({@link #hold}), indexed by the conversations
+ * it may hold turns of: its question must still be decided and its turns released. Sweeps run at
+ * every extraction pass and every chat-memory operation of any provider over the sessions, and when
+ * the application schedules them ({@link MemoryChatMemoryProvider#sweep()}, {@link
+ * MemoryChatMemoryProvider#sweepEvery}); every sweep catches and logs a failure of one provider and
+ * carries on with the next.
  */
 final class SessionProviders {
 
-  private static final Object KEY = SessionProviders.class;
+  private static final System.Logger LOG = System.getLogger(SessionProviders.class.getName());
 
   private final List<WeakReference<MemoryChatMemoryProvider>> providers =
       new CopyOnWriteArrayList<>();
@@ -50,30 +50,43 @@ final class SessionProviders {
   /** Providers with an invocation not yet settled or forgotten, held strongly. */
   private final Set<MemoryChatMemoryProvider> busy = ConcurrentHashMap.newKeySet();
 
-  /** Every registered sessions instance, weakly, for the daemon. */
-  private static final List<WeakReference<WorkingMemorySessions>> ALL =
-      new CopyOnWriteArrayList<>();
+  /** The busy providers by the conversations they may hold turns of: what the gate asks. */
+  private final ConcurrentHashMap<MemoryScope, Set<MemoryChatMemoryProvider>> byScope =
+      new ConcurrentHashMap<>();
 
-  /** How often the daemon sweeps the busy providers. */
-  static final long SWEEP_EVERY_SECONDS = 60;
+  private final AtomicBoolean installed = new AtomicBoolean();
 
-  private static volatile ScheduledExecutorService daemon;
+  /** Sweeps of the busy providers run, and providers the gate asked about a turn: for tests. */
+  private final java.util.concurrent.atomic.AtomicLong sweeps =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  private final java.util.concurrent.atomic.AtomicLong consulted =
+      new java.util.concurrent.atomic.AtomicLong();
 
   private SessionProviders() {}
 
+  /** The registry of {@code sessions}, its gate and callback installed once. */
   private static SessionProviders of(WorkingMemorySessions sessions) {
-    return sessions.extension(
-        KEY,
-        () -> {
-          var created = new SessionProviders();
-          sessions.addExtractionGate(created::eligible);
-          sessions.onSessionGone(created::gone);
-          sessions.registerTurnData(ToolCalls.PREFIX);
-          sessions.registerTurnData(ContentParts.PREFIX);
-          ALL.add(new WeakReference<>(sessions));
-          startDaemon();
-          return created;
-        });
+    var registry = sessions.extension(SessionProviders.class, SessionProviders::new);
+    if (registry.installed.compareAndSet(false, true)) {
+      // Side effects only once this registry is the one the sessions instance keeps.
+      sessions.addExtractionGate(
+          new WorkingMemorySessions.ExtractionGate() {
+            @Override
+            public void beforePass(MemoryScope session) {
+              registry.sweep();
+            }
+
+            @Override
+            public boolean eligible(MemoryScope session, MemoryMessage turn) {
+              return registry.eligible(session, turn);
+            }
+          });
+      sessions.onSessionGone(registry::gone);
+      sessions.registerTurnData(ToolCalls.PREFIX);
+      sessions.registerTurnData(ContentParts.PREFIX);
+    }
+    return registry;
   }
 
   /** Registers {@code provider} with its sessions' one gate and callback, creating them once. */
@@ -81,12 +94,27 @@ final class SessionProviders {
     of(sessions).providers.add(new WeakReference<>(provider));
   }
 
-  static void hold(MemoryChatMemoryProvider provider) {
-    of(provider.sessions()).busy.add(provider);
+  /** {@code provider} may now hold turns of {@code scope}: held strongly and indexed. */
+  static void hold(MemoryChatMemoryProvider provider, MemoryScope scope) {
+    var registry = of(provider.sessions());
+    registry.busy.add(provider);
+    registry.byScope.computeIfAbsent(scope, key -> ConcurrentHashMap.newKeySet()).add(provider);
   }
 
-  static void release(MemoryChatMemoryProvider provider) {
-    of(provider.sessions()).busy.remove(provider);
+  /** Re-indexes {@code provider} to {@code scopes}; released when it holds turns of none. */
+  static void reindex(MemoryChatMemoryProvider provider, Set<MemoryScope> scopes) {
+    var registry = of(provider.sessions());
+    for (var entry : registry.byScope.entrySet()) {
+      if (!scopes.contains(entry.getKey())) {
+        entry.getValue().remove(provider);
+        if (entry.getValue().isEmpty()) {
+          registry.byScope.remove(entry.getKey(), entry.getValue());
+        }
+      }
+    }
+    if (scopes.isEmpty()) {
+      registry.busy.remove(provider);
+    }
   }
 
   /** How many providers over {@code sessions} are registered and still alive. */
@@ -99,14 +127,29 @@ final class SessionProviders {
     return of(sessions).busy.size();
   }
 
-  /** Sweeps every busy provider over {@code sessions} (each at most once a second). */
+  /** Sweeps every busy provider over {@code sessions}, each at most once a second. */
   static void sweepAll(WorkingMemorySessions sessions) {
-    of(sessions).sweep();
+    try {
+      of(sessions).sweep();
+    } catch (Throwable failure) {
+      LOG.log(System.Logger.Level.WARNING, "sweep failed (#349)", failure);
+    }
+  }
+
+  /** How many sweeps over the busy providers ran, and how many providers the gate consulted. */
+  static long[] work(WorkingMemorySessions sessions) {
+    var registry = of(sessions);
+    return new long[] {registry.sweeps.get(), registry.consulted.get()};
   }
 
   private void sweep() {
+    sweeps.incrementAndGet();
     for (var provider : List.copyOf(busy)) {
-      provider.sweep();
+      try {
+        provider.sweepOwn();
+      } catch (Throwable failure) {
+        LOG.log(System.Logger.Level.WARNING, "sweeping a provider failed (#349)", failure);
+      }
     }
   }
 
@@ -115,10 +158,14 @@ final class SessionProviders {
     return providers.stream().map(WeakReference::get).filter(p -> p != null).toList();
   }
 
-  /** The gate: no busy provider holds {@code turn} back for an invocation still running. */
+  /** The gate: no provider holding turns of {@code scope} holds {@code turn} back. */
   private boolean eligible(MemoryScope scope, MemoryMessage turn) {
-    for (var provider : List.copyOf(busy)) {
-      provider.sweep();
+    var holding = byScope.get(scope);
+    if (holding == null) {
+      return true;
+    }
+    for (var provider : holding) {
+      consulted.incrementAndGet();
       if (provider.turns().isPending(scope, turn)) {
         return false;
       }
@@ -129,46 +176,6 @@ final class SessionProviders {
   private void gone(MemoryScope scope) {
     for (var provider : alive()) {
       provider.forget(scope);
-    }
-  }
-
-  private static void startDaemon() {
-    if (daemon != null) {
-      return;
-    }
-    synchronized (SessionProviders.class) {
-      if (daemon != null) {
-        return;
-      }
-      var started =
-          Executors.newSingleThreadScheduledExecutor(
-              runnable -> {
-                var thread = new Thread(runnable, "memory-langchain4j-sweeper");
-                thread.setDaemon(true);
-                return thread;
-              });
-      started.scheduleWithFixedDelay(
-          SessionProviders::sweepEverything,
-          SWEEP_EVERY_SECONDS,
-          SWEEP_EVERY_SECONDS,
-          TimeUnit.SECONDS);
-      daemon = started;
-    }
-  }
-
-  /** The daemon's pass: every live sessions instance's busy providers. */
-  static void sweepEverything() {
-    ALL.removeIf(reference -> reference.get() == null);
-    for (var reference : ALL) {
-      var sessions = reference.get();
-      if (sessions != null) {
-        try {
-          sweepAll(sessions);
-        } catch (RuntimeException failure) {
-          System.getLogger(SessionProviders.class.getName())
-              .log(System.Logger.Level.WARNING, "background sweep failed (#349)", failure);
-        }
-      }
     }
   }
 }

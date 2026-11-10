@@ -100,11 +100,16 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    * it does the least: the turns the invocation added are released to extraction as conversation,
    * nothing is hidden or withdrawn (those are for a rejection or a reported failure), and the
    * invocation's own view is unchanged, so one that is alive after all is never damaged. A success
-   * reported later takes the failed mark off. A tombstone is decided before it is forgotten. Runs
-   * at every extraction gate check and every chat-memory operation, at most once a second; no other
-   * invocation needs to start. Called holding no session lock.
+   * reported later takes the failed mark off. A tombstone is forgotten two hours after its
+   * decision; forgetting is final, and a clear it was taken for takes effect then.
+   *
+   * <p>Each decision is one step under the conversation's session lock, re-checked there against a
+   * revival that raced it (a generation number), and counted only once its failed mark is stored: a
+   * store failure leaves it undecided, retried by the next sweep. Runs at every extraction pass and
+   * every chat-memory operation over the sessions, and when the application schedules it ({@link
+   * #sweep()}, {@link #sweepEvery}), at most once a second. Called holding no session lock.
    */
-  void sweep() {
+  void sweepOwn() {
     var now = turns.now();
     if (lastSweep != Long.MIN_VALUE && now - lastSweep < SWEEP_EVERY_NANOS) {
       return;
@@ -125,28 +130,103 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
         }
       }
     }
-    for (var decision : turns.due(expiring::contains)) {
+    var due = turns.due(expiring::contains);
+    for (var last : due.finals()) {
+      finish(last, at);
+    }
+    for (var candidate : due.candidates()) {
       try {
-        if (decision.question() != null) {
-          sessions.markTurnFailed(decision.scope(), decision.question(), at);
+        var counted =
+            sessions.serialized(
+                candidate.scope(),
+                () -> {
+                  if (!turns.stillDue(candidate)) {
+                    return false; // revived (or settled) since the sweep prepared it
+                  }
+                  // Stored first: a failure leaves it undecided, so the next sweep retries it.
+                  sessions.markTurnFailed(candidate.scope(), candidate.question(), at);
+                  return turns.decide(candidate);
+                });
+        if (counted) {
           decided.incrementAndGet();
         }
-        if (!decision.hide().isEmpty()) {
-          // Forgotten for good: a clear it was taken for takes effect now.
-          var views = existingView(decision.scope());
-          if (views != null) {
-            views.hid();
-          }
-          sessions.hideTurns(decision.scope(), decision.hide(), false, at);
-        }
-      } catch (RuntimeException failure) {
+      } catch (Throwable failure) {
         LOG.log(
             System.Logger.Level.WARNING,
-            "could not decide the turns of an invocation without an outcome (#349)",
+            "could not decide the turns of an invocation without an outcome; retried at the next"
+                + " sweep (#349)",
             failure);
       }
     }
     releaseIfIdle();
+  }
+
+  /**
+   * Forgotten for good: an undecided question is marked failed, and a clear it was taken for takes
+   * effect. Each step is stored before it counts; a failed one is retried by the next sweep, its
+   * turns held from extraction meanwhile.
+   */
+  private void finish(InvocationTurns.Final last, java.time.Instant at) {
+    var scope = last.scope();
+    if (last.question() != null) {
+      try {
+        sessions.markTurnFailed(scope, last.question(), at);
+        decided.incrementAndGet();
+      } catch (Throwable failure) {
+        turns.retry(last);
+        LOG.log(
+            System.Logger.Level.WARNING,
+            "could not mark the question of a forgotten invocation; retried at the next sweep"
+                + " (#349)",
+            failure);
+        return;
+      }
+    }
+    if (!last.hide().isEmpty()) {
+      try {
+        var views = existingView(scope);
+        if (views != null) {
+          views.hid();
+        }
+        sessions.hideTurns(scope, last.hide(), false, at);
+      } catch (Throwable failure) {
+        turns.retry(new InvocationTurns.Final(scope, null, last.hide()));
+        LOG.log(
+            System.Logger.Level.WARNING,
+            "could not apply the clear of a forgotten invocation; retried at the next sweep (#349)",
+            failure);
+      }
+    }
+  }
+
+  /**
+   * Sweeps now every provider over this provider's {@link WorkingMemorySessions} that has an
+   * invocation not yet settled or forgotten, each at most once a second: decides the questions of
+   * invocations that will report no outcome, and finishes forgotten ones. Sweeps also run at every
+   * extraction pass and chat-memory operation, so an application calls this (or {@link
+   * #sweepEvery}) only to have them decided while its conversations are idle. A failure of one
+   * provider is logged and the rest are swept; this method never throws.
+   */
+  public void sweep() {
+    SessionProviders.sweepAll(sessions);
+  }
+
+  /**
+   * Schedules {@link #sweep()} on the application's {@code scheduler} every {@code period}. This
+   * library starts no thread of its own: the application owns the scheduler, its threads and its
+   * shutdown, and cancels the returned future (or shuts the scheduler down) when it is done with
+   * the provider.
+   */
+  public java.util.concurrent.ScheduledFuture<?> sweepEvery(
+      java.util.concurrent.ScheduledExecutorService scheduler, java.time.Duration period) {
+    Objects.requireNonNull(scheduler, "scheduler");
+    Objects.requireNonNull(period, "period");
+    if (period.isNegative() || period.isZero()) {
+      throw new IllegalArgumentException("period must be positive: " + period);
+    }
+    var nanos = period.toNanos();
+    return scheduler.scheduleWithFixedDelay(
+        this::sweep, nanos, nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
   }
 
   /**
@@ -155,33 +235,46 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    * that drops a per-request provider mid-stream still has its question decided. A listener whose
    * service has no chat memory never claims, so it never holds a provider.
    */
-  void busy() {
-    SessionProviders.hold(this);
+  void busy(MemoryScope scope) {
+    SessionProviders.hold(this, scope);
   }
 
   /**
    * An event carrying invocation {@code id} arrived: it is alive. A decided invocation is revived:
    * its question's failed mark comes off, and the turns its thread added meanwhile are its own,
-   * held until its outcome.
+   * held until its outcome. One step under the conversation's session lock, so a sweep deciding it
+   * concurrently either sees the revival or is undone by it.
    */
   void revive(java.util.UUID id) {
     var scope = turns.scopeOf(id);
-    var question = turns.revive(id);
-    if (scope != null && question != null) {
-      sessions.unmarkTurnFailed(scope, question, clock.instant());
+    if (scope == null) {
+      return;
     }
+    sessions.serialized(
+        scope,
+        () -> {
+          var question = turns.revive(id);
+          if (question != null) {
+            sessions.unmarkTurnFailed(scope, question, clock.instant());
+          }
+          return null;
+        });
   }
 
-  /** How many decided invocations an event carrying their id revived. */
+  /**
+   * How many decided invocations turned out alive: revived by an event carrying their id, or
+   * succeeding after the decision. Counted the same on every LangChain4j line.
+   */
   public long revivedInvocations() {
     return turns.revived();
   }
 
-  /** Lets the provider be collected again once nothing it tracks is undecided. */
+  /**
+   * Re-indexes the provider to the conversations it may still hold turns of; it can be collected
+   * again once it holds none.
+   */
   void releaseIfIdle() {
-    if (!turns.hasUndecided()) {
-      SessionProviders.release(this);
-    }
+    SessionProviders.reindex(this, turns.scopesInUse());
   }
 
   /**
@@ -189,6 +282,16 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    * unmarked (the decision hid nothing).
    */
   void undecide(InvocationTurns.Settled settled) {
+    turns.countRevived();
+    succeeded(settled);
+  }
+
+  /**
+   * An invocation succeeded: its question's failed mark comes off, whatever this provider recorded
+   * of a decision (a sweep and a revival may have interleaved). Idempotent; nothing when the
+   * invocation carries no question.
+   */
+  void succeeded(InvocationTurns.Settled settled) {
     if (settled.turn() != null) {
       sessions.unmarkTurnFailed(settled.scope(), settled.turn(), clock.instant());
     }

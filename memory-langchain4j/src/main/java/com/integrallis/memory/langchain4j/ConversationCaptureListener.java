@@ -575,10 +575,15 @@ public final class ConversationCaptureListener {
     if (!settled.known()) {
       return false;
     }
-    if (settled.wasDecided() && completed) {
-      // Decided without an outcome (silent too long), it succeeded after all.
+    if (completed && settled.claimed()) {
       try {
-        memory.undecide(settled);
+        if (settled.wasDecided()) {
+          // Decided without an outcome (silent too long), it succeeded after all.
+          memory.undecide(settled);
+        } else {
+          // A success leaves its question unmarked whatever a racing sweep did (idempotent).
+          memory.succeeded(settled);
+        }
       } catch (RuntimeException failure) {
         failed(failure);
       }
