@@ -165,8 +165,10 @@ class CliReadErasureTest {
     assertThat(cli("remember", "Jordan likes green tea.").exit()).isZero();
 
     try (var memory = facade(false)) {
-      assertThat(memory.erasureStatus("acme", "E1").orElseThrow().purgeStatus())
-          .isEqualTo(PurgeStatus.PURGED);
+      var status = memory.erasureStatus("acme", "E1").orElseThrow();
+      assertThat(status.purgeStatus()).isEqualTo(PurgeStatus.PURGED);
+      // The line the CLI's attach removed counts toward the erasure.
+      assertThat(status.journalEntriesRedacted().orElse(0)).isPositive();
     }
     assertThat(Files.readString(journal)).doesNotContain("Kestrel77subj");
   }
