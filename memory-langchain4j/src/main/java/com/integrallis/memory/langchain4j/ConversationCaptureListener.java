@@ -73,7 +73,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * one would write it, in the words an input guardrail left, counted in {@link
  * #unclaimedInvocations()} and reported once. An asynchronous or reactive method (LangChain4j
  * 1.23.0) adds its question off its thread and LangChain4j names no invocation to a chat memory, so
- * its failure is not marked; {@link #unmarkedFailures()} counts that.
+ * its failure is not marked ({@link #unmarkedFailures()} counts that) until LangChain4j names the
+ * invocation to a chat memory, as langchain4j/langchain4j#7047 proposes.
  *
  * <p>Register it on the AI Service: {@code AiServices.builder(...).registerListeners(
  * capture.listeners())}. It reads the user's message from the invocation's started event (the
@@ -530,10 +531,11 @@ public final class ConversationCaptureListener {
     }
     if (settled.claimed()) {
       if (!completed) {
-        try {
-          sessions.markTurnFailed(settled.scope(), settled.turn(), now);
-        } catch (RuntimeException failure) {
-          failed(failure);
+        // Every turn the invocation added, its answers and tool rounds as well as its question:
+        // none of them is conversation once the call has failed.
+        markFailed(settled.scope(), settled.turn(), now);
+        for (var turn : settled.added()) {
+          markFailed(settled.scope(), turn, now);
         }
       }
       return false;
@@ -543,6 +545,10 @@ public final class ConversationCaptureListener {
         unmarked.incrementAndGet();
       }
       return false;
+    }
+    if (settled.refused()) {
+      return false; // A guardrail kept it out of memory on purpose: nothing missing, nothing
+      // written.
     }
     unclaimed.incrementAndGet();
     if (unclaimedWarning.compareAndSet(false, true)) {
@@ -558,7 +564,15 @@ public final class ConversationCaptureListener {
               + " wrote the turn itself; unclaimedInvocations() counts these (#349). Logged once"
               + " per listener.");
     }
-    return !settled.refused();
+    return true;
+  }
+
+  private void markFailed(MemoryScope scope, MemoryMessage turn, Instant now) {
+    try {
+      sessions.markTurnFailed(scope, turn, now);
+    } catch (RuntimeException failure) {
+      failed(failure);
+    }
   }
 
   private void recordAnswer(AiServiceEvent event, String text) {

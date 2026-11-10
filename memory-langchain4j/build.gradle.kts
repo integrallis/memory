@@ -27,3 +27,10 @@ dependencies {
     testImplementation("dev.langchain4j:langchain4j:$langchain4jVersion")
     testImplementation(project(":memory-store-embedded"))
 }
+
+// Tests that need LangChain4j 1.17.0+ at compile time (@CompensateFor, #349) live in their own
+// directory, compiled only for those lines.
+val langchain4jMinor = langchain4jVersion.split(".").let { it[0].toInt() * 1000 + it[1].toInt() }
+if (langchain4jMinor >= 1017) {
+    sourceSets.named("test") { java.srcDir("src/test-compensation/java") }
+}

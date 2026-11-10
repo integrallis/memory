@@ -82,9 +82,10 @@ class TranscriptReadersTest {
               "isFailed()"),
           "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
           new Reviewed(
-              12,
+              15,
               Kind.SESSION_LIFECYCLE,
-              "append, appendTurn and setSystemMessage (#349), compaction, replaceMessages,"
+              "append, appendTurn, setSystemMessage, removeTurns and restoreTurn (#349), compaction,"
+                  + " replaceMessages,"
                   + " extraction's commit, marking and settling;"
                   + " extraction is offered unpersistedMessages(), which excludes failed turns",
               "unpersistedMessages()"),

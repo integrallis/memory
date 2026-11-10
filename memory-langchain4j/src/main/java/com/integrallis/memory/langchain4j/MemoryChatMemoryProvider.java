@@ -15,18 +15,16 @@
  */
 package com.integrallis.memory.langchain4j;
 
-import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.core.WorkingMemorySessions;
-import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.ChatMemoryProvider;
 import java.time.Clock;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * LangChain4j's {@link ChatMemoryProvider} over this library's working memory (#349): each memory
@@ -50,19 +48,15 @@ import java.util.concurrent.Executor;
  */
 public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
 
-  /**
-   * Messages kept as LangChain4j gave them, per conversation, beyond which the oldest are dropped.
-   */
-  private static final int ORIGINALS = 1024;
-
   private final WorkingMemorySessions sessions;
   private final MemoryChatMemoryStore.ConversationScope scopes;
   private final Clock clock;
   private final Executor executor;
   private final int maxMessages;
+  private final boolean reuseMessages;
   private final InvocationTurns turns = new InvocationTurns();
-  private final Map<MemoryScope, LinkedHashMap<String, ChatMessage>> originals =
-      new ConcurrentHashMap<>();
+  private final Map<MemoryScope, ChatView> views = new ConcurrentHashMap<>();
+  private final AtomicLong oversized = new AtomicLong();
 
   private MemoryChatMemoryProvider(Builder builder) {
     this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
@@ -70,6 +64,7 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     this.clock = builder.clock;
     this.executor = builder.executor;
     this.maxMessages = builder.maxMessages;
+    this.reuseMessages = builder.reuseMessages;
   }
 
   public static Builder builder() {
@@ -90,6 +85,15 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    */
   public long unattributedQuestions() {
     return turns.unattributed();
+  }
+
+  /**
+   * How many views handed the model more than the session's token budget or {@code maxMessages},
+   * because the current exchange alone (the question and its tool rounds) exceeded them: it is
+   * always handed over whole, so the model is never sent a request without the question.
+   */
+  public long oversizedWindows() {
+    return oversized.get();
   }
 
   /** How many running invocations the tracking bound forgot ({@value InvocationTurns#LIMIT}). */
@@ -125,37 +129,17 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     return turns;
   }
 
-  /** Keeps the message LangChain4j gave for a stored turn, so it is handed back as it was. */
-  void remember(MemoryScope scope, MemoryMessage turn, ChatMessage original) {
-    var kept = originals.computeIfAbsent(scope, key -> new LinkedHashMap<>());
-    synchronized (kept) {
-      kept.put(keyOf(turn), original);
-      var oldest = kept.keySet().iterator();
-      while (kept.size() > ORIGINALS) {
-        oldest.next();
-        oldest.remove();
-      }
-    }
-  }
-
-  /** The message LangChain4j gave for a stored turn, else one rebuilt from its text. */
-  ChatMessage original(MemoryScope scope, MemoryMessage turn) {
-    var kept = originals.get(scope);
-    ChatMessage original = null;
-    if (kept != null) {
-      synchronized (kept) {
-        original = kept.get(keyOf(turn));
-      }
-    }
-    return original != null ? original : ChatMessages.toChatMessage(turn);
+  /** The conversation's view, as last handed to LangChain4j. */
+  ChatView view(MemoryScope scope) {
+    return views.computeIfAbsent(scope, key -> new ChatView(reuseMessages));
   }
 
   void forget(MemoryScope scope) {
-    originals.remove(scope);
+    views.remove(scope);
   }
 
-  private static String keyOf(MemoryMessage turn) {
-    return turn.role() + "\u0000" + turn.createdAt() + "\u0000" + turn.content();
+  void oversized() {
+    oversized.incrementAndGet();
   }
 
   /** Assembly; the sessions and a scope resolution are required. */
@@ -165,8 +149,19 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     private Clock clock = Clock.systemUTC();
     private Executor executor = VirtualThreads.EXECUTOR;
     private int maxMessages;
+    private boolean reuseMessages = true;
 
     private Builder() {}
+
+    /**
+     * Whether successive views hand out the same message objects for the same turns (the default).
+     * A shortcut only: off, every view rebuilds its messages from the turns and the tool data kept
+     * with them, with the same result.
+     */
+    public Builder reuseMessages(boolean reuseMessages) {
+      this.reuseMessages = reuseMessages;
+      return this;
+    }
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = Objects.requireNonNull(sessions, "sessions");

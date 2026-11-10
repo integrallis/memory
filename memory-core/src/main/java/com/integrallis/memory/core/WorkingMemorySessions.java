@@ -41,6 +41,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -456,8 +457,23 @@ public final class WorkingMemorySessions {
    * words appended in one instant are still two.
    */
   public MemoryMessage appendTurn(MemoryScope session, MemoryMessage message, Instant now) {
+    return appendTurn(session, message, now, (stored, memory) -> memory.data());
+  }
+
+  /**
+   * {@link #appendTurn(MemoryScope, MemoryMessage, Instant)}, setting the session's data in the
+   * same step to what {@code data} answers for the stored turn and the session as it was (#349): a
+   * framework adapter keeps there what it needs to rebuild the message faithfully, keyed by the
+   * stored turn.
+   */
+  public MemoryMessage appendTurn(
+      MemoryScope session,
+      MemoryMessage message,
+      Instant now,
+      java.util.function.BiFunction<MemoryMessage, WorkingMemory, Map<String, String>> data) {
     Objects.requireNonNull(session, "session");
     Objects.requireNonNull(message, "message");
+    Objects.requireNonNull(data, "data");
     return serialized(
         session,
         () -> {
@@ -477,9 +493,87 @@ public final class WorkingMemorySessions {
                       latest,
                       message.persistedAt(),
                       message.isFailed());
-          write(current.append(stored).touched(now));
+          var appended = current.append(stored);
+          var nextData = Objects.requireNonNull(data.apply(stored, current), "data");
+          write(withData(appended, nextData).touched(now));
           announce(() -> listener.messageAppended(session, stored));
           return stored;
+        });
+  }
+
+  private static WorkingMemory withData(WorkingMemory memory, Map<String, String> data) {
+    return new WorkingMemory(
+        memory.scope(),
+        memory.messages(),
+        memory.summary(),
+        memory.staged(),
+        data,
+        memory.maxTokens(),
+        memory.ttl(),
+        memory.createdAt(),
+        memory.lastAccessedAt());
+  }
+
+  /**
+   * Removes these exact turns (#349), each found by {@link MemoryMessage#isSameTurnAs}, and answers
+   * them as they were stored when removed. Nothing else changes: other turns, the staging area, the
+   * summary and the data stay, and nothing is reported as discarded. A framework's chat memory uses
+   * it to take turns out of what it shows, and {@link #restoreTurn} to put one back.
+   */
+  public List<MemoryMessage> removeTurns(
+      MemoryScope session, List<MemoryMessage> turns, Instant now) {
+    Objects.requireNonNull(turns, "turns");
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElse(null);
+          if (current == null || turns.isEmpty()) {
+            return List.<MemoryMessage>of();
+          }
+          var kept = new ArrayList<MemoryMessage>();
+          var removed = new ArrayList<MemoryMessage>();
+          for (var stored : current.messages()) {
+            if (turns.stream().anyMatch(stored::isSameTurnAs)) {
+              removed.add(stored);
+            } else {
+              kept.add(stored);
+            }
+          }
+          if (!removed.isEmpty()) {
+            write(current.withMessages(kept).touched(now));
+          }
+          return List.copyOf(removed);
+        });
+  }
+
+  /**
+   * Puts back a turn {@link #removeTurns} answered, as it was stored, in its place by time (after a
+   * leading system message). A turn already in the session is left as it is.
+   *
+   * @return whether the turn was put back
+   */
+  public boolean restoreTurn(MemoryScope session, MemoryMessage turn, Instant now) {
+    Objects.requireNonNull(turn, "turn");
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
+          var turns = new ArrayList<>(current.messages());
+          if (turns.stream().anyMatch(turn::isSameTurnAs)) {
+            return false;
+          }
+          var at = turns.size();
+          for (var i = 0; i < turns.size(); i++) {
+            var other = turns.get(i);
+            if (other.role() != MemoryMessage.Role.SYSTEM
+                && other.createdAt().isAfter(turn.createdAt())) {
+              at = i;
+              break;
+            }
+          }
+          turns.add(at, turn);
+          write(current.withMessages(turns).touched(now));
+          return true;
         });
   }
 

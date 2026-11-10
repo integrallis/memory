@@ -18,12 +18,14 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 57 tests, 1 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 57 tests, 1 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 93 tests (both capture modes) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 70 tests, 3 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 72 tests, 1 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 108 tests (both capture modes) |
 
 On the two older LangChain4j lines one test is skipped: it exercises an asynchronous AI service,
-which only the newest line in the matrix offers.
+which only the newest line in the matrix offers. On the oldest line two more are skipped, the
+output guardrail that removes a message, which arrived after it; and the tool-compensation test is
+not compiled there, because `@CompensateFor` arrived after it too.
 
 The build job additionally tests the `gradle.properties` baseline (Spring AI 2.0.0 with Spring Boot
 4.1.0, LangChain4j 1.23.0).
@@ -104,9 +106,40 @@ is the newest release on Maven Central, `maven-metadata.xml` `<release>`, read o
 | The interfaces | `ChatMemory`: `id()`, `add(ChatMessage)`, `messages()`, `clear()` (1.6.0 `ChatMemory.java:19,26,55,60`); `set(...)` from 1.17.2 (`:63,85`, default: `clear()` then `add`); `addAsync`, `setAsync`, `messagesAsync` from 1.20.0 (1.23.0 `:133,152,168`, default: a failed future). `ChatMemoryProvider.get(Object memoryId)` (`ChatMemoryProvider.java:23` on all three), in the `langchain4j` module, not `langchain4j-core`. | `MemoryChatMemory` implements all of them; `set` is overridden so a tool compensation does not discard staged memories. The adapter adds `langchain4j` as a second `compileOnly` dependency. |
 | How the question is added | Once, on the calling thread, after augmentation and input guardrails: `chatMemory.add(userMessage)`, 1.6.0 `DefaultAiServices.java:311` (augmented message), 1.17.2 `:267`/`:269` and 1.23.0 `:1026`/`:1028` (augmented and guarded when `storeRetrievedContentInChatMemory`, else the original). 1.23.0's asynchronous and reactive services add it off the thread through `addAsync` (`:1176`). | Each add is one new turn; nothing is inferred. |
 | Model responses and tools | Each model response is added as it arrives, tool requests included (`ToolService.java` 1.6.0 `:226`, 1.17.2 `:561`, 1.23.0 `:663`); each tool result is added one by one (1.6.0 `:259`, 1.17.2 `:616`, 1.23.0 `:1194`); streaming through `AiServiceStreamingResponseHandler.addToMemory`. A compensated tool result rewrites memory with `set` (1.17.2 `:700`, 1.23.0 `:1594`). | Tool requests and results are kept as given for the life of the memory object, so a tool loop sees its execution ids. |
-| Identity | No version hands a chat memory an invocation id or `InvocationContext`: `ChatMemoryService.getOrCreateChatMemory(Object memoryId)` (1.6.0 `:31`, 1.17.2 and 1.23.0 `:30`). Listener events do carry `InvocationContext.invocationId()`. | The invocation is tied to the add by thread: the capture listener pushes it at the started event (which fires on the calling thread before the add, listeners synchronous), and the add on that thread claims it. |
+| Identity | No version hands a chat memory an invocation id or `InvocationContext`: `ChatMemoryService.getOrCreateChatMemory(Object memoryId)` (1.6.0 `:31`, 1.17.2 and 1.23.0 `:30`). Listener events do carry `InvocationContext.invocationId()`. | The invocation is tied to the add by thread: the capture listener pushes it at the started event (which fires on the calling thread before the add, listeners synchronous), and the add on that thread claims it. The upstream issue langchain4j/langchain4j#7047 proposes passing the invocation's identity to chat-memory operations. |
 | Leaving the thread | `AiServiceRequestIssuedEvent` fires after the add and before the model call from 1.17.2 (`AiServiceTokenStream.java:252`, `ToolService.java:819`; 1.23.0 `DefaultAiServices.java:876`, `ToolService.java:1794`); 1.6.0 has no such event type. | From 1.17.2 an invocation whose service keeps its history elsewhere leaves the thread before its model call. On 1.6.0 it stays until it ends (a known limitation, pinned by a test). |
 | System messages | `MessageWindowChatMemory.add` drops an equal system message and replaces a different one, appending the replacement (1.6.0 `:53-67`), or putting it first with `alwaysKeepSystemMessageFirst` (1.17.2 `:83`, 1.23.0 `:110`). | `MemoryChatMemory` drops an equal one and replaces a different one, always first. |
+
+### The view LangChain4j is shown
+
+LangChain4j treats what `ChatMemory.messages()` returns as the whole conversation. An output
+guardrail that removes a message reads `messages()`, calls `clear()` and adds the rest back
+(`OutputGuardrailExecutor.java` 1.17.2 `:121-132`, 1.23.0 `:230-241`); a compensated tool rewrites
+memory with `set` on a copy of `messages()` (`ToolService.java` 1.17.2 `:682-700`, 1.23.0
+`:1594`). So `MemoryChatMemory` treats `messages()` as a view of working memory and acts on that
+view only, by object identity:
+
+- `clear()` takes the view's turns out of the conversation and nothing else; turns outside the view
+  and staged memories stay. Adding back an instance the view handed out puts its turn back in
+  place, as it was. `forget()` erases the conversation through the discard path (#294).
+- `set(list)` keeps the view's instances it is given, takes out the ones it is not, puts a
+  replacement in the place of the message it replaces (a rolled-back tool result stays after its
+  request), and adds new ones.
+- The view always holds the current exchange: the current invocation's question (else the newest
+  question) and everything added since, its tool rounds included. Earlier turns are added newest
+  first while they fit the session's token budget and `maxMessages`, whole tool groups only, as
+  `MessageWindowChatMemory` evicts a tool request with its results (1.6.0 `:77-94`, 1.17.2
+  `:122-139`, 1.23.0 `:174-192`). An exchange that alone exceeds the limits is handed over whole and
+  counted (`MemoryChatMemoryProvider.oversizedWindows()`), so the model never gets a request
+  without the question. On 1.6.0 that matters for the request itself: it is built from
+  `messages()` after the add (`DefaultAiServices.java:311-312`), while later lines append the
+  question themselves.
+- Tool requests (ids, names, arguments) and tool results (id, tool name) are kept in the session's
+  data with their turns, so a view is rebuilt faithfully after a restart and with
+  `reuseMessages(false)`; reusing message objects across views is only a shortcut.
+- When an invocation fails, every turn it added is marked failed: its question, its answers and
+  its tool rounds (attributed by thread, or, for a streaming response that arrives on the model's
+  thread, to the only invocation running on that conversation).
 
 ### Migrating from `MemoryChatMemoryStore` to `MemoryChatMemory`
 
@@ -134,8 +167,9 @@ AiServices.builder(Assistant.class)
 
 The memory id resolves to the same session as before (`defaultScopes`), so an existing session is
 read as it is. Windowing moves from LangChain4j to this library: `messages()` hands the model the
-system message and the newest turns that fit the session's token budget and `maxMessages`, without
-evicting anything from working memory (compaction bounds the transcript). Do not register an unbound
+view described above, without evicting anything from working memory (compaction bounds the
+transcript). An application that called `clear()` to erase a conversation calls
+`MemoryChatMemory.forget()`. Do not register an unbound
 capture listener on the same service: the memory already writes every turn.
 
 `MemoryChatMemoryStore` stays, as a plain store with no failure semantics, for an application that
@@ -145,7 +179,7 @@ inferred ownership from text and was never released; it is not part of this chan
 
 ### What is not covered
 
-- **Asynchronous and reactive AI services (1.23.0).** The question is added off the invocation's
+- **Asynchronous and reactive AI services (1.23.0)**, until langchain4j/langchain4j#7047 or an equivalent lands. The question is added off the invocation's
   thread and LangChain4j names no invocation to a chat memory, so its failure is not marked.
   `ConversationCaptureListener.unmarkedFailures()` counts these;
   `MemoryChatMemoryProvider.unattributedQuestions()` counts every user message added with no

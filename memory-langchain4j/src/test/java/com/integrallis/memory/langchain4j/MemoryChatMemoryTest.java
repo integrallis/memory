@@ -382,13 +382,16 @@ class MemoryChatMemoryTest {
     assertThat(lines()).hasSize(5);
   }
 
+  /**
+   * Erasing a conversation is {@code forget()}, through the discard path; {@code clear()} is not.
+   */
   @Test
-  void clearingDiscardsWhatWasStagedAsCleared() {
-    var chat = memory.get(ID);
+  void forgettingDiscardsWhatWasStagedAsCleared() {
+    var chat = (MemoryChatMemory) memory.get(ID);
     chat.add(UserMessage.from("I moved to Lisbon."));
     stageEverything();
 
-    chat.clear();
+    chat.forget();
 
     assertThat(chat.messages()).isEmpty();
     assertThat(sessions.discards().stagedCleared()).isEqualTo(1);
@@ -1042,8 +1045,12 @@ class MemoryChatMemoryTest {
               assertThat(((ToolExecutionResultMessage) m).id()).isEqualTo("call-1");
             });
     assertThat(second).anyMatch(m -> m instanceof AiMessage ai && ai.hasToolExecutionRequests());
-    assertThat(lines()).first().isEqualTo("USER [failed] What's the weather?");
-    assertThat(lines()).contains("TOOL weather: sunny");
+    // Every turn the failed invocation added is marked, its tool round as well as its question.
+    assertThat(lines())
+        .containsExactly(
+            "USER [failed] What's the weather?",
+            "ASSISTANT [failed] ",
+            "TOOL [failed] weather: sunny");
   }
 
   // --- Concurrency and threads --------------------------------------------------

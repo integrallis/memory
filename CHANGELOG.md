@@ -164,9 +164,8 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   must. `messages()` is the session's `contextMessages()`, windowed by this library (the system
   message first, then the newest turns within the session's token budget and an optional
   `maxMessages`), so a failed question is never handed back to the model; nothing is evicted from
-  working memory by reading. `clear()` goes through the #294 discard path; `set` (1.17.0+, tool
-  compensation) replaces the transcript and keeps staged memories; the asynchronous methods
-  (1.20.0+) run on the provider's executor.
+  working memory by reading. `clear()` and `set` (1.17.0+) act on that view (below); the
+  asynchronous methods (1.20.0+) run on the provider's executor.
   - Failed questions are marked by identity, with no words compared. Built with the new
     `ConversationCaptureListener.Builder.chatMemory(provider)`, the listener pushes each invocation
     on a per-thread stack at its started event, and the memory's next user-message add on that
@@ -176,7 +175,16 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     fires listeners synchronously (source citations in `docs/framework-compatibility.md`). The stack
     makes it safe for an AI service run inside an invocation (an LLM-as-judge guardrail). From
     1.17.0 the request-issued event takes an invocation off the thread before its model call when
-    its service keeps its history elsewhere.
+    its service keeps its history elsewhere. Upstream, langchain4j/langchain4j#7047 proposes passing the
+    invocation's identity to chat-memory operations.
+  - `messages()` is a view, and LangChain4j's own `clear()`-and-re-add (an output guardrail
+    removing a message) and `set` (a compensated tool) act on that view only, by object identity:
+    turns outside it and staged memories stay, re-added instances are restored in place, and a
+    replacement takes the place of what it replaces. `MemoryChatMemory.forget()` erases a
+    conversation through the discard path. The view always holds the current exchange (question
+    and tool rounds), keeps tool requests with their results, and counts an oversized exchange
+    (`oversizedWindows()`). Tool ids, names and arguments are kept in the session's data, so
+    messages are rebuilt faithfully without a cache. A failed invocation's every turn is marked.
   - `WorkingMemorySessions.appendTurn` gives each turn a time no other turn in its session has, so
     the stored turn names exactly one turn; `WorkingMemorySessions.setSystemMessage` keeps one
     system message, first.
