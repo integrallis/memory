@@ -35,3 +35,10 @@ Evidence:                      this directory (timing, logs, summaries); vectors
   `hcloud server create` cpx62 fsn1 failed with "shared core limit exceeded (resource_limit_exceeded)":
   the account's 16 shared vCPU are held by 175404190. Firewall 12014418 deleted at once; inventory back
   to the 04:18 state. No spend. Waiting for the shared slot rather than substituting another type.
+- 2026-11-10T04:20Z-05:18Z waited about an hour for the shared slot (polled each minute); 175404190
+  still running. Pilot not run. Re-audit 05:18:23Z: the same inventory as 04:18 (only the other
+  session's server, firewall and its two primary IPs). Nothing of this run exists on the account.
+  Spend: none. Stopped to report back: the approved box type cannot be created while that server lives.
+- Done before stopping, laptop only: manifest built (205,220 texts to embed); the laptop's current
+  build re-embedded 64 sampled cached texts and all 64 are byte-identical to E130's LongMemEval-S
+  cache (q184 gemma-300m file, sha 6341ebe3...).
