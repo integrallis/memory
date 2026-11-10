@@ -900,4 +900,82 @@ class OkfReimportTest {
       }
     }
   }
+
+  // ---- round 5, MEDIUM-2: one malformed concept never aborts its bundle ----
+
+  /** Front matter a reader may meet, each malformed in a different way (Q3 and its relatives). */
+  static final List<String> MALFORMED =
+      List.of(
+          "type: identity\nnotes: \"\\uZZZZ\"\n",
+          "type: identity\ntitle: \"\\uZZZZ\"\n",
+          "type: identity\ntitle: \"\\u12\"\n",
+          "type: identity\ndescription: \"\\\"\n",
+          "type: identity\nnotes: \"abc\n",
+          "type: identity\ntitle: '\n",
+          "type: \"\\uD800\"\n",
+          "type: identity\n\"\\u0000\": x\n",
+          "type: identity\n\":\": y\n",
+          "type: identity\nverified: [\n",
+          "type: identity\nverified: [{by: human:a, at: 2026\n",
+          "type: identity\nverified: {\n",
+          "type: identity\nverified:\n  - by: \"\\uXYZW\"\n    at: 2026-06-30T14:00:00Z\n",
+          "type: identity\ngenerated: { by: \"\\uZZZZ\", at: 2026-06-30T14:00:00Z }\n",
+          "type: identity\ngenerated: {at:\n",
+          "type: identity\nsources:\n  - {\n",
+          "type: identity\ntags: [a, [b, {c]\n",
+          "type: identity\nstale_after: 9999-99-99T99:99:99Z\n",
+          "type: identity\nstale_after: 2026-06-30T14:00:00+99:99\n",
+          "type: identity\nstale_after: \"\\uZZZZ\"\n",
+          "type: identity\ntitle: |\n",
+          "type: identity\ntitle: >-\n",
+          "type: identity\nattestation: {runtime:\n",
+          "type: identity\nattestation:\n  parameters: [{name: }]\n",
+          "type: Attested Computation\nruntime: \"\\uZZZZ\"\nparameters: [{name: x, required: maybe}]\n",
+          "type: Attested Computation\nruntime: bq\nexecutor: {resource: \"\\u00\"}\n",
+          "type: identity\nnotes: \"" + "\\u".repeat(1000) + "\"\n",
+          "type: identity\nnotes: " + "x".repeat(1_000_000) + "\n",
+          "type: identity\nnul: a\u0000b\n",
+          "type: identity\n\t: tabbed\n");
+
+  @Test
+  void noMalformedConceptAbortsTheOthersInItsBundle() throws IOException {
+    for (var k = 0; k < MALFORMED.size(); k++) {
+      var bundle = dir.resolve("m" + k);
+      Files.createDirectories(bundle);
+      Files.writeString(bundle.resolve("bad.md"), "---\n" + MALFORMED.get(k) + "---\nBad body.\n");
+      Files.writeString(bundle.resolve("good.md"), "---\ntype: identity\n---\nGood body.\n");
+      try (var s = store()) {
+        OkfImport.Report report;
+        try {
+          report = importAt(s, bundle, NOW);
+        } catch (RuntimeException e) {
+          throw new AssertionError("malformed input #" + k + " aborted the bundle: " + e, e);
+        }
+        assertThat(report.items())
+            .as("malformed input #%d", k)
+            .extracting(OkfImport.Item::conceptId)
+            .containsExactlyInAnyOrder("bad", "good");
+        assertThat(report.items())
+            .as("malformed input #%d", k)
+            .filteredOn(i -> i.conceptId().equals("good"))
+            .singleElement()
+            .satisfies(i -> assertThat(i.outcome()).isEqualTo(Outcome.ADMITTED));
+      }
+      // The validator reads the same file, and must not abort either.
+      try {
+        OkfValidator.validate(bundle, NOW);
+      } catch (RuntimeException e) {
+        throw new AssertionError("malformed input #" + k + " aborted the validator: " + e, e);
+      }
+    }
+  }
+
+  /** Q3: an invalid \\u escape is not a JSON string, so it is kept as written. */
+  @Test
+  void q3AnInvalidUnicodeEscapeIsKeptAsWritten() throws IOException {
+    importAt(
+        store, write("type: identity\nnotes: \"\\uZZZZ\"\ntitle: \"\\uZZZZ\"\n", "Body."), NOW);
+
+    assertThat(onlyCurrent(store).metadata()).containsEntry("okf.notes", "\"\\uZZZZ\"");
+  }
 }
