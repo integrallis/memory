@@ -354,4 +354,59 @@ class OkfReimportTest {
     assertThat(item(again).outcome()).isEqualTo(Outcome.DUPLICATE);
     assertThat(verifiers(onlyCurrent(store))).isEmpty();
   }
+
+  // ---- LOW-6: generated.at and verified.at need an offset; a bare date is not one ----
+
+  /** P9: SPEC.md:284-285 requires an explicit UTC offset; only stale_after keeps the date form. */
+  @Test
+  void p9ABareDateGeneratedOrVerifiedAtIsRefusedCountedAndReported() throws IOException {
+    var bundle =
+        write(
+            "type: identity\ngenerated: { by: agent:x, at: 2026-06-28 }\n"
+                + "verified: { by: human:ana, at: 2026-06-25 }\n"
+                + "stale_after: 2026-12-31\n",
+            "Ana works in Lisbon.");
+
+    var report = importAt(store, bundle, NOW);
+
+    var record = onlyCurrent(store);
+    assertThat(record.validity().validFrom()).isEqualTo(NOW);
+    assertThat(verifiers(record)).isEmpty();
+    assertThat(record.metadata()).containsEntry("stale_after", "2026-12-31");
+    assertThat(report.timestampWarnings())
+        .hasSize(2)
+        .allSatisfy(w -> assertThat(w).contains("no time of day and no UTC offset"));
+    assertThat(OkfValidator.validate(bundle, NOW).warnings())
+        .filteredOn(w -> w.contains("no time of day and no UTC offset"))
+        .hasSize(2);
+  }
+
+  /** How many published fixture timestamps the stricter rule affects: none. */
+  @Test
+  void noFixtureTimestampIsRefused() {
+    var refused = new java.util.ArrayList<String>();
+    for (var name :
+        List.of(
+            "okf/examples/books",
+            "okf/examples/coaching",
+            "okf/examples/software",
+            "okf/edge",
+            "okf/knowledge-catalog/acme_retail",
+            "okf/knowledge-catalog/crypto_bitcoin",
+            "okf/knowledge-catalog/ga4",
+            "okf/knowledge-catalog/stackoverflow")) {
+      try (var s = store()) {
+        refused.addAll(
+            OkfImport.importBundle(
+                    s,
+                    SCOPE,
+                    OkfImportTest.resource(name),
+                    EMBEDDER,
+                    AdmissionSettings.defaults(),
+                    NOW)
+                .timestampWarnings());
+      }
+    }
+    assertThat(refused).isEmpty();
+  }
 }
