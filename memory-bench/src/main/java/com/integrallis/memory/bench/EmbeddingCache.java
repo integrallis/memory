@@ -147,7 +147,7 @@ final class EmbeddingCache {
    * Every record of one cache file, in file order, without modifying it. A digest repeated within
    * the file must carry the same vector each time; it counts once.
    */
-  private static Map<String, float[]> readRecords(Path source) {
+  static Map<String, float[]> readRecords(Path source) {
     var records = new LinkedHashMap<String, float[]>();
     try (var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(source)))) {
       while (true) {
@@ -343,7 +343,7 @@ final class EmbeddingCache {
     return 2L + key.getBytes(StandardCharsets.UTF_8).length + 4L + 4L * dimension;
   }
 
-  private static String digest(String text) {
+  static String digest(String text) {
     try {
       var bytes =
           MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
