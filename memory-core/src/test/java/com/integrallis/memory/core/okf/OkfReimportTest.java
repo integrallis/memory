@@ -198,4 +198,52 @@ class OkfReimportTest {
     assertThat(onlyCurrent(store).content()).isEqualTo("Ana works in Lisbon.");
     assertThat(verifiers(onlyCurrent(store))).containsExactly("human:ana@2026-06-25T09:00:00Z");
   }
+
+  // ---- MEDIUM-3: the import's own supersede passes the gates admission applies ----
+
+  static final String GENERATED =
+      "type: identity\ngenerated: { by: agent:x, at: 2026-06-20T00:00:00Z }\n";
+
+  /** P4: a write policy lets IMPORT write but only HUMAN supersede. */
+  @Test
+  void p4AFrontMatterOnlyChangeIsDeniedWhereImportMayNotSupersede() throws IOException {
+    store.writePolicies(
+        com.integrallis.memory.api.admission.WritePolicies.of(
+            com.integrallis.memory.api.admission.WritePolicy.of("ALL", "HUMAN"),
+            java.util.Map.of()));
+    importAt(store, write(GENERATED + "title: One\n", "Same body."), NOW);
+    var first = onlyCurrent(store);
+
+    var again =
+        importAt(
+            store,
+            write(GENERATED.replace("06-20", "06-21") + "title: Two\n", "Same body."),
+            LATER);
+
+    assertThat(item(again).outcome()).isNotEqualTo(Outcome.SUPERSEDED);
+    assertThat(item(again).detail()).contains("SupersessionDenied");
+    assertThat(current(store)).contains(store.get(SCOPE, first.id()).orElseThrow());
+  }
+
+  /** A reading trusted above an import is not closed by one, as admission would not close it. */
+  @Test
+  void aFrontMatterOnlyChangeDoesNotCloseAMoreTrustedReading() throws IOException {
+    importAt(store, write(GENERATED + "title: One\n", "Same body."), NOW);
+    var first = onlyCurrent(store);
+    store.verify(
+        SCOPE,
+        first.id(),
+        Verification.by(
+            "human:boss", LATER, com.integrallis.memory.api.provenance.Trust.AUTHORITATIVE));
+
+    var again =
+        importAt(
+            store,
+            write(GENERATED.replace("06-20", "06-21") + "title: Two\n", "Same body."),
+            LATER.plusSeconds(60));
+
+    assertThat(item(again).outcome()).isNotEqualTo(Outcome.SUPERSEDED);
+    assertThat(item(again).detail()).contains("ContradictsUntrusted");
+    assertThat(store.get(SCOPE, first.id()).orElseThrow().validity().isOpenValidity()).isTrue();
+  }
 }
