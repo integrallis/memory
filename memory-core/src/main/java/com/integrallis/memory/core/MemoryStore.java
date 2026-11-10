@@ -3722,7 +3722,9 @@ public final class MemoryStore implements AutoCloseable {
    *       AdmissionDecision.ContradictsUntrusted} and nothing changes;
    *   <li>then the scope's write policy must let its authority supersede, or the result is {@link
    *       AdmissionDecision.SupersessionDenied} and nothing changes;
-   *   <li>then the incumbent is closed at the superseding reading's {@code validFrom}.
+   *   <li>then the incumbent is closed at the superseding reading's {@code validFrom}, and both
+   *       carry admission's pointers: {@link #SUPERSEDED_BY_KEY} on the incumbent, {@link
+   *       #SUPERSEDES_KEY} on the superseding reading.
    * </ol>
    *
    * <p>A bounded or closing result is {@link AdmissionDecision.Contradicts}, whose candidate is the
@@ -3789,14 +3791,19 @@ public final class MemoryStore implements AutoCloseable {
     if (writer.isPresent() && !writePolicies.forScope(scope).maySupersede(writer.get())) {
       return new AdmissionDecision.SupersessionDenied(superseding, incumbentId, writer.get());
     }
-    // 4. Close the incumbent.
+    // 4. Close the incumbent, with pointers at both ends as decide() writes them. The superseding
+    // reading is rebuilt with its pointer before the claim is made, because its content hash
+    // covers its metadata and the claim names that hash.
+    var pointed = superseding.withMetadata(SUPERSEDES_KEY, incumbentId);
+    writeWithExistingEmbedding(pointed);
+    writeWithExistingEmbedding(incumbent.withMetadata(SUPERSEDED_BY_KEY, pointed.id()));
     invalidate(
         scope,
         incumbentId,
         InvalidationClaim.causedBy(
-            superseding.validity().validFrom(),
+            pointed.validity().validFrom(),
             InvalidationReason.SUPERSEDED,
-            superseding.contentHash(),
+            pointed.contentHash(),
             settings.writerId(),
             now));
     return new AdmissionDecision.Contradicts(get(scope, supersedingId).orElseThrow(), incumbentId);
