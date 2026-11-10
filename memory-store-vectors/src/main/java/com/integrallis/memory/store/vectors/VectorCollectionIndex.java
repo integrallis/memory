@@ -304,10 +304,11 @@ public final class VectorCollectionIndex implements VectorIndex {
   /**
    * Generation directories kept on disk: the current one and one predecessor, which is vectors'
    * crash-recovery walk-back window (#329). A current generation that fails its checksums on open
-   * is skipped for the one before it. When a generation fails vectors' validation, opening discards
-   * the collection, keeping only a non-content report, and starts it empty, and the caller rebuilds
-   * it from its system of record ({@link #diagnostics}; memory's server and CLI re-embed every
-   * record the index lacks when they open).
+   * is skipped for the one before it. Only when every generation fails content validation does
+   * opening discard the collection, keeping only a non-content report, and start it empty, and the
+   * caller rebuilds it from its system of record ({@link #diagnostics}; memory's server and CLI
+   * re-embed every record the index lacks when they open). Anything short of that is refused with
+   * nothing deleted ({@link #refusal}).
    */
   static final int RETAINED_GENERATIONS = 2;
 
@@ -378,45 +379,36 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   /**
-   * Opens the collection under {@code storageRoot}, never serving it silently empty over damage,
-   * never leaving it unopenable, and never deleting anything over a failure that is not damage.
+   * Opens the collection under {@code storageRoot}. It deletes automatically only on proven content
+   * corruption, and refuses, loudly and with nothing deleted, everything else.
    *
    * <p>vectors' recovery serves the generation {@code CURRENT} names when that one passes its
    * checksums, otherwise the newest generation that does, and bootstraps an empty {@code gen-0}
    * when none does (vectors-db 0.1.32 {@code GenerationDirectory.recover}, {@code
-   * GenerationDirectory.java:563-651}). Each generation is checked with vectors' own validation
-   * ({@link #readable}), and these cases are kept apart:
+   * GenerationDirectory.java:563-651}). Each generation is judged on its content by {@link
+   * #readable}: a missing or short file, a bad magic or version, a CRC mismatch.
    *
    * <ul>
-   *   <li><b>No generation readable: damage, decided before vectors opens.</b> vectors would
-   *       bootstrap an empty {@code gen-0}: over a damaged {@code gen-0} that throws "generation
-   *       directory already exists" on every open, and with {@code gen-0} pruned it opens silently
-   *       empty. Instead the collection is discarded ({@link #discard}) and opened fresh.
-   *   <li><b>A generation that passes its checksums but vectors cannot load</b> (its contents do
-   *       not parse): damage. It is discarded, {@code CURRENT} is pointed at the newest older
-   *       generation that does load, and that is served; with none left the collection is opened
-   *       fresh ({@link #fallBack}). This covers the first open as well as an adoption, so a crash
-   *       between an adoption's pointer write and its reopen cannot leave the store unopenable.
-   *   <li><b>Unreadable generations above the one served: damage.</b> The whole collection is
-   *       discarded and opened fresh, the readable generation vectors walked back to included: it
-   *       is behind the document store and can hold records forgotten or erased since. memory's
-   *       server and CLI then re-embed every record the index lacks.
-   *   <li><b>Readable generations above the one served: a crash between steps, not damage.</b>
-   *       vectors renames {@code gen-N} into place and only then rewrites {@code CURRENT} ({@code
+   *   <li><b>Every generation fails content validation: proven corruption, discarded.</b> vectors
+   *       would bootstrap an empty {@code gen-0}: over a damaged {@code gen-0} that throws on every
+   *       open, and with {@code gen-0} pruned it opens silently empty. Instead the collection is
+   *       discarded ({@link #discard}, no content kept), opened fresh, and memory's server and CLI
+   *       re-embed every record from the document store. This is the only automatic deletion.
+   *   <li><b>Readable generations above the one served: a crash between steps, adopted.</b> vectors
+   *       renames {@code gen-N} into place and only then rewrites {@code CURRENT} ({@code
    *       GenerationDirectory.writeGeneration}, {@code GenerationDirectory.java:384-388}), so a
-   *       crash leaves a valid {@code gen-N} above a valid {@code CURRENT}, which vectors keeps
-   *       serving. {@code CURRENT} is pointed at the newest one with vectors' own atomic {@code
-   *       GenerationDirectory.writeCurrentAtomic} and the collection is reopened under the same
-   *       guard as above.
+   *       crash leaves a valid {@code gen-N} above a valid {@code CURRENT}. {@code CURRENT} is
+   *       pointed at the newest one with vectors' own atomic {@code
+   *       GenerationDirectory.writeCurrentAtomic} and the collection reopened, which deletes
+   *       nothing. If vectors cannot load it, {@code CURRENT} is put back and the open refuses.
+   *   <li><b>Everything else refuses ({@link #refusal}), deleting nothing:</b> vectors failing to
+   *       open the collection for any reason (a checksum-valid generation that will not load, an
+   *       unreadable or missing {@code recipe.json}, a transient I/O or mapping error); an
+   *       unreadable file ({@link #readable} throws); generations that fail validation above an
+   *       intact one (vectors' next commit would collide with them); and a manifest of another
+   *       format version ({@link #foreignFormat}). The refusal names the cause and the explicit
+   *       opt-in that discards the collection and rebuilds it from the document store.
    * </ul>
-   *
-   * <p><b>What is never taken for damage.</b> A manifest of another format version ({@link
-   * #foreignFormat}): vectors refuses it with a message saying how to migrate. A file that exists
-   * but cannot be read (a permission, an I/O error): {@link #readable} throws, naming the file, and
-   * nothing is deleted. And a first open that fails for a reason other than an unloadable
-   * generation (a wrong dimension or metric, for one): before a generation is discarded as
-   * unloadable, the collection is opened once more under the generation's own recorded dimension
-   * and metric, and if that loads, the failure was the caller's configuration and it propagates.
    */
   private static Opening openPersistent(Path storageRoot, int dimension, EmbeddingRecipe recipe) {
     finishInterruptedDiscard(storageRoot);
@@ -425,7 +417,7 @@ public final class VectorCollectionIndex implements VectorIndex {
         && !foreignFormat(storageRoot, onDisk)
         && onDisk.stream()
             .allMatch(n -> readable(generationDirectory(storageRoot, n), n) != null)) {
-      var report = discard(storageRoot, -1, onDisk, true, null);
+      var report = discard(storageRoot, -1, onDisk);
       warnDiscarded(storageRoot, onDisk, report);
       return new Opening(build(storageRoot, dimension, recipe), report);
     }
@@ -433,23 +425,27 @@ public final class VectorCollectionIndex implements VectorIndex {
     try {
       collection = build(storageRoot, dimension, recipe);
     } catch (RuntimeException failure) {
-      return fallBack(storageRoot, dimension, recipe, currentPointer(storageRoot), failure, 0);
+      throw refusal(storageRoot, "vectors could not open it (" + describe(failure) + ")", failure);
     }
     var current = collection.generationNumber();
     var above = generationsOnDisk(storageRoot).stream().filter(n -> n > current).sorted().toList();
     if (above.isEmpty()) {
       return new Opening(collection, OpenReport.NOTHING);
     }
+    collection.close();
     var unreadable =
         above.stream()
             .filter(n -> readable(generationDirectory(storageRoot, n), n) != null)
             .toList();
-    collection.close();
     if (!unreadable.isEmpty()) {
-      var all = generationsOnDisk(storageRoot).stream().sorted().toList();
-      var report = discard(storageRoot, current, all, true, null);
-      warnDiscarded(storageRoot, unreadable, report);
-      return new Opening(build(storageRoot, dimension, recipe), report);
+      throw refusal(
+          storageRoot,
+          "generation(s) "
+              + unreadable
+              + " fail content validation above generation "
+              + current
+              + ", which is intact; vectors' next commit would collide with them",
+          null);
     }
     var newest = above.getLast();
     writeCurrent(storageRoot, newest);
@@ -467,107 +463,47 @@ public final class VectorCollectionIndex implements VectorIndex {
               + newest);
       return new Opening(adopted, new OpenReport(0, 0, null, above.size()));
     } catch (RuntimeException failure) {
-      return fallBack(storageRoot, dimension, recipe, newest, failure, 0);
+      writeCurrent(storageRoot, current);
+      throw refusal(
+          storageRoot,
+          "unpublished generation "
+              + newest
+              + " passes its checksums but vectors could not load it ("
+              + describe(failure)
+              + "); CURRENT was put back to generation "
+              + current,
+          failure);
     }
   }
 
   /**
-   * Recovers from vectors failing to load generation {@code failed}: if that generation passes its
-   * checksums and cannot be loaded even under its own recorded configuration, it is discarded,
-   * {@code CURRENT} is pointed at the newest older readable generation and that is opened, in turn,
-   * until one loads or none is left, in which case the collection is opened fresh. Otherwise the
-   * failure is not one this can repair, and it propagates with nothing deleted.
-   *
-   * @param adopted unpublished generations adopted before this, for the report
+   * The error every non-destructive refusal raises: the cause, that nothing was deleted, and the
+   * explicit opt-ins that discard the collection and rebuild it from the document store. Those are
+   * the only paths that delete in these cases: memory-server's {@code
+   * memory.server.vectors.rebuild=true} ({@code MemoryServerConfig.vectorsIndex}, which calls
+   * {@link #rebuildIn}); {@link #rebuildIn} itself, in code; and, for the CLI, which has no such
+   * flag, moving the store's {@code vectors} directory aside.
    */
-  private static Opening fallBack(
-      Path storageRoot,
-      int dimension,
-      EmbeddingRecipe recipe,
-      long failed,
-      RuntimeException failure,
-      int adopted) {
-    if (failed < 0
-        || !Files.isDirectory(generationDirectory(storageRoot, failed))
-        || readable(generationDirectory(storageRoot, failed), failed) != null
-        || loadsUnderItsOwnConfiguration(storageRoot, failed)) {
-      throw failure;
-    }
-    var report = OpenReport.NOTHING;
-    var unloadable = failed;
-    var cause = failure;
-    while (true) {
-      var step =
-          discard(
-              storageRoot,
-              unloadable,
-              List.of(unloadable),
-              false,
-              "passes its checksums but vectors could not load it: "
-                  + cause.getClass().getSimpleName());
-      warnDiscarded(storageRoot, List.of(unloadable), step);
-      report = report.then(step);
-      var below = unloadable;
-      var next =
-          generationsOnDisk(storageRoot).stream()
-              .filter(n -> n < below)
-              .sorted(Comparator.reverseOrder())
-              .filter(n -> readable(generationDirectory(storageRoot, n), n) == null)
-              .findFirst();
-      if (next.isEmpty()) {
-        var rest = generationsOnDisk(storageRoot).stream().sorted().toList();
-        report = report.then(discard(storageRoot, unloadable, rest, true, null));
-        return new Opening(build(storageRoot, dimension, recipe), report);
-      }
-      writeCurrent(storageRoot, next.get());
-      try {
-        var opened = build(storageRoot, dimension, recipe);
-        return new Opening(opened, report.then(new OpenReport(0, 0, null, adopted)));
-      } catch (RuntimeException again) {
-        if (loadsUnderItsOwnConfiguration(storageRoot, next.get())) {
-          throw again;
-        }
-        unloadable = next.get();
-        cause = again;
-      }
-    }
+  static IllegalStateException refusal(Path storageRoot, String cause, Throwable failure) {
+    return new IllegalStateException(
+        "the vectors collection at "
+            + storageRoot
+            + " cannot be opened: "
+            + cause
+            + ". Nothing was deleted. Fix the cause if it can be fixed (restore or repair the file,"
+            + " its permissions, or open it with the vectors version that wrote it) and open it"
+            + " again. To discard the collection instead and rebuild it from the document store:"
+            + " on memory-server, restart once with memory.server.vectors.rebuild=true (it needs an"
+            + " embedder that declares its identity); in code, open it with"
+            + " VectorCollectionIndex.rebuildIn(path, recipe); with the CLI, move the store's"
+            + " vectors directory aside, and the next command that searches or admits re-embeds"
+            + " the records it needs.",
+        failure);
   }
 
-  /**
-   * Whether the collection opens, at the generation {@code CURRENT} now names ({@code generation}),
-   * under that generation's own recorded dimension and metric rather than the caller's. True means
-   * a failure under the caller's configuration was a configuration mismatch, not an unloadable
-   * generation, and must not cost the data.
-   */
-  private static boolean loadsUnderItsOwnConfiguration(Path storageRoot, long generation) {
-    Manifest manifest;
-    try {
-      manifest =
-          Manifest.readFrom(
-              generationDirectory(storageRoot, generation).resolve(FileFormat.MANIFEST_FILE));
-    } catch (IOException e) {
-      return false;
-    }
-    try (var probe =
-        VectorCollection.builder()
-            .dimension(manifest.dimension())
-            .metric(manifest.metric())
-            .storagePath(storageRoot)
-            .build()) {
-      return probe.generationNumber() == generation;
-    } catch (RuntimeException unloadable) {
-      return false;
-    }
-  }
-
-  private static long currentPointer(Path storageRoot) {
-    try {
-      return Files.exists(storageRoot.resolve(FileFormat.CURRENT_FILE))
-          ? com.integrallis.vectors.db.storage.GenerationDirectory.readCurrent(storageRoot)
-          : -1L;
-    } catch (IOException e) {
-      return -1L;
-    }
+  private static String describe(Throwable failure) {
+    var message = failure.getMessage();
+    return failure.getClass().getSimpleName() + (message == null ? "" : ": " + message);
   }
 
   private static Path generationDirectory(Path storageRoot, long number) {
@@ -588,9 +524,9 @@ public final class VectorCollectionIndex implements VectorIndex {
         System.Logger.Level.WARNING,
         "vectors collection at "
             + storageRoot
-            + ": generation(s) "
+            + ": every generation "
             + damaged
-            + " fail vectors' validation or cannot be loaded. "
+            + " fails content validation. "
             + report.discarded()
             + " generation directories were deleted, nothing with content kept; whatever they held"
             + " is re-embedded from the document store. Non-content report: "
@@ -601,45 +537,33 @@ public final class VectorCollectionIndex implements VectorIndex {
   private static final int MAX_PLAUSIBLE_MANIFEST_VERSION = 64;
 
   /**
-   * Whether any generation's manifest is an intact manifest of another format version: a collection
-   * another vectors build wrote, which vectors refuses with its own migration message and which
-   * must never be discarded as damage.
+   * Whether any generation's manifest carries vectors' magic and a plausible version other than
+   * this build's: a collection another vectors build wrote, which is refused and never discarded,
+   * whatever its layout.
    *
-   * <p><b>Intact, not merely labelled.</b> A version word is one bit flip away from "foreign", so
-   * the label alone would let damage pass as a format to refuse. Every vectors manifest so far
-   * stores its header length at offset 8 and a CRC-32 of the bytes before its last four header
-   * bytes in those four bytes: version 5, 200 bytes with the CRC at 196 ({@code Manifest.java:79},
-   * {@code SELF_CRC_OFFSET}); version 4, 164 bytes with the CRC at 160 ({@code
-   * ManifestMigration.java:60-63}). A manifest counts as foreign only when the magic matches, the
-   * version differs from this build's and is plausible (1 to {@value
-   * #MAX_PLAUSIBLE_MANIFEST_VERSION}), and that self-CRC verifies. A newer build's manifest that
-   * keeps the convention is refused rather than discarded; a corrupted version word fails its CRC
-   * and is damage. vectors' own peek ({@code GenerationDirectory.peekManifestVersion}, {@code
-   * GenerationDirectory.java:741-763}) reads the label only.
+   * <p>No layout is assumed: a newer build may change the header entirely, so only the magic and
+   * the version word, the first eight bytes vectors' own {@code
+   * GenerationDirectory.peekManifestVersion} reads (vectors-db 0.1.32 {@code
+   * GenerationDirectory.java:741-763}), are consulted. "Plausible" (1 to {@value
+   * #MAX_PLAUSIBLE_MANIFEST_VERSION}) only separates a version from a corrupted word: a flip in a
+   * high byte gives an absurd version and is content damage, judged by {@link #readable}; a flip
+   * that happens to give a plausible version is refused, which is the safe side.
    *
    * @throws UncheckedIOException if a manifest exists but cannot be read
    */
   static boolean foreignFormat(Path storageRoot, List<Long> generations) {
     for (var number : generations) {
-      var file = generationDirectory(storageRoot, number).resolve(FileFormat.MANIFEST_FILE);
-      var bytes = readExisting(file);
-      if (bytes == null || bytes.length < 16) {
+      var bytes =
+          readExisting(generationDirectory(storageRoot, number).resolve(FileFormat.MANIFEST_FILE));
+      if (bytes == null || bytes.length < 8) {
         continue;
       }
       var buffer = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
       var version = buffer.getInt(4);
-      var headerLength = buffer.getInt(8);
-      if (buffer.getInt(0) != FileFormat.MAGIC_MANIFEST
-          || version == FileFormat.VERSION_MANIFEST
-          || version < 1
-          || version > MAX_PLAUSIBLE_MANIFEST_VERSION
-          || headerLength < 16
-          || headerLength > bytes.length) {
-        continue;
-      }
-      var crc = new java.util.zip.CRC32();
-      crc.update(bytes, 0, headerLength - 4);
-      if ((int) crc.getValue() == buffer.getInt(headerLength - 4)) {
+      if (buffer.getInt(0) == FileFormat.MAGIC_MANIFEST
+          && version != FileFormat.VERSION_MANIFEST
+          && version >= 1
+          && version <= MAX_PLAUSIBLE_MANIFEST_VERSION) {
         return true;
       }
     }
@@ -756,9 +680,8 @@ public final class VectorCollectionIndex implements VectorIndex {
   private static final String DISCARDING = "discarding";
 
   /**
-   * Discards {@code generations} under {@code storageRoot}, and {@code CURRENT} too when {@code
-   * withPointer}, keeping no content. {@code note} explains a generation that passes validation but
-   * is discarded anyway (vectors could not load it).
+   * Discards {@code generations} (every generation under {@code storageRoot}) and {@code CURRENT},
+   * keeping no content.
    *
    * <p><b>Nothing with content survives.</b> {@code metadata.bin} carries every document's text and
    * segment key, so keeping damaged directories "for diagnosis" would leave record text that no
@@ -768,13 +691,12 @@ public final class VectorCollectionIndex implements VectorIndex {
    * creation time) and each file's size. No text, id or metadata value.
    *
    * <p><b>Crash-safe.</b> The report is written first (temp file, then atomic rename). The
-   * directories (and {@code CURRENT}, when asked) are then moved out of the collection into {@code
+   * directories and {@code CURRENT} are then moved out of the collection into {@code
    * <root>-damage/discarding/} (a rename each, same file system) and that directory is deleted. A
    * crash at any point leaves either the collection untouched or the staging directory, which
    * {@link #finishInterruptedDiscard} deletes at the next open, before vectors reads anything.
    */
-  private static OpenReport discard(
-      Path storageRoot, long served, List<Long> generations, boolean withPointer, String note) {
+  private static OpenReport discard(Path storageRoot, long served, List<Long> generations) {
     var all = generations;
     var damage = damageDirectory(storageRoot);
     var stamp =
@@ -803,10 +725,7 @@ public final class VectorCollectionIndex implements VectorIndex {
           .append(", \"valid\": ")
           .append(why == null)
           .append(", \"problem\": ")
-          .append(
-              why != null
-                  ? "\"" + jsonEscape(why) + "\""
-                  : note != null ? "\"" + jsonEscape(note) + "\"" : "null");
+          .append(why == null ? "null" : "\"" + jsonEscape(why) + "\"");
       try {
         var manifest = Manifest.readFrom(directory.resolve(FileFormat.MANIFEST_FILE));
         json.append(", \"manifest\": {\"dimension\": ")
@@ -864,7 +783,7 @@ public final class VectorCollectionIndex implements VectorIndex {
         discarded++;
       }
       var pointer = storageRoot.resolve(FileFormat.CURRENT_FILE);
-      if (withPointer && Files.exists(pointer)) {
+      if (Files.exists(pointer)) {
         Files.move(pointer, staging.resolve(FileFormat.CURRENT_FILE));
       }
       deleteRecursively(staging);

@@ -121,38 +121,31 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     leaves every file byte-identical. That prune deletes generations itself and so assumes no
     other process has the collection open, which memory-server (sole process on its data
     directory) and the CLI (`StoreLock`) guarantee.
-  - **Damaged generations are discarded and rebuilt, not served silently empty.** When no retained
-    generation can be read, vectors 0.1.32 bootstraps an empty `gen-0`. Before the pruner that
-    failed loudly because `gen-0` existed; with it pruned the collection opened empty and later
-    commits failed when they reached a damaged directory's number. Opening now checks every
-    generation directory above the one vectors served with vectors' own validation (manifest
-    self-checksum, generation number, and each payload's length and CRC-32).
-    - **All readable:** that is a crash between vectors' rename of `gen-N` and its `CURRENT`
-      write, not damage. `CURRENT` is pointed at the newest one with vectors' atomic pointer
-      write, and nothing is discarded (`vectors.unpublishedGenerationsAdopted` on `/config`). If
-      vectors then cannot load it (its checksums pass but its contents do not parse), the
-      unpublished generations are discarded as damage, `CURRENT` goes back to the generation that
-      loaded, and that is served; if even that fails, everything is discarded and rebuilt.
-    - **No generation readable at all,** `gen-0` included: decided before vectors opens, because
-      vectors' empty bootstrap over a damaged `gen-0` failed every open ("generation directory
-      already exists"). Discarded and rebuilt as below.
-    - **Not damage, never deleted:** a file that exists but cannot be read (a permission, an I/O
-      error) fails the open with a message naming it; and an intact manifest of another format
-      version (its own self-CRC verifies, its version is plausible) is refused by vectors with its
-      migration message. A corrupted version word fails that CRC and is damage. Only content
-      failures count: a missing or short file, a bad magic or version, a CRC mismatch, or a
-      generation whose checksums pass but which vectors cannot load (judged under the generation's
-      own recorded dimension and metric, so a caller's configuration error cannot cost data).
-    - The same unloadable-generation fallback guards the first open, so a crash between an
-      adoption's pointer write and its reopen cannot leave the store unopenable.
-    - **Any unreadable:** the collection is discarded and rebuilt from the document store, the
-      readable generation vectors chose included, because a walked-back generation can still hold
-      forgotten or erased records. No record text is kept: a JSON report of manifest numbers,
-      sizes and checksums is written to `vectors-damage/` beside the collection, the generation
-      directories are deleted (staged, so a crash mid-delete is finished at the next open), and a
-      WARNING is logged. `/config` shows `vectors.damageRecoveries`,
-      `vectors.generationsDiscarded` and `vectors.damageReport`. The server's boot `reindexAll`,
-      and the CLI's segment reindex, then re-embed every record from the document store.
+  - **Damaged collections: discarded only on proven corruption, otherwise refused with nothing
+    deleted.** When no retained generation can be read, vectors 0.1.32 bootstraps an empty
+    `gen-0`. Before the pruner that failed loudly because `gen-0` existed; with it pruned the
+    collection opened silently empty and later commits collided with the damaged directories.
+    Opening now judges each generation's content with vectors' own checks (manifest self-checksum
+    and version, generation number, each payload's presence, length and CRC-32).
+    - **Every generation fails content validation:** proven corruption, and the only automatic
+      deletion. The collection is discarded with no record text kept (a JSON report of manifest
+      numbers, sizes and checksums goes to `vectors-damage/` beside it; the directories are
+      deleted, staged so a crash mid-delete is finished at the next open), a WARNING is logged, and
+      the server's boot `reindexAll` and the CLI's segment reindex re-embed every record from the
+      document store. `/config` shows `vectors.damageRecoveries`, `vectors.generationsDiscarded`
+      and `vectors.damageReport`.
+    - **A valid generation above `CURRENT`** (a crash between vectors' rename of `gen-N` and its
+      `CURRENT` write) is adopted: `CURRENT` is pointed at it with vectors' atomic pointer write,
+      deleting nothing (`vectors.unpublishedGenerationsAdopted`). If vectors cannot load it,
+      `CURRENT` is put back and the open is refused.
+    - **Everything else is refused and deletes nothing:** vectors failing to open the collection
+      for any reason (a checksum-valid generation that will not load, an unreadable or missing
+      `recipe.json`, a transient I/O or mapping error), a file that exists but cannot be read,
+      generations that fail validation above an intact one, and a manifest with vectors' magic and
+      another plausible format version, whatever its layout. The error names the cause and the
+      explicit ways to discard and rebuild from the document store: memory-server's existing
+      `memory.server.vectors.rebuild=true`, `VectorCollectionIndex.rebuildIn` in code, or, for the
+      CLI, which has no such flag, moving the store's `vectors` directory aside.
   - **Measured** on LongMemEval-S and HotpotQA, write-heavy and recall-heavy: recalls create 0
     generations, 2 directories remain (99% fewer bytes), and all 816 recall rankings are
     byte-identical to main. Writes are unchanged: each still commits one whole generation before it
