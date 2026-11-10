@@ -538,14 +538,24 @@ public interface AdmissionJournal {
 
   /**
    * Removes (or hides until the next {@link #purgeRedactions()}) every entry of the segment written
-   * under an erasure epoch below {@code epoch}, except {@code EXCISED} entries (#317). Entries
-   * written before epochs existed read as epoch 0. The default removes every entry of the segment,
-   * which is {@link #redact}.
+   * under an erasure epoch below {@code epoch}, except {@code EXCISED} entries (#317), and nothing
+   * else: an entry written at or above {@code epoch} belongs to the segment's life after that
+   * erasure and stays. Entries written before epochs existed read as epoch 0.
+   *
+   * <p>Abstract rather than defaulted, like {@code DocumentStore.compact()}: a default of "remove
+   * the whole segment" silently destroys the segment's later life whenever the restore guard runs,
+   * and a default of "cannot" would hide that a journal never implemented it. A journal that holds
+   * nothing returns 0; one that cannot redact returns empty.
    *
    * @return how many entries are removed or will be, or empty if this journal cannot redact
    */
-  default OptionalInt redactBelow(String segment, long epoch) {
-    return redact(segment);
+  OptionalInt redactBelow(String segment, long epoch);
+
+  /** Whether {@code entry} belongs to {@code segment} and predates its erasure at {@code epoch}. */
+  static boolean erasedBelow(Entry entry, String segment, long epoch) {
+    return entry.scope().equals(segment)
+        && entry.outcome() != Outcome.EXCISED
+        && entry.epoch() < epoch;
   }
 
   /**
@@ -627,6 +637,33 @@ public interface AdmissionJournal {
         // journal-less store look partially unfulfilled.
         return OptionalInt.of(0);
       }
+
+      @Override
+      public OptionalInt redactBelow(String segment, long epoch) {
+        Objects.requireNonNull(segment, "segment");
+        return OptionalInt.of(0);
+      }
+    };
+  }
+
+  /**
+   * A journal that only forwards each entry to {@code sink}: it cannot read back and cannot redact,
+   * and says so ({@link #redact} and {@link #redactBelow} return empty), so an erasure over it is
+   * reported incomplete rather than claimed.
+   */
+  static AdmissionJournal appendOnly(java.util.function.Consumer<Entry> sink) {
+    Objects.requireNonNull(sink, "sink");
+    return new AdmissionJournal() {
+      @Override
+      public void record(Entry entry) {
+        sink.accept(entry);
+      }
+
+      @Override
+      public OptionalInt redactBelow(String segment, long epoch) {
+        Objects.requireNonNull(segment, "segment");
+        return OptionalInt.empty();
+      }
     };
   }
 
@@ -652,6 +689,16 @@ public interface AdmissionJournal {
         var before = sink.size();
         sink.removeIf(entry -> entry.scope().equals(segment));
         return OptionalInt.of(before - sink.size());
+      }
+
+      @Override
+      public OptionalInt redactBelow(String segment, long epoch) {
+        Objects.requireNonNull(segment, "segment");
+        synchronized (sink) {
+          var before = sink.size();
+          sink.removeIf(entry -> erasedBelow(entry, segment, epoch));
+          return OptionalInt.of(before - sink.size());
+        }
       }
     };
   }

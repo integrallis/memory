@@ -640,6 +640,16 @@ public final class MemoryStore implements AutoCloseable {
             ? null
             : AdmissionJournal.quiet(AdmissionJournal.stamping(value, this::epochOf));
     if (journal != null) {
+      journalEpochs.clear();
+      journal
+          .read()
+          .ifPresent(
+              entries ->
+                  entries.forEach(
+                      entry -> journalEpochs.merge(entry.scope(), entry.epoch(), Math::max)));
+      epochs.clear();
+    }
+    if (journal != null) {
       // A journal defers the physical removal of a redaction to the purge pass and forgets what it
       // was hiding when the process stops (#317). The ledger remembers: every erasure it holds is
       // applied again, by epoch, before anything reads the journal. That also hides lines a
@@ -671,6 +681,7 @@ public final class MemoryStore implements AutoCloseable {
    */
   public void erasureLedger(com.integrallis.memory.api.erasure.ErasureLedger value) {
     this.erasureLedger = Objects.requireNonNull(value, "value");
+    epochs.clear();
   }
 
   /** The ledger erasures are recorded in. */
@@ -716,10 +727,33 @@ public final class MemoryStore implements AutoCloseable {
     return epochOf(scope.segment().segmentKey());
   }
 
+  /**
+   * The segment's epoch: the highest of every durable source (#317), because any one of them can be
+   * rolled back or missing on its own: the document store's own key, the ledger's completed
+   * erasures of the segment, and the highest epoch the journal stamped on a line of it. A journal
+   * that outlived its store (persistence off, or a store restored from an older backup) must never
+   * see an epoch handed out twice.
+   */
   private long epochOf(String segmentKey) {
     return epochs.computeIfAbsent(
-        segmentKey, k -> documents.get(EPOCH_KEY_PREFIX + k).map(Long::parseLong).orElse(0L));
+        segmentKey,
+        k -> {
+          var stored = documents.get(EPOCH_KEY_PREFIX + k).map(Long::parseLong).orElse(0L);
+          var ledger = 0L;
+          for (var entry : erasureLedger.entries()) {
+            // A BEGUN entry's epoch is only planned: the store opens it in the erasure's own step.
+            if (entry.segment().segmentKey().equals(k)
+                && entry.purgeStatus() != com.integrallis.memory.api.erasure.PurgeStatus.BEGUN) {
+              ledger = Math.max(ledger, entry.segmentEpoch());
+            }
+          }
+          return Math.max(stored, Math.max(ledger, journalEpochs.getOrDefault(k, 0L)));
+        });
   }
+
+  /** The highest epoch the installed journal stamped on a line of each segment, read on install. */
+  private final java.util.concurrent.ConcurrentHashMap<String, Long> journalEpochs =
+      new java.util.concurrent.ConcurrentHashMap<>();
 
   /**
    * Refuses a write computed under an earlier erasure epoch (#340): throws when {@code scope}'s
@@ -906,15 +940,16 @@ public final class MemoryStore implements AutoCloseable {
    * erasure, or a crash between an erasure's write-ahead entry and its deletions, is handled like
    * any other case. Lines written before epochs existed read as epoch 0.
    *
-   * @return how many journal lines the next purge pass removes; 0 when there are none
+   * @return how many journal lines the next purge pass removes, 0 when there are none, or empty
+   *     when the journal could not redact
    */
-  public int reRedactJournal(ErasureCertificate erasure) {
+  public java.util.OptionalInt reRedactJournal(ErasureCertificate erasure) {
     Objects.requireNonNull(erasure, "erasure");
     var current = journal;
     if (current == null) {
-      return 0;
+      return java.util.OptionalInt.of(0);
     }
-    return current.redactBelow(erasure.segment().segmentKey(), erasure.segmentEpoch()).orElse(0);
+    return current.redactBelow(erasure.segment().segmentKey(), erasure.segmentEpoch());
   }
 
   /**
@@ -4209,6 +4244,16 @@ public final class MemoryStore implements AutoCloseable {
    */
   public ErasureCertificate erase(
       MemoryScope scope, String requestId, Instant at, String issuedBy) {
+    return completeErasure(erase(scope, requestId, at, issuedBy, false));
+  }
+
+  /**
+   * The store's own step of an erasure, leaving the ledger entry {@code BEGUN} when {@code
+   * complete} is false: for a caller (the facade) that has further stages to run before the erasure
+   * is complete, and then calls {@link #completeErasure}.
+   */
+  public ErasureCertificate erase(
+      MemoryScope scope, String requestId, Instant at, String issuedBy, boolean complete) {
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(at, "at");
 
@@ -4217,7 +4262,12 @@ public final class MemoryStore implements AutoCloseable {
     var segmentKey = segment.segmentKey();
     var erased = 0L;
     var begun = beginErasure(scope, requestId, at, issuedBy);
+    long epoch;
+    java.util.OptionalInt redacted;
     synchronized (writeLock) {
+      // One hold of the write lock: open the epoch, delete, redact the journal and write EXCISED.
+      epoch = Math.max(begun.segmentEpoch(), epochOf(segmentKey) + 1);
+      raiseEpoch(segmentKey, epoch);
       // Review items name the erased records and their evidence: they go with the segment (#84).
       for (var key : documents.keysWithPrefix(REVIEW_KEY_PREFIX + segmentKey + KEY_SEPARATOR)) {
         documents.delete(key);
@@ -4243,11 +4293,10 @@ public final class MemoryStore implements AutoCloseable {
       // nothing ever wrote.
       sequences.remove(segmentKey);
       commitIndexes();
+      // Redaction and its EXCISED line in one step under the journal's lock (#317), and inside
+      // this hold of the store's lock: no write lands between the deletions and the redaction.
+      redacted = redactAndExcise(segment, requestId, at, issuedBy, erased, epoch);
     }
-
-    // Redaction and its EXCISED line in one step under the journal's lock (#317): a purge pass
-    // running meanwhile never sees the one without the other.
-    var redacted = redactAndExcise(segment, requestId, at, issuedBy, erased, begun.segmentEpoch());
     // Hidden now; on disk until the purge pass (#317). Recorded durably before the certificate is
     // returned, so a crash cannot lose the obligation the certificate states.
     var certificate =
@@ -4260,31 +4309,66 @@ public final class MemoryStore implements AutoCloseable {
             issuedBy,
             redacted,
             begun.purgeDeadline(),
-            begun.segmentEpoch());
-    erasureLedger.record(certificate);
-    // An earlier erasure of this segment that threw after its write-ahead entry is BEGUN. This one
-    // deleted everything in the segment, which covers it, so it rolls forward to PENDING too.
-    for (var earlier : erasureLedger.entries()) {
-      if (earlier.segment().equals(segment)
-          && earlier.purgeStatus() == com.integrallis.memory.api.erasure.PurgeStatus.BEGUN
-          && !com.integrallis.memory.api.erasure.ErasureLedger.identityOf(earlier)
-              .equals(com.integrallis.memory.api.erasure.ErasureLedger.identityOf(certificate))) {
-        erasureLedger.record(pendingFrom(earlier, earlier.purgeDeadline()));
-      }
-    }
-    return certificate;
+            epoch);
+    return complete ? completeErasure(certificate) : certificate;
   }
 
-  /** {@code entry} as {@code PENDING} with {@code deadline}: its deletions are done. */
+  /**
+   * Records an erasure whose every stage has succeeded as {@code PENDING}, the state a purge pass
+   * snapshots (#317). An earlier erasure of the same segment that threw after its write-ahead entry
+   * is still {@code BEGUN}; this one deleted everything in the segment, which covers it, so it
+   * rolls forward too, with the counts of what this one actually removed.
+   */
+  public ErasureCertificate completeErasure(ErasureCertificate certificate) {
+    Objects.requireNonNull(certificate, "certificate");
+    var pending =
+        rolledForward(
+            certificate,
+            certificate.purgeDeadline(),
+            certificate.recordsErased(),
+            certificate.journalEntriesRedacted());
+    erasureLedger.record(pending);
+    var identity = com.integrallis.memory.api.erasure.ErasureLedger.identityOf(pending);
+    for (var earlier : erasureLedger.entries()) {
+      if (earlier.segment().equals(pending.segment())
+          && earlier.purgeStatus() == com.integrallis.memory.api.erasure.PurgeStatus.BEGUN
+          && !com.integrallis.memory.api.erasure.ErasureLedger.identityOf(earlier)
+              .equals(identity)) {
+        erasureLedger.record(
+            rolledForward(
+                earlier,
+                earlier.purgeDeadline(),
+                pending.recordsErased(),
+                pending.journalEntriesRedacted()));
+      }
+    }
+    return pending;
+  }
+
+  /** {@code entry} as {@code PENDING} with {@code deadline} and its own counts. */
   public static ErasureCertificate pendingFrom(ErasureCertificate entry, Instant deadline) {
+    return rolledForward(entry, deadline, entry.recordsErased(), entry.journalEntriesRedacted());
+  }
+
+  /**
+   * {@code entry} as {@code PENDING} with {@code deadline}, its deletions done, saying what was
+   * actually removed: {@code recordsErased} records and review items, and {@code journalRedacted}
+   * journal lines, or empty when the journal could not be redacted ({@code complete()} is then
+   * false, truthfully).
+   */
+  public static ErasureCertificate rolledForward(
+      ErasureCertificate entry,
+      Instant deadline,
+      long recordsErased,
+      java.util.OptionalInt journalRedacted) {
     return new ErasureCertificate(
         entry.segment(),
         entry.requestId(),
         entry.erasedAt(),
-        entry.recordsErased(),
+        recordsErased,
         entry.method(),
         entry.issuedBy(),
-        entry.journalEntriesRedacted(),
+        journalRedacted,
         com.integrallis.memory.api.erasure.PurgeStatus.PENDING,
         deadline.isBefore(entry.erasedAt()) ? entry.erasedAt() : deadline,
         java.util.Optional.empty(),
@@ -4323,9 +4407,12 @@ public final class MemoryStore implements AutoCloseable {
           return entry;
         }
       }
+      // Planned, not opened: the epoch is raised in the store's own step of the erasure, in the
+      // same hold of the write lock as the deletions and the journal's redaction, so a write that
+      // races the erasure lands wholly before it (erased, record and journal line) or wholly after
+      // (kept, both at the new epoch). BEGUN, not PENDING: a pass must not snapshot an erasure
+      // whose deletions may yet fail.
       var epoch = epochOf(segment.segmentKey()) + 1;
-      raiseEpoch(segment.segmentKey(), epoch);
-      // BEGUN, not PENDING: a pass must not snapshot an erasure whose deletions may yet fail.
       var begun =
           new ErasureCertificate(
               segment,

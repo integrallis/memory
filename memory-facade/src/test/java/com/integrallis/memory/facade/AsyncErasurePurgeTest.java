@@ -169,8 +169,17 @@ class AsyncErasurePurgeTest {
       return delegate.delete(key);
     }
 
+    /** When positive, the n-th following listing of long-term records fails. */
+    final java.util.concurrent.atomic.AtomicInteger failRecordListing =
+        new java.util.concurrent.atomic.AtomicInteger();
+
     @Override
     public List<String> keysWithPrefix(String prefix) {
+      if (prefix.startsWith("memory:")
+          && failRecordListing.get() > 0
+          && failRecordListing.decrementAndGet() == 0) {
+        throw new java.io.UncheckedIOException(new java.io.IOException("injected read error"));
+      }
       return delegate.keysWithPrefix(prefix);
     }
 
@@ -1038,15 +1047,11 @@ class AsyncErasurePurgeTest {
         stage.disarm().accept(opened);
 
         assertThat(status(memory, requestId)).as(stage.name()).isEqualTo(PurgeStatus.BEGUN);
-        assertThat(memory.purgePending()).as(stage.name()).isEmpty();
-        assertThat(status(memory, requestId)).as(stage.name()).isEqualTo(PurgeStatus.BEGUN);
 
-        // A retry of the same request erases the segment and rolls the failed one forward.
-        memory.erase(who, scope, requestId);
-        assertThat(memory.engine().records(scope)).isEmpty();
-        assertThat(memory.erasureStatus("acme", requestId).orElseThrow().purgeStatus())
-            .isEqualTo(PurgeStatus.PENDING);
+        // A pass never certifies it over live data: it rolls it forward first (deleting by epoch
+        // in every store), and only then purges and certifies it.
         memory.purgePending();
+        assertThat(memory.engine().records(scope)).as(stage.name()).isEmpty();
         assertThat(memory.erasurePurge().entries())
             .filteredOn(entry -> entry.requestId().equals(requestId))
             .allSatisfy(entry -> assertThat(entry.purgeStatus()).isEqualTo(PurgeStatus.PURGED));
@@ -1164,6 +1169,310 @@ class AsyncErasurePurgeTest {
       assertThat(status(memory, "E2")).isEqualTo(PurgeStatus.PURGED);
       assertThat(DiskScan.find(directory, "Kestrelsubj")).isEmpty();
       assertThat(DiskScan.find(directory, "Lifeonesubj")).isEmpty();
+    }
+  }
+
+  private boolean journalNames(Memory memory, MemoryScope scope, String text) {
+    return memory.engine().journalEntries(scope).orElseThrow().stream()
+        .anyMatch(entry -> entry.subject().orElse("").contains(text));
+  }
+
+  /**
+   * The data files are restored from a backup taken before the first erasure while the journal,
+   * kept elsewhere, is current: the store's epoch and the ledger roll back, the journal's do not.
+   * The next erasure must open an epoch above every one the journal stamped, or its redaction would
+   * keep the second life's lines.
+   */
+  @Test
+  void anEpochIsNeverHandedOutTwiceWhenTheStoreIsRestoredButTheJournalIsNot() throws Exception {
+    var backup = directory.resolve("backup");
+    Files.createDirectories(backup);
+    var dataFiles = List.of("memories.log", "sessions.log", "attachments.log", "erasures.log");
+    try (var opened = new Opened()) {
+      opened.memory.remember(
+          JORDAN_SELF,
+          record(opened.memory, JORDAN, "m1", "first life Ravenmoor11", "Lifeonesubj"));
+    }
+    for (var name : dataFiles) {
+      if (Files.exists(directory.resolve(name))) {
+        Files.copy(directory.resolve(name), backup.resolve(name));
+      }
+    }
+    try (var opened = new Opened()) {
+      opened.memory.erase(JORDAN_SELF, JORDAN, "E1");
+      opened.memory.purgePending();
+      clock.advance(Duration.ofMinutes(1));
+      opened.memory.remember(
+          JORDAN_SELF,
+          record(opened.memory, JORDAN, "m2", "second life Kestrelvane42", "Kestrelsubj"));
+    }
+    for (var name : dataFiles) {
+      Files.deleteIfExists(directory.resolve(name));
+      if (Files.exists(backup.resolve(name))) {
+        Files.copy(backup.resolve(name), directory.resolve(name));
+      }
+    }
+    try (var files = Files.walk(backup)) {
+      files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+    }
+    try (var reopened = new Opened()) {
+      var memory = reopened.memory;
+      var second = memory.erase(JORDAN_SELF, JORDAN, "E2");
+      assertThat(second.segmentEpoch()).as("above the journal's epoch 1").isEqualTo(2);
+      memory.purgePending();
+      assertThat(journalNames(memory, JORDAN, "Kestrel")).isFalse();
+      assertThat(DiskScan.find(directory, "Kestrelsubj")).isEmpty();
+      assertThat(DiskScan.find(directory, "Lifeonesubj")).isEmpty();
+    }
+  }
+
+  /**
+   * Persistence off with a journal file (memory-server without a data directory and with an audit
+   * journal): the store and the ledger are in memory and gone at restart; the journal remembers the
+   * epochs it stamped, and the next erasure opens one above them.
+   */
+  @Test
+  void anEpochIsNeverHandedOutTwiceWithTheJournalPersistedAndTheStoreInMemory() throws Exception {
+    var journalFile = directory.resolve("journal.ndjson");
+    var first = AdmissionJournal.toFile(journalFile);
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .admissionJournal(first)
+            .purgeScheduling(false)
+            .build()) {
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m1", "first life Ravenmoor11", "Lifeonesubj"));
+      memory.erase(JORDAN_SELF, JORDAN, "E1");
+      memory.purgePending();
+      clock.advance(Duration.ofMinutes(1));
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m2", "second life Kestrelvane42", "Kestrelsubj"));
+    } finally {
+      first.close();
+    }
+    var second = AdmissionJournal.toFile(journalFile);
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .admissionJournal(second)
+            .purgeScheduling(false)
+            .build()) {
+      memory.remember(JORDAN_SELF, record(memory, JORDAN, "m3", "third Pellucid9", "Pellsubj"));
+      var certificate = memory.erase(JORDAN_SELF, JORDAN, "E2");
+      assertThat(certificate.segmentEpoch()).isEqualTo(2);
+      memory.purgePending();
+      assertThat(journalNames(memory, JORDAN, "Kestrel")).isFalse();
+      assertThat(journalNames(memory, JORDAN, "Pell")).isFalse();
+      assertThat(DiskScan.find(directory, "Kestrelsubj")).isEmpty();
+    } finally {
+      second.close();
+    }
+  }
+
+  /**
+   * A write that races the erasure lands wholly before the store's step (record and journal line
+   * erased together) or wholly after it (both kept, at the new epoch): never a record erased with
+   * its journal line kept. Raced in the deployment stage ({@code alsoErase}, before the store's
+   * step) and right after the erasure returns.
+   */
+  @Test
+  void aWriteRacingTheErasureKeepsItsRecordAndItsJournalLineTogether() throws Exception {
+    var writer = Executors.newSingleThreadExecutor();
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m1", "first life Ravenmoor11", "Lifeonesubj"));
+      memory.erase(
+          JORDAN_SELF,
+          JORDAN,
+          "E1",
+          begun -> {
+            try {
+              writer
+                  .submit(
+                      () ->
+                          memory.remember(
+                              JORDAN_SELF,
+                              record(memory, JORDAN, "m2", "racing Kestrelvane42", "Kestrelsubj")))
+                  .get(10, TimeUnit.SECONDS);
+            } catch (Exception e) {
+              throw new AssertionError(e);
+            }
+          });
+      var after =
+          writer
+              .submit(
+                  () ->
+                      memory.remember(
+                          JORDAN_SELF, record(memory, JORDAN, "m3", "after Pellucid9", "Pellsubj")))
+              .get(10, TimeUnit.SECONDS);
+      assertThat(after).isNotNull();
+
+      var ids = memory.engine().records(JORDAN).stream().map(MemoryRecord::id).toList();
+      assertThat(ids).containsExactly("m3");
+      assertThat(journalNames(memory, JORDAN, "Kestrel")).as("the racing write's line").isFalse();
+      assertThat(journalNames(memory, JORDAN, "Pellsubj")).as("the later write's line").isTrue();
+      memory.purgePending();
+      assertThat(DiskScan.find(directory, "Kestrel")).isEmpty();
+      assertThat(DiskScan.find(directory, "Pellucid9")).isNotEmpty();
+    } finally {
+      writer.shutdownNow();
+    }
+  }
+
+  /**
+   * A failed erasure left alone: the scheduler's pass rolls it forward in the background (here a
+   * pass run past its deadline), with a certificate that says what it actually removed, purges it
+   * in the same pass, and marks it late.
+   */
+  @Test
+  void aBegunErasureIsRolledForwardByThePassWithATruthfulCertificate() {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m1", "Ravenmoor11 vault key", "Ravensubj"));
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m2", "Ravenmoor12 second", "Ravensubj2"));
+      assertThatThrownBy(
+              () ->
+                  memory.erase(
+                      JORDAN_SELF,
+                      JORDAN,
+                      "E1",
+                      begun -> {
+                        throw new IllegalStateException("receipts could not be deleted");
+                      }))
+          .hasMessageContaining("receipts");
+      assertThat(status(memory, "E1")).isEqualTo(PurgeStatus.BEGUN);
+
+      clock.advance(Duration.ofDays(40));
+      memory.purgePending();
+
+      var certificate = memory.erasureStatus("acme", "E1").orElseThrow();
+      assertThat(certificate.purgeStatus()).isEqualTo(PurgeStatus.PURGED);
+      assertThat(certificate.recordsErased()).isEqualTo(2);
+      assertThat(certificate.complete()).isTrue();
+      assertThat(certificate.journalEntriesRedacted()).isPresent();
+      assertThat(certificate.purgedLate()).isTrue();
+      assertThat(memory.engine().records(JORDAN)).isEmpty();
+      assertThat(DiskScan.find(directory, "Ravenmoor")).isEmpty();
+      assertThat(DiskScan.find(directory, "Ravensubj")).isEmpty();
+    }
+  }
+
+  /** The roll-forward certificates on retry and on restart say what was actually removed. */
+  @Test
+  void aRolledForwardCertificateSaysWhatWasRemovedOnRetryAndOnRestart() {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m1", "Ravenmoor11 vault key", "Ravensubj"));
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m2", "Ravenmoor12 second", "Ravensubj2"));
+      assertThatThrownBy(
+              () ->
+                  memory.erase(
+                      JORDAN_SELF,
+                      JORDAN,
+                      "E1",
+                      begun -> {
+                        throw new IllegalStateException("disk error");
+                      }))
+          .isInstanceOf(IllegalStateException.class);
+      clock.advance(Duration.ofSeconds(1));
+      var retry = memory.erase(JORDAN_SELF, JORDAN, "E1");
+      var rolled =
+          memory.erasurePurge().entries().stream()
+              .filter(entry -> !entry.erasedAt().equals(retry.erasedAt()))
+              .findFirst()
+              .orElseThrow();
+      assertThat(rolled.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
+      assertThat(rolled.recordsErased()).isEqualTo(retry.recordsErased()).isEqualTo(2);
+      assertThat(rolled.complete()).isTrue();
+    }
+    var scope = MemoryScope.of("acme", "restart");
+    var who = Principal.user("restart", "acme");
+    try (var opened = new Opened()) {
+      opened.memory.remember(who, record(opened.memory, scope, "r1", "Ashgrove77 one", "Ashsubj"));
+      opened.memory.remember(who, record(opened.memory, scope, "r2", "Ashgrove78 two", "Ashsubj2"));
+      opened.memory.remember(
+          who, record(opened.memory, scope, "r3", "Ashgrove79 three", "Ashsubj3"));
+      assertThatThrownBy(
+              () ->
+                  opened.memory.erase(
+                      who,
+                      scope,
+                      "R1",
+                      begun -> {
+                        throw new IllegalStateException("disk error");
+                      }))
+          .isInstanceOf(IllegalStateException.class);
+    }
+    try (var reopened = new Opened()) {
+      var certificate = reopened.memory.erasureStatus("acme", "R1").orElseThrow();
+      assertThat(certificate.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
+      assertThat(certificate.recordsErased()).isEqualTo(3);
+      assertThat(certificate.complete()).isTrue();
+      assertThat(certificate.journalEntriesRedacted()).isPresent();
+    }
+  }
+
+  /**
+   * An in-memory journal: a resume (the restore guard) after a purged erasure and the segment's
+   * second life keeps that second life, journal lines and records alike.
+   */
+  @Test
+  void aResumeKeepsTheSecondLifeWithAnInMemoryJournal() {
+    var lines = java.util.Collections.synchronizedList(new ArrayList<AdmissionJournal.Entry>());
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .admissionJournal(AdmissionJournal.inMemory(lines))
+            .purgeScheduling(false)
+            .build()) {
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m1", "first life Ravenmoor11", "Lifeonesubj"));
+      memory.erase(JORDAN_SELF, JORDAN, "E1");
+      memory.purgePending();
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m2", "second life Kestrelvane42", "Kestrelsubj"));
+
+      memory.erasurePurge().resume();
+
+      assertThat(journalNames(memory, JORDAN, "Kestrel")).isTrue();
+      assertThat(journalNames(memory, JORDAN, "Lifeone")).isFalse();
+      assertThat(memory.engine().records(JORDAN))
+          .extracting(MemoryRecord::id)
+          .containsExactly("m2");
+      assertThat(status(memory, "E1")).isEqualTo(PurgeStatus.PURGED);
+    }
+  }
+
+  /** A failure in the consolidation tier's stage leaves the erasure BEGUN, as any other stage. */
+  @Test
+  void aFailureInTheTierStageLeavesTheErasureBegun() {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m1", "Ravenmoor11 vault key", "Ravensubj"));
+      memory.consolidation(
+          JORDAN_SELF, JORDAN, (texts, instruction) -> String.join(" ", texts), 2, 2);
+      // The store's step lists the segment's records once; the tier's rebuild after it is next.
+      assertThatThrownBy(
+              () ->
+                  memory.erase(
+                      JORDAN_SELF,
+                      JORDAN,
+                      "T1",
+                      begun -> opened.failingMemories.failRecordListing.set(2)))
+          .hasMessageContaining("injected read error");
+      opened.failingMemories.failRecordListing.set(0);
+      assertThat(status(memory, "T1")).isEqualTo(PurgeStatus.BEGUN);
+      assertThat(memory.erasurePurge().pending()).isEmpty();
     }
   }
 

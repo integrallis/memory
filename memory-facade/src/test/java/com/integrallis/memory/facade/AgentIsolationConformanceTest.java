@@ -698,6 +698,12 @@ class AgentIsolationConformanceTest {
             "SecuredMemoryStore.erase(Principal,MemoryScope,String,Instant)",
             (x, who) ->
                 unlessDenied(() -> x.memory.secured().erase(who, JORDAN, "erase-2", later()))));
+    f.add(
+        userCell(
+            "SecuredMemoryStore.erase(Principal,MemoryScope,String,Instant,boolean)",
+            (x, who) ->
+                unlessDenied(
+                    () -> x.memory.secured().erase(who, JORDAN, "erase-2b", later(), true))));
     return f;
   }
 

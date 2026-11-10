@@ -673,7 +673,9 @@ public final class Memory implements AutoCloseable {
                             for (var proposal : dreaming.proposals(segment)) {
                               dreaming.discard(proposal.id());
                             }
-                            return secured.erase(who, scope, requestId, now);
+                            // BEGUN still: the tiers below run after this, and the erasure
+                            // is complete only once they have (#317).
+                            return secured.erase(who, scope, requestId, now, false);
                           };
                       // Each consolidation tier over the segment excludes itself for the erasure
                       // and is emptied after it (#309), so no summary is derived from what is being
@@ -684,7 +686,9 @@ public final class Memory implements AutoCloseable {
                         var inner = erasure;
                         erasure = () -> tier.erase(inner);
                       }
-                      return erasure.get();
+                      // PENDING only after every stage, the tiers included, has succeeded: an
+                      // erasure that throws anywhere stays BEGUN, which no pass certifies.
+                      return engine.completeErasure(erasure.get());
                     }));
     erasurePurge.erased();
     return certificate;
