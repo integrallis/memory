@@ -120,6 +120,36 @@ class ErasureCompactionTest {
   }
 
   /**
+   * The discard staging area is erasure surface (#317, #339): generations a crash left in {@code
+   * <root>-damage/discarding/} hold record text, so the compaction deletes them before it returns
+   * and no byte of the erased text is left anywhere beside the collection.
+   */
+  @Test
+  void theCompactionDeletesWhatACrashLeftInTheDiscardStagingArea(@TempDir Path dir)
+      throws Exception {
+    var root = dir.resolve("vectors");
+    var staged = dir.resolve("vectors-damage").resolve("discarding").resolve("gen-7");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
+      index.commit();
+      // As a crash mid-discard leaves it, while this index is open.
+      Files.createDirectories(staged);
+      Files.writeString(staged.resolve("metadata.bin"), "Quillfeather7Z9");
+
+      index.compact();
+
+      assertThat(dir.resolve("vectors-damage").resolve("discarding")).doesNotExist();
+      try (var files = Files.walk(dir)) {
+        for (var file : files.filter(Files::isRegularFile).toList()) {
+          assertThat(new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1))
+              .as("%s", file)
+              .doesNotContain("Quillfeather7Z9");
+        }
+      }
+    }
+  }
+
+  /**
    * An erasure and a forget that land inside the compaction, between the collection's compaction
    * and the extra commit that pushes the old generations out, are not undone: the compaction never
    * writes a record's document again, so the erased document stays deleted (not resurrected, its

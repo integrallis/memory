@@ -28,8 +28,8 @@ import com.integrallis.vectors.db.SearchResult;
 import com.integrallis.vectors.db.VectorCollection;
 import com.integrallis.vectors.db.storage.Checksums;
 import com.integrallis.vectors.db.storage.FileFormat;
-import com.integrallis.vectors.db.storage.Manifest;
 import com.integrallis.vectors.db.storage.GenerationDirectory;
+import com.integrallis.vectors.db.storage.Manifest;
 import com.integrallis.vectors.db.storage.RecipeStore;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -810,6 +810,26 @@ public final class VectorCollectionIndex implements VectorIndex {
     return new OpenReport(1, discarded, report, 0);
   }
 
+  /**
+   * Deletes what a crash left in {@code <root>-damage/discarding/} and throws if anything remains
+   * (#317): staged generations hold record text, so an erasure purge must not certify over them.
+   */
+  private void requireNoDiscardStaging() {
+    var root = collection.config().storageRoot();
+    if (root == null) {
+      return;
+    }
+    finishInterruptedDiscard(root);
+    var staging = damageDirectory(root).resolve(DISCARDING);
+    if (Files.exists(staging)) {
+      throw new IllegalStateException(
+          "the discard staging area "
+              + staging
+              + " could not be deleted; it may hold record text, so the erasure purge cannot"
+              + " certify this collection (#317)");
+    }
+  }
+
   /** Deletes a staging directory a crash left behind mid-{@link #discard}, before vectors opens. */
   private static void finishInterruptedDiscard(Path storageRoot) {
     var staging = damageDirectory(storageRoot).resolve(DISCARDING);
@@ -844,8 +864,9 @@ public final class VectorCollectionIndex implements VectorIndex {
    * {@code GenerationDirectory.java:666-686}); and none a reader holds, which is so because this
    * process's collection is already closed. Deletion is vectors' own {@code
    * GenerationDirectory.deleteRecursively}. vectors exposes no public synchronous or on-close prune
-   * to call instead (integrallis/vectors#120 asks for one); this is the one place memory deletes
-   * generations, and it is meant to go when that exists.
+   * to call instead (integrallis/vectors#120 asks for one); it is meant to go when that exists. The
+   * only other place memory deletes generation directories is {@link #discard}, on proven
+   * corruption.
    *
    * <p><b>Precondition: no other process has the collection open.</b> Another process's readers are
    * invisible here. Memory's two openers guarantee it: memory-server is the only process on its
@@ -1244,14 +1265,21 @@ public final class VectorCollectionIndex implements VectorIndex {
    * #RETAINED_GENERATIONS} generations for its crash walk-back, so the predecessor of the compacted
    * generation, which still holds the deleted rows, stays on disk.
    *
-   * <p>The erasure compaction deletes no generation directory itself: vectors' own pruner does, and
-   * it is the one that is safe against a concurrent commit and a reader holding a generation. So
-   * after compacting it makes one more commit, which pushes every generation older than the
-   * compacted one out of the retention window, and then waits, polling the generation directories
-   * and never sleeping blind, until the pruner has deleted all of them. Only then does it return,
-   * so the erasure purge certifies {@code PURGED} only over a collection whose every generation is
-   * clean. If they are not gone within {@link #pruneWait(java.time.Duration) the wait} (30 seconds
-   * unless set), it throws: the purge pass then records nothing purged, and retries.
+   * <p>The erasure compaction deletes no generation directory inline: vectors' own pruner does, and
+   * it is the one that is safe against a concurrent commit and a reader holding a generation. (This
+   * index does delete generations elsewhere: {@link #pruneClosed} when a writer closes, and {@link
+   * #discard} on proven corruption, staged through {@code <root>-damage/discarding/}.) So after
+   * compacting it makes one more commit, which pushes every generation older than the compacted one
+   * out of the retention window, and then waits, polling the generation directories and never
+   * sleeping blind, until the pruner has deleted all of them. Only then does it return, so the
+   * erasure purge certifies {@code PURGED} only over a collection whose every generation is clean.
+   * If they are not gone within {@link #pruneWait(java.time.Duration) the wait} (30 seconds unless
+   * set), it throws: the purge pass then records nothing purged, and retries.
+   *
+   * <p>The discard staging area is erasure surface too: generations a crash left in {@code
+   * <root>-damage/discarding/} mid-{@link #discard} hold record text. The open that follows a crash
+   * deletes it before vectors opens; this deletes it again and throws if it cannot, so {@code
+   * PURGED} is never certified while it holds anything.
    *
    * <p>Cost: one extra generation written per pass, and the wait for the pruner (one tick, about a
    * second). The crash walk-back of {@link #RETAINED_GENERATIONS} generations is kept. A collection
@@ -1261,6 +1289,7 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   @Override
   public void compact() {
+    requireNoDiscardStaging();
     collection.commit();
     collection.compact();
     var root = collection.config().storageRoot();

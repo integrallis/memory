@@ -42,11 +42,23 @@ final class UnopenedVectorIndex implements VectorIndex {
 
   private final OptionalInt dimension;
 
+  /** The persisted collection this command left unopened, if the store holds one. */
+  private final java.util.Optional<java.nio.file.Path> collection;
+
   /**
    * @param dimension the store's recorded dimension, when its recipe records one
    */
   UnopenedVectorIndex(OptionalInt dimension) {
+    this(dimension, java.util.Optional.empty());
+  }
+
+  /**
+   * @param dimension the store's recorded dimension, when its recipe records one
+   * @param collection the persisted collection left unopened, when the store holds one
+   */
+  UnopenedVectorIndex(OptionalInt dimension, java.util.Optional<java.nio.file.Path> collection) {
     this.dimension = dimension;
+    this.collection = collection;
   }
 
   private static IllegalStateException unopened(String what) {
@@ -99,9 +111,24 @@ final class UnopenedVectorIndex implements VectorIndex {
     return new CommitResult(0);
   }
 
-  /** Nothing was opened, so nothing was written to remove; a delete would already have thrown. */
+  /**
+   * Nothing was opened, so nothing was written to remove. But a persisted collection left unopened
+   * still holds whatever text it held (#317): an erasure purge must not certify {@code PURGED} over
+   * it, so with one on disk this throws and the purge stays pending for a process that opens it.
+   */
   @Override
-  public void compact() {}
+  public void compact() {
+    collection
+        .filter(com.integrallis.memory.store.vectors.VectorCollectionIndex::holdsCollection)
+        .ifPresent(
+            root -> {
+              throw new IllegalStateException(
+                  "the vector collection at "
+                      + root
+                      + " was not opened by this command, so an erasure purge cannot reach it"
+                      + " (#317)");
+            });
+  }
 
   @Override
   public void clear() {

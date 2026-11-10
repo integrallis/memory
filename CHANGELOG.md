@@ -446,7 +446,11 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     pruner (every second, two generations retained, as #339/#352 does); after compacting, the index
     commits one more generation so every older one leaves the retention window and waits, polling
     the directories, until the pruner has deleted them, at most 30 seconds, else the pass fails and
-    the erasure stays pending. Cost: one extra generation per pass.
+    the erasure stays pending. Cost: one extra generation per pass. The compaction also deletes
+    `<root>-damage/discarding/` (generations a crash left mid-discard, with record text) and fails
+    if it cannot. A CLI command that leaves the persisted collection unopened fails the pass rather
+    than certifying `PURGED` over it; a collection that refuses to open (#339) stops memory-server
+    and the CLI from starting, so no pass runs over it.
   - **Close.** `Memory.close()` waits up to 30 seconds for a running pass before closing the stores.
   - **Attachments.** `attachments.log` is not erased: it holds grants, not memory content, and
     erasing a read-only grant would let a later attach widen it (#222). The docs no longer count it
