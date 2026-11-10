@@ -254,18 +254,6 @@ public final class ErasurePurge implements AutoCloseable {
       if (pending.isEmpty()) {
         return List.of();
       }
-      if (journalRequired && !engine.journalAttached()) {
-        // A persistent deployment whose journal is not attached yet (#317): certifying PURGED now
-        // would leave the erased segments' lines in a journal file no pass reached. Pending, and
-        // retried once the journal is attached; a deployment with none passes none().
-        LOG.log(
-            System.Logger.Level.WARNING,
-            "{0} erasures stay pending: the admission journal is not attached, so the pass cannot"
-                + " remove their lines (attach it to the builder, or pass AdmissionJournal.none())",
-            pending.size());
-        throw new IllegalStateException(
-            "the admission journal is not attached; the erasures stay pending");
-      }
       // Backstop (#317): the stamp-filtered deletion again for each erasure's segment, under that
       // segment's exclusion, before anything is compacted. A derivation that straddled the
       // erasure is refused at write time by its read epoch; anything below the epoch that reached
@@ -552,16 +540,6 @@ public final class ErasurePurge implements AutoCloseable {
       }
     }
     return failed;
-  }
-
-  private volatile boolean journalRequired;
-
-  /**
-   * Whether a pass must find a journal attached before it certifies anything (#317): true for a
-   * persistent deployment, where a journal file may exist that a detached pass would not reach.
-   */
-  void requireJournal(boolean required) {
-    this.journalRequired = required;
   }
 
   /** Called after each erasure: a pass may now be due sooner. */
