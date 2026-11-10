@@ -379,6 +379,51 @@ class OkfSpecConformanceTest {
         .anyMatch(w -> w.contains("concept is stale (stale_after 2026-12-31T18:30:00+05:30"));
   }
 
+  /**
+   * #367 review 3: an unknown key is kept verbatim, so it must come back as it was. A block scalar
+   * keeps its indicator ({@code |}, {@code >-}) and the blank lines inside it, and a value with an
+   * inline part and block lines keeps both; dropping either changes what a YAML reader reads.
+   */
+  @Test
+  void verbatimBlockShapesSurviveImportAndExportUnchanged(@TempDir Path bundle) throws IOException {
+    Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
+    Files.writeString(
+        bundle.resolve("c.md"),
+        """
+        ---
+        type: Fact
+        summary: |
+          First paragraph.
+
+          Second paragraph, after a blank line.
+        folded: >-
+          one
+          two
+        anchored: &base
+          k: v
+        ---
+        A fact with prose in its front matter.
+        """);
+    var original = OkfBundle.load(bundle).concepts().get("c").extra();
+
+    var report = importInto(first, bundle);
+    var record = record(first, report, "c");
+    assertThat(record.metadata().get("okf.summary"))
+        .startsWith("|")
+        .contains("First paragraph.\n\n  Second paragraph");
+    assertThat(record.metadata().get("okf.folded")).startsWith(">-");
+    assertThat(record.metadata().get("okf.anchored")).startsWith("&base");
+
+    var out = dir.resolve("export");
+    OkfExport.exportScope(first, SCOPE, out);
+    var exported = OkfBundle.load(out).concepts().get("c").extra();
+    for (var key : List.of("summary", "folded", "anchored")) {
+      assertThat(exported.get(key)).as(key).isEqualTo(original.get(key));
+    }
+    importInto(second, out);
+    assertThat(records(second)).isEqualTo(records(first));
+  }
+
   @Test
   void aNonUtcBundleRoundTripsIntoTheSameRecords(@TempDir Path bundle) throws IOException {
     Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
