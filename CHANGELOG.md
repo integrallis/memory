@@ -4,6 +4,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Pending invocation outcomes retain their invocation ids, so two turns with equal message
+  values but distinct identities cannot release each other's extraction hold (#349).
+
 Nothing has been released: there is no published artifact, no GitHub release and no version claim.
 The build's version (`gradle.properties`) is a development snapshot; artifacts publish to Maven
 Central with the first release (#49). Production readiness, API stability and completeness are not

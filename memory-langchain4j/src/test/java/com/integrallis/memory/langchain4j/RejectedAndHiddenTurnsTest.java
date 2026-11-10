@@ -2924,4 +2924,26 @@ class RejectedAndHiddenTurnsTest {
     assertThat(memory.turns().tracks(SESSION)).isFalse();
     assertThat(extract(shared)).isEmpty();
   }
+
+  @Test
+  void identicalTurnValuesDoNotMergeTwoInvocationOutcomes() {
+    var turns = new InvocationTurns();
+    var firstId = java.util.UUID.randomUUID();
+    var secondId = java.util.UUID.randomUUID();
+    var first = MemoryMessage.user("same words", T0).withId("first");
+    var second = MemoryMessage.user("same words", T0).withId("second");
+    assertThat(first).isEqualTo(second); // value equality deliberately excludes turn ids
+    turns.started(SESSION, firstId, "same words", true);
+    turns.claimQuestion(SESSION, first);
+    var firstOutcome = turns.settle(firstId);
+    turns.started(SESSION, secondId, "same words", true);
+    turns.claimQuestion(SESSION, second);
+    var secondOutcome = turns.settle(secondId);
+    turns.finished(secondOutcome);
+    assertThat(turns.isPending(SESSION, first)).isTrue();
+    assertThat(turns.isPending(SESSION, second)).isFalse();
+    assertThat(firstOutcome).isNotEqualTo(secondOutcome);
+    turns.finished(firstOutcome);
+    assertThat(turns.hasUndecided()).isFalse();
+  }
 }

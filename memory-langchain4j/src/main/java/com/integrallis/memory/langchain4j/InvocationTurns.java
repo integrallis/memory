@@ -190,9 +190,11 @@ final class InvocationTurns {
       MemoryMessage turn,
       List<MemoryMessage> added,
       List<MemoryMessage> hide,
-      List<MemoryMessage> decided) {
+      List<MemoryMessage> decided,
+      UUID invocationId) {
     static Settled unknown() {
-      return new Settled(false, null, null, false, false, null, List.of(), List.of(), List.of());
+      return new Settled(
+          false, null, null, false, false, null, List.of(), List.of(), List.of(), null);
     }
 
     /** Whether its turns were decided without an outcome before this outcome came. */
@@ -443,7 +445,8 @@ final class InvocationTurns {
             entry.turn,
             withDoubtful(entry),
             hiddenAtOutcome(entry),
-            List.copyOf(entry.decided));
+            List.copyOf(entry.decided),
+            entry.id);
     settling.add(settled);
     return settled;
   }
