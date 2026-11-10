@@ -87,7 +87,7 @@ class CliReadErasureTest {
               RILEY,
               MemoryType.SEMANTIC.id(),
               "Kestrel77 riley note",
-              Map.of("authority", "HUMAN"),
+              Map.of("subject", "Kestrel77subj", "predicate", "note", "authority", "HUMAN"),
               Instant.now()));
       memory.erase(RILEY_SELF, RILEY, "E1");
     }
@@ -148,6 +148,27 @@ class CliReadErasureTest {
           .as("no pass ran on a read")
           .isEqualTo(PurgeStatus.PENDING);
     }
+  }
+
+  /**
+   * CliResumeJournal (#317): a CLI write that purges an overdue erasure does so with the journal
+   * attached, so the pass removes the erased segment's journal lines before it certifies PURGED.
+   * Before, the facade resumed and certified before the CLI attached the journal, and the lines
+   * stayed in the file for good.
+   */
+  @Test
+  void aWriteThatPurgesAnOverdueErasureRemovesItsJournalLines() throws Exception {
+    storeWithAnOverdueErasure();
+    var journal = store().resolve("journal.ndjson");
+    assertThat(Files.readString(journal)).contains("Kestrel77subj");
+
+    assertThat(cli("remember", "Jordan likes green tea.").exit()).isZero();
+
+    try (var memory = facade(false)) {
+      assertThat(memory.erasureStatus("acme", "E1").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+    }
+    assertThat(Files.readString(journal)).doesNotContain("Kestrel77subj");
   }
 
   @Test

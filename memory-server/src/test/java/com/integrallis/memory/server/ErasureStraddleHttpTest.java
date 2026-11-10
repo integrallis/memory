@@ -275,6 +275,16 @@ class ErasureStraddleHttpTest {
     rememberThroughTheApi("write-user", "the second note");
 
     assertThat(Eraser.remaining).as("the erasure landed mid-section").isZero();
+    // The dropped derivation is counted where an operator can see it (#317).
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                "/api/v1/config"))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath(
+                "$.data['erasure.tierDerivationsDropped']",
+                org.hamcrest.Matchers.not(org.hamcrest.Matchers.is("0"))))
+        .andExpect(jsonPath("$.data['erasure.followOnDerivationsDropped']").exists());
   }
 
   @Test

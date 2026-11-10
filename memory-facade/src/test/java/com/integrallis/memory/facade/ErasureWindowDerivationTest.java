@@ -224,6 +224,11 @@ class ErasureWindowDerivationTest {
     },
     REKEY {
       @Override
+      boolean compareAndSet() {
+        return true;
+      }
+
+      @Override
       void run(Fixture f) {
         var plan = f.memory.engine().proposePredicateConsolidation(JORDAN, SIGNAL, "test");
         if (plan.moves().isEmpty()) {
@@ -256,6 +261,16 @@ class ErasureWindowDerivationTest {
     },
     SUPERSEDE {
       @Override
+      boolean lookups() {
+        return true;
+      }
+
+      @Override
+      boolean compareAndSet() {
+        return true;
+      }
+
+      @Override
       void run(Fixture f) {
         var read = f.memory.engine().get(JORDAN, "c-asia").orElseThrow();
         f.memory.supersede(
@@ -275,6 +290,11 @@ class ErasureWindowDerivationTest {
     },
     /** A client's derivation, held to the same rule through the read-epoch overload. */
     DECISION {
+      @Override
+      boolean lookups() {
+        return true;
+      }
+
       @Override
       void run(Fixture f) {
         var readEpoch = f.memory.engine().erasureEpoch(JORDAN);
@@ -302,6 +322,11 @@ class ErasureWindowDerivationTest {
       }
     },
     INFERRED {
+      @Override
+      boolean lookups() {
+        return true;
+      }
+
       @Override
       void run(Fixture f) {
         var engine = f.memory.engine();
@@ -333,6 +358,11 @@ class ErasureWindowDerivationTest {
     },
     /** A session read before the erasure and appended to after it keeps none of its old turns. */
     SESSION_APPEND {
+      @Override
+      boolean lookups() {
+        return true;
+      }
+
       @Override
       void run(Fixture f) {
         assertThat(f.memory.session(WHO, SESSION).orElseThrow().toString()).contains(MARKER);
@@ -405,6 +435,28 @@ class ErasureWindowDerivationTest {
 
     /** Run once the erasure has reached the window, before the derivation is released. */
     void afterErasure(Fixture f) {}
+
+    /**
+     * The refusals this entry point may meet when the segment is erased under it: the read-epoch
+     * check, plus whatever compare-and-set or lookup it makes of what the erasure removed. Anything
+     * else is a failure of the test, never an outcome.
+     */
+    boolean expectedRefusal(RuntimeException e) {
+      return e instanceof com.integrallis.memory.core.MemoryStore.StaleErasureEpochException
+          || (lookups() && e instanceof java.util.NoSuchElementException)
+          || (compareAndSet()
+              && e instanceof com.integrallis.memory.api.admission.StaleWriteException);
+    }
+
+    /** Whether it looks a record up by id and finds it gone (the erasure removed it). */
+    boolean lookups() {
+      return false;
+    }
+
+    /** Whether it writes by compare-and-set against what it read (a re-key, a supersession). */
+    boolean compareAndSet() {
+      return false;
+    }
   }
 
   /** The memory under test and what an entry point carries between its steps. */
@@ -708,9 +760,45 @@ class ErasureWindowDerivationTest {
       derive.run(f);
       outcomes.add("ran");
     } catch (RuntimeException refused) {
+      if (!derive.expectedRefusal(refused)) {
+        throw new AssertionError(derive + " failed in a way no erasure explains", refused);
+      }
       outcomes.add("refused: " + refused);
     }
     return null;
+  }
+
+  /** What a derivation could change, to tell whether it derived anything. */
+  private static String stateOf(Fixture f) {
+    var m = f.memory;
+    var out = new StringBuilder();
+    m.engine().records(JORDAN).forEach(r -> out.append(r.id()).append(r.contentHash()).append(';'));
+    for (var status : ReviewItem.Status.values()) {
+      out.append(m.engine().reviewItems(JORDAN, status));
+    }
+    out.append(m.proposals(WHO, JORDAN).size());
+    m.session(WHO, SESSION).ifPresent(out::append);
+    return out.toString();
+  }
+
+  /**
+   * The control (#317): with no erasure, every entry point derives something. A variant that
+   * silently stopped deriving would pass every erasure case for the wrong reason; this fails it.
+   */
+  @ParameterizedTest(name = "{0} derives something when nothing is erased")
+  @EnumSource(Derive.class)
+  void everyVariantDerivesSomethingWithoutAnErasure(Derive derive) {
+    try (var f = new Fixture()) {
+      seed(f);
+      derive.prepare(f);
+      var before = stateOf(f);
+      var outcomes = new ArrayList<String>();
+
+      attempt(derive, f, outcomes);
+
+      assertThat(outcomes).containsExactly("ran");
+      assertThat(stateOf(f)).as("%s changed nothing", derive).isNotEqualTo(before);
+    }
   }
 
   private void assertNothingDerivedSurvives(Fixture f, Path dir, List<String> outcomes) {
@@ -1035,6 +1123,97 @@ class ErasureWindowDerivationTest {
       m.purgePending();
       assertThat(m.engine().records(JORDAN)).isEmpty();
       assertThat(DiskScan.find(directory, MARKER)).isEmpty();
+    }
+  }
+
+  /**
+   * TierBuildRace (#317): a tier built (read back from the store) before an erasure and registered
+   * after it is rebuilt once registered, so it never condenses what the erasure removed.
+   */
+  @Test
+  void aTierBuiltBeforeAnErasureAndRegisteredAfterItHoldsNothingErased() throws Exception {
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var journal = AdmissionJournal.toFile(directory.resolve("journal.ndjson"));
+    var m =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .documentStore(new FileDocumentStore(directory.resolve("memories.log")))
+            .erasureLedger(new FileErasureLedger(directory.resolve("erasures.log")))
+            .admissionJournal(journal)
+            .purgeScheduling(false)
+            .clock(clock)
+            .build();
+    // Paused between the tier's construction (it has read the segment) and its registration.
+    m.tierBuiltHook(
+        () -> {
+          entered.countDown();
+          try {
+            release.await(20, TimeUnit.SECONDS);
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+          }
+        });
+    var builder = Executors.newSingleThreadExecutor(r -> new Thread(r, "tier-builder"));
+    try {
+      m.remember(WHO, claim("h1", "vault", "holder", MARKER + " keeps the vault key"));
+      m.remember(WHO, claim("h2", "alarm", "holder", MARKER + " knows the alarm code"));
+      var tier = builder.submit(() -> m.consolidation(WHO, JORDAN, SUMMARIZER, 5, 5));
+      assertThat(entered.await(10, TimeUnit.SECONDS)).as("the tier's build read").isTrue();
+
+      m.erase(WHO, JORDAN, "E1");
+      release.countDown();
+      var built = tier.get(30, TimeUnit.SECONDS);
+      m.purgePending();
+
+      assertThat(built.flush(clock.instant())).as("nothing pending survived").isEmpty();
+      assertThat(m.engine().records(JORDAN)).isEmpty();
+      assertThat(DiskScan.find(directory, MARKER)).isEmpty();
+    } finally {
+      release.countDown();
+      builder.shutdownNow();
+      m.close();
+      journal.close();
+    }
+  }
+
+  /**
+   * ExplicitDrop (#317): a consolidation an erasure refused says so in its stats, so it is not
+   * mistaken for one whose summarizer returned nothing.
+   */
+  @Test
+  void aConsolidationAnErasureRefusedSaysSoInItsStats() {
+    try (var f = new Fixture()) {
+      var m = f.memory;
+      for (var i = 0; i < 3; i++) {
+        m.remember(WHO, episode("e" + i, "episode " + i, "s" + i));
+      }
+      clock.advance(Duration.ofDays(40));
+      var armed = new java.util.concurrent.atomic.AtomicBoolean(true);
+      Summarizer erasing =
+          (texts, instruction) -> {
+            if (armed.getAndSet(false)) {
+              m.erase(WHO, JORDAN, "E1");
+            }
+            return "summary of " + texts.size();
+          };
+
+      var raced =
+          m.consolidate(WHO, JORDAN, MemoryType.EPISODIC.id(), Duration.ofDays(30), 2, erasing);
+
+      assertThat(armed).as("the erasure ran mid-summary").isFalse();
+      assertThat(raced.droppedByErasure()).isTrue();
+      assertThat(raced.summariesWritten()).isZero();
+
+      for (var i = 0; i < 3; i++) {
+        m.remember(WHO, episode("f" + i, "episode f" + i, "f" + i));
+      }
+      clock.advance(Duration.ofDays(40));
+      var blank =
+          m.consolidate(
+              WHO, JORDAN, MemoryType.EPISODIC.id(), Duration.ofDays(30), 2, (t, i) -> "");
+      assertThat(blank.droppedByErasure()).isFalse();
+      assertThat(blank.summariesWritten()).isZero();
     }
   }
 
