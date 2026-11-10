@@ -5052,7 +5052,9 @@ public final class MemoryStore implements AutoCloseable {
       return;
     }
     for (var sourceId : sources) {
-      if (documents.contains(keyOf(record.scope(), sourceId)) || !index.contains(sourceId)) {
+      // The raw store, since the index is unfiltered too (#317): a source an erasure hid is in
+      // this segment, merely unreadable, never "another segment".
+      if (rawDocuments.contains(keyOf(record.scope(), sourceId)) || !index.contains(sourceId)) {
         continue;
       }
       throw new IllegalArgumentException(

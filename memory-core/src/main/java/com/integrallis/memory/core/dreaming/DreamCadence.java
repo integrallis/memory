@@ -557,6 +557,13 @@ public final class DreamCadence implements AutoCloseable {
         // The run read data an erasure then removed (#317, #340): its proposal is never queued or
         // held. Redone from fresh reads, which no longer see the erased data.
         if (attempt == STALE_RETRIES) {
+          System.getLogger(DreamCadence.class.getName())
+              .log(
+                  System.Logger.Level.WARNING,
+                  "dream run over {0} gave up after {1} attempts: the segment was erased during"
+                      + " each of them, so nothing was proposed",
+                  segment.segmentKey(),
+                  attempt);
           throw erased;
         }
       }
