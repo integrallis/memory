@@ -1,0 +1,38 @@
+LongMemEval: skipped 15 questions with no flagged answering turn
+289: longmemeval-s[360@125], 360 queries, 177558 texts before dedup
+c5: 119 haystacks, 441408 texts before dedup
+embed: 1 of 64 manifest rows selected (seed 0, skip 0), workers 1, chunk 16, no limit min
+Nov 10, 2026 5:22:28 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) to /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 10, 2026 5:22:28 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 10% (31.8 MiB of 318.1 MiB)
+Nov 10, 2026 5:22:28 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 20% (63.6 MiB of 318.1 MiB)
+Nov 10, 2026 5:22:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 30% (95.4 MiB of 318.1 MiB)
+Nov 10, 2026 5:22:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 40% (127.3 MiB of 318.1 MiB)
+Nov 10, 2026 5:22:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 50% (159.1 MiB of 318.1 MiB)
+Nov 10, 2026 5:22:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 60% (190.9 MiB of 318.1 MiB)
+Nov 10, 2026 5:22:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 70% (222.7 MiB of 318.1 MiB)
+Nov 10, 2026 5:22:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 80% (254.5 MiB of 318.1 MiB)
+Nov 10, 2026 5:22:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 90% (286.3 MiB of 318.1 MiB)
+Nov 10, 2026 5:22:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 100% (318.1 MiB of 318.1 MiB)
+Nov 10, 2026 5:22:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 10, 2026 5:22:30 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 10, 2026 5:22:30 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 10, 2026 5:22:30 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=4]
+opened 1 workers of org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1 in 2s, 768-d
+cache /root/work/out/warm/8abc2805873cd76c6771768874f08411.vec: 0 held, 0 of the selection held
+  embedded 1/1 (100%), 0 min elapsed, ~0 min remaining
+done: 1 texts in 2.2s, 0 shortened to fit the window
