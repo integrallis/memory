@@ -268,7 +268,7 @@ public final class ErasurePurge implements AutoCloseable {
       for (var certificate : pending) {
         journalRemoved.put(
             com.integrallis.memory.api.erasure.ErasureLedger.identityOf(certificate),
-            engine.reRedactJournal(certificate));
+            engine.journalRedactedFor(certificate));
       }
       var failures = new ArrayList<RuntimeException>();
       attempt("long-term store, vector index and journal", engine::purgeErasedBytes, failures);

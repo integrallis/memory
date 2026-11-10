@@ -464,6 +464,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     writer, removed from the file (a reader only hides them; `Memory.repairAsWriter` removes them
     at the writer's start). Before, a CLI write rolled an overdue erasure to `PURGED` before the
     CLI attached the journal, and the segment's lines stayed in it.
+    Lines a writer's attach removes count toward the erasure's `journalEntriesRedacted`. A reader
+    that finds lines of an erasure already `PURGED` logs one WARNING and counts them
+    (`erasure.journalLinesAwaitingWriter` on `/config` and in the CLI's `config`); it writes
+    nothing, and the next writer command or server start removes them.
   - **A tier built before an erasure and registered after it** is read back from the store once
     registered (`Consolidation.resync`), so it never condenses what the erasure removed.
   - **Drops are visible.** `CompactionStats.droppedByErasure` (and `droppedByErasure` in the

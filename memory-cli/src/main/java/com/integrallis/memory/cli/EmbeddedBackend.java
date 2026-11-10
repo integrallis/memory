@@ -187,6 +187,13 @@ final class EmbeddedBackend implements Backend {
     reported.put("writePolicy", writePolicies.describe());
     reported.put("isolation", isolation.describe());
     reported.put("taskOutcomeGate", String.valueOf(taskOutcomeGate));
+    if (Files.isDirectory(store)) {
+      // Lines of erasures already PURGED that this read found in the journal and could only hide
+      // (#317): the next write command removes them. Opened as a reader, which writes nothing.
+      reported.put(
+          "erasure.journalLinesAwaitingWriter",
+          String.valueOf(open(false, false).engine().journalLinesAwaitingWriter()));
+    }
     return reported;
   }
 
