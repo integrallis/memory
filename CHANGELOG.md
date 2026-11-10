@@ -151,6 +151,14 @@ claimed. `PORTING.md` records what has been ported from the reference system and
       until `MemoryStore.settleSupersession` clears it. A later import first finishes, through the
       gated supersede, any supersession a failed write left marked. It touches no reading a gate
       decision left current.
+  - **After admission, every other current reading is superseded through the gated
+    `supersedeReading`.** Admission compares only one incumbent. So after an import, the only
+    readings current beside the new one are those a gate kept, and the item names each one.
+  - **A seeded property test** (`OkfImportPropertyTest`) runs 2,000 sequences of two to six imports
+    of one concept in CI. It varies content, front matter, `generated.at`, verifications, odd
+    unknown keys, CRLF, offset spellings, the write policy, trust, invalidations and injected write
+    failures. After every step it checks the rule (c), current-reading, round-trip and
+    no-escaping-exception invariants. A failure names its seed. It found the supersede gap above.
   - **Line endings.** CRLF and lone CR are read as LF, so a CRLF checkout of an unchanged bundle is
     the same content.
   - **Export and import of unknown keys are inverse.**
