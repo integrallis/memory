@@ -216,13 +216,16 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     }
   }
 
-  /** Two running invocations asked what this turn says; it was given to neither (#349). */
+  /**
+   * Two running invocations with different questions could equally own this turn; it was given to
+   * neither (#349).
+   */
   private void warnAmbiguous() {
     if (ambiguous.due()) {
       LOG.log(
           System.Logger.Level.WARNING,
-          "MemoryChatMemoryStore saved a user turn that two running invocations on one conversation"
-              + " could each have asked; it was given to neither, so if either model call fails the"
+          "MemoryChatMemoryStore saved a user turn that two running invocations on one conversation,"
+              + " asking different questions, could each own; it was given to neither, so if either model call fails the"
               + " turn is not marked failed (#349). Logged at most every "
               + RateLimit.PERIOD.toMinutes()
               + " minutes.");

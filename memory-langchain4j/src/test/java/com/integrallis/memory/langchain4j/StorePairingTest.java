@@ -74,16 +74,37 @@ class StorePairingTest {
     assertThat(pairing.forgotten()).isZero();
   }
 
-  /** Two running invocations asking the same question: the turn is not guessed at. */
+  /**
+   * Two running invocations asking the identical question: the words are the same whichever owns a
+   * turn, so turns go first in, first out, and neither is left unclaimed.
+   */
   @Test
-  void aTurnTwoInvocationsCouldOwnEquallyIsGivenToNeither() {
+  void identicalQuestionsGetTheirTurnsFirstInFirstOut() {
     var pairing = new StorePairing(16, 100, nanos::get);
     var a = UUID.randomUUID();
     var b = UUID.randomUUID();
     pairing.expect(S1, a, "continue");
     pairing.expect(S1, b, "continue");
 
-    pairing.claim(S1, turn("continue"));
+    assertThat(pairing.claim(S1, turn("continue"))).isEqualTo(StorePairing.Claim.CLAIMED);
+    assertThat(pairing.claim(S1, turn("continue"))).isEqualTo(StorePairing.Claim.CLAIMED);
+
+    var settled = new ArrayList<Boolean>();
+    settled.add(pairing.settle(a).claimed());
+    settled.add(pairing.settle(b).claimed());
+    assertThat(settled).containsExactly(true, true);
+  }
+
+  /** Two different questions that own a turn equally well: the turn is not guessed at. */
+  @Test
+  void aTurnTwoDifferentQuestionsCouldOwnEquallyIsGivenToNeither() {
+    var pairing = new StorePairing(16, 100, nanos::get);
+    var a = UUID.randomUUID();
+    var b = UUID.randomUUID();
+    pairing.expect(S1, a, "ab");
+    pairing.expect(S1, b, "cd");
+
+    assertThat(pairing.claim(S1, turn("x ab cd"))).isEqualTo(StorePairing.Claim.AMBIGUOUS);
 
     var settled = new ArrayList<Boolean>();
     settled.add(pairing.settle(a).claimed());

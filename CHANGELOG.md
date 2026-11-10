@@ -109,7 +109,8 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     starts, the store gives each new user turn it saves to the running invocation whose question
     it is (the question the stored text is, or begins with before a line break, since
     LangChain4j may store the augmented message; the longest such question, not the oldest; a
-    contained question only when none begins it; two equal owners get nothing), and on
+    contained question only when none begins it; equal owners with the identical question first
+    in, first out; equal owners with different questions nothing, with a warning), and on
     a failure the listener marks that turn failed through `markTurnFailed`, synchronously, before
     the failure reaches the application, so the next request does not carry it. A completed
     invocation needs nothing, because LangChain4j adds the answer through the store. An

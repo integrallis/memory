@@ -300,6 +300,71 @@ class PairedStoreReviewTest {
     assertThat(userLines()).hasSize(2);
   }
 
+  /** A streaming model that holds every call open, in the order the calls arrive. */
+  private static final class Held implements dev.langchain4j.model.chat.StreamingChatModel {
+    final java.util.List<dev.langchain4j.model.chat.response.StreamingChatResponseHandler>
+        handlers = new java.util.concurrent.CopyOnWriteArrayList<>();
+    final CountDownLatch arrivals;
+
+    Held(int expected) {
+      arrivals = new CountDownLatch(expected);
+    }
+
+    @Override
+    public void doChat(
+        ChatRequest request,
+        dev.langchain4j.model.chat.response.StreamingChatResponseHandler handler) {
+      handlers.add(handler);
+      arrivals.countDown();
+    }
+  }
+
+  /**
+   * Two overlapping invocations asking the identical question, the first held in retrieval so both
+   * are announced before either is saved. Their turns are given out first in, first out; one fails,
+   * and exactly one turn is marked failed, with no copy written beside it.
+   */
+  @ParameterizedTest
+  @MethodSource("com.integrallis.memory.langchain4j.FailedModelCallTest#modes")
+  void overlappingIdenticalQuestionsLeaveExactlyOneTurnMarkedWhenOneFails(Mode mode)
+      throws Exception {
+    var model = new Held(2);
+    var holding = new java.util.concurrent.atomic.AtomicBoolean(true);
+    var gate = new Gate();
+    ContentRetriever retriever =
+        query -> {
+          if (holding.compareAndSet(true, false)) {
+            gate.arrived.countDown();
+            try {
+              assertThat(gate.release.await(10, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
+          }
+          return List.of();
+        };
+    var assistant =
+        AiServices.builder(StreamingAssistant.class)
+            .streamingChatModel(model)
+            .chatMemoryProvider(id -> window(id, 10))
+            .contentRetriever(retriever)
+            .registerListeners(paired(mode).listeners())
+            .build();
+
+    var first = Thread.ofVirtual().start(() -> started(assistant.chat(ID, "continue")));
+    assertThat(gate.arrived.await(10, TimeUnit.SECONDS)).isTrue();
+    started(assistant.chat(ID, "continue"));
+    gate.release.countDown();
+    first.join(10_000);
+    assertThat(model.arrivals.await(10, TimeUnit.SECONDS)).isTrue();
+
+    model.handlers.getFirst().onError(new IllegalStateException("model down"));
+
+    assertThat(userLines()).hasSize(2);
+    assertThat(userLines()).filteredOn(line -> line.startsWith("USER [failed] ")).hasSize(1);
+    assertThat(warnings).isEmpty();
+  }
+
   // --- 2. Windows that are not the stored tail -------------------------------
 
   private final List<String> offered = new ArrayList<>();

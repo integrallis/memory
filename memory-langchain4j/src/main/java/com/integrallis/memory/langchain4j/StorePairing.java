@@ -48,10 +48,12 @@ import java.util.function.LongSupplier;
  * ServiceOutputParser.java:106}). So a turn is a question's when its text is the question or begins
  * with it followed by a line break. The longest such question owns it, never merely the oldest:
  * "book" does not own "Shall we book it for Friday?" augmented. Only when no question begins the
- * text does one contained in it count, again the longest. Two equally good owners (two running
- * invocations asking the same thing) and the turn is given to neither, rather than guessed: neither
- * failure is then marked. A question with no text (an image-only message) owns a turn no texted
- * question does, when it is the only one.
+ * text does one contained in it count, again the longest. Equally good owners that asked the
+ * identical text (two running invocations asking the same thing) get the turns first in, first out,
+ * by when they were announced: the words are the same either way, and an unclaimed turn would leave
+ * a failed question unmarked. Equally good owners with different texts (two contained questions of
+ * the same length) get nothing, rather than a guess, and the store warns. A question with no text
+ * (an image-only message) owns a turn no texted question does, when it is the only one.
  *
  * <p><b>Bounded.</b> An invocation whose outcome LangChain4j never reports (a stream started with
  * {@code ignoreErrors()} below 1.23.0) would otherwise stay here for good. At most {@code
@@ -86,7 +88,7 @@ final class StorePairing {
     CLAIMED,
     /** No announced invocation asked it. */
     NONE,
-    /** Two invocations could own it equally; it was given to neither. */
+    /** Two invocations with different questions could own it equally; it went to neither. */
     AMBIGUOUS
   }
 
@@ -232,12 +234,28 @@ final class StorePairing {
       }
     }
     if (!begins.isEmpty()) {
-      return longest(begins);
+      return firstOfIdentical(longest(begins));
     }
     if (!contains.isEmpty()) {
-      return longest(contains);
+      return firstOfIdentical(longest(contains));
     }
     return untexted;
+  }
+
+  /**
+   * Equally good owners that all asked the identical text: the first announced, so turns are given
+   * out first in, first out. The words are the same whichever invocation a turn goes to, so this
+   * cannot put the wrong question in the transcript, and leaving the turn unclaimed would leave a
+   * failed question unmarked. Owners with different texts stay ambiguous.
+   */
+  private static List<Pending> firstOfIdentical(List<Pending> owners) {
+    var question = owners.getFirst().question;
+    for (var owner : owners) {
+      if (!owner.question.equals(question)) {
+        return owners;
+      }
+    }
+    return List.of(owners.getFirst());
   }
 
   /** The text is the question, or the question followed by a line break and what was added. */
