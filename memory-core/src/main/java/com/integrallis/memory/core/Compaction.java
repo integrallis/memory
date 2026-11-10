@@ -246,6 +246,9 @@ public final class Compaction {
     if (minimumToFold < 2) {
       throw new IllegalArgumentException("minimumToFold must be at least 2: " + minimumToFold);
     }
+    // Captured before the sources are read (#317, #340): the summary is refused if the segment is
+    // erased while it is computed, so it never restates what the erasure removed.
+    var readEpoch = store.erasureEpoch(scope);
     var cutoff = now.minus(olderThan);
     var old =
         validRecords(store, scope, now).stream()
@@ -304,7 +307,12 @@ public final class Compaction {
             summary,
             metadata,
             now);
-    store.remember(consolidated, embed.apply(summary));
+    try {
+      store.remember(consolidated, embed.apply(summary), readEpoch);
+    } catch (MemoryStore.StaleErasureEpochException erased) {
+      // The sources were erased while the summary was computed: dropped, nothing folded.
+      return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust);
+    }
 
     var folded = 0;
     for (var record : old) {

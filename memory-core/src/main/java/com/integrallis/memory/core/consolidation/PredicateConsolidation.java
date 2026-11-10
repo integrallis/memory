@@ -102,13 +102,16 @@ public final class PredicateConsolidation {
    * @param signalLabel how the signal is recorded in the plan
    * @param multiValuedRelation whether a predicate holds several values at once, as the store
    *     decides it — a multi-valued relation never supersedes, merged or not
+   * @param erasureEpoch the segment's erasure epoch, captured before {@code records} were read
+   *     (#317, #340); applying the plan refuses it once the segment has been erased since
    */
   public static PredicateConsolidationPlan plan(
       MemoryScope scope,
       List<MemoryRecord> records,
       PredicateEquivalence signal,
       String signalLabel,
-      Predicate<String> multiValuedRelation) {
+      Predicate<String> multiValuedRelation,
+      long erasureEpoch) {
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(records, "records");
     Objects.requireNonNull(signal, "signal");
@@ -242,7 +245,8 @@ public final class PredicateConsolidation {
             predicatesAfter.size(),
             keysBefore.size(),
             keysAfter.size(),
-            skippedUnderReview));
+            skippedUnderReview),
+        erasureEpoch);
   }
 
   /**

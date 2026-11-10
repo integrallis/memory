@@ -249,10 +249,33 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     record computed in that window was written at the new epoch and survived `PURGED`
     (`ErasureWindowDerivationTest`, every derivation entry point in both windows).
   - **Derived records carry their sources' epoch.** A new record that names sources
-    (`derivedFrom`, `rekeyedFrom`) is stamped with the lowest epoch among them, and a source no
-    longer stored counts as 0, so anything computed from content an erasure removed is below that
-    erasure's epoch however late it is written. A derived record that names a source which never
-    existed is therefore hidden once its segment has been erased.
+    (`derivedFrom`, `rekeyedFrom`) is stamped with the lowest epoch among them. A source that is
+    not a stored record (an external id such as a ticket) counts as the current epoch, so such a
+    record stays visible.
+  - **A derivation that straddles an erasure is refused** (#340's design). Every derived write
+    captures the segment's erasure epoch before it reads its sources and passes it to the write,
+    which is refused (`MemoryStore.StaleErasureEpochException`) under the write lock if the epoch
+    moved: consolidation summaries (`Compaction`), tier summaries (`Consolidation.Backend.admit(record,
+    readEpoch)` and the new `Backend.erasureEpoch()`, both required), trunks (rebuild and
+    re-derivation), dream proposals (queued with the run's epoch, re-dreamed from fresh reads up to
+    three times, and refused at acceptance), inferred records (`queueInferred` now requires the
+    read epoch, and its review item takes the record's epoch), and re-keying (the plan carries
+    `erasureEpoch`). New overloads: `MemoryStore.remember(record, embedding, readEpoch)`,
+    `MemoryStore.admit(..., readEpoch)`, `SecuredMemoryStore.admit(..., readEpoch)`. Before, a
+    consolidation that read before an erasure and wrote after its deletions kept the erased text
+    through `PURGED`. A revert reads and writes under one hold of the write lock, so it cannot
+    straddle. Records written by callers (remember, supersede, decisions) carry the caller's own
+    reads, which the store cannot see; they are stamped from their stored sources as above.
+  - **Backstop.** Each purge pass re-runs the stamp-filtered deletion for every pending erasure's
+    segment, under that segment's exclusion, before it compacts, and logs anything it finds.
+  - **CLI reads never purge.** A CLI command that takes no store lock no longer resumes erasures,
+    runs a purge pass or schedules one, so a read leaves every file byte-identical. Before, a read
+    with an overdue erasure rewrote `memories.log` under a live writer (losing the writer's later
+    appends) and logged failures from the vector collection it had not opened.
+  - **Ids and scopes refuse control characters.** A memory id with the key separator (U+001F) or
+    any other control character is refused at the write, as are tenant, scope, agent and session
+    ids; the hiding view parses a key's segment from the front. Dream proposal epochs are evicted
+    with the proposals, so both stay within `DreamCadence.RETAINED`.
   - **Rewrites keep stamps in every store.** A review item keeps its first stamp when it is resolved
     or closed. A session keeps the epoch it was created under, and each turn and staged memory the
     epoch it was first written under (`~<session>~#<turns>;<staged>#` before the session JSON;

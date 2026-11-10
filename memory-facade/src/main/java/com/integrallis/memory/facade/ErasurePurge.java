@@ -254,6 +254,13 @@ public final class ErasurePurge implements AutoCloseable {
       if (pending.isEmpty()) {
         return List.of();
       }
+      // Backstop (#317): the stamp-filtered deletion again for each erasure's segment, under that
+      // segment's exclusion, before anything is compacted. A derivation that straddled the
+      // erasure is refused at write time by its read epoch; anything below the epoch that reached
+      // a store regardless is deleted here, so the compaction below removes its bytes too.
+      for (var certificate : pending) {
+        backstop(certificate);
+      }
       // Each erasure's journal lines below its epoch, marked for this pass's rewrite and counted
       // for its certificate; empty when the journal cannot redact (the certificate then says the
       // erasure is not complete).
@@ -413,6 +420,38 @@ public final class ErasurePurge implements AutoCloseable {
   private record Removed(long records, int sessions, java.util.OptionalInt journal, int others) {
     long total() {
       return records + sessions + journal.orElse(0) + others;
+    }
+  }
+
+  /**
+   * Re-runs the erasure's stamp-filtered deletions in every store but the journal (whose lines the
+   * pass counts and removes itself), under the segment's exclusion and the purge lock's read side.
+   */
+  private void backstop(ErasureCertificate entry) {
+    long found =
+        erasing(
+            () ->
+                sessions.exclusive(
+                    entry.segment(),
+                    () -> {
+                      var segment = entry.segment();
+                      var epoch = entry.segmentEpoch();
+                      long removed = engine.eraseRestored(segment, epoch);
+                      removed += sessions.eraseRestored(segment, epoch);
+                      for (var store : guards) {
+                        removed += store.eraseRestored(entry);
+                      }
+                      return removed;
+                    }));
+    if (found > 0) {
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "erasure {0} of segment {1}/{2}: the purge pass found {3} items below its epoch after"
+              + " the erasure and deleted them",
+          entry.requestId(),
+          entry.segment().tenantId(),
+          entry.segment().scopeId(),
+          found);
     }
   }
 
