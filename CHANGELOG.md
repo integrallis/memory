@@ -147,8 +147,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
       verification events, journalled, conferring no trust). The bodies of the last two run in
       private `...Locked` methods, so a check that must come first under the same lock (an
       erasure-epoch check) can be added in front of them.
-    - A re-run of a bundle repairs extra current readings left by a write that failed between the
-      admit and the supersede, before it reports `DUPLICATE` or `REVERIFIED`.
+    - A reading admitted ahead of a supersession carries `MemoryStore.SUPERSESSION_PENDING_KEY`
+      until `MemoryStore.settleSupersession` clears it. A later import first finishes, through the
+      gated supersede, any supersession a failed write left marked. It touches no reading a gate
+      decision left current.
   - **Line endings.** CRLF and lone CR are read as LF, so a CRLF checkout of an unchanged bundle is
     the same content.
   - **Export.** A kept `okf.*` value whose later lines are not indented block lines is written as one

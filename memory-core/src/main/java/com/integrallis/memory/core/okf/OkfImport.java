@@ -220,12 +220,17 @@ public final class OkfImport {
       AdmissionSettings settings,
       Instant now) {
     var all = store.history(scope, PREFIX + concept.id(), PREDICATE);
+    // An earlier import of this concept that stopped between its admit and its supersede (a
+    // failed write) left its reading marked pending. That supersession is finished first, through
+    // the same gated supersedeReading, and only that one: a reading a gate decision left current
+    // carries no mark, and no later import reverses the gate (#367).
+    var repaired = completePending(store, scope, current(all), settings, now);
+    if (!repaired.isEmpty()) {
+      all = store.history(scope, PREFIX + concept.id(), PREDICATE);
+    }
     var vouched = Vouched.of(all);
     var mapped = map(concept, scope, now, vouched);
-    var priors =
-        all.stream()
-            .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
-            .toList();
+    var priors = current(all);
     var content = fingerprint(mapped.record());
     if (!priors.isEmpty() && priors.stream().noneMatch(p -> fingerprint(p).equals(content))) {
       // A re-import that supersedes the concept with changed content: rule (c)'s date clause.
@@ -246,11 +251,6 @@ public final class OkfImport {
       // SPEC.md:392-393): a verification this reading does not hold yet, which rule (c) carried
       // (so it has vouched for no other content), is added to the stored reading.
       var stored = unchanged.get();
-      // More than one current reading means an earlier import stopped between its admit and its
-      // supersede (a failed write). The extras are closed now, through the same gated supersede,
-      // rather than left current under a DUPLICATE.
-      var repaired = repair(store, scope, stored, priors, settings, now);
-      stored = store.get(scope, stored.id()).orElse(stored);
       var held = new java.util.HashSet<String>();
       Verification.allOf(stored.metadata()).forEach(v -> held.add(Vouched.key(v)));
       var added =
@@ -271,60 +271,31 @@ public final class OkfImport {
               repaired + "unchanged; added " + positionsOf(concept, added)),
           mapped.homeless());
     }
-    var decision = store.admit(record, embedding, settings, d -> {}, now);
+    // When a supersession must follow, the reading is admitted marked pending, and the mark is
+    // cleared once the supersession is settled, so a failed write between the two is recognisable.
+    var candidate =
+        priors.isEmpty()
+            ? record
+            : record.withMetadata(MemoryStore.SUPERSESSION_PENDING_KEY, "okf-import");
+    var decision = store.admit(candidate, embedding, settings, d -> {}, now);
     if (!priors.isEmpty()
         && (decision instanceof AdmissionDecision.Admitted
             || decision instanceof AdmissionDecision.NearDuplicate)) {
       // Admission compares claims only when their text differs, so a reading whose front matter
       // changed and whose body did not is stored beside the old one. The store supersedes it
       // under the gates admission applies: the write policy and trust.
-      var closed = new ArrayList<String>();
-      var refused = new ArrayList<String>();
-      var bounded = new ArrayList<String>();
-      for (var prior : priors) {
-        var superseded = store.supersedeReading(scope, prior.id(), record.id(), settings, now);
-        switch (superseded) {
-          case AdmissionDecision.Contradicts c -> {
-            if (c.candidate().validity().isOpenValidity()) {
-              closed.add(prior.id());
-            } else {
-              bounded.add(prior.id());
-            }
-          }
-          case AdmissionDecision.SupersessionDenied denied ->
-              refused.add(
-                  "SupersessionDenied: "
-                      + denied.deniedAuthority()
-                      + " may not supersede "
-                      + prior.id());
-          case AdmissionDecision.ContradictsUntrusted untrusted ->
-              refused.add(
-                  "ContradictsUntrusted: "
-                      + untrusted.candidateTrust()
-                      + " may not retire "
-                      + prior.id()
-                      + " at "
-                      + untrusted.incumbentTrust());
-          default -> {}
-        }
-      }
+      var outcome = supersedeAll(store, scope, record.id(), priors, settings, now);
+      store.settleSupersession(scope, record.id());
       return new Imported(
-          !refused.isEmpty()
-              ? new Item(concept.id(), record.id(), Outcome.ADMITTED, String.join("; ", refused))
-              : !bounded.isEmpty()
-                  ? new Item(
-                      concept.id(),
-                      record.id(),
-                      Outcome.ADMITTED,
-                      HISTORY + String.join(",", bounded))
-                  : new Item(
-                      concept.id(),
-                      record.id(),
-                      Outcome.SUPERSEDED,
-                      "closed " + String.join(",", closed)),
+          new Item(concept.id(), record.id(), outcome.outcome(), repaired + outcome.detail()),
           mapped.homeless());
     }
-    return new Imported(
+    if (!priors.isEmpty()
+        && !(decision instanceof AdmissionDecision.Refused)
+        && !(decision instanceof AdmissionDecision.ExactDuplicate)) {
+      store.settleSupersession(scope, record.id());
+    }
+    var item =
         switch (decision) {
           case AdmissionDecision.Refused refused ->
               new Item(concept.id(), "", Outcome.REFUSED, refused.reason());
@@ -345,8 +316,104 @@ public final class OkfImport {
                       Outcome.ADMITTED,
                       HISTORY + contradicts.invalidatedId());
           default -> new Item(concept.id(), record.id(), Outcome.ADMITTED, decisionName(decision));
-        },
+        };
+    return new Imported(
+        new Item(item.conceptId(), item.recordId(), item.outcome(), repaired + item.detail()),
         mapped.homeless());
+  }
+
+  /** The open, current readings among {@code readings}. */
+  private static List<MemoryRecord> current(List<MemoryRecord> readings) {
+    return readings.stream()
+        .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+        .toList();
+  }
+
+  /** What superseding a set of readings with one did, as an item's outcome and detail. */
+  private record Superseded(Outcome outcome, String detail) {}
+
+  /**
+   * Supersedes each of {@code priors} with the stored reading {@code supersedingId}, through the
+   * store's gated supersedeReading, and says what happened.
+   */
+  private static Superseded supersedeAll(
+      MemoryStore store,
+      MemoryScope scope,
+      String supersedingId,
+      List<MemoryRecord> priors,
+      AdmissionSettings settings,
+      Instant now) {
+    var closed = new ArrayList<String>();
+    var refused = new ArrayList<String>();
+    var bounded = new ArrayList<String>();
+    for (var prior : priors) {
+      if (prior.id().equals(supersedingId)) {
+        continue;
+      }
+      var superseded = store.supersedeReading(scope, prior.id(), supersedingId, settings, now);
+      switch (superseded) {
+        case AdmissionDecision.Contradicts c -> {
+          if (c.candidate().validity().isOpenValidity()) {
+            closed.add(prior.id());
+          } else {
+            bounded.add(prior.id());
+          }
+        }
+        case AdmissionDecision.SupersessionDenied denied ->
+            refused.add(
+                "SupersessionDenied: "
+                    + denied.deniedAuthority()
+                    + " may not supersede "
+                    + prior.id());
+        case AdmissionDecision.ContradictsUntrusted untrusted ->
+            refused.add(
+                "ContradictsUntrusted: "
+                    + untrusted.candidateTrust()
+                    + " may not retire "
+                    + prior.id()
+                    + " at "
+                    + untrusted.incumbentTrust());
+        default -> {}
+      }
+    }
+    if (!refused.isEmpty()) {
+      return new Superseded(Outcome.ADMITTED, String.join("; ", refused));
+    }
+    if (!bounded.isEmpty()) {
+      return new Superseded(Outcome.ADMITTED, HISTORY + String.join(",", bounded));
+    }
+    return new Superseded(Outcome.SUPERSEDED, "closed " + String.join(",", closed));
+  }
+
+  /**
+   * Finishes the supersession of every current reading still marked {@link
+   * MemoryStore#SUPERSESSION_PENDING_KEY}: an earlier import admitted it and failed before
+   * superseding. Each such reading supersedes the other, unmarked current readings through the
+   * gated supersedeReading, as that import would have, and its mark is cleared.
+   *
+   * @return a detail prefix ({@code "repaired: ...; "}), or "" when nothing was pending
+   */
+  private static String completePending(
+      MemoryStore store,
+      MemoryScope scope,
+      List<MemoryRecord> current,
+      AdmissionSettings settings,
+      Instant now) {
+    var notes = new ArrayList<String>();
+    for (var pending : current) {
+      if (!pending.metadata().containsKey(MemoryStore.SUPERSESSION_PENDING_KEY)) {
+        continue;
+      }
+      var others =
+          current.stream()
+              .filter(r -> !r.id().equals(pending.id()))
+              .filter(r -> !r.metadata().containsKey(MemoryStore.SUPERSESSION_PENDING_KEY))
+              .toList();
+      var outcome = supersedeAll(store, scope, pending.id(), others, settings, now);
+      store.settleSupersession(scope, pending.id());
+      notes.add(pending.id() + " " + (others.isEmpty() ? "settled" : outcome.detail()));
+    }
+    return notes.isEmpty() ? "" : "repaired: " + String.join(", ", notes) + "; ";
   }
 
   /**
@@ -698,39 +765,6 @@ public final class OkfImport {
             draft.access()),
         homeless,
         null);
-  }
-
-  /**
-   * Closes every current reading of a concept other than {@code keeper} through the store's gated
-   * supersede, and says what it did, as a detail prefix ({@code "repaired: ...; "}), or "" when
-   * {@code keeper} was the only one.
-   */
-  private static String repair(
-      MemoryStore store,
-      MemoryScope scope,
-      MemoryRecord keeper,
-      List<MemoryRecord> current,
-      AdmissionSettings settings,
-      Instant now) {
-    var notes = new ArrayList<String>();
-    for (var extra : current) {
-      if (extra.id().equals(keeper.id())) {
-        continue;
-      }
-      var result = store.supersedeReading(scope, extra.id(), keeper.id(), settings, now);
-      notes.add(
-          switch (result) {
-            case AdmissionDecision.Contradicts c ->
-                c.candidate().validity().isOpenValidity()
-                    ? "closed " + extra.id()
-                    : "kept " + extra.id() + ", " + keeper.id() + " is earlier history";
-            case AdmissionDecision.SupersessionDenied d -> "SupersessionDenied for " + extra.id();
-            case AdmissionDecision.ContradictsUntrusted u ->
-                "ContradictsUntrusted for " + extra.id();
-            default -> "left " + extra.id();
-          });
-    }
-    return notes.isEmpty() ? "" : "repaired: " + String.join(", ", notes) + "; ";
   }
 
   /** The {@code verified[i]} positions in a concept of the given events. */

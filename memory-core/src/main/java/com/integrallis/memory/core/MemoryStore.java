@@ -3810,6 +3810,41 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Metadata key a caller sets on a reading it admits as the first of two writes, the second being
+   * {@link #supersedeReading} (#367): while it is present, the reading's supersession is
+   * unfinished. A write that fails between the two leaves the key behind, which is how a later run
+   * tells an orphan of its own failed write from a reading a gate decision left current on purpose,
+   * and finishes only the former. Not part of what a reading says to an OKF import's comparison.
+   */
+  public static final String SUPERSESSION_PENDING_KEY = "supersessionPending";
+
+  /**
+   * Removes {@link #SUPERSESSION_PENDING_KEY} from a stored reading once its supersession is
+   * settled, whatever the outcome (closed, bounded as history, or refused by a gate).
+   *
+   * @return the updated reading, or empty if there is none with that id
+   */
+  public Optional<MemoryRecord> settleSupersession(MemoryScope scope, String id) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(id, "id");
+    synchronized (writeLock) {
+      return settleSupersessionLocked(scope, id);
+    }
+  }
+
+  /** {@link #settleSupersession}'s body, under the write lock. */
+  private Optional<MemoryRecord> settleSupersessionLocked(MemoryScope scope, String id) {
+    var existing = get(scope, id);
+    if (existing.isEmpty() || !existing.get().metadata().containsKey(SUPERSESSION_PENDING_KEY)) {
+      return existing;
+    }
+    var settled = existing.get().withoutMetadata(SUPERSESSION_PENDING_KEY);
+    writeWithExistingEmbedding(settled);
+    commitIndexes();
+    return Optional.of(settled);
+  }
+
+  /**
    * Adds verification events carried in from outside, such as an OKF re-import's re-confirmation of
    * unchanged content (#367), to a stored memory.
    *

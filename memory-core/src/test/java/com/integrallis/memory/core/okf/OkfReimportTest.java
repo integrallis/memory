@@ -802,16 +802,16 @@ class OkfReimportTest {
   }
 
   /**
-   * N8: the import stops after admitting B and before superseding A, so both are current. A re-run
-   * of the same bundle must not call that a DUPLICATE and leave it: it closes the extra reading
-   * through the same gated supersede.
+   * N8: the import of B stops at a failed write. Whichever of its writes fails, a re-run of the
+   * same bundle ends with B the one current reading: an orphan of the failed write (B admitted, A
+   * not yet superseded) is finished through the same gated supersede, not left current under a
+   * DUPLICATE. Every write of the import is tried as the failing one.
    */
   @Test
   void n8AReRunRepairsTwoCurrentReadingsLeftByAFailureMidConcept() throws IOException {
     var a = write(dir.resolve("a"), GENERATED + "title: A\n", "Same body.");
     var b =
         write(dir.resolve("b"), GENERATED.replace("06-20", "06-21") + "title: B\n", "Same body.");
-    // How many puts a clean second import makes, so the failure can land on its last write.
     var reference = new FailingDocuments();
     int during;
     try (var s = storeOn(reference)) {
@@ -820,21 +820,39 @@ class OkfReimportTest {
       importAt(s, b, LATER);
       during = reference.puts - before;
     }
-    var documents = new FailingDocuments();
-    try (var s = storeOn(documents)) {
-      importAt(s, a, NOW);
-      documents.failAt = documents.puts + during;
-      assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> importAt(s, b, LATER)))
-          .hasMessageContaining("injected put failure");
-      assertThat(current(s)).hasSize(2);
-      documents.failAt = -1;
+    assertThat(during).isGreaterThan(1);
+    var sawTwoCurrent = false;
+    for (var k = 1; k <= during; k++) {
+      var documents = new FailingDocuments();
+      try (var s = storeOn(documents)) {
+        importAt(s, a, NOW);
+        documents.failAt = documents.puts + k;
+        var failed = failedOrThrew(s, b);
+        assertThat(failed).as("write %d of %d fails", k, during).isTrue();
+        sawTwoCurrent |= current(s).size() == 2;
+        documents.failAt = -1;
 
-      var again = importAt(s, b, LATER.plusSeconds(60));
+        var again = importAt(s, b, LATER.plusSeconds(60));
 
-      assertThat(current(s))
-          .singleElement()
-          .satisfies(r -> assertThat(r.metadata()).containsEntry("okf.title", "B"));
-      assertThat(item(again).detail()).contains("repaired");
+        assertThat(current(s))
+            .as("write %d of %d failed; after a re-run", k, during)
+            .singleElement()
+            .satisfies(r -> assertThat(r.metadata()).containsEntry("okf.title", "B"));
+        if (current(s).getFirst().metadata().containsKey(MemoryStore.SUPERSESSION_PENDING_KEY)) {
+          throw new AssertionError("a pending mark survived the re-run: " + item(again));
+        }
+      }
+    }
+    assertThat(sawTwoCurrent).as("some failure left the orphan the re-run repairs").isTrue();
+  }
+
+  /** Whether importing {@code bundle} failed: it threw, or reported a FAILED item. */
+  private static boolean failedOrThrew(MemoryStore s, Path bundle) {
+    try {
+      return importAt(s, bundle, LATER).items().stream()
+          .anyMatch(i -> i.outcome().name().equals("FAILED"));
+    } catch (RuntimeException e) {
+      return e.getMessage() != null && e.getMessage().contains("injected put failure");
     }
   }
 

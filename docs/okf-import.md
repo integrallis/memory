@@ -98,10 +98,16 @@ Each concept is read, compared, admitted and superseded as one step under the st
 (`MemoryStore.atomically`), so two imports running at once cannot each admit a reading without
 seeing the other's (`OkfReimportTest.p8ConcurrentFrontMatterOnlyReimportsLeaveOneCurrentReading`,
 300 racing trials). The lock does not make the steps one transaction. A write that fails after the
-admit (a document-store error) can leave two current readings. A re-run of the same bundle repairs
-that. Before it reports `DUPLICATE` or `REVERIFIED`, it closes every current reading other than the
-unchanged one through the same gated supersede, and the detail begins `repaired: ...`
-(`OkfReimportTest.n8AReRunRepairsTwoCurrentReadingsLeftByAFailureMidConcept`).
+admit (a document-store error) can leave two current readings. So a reading the import admits ahead
+of a supersession carries `MemoryStore.SUPERSESSION_PENDING_KEY` until that supersession is settled
+(`MemoryStore.settleSupersession`), whatever its outcome.
+
+A later import of the concept first finishes the supersession of any reading still marked. It does
+this through the same gated supersede, as the failed import would have, and the detail begins
+`repaired: ...` (`OkfReimportTest.n8AReRunRepairsTwoCurrentReadingsLeftByAFailureMidConcept`, every
+write of the import tried as the failing one). Only marked readings are touched. A reading a gate
+decision left current carries no mark, so no later import reverses the gate
+(`q1AnUnchangedReimportNeverRetiresAReadingAGateLeftCurrent`).
 
 `supersedeReading` makes admission's checks in admission's order:
 
