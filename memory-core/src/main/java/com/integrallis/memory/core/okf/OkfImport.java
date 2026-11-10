@@ -115,12 +115,19 @@ public final class OkfImport {
    * @param declaredVersion the bundle's {@code okf_version}
    * @param items one per concept file, in concept-id order
    * @param homeless per concept, the keys kept only as {@code okf.*} metadata
+   * @param timestampWarnings one line per timestamp that was not read ({@code generated.at}, {@code
+   *     verified[].at}, {@code stale_after}), with the concept and the reason: a value without a
+   *     UTC offset is refused rather than read as UTC (#367), and this is how often that happened
    */
   public record Report(
-      String declaredVersion, List<Item> items, SortedMap<String, List<String>> homeless) {
+      String declaredVersion,
+      List<Item> items,
+      SortedMap<String, List<String>> homeless,
+      List<String> timestampWarnings) {
 
     public Report {
       items = List.copyOf(items);
+      timestampWarnings = List.copyOf(timestampWarnings);
       var copy = new TreeMap<String, List<String>>();
       homeless.forEach((k, v) -> copy.put(k, List.copyOf(v)));
       homeless = Collections.unmodifiableSortedMap(copy);
@@ -190,7 +197,13 @@ public final class OkfImport {
                 new Item(concept.id(), record.id(), Outcome.ADMITTED, decisionName(decision));
           });
     }
-    return new Report(loaded.declaredVersion(), items, homeless);
+    var timestampWarnings = new ArrayList<String>();
+    homeless.forEach(
+        (concept, keys) ->
+            keys.stream()
+                .filter(OkfImport::isTimestampWarning)
+                .forEach(k -> timestampWarnings.add(concept + ": " + k)));
+    return new Report(loaded.declaredVersion(), items, homeless, timestampWarnings);
   }
 
   private static String decisionName(AdmissionDecision decision) {
@@ -269,8 +282,11 @@ public final class OkfImport {
       var at = OkfBundle.parseTimestamp(concept.generated().getOrDefault("at", ""));
       if (at != null) {
         generatedAt = at.toInstant();
-      } else if (!concept.generated().getOrDefault("at", "").isEmpty()) {
-        keep(metadata, homeless, "generated.at", concept.generated().get("at"));
+      } else if (keep(metadata, homeless, "generated.at", concept.generated().get("at"))) {
+        homeless.add(
+            "generated.at (not read: "
+                + OkfBundle.timestampProblem(concept.generated().get("at"))
+                + ")");
       }
     }
     // Every complete verification is carried, whenever it happened relative to generated.at: the
@@ -284,8 +300,13 @@ public final class OkfImport {
       var v = concept.verified().get(i);
       var at = OkfBundle.parseTimestamp(v.getOrDefault("at", ""));
       var by = v.getOrDefault("by", "");
-      if (at == null || by.isBlank()) {
+      if (by.isBlank() || v.getOrDefault("at", "").isBlank()) {
         homeless.add("verified[" + i + "] (not carried: incomplete)");
+        continue;
+      }
+      if (at == null) {
+        homeless.add(
+            "verified[" + i + "] (not carried: " + OkfBundle.timestampProblem(v.get("at")) + ")");
         continue;
       }
       verifications.add(Verification.by(by, at.toInstant(), Trust.CORROBORATED));
@@ -362,6 +383,13 @@ public final class OkfImport {
             draft.access()),
         homeless,
         null);
+  }
+
+  /** Whether a homeless entry reports a timestamp that was not read. */
+  private static boolean isTimestampWarning(String entry) {
+    return entry.startsWith("generated.at (not read:")
+        || (entry.startsWith("verified[") && entry.contains("(not carried: '"))
+        || entry.startsWith("stale_after (not carried as lifecycle:");
   }
 
   /** OKF's open concept type as a type id: lower-cased, anything else replaced by '-'. */

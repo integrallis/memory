@@ -228,7 +228,10 @@ public final class OkfValidator {
         if (genAt.isEmpty()) {
           warnings.add(at + ": 'generated' has no 'at' timestamp");
         } else if (OkfBundle.parseTimestamp(genAt) == null) {
-          warnings.add(at + ": generated.at '" + genAt + "' is not a valid ISO 8601 timestamp");
+          warnings.add(
+              at
+                  + ": generated.at is not a valid ISO 8601 timestamp: "
+                  + OkfBundle.timestampProblem(genAt));
         }
       }
       for (var i = 0; i < c.verified().size(); i++) {
@@ -248,7 +251,11 @@ public final class OkfValidator {
           warnings.add(at + ": verified[" + i + "] has no 'at' timestamp");
         } else if (OkfBundle.parseTimestamp(vAt) == null) {
           warnings.add(
-              at + ": verified[" + i + "].at '" + vAt + "' is not a valid ISO 8601 timestamp");
+              at
+                  + ": verified["
+                  + i
+                  + "].at is not a valid ISO 8601 timestamp: "
+                  + OkfBundle.timestampProblem(vAt));
         }
       }
       if (!c.governance().isEmpty() && !GOVERNANCES.contains(c.governance().toLowerCase())) {

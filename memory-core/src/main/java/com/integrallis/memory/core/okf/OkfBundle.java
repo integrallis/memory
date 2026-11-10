@@ -15,16 +15,14 @@
  */
 package com.integrallis.memory.core.okf;
 
+import com.integrallis.memory.api.temporal.Iso8601;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -236,24 +234,32 @@ public final class OkfBundle {
             || norm.startsWith("mailto:"));
   }
 
+  /**
+   * An OKF timestamp ({@code generated.at}, {@code verified[].at}), or null when it is not one.
+   *
+   * <p>Not the port's reading (#367): okf-agent-memory's {@code validator.go} also accepts
+   * zone-less layouts and reads them as UTC. The normative text says "every timestamp-valued key in
+   * OKF is an ISO 8601 datetime with an explicit UTC offset" (SPEC.md:284-285 at {@code 62432a0};
+   * :378 and :389 for these two keys), so a value without an offset is refused, with the reason
+   * {@link #timestampProblem} gives, rather than moved by however far its author was from UTC. A
+   * {@code YYYY-MM-DD} date is still read, as the start of that date, UTC, the same rule as {@code
+   * stale_after} ({@link Iso8601}).
+   */
   public static OffsetDateTime parseTimestamp(String s) {
-    var t = s.trim();
     try {
-      return OffsetDateTime.parse(t);
-    } catch (DateTimeParseException ignored) {
-      // fall through to the zone-less layouts validator.go also accepts
-    }
-    for (var candidate : new String[] {t, t.replace(' ', 'T')}) {
-      try {
-        return LocalDateTime.parse(candidate).atOffset(ZoneOffset.UTC);
-      } catch (DateTimeParseException ignored) {
-        // next layout
-      }
-    }
-    try {
-      return LocalDate.parse(t).atStartOfDay().atOffset(ZoneOffset.UTC);
-    } catch (DateTimeParseException ignored) {
+      return Iso8601.parse(s).atOffset(ZoneOffset.UTC);
+    } catch (Iso8601.Unreadable unreadable) {
       return null;
+    }
+  }
+
+  /** Why {@link #parseTimestamp} refuses a value, or null when it reads it. */
+  public static String timestampProblem(String s) {
+    try {
+      Iso8601.parse(s);
+      return null;
+    } catch (Iso8601.Unreadable unreadable) {
+      return unreadable.getMessage();
     }
   }
 
