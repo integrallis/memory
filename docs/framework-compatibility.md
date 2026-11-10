@@ -18,9 +18,12 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 57 tests, 1 skipped (per-event capture; the asynchronous-service case needs 1.20+) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 57 tests, 1 skipped (per-event capture; the asynchronous-service case needs 1.20+) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 57 tests, 1 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 57 tests, 1 skipped (per-event capture) |
 | `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 93 tests (both capture modes) |
+
+On the two older LangChain4j lines one test is skipped: it exercises an asynchronous AI service,
+which only the newest line in the matrix offers.
 
 The build job additionally tests the `gradle.properties` baseline (Spring AI 2.0.0 with Spring Boot
 4.1.0, LangChain4j 1.23.0).
