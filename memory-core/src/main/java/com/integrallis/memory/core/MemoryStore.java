@@ -671,21 +671,100 @@ public final class MemoryStore implements AutoCloseable {
     if (ledger == null) {
       return;
     }
-    var marked = false;
+    var hiddenBy = new java.util.LinkedHashMap<ErasureCertificate, Integer>();
     for (var entry : ledger.entries()) {
       var segmentKey = entry.segment().segmentKey();
-      // Only a segment that has a line below the erasure's epoch: one read of the journal decides,
-      // not one per ledger entry, which the ledger keeps for good.
+      // Only a segment with a line below the erasure's epoch is redacted: the one read of the
+      // journal made on attach (lowestEpoch) skips the rest, and each segment that does need it
+      // costs one more read of the journal, in redactBelow. Not one read per ledger entry, which
+      // the ledger keeps for good.
       var lowest = lowestEpoch.get(segmentKey);
       if (lowest == null || lowest >= entry.segmentEpoch()) {
         continue;
       }
       var hidden = installed.redactBelow(segmentKey, entry.segmentEpoch());
-      marked |= hidden.isPresent() && hidden.getAsInt() > 0;
+      if (hidden.isPresent() && hidden.getAsInt() > 0) {
+        hiddenBy.put(entry, hidden.getAsInt());
+      }
     }
-    if (marked && writer) {
-      installed.purgeRedactions();
+    if (hiddenBy.isEmpty()) {
+      return;
     }
+    if (!writer) {
+      // A reader hides the lines but may not rewrite the file or the ledger. Said once, and counted
+      // (journalLinesAwaitingWriter): the next writer command or server start removes them.
+      var purged = 0;
+      for (var hidden : hiddenBy.entrySet()) {
+        if (hidden.getKey().purgeStatus()
+            == com.integrallis.memory.api.erasure.PurgeStatus.PURGED) {
+          purged += hidden.getValue();
+        }
+      }
+      if (purged > 0) {
+        awaitingWriter.addAndGet(purged);
+        if (warnedAwaitingWriter.compareAndSet(false, true)) {
+          System.getLogger(MemoryStore.class.getName())
+              .log(
+                  System.Logger.Level.WARNING,
+                  "the admission journal holds {0} lines of erasures already certified PURGED"
+                      + " (a journal restored or attached late); they are hidden from every read,"
+                      + " and the next writer command or server start removes them from disk",
+                  purged);
+        }
+      }
+      return;
+    }
+    if (installed.purgeRedactions().isEmpty()) {
+      return; // still hidden; the next pass or writer start removes them
+    }
+    // Removed now: counted toward each erasure's journalEntriesRedacted (#317), on the certificate
+    // if it is already PURGED, else by the pass that certifies it.
+    for (var hidden : hiddenBy.entrySet()) {
+      var entry = hidden.getKey();
+      if (entry.purgeStatus() == com.integrallis.memory.api.erasure.PurgeStatus.PURGED) {
+        ledger.record(withJournalRedacted(entry, hidden.getValue()));
+      } else {
+        removedAtAttach.merge(
+            com.integrallis.memory.api.erasure.ErasureLedger.identityOf(entry),
+            hidden.getValue(),
+            Integer::sum);
+      }
+    }
+  }
+
+  /** {@code entry} with {@code more} journal lines added to its count. */
+  private static ErasureCertificate withJournalRedacted(ErasureCertificate entry, int more) {
+    return new ErasureCertificate(
+        entry.segment(),
+        entry.requestId(),
+        entry.erasedAt(),
+        entry.recordsErased(),
+        entry.method(),
+        entry.issuedBy(),
+        java.util.OptionalInt.of(entry.journalEntriesRedacted().orElse(0) + more),
+        entry.purgeStatus(),
+        entry.purgeDeadline(),
+        entry.purgedAt(),
+        entry.segmentEpoch(),
+        entry.journalRedactable());
+  }
+
+  /** Journal lines removed on attach for erasures not yet purged, by identity, for the pass. */
+  private final java.util.concurrent.ConcurrentHashMap<String, Integer> removedAtAttach =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  private final java.util.concurrent.atomic.AtomicLong awaitingWriter =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  private final java.util.concurrent.atomic.AtomicBoolean warnedAwaitingWriter =
+      new java.util.concurrent.atomic.AtomicBoolean();
+
+  /**
+   * Journal lines of erasures already certified PURGED that a reader's attach found on disk and
+   * could only hide (#317): a journal restored or attached late. The next writer removes them.
+   */
+  public long journalLinesAwaitingWriter() {
+    return awaitingWriter.get();
   }
 
   /**
@@ -694,8 +773,8 @@ public final class MemoryStore implements AutoCloseable {
    */
   public void purgeJournalRedactions() {
     var current = journal;
-    if (current != null) {
-      current.purgeRedactions();
+    if (current != null && current.purgeRedactions().isPresent()) {
+      awaitingWriter.set(0);
     }
   }
 
@@ -1094,6 +1173,22 @@ public final class MemoryStore implements AutoCloseable {
       return java.util.OptionalInt.of(0);
     }
     return current.redactBelow(erasure.segment().segmentKey(), erasure.segmentEpoch());
+  }
+
+  /**
+   * What the purge pass records as {@code erasure}'s journal count (#317): the lines {@link
+   * #reRedactJournal} marks for this pass, plus those a writer's journal attach already removed for
+   * it. Separate from {@link #reRedactJournal}, which the restore guard also calls to decide
+   * whether anything was restored, and which must not count the attach's lines as restored.
+   */
+  public java.util.OptionalInt journalRedactedFor(ErasureCertificate erasure) {
+    var counted = reRedactJournal(erasure);
+    var atAttach =
+        removedAtAttach.remove(
+            com.integrallis.memory.api.erasure.ErasureLedger.identityOf(erasure));
+    return atAttach == null || counted.isEmpty()
+        ? counted
+        : java.util.OptionalInt.of(counted.getAsInt() + atAttach);
   }
 
   /**
