@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -185,16 +186,22 @@ public final class OkfImport {
       }
     }
     for (var concept : loaded.concepts().values()) {
-      var mapped = map(concept, scope, now);
+      var mapped = map(concept, scope, now, null);
       if (mapped.skip() != null) {
         items.add(new Item(concept.id(), "", Outcome.SKIPPED, mapped.skip()));
         continue;
+      }
+      var priors = current.getOrDefault(PREFIX + concept.id(), List.of());
+      var first = fingerprint(mapped.record());
+      if (!priors.isEmpty() && priors.stream().noneMatch(p -> fingerprint(p).equals(first))) {
+        // Rule (c): the concept's content changed since its current reading, so a verification
+        // that checked the earlier content is not carried onto the new one.
+        mapped = map(concept, scope, now, Prior.of(priors));
       }
       if (!mapped.homeless().isEmpty()) {
         homeless.put(concept.id(), mapped.homeless());
       }
       var record = mapped.record();
-      var priors = current.getOrDefault(PREFIX + concept.id(), List.of());
       // Unchanged once normalised (#367): the same content, keys and instants, however the
       // timestamps are spelt, is no new reading. Verifications are not part of the comparison;
       // the stored reading keeps its own.
@@ -339,8 +346,36 @@ public final class OkfImport {
   /** A concept's candidate record and homeless keys, or why it cannot be one. */
   record Mapped(MemoryRecord record, List<String> homeless, String skip) {}
 
-  /** The pure mapping from a concept to a candidate record. */
+  /**
+   * The current reading(s) a re-imported concept with different content will supersede: their ids,
+   * and the verifications carried on them, as {@code by|at} keys.
+   */
+  record Prior(String ids, java.util.Set<String> verified) {
+    static Prior of(List<MemoryRecord> readings) {
+      var keys = new java.util.HashSet<String>();
+      for (var reading : readings) {
+        for (var v : Verification.allOf(reading.metadata())) {
+          keys.add(v.by() + "|" + v.at());
+        }
+      }
+      return new Prior(
+          String.join(",", readings.stream().map(MemoryRecord::id).toList()), Set.copyOf(keys));
+    }
+  }
+
+  /** The note a carried verification records: the fingerprint of the content it verified. */
+  static final String VERIFIED_CONTENT = "okf: verified content sha256:";
+
+  /** The pure mapping from a concept to a candidate record on its first import. */
   static Mapped map(OkfBundle.Concept concept, MemoryScope scope, Instant now) {
+    return map(concept, scope, now, null);
+  }
+
+  /**
+   * The pure mapping from a concept to a candidate record; {@code prior} is the reading it will
+   * supersede with different content, or null.
+   */
+  static Mapped map(OkfBundle.Concept concept, MemoryScope scope, Instant now, Prior prior) {
     if (!concept.parsed()) {
       return new Mapped(null, List.of(), "no front matter");
     }
@@ -420,6 +455,7 @@ public final class OkfImport {
     // not the native rule in MemoryStore.verify, which compares a live check with recordedAt, the
     // moment this store learned the fact; see docs/okf-import.md (#367).
     var verifications = new ArrayList<Verification>();
+    var positions = new ArrayList<Integer>();
     for (var i = 0; i < concept.verified().size(); i++) {
       var v = concept.verified().get(i);
       var at = OkfBundle.parseTimestamp(v.getOrDefault("at", ""));
@@ -434,9 +470,7 @@ public final class OkfImport {
         continue;
       }
       verifications.add(Verification.by(by, at.toInstant(), Trust.CORROBORATED));
-    }
-    if (!verifications.isEmpty()) {
-      metadata.put(Verification.VERIFIED_KEY, Verification.encode(verifications));
+      positions.add(i);
     }
     // The normative text's Attested Computation (SPEC.md §10.2) puts its contract at the top level.
     // It describes how to run and check a computation, not a value one produced, so it is carried
@@ -480,7 +514,7 @@ public final class OkfImport {
     homeless.remove("path");
 
     var validFrom = generatedAt.equals(Instant.MIN) ? now : generatedAt;
-    var draft =
+    var unverified =
         new MemoryRecord(
             "draft",
             scope,
@@ -492,6 +526,51 @@ public final class OkfImport {
             0L,
             MemoryRecord.DEFAULT_IMPORTANCE,
             com.integrallis.memory.api.security.AccessPolicy.defaults());
+    // Rule (c), the owner's decision on #367. A verification is carried as checking the content
+    // it arrives with, and records that content's fingerprint, so what it vouches for is explicit.
+    // On a first import, and on a re-import whose content is unchanged, that includes one older
+    // than generated.at: the normative text makes the two independent (SPEC.md:392-393). When a
+    // re-import supersedes the concept with different content, a verification that checked the
+    // earlier content is not carried: one older than this generated.at, or one already carried on
+    // the reading being superseded. Otherwise the new reading would be VALIDATED by a check of
+    // text nobody checked (IdentityProfile: an edited statement is unverified until checked).
+    var fingerprint = fingerprint(unverified);
+    var carried = new ArrayList<Verification>();
+    for (var k = 0; k < verifications.size(); k++) {
+      var v = verifications.get(k);
+      if (prior != null
+          && (prior.verified().contains(v.by() + "|" + v.at())
+              || (!generatedAt.equals(Instant.MIN) && v.at().isBefore(generatedAt)))) {
+        homeless.add(
+            "verified["
+                + positions.get(k)
+                + "] (not carried: it verified earlier content; the concept changed since reading "
+                + prior.ids()
+                + ")");
+        continue;
+      }
+      carried.add(
+          new Verification(
+              v.by(),
+              v.at(),
+              v.conferred(),
+              java.util.Optional.of(VERIFIED_CONTENT + fingerprint)));
+    }
+    if (!carried.isEmpty()) {
+      metadata.put(Verification.VERIFIED_KEY, Verification.encode(carried));
+    }
+    var draft =
+        new MemoryRecord(
+            "draft",
+            scope,
+            type,
+            content,
+            metadata,
+            unverified.validity(),
+            now,
+            0L,
+            MemoryRecord.DEFAULT_IMPORTANCE,
+            unverified.access());
     var id = concept.id() + "--" + draft.contentHash().substring(0, 12);
     return new Mapped(
         new MemoryRecord(

@@ -112,11 +112,31 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     `staleAfter` field takes both forms. On the spec owner's `acme_retail` bundle, 7 of 7
     `stale_after` values are now carried as lifecycle (0 before), and the validator's 16 timestamp
     warnings are gone.
-  - **Verifications older than `generated.at` are carried.** The spec says `verified` "is
+  - **Verifications older than `generated.at`, rule (c).** The spec says `verified` "is
     independent of `generated.at`" (SPEC.md:392-393), and its own example verifies before it
     regenerates. The import dropped such an entry as "OKF's superseded verification" and the
-    validator gated it. Both are removed. `MemoryStore.verify`'s rule (a live check may not predate
-    `recordedAt`) is unchanged; its documentation no longer calls it OKF's.
+    validator gated it. Now such an entry is carried on a first import and on an unchanged
+    re-import. It is not carried onto a re-import that supersedes the concept with different
+    content (one older than the new `generated.at`, or one already on the superseded reading), so a
+    changed reading is never `VALIDATED` by a check of earlier content. Each carried event notes
+    the fingerprint of the content it verified. The validator no longer gates it.
+    `MemoryStore.verify`'s rule (a live check may not predate `recordedAt`) is unchanged; its
+    documentation no longer calls it OKF's.
+  - **Re-import never leaves two current readings.** A re-imported concept is compared with its
+    current reading by a normalised fingerprint (type, content, `validFrom`, the keys the import
+    writes, `stale_after` as its instant). Equal, including a respelled timestamp: `DUPLICATE`,
+    nothing written. A front-matter-only change, which admission does not compare because the text
+    is equal, used to leave both readings current. The import now closes the earlier one with a
+    `SUPERSEDED` claim.
+  - **One timestamp rule, with reasons.** `Iso8601` (memory-api) reads every ISO 8601 spelling of
+    a datetime with an offset (extended or basic format, `Z`, `+hh:mm`, `+hhmm`, `+hh`, minute
+    precision, fractions, `24:00:00`) and the `YYYY-MM-DD` date. It refuses an offset-less datetime
+    and a leap second, with the reason (`StaleAfter.problem`). `generated.at` and `verified[].at`
+    follow it too; the port read an offset-less one as UTC. `OkfImport.Report.timestampWarnings()`
+    counts the timestamps not read.
+  - **Lossless verbatim keys.** An unknown key keeps its inline part (a block-scalar indicator, an
+    anchor) and the blank lines inside its block, and is exported as written. A known scalar key
+    written as a block scalar (`description: |`) is read as its text, not as `|`.
   - **Attested Computation contract.** A `type: Attested Computation` concept's top-level `runtime`,
     `computation`, `parameters`, `executor {resource, receipt}` and `attester {resource}`
     (SPEC.md §10.2) are carried as a new `ComputationContract` (memory-api) under `contract.*`

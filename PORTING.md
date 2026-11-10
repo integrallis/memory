@@ -234,7 +234,7 @@ with its four published bundles copied as fixtures (Apache-2.0, `memory-core/src
 Where it differs from the `d0139dc` port, the port now follows the spec: SPEC.md:284-285 and §5.5
 (timestamps are ISO 8601 datetimes with an offset; `stale_after` is an instant, stale when `now >=
 stale_after`), SPEC.md:392-393 (`verified` is independent of `generated.at`, so the port's
-"superseded verification" gate and the import's drop of such entries are removed), and §10.2 (a
+"superseded verification" gate is removed; the import follows the owner's rule (c), carrying such an entry except onto a re-import with changed content), and §10.2 (a
 `type: Attested Computation` concept's top-level contract, read by `OkfComputationContract` into
 `ComputationContract`). The older date form and the nested `attestation` block are still read.
 Nothing was copied from the spec; the rules were re-expressed against it.

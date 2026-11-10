@@ -26,13 +26,19 @@ forms are still read where they differ only in spelling, so bundles in both dial
 |---|---|---|
 | timestamp form | ISO 8601 datetime with an offset, e.g. `2026-12-31T00:00:00Z` (SPEC.md:284-285) | `YYYY-MM-DD`, read as the start of that date, UTC |
 | `stale_after` | an absolute instant; stale when `now >= stale_after` (§5.5) | stale when `today >= date`, which is the same instant for a date |
-| `verified` older than `generated.at` | carried: "`verified` is independent of `generated.at`" (SPEC.md:392-393; the spec's own example at :937-938 verifies first) | not followed: okf-agent-memory gates it |
+| `verified` older than `generated.at` | carried on a first import and on an unchanged re-import: "`verified` is independent of `generated.at`" (SPEC.md:392-393; the spec's own example at :937-938 verifies first). Not carried onto a re-import that changed the content (rule (c), below) | not followed: okf-agent-memory gates it on every import |
 | Attested Computation | top-level `runtime`, `computation`, `parameters`, `executor {resource, receipt}`, `attester {resource}` (§10.2), carried as a `ComputationContract` | the nested `attestation:` block, carried as an `Attestation` (#59) |
 | `log.md` headings | `YYYY-MM-DD` (SPEC.md:550) | the same |
 
-A datetime without an offset is not read as a `stale_after` or a `last_modified`: the spec requires
-the offset, and assuming UTC would move the instant. `generated.at` and `verified[].at` keep the
-port's wider reading (with or without an offset, or a date), as before.
+Every timestamp is read by one rule (`Iso8601`, memory-api): any ISO 8601 spelling of a datetime
+with an offset (extended or basic format; `Z`, `+hh:mm`, `+hhmm` or `+hh`; minute precision; a
+decimal fraction; `24:00:00`), or a `YYYY-MM-DD` date as the start of that date, UTC. A datetime
+without an offset is refused, because the spec requires the offset (SPEC.md:284-285) and assuming
+UTC would move the instant. So is a leap second (`:60`), which an instant cannot hold. This applies
+to `generated.at` and `verified[].at` as much as to `stale_after` and `last_modified`: the port read
+an offset-less `generated.at` as UTC, and no longer does. A refused timestamp is reported with its
+reason in `Report.homeless()` and counted in `Report.timestampWarnings()`, and the validator warns
+with the same reason.
 
 The spec owner's four published bundles at `0aa870cd` (53 concepts, Apache-2.0) are test fixtures
 (below). On them: 53/53 concepts are admitted, 7/7 `stale_after` datetimes are carried as lifecycle,
@@ -48,7 +54,7 @@ warning, and the round trip changes nothing but this library's `memory.*` keys a
 | `type` | type id, lower-cased, other characters as `-` | concept skipped when empty |
 | body | content | the title, else the description, when the body is empty; skipped when all three are |
 | `generated.at` | `validFrom` | when the concept became true; `recordedAt` is the import, when this store learned it |
-| `verified[]` | verification events at `CORROBORATED` | OKF records that someone checked, not how strongly. Every complete entry is carried, including one older than `generated.at`, because the normative text makes the two independent (#367). An entry missing `by` or `at` is not carried and is reported |
+| `verified[]` | verification events at `CORROBORATED`, each noting the fingerprint of the content it verified | OKF records that someone checked, not how strongly. Which entries are carried is rule (c), below. An entry missing `by` or `at`, or whose `at` is refused, is not carried and is reported |
 | `status` | metadata `status` (`AuthoredStatus`) | the authored lifecycle (#58), first-class under OKF's key; `draft`, `stable` or `deprecated` (any case, stored lower-case). Any other value stays `okf.status` and is reported as not carried |
 | `stale_after` | metadata `stale_after` (`StaleAfter`) | first-class (#58, #367): an ISO 8601 datetime with an offset, or a `YYYY-MM-DD` date. Stored as the author wrote it. Maintenance closes the record with a `STALE` claim from its instant (a date's is the start of that date, UTC). Any other value, including a datetime without an offset, stays `okf.stale_after` and is reported as not carried |
 | `attestation` | metadata `attestation.*` (`Attestation`) | first-class (#59): OKF's `runtime`, `computation`, `executor`, `attester`, `parameters[]` (`name`, `type`, `required`), plus this library's `inputs` (a mapping) and `output`. The memory is then attested rather than asserted (`ProvenanceKind`). A block with any other key, or one that cannot be read, stays `okf.attestation` verbatim and is reported as not carried |
@@ -75,6 +81,29 @@ compared.
 A scope write policy that refuses supersession to `IMPORT`, or a reading less trusted than the
 incumbent, still leaves the incumbent current beside the new reading, as for any write. The outcome
 says so.
+
+## Verifications and changed content: rule (c) (#367)
+
+The owner's decision on #367. A verification checks the content it arrives with:
+
+- **First import, or a re-import with unchanged content:** every complete `verified` entry is
+  carried, including one older than `generated.at`. The normative text says `verified` "is
+  independent of `generated.at`" (SPEC.md:392-393), and its own example verifies before it
+  regenerates (SPEC.md:937-938). An unchanged re-import is a `DUPLICATE` (above), so the stored
+  reading keeps its verifications.
+- **A re-import that supersedes the concept with different content:** an entry that checked the
+  earlier content is not carried. That means one older than the new `generated.at`, or one already
+  carried on the reading being superseded. It is reported as `verified[i] (not carried: it verified
+  earlier content ...)`. Otherwise the new reading would be `VALIDATED` (`IdentityProfile`) by a
+  check of text nobody checked. That would break the invariant that an edited statement is
+  unverified until it is checked again (`IdentityProfile.java:56`).
+- Each carried event's note records `okf: verified content sha256:<fingerprint>`. The fingerprint is
+  the same normalised fingerprint the re-import comparison uses, so what a verification vouched for
+  is explicit on the record.
+
+`MemoryStore.verify`'s rule is separate and unchanged. A live check may not predate `recordedAt`,
+the moment this store learned the fact. An import's verifications record checks made before the
+import and never pass through that method.
 
 ## What has no home, and is reported
 
