@@ -354,9 +354,21 @@ public final class ErasurePurge implements AutoCloseable {
       var found =
           engine.eraseRestored(segment, epoch)
               + sessions.eraseRestored(segment, epoch)
-              + engine.reRedactJournal(entry, now);
+              + engine.reRedactJournal(entry);
       for (var store : guards) {
         found += store.eraseRestored(entry);
+      }
+      if (entry.purgeStatus() == PurgeStatus.BEGUN) {
+        // Rolled forward: the deletions are redone by epoch above, in every store, so the
+        // obligation is now an ordinary pending purge.
+        LOG.log(
+            System.Logger.Level.WARNING,
+            "erasure {0} of segment {1}/{2} had not completed its immediate step; rolled forward",
+            entry.requestId(),
+            segment.tenantId(),
+            segment.scopeId());
+        ledger.record(MemoryStore.pendingFrom(entry, entry.purgeDeadline()));
+        continue;
       }
       if (found == 0) {
         continue;
@@ -377,19 +389,7 @@ public final class ErasurePurge implements AutoCloseable {
           entry.purgeStatus() == PurgeStatus.PENDING
               ? entry.purgeDeadline()
               : now.plus(engine.purgeWindow());
-      ledger.record(
-          new ErasureCertificate(
-              segment,
-              entry.requestId(),
-              entry.erasedAt(),
-              entry.recordsErased(),
-              entry.method(),
-              entry.issuedBy(),
-              entry.journalEntriesRedacted(),
-              PurgeStatus.PENDING,
-              deadline.isBefore(entry.erasedAt()) ? entry.erasedAt() : deadline,
-              Optional.empty(),
-              epoch));
+      ledger.record(MemoryStore.pendingFrom(entry, deadline));
     }
     return restored;
   }
