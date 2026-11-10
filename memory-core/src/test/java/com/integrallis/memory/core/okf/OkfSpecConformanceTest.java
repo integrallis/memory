@@ -75,6 +75,10 @@ class OkfSpecConformanceTest {
   private static final Instant NOW = Instant.parse("2026-11-10T00:00:00Z");
   private static final LocalDate VALIDATED_ON = LocalDate.parse("2026-11-10");
 
+  /** SHA-256 of the research probe's checksum list; see the fixture test for the command. */
+  private static final String RESEARCH_SUMS_SHA256 =
+      "4eed06863dd94557bf965742fd3ed016c8210cd0b381cb7a9086df94f724175c";
+
   /** The one {@code stale_after} every dated concept in the published bundles declares. */
   private static final Instant DUE = Instant.parse("2026-12-31T00:00:00Z");
 
@@ -135,6 +139,12 @@ class OkfSpecConformanceTest {
   @Test
   void theFixturesAreTheSpecOwnersFilesByteForByte() throws IOException {
     var root = OkfImportTest.resource("okf/knowledge-catalog");
+    // The checksum list is pinned to a digest computed outside this repository, from the list the
+    // research probe recorded when it first fetched the bundles at 0aa870cd:
+    //   shasum -a 256 \
+    //     memory-research/research/okf-knowledge-compiler-2026-11-10/google-bundles-sha256.txt
+    // So editing a fixture and its line in SHA256SUMS.txt together still fails here.
+    assertThat(sha256(root.resolve("SHA256SUMS.txt"))).isEqualTo(RESEARCH_SUMS_SHA256);
     var sums = Files.readAllLines(root.resolve("SHA256SUMS.txt"), StandardCharsets.UTF_8);
     var listed = new TreeSet<String>();
     for (var line : sums) {
@@ -324,6 +334,77 @@ class OkfSpecConformanceTest {
         .noneMatch(w -> w.contains("ISO 8601"))
         .noneMatch(w -> w.contains("stale_after"))
         .noneMatch(w -> w.contains("last_modified"));
+  }
+
+  /**
+   * #367 review 6: every published value is midnight UTC, which cannot tell an instant from a date
+   * or an offset from its absence. These are neither: each timestamp has its own time of day and a
+   * non-UTC offset, and each must land on the instant it names.
+   */
+  @Test
+  void nonMidnightNonUtcTimestampsLandOnTheirInstants(@TempDir Path bundle) throws IOException {
+    Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
+    Files.writeString(
+        bundle.resolve("c.md"),
+        """
+        ---
+        type: Fact
+        generated: { by: human:ana, at: 2026-06-30T14:15:30+02:00 }
+        verified:
+          - { by: human:ben, at: 2026-06-30T09:45:00-04:00 }
+        stale_after: 2026-12-31T18:30:00+05:30
+        ---
+        A fact with its own clock.
+        """);
+    var staleAt = Instant.parse("2026-12-31T13:00:00Z");
+
+    var report = importInto(first, bundle);
+
+    var record = record(first, report, "c");
+    assertThat(record.validity().validFrom()).isEqualTo(Instant.parse("2026-06-30T12:15:30Z"));
+    assertThat(Verification.allOf(record.metadata()))
+        .extracting(Verification::at)
+        .containsExactly(Instant.parse("2026-06-30T13:45:00Z"));
+    assertThat(record.metadata()).containsEntry(StaleAfter.KEY, "2026-12-31T18:30:00+05:30");
+    assertThat(StaleAfter.staleAt(record.metadata())).contains(staleAt);
+    assertThat(report.timestampWarnings()).isEmpty();
+
+    var maintenance = new LifecycleMaintenance(TypeRegistry.withBuiltIns(), "maintenance");
+    assertThat(maintenance.maintain(first, SCOPE, staleAt.minusSeconds(1)).stale()).isZero();
+    assertThat(maintenance.maintain(first, SCOPE, staleAt).stale()).isEqualTo(1);
+
+    assertThat(OkfValidator.validate(bundle, staleAt.minusSeconds(1)).warnings())
+        .noneMatch(w -> w.contains("concept is stale"));
+    assertThat(OkfValidator.validate(bundle, staleAt).warnings())
+        .anyMatch(w -> w.contains("concept is stale (stale_after 2026-12-31T18:30:00+05:30"));
+  }
+
+  @Test
+  void aNonUtcBundleRoundTripsIntoTheSameRecords(@TempDir Path bundle) throws IOException {
+    Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
+    Files.writeString(
+        bundle.resolve("c.md"),
+        """
+        ---
+        type: Fact
+        generated: { by: human:ana, at: 20260630T141530-0700 }
+        verified: { by: human:ben, at: 2026-06-30T23:59:59.5+09:00 }
+        stale_after: 20261231T1830+0530
+        ---
+        A fact written on another clock.
+        """);
+    importInto(first, bundle);
+    var out = dir.resolve("export");
+
+    OkfExport.exportScope(first, SCOPE, out);
+    importInto(second, out);
+
+    assertThat(records(second)).isEqualTo(records(first));
+    var exported = OkfBundle.load(out).concepts().get("c");
+    assertThat(exported.staleAfter()).isEqualTo("20261231T1830+0530");
+    assertThat(instant(exported.generated().get("at"))).isEqualTo("2026-06-30T21:15:30Z");
+    assertThat(instant(exported.verified().getFirst().get("at")))
+        .isEqualTo("2026-06-30T14:59:59.500Z");
   }
 
   @Test
