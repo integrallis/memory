@@ -207,6 +207,42 @@ class AdmissionJournalTest {
   }
 
   /**
+   * #317, the old p1 probe restated for epochs (its pre-epoch setup no longer reached the case): a
+   * segment erased and purged, used again, then erased again with the second redaction before the
+   * purge's snapshot and its EXCISED line appended while the rewrite runs. The precondition (the
+   * second life is in the file) is asserted, so the test cannot pass vacuously; that one purge
+   * removes the second life and keeps the EXCISED line that landed mid-rewrite.
+   */
+  @Test
+  @DisplayName("a redaction before the snapshot is purged by that purge; a mid-rewrite line stays")
+  void aRedactionBeforeTheSnapshotIsPurgedAndAMidRewriteLineStays(@TempDir Path dir)
+      throws Exception {
+    var file = dir.resolve("admissions.ndjson");
+    try (var journal = AdmissionJournal.toFile(file)) {
+      journal.record(forScope(0, "acme", "first-life-secret"));
+      journal.redactAndRecord("acme", 1, count -> excised(1, "acme").withEpoch(1));
+      journal.purgeRedactions();
+      journal.record(forScope(2, "acme", "second-life-secret").withEpoch(1));
+      assertThat(Files.readString(file))
+          .as("precondition: the second life is on disk before the second erasure")
+          .doesNotContain("first-life-secret")
+          .contains("second-life-secret");
+
+      assertThat(journal.redactBelow("acme", 2)).hasValue(1);
+      journal.purgeHooks(() -> journal.record(excised(3, "acme").withEpoch(2)));
+      var removed = journal.purgeRedactions();
+      journal.purgeHooks(() -> {});
+
+      assertThat(removed).hasValue(1);
+      assertThat(Files.readString(file)).doesNotContain("second-life-secret");
+      assertThat(journal.read().orElseThrow())
+          .filteredOn(entry -> entry.outcome() == AdmissionJournal.Outcome.EXCISED)
+          .hasSize(2);
+      assertThat(journal.purgeRedactions()).hasValue(0);
+    }
+  }
+
+  /**
    * #317: a line written after an erasure, under its epoch, survives the erasure's redaction even
    * if no EXCISED line separates it (a crash before the EXCISED line), and a line written before
    * epochs existed reads as epoch 0.
@@ -387,6 +423,20 @@ class AdmissionJournalTest {
   }
 
   @Test
+  @DisplayName("canRedact has no default: every journal says what it can do (#317)")
+  void canRedactHasNoDefault() throws Exception {
+    // A default of true let a journal that never implemented removal certify complete erasures.
+    var method = AdmissionJournal.class.getMethod("canRedact");
+    assertThat(java.lang.reflect.Modifier.isAbstract(method.getModifiers())).isTrue();
+    assertThat(method.isDefault()).isFalse();
+    assertThat(AdmissionJournal.appendOnly(entry -> {}).canRedact()).isFalse();
+    assertThat(AdmissionJournal.none().canRedact()).isTrue();
+    assertThat(AdmissionJournal.inMemory(new java.util.ArrayList<>()).canRedact()).isTrue();
+    assertThat(AdmissionJournal.stamping(AdmissionJournal.appendOnly(e -> {}), s -> 0L).canRedact())
+        .isFalse();
+  }
+
+  @Test
   @DisplayName("quiet swallows a failed write but never a failed redaction")
   void quietDoesNotSwallowRedactionFailure() {
     AdmissionJournal broken =
@@ -404,6 +454,11 @@ class AdmissionJournalTest {
           @Override
           public java.util.OptionalInt redactBelow(String segment, long epoch) {
             throw new IllegalStateException("audit disk full");
+          }
+
+          @Override
+          public boolean canRedact() {
+            return true;
           }
         };
 
