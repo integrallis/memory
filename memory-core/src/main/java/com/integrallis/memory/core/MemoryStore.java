@@ -3785,6 +3785,52 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Adds verification events carried in from outside, such as an OKF re-import's re-confirmation of
+   * unchanged content (#367), to a stored memory.
+   *
+   * <p>Not {@link #verify}: these are evidence of checks made elsewhere, before the store learned
+   * of them, so they may predate the memory's {@code recordedAt}, and they confer no trust here, as
+   * an import's verifications on a first admission confer none. Each event is journalled.
+   *
+   * @return the updated memory, or empty if there is none with that id
+   */
+  public Optional<MemoryRecord> addVerifications(
+      MemoryScope scope, String id, List<Verification> verifications) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(id, "id");
+    Objects.requireNonNull(verifications, "verifications");
+    synchronized (writeLock) {
+      var existing = get(scope, id);
+      if (existing.isEmpty()) {
+        return Optional.empty();
+      }
+      var events = new ArrayList<>(Verification.allOf(existing.get().metadata()));
+      events.addAll(verifications);
+      var updated =
+          existing.get().withMetadata(Verification.VERIFIED_KEY, Verification.encode(events));
+      writeWithExistingEmbedding(updated);
+      commitIndexes();
+      var journalling = journal;
+      if (journalling != null) {
+        for (var verification : verifications) {
+          journalling.record(
+              entryFor(
+                  updated,
+                  AdmissionJournal.Outcome.VERIFIED,
+                  null,
+                  "verification carried in: "
+                      + verification.by()
+                      + " at "
+                      + verification.at()
+                      + verification.note().map(note -> "; " + note).orElse(""),
+                  verification.at()));
+        }
+      }
+      return Optional.of(updated);
+    }
+  }
+
+  /**
    * Records that someone checked a memory, and lifts its trust if the check earned it.
    *
    * <p>A2. {@link Trust} is a scalar and answers "how much is this believed"; compliance asks

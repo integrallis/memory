@@ -68,10 +68,15 @@ reading of the same concept, normalised: type, content, `validFrom`, and the key
 with `stale_after` compared as its instant. Verifications and the keys the store adds later are not
 compared.
 
-- Equal: nothing is written and the outcome is `DUPLICATE`. A second import of an unchanged bundle
+- Equal: no new reading, and the outcome is `DUPLICATE`. A second import of an unchanged bundle
   writes nothing, and neither does one that only respells a timestamp (`+00:00` for `Z`, another
-  offset for the same instant, the basic format). The stored reading keeps its own spelling and its
-  own verifications.
+  offset for the same instant, the basic format) or only moves `generated.at`. The stored reading
+  keeps its own spelling. The fingerprint never includes `validFrom`, which defaults to the import's
+  own instant for a concept without `generated`.
+- Equal, with a `verified` entry the stored reading does not hold yet: a re-confirmation without
+  regeneration, which the spec allows (SPEC.md:392-393). The entry is added to the stored reading,
+  tied to its fingerprint, and the outcome is `REVERIFIED`. An entry that vouched for other content
+  is not added (rule (c)).
 - Different: the new reading is admitted and the earlier one is closed, so there is one current
   reading. When only the front matter changed (a title, a tag, a status), admission does not
   compare the two, because it compares claims only when their text differs. The import then asks
@@ -93,17 +98,19 @@ write. The item's outcome is then `ADMITTED`, and its detail names the gate.
 
 The owner's decision on #367. A verification checks the content it arrives with:
 
-- **First import, or a re-import with unchanged content:** every complete `verified` entry is
-  carried, including one older than `generated.at`. The normative text says `verified` "is
-  independent of `generated.at`" (SPEC.md:392-393), and its own example verifies before it
-  regenerates (SPEC.md:937-938). An unchanged re-import is a `DUPLICATE` (above), so the stored
-  reading keeps its verifications.
-- **A re-import that supersedes the concept with different content:** an entry that checked the
-  earlier content is not carried. That means one older than the new `generated.at`, or one already
-  carried on the reading being superseded. It is reported as `verified[i] (not carried: it verified
-  earlier content ...)`. Otherwise the new reading would be `VALIDATED` (`IdentityProfile`) by a
-  check of text nobody checked. That would break the invariant that an edited statement is
-  unverified until it is checked again (`IdentityProfile.java:56`).
+- **An entry never carried before** is carried as vouching for the content it arrives with,
+  whatever its date relative to `generated.at`. The normative text says `verified` "is independent
+  of `generated.at`" (SPEC.md:392-393), and its own example verifies before it regenerates
+  (SPEC.md:937-938). That covers a first import and a re-confirmation (above).
+- **An entry already carried** is carried again only onto the content it vouched for. The import
+  reads what each `by|at` entry vouched for from every reading of the concept, closed ones included,
+  so a check dropped once cannot come back one import later onto other content.
+- So on **a re-import that supersedes the concept with different content**, an entry that checked
+  the earlier content is not carried. It is reported as `verified[i] (not carried: it vouched for
+  other content of this concept ...)`. Otherwise the new reading would be `VALIDATED`
+  (`IdentityProfile`) by a check of text nobody checked. That would break the invariant that an
+  edited statement is unverified until it is checked again (`IdentityProfile.java:56`). The rule
+  reads content only: an entry's date relative to `generated.at` plays no part.
 - Each carried event's note records `okf: verified content sha256:<fingerprint>`. The fingerprint is
   the same normalised fingerprint the re-import comparison uses, so what a verification vouched for
   is explicit on the record.

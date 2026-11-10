@@ -97,6 +97,11 @@ public final class OkfImport {
     SUPERSEDED,
     /** Already stored with the same content: nothing written. */
     DUPLICATE,
+    /**
+     * Already stored with the same content, and re-confirmed: new verifications were added to the
+     * stored reading (#367; the normative text allows re-confirmation without regeneration).
+     */
+    REVERIFIED,
     /** Refused by the scope's write policy: nothing written. */
     REFUSED,
     /** Not a usable concept (no front matter, no type, nothing to store): nothing written. */
@@ -222,8 +227,27 @@ public final class OkfImport {
     // spelt, is no new reading.
     var unchanged = priors.stream().filter(p -> sameReading(p, record)).findFirst();
     if (unchanged.isPresent()) {
+      // Re-confirmation without regeneration ("facts can be re-confirmed without regeneration",
+      // SPEC.md:392-393): a verification this reading does not hold yet, which rule (c) carried
+      // (so it has vouched for no other content), is added to the stored reading.
+      var stored = unchanged.get();
+      var held = new java.util.HashSet<String>();
+      Verification.allOf(stored.metadata()).forEach(v -> held.add(Vouched.key(v)));
+      var added =
+          Verification.allOf(record.metadata()).stream()
+              .filter(v -> !held.contains(Vouched.key(v)))
+              .toList();
+      if (added.isEmpty()) {
+        return new Imported(
+            new Item(concept.id(), stored.id(), Outcome.DUPLICATE, "unchanged"), mapped.homeless());
+      }
+      store.addVerifications(scope, stored.id(), added);
       return new Imported(
-          new Item(concept.id(), unchanged.get().id(), Outcome.DUPLICATE, "unchanged"),
+          new Item(
+              concept.id(),
+              stored.id(),
+              Outcome.REVERIFIED,
+              "unchanged; added " + positionsOf(concept, added)),
           mapped.homeless());
     }
     var decision = store.admit(record, embedding, settings, d -> {}, now);
@@ -610,6 +634,21 @@ public final class OkfImport {
             draft.access()),
         homeless,
         null);
+  }
+
+  /** The {@code verified[i]} positions in a concept of the given events. */
+  private static String positionsOf(OkfBundle.Concept concept, List<Verification> events) {
+    var keys = new java.util.HashSet<String>();
+    events.forEach(v -> keys.add(Vouched.key(v)));
+    var out = new ArrayList<String>();
+    for (var i = 0; i < concept.verified().size(); i++) {
+      var v = concept.verified().get(i);
+      var at = OkfBundle.parseTimestamp(v.getOrDefault("at", ""));
+      if (at != null && keys.contains(v.getOrDefault("by", "") + "|" + at.toInstant())) {
+        out.add("verified[" + i + "]");
+      }
+    }
+    return String.join(", ", out);
   }
 
   /** Whether a homeless entry reports a timestamp that was not read. */
