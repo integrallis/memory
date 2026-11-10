@@ -378,6 +378,17 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     while its data is live. A retry of the request or the next start rolls it forward.
   - **Placeholder.** Not counted by `size()`, refused as a memory id, and deleted on open if a pass
     left it.
+  - **Epoch sources.** A segment's next epoch is one above the highest of the document store, the
+    ledger's completed erasures and the journal's stamped lines, so a journal that outlives its
+    store never sees an epoch reused. The store's step (epoch, deletions, journal redaction and
+    `EXCISED`) is one hold of the write lock, so a racing write keeps its record and its journal
+    line together.
+  - **`redactBelow` is abstract** on `AdmissionJournal` (no silent default), implemented by the
+    in-memory, file, `none()`, `appendOnly()` (new), `quiet`, `stamping` and composite journals.
+  - **Roll-forward.** A `BEGUN` erasure is rolled forward by a retry, by the next start, and by the
+    next pass in the background (with backoff when it cannot be), and its certificate records what
+    the roll-forward removed. The consolidation tiers now run inside the `BEGUN` window. The status
+    route reports `overdue`.
   - **Nothing a pass does undoes a mid-pass erasure.** The vector index's extra commit writes a
     placeholder with no record data instead of re-writing a live document (which could resurrect a
     document erased or restore one forgotten mid-pass). `AdmissionJournal.redactAndRecord` writes a

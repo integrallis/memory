@@ -206,11 +206,26 @@ erasure's epoch is at least 1: every unstamped line of an erased segment predate
 A journal with no ledger entries is untouched.
 
 **An erasure that fails is never certified.** The write-ahead entry is `BEGUN`, a state no pass
-snapshots; the immediate step moves it to `PENDING` only after every deletion succeeded. If a stage
-throws (a deployment store's erasure, the sessions, the long-term store), the caller gets the error
-and the entry stays `BEGUN` (`GET` shows it). A retry of the request, or the next start, rolls it
-forward by redoing the deletions by epoch, then marks it `PENDING`
-(`AsyncErasurePurgeTest.anErasureThatFailsInAnyStageIsNeverCertifiedAndIsRolledForward`).
+snapshots as such; it becomes `PENDING` only after every stage succeeded: the deployment stores
+(`alsoErase`), the sessions, the long-term store and, last, the consolidation tiers (the tiers run
+inside the `BEGUN` window, so a tier that throws leaves the erasure `BEGUN` too). If a stage throws,
+the caller gets the error and the entry stays `BEGUN`; `GET` shows it, with `overdue: true` once
+its deadline has passed. A retry of the request, the next start, or the next scheduled pass (in the
+background, with backoff when it cannot) rolls it forward by redoing the deletions by epoch in every
+store; the certificate then says what that roll-forward removed (`recordsErased`,
+`journalEntriesRedacted`, `complete`), and its lateness counts against the original deadline
+(`AsyncErasurePurgeTest.anErasureThatFailsInAnyStageIsNeverCertifiedAndIsRolledForward`,
+`aFailureInTheTierStageLeavesTheErasureBegun`,
+`aBegunErasureIsRolledForwardByThePassWithATruthfulCertificate`,
+`aRolledForwardCertificateSaysWhatWasRemovedOnRetryAndOnRestart`).
+
+**The epoch is never handed out twice.** A segment's next erasure epoch is one above the highest of
+every durable source: the document store's own key, the ledger's completed erasures of the segment,
+and the highest epoch the journal stamped on a line of it, so a journal that outlived its store (a
+store restored from an older backup, or persistence off with an audit journal) cannot see its epoch
+reused. The store's step of an erasure opens the epoch, deletes, and redacts the journal with its
+`EXCISED` line in one hold of the store's write lock: a write racing the erasure lands wholly before
+it (record and journal line erased together) or wholly after it (both kept at the new epoch).
 
 **Lock order.** The purge lock, then the segment's session exclusion, then the store's write lock,
 on every path. `Memory.erase` takes them in that order; calling it while holding the segment's
