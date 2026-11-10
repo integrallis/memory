@@ -210,7 +210,19 @@ public final class Memory implements AutoCloseable {
       dropped.put("attachments", attachmentLog.tornBytesDropped());
     }
     this.tornBytesDropped = Map.copyOf(dropped);
+    this.fileStores =
+        java.util.stream.Stream.of(
+                builder.documentStore, builder.sessionStore, builder.attachmentStore)
+            .filter(com.integrallis.memory.store.embedded.FileDocumentStore.class::isInstance)
+            .map(com.integrallis.memory.store.embedded.FileDocumentStore.class::cast)
+            .toList();
+    this.fileJournal =
+        builder.admissionJournal
+                instanceof com.integrallis.memory.api.admission.AdmissionJournal.FileJournal file
+            ? file
+            : null;
     if (builder.resumeErasuresOnBuild) {
+      deleteStaleTemporaryFiles();
       erasurePurge.resume();
     }
   }
@@ -230,6 +242,20 @@ public final class Memory implements AutoCloseable {
   /** Admits a memory as the caller: embedded here, deduplicated, contradiction-checked. */
   public AdmissionDecision remember(Principal who, MemoryRecord record) {
     return remember(who, record, admission);
+  }
+
+  /**
+   * Admits a memory the caller derived from what it read (#317, #340): {@code readEpoch} is the
+   * segment's {@code engine().erasureEpoch(scope)}, captured before the caller read the sources. If
+   * the segment was erased since, the write is refused with {@code
+   * MemoryStore.StaleErasureEpochException}, so a decision or summary computed from erased data is
+   * never written; the caller reads again (the erased data is gone) or drops it. The store cannot
+   * see a caller's reads, so this is the way a client derivation is held to the same rule as the
+   * system's own.
+   */
+  public AdmissionDecision remember(Principal who, MemoryRecord record, long readEpoch) {
+    return secured.admit(
+        who, record, embedder::embed, admission, governor, clock.instant(), readEpoch);
   }
 
   /**
@@ -521,14 +547,55 @@ public final class Memory implements AutoCloseable {
     }
     // Captured before the trunks' claims are read (#317, #340).
     var readEpoch = engine.erasureEpoch(scope);
-    ClaimTrunk.rederiveCiting(
-        engine,
-        scope,
-        ids,
-        now,
-        MemoryStore.DERIVATION_WRITER,
-        trunk ->
-            secured.admit(who, trunk, embedder::embed, DERIVED_RECORDS, governor, now, readEpoch));
+    try {
+      ClaimTrunk.rederiveCiting(
+          engine,
+          scope,
+          ids,
+          now,
+          MemoryStore.DERIVATION_WRITER,
+          trunk ->
+              secured.admit(
+                  who, trunk, embedder::embed, DERIVED_RECORDS, governor, now, readEpoch));
+    } catch (MemoryStore.StaleErasureEpochException erased) {
+      // A follow-on derivation of the caller's removal, which already succeeded (#317): the
+      // segment was erased while the trunks were re-derived, so they are dropped, not the request.
+      followOnDropped.incrementAndGet();
+      System.getLogger(Memory.class.getName())
+          .log(
+              System.Logger.Level.DEBUG,
+              "trunk re-derivation for {0} dropped: the segment was erased while it ran",
+              scope.segmentKey());
+    }
+  }
+
+  private final List<com.integrallis.memory.store.embedded.FileDocumentStore> fileStores;
+  private final com.integrallis.memory.api.admission.AdmissionJournal.FileJournal fileJournal;
+
+  /**
+   * Deletes the temporary files a crashed compaction or journal rewrite left beside this facade's
+   * file stores (#317). Only the process holding the store as its writer calls it: it runs on build
+   * when erasures are resumed there ({@link Builder#resumeErasuresOnBuild}), and a host that
+   * resumes later (memory-server) calls it first. A reader never deletes anything.
+   */
+  public void deleteStaleTemporaryFiles() {
+    fileStores.forEach(
+        com.integrallis.memory.store.embedded.FileDocumentStore::deleteStaleTemporaryFile);
+    if (fileJournal != null) {
+      fileJournal.deleteStaleRewrite();
+    }
+  }
+
+  /** Follow-on derivations (trunk re-derivation on removal) an erasure refused and dropped. */
+  private final java.util.concurrent.atomic.AtomicLong followOnDropped =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * How many follow-on derivations (a trunk re-derivation after a removal) were dropped because the
+   * segment was erased while they ran (#317); the removal itself succeeded each time.
+   */
+  public long followOnDerivationsDroppedByErasure() {
+    return followOnDropped.get();
   }
 
   /**

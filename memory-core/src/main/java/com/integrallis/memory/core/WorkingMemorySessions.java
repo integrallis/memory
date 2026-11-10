@@ -634,6 +634,8 @@ public final class WorkingMemorySessions {
     if (keepRecent < 0) {
       throw new IllegalArgumentException("keepRecent must not be negative: " + keepRecent);
     }
+    // Captured before the turns are read (#317, #340): the summarizer runs outside the lock.
+    var readEpoch = longTerm.erasureEpoch(scope);
     var memory = get(scope, now).orElse(null);
     if (memory == null || !memory.isOverBudget()) {
       return 0;
@@ -680,6 +682,7 @@ public final class WorkingMemorySessions {
           // session on, and folding now would replace turns the summary never saw.
           var current = get(scope, now).orElse(null);
           if (current == null
+              || longTerm.erasureEpoch(scope) != readEpoch
               || current.messages().size() < count
               || !current.messages().subList(0, count).equals(summarized)
               || !current.summary().equals(memory.summary())) {
@@ -1337,6 +1340,37 @@ public final class WorkingMemorySessions {
    * written before an erasure above the erasure's epoch.
    */
   private void write(WorkingMemory memory) {
+    write(memory, java.util.Map.of());
+  }
+
+  /**
+   * The lowest stamp among the stored turns of {@code scope}'s session that are among {@code
+   * turns}; the segment's current epoch when none is found. Called holding the session's lock.
+   */
+  private long offeredTurnsEpoch(MemoryScope scope, List<MemoryMessage> turns) {
+    var epoch = longTerm.erasureEpoch(scope);
+    var stored = documents.get(keyOf(scope)).orElse(null);
+    if (stored == null) {
+      return epoch;
+    }
+    var offered = new java.util.HashSet<String>();
+    turns.forEach(turn -> offered.add(turnIdentityOf(turn)));
+    var stamped = decodeStamped(stored);
+    var messages = stamped.memory().messages();
+    for (int i = 0; i < messages.size(); i++) {
+      if (offered.contains(turnIdentityOf(messages.get(i)))) {
+        epoch = Math.min(epoch, stamped.turns()[i]);
+      }
+    }
+    return epoch;
+  }
+
+  /**
+   * As {@link #write(WorkingMemory)}, with {@code newStaged} giving the stamp of a staged record
+   * not stored before, by id, where the default (the current epoch) would be too high: a record
+   * extracted from turns takes theirs.
+   */
+  private void write(WorkingMemory memory, java.util.Map<String, Long> newStaged) {
     var key = keyOf(memory.scope());
     requireLocked(key);
     var current = longTerm.erasureEpoch(memory.scope());
@@ -1366,7 +1400,9 @@ public final class WorkingMemorySessions {
     }
     var staged = new long[memory.staged().size()];
     for (int i = 0; i < staged.length; i++) {
-      staged[i] = stagedStamps.getOrDefault(memory.staged().get(i).id(), current);
+      var id = memory.staged().get(i).id();
+      var known = stagedStamps.get(id);
+      staged[i] = known != null ? known : Math.min(current, newStaged.getOrDefault(id, current));
     }
     documents.put(
         key,
@@ -1572,6 +1608,9 @@ public final class WorkingMemorySessions {
       Instant now,
       boolean clearStaged,
       com.integrallis.memory.api.provenance.WriteAuthority unstated) {
+    // Captured before the staging area is read (#317, #340); each admission is refused if the
+    // segment is erased meanwhile.
+    var readEpoch = longTerm.erasureEpoch(scope);
     var memory = get(scope, now).orElse(null);
     if (memory == null || memory.staged().isEmpty()) {
       return new PromotionResult(0, 0, 0, 0, java.util.Map.of());
@@ -1597,7 +1636,8 @@ public final class WorkingMemorySessions {
                 com.integrallis.memory.api.provenance.WriteAuthority.KEY, unstated.name());
       }
       var decision =
-          longTerm.admit(promoted, embedder.embed(promoted.content()), settings, governor, now);
+          longTerm.admit(
+              promoted, embedder.embed(promoted.content()), settings, governor, now, readEpoch);
       switch (decision) {
         case AdmissionDecision.Admitted ignored -> {
           admitted++;
@@ -1666,6 +1706,9 @@ public final class WorkingMemorySessions {
   public List<MemoryRecord> extractAndStage(
       MemoryScope scope, MemoryExtractor extractor, Instant now) {
     Objects.requireNonNull(extractor, "extractor");
+    // Captured before the turns are read (#317, #340): the extractor runs outside the session lock,
+    // so an erasure can land while it runs; the commit then stages nothing.
+    var readEpoch = longTerm.erasureEpoch(scope);
     var memory = get(scope, now).orElse(null);
     if (memory == null) {
       return List.of();
@@ -1705,7 +1748,9 @@ public final class WorkingMemorySessions {
         scope,
         () -> {
           var current = get(scope, now).orElse(null);
-          if (current == null) {
+          if (current == null || longTerm.erasureEpoch(scope) != readEpoch) {
+            // The session is gone, or the segment was erased while the extractor ran: what it
+            // found came from turns the erasure removed, so nothing is staged.
             return List.<MemoryRecord>of();
           }
           var offered = new HashMap<MemoryMessage, Integer>();
@@ -1724,7 +1769,12 @@ public final class WorkingMemorySessions {
           for (var record : staged) {
             updated = updated.stage(record);
           }
-          write(updated.touched(now));
+          // Provenance (#317): each staged record takes the lowest epoch of the turns it was
+          // extracted from, as a derived record in the long-term store does.
+          var turnEpoch = offeredTurnsEpoch(scope, unconsumed);
+          var stamps = new HashMap<String, Long>();
+          staged.forEach(record -> stamps.put(record.id(), turnEpoch));
+          write(updated.touched(now), stamps);
           return List.copyOf(staged);
         });
   }

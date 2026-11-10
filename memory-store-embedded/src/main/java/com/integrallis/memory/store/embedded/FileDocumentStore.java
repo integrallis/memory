@@ -100,10 +100,9 @@ public final class FileDocumentStore implements DocumentStore {
       if (parent != null) {
         Files.createDirectories(parent);
       }
-      // A compaction that crashed before its rename left the previous log whole and this file
-      // beside it. It is never read, but it holds a copy of the entries live at that moment, which
-      // a later erasure's compaction would not reach (#317).
-      Files.deleteIfExists(compactionTemp());
+      // Opening deletes nothing (#317): a reader may open the log while a writer compacts it, and
+      // the temporary file is then that compaction's. A stale one a crash left behind is removed
+      // by the writer (deleteStaleTemporaryFile) and overwritten by the next compaction.
       if (Files.exists(log)) {
         replay();
       }
@@ -123,6 +122,22 @@ public final class FileDocumentStore implements DocumentStore {
    */
   public long tornBytesDropped() {
     return tornBytesDropped;
+  }
+
+  /**
+   * Deletes the temporary file a compaction that crashed before its rename left beside the log
+   * (#317). It is never read, but it holds a copy of the entries live at that moment. Only the
+   * process holding the store as its writer calls this: a reader opening the log while a writer
+   * compacts it would otherwise delete that compaction's file and fail it.
+   */
+  public void deleteStaleTemporaryFile() {
+    synchronized (compactLock) {
+      try {
+        Files.deleteIfExists(compactionTemp());
+      } catch (IOException e) {
+        throw new UncheckedIOException("cannot delete " + compactionTemp(), e);
+      }
+    }
   }
 
   /** Whether every mutation forces the write to the device. Off by default; measure before on. */

@@ -266,6 +266,32 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     through `PURGED`. A revert reads and writes under one hold of the write lock, so it cannot
     straddle. Records written by callers (remember, supersede, decisions) carry the caller's own
     reads, which the store cannot see; they are stamped from their stored sources as above.
+  - **Session extraction, compaction and promotion** capture the segment's epoch before reading
+    the session: an extraction whose model call straddles an erasure stages nothing (before, a new
+    turn re-created the session and the fact extracted from the erased turn was staged at the new
+    epoch), a compaction is not committed, and a promotion's admissions carry the epoch. Staged
+    records take the lowest stamp of the turns they were extracted from.
+  - **A refused follow-on derivation never fails the caller.** A consolidation tier's derivation
+    offered by an admission or a removal, and the trunk re-derivation after a removal, are dropped
+    when refused, counted (`Consolidation.derivationsDroppedByErasure`,
+    `Memory.followOnDerivationsDroppedByErasure`) and logged at DEBUG; the write or delete
+    succeeds. A request that is itself the derivation (`POST /api/v1/memories/trunks`,
+    `/memories/consolidate`, `/dreaming/run`) answers 409 Conflict with a retry message
+    (`ErasureConflictAdvice`), never 500; MCP tools answer "Erased meanwhile ... Retry", never
+    "Cannot do that". An exhausted re-dream is logged at WARN.
+  - **An erasure never waits for a summarizer.** `Consolidation.erase` takes no tier lock: a
+    derivation in flight is refused at its write by its read epoch, and the tier's state is rebuilt
+    from the store before the next derivation. Before, an erasure waited on the tier's lock for as
+    long as a summarizer call took (from #309).
+  - **Clients can hold their own derivations to the rule:** capture
+    `memory.engine().erasureEpoch(scope)` before reading, and write with
+    `Memory.remember(principal, record, readEpoch)`.
+  - **Opening a store deletes nothing.** `FileDocumentStore` and the file journal no longer delete
+    a stale compaction or rewrite copy on open, so a reader opening during a writer's compaction no
+    longer fails it (and backs the pass off); the writer removes stale copies
+    (`Memory.deleteStaleTemporaryFiles`, called on build when erasures resume there, and by
+    memory-server and the CLI's writer opens). `requireDerivationWithinSegment` compares the raw
+    store with the unfiltered index, so a hidden source is never "another segment".
   - **Backstop.** Each purge pass re-runs the stamp-filtered deletion for every pending erasure's
     segment, under that segment's exclusion, before it compacts, and logs anything it finds.
   - **CLI reads never purge.** A CLI command that takes no store lock no longer resumes erasures,

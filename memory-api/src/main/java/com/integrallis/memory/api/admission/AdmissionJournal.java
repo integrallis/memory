@@ -801,13 +801,27 @@ public interface AdmissionJournal {
         if (parent != null) {
           Files.createDirectories(parent);
         }
-        // A redaction that crashed before its rename left the journal whole and this copy beside
-        // it, which is never read and which a later redaction would not reach (#317).
-        Files.deleteIfExists(file.resolveSibling(file.getFileName() + ".redacting"));
+        // Opening deletes nothing (#317): a reader may open the journal while a writer rewrites
+        // it. A stale rewrite copy a crash left is the writer's to remove (deleteStaleRewrite).
         this.tornBytesDropped = cutTornTail(file);
         this.writer = open(file);
       } catch (IOException e) {
         throw new UncheckedIOException("cannot open admission journal: " + file, e);
+      }
+    }
+
+    /**
+     * Deletes the copy a rewrite that crashed before its rename left beside the journal (#317): it
+     * is never read, and a later rewrite would not reach it. Only the process holding the journal
+     * as its writer calls this, since a reader's open must not delete a running rewrite's copy.
+     */
+    public void deleteStaleRewrite() {
+      synchronized (lock) {
+        try {
+          Files.deleteIfExists(file.resolveSibling(file.getFileName() + ".redacting"));
+        } catch (IOException e) {
+          throw new UncheckedIOException("cannot delete the stale rewrite of " + file, e);
+        }
       }
     }
 

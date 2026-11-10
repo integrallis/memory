@@ -673,6 +673,8 @@ public class MemoryServerConfig {
   @Bean
   org.springframework.beans.factory.SmartInitializingSingleton erasureResume(Memory memory) {
     return () -> {
+      // The server is the store's only writer: it removes what a crashed rewrite left (#317).
+      memory.deleteStaleTemporaryFiles();
       var resumed = memory.erasurePurge().resume();
       System.out.println(
           "[memory-server] erasures: window="

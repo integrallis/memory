@@ -241,7 +241,11 @@ under the write lock. A derivation that read its sources before an erasure and w
 refused: every derived write captures the segment's erasure epoch before it reads and the store
 refuses the write if the epoch moved (`StaleErasureEpochException`), and each purge pass re-runs
 the stamp-filtered deletion for its pending erasures' segments before compacting. A CLI read (no
-store lock) never resumes erasures or runs a pass. The erasure itself never reads
+store lock) never resumes erasures or runs a pass, and opening a store deletes nothing. A request
+that is itself a derivation (`POST /api/v1/memories/trunks`, `/memories/consolidate`,
+`/dreaming/run`) and races an erasure answers **409 Conflict** with a retry message; a write whose
+follow-on derivation (a consolidation section, a trunk re-derivation) is refused still succeeds.
+An erasure never waits for a consolidation summarizer call in flight. The erasure itself never reads
 or scans the journal however large it is; the purge pass removes the lines and counts them on the
 certificate. A roll-forward runs per segment,
 under that segment's exclusion and in the background, so erasures of other segments never wait for

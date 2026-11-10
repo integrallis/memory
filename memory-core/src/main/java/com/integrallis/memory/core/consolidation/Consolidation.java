@@ -54,6 +54,15 @@ import java.util.Objects;
  * parallel harness was mid-run. Serializing here also means at most one summarizer call is in
  * flight per tier, which is the correct budget posture as well as the correct ordering one.
  *
+ * <p>An erasure never waits for that serialization (#317): {@link #erase} takes no tier lock, so it
+ * returns while a summarizer call is in flight. A derivation captures the segment's erasure epoch
+ * before it reads its sources and its write is refused if an erasure ran since; the tier's state is
+ * then rebuilt from the store before the next derivation. A derivation the tier runs on its own (an
+ * admission or a retirement handed to it, {@link #onAdmission}, {@link #onSourceStored}, {@link
+ * #onSourcesRetired}) is dropped quietly when refused, counted ({@link
+ * #derivationsDroppedByErasure}), so the write or delete that offered it still succeeds; {@link
+ * #flush}, which a caller asks for, propagates the refusal.
+ *
  * <p>The summary types are registered by {@link ConsolidationMemoryTypes} (timeless; retirement
  * happens by supersession, not decay). Summaries are admitted through the normal pipeline like any
  * other memory — deduplicated, embedded, secured by the caller's own arrangements.
@@ -149,6 +158,84 @@ public final class Consolidation {
   private int arcCount;
   private String globalId;
 
+  private static final System.Logger LOG = System.getLogger(Consolidation.class.getName());
+
+  /** Serializes derivations; {@link #erase} never takes it (#317). */
+  private final java.util.concurrent.locks.ReentrantLock lock =
+      new java.util.concurrent.locks.ReentrantLock();
+
+  /** Set by an erasure: the tier's state is rebuilt from the store before it is used again. */
+  private volatile boolean resetPending;
+
+  private final java.util.concurrent.atomic.AtomicLong droppedByErasure =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /** Runs {@code body} holding the tier's lock, rebuilding the state an erasure invalidated. */
+  private <T> T locked(java.util.function.Supplier<T> body) {
+    lock.lock();
+    try {
+      if (resetPending && lock.getHoldCount() == 1) {
+        reset();
+      }
+      return body.get();
+    } catch (com.integrallis.memory.core.MemoryStore.StaleErasureEpochException erased) {
+      // Whatever the derivation changed in the tier's state is no longer true of the store.
+      resetPending = true;
+      throw erased;
+    } finally {
+      try {
+        if (resetPending && lock.getHoldCount() == 1) {
+          reset();
+        }
+      } finally {
+        lock.unlock();
+      }
+    }
+  }
+
+  /**
+   * A derivation the tier runs on its own behalf: refused by an erasure (#317, #340), it is
+   * dropped, counted and logged at DEBUG, and the caller whose write offered it is not failed.
+   */
+  private List<String> background(java.util.function.Supplier<List<String>> body) {
+    return locked(
+        () -> {
+          try {
+            return body.get();
+          } catch (com.integrallis.memory.core.MemoryStore.StaleErasureEpochException erased) {
+            resetPending = true;
+            droppedByErasure.incrementAndGet();
+            LOG.log(
+                System.Logger.Level.DEBUG,
+                "consolidation of {0} dropped: the segment was erased while it ran ({1})",
+                scope.segmentKey(),
+                erased.getMessage());
+            return List.of();
+          }
+        });
+  }
+
+  /** How many tier derivations an erasure refused and the tier dropped (#317). */
+  public long derivationsDroppedByErasure() {
+    return droppedByErasure.get();
+  }
+
+  /** Drops the tier's state and reads it back from the store. Called holding the lock. */
+  private void reset() {
+    resetPending = false;
+    pendingSources.clear();
+    pendingSections.clear();
+    arcIds.clear();
+    sectionOfSource.clear();
+    arcOfSection.clear();
+    sectionCount = 0;
+    arcCount = 0;
+    globalId = null;
+    // Read back from the store as a new tier would: nothing after a completed erasure, and the
+    // segment as it still stands if the erasure failed part way.
+    rebuildFromStore();
+  }
+
   public Consolidation(
       Backend backend,
       Summarizer summarizer,
@@ -187,7 +274,7 @@ public final class Consolidation {
    * <p>Only current records count (#276): a source a correction superseded is never pending again,
    * and a summary re-derived without it is not restored beside its replacement.
    */
-  private synchronized void rebuildFromStore() {
+  private void rebuildFromStore() {
     var records = new ArrayList<>(backend.records());
     records.sort(IN_ORDER);
     var sections = new ArrayList<MemoryRecord>();
@@ -344,9 +431,13 @@ public final class Consolidation {
    *       AdmissionDecision.Refused} wrote nothing: none of them reaches the tier.
    * </ul>
    */
-  public synchronized List<String> onAdmission(AdmissionDecision decision, Instant now) {
+  public List<String> onAdmission(AdmissionDecision decision, Instant now) {
     Objects.requireNonNull(decision, "decision");
     Objects.requireNonNull(now, "now");
+    return background(() -> onAdmissionLocked(decision, now));
+  }
+
+  private List<String> onAdmissionLocked(AdmissionDecision decision, Instant now) {
     var derived = new ArrayList<String>();
     var offers =
         switch (decision) {
@@ -386,10 +477,13 @@ public final class Consolidation {
    * <p>Costs one summariser call per re-derived section and arc, and one for the global. Returns
    * the ids of the summaries derived.
    */
-  public synchronized List<String> onSourcesRetired(
-      java.util.Collection<String> memoryIds, Instant now) {
+  public List<String> onSourcesRetired(java.util.Collection<String> memoryIds, Instant now) {
     Objects.requireNonNull(memoryIds, "memoryIds");
     Objects.requireNonNull(now, "now");
+    return background(() -> onSourcesRetiredLocked(memoryIds, now));
+  }
+
+  private List<String> onSourcesRetiredLocked(java.util.Collection<String> memoryIds, Instant now) {
     var retired = new java.util.LinkedHashSet<>(memoryIds);
     // Only what is no longer current: a source still current is not retired by being named.
     retired.removeIf(this::isCurrent);
@@ -542,8 +636,12 @@ public final class Consolidation {
    * derived; sections roll into arcs; arcs refresh the global summary. Returns the ids of any
    * summaries derived by this call, in derivation order.
    */
-  public synchronized List<String> onSourceStored(String memoryId, Instant now) {
+  public List<String> onSourceStored(String memoryId, Instant now) {
     Objects.requireNonNull(memoryId, "memoryId");
+    return background(() -> onSourceStoredLocked(memoryId, now));
+  }
+
+  private List<String> onSourceStoredLocked(String memoryId, Instant now) {
     // Already pending: the record whose offer built this tier is in the store, so the rebuild
     // found it pending before the offer arrived. Adding it again condensed it twice.
     if (pendingSources.contains(memoryId)) {
@@ -566,7 +664,11 @@ public final class Consolidation {
    * Flushes whatever is pending — the end of a document is a section boundary regardless of size,
    * and the global summary must cover the tail. Returns derived ids.
    */
-  public synchronized List<String> flush(Instant now) {
+  public List<String> flush(Instant now) {
+    return locked(() -> flushLocked(now));
+  }
+
+  private List<String> flushLocked(Instant now) {
     var derived = new ArrayList<String>();
     if (!pendingSources.isEmpty()) {
       derived.add(deriveSection(now));
@@ -581,38 +683,38 @@ public final class Consolidation {
   }
 
   /**
-   * Runs a segment erasure with this tier excluded, then drops everything the tier held (#309): its
-   * pending sources and sections, its arcs, its global and its indexes, and resets its counters, so
-   * it stands as a tier built over the empty segment would. {@code storeErasure} removes the
-   * summaries themselves, every version, with the rest of the segment; nothing of the tier is
-   * journalled, since an erasure leaves only its own content-free line.
+   * Runs a segment erasure, then drops everything the tier held (#309): its pending sources and
+   * sections, its arcs, its global and its indexes, and resets its counters, so it stands as a tier
+   * built over the empty segment would. {@code storeErasure} removes the summaries themselves,
+   * every version, with the rest of the segment; nothing of the tier is journalled, since an
+   * erasure leaves only its own content-free line.
    *
-   * <p>No summary is derived meanwhile: every derivation holds this tier's lock, so one in flight
-   * finishes first and is erased with the segment, and one that starts after it finds the tier
-   * empty. Returns what {@code storeErasure} returns.
+   * <p>Takes no tier lock (#317), so it never waits for a summarizer call in flight: a derivation
+   * that read before the erasure is refused at its write by its read epoch, and the tier's state is
+   * rebuilt from the store now, or, when a derivation holds the tier, as soon as it lets go and
+   * before any other derivation runs. Returns what {@code storeErasure} returns.
    */
-  public synchronized <T> T erase(java.util.function.Supplier<T> storeErasure) {
+  public <T> T erase(java.util.function.Supplier<T> storeErasure) {
     Objects.requireNonNull(storeErasure, "storeErasure");
     try {
       return storeErasure.get();
     } finally {
-      pendingSources.clear();
-      pendingSections.clear();
-      arcIds.clear();
-      sectionOfSource.clear();
-      arcOfSection.clear();
-      sectionCount = 0;
-      arcCount = 0;
-      globalId = null;
-      // Read back from the store as a new tier would: nothing after a completed erasure, and the
-      // segment as it still stands if the erasure failed part way.
-      rebuildFromStore();
+      resetPending = true;
+      if (!lock.isHeldByCurrentThread() && lock.tryLock()) {
+        try {
+          if (resetPending) {
+            reset();
+          }
+        } finally {
+          lock.unlock();
+        }
+      }
     }
   }
 
   /** The current global summary's id, if one has been derived. */
-  public synchronized String globalSummaryId() {
-    return globalId;
+  public String globalSummaryId() {
+    return locked(() -> globalId);
   }
 
   private String deriveSection(Instant now) {

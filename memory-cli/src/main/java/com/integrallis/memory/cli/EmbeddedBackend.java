@@ -523,12 +523,18 @@ final class EmbeddedBackend implements Backend {
         builder.resumeErasuresOnBuild(false).purgeScheduling(false);
       }
       memory = builder.build();
-      memory
-          .engine()
-          .admissionJournal(
-              persisted
-                  ? AdmissionJournal.toFile(store.resolve(JOURNAL_FILE))
-                  : AdmissionJournal.inMemory(Collections.synchronizedList(new ArrayList<>())));
+      AdmissionJournal journal;
+      if (persisted) {
+        var file = AdmissionJournal.toFile(store.resolve(JOURNAL_FILE));
+        if (lock != null) {
+          // Only the writer removes what a crashed rewrite left (#317); a read deletes nothing.
+          file.deleteStaleRewrite();
+        }
+        journal = file;
+      } else {
+        journal = AdmissionJournal.inMemory(Collections.synchronizedList(new ArrayList<>()));
+      }
+      memory.engine().admissionJournal(journal);
       memory.engine().writePolicies(writePolicies);
       memory.secured().isolation(isolation);
     } else if (index && vectors instanceof UnopenedVectorIndex) {
