@@ -258,10 +258,17 @@ class MemoryChatMemoryTest {
     final List<StreamingChatResponseHandler> handlers = new CopyOnWriteArrayList<>();
     final Map<String, StreamingChatResponseHandler> byQuestion = new ConcurrentHashMap<>();
 
+    /**
+     * The question the calling thread is asking, when a test runs several at once: the request's
+     * last user message is another invocation's question when they interleave on one conversation.
+     */
+    static final ThreadLocal<String> ASKING = new ThreadLocal<>();
+
     @Override
     public void doChat(ChatRequest request, StreamingChatResponseHandler handler) {
       handlers.add(handler);
-      byQuestion.put(lastUserText(request), handler);
+      var asking = ASKING.get();
+      byQuestion.put(asking != null ? asking : lastUserText(request), handler);
     }
 
     StreamingChatResponseHandler containing(String part) {
@@ -1065,7 +1072,16 @@ class MemoryChatMemoryTest {
       var calls = new ArrayList<java.util.concurrent.Future<?>>();
       for (var i = 0; i < 8; i++) {
         var text = "question " + i;
-        calls.add(pool.submit(() -> started(assistant.chat(ID, text))));
+        calls.add(
+            pool.submit(
+                () -> {
+                  Held.ASKING.set(text);
+                  try {
+                    started(assistant.chat(ID, text));
+                  } finally {
+                    Held.ASKING.remove();
+                  }
+                }));
       }
       for (var call : calls) {
         call.get(10, TimeUnit.SECONDS);

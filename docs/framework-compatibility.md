@@ -18,9 +18,9 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 70 tests, 3 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 72 tests, 1 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 108 tests (both capture modes) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 87 tests, 4 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 91 tests, 3 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 127 tests (both capture modes) |
 
 On the two older LangChain4j lines one test is skipped: it exercises an asynchronous AI service,
 which only the newest line in the matrix offers. On the oldest line two more are skipped, the
@@ -114,17 +114,30 @@ is the newest release on Maven Central, `maven-metadata.xml` `<release>`, read o
 
 LangChain4j treats what `ChatMemory.messages()` returns as the whole conversation. An output
 guardrail that removes a message reads `messages()`, calls `clear()` and adds the rest back
-(`OutputGuardrailExecutor.java` 1.17.2 `:121-132`, 1.23.0 `:230-241`); a compensated tool rewrites
+(`OutputGuardrailExecutor.java` 1.17.2 `:121-132`, 1.23.0 `:229-240`); a compensated tool rewrites
 memory with `set` on a copy of `messages()` (`ToolService.java` 1.17.2 `:682-700`, 1.23.0
-`:1594`). So `MemoryChatMemory` treats `messages()` as a view of working memory and acts on that
-view only, by object identity:
+`:1594`). So `MemoryChatMemory` treats `messages()` as a view of working memory. Each call hands out
+new message objects, and an operation acts on the view that issued the objects it is given, never on
+another caller's view, by object identity:
 
-- `clear()` takes the view's turns out of the conversation and nothing else; turns outside the view
-  and staged memories stay. Adding back an instance the view handed out puts its turn back in
-  place, as it was. `forget()` erases the conversation through the discard path (#294).
-- `set(list)` keeps the view's instances it is given, takes out the ones it is not, puts a
-  replacement in the place of the message it replaces (a rolled-back tool result stays after its
-  request), and adds new ones.
+- `clear()` is deferred: the objects its caller adds back name the view it read (else, before any
+  is added back, the view its caller's thread last read). It completes when the next read, new
+  add, `set` or `clear` comes, and then takes out that view's turns that were not added back, and
+  nothing else. Turns of other views, turns outside the view and staged memories stay. Adding back
+  an object whose turn was taken out puts the turn back in place, as it was. `forget()` erases the
+  conversation through the discard path (#294).
+- `set(list)` acts on the view that issued the first of its objects: it keeps that view's objects
+  it is given, takes out the ones it is not, puts a replacement in the place of the message it
+  replaces (a rolled-back tool result stays after its request), and adds new ones.
+- Three rules hold for every operation: it never removes a turn its view did not contain, never
+  stores a turn twice, and never stores again an object already stored. A conversation's
+  operations are serialized, so a clear completing on one thread cannot race another thread adding
+  back.
+- A wrapper that copies the messages it is handed defeats identity. A copy (equal to an object of
+  the view, not the same object) is treated as the object it copies, is attributed to no invocation
+  and never marked failed, and is counted (`MemoryChatMemoryProvider.copiedMessages()`); the first
+  is reported in a WARNING ("the memory is wrapped by something that copies messages; failure
+  marking needs the original instances").
 - The view always holds the current exchange: the current invocation's question (else the newest
   question) and everything added since, its tool rounds included. Earlier turns are added newest
   first while they fit the session's token budget and `maxMessages`, whole tool groups only, as
@@ -134,14 +147,29 @@ view only, by object identity:
   without the question. On 1.6.0 that matters for the request itself: it is built from
   `messages()` after the add (`DefaultAiServices.java:311-312`), while later lines append the
   question themselves.
-- Tool requests (ids, names, arguments) and tool results (id, tool name) are kept in the session's
-  data with their turns, so a view is rebuilt faithfully after a restart and with
-  `reuseMessages(false)`; reusing message objects across views is only a shortcut.
-- When an invocation fails, every turn it added is marked failed: its question, its answers and
-  its tool rounds (attributed by thread, or, for a streaming response that arrives on the model's
-  thread, to the only invocation running on that conversation).
+- When compaction has folded earlier turns, the view carries the session's summary as a system
+  note after the system message ("Summary of the earlier conversation:" and the summary), so that
+  context reaches the model. The note is never stored, and adding it back stores nothing.
+- What a turn's text cannot hold is kept in the session's data with the turn, so every view, and a
+  view after a restart, is rebuilt as the messages were: tool requests (ids, names, arguments),
+  tool results (id, tool name), and a user message's name and parts (text, images with their
+  detail level, audio, video and PDF files, each by URL or base64 data with its mime type). A part
+  of any other type is refused when the message is added, not dropped.
+- When an invocation fails, every turn it added on its thread is marked failed: its question, its
+  answers and its tool rounds. Nothing is guessed: a turn added on a thread with no invocation on
+  it (an application's own add, an asynchronous service's add, a streaming tool round on a
+  callback thread, a service without the listener) belongs to no invocation and is never marked by
+  another invocation's failure.
+- Views are dropped when their session leaves working memory (deleted, expired or erased, through
+  `WorkingMemorySessions.onSessionGone` on the #294 discard path), and at most 1,024
+  conversations' views are kept, least recently used dropped, so no message text outlives its
+  session in the adapter.
 
 ### Migrating from `MemoryChatMemoryStore` to `MemoryChatMemory`
+
+**Behaviour change: `clear()` no longer erases the conversation.** It removes, from working memory,
+the turns of the view its caller read that are not added back (LangChain4j's clear-and-re-add), and
+nothing else. To erase a conversation, staged memories included, call `MemoryChatMemory.forget()`.
 
 ```java
 // Before: LangChain4j's window over the store; a failed question stays in working memory.
@@ -189,6 +217,13 @@ inferred ownership from text and was never released; it is not part of this chan
   for its question.
 - **Below 1.23.0, a stream started with `ignoreErrors()`** reports no failure to any listener, so
   its question stays unmarked.
+- **Streaming tool rounds** added on the model's callback thread belong to no invocation, so a
+  failure later in that invocation does not mark them (its question is marked).
+- **Concurrent invocations on one conversation with an output guardrail that removes a message.**
+  LangChain4j removes the last assistant message of the view by position (`OutputGuardrailExecutor`
+  1.17.2 `:121-132`, 1.23.0 `:229-240`), so when another invocation's answer landed after the
+  rejected one, that answer is removed instead, as with `MessageWindowChatMemory`. On a synchronous
+  invocation with the listener the rejected answer is marked failed and stays out of every view.
 
 ## Reproducing a cell
 

@@ -9,6 +9,15 @@ The build's version (`gradle.properties`) is a development snapshot; artifacts p
 Central with the first release (#49). Production readiness, API stability and completeness are not
 claimed. `PORTING.md` records what has been ported from the reference system and what has not.
 
+### Behaviour change
+- **LangChain4j: `ChatMemory.clear()` no longer erases the conversation (#349).** With
+  `MemoryChatMemoryProvider`, `clear()` is the first half of LangChain4j's own clear-and-re-add (an
+  output guardrail removing a message): it removes, from working memory, the turns of the view its
+  caller read that are not added back, and nothing else. To erase a conversation, staged memories
+  included, call `MemoryChatMemory.forget()`, which deletes the session through the discard path.
+  An application that called `clear()` to start over must call `forget()` instead.
+  `docs/framework-compatibility.md` opens its migration guide with this.
+
 ### Documentation
 - The README is the product's front page (#185): what the library does, quick starts for the
   library, Spring AI, LangChain4j, the server and the command line, features, a generated benchmark
@@ -166,7 +175,11 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   `maxMessages`), so a failed question is never handed back to the model; nothing is evicted from
   working memory by reading. `clear()` and `set` (1.17.0+) act on that view (below); the
   asynchronous methods (1.20.0+) run on the provider's executor.
-  - Failed questions are marked by identity, with no words compared. Built with the new
+  - Failed questions are marked by identity, with no words compared, and ownership is never
+    guessed: a turn added on a thread with no invocation on it (an application's own add, an
+    asynchronous service's add, a streaming tool round on a callback thread, a service without the
+    listener) belongs to no invocation, is never marked by another invocation's failure, and is
+    counted (`unattributedQuestions()` for questions). Built with the new
     `ConversationCaptureListener.Builder.chatMemory(provider)`, the listener pushes each invocation
     on a per-thread stack at its started event, and the memory's next user-message add on that
     thread is that invocation's question; a failure marks that exact turn, synchronously, before
@@ -177,14 +190,31 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     1.17.0 the request-issued event takes an invocation off the thread before its model call when
     its service keeps its history elsewhere. Upstream, langchain4j/langchain4j#7047 proposes passing the
     invocation's identity to chat-memory operations.
-  - `messages()` is a view, and LangChain4j's own `clear()`-and-re-add (an output guardrail
-    removing a message) and `set` (a compensated tool) act on that view only, by object identity:
-    turns outside it and staged memories stay, re-added instances are restored in place, and a
-    replacement takes the place of what it replaces. `MemoryChatMemory.forget()` erases a
-    conversation through the discard path. The view always holds the current exchange (question
-    and tool rounds), keeps tool requests with their results, and counts an oversized exchange
-    (`oversizedWindows()`). Tool ids, names and arguments are kept in the session's data, so
-    messages are rebuilt faithfully without a cache. A failed invocation's every turn is marked.
+  - `messages()` is a view, and each call hands out new message objects. LangChain4j's own
+    `clear()`-and-re-add (an output guardrail removing a message) and `set` (a compensated tool)
+    act on the view that issued the objects they are given, by object identity, never on another
+    caller's: a `clear()` takes effect when its caller adds objects back (or at the next read,
+    add, `set` or `clear`), removing that view's turns not added back; turns of other views,
+    turns outside the view and staged memories stay; an object already stored is never stored
+    again. Each conversation's operations are serialized, so a clear completing on one thread
+    cannot race another thread adding back. `MemoryChatMemory.forget()` erases a conversation
+    through the discard path. The view always holds the current exchange (question and tool
+    rounds), keeps tool requests with their results, counts an oversized exchange
+    (`oversizedWindows()`), and, when compaction has folded earlier turns, carries the session's
+    summary as a system note after the system message (the note is never stored). A failed
+    invocation's every turn is marked.
+  - A wrapper that copies the messages it is handed (equal objects, not the same ones) is
+    recognised: a copy is treated as the object it copies, is attributed to no invocation and never
+    marked failed, is counted (`copiedMessages()`), and is reported once in a WARNING ("the memory
+    is wrapped by something that copies messages; failure marking needs the original instances").
+  - What a turn's text cannot hold is kept in the session's data, so messages are rebuilt as they
+    were, after a restart too: tool ids, names and arguments, and a user message's name and parts
+    (text, images with their detail level, audio, video and PDF files, by URL or base64 data with
+    their mime type). A part of any other type is refused when the message is added, not dropped.
+  - Views are dropped when their session leaves working memory (deleted, expired, erased; the new
+    `WorkingMemorySessions.onSessionGone` hook on the #294 discard path), and at most 1,024
+    conversations' views are kept (least recently used dropped), so no message text outlives its
+    session in the adapter.
   - `WorkingMemorySessions.appendTurn` gives each turn a time no other turn in its session has, so
     the stored turn names exactly one turn; `WorkingMemorySessions.setSystemMessage` keeps one
     system message, first.
@@ -193,7 +223,12 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     input guardrail left (nothing when a guardrail refused it), counted in
     `unclaimedInvocations()`, and reported once in a WARNING.
   - Not covered: asynchronous and reactive AI services (1.23.0) add the question off the
-    invocation's thread, so its failure is not marked (`unmarkedFailures()` counts it); on 1.6.0 an
+    invocation's thread, so its failure is not marked (`unmarkedFailures()` counts it). LangChain4j's
+    output-guardrail removal takes out the last assistant message of the view, by position
+    (`OutputGuardrailExecutor` 1.17.2 `:121-132`, 1.23.0 `:229-240`); when another invocation's
+    answer on the same conversation landed after the rejected one, that answer is the one removed,
+    as with `MessageWindowChatMemory`. On a synchronous invocation with the listener the rejected
+    answer is marked failed, so it stays out of every view all the same. On 1.6.0 an
     invocation whose service keeps its history elsewhere stays on the thread until it ends; below
     1.23.0 a stream started with `ignoreErrors()` reports no failure.
   - `MemoryChatMemoryStore` stays as a plain store without failure semantics, for an application

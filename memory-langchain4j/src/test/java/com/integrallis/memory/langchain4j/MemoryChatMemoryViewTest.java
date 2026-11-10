@@ -18,6 +18,7 @@ package com.integrallis.memory.langchain4j;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.integrallis.memory.api.extraction.ExtractedMemory;
+import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.core.MemoryStore;
@@ -135,22 +136,17 @@ class MemoryChatMemoryViewTest {
     engine.close();
   }
 
-  private MemoryChatMemoryProvider provider(int maxMessages, boolean reuse) {
+  private MemoryChatMemoryProvider provider(int maxMessages) {
     var builder =
         MemoryChatMemoryProvider.builder()
             .sessions(sessions)
             .conversationScoped("acme", "jordan")
             .clock(clock)
-            .executor(Runnable::run)
-            .reuseMessages(reuse);
+            .executor(Runnable::run);
     if (maxMessages > 0) {
       builder.maxMessages(maxMessages);
     }
     return builder.build();
-  }
-
-  private MemoryChatMemoryProvider provider(int maxMessages) {
-    return provider(maxMessages, true);
   }
 
   private ConversationCaptureListener capture(MemoryChatMemoryProvider on) {
@@ -277,6 +273,7 @@ class MemoryChatMemoryViewTest {
 
     chat.clear();
     view.subList(0, 2).forEach(chat::add);
+    chat.messages(); // The clear completes at the next read.
 
     assertThat(lines())
         .containsExactly("USER q1", "ASSISTANT a1", "USER q2", "ASSISTANT a2", "USER q3");
@@ -381,6 +378,12 @@ class MemoryChatMemoryViewTest {
     var staged = staged();
 
     swallow(() -> assistant.chat(ID, "Book me a flight."));
+    // The rejected answer is the failed invocation's, so it is marked failed and out of every view
+    // at once; the guardrail's clear, completed at the next read, then removes it.
+    assertThat(sessions.get(SESSION, clock.instant()).orElseThrow().contextMessages())
+        .extracting(MemoryMessage::content)
+        .doesNotContain("BAD answer");
+    memory.get(ID).messages();
 
     assertThat(lines())
         .containsExactly(
@@ -481,13 +484,13 @@ class MemoryChatMemoryViewTest {
   }
 
   /**
-   * Tool messages are rebuilt from what is kept with their turns, not from a cache: with reuse off,
-   * and after a restart (a new provider over the same sessions), the tool loop's request and the
-   * view carry their execution ids, and a tool result is never cut from its request.
+   * Tool messages are rebuilt from what is kept with their turns, not from a cache: every view, and
+   * after a restart (a new provider over the same sessions), the tool loop's request and the view
+   * carry their execution ids, and a tool result is never cut from its request.
    */
   @Test
   void toolMessagesAreRebuiltFaithfullyWithoutACache() {
-    var memory = provider(0, false);
+    var memory = provider(0);
     var model = new Scripted().callTool("call-1", "first").answer("done");
     var assistant =
         AiServices.builder(Assistant.class)
@@ -501,7 +504,7 @@ class MemoryChatMemoryViewTest {
 
     assertThat(shape(model.requests.get(1).messages()))
         .containsExactly("U(Do the first step.)", "AI-tool(call-1)", "T(call-1)");
-    var restarted = provider(0, false).get(ID);
+    var restarted = provider(0).get(ID);
     assertThat(shape(restarted.messages()))
         .containsExactly("U(Do the first step.)", "AI-tool(call-1)", "T(call-1)", "AI(done)");
   }
@@ -520,12 +523,16 @@ class MemoryChatMemoryViewTest {
     }
 
     var view = chat.messages();
+    var results = 0;
     for (var i = 0; i < view.size(); i++) {
-      if (view.get(i) instanceof ToolExecutionResultMessage) {
+      if (view.get(i) instanceof ToolExecutionResultMessage result) {
+        results++;
+        assertThat(result.id()).isEqualTo("call-7");
         assertThat(view.get(i - 1)).isInstanceOf(AiMessage.class);
         assertThat(((AiMessage) view.get(i - 1)).hasToolExecutionRequests()).isTrue();
       }
     }
+    assertThat(results).isEqualTo(1);
   }
 
   /** Asks again, politely, when an answer is rejected. */

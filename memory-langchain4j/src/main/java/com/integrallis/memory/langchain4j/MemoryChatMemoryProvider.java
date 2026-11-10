@@ -20,10 +20,10 @@ import com.integrallis.memory.core.WorkingMemorySessions;
 import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.ChatMemoryProvider;
 import java.time.Clock;
-import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -53,10 +53,23 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   private final Clock clock;
   private final Executor executor;
   private final int maxMessages;
-  private final boolean reuseMessages;
   private final InvocationTurns turns = new InvocationTurns();
-  private final Map<MemoryScope, ChatView> views = new ConcurrentHashMap<>();
+
+  /**
+   * The conversations' views, most recently used last, at most {@value #CONVERSATIONS}; a
+   * conversation's are dropped when its session leaves working memory. Guarded by itself.
+   */
+  private final LinkedHashMap<MemoryScope, ChatView> views = new LinkedHashMap<>(16, 0.75f, true);
+
   private final AtomicLong oversized = new AtomicLong();
+  private final AtomicLong copied = new AtomicLong();
+  private final AtomicBoolean copiedWarning = new AtomicBoolean();
+
+  /** How many conversations' views are kept. */
+  static final int CONVERSATIONS = 1024;
+
+  private static final System.Logger LOG =
+      System.getLogger(MemoryChatMemoryProvider.class.getName());
 
   private MemoryChatMemoryProvider(Builder builder) {
     this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
@@ -64,7 +77,9 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     this.clock = builder.clock;
     this.executor = builder.executor;
     this.maxMessages = builder.maxMessages;
-    this.reuseMessages = builder.reuseMessages;
+    // A session that leaves working memory (cleared, expired, erased) takes its views with it, so
+    // no message text outlives it here.
+    sessions.onSessionGone(this::forget);
   }
 
   public static Builder builder() {
@@ -85,6 +100,15 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    */
   public long unattributedQuestions() {
     return turns.unattributed();
+  }
+
+  /**
+   * How many messages arrived that were copies of messages a view handed out (equal, not the same
+   * object): the memory is wrapped by something that copies messages, which defeats failure marking
+   * for them (#349).
+   */
+  public long copiedMessages() {
+    return copied.get();
   }
 
   /**
@@ -131,15 +155,52 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
 
   /** The conversation's view, as last handed to LangChain4j. */
   ChatView view(MemoryScope scope) {
-    return views.computeIfAbsent(scope, key -> new ChatView(reuseMessages));
+    synchronized (views) {
+      var view = views.computeIfAbsent(scope, key -> new ChatView());
+      var oldest = views.keySet().iterator();
+      while (views.size() > CONVERSATIONS) {
+        oldest.next();
+        oldest.remove();
+      }
+      return view;
+    }
   }
 
   void forget(MemoryScope scope) {
-    views.remove(scope);
+    synchronized (views) {
+      views.remove(scope);
+    }
   }
 
   void oversized() {
     oversized.incrementAndGet();
+  }
+
+  /** A message that copies one a view handed out arrived: counted, and reported once. */
+  void copied() {
+    copied.incrementAndGet();
+    if (copiedWarning.compareAndSet(false, true)) {
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "MemoryChatMemory was handed a copy of a message it handed out: the memory is wrapped by"
+              + " something that copies messages. Failure marking needs the original instances;"
+              + " a copy is attributed to no invocation and never marked failed."
+              + " copiedMessages() counts these (#349). Logged once per provider.");
+    }
+  }
+
+  /** How many conversations' views are kept now (at most {@value #CONVERSATIONS}). */
+  int conversationsViewed() {
+    synchronized (views) {
+      return views.size();
+    }
+  }
+
+  /** The conversation's views if any are kept, without creating them. */
+  ChatView existingView(MemoryScope scope) {
+    synchronized (views) {
+      return views.get(scope);
+    }
   }
 
   /** Assembly; the sessions and a scope resolution are required. */
@@ -149,19 +210,8 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     private Clock clock = Clock.systemUTC();
     private Executor executor = VirtualThreads.EXECUTOR;
     private int maxMessages;
-    private boolean reuseMessages = true;
 
     private Builder() {}
-
-    /**
-     * Whether successive views hand out the same message objects for the same turns (the default).
-     * A shortcut only: off, every view rebuilds its messages from the turns and the tool data kept
-     * with them, with the same result.
-     */
-    public Builder reuseMessages(boolean reuseMessages) {
-      this.reuseMessages = reuseMessages;
-      return this;
-    }
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = Objects.requireNonNull(sessions, "sessions");

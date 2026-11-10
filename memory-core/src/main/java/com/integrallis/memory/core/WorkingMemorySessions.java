@@ -179,6 +179,22 @@ public final class WorkingMemorySessions {
     this(documents, longTerm, WorkingMemoryListener.NONE);
   }
 
+  /**
+   * Called with each session that leaves: cleared, expired, erased, or ended with a task (#349).
+   */
+  private final List<java.util.function.Consumer<MemoryScope>> sessionGone =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
+
+  /**
+   * Registers {@code onGone}, called with each session that leaves working memory: deleted (a
+   * clear, or a task scope that ended), expired, or erased with its segment (#349). An adapter that
+   * keeps anything derived from a session (a framework's view of its messages) drops it here, so
+   * erased text does not outlive the session. A failure in {@code onGone} is logged, not thrown.
+   */
+  public void onSessionGone(java.util.function.Consumer<MemoryScope> onGone) {
+    sessionGone.add(Objects.requireNonNull(onGone, "onGone"));
+  }
+
   /** With an observer on the working-memory boundary — the seam curation pipelines listen at. */
   public WorkingMemorySessions(
       DocumentStore documents, MemoryStore longTerm, WorkingMemoryListener listener) {
@@ -1331,6 +1347,20 @@ public final class WorkingMemorySessions {
   /** Journals, counts and announces staged memories dropped unpromoted; nothing when none were. */
   private void discard(
       MemoryScope session, Discard reason, List<MemoryRecord> dropped, String why, Instant now) {
+    if (reason != Discard.OVERWRITTEN && reason != Discard.FAILED_TURN) {
+      // The session itself is gone (cleared, expired, erased, or a task's scope ended).
+      for (var gone : sessionGone) {
+        announce(
+            () -> {
+              try {
+                gone.accept(session);
+              } catch (RuntimeException failure) {
+                System.getLogger(WorkingMemorySessions.class.getName())
+                    .log(System.Logger.Level.WARNING, "a session-gone callback failed", failure);
+              }
+            });
+      }
+    }
     if (dropped.isEmpty()) {
       return;
     }

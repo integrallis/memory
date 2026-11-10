@@ -45,11 +45,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * conversation, is that invocation's question ({@link #claimQuestion}). The invocation stays on the
  * stack until its outcome, and every other turn added on that thread while it is innermost (model
  * answers, tool requests and results of a blocking call) is its own too ({@link #attribute}). A
- * turn added on a thread with no invocation on it (a streaming response arrives on the model's
- * thread) is the invocation's when it is the only one running on that conversation with its
- * question claimed; otherwise it is no invocation's, and counted. A stack, because an AI service
- * may run inside another's invocation (an input guardrail that asks a model): the inner one is
- * pushed above and leaves when it ends.
+ * turn added on a thread with no invocation on it (a streaming response, which arrives on the
+ * model's thread; an asynchronous service's add; an application's own add) is no invocation's, full
+ * stop, and counted: it is never marked by another invocation's failure. A stack, because an AI
+ * service may run inside another's invocation (an input guardrail that asks a model): the inner one
+ * is pushed above and leaves when it ends.
  *
  * <p>An invocation leaves its thread's stack on its outcome, reported on any thread, and, from
  * LangChain4j 1.17.0 on, when it issues its model request without having added a question here (its
@@ -184,8 +184,7 @@ final class InvocationTurns {
 
   /**
    * The memory stored another turn (an answer, a tool request or result): it is the innermost
-   * claimed invocation's on this thread, else the only claimed invocation running on this
-   * conversation; else no invocation's, which is counted.
+   * claimed invocation's on this thread; else no invocation's, which is counted.
    */
   synchronized void attribute(MemoryScope scope, MemoryMessage turn) {
     var owner = owner(scope);
@@ -196,22 +195,18 @@ final class InvocationTurns {
     }
   }
 
+  /**
+   * The innermost invocation on this thread, when it is on this conversation and has claimed its
+   * question; else none. Nothing is inferred: a turn added on a thread with no invocation on it is
+   * no invocation's.
+   */
   private Entry owner(MemoryScope scope) {
     var stack = stacks.get(Thread.currentThread());
-    if (stack != null && !stack.isEmpty()) {
-      var top = stack.peekLast();
-      return top.scope.equals(scope) && top.turn != null ? top : null;
+    if (stack == null || stack.isEmpty()) {
+      return null;
     }
-    Entry only = null;
-    for (var entry : tracked.values()) {
-      if (entry.scope.equals(scope) && entry.turn != null) {
-        if (only != null) {
-          return null;
-        }
-        only = entry;
-      }
-    }
-    return only;
+    var top = stack.peekLast();
+    return top.scope.equals(scope) && top.turn != null ? top : null;
   }
 
   /**
