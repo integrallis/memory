@@ -226,15 +226,31 @@ delete of the segment), sessions, journal lines, kept dreaming proposals (stampe
 they were dreamed under), the consolidation tiers, the CANTOR receipts and the structured sessions.
 A write racing the erasure is stamped either below (erased everywhere) or at or above (kept
 everywhere), so no global lock is held across the erasure; a write after a failed erasure is at or
-above its epoch and survives the roll-forward. A rewrite (a touch, a closing) keeps the epoch the
-record was written under. Every journal read leaves out lines below their segment's epoch, one
-lookup per line, so the erasure itself never reads or scans the journal however large it is; the
-purge pass removes the lines and counts them on the certificate. A roll-forward runs per segment,
+above its epoch and survives the roll-forward. A rewrite (a touch, a closing, a session append)
+keeps the epoch each item was first written under: records and review items keep theirs, a session
+keeps the epoch it was created under and each turn and staged memory its own. Every read, in every
+store, leaves out what is stamped below its segment's current epoch: records and review items in the
+long-term store, sessions created below it and turns or staged memories stamped below it, and journal
+lines, one lookup per item. So from the write-ahead step on, nothing the erasure removes can be read,
+and no consolidation, trunk, dream run, re-key, revert, supersession, decision or inferred record can
+be computed from it, in the `alsoErase` window or while an erasure is `BEGUN`
+(`ErasureWindowDerivationTest`). A derived record is also stamped with the lowest epoch of its
+sources (`derivedFrom`, `rekeyedFrom`; a source no longer stored counts as 0), and a journal line
+with the epoch of the record it names, written under the write lock. The erasure itself never reads
+or scans the journal however large it is; the purge pass removes the lines and counts them on the
+certificate. A roll-forward runs per segment,
 under that segment's exclusion and in the background, so erasures of other segments never wait for
 it (`AsyncErasurePurgeTest`: `aWriteAfterAFailedErasureSurvivesItsRollForward`,
 `aRolledForwardErasureLeavesNoDreamingProposal`,
 `anErasureOfAnotherSegmentNeverWaitsForARollForward`,
-`anErasureReadsTheJournalNoMatterHowLargeItIs`).
+`anErasureNeverReadsTheJournalHoweverLargeItIs`).
+
+**What the certificate says about the journal.** At erasure the segment's journal lines are hidden,
+not yet removed or counted: `journalEntriesRedacted` is null and the response's `journal` field is
+`hidden`. Once the pass has removed them it is `removed` and the certificate carries the count. A
+journal that cannot remove lines (`AdmissionJournal.canRedact`, which every journal must implement)
+makes the field `cannot-redact` and `complete` false at every stage. The `EXCISED` line names the
+request and the number of memories erased, never a journal count.
 
 **The epoch is never handed out twice.** A segment's next erasure epoch is one above the highest of
 every durable source: the document store's own key, the ledger's completed erasures of the segment,

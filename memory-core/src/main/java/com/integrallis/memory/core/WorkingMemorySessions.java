@@ -1424,9 +1424,21 @@ public final class WorkingMemorySessions {
                         true,
                         () -> {
                           var stored = documents.get(key).orElse(null);
-                          return stored != null
-                              && MemoryStore.stampOf(stored) < epoch
-                              && remove(key);
+                          if (stored == null) {
+                            return false;
+                          }
+                          var stamped = decodeStamped(stored);
+                          if (stamped.session() < epoch) {
+                            return remove(key);
+                          }
+                          // A turn or staged memory below the epoch in a session created at or
+                          // above it: removed, every other element keeping its own stamp.
+                          var kept = below(stamped, epoch);
+                          if (kept != stamped) {
+                            documents.put(key, encodeStamped(kept));
+                            return true;
+                          }
+                          return false;
                         })
                     .orElseThrow()
                     .value();
@@ -1471,7 +1483,14 @@ public final class WorkingMemorySessions {
                         List.of(key),
                         true,
                         () -> {
-                          var memory = stored(key).orElse(null);
+                          // Read as stored, not as reads see it: the erasure's epoch has already
+                          // hidden the session, and its staged memories must still be announced.
+                          var memory =
+                              documents
+                                  .get(key)
+                                  .map(WorkingMemorySessions::decodeStamped)
+                                  .map(Stamped::memory)
+                                  .orElse(null);
                           if (!remove(key)) {
                             return -1;
                           }
@@ -1718,24 +1737,180 @@ public final class WorkingMemorySessions {
     return SETTLED_KIND + SEP + scope.segmentKey() + SEP + scope.sessionId().orElseThrow();
   }
 
-  /** The stored session, expired or not. */
+  /**
+   * The stored session, expired or not, as every read sees it (#317): a session created under an
+   * erasure epoch below its segment's current one reads as absent, and a turn or staged memory
+   * stamped below it is left out.
+   */
   private Optional<WorkingMemory> stored(String key) {
-    return documents.get(key).map(MemoryStore::unstamped).map(WorkingMemoryCodec::decode);
+    return documents.get(key).map(WorkingMemorySessions::decodeStamped).flatMap(this::visible);
   }
 
   /**
    * Writes the session with no store TTL: expiry is this class's, so that it is observed (#294).
    * The internal paths use this directly; each either keeps the staging area or accounts for it.
+   *
+   * <p>Stamped per element (#317): the session keeps the epoch it was created under, and each turn
+   * and staged memory the epoch it was first written under, however often the session is rewritten.
+   * Only a new element takes the segment's current epoch, so a rewrite can never lift content
+   * written before an erasure above the erasure's epoch.
    */
   private void write(WorkingMemory memory) {
     var key = keyOf(memory.scope());
     requireLocked(key);
-    // Stamped with the segment's erasure epoch (#317), so the restore guard can tell a session
-    // a backup brought back from one written since, without trusting a clock.
+    var current = longTerm.erasureEpoch(memory.scope());
+    var previous =
+        documents
+            .get(key)
+            .map(WorkingMemorySessions::decodeStamped)
+            // A session created below the current epoch is erased content: one written over it is
+            // a new session, not a continuation of the erased one.
+            .filter(stamped -> stamped.session() >= current)
+            .orElse(null);
+    var messageStamps = new HashMap<String, Long>();
+    var stagedStamps = new HashMap<String, Long>();
+    if (previous != null) {
+      var messages = previous.memory().messages();
+      for (int i = 0; i < messages.size(); i++) {
+        messageStamps.putIfAbsent(turnIdentityOf(messages.get(i)), previous.turns()[i]);
+      }
+      var staged = previous.memory().staged();
+      for (int i = 0; i < staged.size(); i++) {
+        stagedStamps.putIfAbsent(staged.get(i).id(), previous.staged()[i]);
+      }
+    }
+    var messages = new long[memory.messages().size()];
+    for (int i = 0; i < messages.length; i++) {
+      messages[i] = messageStamps.getOrDefault(turnIdentityOf(memory.messages().get(i)), current);
+    }
+    var staged = new long[memory.staged().size()];
+    for (int i = 0; i < staged.length; i++) {
+      staged[i] = stagedStamps.getOrDefault(memory.staged().get(i).id(), current);
+    }
     documents.put(
         key,
-        MemoryStore.stamp(
-            longTerm.erasureEpoch(memory.scope()), WorkingMemoryCodec.encode(memory)));
+        encodeStamped(
+            new Stamped(
+                previous == null ? current : previous.session(), memory, messages, staged)));
+  }
+
+  /** Marks the per-element stamps that follow a session's own stamp (#317). */
+  private static final char ELEMENT_STAMPS = '#';
+
+  /**
+   * A stored session with the erasure epoch it was created under and the epoch each of its turns
+   * and staged memories was first written under, index for index (#317).
+   */
+  private record Stamped(long session, WorkingMemory memory, long[] turns, long[] staged) {}
+
+  /** What identifies a turn across rewrites: persisting it or marking it failed changes neither. */
+  private static String turnIdentityOf(MemoryMessage message) {
+    return message.role().name() + SEP + message.createdAt() + SEP + message.content();
+  }
+
+  /**
+   * {@code ~<session>~#<turn stamps>;<staged stamps>#<session JSON>}. A value written before
+   * per-element stamps existed has no {@code #} header; each element reads as the session's stamp.
+   */
+  private static String encodeStamped(Stamped stamped) {
+    var out = new StringBuilder().append(ELEMENT_STAMPS);
+    for (int i = 0; i < stamped.turns().length; i++) {
+      out.append(i == 0 ? "" : ",").append(stamped.turns()[i]);
+    }
+    out.append(';');
+    for (int i = 0; i < stamped.staged().length; i++) {
+      out.append(i == 0 ? "" : ",").append(stamped.staged()[i]);
+    }
+    out.append(ELEMENT_STAMPS).append(WorkingMemoryCodec.encode(stamped.memory()));
+    return MemoryStore.stamp(stamped.session(), out.toString());
+  }
+
+  private static Stamped decodeStamped(String stored) {
+    var session = MemoryStore.stampOf(stored);
+    var body = MemoryStore.unstamped(stored);
+    long[] messages = null;
+    long[] staged = null;
+    if (!body.isEmpty() && body.charAt(0) == ELEMENT_STAMPS) {
+      var end = body.indexOf(ELEMENT_STAMPS, 1);
+      var header = body.substring(1, end);
+      body = body.substring(end + 1);
+      var split = header.indexOf(';');
+      messages = parseStamps(header.substring(0, split));
+      staged = parseStamps(header.substring(split + 1));
+    }
+    var memory = WorkingMemoryCodec.decode(body);
+    if (messages == null || messages.length != memory.messages().size()) {
+      messages = filled(memory.messages().size(), session);
+    }
+    if (staged == null || staged.length != memory.staged().size()) {
+      staged = filled(memory.staged().size(), session);
+    }
+    return new Stamped(session, memory, messages, staged);
+  }
+
+  private static long[] parseStamps(String list) {
+    if (list.isEmpty()) {
+      return new long[0];
+    }
+    var parts = list.split(",");
+    var out = new long[parts.length];
+    for (int i = 0; i < parts.length; i++) {
+      out[i] = Long.parseLong(parts[i]);
+    }
+    return out;
+  }
+
+  private static long[] filled(int size, long stamp) {
+    var out = new long[size];
+    java.util.Arrays.fill(out, stamp);
+    return out;
+  }
+
+  /** The session as reads see it under its segment's current epoch, or empty if erased. */
+  private Optional<WorkingMemory> visible(Stamped stamped) {
+    var epoch = longTerm.erasureEpoch(stamped.memory().scope());
+    if (stamped.session() < epoch) {
+      return Optional.empty();
+    }
+    return Optional.of(below(stamped, epoch).memory());
+  }
+
+  /** {@code stamped} without the turns and staged memories stamped below {@code epoch}. */
+  private static Stamped below(Stamped stamped, long epoch) {
+    var memory = stamped.memory();
+    var messages = new ArrayList<MemoryMessage>();
+    var messageStamps = new java.util.ArrayList<Long>();
+    for (int i = 0; i < stamped.turns().length; i++) {
+      if (stamped.turns()[i] >= epoch) {
+        messages.add(memory.messages().get(i));
+        messageStamps.add(stamped.turns()[i]);
+      }
+    }
+    var staged = new ArrayList<MemoryRecord>();
+    var stagedStamps = new java.util.ArrayList<Long>();
+    for (int i = 0; i < stamped.staged().length; i++) {
+      if (stamped.staged()[i] >= epoch) {
+        staged.add(memory.staged().get(i));
+        stagedStamps.add(stamped.staged()[i]);
+      }
+    }
+    if (messages.size() == memory.messages().size() && staged.size() == memory.staged().size()) {
+      return stamped;
+    }
+    return new Stamped(
+        stamped.session(),
+        new WorkingMemory(
+            memory.scope(),
+            List.copyOf(messages),
+            memory.summary(),
+            List.copyOf(staged),
+            memory.data(),
+            memory.maxTokens(),
+            memory.ttl(),
+            memory.createdAt(),
+            memory.lastAccessedAt()),
+        messageStamps.stream().mapToLong(Long::longValue).toArray(),
+        stagedStamps.stream().mapToLong(Long::longValue).toArray());
   }
 
   /** Removes the session's entry, under its lock; whether a live entry was removed. */
