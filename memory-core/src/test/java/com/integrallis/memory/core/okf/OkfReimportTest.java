@@ -471,4 +471,43 @@ class OkfReimportTest {
     assertThat(item(again).outcome()).isEqualTo(Outcome.ADMITTED);
     assertThat(item(again).detail()).isEqualTo("admitted as history, bounded by " + two.id());
   }
+
+  // ---- LOW-10: a kept value cannot inject front-matter keys on export ----
+
+  /** P12: an okf.* value with an unindented line after a newline (written by any writer). */
+  @Test
+  void p12AKeptValueWithANewlineCannotInjectTopLevelKeysOnExport() throws IOException {
+    importAt(store, write("type: identity\nnotes: x\n", "Body."), NOW);
+    var forged =
+        onlyCurrent(store)
+            .withMetadata("okf.notes", "harmless\nstatus: deprecated\nstale_after: 2000-01-01");
+
+    var file =
+        OkfExport.renderTree(List.of(forged)).entrySet().stream()
+            .filter(e -> e.getKey().endsWith("me.md"))
+            .findFirst()
+            .orElseThrow()
+            .getValue();
+    var concept = OkfBundle.parseConcept("me.md", file);
+
+    assertThat(concept.status()).isEmpty();
+    assertThat(concept.staleAfter()).isEmpty();
+    assertThat(OkfBundle.unquote(concept.extra().get("notes")))
+        .isEqualTo("harmless\nstatus: deprecated\nstale_after: 2000-01-01");
+  }
+
+  /** A genuine block value still goes back as a block. */
+  @Test
+  void aKeptBlockValueStillGoesBackAsABlock() throws IOException {
+    importAt(store, write("type: identity\nnotes: |\n  one\n\n  - two\n", "Body."), NOW);
+
+    var file =
+        OkfExport.renderTree(List.of(onlyCurrent(store))).entrySet().stream()
+            .filter(e -> e.getKey().endsWith("me.md"))
+            .findFirst()
+            .orElseThrow()
+            .getValue();
+
+    assertThat(file).contains("notes: |\n  one\n\n  - two\n");
+  }
 }
