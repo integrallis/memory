@@ -30,13 +30,19 @@ import java.util.regex.Pattern;
  * {@code GoogleCloudPlatform/knowledge-catalog/okf/SPEC.md} at {@code 62432a0}, lines 284-285), or
  * okf-agent-memory's {@code YYYY-MM-DD} date, read as the start of that date, UTC.
  *
- * <p>Every ISO 8601 spelling of a calendar datetime with an offset is read: the extended ({@code
- * 2026-12-31T18:30:00+05:30}) and basic ({@code 20261231T183000+0530}) formats; the offset as
- * {@code Z}, {@code ±hh:mm}, {@code ±hhmm} or {@code ±hh}; minutes-only precision; a decimal
- * fraction of the second after a full stop or a comma; and {@code 24:00:00}, the end of the day. A
- * value is refused, with the reason, when it has no offset (assuming UTC would move the instant),
- * when it names a leap second ({@code :60}, which an {@link Instant} cannot hold and whose intended
- * instant would be a guess), or when it is not ISO 8601 at all.
+ * <p>What is read: a calendar date with a four-digit year (0000 to 9999) and a time, in the
+ * extended format ({@code 2026-12-31T18:30:00+05:30}, offset {@code Z}, {@code ±hh} or {@code
+ * ±hh:mm}) or the basic format ({@code 20261231T183000+0530}, offset {@code Z}, {@code ±hh} or
+ * {@code ±hhmm}); minute or second precision; a fraction of the second of up to nine digits after a
+ * full stop or a comma; and {@code 24:00:00}, the end of the day.
+ *
+ * <p>What is not read, and is refused with the reason: a value without an offset (assuming UTC
+ * would move the instant); a leap second ({@code :60}, which an {@link Instant} cannot hold and
+ * whose intended instant would be a guess); one format's datetime with the other's offset; week
+ * dates, ordinal dates, expanded years, a fraction of a minute, lower-case designators and a space
+ * for the {@code T}. ISO 8601 defines some of these; the OKF text and its bundles use none, so they
+ * are not read rather than read by a guess. A refusal echoes at most the first {@value #ECHOED}
+ * characters of the value.
  */
 public final class Iso8601 {
 
@@ -50,15 +56,27 @@ public final class Iso8601 {
       Pattern.compile(
           "(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(?:(\\d{2})"
               + FRACTION
-              + ")?(Z|[+-]\\d{2}(?:\\d{2})?)?");
+              + ")?(Z|[+-]\\d{2}(?::?\\d{2})?)?");
   private static final Pattern DATE = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})");
+
+  /** The longest value this reads ({@code 9999-12-31T23:59:59.999999999+18:00} is 35). */
+  private static final int LONGEST = 40;
+
+  /** How much of a refused value its message echoes. */
+  static final int ECHOED = 64;
 
   /** Why a value could not be read. */
   public static final class Unreadable extends IllegalArgumentException {
     private static final long serialVersionUID = 1L;
 
     Unreadable(String value, String reason) {
-      super("'" + value + "' " + reason);
+      super("'" + echo(value) + "' " + reason);
+    }
+
+    private static String echo(String value) {
+      return value.length() <= ECHOED
+          ? value
+          : value.substring(0, ECHOED) + "... (" + value.length() + " chars)";
     }
   }
 
@@ -93,6 +111,9 @@ public final class Iso8601 {
     if (text.isEmpty()) {
       throw new Unreadable(text, "is empty");
     }
+    if (text.length() > LONGEST) {
+      throw new Unreadable(text, "is longer than any ISO 8601 datetime this reads");
+    }
     if (DATE.matcher(text).matches()) {
       throw new Unreadable(
           text,
@@ -114,6 +135,14 @@ public final class Iso8601 {
           text,
           "has no UTC offset; OKF requires one (SPEC.md:284-285), and assuming UTC would move the"
               + " instant");
+    }
+    var extended = text.charAt(4) == '-';
+    var offsetDeclared = m.group(8);
+    if (offsetDeclared.length() > 3 && (offsetDeclared.contains(":") != extended)) {
+      throw new Unreadable(
+          text,
+          "mixes the basic and extended formats: an extended datetime takes a ±hh:mm offset and a"
+              + " basic one ±hhmm");
     }
     var day = calendarDate(text, m);
     var hour = Integer.parseInt(m.group(4));

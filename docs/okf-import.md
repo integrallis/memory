@@ -30,11 +30,17 @@ forms are still read where they differ only in spelling, so bundles in both dial
 | Attested Computation | top-level `runtime`, `computation`, `parameters`, `executor {resource, receipt}`, `attester {resource}` (§10.2), carried as a `ComputationContract` | the nested `attestation:` block, carried as an `Attestation` (#59) |
 | `log.md` headings | `YYYY-MM-DD` (SPEC.md:550) | the same |
 
-Every timestamp is read by one rule (`Iso8601`, memory-api): any ISO 8601 spelling of a datetime
-with an offset (extended or basic format; `Z`, `+hh:mm`, `+hhmm` or `+hh`; minute precision; a
-decimal fraction; `24:00:00`), or a `YYYY-MM-DD` date as the start of that date, UTC. A datetime
+Every timestamp is read by one rule (`Iso8601`, memory-api). It reads a calendar date with a
+four-digit year (0000 to 9999) and a time, with an offset. The extended format
+(`2026-12-31T18:30:00+05:30`) takes `Z`, `+hh` or `+hh:mm`; the basic format
+(`20261231T183000+0530`) takes `Z`, `+hh` or `+hhmm`. It also reads minute or second precision, a
+fraction of the second of up to nine digits, and `24:00:00`. Where a date is allowed (below), it
+reads a `YYYY-MM-DD` date as the start of that date, UTC. It does not read week or ordinal dates,
+expanded years, a fraction of a minute, one format's datetime with the other's offset, lower-case
+designators, or a space for the `T`: ISO 8601 defines some of these, but OKF uses none. A datetime
 without an offset is refused, because the spec requires the offset (SPEC.md:284-285) and assuming
-UTC would move the instant. So is a leap second (`:60`), which an instant cannot hold. This applies
+UTC would move the instant. So is a leap second (`:60`), which an instant cannot hold. A refusal
+echoes at most the first 64 characters of the value. This applies
 to `generated.at` and `verified[].at` as much as to `stale_after` and `last_modified`: the port read
 an offset-less `generated.at` as UTC, and no longer does. The `YYYY-MM-DD` date is kept only where
 okf-agent-memory writes one, `stale_after` and `last_modified`. A bare date in `generated.at` or

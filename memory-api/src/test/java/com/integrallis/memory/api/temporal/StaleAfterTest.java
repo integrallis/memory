@@ -24,7 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * #367 review: {@code stale_after} is "an ISO 8601 datetime with an explicit UTC offset" (OKF v0.2,
- * SPEC.md:284-285 at {@code 62432a0}). Every ISO 8601 spelling of such an instant is read, at
+ * SPEC.md:284-285 at {@code 62432a0}). The ISO 8601 spellings {@link Iso8601} reads are read, at
  * non-midnight times and non-UTC offsets, and a value that is not one says why.
  */
 class StaleAfterTest {

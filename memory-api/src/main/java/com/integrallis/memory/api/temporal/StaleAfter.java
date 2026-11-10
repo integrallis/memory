@@ -29,11 +29,10 @@ import java.util.Optional;
  * stale_after} "an absolute instant", an ISO 8601 datetime with an explicit offset, and a concept
  * stale when {@code now >= stale_after}. okf-agent-memory (at {@code d0139dc}), and the v0.2 text
  * before {@code 62432a0}, wrote a {@code YYYY-MM-DD} date and read it as stale when {@code today >=
- * stale_after}. Both are read (#367), through {@link Iso8601}: a datetime is its instant, in any
- * ISO 8601 spelling (extended or basic format, {@code Z}, {@code ±hh:mm}, {@code ±hhmm} or {@code
- * ±hh}), and a date is the start of that date, UTC, which is when {@code today >= date} first
- * holds. A datetime without an offset, or naming a leap second, is not read, and {@link #problem}
- * says why.
+ * stale_after}. Both are read (#367), through {@link Iso8601#parse}: a datetime is its instant, in
+ * the forms that class lists (extended or basic format, each with its own offset form), and a date
+ * is the start of that date, UTC, which is when {@code today >= date} first holds. A datetime
+ * without an offset, or naming a leap second, is not read, and {@link #problem} says why.
  *
  * <p><b>Stored as written.</b> The metadata keeps the author's text ({@link #declared(String)}
  * strips surrounding space and nothing else), so {@code 2026-12-31T00:00:00+00:00} is not rewritten

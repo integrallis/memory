@@ -128,12 +128,15 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     nothing written. A front-matter-only change, which admission does not compare because the text
     is equal, used to leave both readings current. The import now closes the earlier one with a
     `SUPERSEDED` claim.
-  - **One timestamp rule, with reasons.** `Iso8601` (memory-api) reads every ISO 8601 spelling of
-    a datetime with an offset (extended or basic format, `Z`, `+hh:mm`, `+hhmm`, `+hh`, minute
-    precision, fractions, `24:00:00`) and the `YYYY-MM-DD` date. It refuses an offset-less datetime
-    and a leap second, with the reason (`StaleAfter.problem`). `generated.at` and `verified[].at`
-    follow it too; the port read an offset-less one as UTC. `OkfImport.Report.timestampWarnings()`
-    counts the timestamps not read.
+  - **One timestamp rule, with reasons.** `Iso8601` (memory-api) reads a calendar date with a
+    four-digit year and a time with an offset, in the extended format (`Z`, `+hh`, `+hh:mm`) or the
+    basic format (`Z`, `+hh`, `+hhmm`), at minute or second precision, with up to nine fractional
+    digits, and `24:00:00`. It reads the `YYYY-MM-DD` date only for `stale_after` and
+    `last_modified`. It refuses, with the reason (`StaleAfter.problem`): an offset-less datetime, a
+    leap second, one format's datetime with the other's offset, week and ordinal dates and expanded
+    years. A refusal echoes at most 64 characters of the value. `generated.at` and `verified[].at`
+    follow it too, so the port no longer reads an offset-less one, or a bare date, as UTC.
+    `OkfImport.Report.timestampWarnings()` counts the timestamps not read.
   - **Lossless verbatim keys.** An unknown key keeps its inline part (a block-scalar indicator, an
     anchor) and the blank lines inside its block, and is exported as written. A known scalar key
     written as a block scalar (`description: |`) is read as its text, not as `|`.
