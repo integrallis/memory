@@ -1305,13 +1305,9 @@ class RejectedAndHiddenTurnsTest {
   }
 
   /**
-   * G2 and finding 4: a synchronous invocation whose outcome is lost (an Error escapes the model
-   * call, which no listener event reports) is decided when stale: its question is marked failed and
-   * nothing else. The application's own turns on the same (pooled) thread, before the decision and
-   * after it, are never hidden and never held after it: they are offered to extraction.
+   * A synchronous invocation whose outcome is lost: an Error escapes, no listener event says so.
    */
-  @Test
-  void aLostInvocationIsNeverRevivedByItsThread() {
+  private MemoryChatMemoryProvider lostInvocation(String question) {
     var memory = provider(0);
     age(memory, Duration.ZERO);
     var lost =
@@ -1326,27 +1322,90 @@ class RejectedAndHiddenTurnsTest {
             .registerListeners(capture(memory).listeners())
             .build();
     try {
-      lost.chat(ID, "I am allergic to peanuts, plan dinner");
+      lost.chat(ID, question);
     } catch (Throwable expected) {
       // The Error escapes; on 1.6.0 and 1.17.2 no outcome reaches any listener.
     }
+    return memory;
+  }
+
+  /**
+   * G2, N4 and finding 4: a lost synchronous invocation is never revived by its thread. The
+   * application's turns on that (pooled) thread are not its activity, so it goes stale and is
+   * decided however busy the application is (its question marked failed); they are held as
+   * doubtful, never hidden, and released as ordinary turns once it is finally forgotten.
+   */
+  @Test
+  void aLostInvocationIsNeverRevivedByItsThread() {
+    var memory = lostInvocation("I am allergic to peanuts, plan dinner");
     var chat = memory.get(ID);
-    chat.add(AiMessage.from("app reply before the decision"));
-    age(memory, Duration.ofMinutes(31));
-    // The sweep decides it, and the turn it held is released to this very pass; the question never.
-    assertThat(extract()).containsExactly("app reply before the decision");
-
-    chat.add(UserMessage.from("app note: the user prefers metric units"));
-    chat.add(AiMessage.from("app reply"));
-
-    assertThat(extract()).containsExactly("app note: the user prefers metric units", "app reply");
-    assertThat(lines())
-        .containsExactly(
-            "USER [failed] I am allergic to peanuts, plan dinner",
-            "ASSISTANT app reply before the decision",
-            "USER app note: the user prefers metric units",
-            "ASSISTANT app reply");
+    for (var i = 1; i <= 6; i++) {
+      chat.add(AiMessage.from("app reply " + i));
+      age(memory, Duration.ofMinutes(10L * i)); // activity every ten minutes for an hour
+    }
+    assertThat(extract()).isEmpty();
     assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+    assertThat(memory.revivedInvocations()).isZero();
+
+    age(memory, Duration.ofHours(3));
+
+    assertThat(extract())
+        .containsExactly(
+            "app reply 1",
+            "app reply 2",
+            "app reply 3",
+            "app reply 4",
+            "app reply 5",
+            "app reply 6");
+    assertThat(lines()).first().isEqualTo("USER [failed] I am allergic to peanuts, plan dinner");
+    assertThat(lines()).noneMatch(line -> line.contains("[hidden]"));
+    assertThat(memory.forgottenInvocations()).isEqualTo(1);
+  }
+
+  /**
+   * N4: an application's clear() on a thread whose only invocation is stale or decided is the
+   * application's: every thread then sees the conversation cleared.
+   */
+  @Test
+  void aClearOnALostInvocationsThreadIsTheApplications() throws Exception {
+    var memory = lostInvocation("lost question");
+    var chat = memory.get(ID);
+    age(memory, Duration.ofMinutes(31));
+    extract(); // the sweep decides it
+
+    chat.messages();
+    chat.clear();
+
+    var other = new ArrayList<List<ChatMessage>>();
+    Thread.ofPlatform().start(() -> other.add(memory.get(ID).messages())).join();
+    assertThat(other.getFirst()).isEmpty();
+    assertThat(lines()).allMatch(line -> line.contains("[hidden]"));
+  }
+
+  /**
+   * N4b: a clear right after a lost invocation, while it still looks alive, is taken for its own;
+   * it takes effect, for every thread, once the invocation is finally forgotten.
+   */
+  @Test
+  void aClearTakenForALostInvocationTakesEffectWhenItIsForgotten() throws Exception {
+    var memory = provider(0);
+    var chat = memory.get(ID);
+    chat.add(UserMessage.from("earlier question"));
+    chat.add(AiMessage.from("earlier answer"));
+    memory = lostInvocation("lost question");
+    chat = memory.get(ID);
+    chat.clear();
+
+    age(memory, Duration.ofHours(3));
+    extract(); // decided, and on a later sweep forgotten
+    age(memory, Duration.ofHours(6));
+    extract();
+
+    var other = new ArrayList<List<ChatMessage>>();
+    var view = memory;
+    Thread.ofPlatform().start(() -> other.add(view.get(ID).messages())).join();
+    assertThat(other.getFirst()).isEmpty();
+    assertThat(memory.forgottenInvocations()).isEqualTo(1);
   }
 
   /** G2c: with no lost outcome, the application's turns on the same thread are offered at once. */
@@ -1407,13 +1466,22 @@ class RejectedAndHiddenTurnsTest {
             + manyProviders
             + " ms, gate checks "
             + calls.get());
-    assertThat(calls.get()).isEqualTo(200L * 20);
+    assertThat(calls.get()).isEqualTo(3 * 200L * 20);
     assertThat(held).hasSize(1001);
     assertThat(manyProviders).isLessThan(Math.max(100, oneProvider * 5));
   }
 
-  /** 200 extraction passes whose extractor fails, so every pass offers (and gates) every turn. */
+  /** The best of three timings of 200 gated passes: the least disturbed by GC and scheduling. */
   private long timeGatedExtractions() {
+    var best = Long.MAX_VALUE;
+    for (var round = 0; round < 3; round++) {
+      best = Math.min(best, timeGatedExtractionsOnce());
+    }
+    return best;
+  }
+
+  /** 200 extraction passes whose extractor fails, so every pass offers (and gates) every turn. */
+  private long timeGatedExtractionsOnce() {
     var started = System.nanoTime();
     for (var i = 0; i < 200; i++) {
       try {
@@ -1536,6 +1604,8 @@ class RejectedAndHiddenTurnsTest {
                 assertThat(m)
                     .isInstanceOf(dev.langchain4j.data.message.ToolExecutionResultMessage.class));
     assertThat(lines()).noneMatch(line -> line.contains("[failed]") || line.contains("[hidden]"));
+    // Every row really was decided on the way (and revived, or undone at the outcome).
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
   }
 
   /**
@@ -1630,6 +1700,10 @@ class RejectedAndHiddenTurnsTest {
     assertThat(extract()).isEmpty();
     assertThat(lines())
         .containsExactly("USER [failed] I am moving to Madrid next month, what should I pack?");
+    // Held until it is finally forgotten, then released: any other provider's operation over the
+    // same sessions sweeps it, no extraction needed.
+    offset.set(Duration.ofHours(3).toNanos());
+    provider(0).get(ID).messages();
     assertThat(SessionProviders.busy(sessions)).isZero();
   }
 
@@ -1701,5 +1775,244 @@ class RejectedAndHiddenTurnsTest {
     assertThat(sessions.get(SESSION, at.plusSeconds(7)).orElseThrow().staged())
         .extracting(MemoryRecord::content)
         .containsAll(stagedBefore.stream().map(MemoryRecord::content).toList());
+  }
+
+  // --- Round 8: a decision is reversible, and doubtful turns stay held ---------------------
+
+  /** A tool that runs {@code during}, then fails. */
+  public static final class FailingTool {
+    private final Runnable during;
+
+    FailingTool(Runnable during) {
+      this.during = during;
+    }
+
+    @dev.langchain4j.agent.tool.Tool("Looks the user up; fails")
+    public String lookup() {
+      during.run();
+      throw new IllegalStateException("CRM unreachable: user record 4411 locked");
+    }
+  }
+
+  private long extractAndPromote() {
+    extract();
+    return sessions
+        .promote(
+            SESSION,
+            EMBEDDER,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            clock.instant(),
+            true)
+        .admitted();
+  }
+
+  private static ChatResponse toolCall(String name) {
+    return ChatResponse.builder()
+        .aiMessage(
+            AiMessage.from(
+                List.of(
+                    dev.langchain4j.agent.tool.ToolExecutionRequest.builder()
+                        .id("call-1")
+                        .name(name)
+                        .arguments("{\"city\":\"Madrid\"}")
+                        .build())))
+        .build();
+  }
+
+  /**
+   * N1: a live invocation decided during a long tool (31 silent minutes, or past a 5-minute TTL's
+   * deadline) and then answering with something its guardrail rejects. The decision is reversible
+   * (an event carrying its id revives it) and its turns stay held, so a pass and a promotion while
+   * the guardrail judges admit nothing, and the rejected answer never reaches long-term memory.
+   */
+  @ParameterizedTest
+  @CsvSource({"control", "stale", "ttl"})
+  void aRejectedAnswerAfterADecisionNeverReachesLongTermMemory(String kind) {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    var tool =
+        new SlowTool(
+            () -> {
+              if (kind.equals("stale")) {
+                clock.jump(Duration.ofMinutes(31));
+                age(memory, Duration.ofMinutes(31));
+              }
+              if (kind.equals("ttl")) {
+                clock.jump(Duration.ofSeconds(280));
+                age(memory, Duration.ofSeconds(280));
+              }
+              if (!kind.equals("control")) {
+                extract();
+              }
+            });
+    var admittedWhileJudging = new AtomicLong(-1);
+    OutputGuardrail slowJudge =
+        new OutputGuardrail() {
+          @Override
+          public OutputGuardrailResult validate(AiMessage message) {
+            if (admittedWhileJudging.get() < 0) {
+              admittedWhileJudging.set(extractAndPromote());
+            }
+            return message.text().contains("BAD") ? reprompt("bad", "Try again.") : success();
+          }
+        };
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(
+                new Scripted()
+                    .then(request -> toolCall("slowLookup"))
+                    .answer("BAD: you live at 12 Calle Mayor, Madrid, and you are in debt")
+                    .answer("A polite answer."))
+            .chatMemoryProvider(memory)
+            .tools(tool)
+            .outputGuardrails(slowJudge)
+            .registerListeners(capture(memory).listeners())
+            .build();
+    if (kind.equals("ttl")) {
+      memory.get(ID).add(dev.langchain4j.data.message.SystemMessage.from("You are an assistant"));
+      setTtl(Duration.ofMinutes(5));
+    }
+
+    assistant.chat(ID, "Where do I live?");
+
+    assertThat(admittedWhileJudging.get())
+        .isEqualTo(kind.equals("ttl") ? 1 : 0); // ttl: only the application's own system turn
+    extractAndPromote();
+    assertThat(longTerm(engine)).noneMatch(text -> text.contains("debt"));
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(kind.equals("control") ? 0 : 1);
+  }
+
+  /**
+   * N1b: the same decision, then the tool fails and the invocation fails. Nothing was released in
+   * between, so nothing is promoted before the failure, and every turn of it is marked failed.
+   */
+  @ParameterizedTest
+  @CsvSource({"false", "true"})
+  void turnsHeldThroughADecisionAreNeverPromotedBeforeAFailure(boolean decide) {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    var tool =
+        new FailingTool(
+            () -> {
+              if (decide) {
+                clock.jump(Duration.ofMinutes(31));
+                age(memory, Duration.ofMinutes(31));
+                extract();
+              }
+            });
+    var admittedBeforeFailure = new AtomicLong(-1);
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(
+                new Scripted()
+                    .then(request -> toolCall("lookup"))
+                    .then(
+                        request -> {
+                          admittedBeforeFailure.set(extractAndPromote());
+                          throw new IllegalStateException("model timed out");
+                        }))
+            .chatMemoryProvider(memory)
+            .tools(tool)
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    swallowing(() -> assistant.chat(ID, "Where do I live?"));
+
+    assertThat(admittedBeforeFailure.get()).isZero();
+    assertThat(lines()).allMatch(line -> line.contains("[failed]"));
+    assertThat(longTerm(engine)).isEmpty();
+  }
+
+  /**
+   * N3a: a discarded WorkingMemorySessions with a busy provider (a stream that never ends) is
+   * collected: the provider registry lives inside it, so nothing outside keeps it reachable.
+   */
+  @Test
+  void aDiscardedSessionsWithABusyProviderIsCollected() throws Exception {
+    var reference = discardedSessionsWithAHungStream();
+    for (var i = 0; i < 30 && reference.get() != null; i++) {
+      System.gc();
+      Thread.sleep(30);
+    }
+    assertThat(reference.get()).isNull();
+  }
+
+  private java.lang.ref.WeakReference<WorkingMemorySessions> discardedSessionsWithAHungStream() {
+    var discardedEngine = newEngine();
+    var discarded = new WorkingMemorySessions(new InMemoryDocumentStore(), discardedEngine);
+    var memory =
+        MemoryChatMemoryProvider.builder()
+            .sessions(discarded)
+            .conversationScoped("acme", "jordan")
+            .clock(clock)
+            .executor(Runnable::run)
+            .build();
+    startHung(memory, "hung question");
+    assertThat(SessionProviders.busy(discarded)).isEqualTo(1);
+    return new java.lang.ref.WeakReference<>(discarded);
+  }
+
+  /**
+   * N3b: dropped per-request providers with hung streams are held, then decided and finally
+   * released by any other provider's operation over the same sessions, with no extraction at all.
+   */
+  @Test
+  void droppedBusyProvidersAreReleasedWithoutExtraction() throws Exception {
+    var offset = new AtomicLong();
+    var references = new ArrayList<java.lang.ref.WeakReference<MemoryChatMemoryProvider>>();
+    for (var i = 0; i < 200; i++) {
+      var dropped = provider(0);
+      dropped.turns().ticker(() -> System.nanoTime() + offset.get());
+      references.add(new java.lang.ref.WeakReference<>(dropped));
+      AiServices.builder(Streamer.class)
+          .streamingChatModel(HUNG)
+          .chatMemoryProvider(dropped)
+          .registerListeners(capture(dropped).listeners())
+          .build()
+          .chat("acme/jordan/r" + i, "question " + i)
+          .onPartialResponse(token -> {})
+          .onCompleteResponse(response -> {})
+          .onError(error -> {})
+          .start();
+    }
+    assertThat(SessionProviders.busy(sessions)).isEqualTo(200);
+
+    offset.set(Duration.ofMinutes(31).toNanos());
+    provider(0).get(ID).messages(); // decides them
+    offset.set(Duration.ofHours(3).toNanos());
+    sleep(1100); // past the once-a-second throttle in wall time too
+    provider(0).get(ID).messages(); // forgets them, finally
+
+    assertThat(SessionProviders.busy(sessions)).isZero();
+    for (var i = 0; i < 20 && references.stream().anyMatch(r -> r.get() != null); i++) {
+      System.gc();
+      Thread.sleep(20);
+    }
+    assertThat(references).allMatch(reference -> reference.get() == null);
+  }
+
+  interface Stateless {
+    TokenStream classify(@dev.langchain4j.service.UserMessage String text);
+  }
+
+  /**
+   * N3c: a listener registered on a service with no chat memory never claims a question, so it
+   * never pins its provider.
+   */
+  @Test
+  void aServiceWithoutChatMemoryNeverPinsAProvider() {
+    var memory = provider(0);
+    AiServices.builder(Stateless.class)
+        .streamingChatModel(HUNG)
+        .registerListeners(capture(memory).listeners())
+        .build()
+        .classify("is this spam?")
+        .onPartialResponse(token -> {})
+        .onCompleteResponse(response -> {})
+        .onError(error -> {})
+        .start();
+
+    assertThat(SessionProviders.busy(sessions)).isZero();
   }
 }

@@ -127,8 +127,18 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     }
     for (var decision : turns.due(expiring::contains)) {
       try {
-        sessions.markTurnFailed(decision.scope(), decision.question(), at);
-        decided.incrementAndGet();
+        if (decision.question() != null) {
+          sessions.markTurnFailed(decision.scope(), decision.question(), at);
+          decided.incrementAndGet();
+        }
+        if (!decision.hide().isEmpty()) {
+          // Forgotten for good: a clear it was taken for takes effect now.
+          var views = existingView(decision.scope());
+          if (views != null) {
+            views.hid();
+          }
+          sessions.hideTurns(decision.scope(), decision.hide(), false, at);
+        }
       } catch (RuntimeException failure) {
         LOG.log(
             System.Logger.Level.WARNING,
@@ -140,12 +150,31 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   }
 
   /**
-   * An invocation started on this provider: the provider is held strongly until every invocation it
-   * tracks has settled or been decided, so an application that drops a per-request provider
-   * mid-stream still has its question decided rather than released unmarked.
+   * An invocation claimed its question through this provider: the provider is held strongly until
+   * every invocation it tracks with a question has settled or been forgotten, so an application
+   * that drops a per-request provider mid-stream still has its question decided. A listener whose
+   * service has no chat memory never claims, so it never holds a provider.
    */
   void busy() {
     SessionProviders.hold(this);
+  }
+
+  /**
+   * An event carrying invocation {@code id} arrived: it is alive. A decided invocation is revived:
+   * its question's failed mark comes off, and the turns its thread added meanwhile are its own,
+   * held until its outcome.
+   */
+  void revive(java.util.UUID id) {
+    var scope = turns.scopeOf(id);
+    var question = turns.revive(id);
+    if (scope != null && question != null) {
+      sessions.unmarkTurnFailed(scope, question, clock.instant());
+    }
+  }
+
+  /** How many decided invocations an event carrying their id revived. */
+  public long revivedInvocations() {
+    return turns.revived();
   }
 
   /** Lets the provider be collected again once nothing it tracks is undecided. */

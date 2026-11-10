@@ -107,10 +107,17 @@ final class InvocationTurns {
     boolean stale;
 
     /**
-     * Its turns were decided without an outcome ({@link #due}): its question marked failed and the
-     * turns it added hidden. A late outcome that is a success undoes it.
+     * Its question, when its turns were decided without an outcome ({@link #due}): marked failed on
+     * a guess. Any event carrying its id revives it (the mark comes off); a late success too.
      */
     final List<MemoryMessage> decided = new ArrayList<>();
+
+    /**
+     * Turns added on its thread after it went stale or was decided: attributed by thread alone, so
+     * doubtful. Held from extraction until an event carrying its id revives it (they are then its
+     * own) or it is finally forgotten (they are then released as ordinary turns).
+     */
+    final List<MemoryMessage> doubtful = new ArrayList<>();
 
     /**
      * Its turns not yet eligible for extraction (owner decision, round 5): its question and the
@@ -294,6 +301,10 @@ final class InvocationTurns {
    */
   synchronized Optional<UUID> claimQuestion(MemoryScope scope, MemoryMessage turn) {
     var top = top(scope);
+    if (top != null && doubtful(top)) {
+      top.doubtful.add(turn); // held, not its own, unless an event with its id revives it
+      return Optional.empty();
+    }
     if (top != null && top.turn == null) {
       top.turn = turn;
       top.pending.add(turn);
@@ -314,11 +325,17 @@ final class InvocationTurns {
       return null;
     }
     var top = stack.peekLast();
-    if (!top.scope.equals(scope)) {
-      return null;
-    }
-    touch(top);
-    return top;
+    return top.scope.equals(scope) ? top : null;
+  }
+
+  /** Stale or decided: what its thread adds now is doubtful, not its own. */
+  private static boolean doubtful(Entry entry) {
+    return entry.stale || !entry.decided.isEmpty();
+  }
+
+  /** Whether the invocation is stale or decided (a guess that it is gone). */
+  synchronized boolean isDoubtful(Entry entry) {
+    return doubtful(entry);
   }
 
   /**
@@ -329,11 +346,11 @@ final class InvocationTurns {
     var owner = owner(scope);
     if (owner == null) {
       unattributedTurns.incrementAndGet();
+    } else if (doubtful(owner)) {
+      owner.doubtful.add(turn); // held, not its own, unless an event with its id revives it
     } else {
       owner.added.add(turn);
-      if (owner.decided.isEmpty()) {
-        owner.pending.add(turn); // A decided invocation's turns are offered as conversation.
-      }
+      owner.pending.add(turn);
     }
   }
 
@@ -425,9 +442,45 @@ final class InvocationTurns {
         entry.refused,
         entry.onThread,
         entry.turn,
-        List.copyOf(entry.added),
+        withDoubtful(entry),
         hiddenAtOutcome(entry),
         List.copyOf(entry.decided));
+  }
+
+  /** Its added turns, and the doubtful ones: an outcome by its id makes those its own too. */
+  private static List<MemoryMessage> withDoubtful(Entry entry) {
+    var all = new ArrayList<>(entry.added);
+    all.addAll(entry.doubtful);
+    return List.copyOf(all);
+  }
+
+  /**
+   * An event carrying the invocation's id arrived (request issued, guardrail executed): it is
+   * alive. A decided one is revived: answers its question, whose failed mark the caller takes off;
+   * its doubtful turns are its own again, held until its outcome. Answers null otherwise.
+   */
+  synchronized MemoryMessage revive(UUID id) {
+    var entry = tracked.get(id);
+    if (entry == null) {
+      return null;
+    }
+    touch(entry);
+    entry.added.addAll(entry.doubtful);
+    entry.pending.addAll(entry.doubtful);
+    entry.doubtful.clear();
+    if (entry.decided.isEmpty()) {
+      return null;
+    }
+    entry.decided.clear();
+    revived.incrementAndGet();
+    return entry.turn;
+  }
+
+  private final AtomicLong revived = new AtomicLong();
+
+  /** How many decided invocations an event carrying their id revived. */
+  long revived() {
+    return revived.get();
   }
 
   /**
@@ -445,23 +498,26 @@ final class InvocationTurns {
       var entry = it.next();
       var silent = now - entry.lastActivity;
       // Decided first, forgotten only on a later sweep: a tombstone is never forgotten undecided,
-      // whatever the gap since the last sweep.
+      // whatever the gap since the last sweep. Forgotten is final: its held and doubtful turns
+      // are released as ordinary turns, and a clear it was taken for takes effect.
       if (silent > TOMBSTONE_AFTER.toNanos() && !undecided(entry)) {
         it.remove();
         unstack(entry);
         forgotten.incrementAndGet();
+        var hide = hiddenAtOutcome(entry);
+        if (!hide.isEmpty()) {
+          due.add(new Decision(entry.id, entry.scope, null, hide));
+        }
         continue;
       }
       if (!entry.stale && silent > STALE_AFTER.toNanos()) {
         settleStale(entry);
       }
       if (undecided(entry) && (silent > STALE_AFTER.toNanos() || expiring.test(entry.scope))) {
-        // Weak evidence, the least done: the question is marked failed (#296) and nothing else;
-        // the turns it added are released to extraction as conversation, and its own view, should
-        // it be alive after all, is unchanged.
+        // Weak evidence, the least done, and reversible: the question is marked failed (#296);
+        // its turns stay held until an event with its id revives it or it is forgotten; its own
+        // view, should it be alive after all, is unchanged.
         entry.decided.add(entry.turn);
-        entry.pending.clear();
-        entry.pending.add(entry.turn); // marked failed now; never offered in the meantime either
         due.add(new Decision(entry.id, entry.scope, entry.turn, List.of()));
       }
     }
@@ -492,10 +548,13 @@ final class InvocationTurns {
     entry.adopted.clear();
   }
 
-  /** Whether an invocation on the provider is undecided: its provider must stay reachable. */
+  /**
+   * Whether an invocation on the provider has claimed its question and is neither settled nor
+   * forgotten: its provider must stay reachable, to decide it and release its turns.
+   */
   synchronized boolean hasUndecided() {
     for (var entry : tracked.values()) {
-      if (entry.decided.isEmpty()) { // including one that has not added its question yet
+      if (entry.turn != null) {
         return true;
       }
     }
@@ -503,7 +562,7 @@ final class InvocationTurns {
   }
 
   /** An invocation whose turns are decided without an outcome: its question and added turns. */
-  record Decision(UUID id, MemoryScope scope, MemoryMessage question, List<MemoryMessage> added) {}
+  record Decision(UUID id, MemoryScope scope, MemoryMessage question, List<MemoryMessage> hide) {}
 
   /** The scopes of the tracked invocations not yet decided, for the expiry check. */
   synchronized java.util.Set<MemoryScope> undecidedScopes() {
@@ -712,7 +771,9 @@ final class InvocationTurns {
    */
   synchronized boolean isPending(MemoryScope scope, MemoryMessage turn) {
     for (var entry : tracked.values()) {
-      if (entry.scope.equals(scope) && entry.pending.stream().anyMatch(turn::isSameTurnAs)) {
+      if (entry.scope.equals(scope)
+          && (entry.pending.stream().anyMatch(turn::isSameTurnAs)
+              || entry.doubtful.stream().anyMatch(turn::isSameTurnAs))) {
         return true;
       }
     }

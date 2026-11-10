@@ -18,9 +18,9 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 139 tests, 14 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 148 tests, 3 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 184 tests (both capture modes) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 149 tests, 14 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 158 tests, 3 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 194 tests (both capture modes) |
 
 On the two older LangChain4j lines one test is skipped: it exercises an asynchronous AI service,
 which only the newest line in the matrix offers. On the oldest line two more are skipped, the
@@ -147,11 +147,16 @@ summary; memory-server's session response marks it `hidden`.
   kept, so a late guardrail event or outcome is still handled as its own.
 - **No outcome.** An invocation's turns are decided without an outcome at the earlier of 30 silent
   minutes and its session's expiry less a margin, by one rule in every capture mode. A time-based
-  decision is a guess, so it does the least: the question is marked failed, never released
-  unmarked (`decidedWithoutOutcome()`), the turns it added are released to extraction, nothing is
-  hidden, and the invocation's own view is unchanged, so a live invocation that ran past the
-  bound is never damaged. A late success takes the mark off. A tombstone is decided before it is
-  forgotten, and a provider with such an invocation is held until it is decided. This covers a
+  decision is a guess, so it does the least and is reversible: the question is marked failed,
+  never released unmarked (`decidedWithoutOutcome()`), nothing is hidden, and the invocation's own
+  view is unchanged, so a live invocation that ran past the bound is never damaged. Any event
+  carrying its id revives it (`revivedInvocations()`). Its turns stay held, and turns its thread
+  adds after it went stale or was decided are held as doubtful until it is revived (then they are
+  its own) or finally forgotten (then they are released). On 1.6.0, without a request-issued
+  event, a live decided invocation is revived only by its guardrail event or outcome, and shows its
+  question as failed until then. A tombstone is decided before it is forgotten, and a provider with
+  such an invocation is held until then. An application's `clear()` on the thread of a stale or
+  decided invocation is the application's. This covers a
   stream the user cancelled on 1.17.2, which reports no cancellation; 1.23.0 reports one, with
   the same result.
 - **Extraction lags one exchange.** The turns an invocation adds are offered to extraction only

@@ -596,6 +596,21 @@ public final class WorkingMemorySessions {
         });
   }
 
+  private final java.util.concurrent.ConcurrentHashMap<Object, Object> extensions =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * State a framework adapter keeps with this instance (#349), created once per {@code key}: it
+   * lives exactly as long as this instance, so an adapter's state that refers back to it never
+   * keeps a discarded instance (and its stores) reachable.
+   */
+  @SuppressWarnings("unchecked")
+  public <T> T extension(Object key, java.util.function.Supplier<T> create) {
+    Objects.requireNonNull(key, "key");
+    Objects.requireNonNull(create, "create");
+    return (T) extensions.computeIfAbsent(key, k -> create.get());
+  }
+
   /**
    * Registers {@code prefix} as a session-data key prefix that holds something about one turn,
    * followed by its turn id (#349): compaction removes such a key with the turn it folds. Working

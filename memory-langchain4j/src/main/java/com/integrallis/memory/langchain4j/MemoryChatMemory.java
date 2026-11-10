@@ -183,8 +183,7 @@ public final class MemoryChatMemory implements ChatMemory {
   @Override
   public void add(ChatMessage message) {
     Objects.requireNonNull(message, "message");
-    turns().innermost(scope);
-    provider.sweep();
+    SessionProviders.sweepAll(provider.sessions());
     locked(() -> addLocked(message));
   }
 
@@ -299,7 +298,9 @@ public final class MemoryChatMemory implements ChatMemory {
                 });
     views().stored(message, stored);
     if (stored.role() == MemoryMessage.Role.USER) {
-      turns().claimQuestion(scope, stored);
+      if (turns().claimQuestion(scope, stored).isPresent()) {
+        provider.busy();
+      }
     } else {
       turns().attribute(scope, stored);
     }
@@ -408,8 +409,7 @@ public final class MemoryChatMemory implements ChatMemory {
 
   @Override
   public List<ChatMessage> messages() {
-    turns().innermost(scope);
-    provider.sweep();
+    SessionProviders.sweepAll(provider.sessions());
     return locked(this::read);
   }
 
@@ -573,12 +573,13 @@ public final class MemoryChatMemory implements ChatMemory {
    */
   @Override
   public void clear() {
-    turns().innermost(scope);
-    provider.sweep();
+    SessionProviders.sweepAll(provider.sessions());
     locked(
         () -> {
           var entry = turns().innermost(scope);
-          if (entry != null && turns().openClear(entry)) {
+          // An invocation that is stale or decided is a guess that it is gone: a clear on its
+          // thread is the application's, for every thread.
+          if (entry != null && !turns().isDoubtful(entry) && turns().openClear(entry)) {
             return;
           }
           hideAll(provider.clock().instant());
@@ -606,8 +607,7 @@ public final class MemoryChatMemory implements ChatMemory {
    */
   public void set(Iterable<ChatMessage> messages) {
     Objects.requireNonNull(messages, "messages");
-    turns().innermost(scope);
-    provider.sweep();
+    SessionProviders.sweepAll(provider.sessions());
     var incoming = new ArrayList<ChatMessage>();
     messages.forEach(incoming::add);
     locked(() -> setLocked(incoming));

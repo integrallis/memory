@@ -450,7 +450,6 @@ public final class ConversationCaptureListener {
             userText(event.userMessage()),
             !AsyncServices.isAsynchronous(event.invocationContext()),
             AsyncServices.isStreaming(event.invocationContext()));
-        memory.busy();
       }
     } catch (RuntimeException failure) {
       failed(failure);
@@ -490,6 +489,7 @@ public final class ConversationCaptureListener {
       if (id == null || result == null || request == null || request.responseFromLLM() == null) {
         return;
       }
+      memory.revive(id); // an event carrying its id: it is alive
       if (result.isSuccess()) {
         memory.accepted(id, request.responseFromLLM().aiMessage());
         return;
@@ -530,6 +530,7 @@ public final class ConversationCaptureListener {
             try {
               var id = invocationIdOf(event);
               if (id != null) {
+                memory.revive(id); // an event carrying its id: it is alive
                 turns.requestIssued(id);
               }
             } catch (RuntimeException failure) {
