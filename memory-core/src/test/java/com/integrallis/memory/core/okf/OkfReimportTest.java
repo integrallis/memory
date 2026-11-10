@@ -293,4 +293,65 @@ class OkfReimportTest {
       failures.add(e);
     }
   }
+
+  // ---- MEDIUM-5: re-confirmation without regeneration (SPEC.md:392-393) ----
+
+  /** P3: the same content, now with a verification, is a re-confirmation, not a duplicate. */
+  @Test
+  void p3ANewVerificationOfUnchangedContentIsAddedToTheCurrentReading() throws IOException {
+    importAt(store, write(GENERATED, "Ana works in Lisbon."), NOW);
+    var first = onlyCurrent(store);
+
+    var again =
+        importAt(
+            store,
+            write(
+                GENERATED + "verified: { by: human:ana, at: 2026-07-01T09:00:00+02:00 }\n",
+                "Ana works in Lisbon."),
+            LATER);
+
+    assertThat(item(again).outcome()).isEqualTo(Outcome.REVERIFIED);
+    assertThat(item(again).recordId()).isEqualTo(first.id());
+    assertThat(item(again).detail()).contains("verified[0]");
+    var current = onlyCurrent(store);
+    assertThat(current.id()).isEqualTo(first.id());
+    assertThat(Verification.allOf(current.metadata()))
+        .singleElement()
+        .satisfies(
+            v -> {
+              assertThat(v.at()).isEqualTo(Instant.parse("2026-07-01T07:00:00Z"));
+              assertThat(v.note())
+                  .contains(OkfImport.VERIFIED_CONTENT + OkfImport.fingerprint(current));
+            });
+    assertThat(
+            com.integrallis.memory.core.types.IdentityProfile.of(store.records(SCOPE), LATER)
+                .all()
+                .getFirst()
+                .standing())
+        .isEqualTo(com.integrallis.memory.core.types.IdentityProfile.Standing.VALIDATED);
+
+    // The same bundle again adds nothing.
+    assertThat(
+            item(importAt(
+                    store,
+                    write(
+                        GENERATED + "verified: { by: human:ana, at: 2026-07-01T09:00:00+02:00 }\n",
+                        "Ana works in Lisbon."),
+                    LATER.plusSeconds(60)))
+                .outcome())
+        .isEqualTo(Outcome.DUPLICATE);
+  }
+
+  /** A re-confirmation never adds a check that vouched for other content. */
+  @Test
+  void aReconfirmationDoesNotAddACheckOfOtherContent() throws IOException {
+    importAt(store, write(GENERATED + VERIFIED, "Ana works in Lisbon."), NOW);
+    importAt(store, write(GENERATED, "Ana works in Porto."), LATER);
+
+    var again =
+        importAt(store, write(GENERATED + VERIFIED, "Ana works in Porto."), LATER.plusSeconds(60));
+
+    assertThat(item(again).outcome()).isEqualTo(Outcome.DUPLICATE);
+    assertThat(verifiers(onlyCurrent(store))).isEmpty();
+  }
 }
