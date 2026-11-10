@@ -56,7 +56,7 @@ run() {
     -Dmemory.bench.embeddingCache="$cache" -Dmemory.bench.perQuery="$tsv" \
     -Dmemory.bench.semanticScores="$scores" "$@" --args="retrievers fusion" 2>&1 \
     | grep --line-buffered -v "^WARNING" \
-    | sed -u "s#$SCRATCH#<scratch>#g; s#$projects#<projects>#g" | tee -a "$log"
+    | sed -u "s#$SCRATCH#<scratch>#g; s#$projects#<projects>#g; s#$HOME/#~/#g" | tee -a "$log"
   local status=${PIPESTATUS[0]}
   if [[ $status -eq 0 ]] && ! { grep -q "^Per-query outcomes: " "$log" && grep -q "^Semantic scores: " "$log"; }; then
     status=97

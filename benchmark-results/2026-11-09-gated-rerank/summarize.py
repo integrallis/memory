@@ -326,6 +326,32 @@ def main():
     p("")
     p("A gate cannot ship when the kill criterion is triggered, whatever its row says. The "
       "unconstrained fits are recorded beside the decision and decide nothing.")
+    p("")
+    # Post-hoc, added after the first results were read (README log). Decides nothing.
+    p("## Post-hoc, decides nothing: one Ga threshold for both datasets")
+    p("")
+    p("Added after the decision table above was first generated. The protocol fits a threshold per "
+      "dataset, and the fits differ; a shipped option carries one threshold. This applies each fixed "
+      "overlap threshold to every scored query of both datasets, with no fit, so it is a description "
+      "of the recorded data, not a held-out estimate.")
+    p("")
+    p("| t (rerank when overlap < t) | dataset | recall@5 | MRR | fraction reranked | Δ recall@5 vs better fixed [95% CI] |")
+    p("|---|---|---|---|---|---|")
+    for t in range(1, K + 1):
+        for name in names:
+            res = results[name]
+            qs = res["queries"]
+            n_rows_r = {q: (res["arms"]["N"]["recall"][i], res["arms"]["N"]["rr"][i]) for i, q in enumerate(qs)}
+            a_rows_r = {q: (res["arms"]["A"]["recall"][i], res["arms"]["A"]["rr"][i]) for i, q in enumerate(qs)}
+            o = [a_rows_r[q] + (1,) if res["overlap"][q] < t else n_rows_r[q] + (0,) for q in qs]
+            rec = [x[0] for x in o]
+            ref = res["arms"][res["best"]]["recall"]
+            rng = random.Random(SEED)
+            idx = [[rng.randrange(len(qs)) for _ in qs] for _ in range(RESAMPLES)]
+            d = [x - y for x, y in zip(rec, ref)]
+            lo, hi = bootstrap(d, idx)
+            p("| %d | %s | %.4f | %.4f | %.3f | %+.4f [%+.4f, %+.4f] |" % (
+                t, name, mean(rec), mean([x[1] for x in o]), mean([x[2] for x in o]), mean(d), lo, hi))
     print("\n".join(out))
 
 
