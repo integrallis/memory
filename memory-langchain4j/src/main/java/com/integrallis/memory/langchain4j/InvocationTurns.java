@@ -106,8 +106,11 @@ final class InvocationTurns {
      */
     boolean stale;
 
-    /** Left its caller's thread on purpose: a streaming invocation once its request was built. */
-    boolean leftCaller;
+    /**
+     * Its turns were decided without an outcome ({@link #due}): its question marked failed and
+     * the turns it added hidden. A late outcome that is a success undoes it.
+     */
+    final List<MemoryMessage> decided = new ArrayList<>();
 
     /**
      * Its turns not yet eligible for extraction (owner decision, round 5): its question and the
@@ -173,9 +176,15 @@ final class InvocationTurns {
       boolean onThread,
       MemoryMessage turn,
       List<MemoryMessage> added,
-      List<MemoryMessage> hide) {
+      List<MemoryMessage> hide,
+      List<MemoryMessage> decided) {
     static Settled unknown() {
-      return new Settled(false, null, null, false, false, null, List.of(), List.of());
+      return new Settled(false, null, null, false, false, null, List.of(), List.of(), List.of());
+    }
+
+    /** Whether its turns were decided without an outcome before this outcome came. */
+    boolean wasDecided() {
+      return !decided.isEmpty();
     }
 
     boolean claimed() {
@@ -297,36 +306,21 @@ final class InvocationTurns {
   }
 
   /**
-   * The innermost invocation on this thread when it is on {@code scope}, touched; else a stale
-   * invocation that ran on this thread for {@code scope} and did not leave it on purpose (a
-   * synchronous one whose thread is still inside it), put back on the thread; else null.
+   * The innermost invocation on this thread when it is on {@code scope}, touched; else null. A
+   * stale invocation is never put back on a thread by the thread's activity (the thread may be a
+   * pooled one serving the application now): only an event carrying its id makes it live again.
    */
   private Entry top(MemoryScope scope) {
-    var here = Thread.currentThread();
-    var stack = stacks.get(here);
-    if (stack != null && !stack.isEmpty()) {
-      var top = stack.peekLast();
-      if (!top.scope.equals(scope)) {
-        return null;
-      }
-      touch(top);
-      return top;
+    var stack = stacks.get(Thread.currentThread());
+    if (stack == null || stack.isEmpty()) {
+      return null;
     }
-    Entry revived = null;
-    for (var entry : tracked.values()) {
-      if (entry.stale
-          && entry.onThread
-          && !entry.leftCaller
-          && entry.thread == here
-          && entry.scope.equals(scope)) {
-        revived = entry;
-      }
+    var top = stack.peekLast();
+    if (!top.scope.equals(scope)) {
+      return null;
     }
-    if (revived != null) {
-      touch(revived);
-      stacks.computeIfAbsent(here, t -> new ArrayDeque<>()).addLast(revived);
-    }
-    return revived;
+    touch(top);
+    return top;
   }
 
   /**
@@ -388,7 +382,6 @@ final class InvocationTurns {
   }
 
   private void leaveCallerThread(Entry entry) {
-    entry.leftCaller = true;
     var stack = stacks.get(entry.thread);
     if (stack != null) {
       stack.remove(entry);
@@ -433,7 +426,67 @@ final class InvocationTurns {
         entry.onThread,
         entry.turn,
         List.copyOf(entry.added),
-        hiddenAtOutcome(entry));
+        hiddenAtOutcome(entry),
+        List.copyOf(entry.decided));
+  }
+
+  /**
+   * The invocations whose turns are due to be decided without an outcome: silent longer than {@link
+   * #STALE_AFTER}, or, when {@code expiring} answers true for their conversation, about to lose
+   * their session. Each is settled as stale (off its threads, unpinned, still known) and answered
+   * with its question and the turns it added, which the caller marks failed and hides. Tombstones
+   * older than {@link #TOMBSTONE_AFTER} are forgotten. Runs whatever else is happening: no other
+   * invocation needs to start.
+   */
+  synchronized List<Decision> due(java.util.function.Predicate<MemoryScope> expiring) {
+    var now = ticker.getAsLong();
+    var due = new ArrayList<Decision>();
+    for (var it = tracked.values().iterator(); it.hasNext(); ) {
+      var entry = it.next();
+      var silent = now - entry.lastActivity;
+      if (silent > TOMBSTONE_AFTER.toNanos()) {
+        it.remove();
+        unstack(entry);
+        forgotten.incrementAndGet();
+        continue;
+      }
+      if (!entry.stale && silent > STALE_AFTER.toNanos()) {
+        entry.stale = true;
+        unstack(entry);
+        stale.incrementAndGet();
+      }
+      if (entry.decided.isEmpty()
+          && entry.turn != null
+          && (entry.stale || expiring.test(entry.scope))) {
+        entry.stale = true;
+        unstack(entry);
+        var turns = new ArrayList<MemoryMessage>();
+        turns.add(entry.turn);
+        turns.addAll(entry.added);
+        entry.decided.addAll(turns);
+        due.add(new Decision(entry.id, entry.scope, entry.turn, List.copyOf(entry.added)));
+      }
+    }
+    return due;
+  }
+
+  /** An invocation whose turns are decided without an outcome: its question and added turns. */
+  record Decision(UUID id, MemoryScope scope, MemoryMessage question, List<MemoryMessage> added) {}
+
+  /** The scopes of the tracked invocations not yet decided, for the expiry check. */
+  synchronized java.util.Set<MemoryScope> undecidedScopes() {
+    var scopes = new java.util.HashSet<MemoryScope>();
+    for (var entry : tracked.values()) {
+      if (entry.decided.isEmpty() && entry.turn != null) {
+        scopes.add(entry.scope);
+      }
+    }
+    return scopes;
+  }
+
+  /** The staleness clock now, in nanoseconds. */
+  synchronized long now() {
+    return ticker.getAsLong();
   }
 
   // --- Views and clears within an invocation --------------------------------------
@@ -599,6 +652,10 @@ final class InvocationTurns {
     if (entry != null && entry.rejected.stream().noneMatch(turn::isSameTurnAs)) {
       touch(entry);
       entry.rejected.add(turn);
+      // Found by identity, it is this invocation's answer, wherever it was added.
+      if (entry.added.stream().noneMatch(turn::isSameTurnAs)) {
+        entry.added.add(turn);
+      }
     }
   }
 

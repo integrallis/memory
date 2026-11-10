@@ -581,12 +581,16 @@ public final class WorkingMemorySessions {
           }
           var next = new ArrayList<MemoryMessage>(turns.size() + 1);
           next.add(system);
+          var replaced = new ArrayList<MemoryMessage>();
           for (var turn : turns) {
             if (turn.role() != MemoryMessage.Role.SYSTEM || turn.isFailed()) {
               next.add(turn);
+            } else {
+              replaced.add(turn);
             }
           }
-          write(current.withMessages(next).touched(now));
+          // The replaced system turns are retired: their ids are never given again (#349).
+          write(current.retiring(replaced).withMessages(next).touched(now));
           announce(() -> listener.messageAppended(session, system));
           return true;
         });
@@ -687,6 +691,41 @@ public final class WorkingMemorySessions {
           discard(
               session, Discard.HIDDEN_TURN, dropped, "extracted from a turn that was hidden", now);
           return hidden.size();
+        });
+  }
+
+  /**
+   * Takes the failed mark off a turn (#349): a framework adapter that marked an unanswered question
+   * failed because its invocation went silent, and then saw the invocation succeed after all.
+   * Answers whether a failed copy of the turn was found.
+   */
+  public boolean unmarkTurnFailed(MemoryScope session, MemoryMessage turn, Instant now) {
+    Objects.requireNonNull(turn, "turn");
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElse(null);
+          if (current == null) {
+            return false;
+          }
+          var messages = new ArrayList<>(current.messages());
+          for (var i = messages.size() - 1; i >= 0; i--) {
+            var message = messages.get(i);
+            if (message.isFailed() && message.isSameTurnAs(turn)) {
+              messages.set(
+                  i,
+                  new MemoryMessage(
+                      message.role(),
+                      message.content(),
+                      message.createdAt(),
+                      message.persistedAt(),
+                      false,
+                      message.id()));
+              write(current.withMessages(messages).touched(now));
+              return true;
+            }
+          }
+          return false;
         });
   }
 

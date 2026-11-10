@@ -728,7 +728,30 @@ class RejectedAndHiddenTurnsTest {
     go.countDown();
     a.join();
     b.join();
+    // Chat-memory turns and server turns at one time, by construction: the server path writes a
+    // turn with each of the first 200 chat-memory turns' times, as a restore or a client-supplied
+    // occurredAt does.
+    var chatTurns =
+        sessions.get(SESSION, Instant.now()).orElseThrow().messages().stream()
+            .filter(m -> m.content().startsWith("lc4j"))
+            .limit(200)
+            .toList();
+    for (var turn : chatTurns) {
+      sessions.append(
+          SESSION,
+          MemoryMessage.of(
+              MemoryMessage.Role.USER, "server at " + turn.content(), turn.createdAt()),
+          Instant.now());
+    }
     var stored = sessions.get(SESSION, Instant.now()).orElseThrow();
+    var chatTimes = new java.util.HashSet<Instant>();
+    stored.messages().stream()
+        .filter(m -> m.content().startsWith("lc4j"))
+        .forEach(m -> chatTimes.add(m.createdAt()));
+    var crossPairs =
+        stored.messages().stream()
+            .filter(m -> m.content().startsWith("server") && chatTimes.contains(m.createdAt()))
+            .count();
     var ids = new HashMap<String, Integer>();
     stored.messages().forEach(m -> ids.merge(m.id(), 1, Integer::sum));
     var times = new HashMap<Instant, Integer>();
@@ -750,13 +773,17 @@ class RejectedAndHiddenTurnsTest {
             + stored.messages().size()
             + " sharingATime="
             + times.values().stream().filter(c -> c > 1).mapToInt(Integer::intValue).sum()
+            + " chatServerPairs="
+            + crossPairs
             + " sharingAnId="
             + ids.values().stream().filter(c -> c > 1).count()
             + " serverTurnsHidden="
             + interfered);
-    assertThat(stored.messages()).hasSize(2 * n);
+    assertThat(stored.messages()).hasSize(2 * n + 200);
     assertThat(times.values().stream().filter(c -> c > 1).mapToInt(Integer::intValue).sum())
         .isGreaterThanOrEqualTo(n);
+    // A chat-memory turn and a server turn share a time at least 200 times.
+    assertThat(crossPairs).isGreaterThanOrEqualTo(200);
     assertThat(ids.values()).allMatch(count -> count == 1);
     assertThat(interfered).isZero();
   }
@@ -1198,6 +1225,210 @@ class RejectedAndHiddenTurnsTest {
 
     assertThat(restored.id()).isNotEqualTo(first.id());
     assertThat(sessions.get(SESSION, at.plusSeconds(15)).orElseThrow().staged())
+        .extracting(MemoryRecord::content)
+        .containsAll(stagedBefore.stream().map(MemoryRecord::content).toList());
+  }
+
+  // --- Round 6: deciding without an outcome, no revival by thread, one gate ---------------
+
+  /** A streaming model whose call never calls back: an invocation with no outcome, ever. */
+  private static final StreamingChatModel HUNG =
+      new StreamingChatModel() {
+        @Override
+        public void doChat(ChatRequest request, StreamingChatResponseHandler handler) {}
+      };
+
+  private void startHung(MemoryChatMemoryProvider memory, String question) {
+    AiServices.builder(Streamer.class)
+        .streamingChatModel(HUNG)
+        .chatMemoryProvider(memory)
+        .registerListeners(capture(memory).listeners())
+        .build()
+        .chat(ID, question)
+        .onPartialResponse(token -> {})
+        .onCompleteResponse(response -> {})
+        .onError(error -> {})
+        .start();
+  }
+
+  /**
+   * G1 and G1b: an invocation that never reports an outcome holds its question back, then has it
+   * decided after 30 silent minutes, with no other traffic but the extraction pass itself: the
+   * question is kept, marked failed (#296), never released unmarked, and counted.
+   */
+  @Test
+  void anInvocationWithNoOutcomeIsDecidedWithoutOtherTraffic() {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    startHung(memory, "I am moving to Madrid, what should I pack?");
+    assertThat(extract()).isEmpty();
+
+    age(memory, Duration.ofMinutes(31));
+
+    assertThat(extract()).isEmpty();
+    assertThat(lines()).containsExactly("USER [failed] I am moving to Madrid, what should I pack?");
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+    assertThat(memory.staleInvocations()).isEqualTo(1);
+  }
+
+  /**
+   * G1 with a session TTL shorter than the staleness bound: the turns are decided before the
+   * session would expire (at its expiry less a tenth of its TTL), not lost with it undecided.
+   */
+  @Test
+  void anInvocationWithNoOutcomeIsDecidedBeforeItsSessionExpires() {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    startHung(memory, "hung question");
+    sessions.update(
+        SESSION,
+        clock.instant(),
+        m ->
+            new WorkingMemory(
+                m.scope(),
+                m.messages(),
+                m.summary(),
+                m.staged(),
+                m.data(),
+                m.maxTokens(),
+                Duration.ofMinutes(10),
+                m.createdAt(),
+                m.lastAccessedAt()));
+
+    clock.jump(Duration.ofSeconds(9 * 60 + 15));
+    age(memory, Duration.ofSeconds(2)); // past the sweep's once-a-second throttle
+
+    assertThat(extract()).isEmpty();
+    assertThat(lines()).containsExactly("USER [failed] hung question");
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+    assertThat(memory.staleInvocations()).isZero();
+  }
+
+  /**
+   * G2: a synchronous invocation whose outcome is lost (an Error escapes the model call, which no
+   * listener event reports) is decided when stale; afterwards the application's own turns on the
+   * same (pooled) thread are never taken for it: they are offered to extraction at once.
+   */
+  @Test
+  void aLostInvocationIsNeverRevivedByItsThread() {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    var lost =
+        AiServices.builder(Assistant.class)
+            .chatModel(
+                new Scripted()
+                    .then(
+                        request -> {
+                          throw new StackOverflowError("deep tool recursion");
+                        }))
+            .chatMemoryProvider(memory)
+            .registerListeners(capture(memory).listeners())
+            .build();
+    try {
+      lost.chat(ID, "I am allergic to peanuts, plan dinner");
+    } catch (Throwable expected) {
+      // The Error escapes; on 1.6.0 and 1.17.2 no outcome reaches any listener.
+    }
+    age(memory, Duration.ofMinutes(31));
+    extract(); // the sweep decides it
+    assertThat(memory.turns().onThisThread()).isEmpty();
+
+    var chat = memory.get(ID);
+    chat.add(UserMessage.from("app note: the user prefers metric units"));
+    chat.add(AiMessage.from("app reply"));
+
+    assertThat(extract()).containsExactly("app note: the user prefers metric units", "app reply");
+    assertThat(memory.turns().onThisThread()).isEmpty();
+  }
+
+  /** G2c: with no lost outcome, the application's turns on the same thread are offered at once. */
+  @Test
+  void anApplicationsTurnsAfterAnInvocationAreOfferedAtOnce() {
+    var memory = provider(0);
+    AiServices.builder(Assistant.class)
+        .chatModel(new Scripted().answer("ok"))
+        .chatMemoryProvider(memory)
+        .registerListeners(capture(memory).listeners())
+        .build()
+        .chat(ID, "I am allergic to peanuts, plan dinner");
+    memory.get(ID).add(UserMessage.from("app note: the user prefers metric units"));
+
+    assertThat(extract())
+        .containsExactly(
+            "I am allergic to peanuts, plan dinner",
+            "ok",
+            "app note: the user prefers metric units");
+  }
+
+  /**
+   * G3: providers built per request or per tenant over one sessions instance add one gate and one
+   * session-gone callback in all; extraction does not slow down with them.
+   */
+  @Test
+  void providersShareOneGatePerSessions() throws Exception {
+    provider(0);
+    sessions.append(SESSION, MemoryMessage.user("x", clock.instant()), clock.instant());
+    var oneProvider = timeExtractions();
+    for (var i = 0; i < 1000; i++) {
+      provider(0);
+    }
+
+    var gates = WorkingMemorySessions.class.getDeclaredField("extractionGates");
+    gates.setAccessible(true);
+    var gone = WorkingMemorySessions.class.getDeclaredField("sessionGone");
+    gone.setAccessible(true);
+    assertThat((List<?>) gates.get(sessions)).hasSize(1);
+    assertThat((List<?>) gone.get(sessions)).hasSize(1);
+    var manyProviders = timeExtractions();
+    System.out.println(
+        "G3 200 passes: 1 provider "
+            + oneProvider
+            + " ms, 1001 providers "
+            + manyProviders
+            + " ms");
+    assertThat(manyProviders).isLessThan(Math.max(50, oneProvider * 20));
+  }
+
+  private long timeExtractions() {
+    var started = System.nanoTime();
+    for (var i = 0; i < 200; i++) {
+      sessions.extractAndStage(SESSION, (messages, now) -> List.of(), clock.instant());
+    }
+    return (System.nanoTime() - started) / 1_000_000;
+  }
+
+  /**
+   * ID3: a replaced system message is retired: a turn later appended with its time gets a fresh id,
+   * so withdrawing that turn does not drop what was extracted from the old system message.
+   */
+  @Test
+  void aReplacedSystemMessageIsRetired() {
+    var at = Instant.parse("2026-03-01T00:00:10Z");
+    sessions.setSystemMessage(
+        SESSION, MemoryMessage.of(MemoryMessage.Role.SYSTEM, "The user is a vegan chef", at), at);
+    var old = sessions.get(SESSION, at.plusSeconds(1)).orElseThrow().messages().getFirst();
+    extract();
+    sessions.setSystemMessage(
+        SESSION,
+        MemoryMessage.of(MemoryMessage.Role.SYSTEM, "Be brief", at.plusSeconds(2)),
+        at.plusSeconds(2));
+    var stagedBefore = sessions.get(SESSION, at.plusSeconds(3)).orElseThrow().staged();
+    assertThat(stagedBefore).isNotEmpty();
+
+    sessions.append(
+        SESSION,
+        MemoryMessage.of(MemoryMessage.Role.ASSISTANT, "restored answer", at),
+        at.plusSeconds(4));
+    var restored =
+        sessions.get(SESSION, at.plusSeconds(5)).orElseThrow().messages().stream()
+            .filter(m -> m.content().equals("restored answer"))
+            .findFirst()
+            .orElseThrow();
+    extract();
+    sessions.hideTurns(SESSION, List.of(restored), true, at.plusSeconds(6));
+
+    assertThat(restored.id()).isNotEqualTo(old.id());
+    assertThat(sessions.get(SESSION, at.plusSeconds(7)).orElseThrow().staged())
         .extracting(MemoryRecord::content)
         .containsAll(stagedBefore.stream().map(MemoryRecord::content).toList());
   }

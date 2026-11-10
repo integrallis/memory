@@ -566,6 +566,14 @@ public final class ConversationCaptureListener {
     if (!settled.known()) {
       return false;
     }
+    if (settled.wasDecided() && completed) {
+      // Decided without an outcome (silent too long), it succeeded after all.
+      try {
+        memory.undecide(settled);
+      } catch (RuntimeException failure) {
+        failed(failure);
+      }
+    }
     if (!settled.hide().isEmpty()) {
       // The invocation cleared its view: what it did not add back is hidden now, at its outcome,
       // and not before, so no concurrent invocation saw the conversation without it.

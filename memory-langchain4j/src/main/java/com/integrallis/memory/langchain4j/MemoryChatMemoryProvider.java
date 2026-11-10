@@ -79,15 +79,90 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     this.clock = builder.clock;
     this.executor = builder.executor;
     this.maxMessages = builder.maxMessages;
-    // A session that leaves working memory (cleared, expired, erased) takes its views with it, so
-    // no message text outlives it here.
-    sessions.onSessionGone(this::forget);
-    // What is kept for a turn goes with the turn when compaction folds it.
-    sessions.registerTurnData(ToolCalls.PREFIX);
-    sessions.registerTurnData(ContentParts.PREFIX);
-    // An invocation's turns wait for its outcome (or its guardrail's acceptance) before extraction
-    // is offered them: LangChain4j stores an answer before its output guardrails judge it.
-    sessions.addExtractionGate((scope, turn) -> !turns.isPending(scope, turn));
+    // One gate and one session-gone callback per sessions instance, consulting live providers
+    // weakly (SessionProviders): a session that leaves working memory takes its views with it;
+    // what is kept for a turn goes with it when compaction folds it; an invocation's turns wait for
+    // its outcome (or its guardrails' acceptance) before extraction is offered them, because
+    // LangChain4j stores an answer before its output guardrails judge it.
+    SessionProviders.register(this, sessions);
+  }
+
+  private final AtomicLong decided = new AtomicLong();
+  private volatile long lastSweep = Long.MIN_VALUE;
+  private static final long SWEEP_EVERY_NANOS = 1_000_000_000L;
+
+  /**
+   * Decides the turns of invocations that will not report an outcome (owner decision of #296: an
+   * unanswered question is kept, marked failed): an invocation silent for {@code
+   * InvocationTurns.STALE_AFTER} (30 minutes), or whose session would otherwise expire first (at
+   * its expiry less a margin of a tenth of its TTL, at most five minutes), has its question marked
+   * failed and the turns it added hidden and withdrawn, and is counted ({@link
+   * #decidedWithoutOutcome()}). A success reported later undoes it. Runs at every extraction gate
+   * check and every chat-memory operation, at most once a second; no other invocation needs to
+   * start. Called holding no session lock.
+   */
+  void sweep() {
+    var now = turns.now();
+    if (lastSweep != Long.MIN_VALUE && now - lastSweep < SWEEP_EVERY_NANOS) {
+      return;
+    }
+    lastSweep = now;
+    var expiring = new java.util.HashSet<MemoryScope>();
+    var at = clock.instant();
+    for (var scope : turns.undecidedScopes()) {
+      var session = sessions.get(scope, at).orElse(null);
+      if (session != null) {
+        var margin = session.ttl().dividedBy(10);
+        if (margin.compareTo(java.time.Duration.ofMinutes(5)) > 0) {
+          margin = java.time.Duration.ofMinutes(5);
+        }
+        var deadline = session.lastAccessedAt().plus(session.ttl()).minus(margin);
+        if (!at.isBefore(deadline)) {
+          expiring.add(scope);
+        }
+      }
+    }
+    for (var decision : turns.due(expiring::contains)) {
+      try {
+        sessions.markTurnFailed(decision.scope(), decision.question(), at);
+        var views = existingView(decision.scope());
+        if (views != null) {
+          views.hid();
+        }
+        sessions.hideTurns(decision.scope(), decision.added(), true, at);
+        decided.incrementAndGet();
+      } catch (RuntimeException failure) {
+        LOG.log(
+            System.Logger.Level.WARNING,
+            "could not decide the turns of an invocation without an outcome (#349)",
+            failure);
+      }
+    }
+  }
+
+  /**
+   * An invocation whose turns were decided without an outcome succeeded after all: its question is
+   * unmarked, and the turns the decision hid are shown again, except those hidden for their own
+   * reasons (a rejected answer, a clear).
+   */
+  void undecide(InvocationTurns.Settled settled) {
+    var at = clock.instant();
+    if (settled.turn() != null) {
+      sessions.unmarkTurnFailed(settled.scope(), settled.turn(), at);
+    }
+    for (var turn : settled.decided()) {
+      if (turn != settled.turn() && settled.hide().stream().noneMatch(turn::isSameTurnAs)) {
+        sessions.showTurn(settled.scope(), turn, at);
+      }
+    }
+  }
+
+  /**
+   * How many invocations had their turns decided without an outcome: silent for 30 minutes, or
+   * about to lose their session (their question marked failed, their answers hidden).
+   */
+  public long decidedWithoutOutcome() {
+    return decided.get();
   }
 
   public static Builder builder() {

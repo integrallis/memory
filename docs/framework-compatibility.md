@@ -18,9 +18,9 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
 | `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 124 tests, 14 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 129 tests, 3 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 165 tests (both capture modes) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 130 tests, 14 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 137 tests, 3 skipped (per-event capture) |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 173 tests (both capture modes) |
 
 On the two older LangChain4j lines one test is skipped: it exercises an asynchronous AI service,
 which only the newest line in the matrix offers. On the oldest line two more are skipped, the
@@ -144,7 +144,12 @@ summary; memory-server's session response marks it `hidden`.
   taken for it if its outcome never comes. An invocation silent for 30 minutes (no event, add or
   read for it) is settled as stale (`staleInvocations()`): taken off its threads and unpinned,
   its identity kept for two hours, so a late guardrail event or outcome is still handled as its
-  own.
+  own. Only an event carrying its id revives it, never a thread's activity.
+- **No outcome.** An invocation's turns are decided without an outcome at the earlier of 30 silent
+  minutes and its session's expiry less a margin, by one rule in every capture mode: its question
+  is marked failed and its answers hidden, never released unmarked (`decidedWithoutOutcome()`); a
+  late success undoes it. This covers a stream the user cancelled on 1.17.2, which reports no
+  cancellation; 1.23.0 reports one, with the same result.
 - **Extraction lags one exchange.** The turns an invocation adds are offered to extraction only
   after its outcome, or, for an answer, once its output guardrails accept it, because LangChain4j
   stores an answer before its guardrails judge it. Turns no invocation owns (an asynchronous

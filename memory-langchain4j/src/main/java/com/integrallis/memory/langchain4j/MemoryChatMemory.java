@@ -183,6 +183,7 @@ public final class MemoryChatMemory implements ChatMemory {
   @Override
   public void add(ChatMessage message) {
     Objects.requireNonNull(message, "message");
+    provider.sweep();
     locked(() -> addLocked(message));
   }
 
@@ -406,6 +407,7 @@ public final class MemoryChatMemory implements ChatMemory {
 
   @Override
   public List<ChatMessage> messages() {
+    provider.sweep();
     return locked(this::read);
   }
 
@@ -566,6 +568,7 @@ public final class MemoryChatMemory implements ChatMemory {
    */
   @Override
   public void clear() {
+    provider.sweep();
     locked(
         () -> {
           var entry = turns().innermost(scope);
@@ -597,6 +600,7 @@ public final class MemoryChatMemory implements ChatMemory {
    */
   public void set(Iterable<ChatMessage> messages) {
     Objects.requireNonNull(messages, "messages");
+    provider.sweep();
     var incoming = new ArrayList<ChatMessage>();
     messages.forEach(incoming::add);
     locked(() -> setLocked(incoming));
