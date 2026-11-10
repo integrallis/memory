@@ -254,8 +254,9 @@ public final class OkfImport {
       metadata.put(StaleAfter.KEY, staleAfter.get());
     } else if (keep(metadata, homeless, "stale_after", concept.staleAfter())) {
       homeless.add(
-          "stale_after (not carried as lifecycle: neither an ISO 8601 datetime with an offset nor"
-              + " a YYYY-MM-DD date)");
+          "stale_after (not carried as lifecycle: "
+              + StaleAfter.problem(concept.staleAfter()).orElse("unreadable")
+              + ")");
     }
     keep(metadata, homeless, "code_refs", String.join(",", concept.codeRefs()));
     keep(metadata, homeless, "links", String.join(",", concept.links()));

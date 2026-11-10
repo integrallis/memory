@@ -201,7 +201,11 @@ public final class OkfValidator {
         var modified = s.getOrDefault("last_modified", "");
         if (!modified.isEmpty() && StaleAfter.parse(modified).isEmpty()) {
           warnings.add(
-              at + ": sources[" + i + "].last_modified '" + modified + "' " + NOT_A_TIMESTAMP);
+              at
+                  + ": sources["
+                  + i
+                  + "].last_modified "
+                  + StaleAfter.problem(modified).orElse(NOT_A_TIMESTAMP));
         }
       }
       if (!sourceIds.isEmpty()) {
@@ -268,7 +272,8 @@ public final class OkfValidator {
       if (!c.staleAfter().isEmpty()) {
         var due = StaleAfter.parse(c.staleAfter());
         if (due.isEmpty()) {
-          warnings.add(at + ": stale_after '" + c.staleAfter() + "' " + NOT_A_TIMESTAMP);
+          warnings.add(
+              at + ": stale_after " + StaleAfter.problem(c.staleAfter()).orElse(NOT_A_TIMESTAMP));
         } else if (!now.isBefore(due.get())) {
           warnings.add(
               at + ": concept is stale (stale_after " + c.staleAfter() + " <= " + now + ")");

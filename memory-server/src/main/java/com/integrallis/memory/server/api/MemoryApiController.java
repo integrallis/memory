@@ -1174,7 +1174,7 @@ public class MemoryApiController {
                       new IllegalArgumentException(
                           "staleAfter must be an ISO 8601 datetime with an offset or a YYYY-MM-DD"
                               + " date: "
-                              + request.staleAfter()));
+                              + StaleAfter.problem(request.staleAfter()).orElse("")));
       metadata.put(StaleAfter.KEY, declared);
     }
   }

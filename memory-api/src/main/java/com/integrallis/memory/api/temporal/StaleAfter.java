@@ -16,10 +16,6 @@
 package com.integrallis.memory.api.temporal;
 
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -33,10 +29,11 @@ import java.util.Optional;
  * stale_after} "an absolute instant", an ISO 8601 datetime with an explicit offset, and a concept
  * stale when {@code now >= stale_after}. okf-agent-memory (at {@code d0139dc}), and the v0.2 text
  * before {@code 62432a0}, wrote a {@code YYYY-MM-DD} date and read it as stale when {@code today >=
- * stale_after}. Both are read (#367): a datetime is its instant, and a date is the start of that
- * date, UTC, which is when {@code today >= date} first holds. A datetime without an offset is not
- * read: the spec requires one, and assuming UTC would move the instant by however far the author
- * was from UTC.
+ * stale_after}. Both are read (#367), through {@link Iso8601}: a datetime is its instant, in any
+ * ISO 8601 spelling (extended or basic format, {@code Z}, {@code ±hh:mm}, {@code ±hhmm} or {@code
+ * ±hh}), and a date is the start of that date, UTC, which is when {@code today >= date} first
+ * holds. A datetime without an offset, or naming a leap second, is not read, and {@link #problem}
+ * says why.
  *
  * <p><b>Stored as written.</b> The metadata keeps the author's text ({@link #declared(String)}
  * strips surrounding space and nothing else), so {@code 2026-12-31T00:00:00+00:00} is not rewritten
@@ -71,16 +68,28 @@ public final class StaleAfter {
     if (declared == null || declared.isBlank()) {
       return Optional.empty();
     }
-    var text = declared.strip();
     try {
-      return Optional.of(LocalDate.parse(text).atStartOfDay(ZoneOffset.UTC).toInstant());
-    } catch (DateTimeParseException notADate) {
-      // The spec's own form, below.
+      return Optional.of(Iso8601.parse(declared));
+    } catch (Iso8601.Unreadable unreadable) {
+      return Optional.empty();
+    }
+  }
+
+  /**
+   * Why one declared value cannot be read, for a caller that must say so (an import report, a
+   * validator finding, a refused request).
+   *
+   * @return the reason, or empty when the value is absent or readable
+   */
+  public static Optional<String> problem(String declared) {
+    if (declared == null || declared.isBlank()) {
+      return Optional.empty();
     }
     try {
-      return Optional.of(OffsetDateTime.parse(text).toInstant());
-    } catch (DateTimeParseException unreadable) {
+      Iso8601.parse(declared);
       return Optional.empty();
+    } catch (Iso8601.Unreadable unreadable) {
+      return Optional.of(unreadable.getMessage());
     }
   }
 
