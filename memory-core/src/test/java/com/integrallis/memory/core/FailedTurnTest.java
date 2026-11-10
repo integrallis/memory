@@ -315,4 +315,142 @@ class FailedTurnTest {
             "USER Book me to Porto.",
             "ASSISTANT Booked.");
   }
+
+  /**
+   * #349: a history window never carries a failed turn, so a message in it with a failed turn's
+   * words is the question asked again, a new turn. Matching it to the failed copy (#302's role and
+   * content matching) would keep the new question marked failed, out of every later window.
+   */
+  @Test
+  void aWindowAskingAFailedQuestionAgainCarriesANewTurnNotTheFailedOne() {
+    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T1).markFailed(), T1);
+
+    var window = new ArrayList<>(sessions.get(SESSION, T1).orElseThrow().contextMessages());
+    window.add(MemoryMessage.user("I moved to Lisbon.", T2));
+    sessions.replaceMessages(SESSION, window, T2);
+
+    assertThat(transcript())
+        .containsExactly("USER [failed] I moved to Lisbon.", "USER I moved to Lisbon.");
+    assertThat(sessions.get(SESSION, T2).orElseThrow().contextMessages())
+        .extracting(MemoryMessage::content)
+        .containsExactly("I moved to Lisbon.");
+  }
+
+  /**
+   * #349 review: a window is the stored conversation's tail plus what was added, so it is aligned
+   * with the tail. A trailing question with the words of an older one is a new turn, not that older
+   * one found again further back.
+   */
+  @Test
+  void aRepeatedQuestionAtTheEndOfAWindowIsANewTurnNotAnOlderCopy() {
+    sessions.append(SESSION, MemoryMessage.user("continue", T0), T0);
+    sessions.append(SESSION, MemoryMessage.assistant("one", T0), T0);
+    sessions.append(SESSION, MemoryMessage.user("continue", T1), T1);
+    sessions.append(SESSION, MemoryMessage.assistant("two", T1), T1);
+
+    var window = new ArrayList<>(sessions.get(SESSION, T2).orElseThrow().contextMessages());
+    window.removeFirst();
+    window.add(MemoryMessage.user("continue", T2));
+    var saved = sessions.replaceMessages(SESSION, window, T2);
+
+    assertThat(saved.contextMessages())
+        .extracting(m -> m.content() + "@" + m.createdAt().getEpochSecond() % 10)
+        .containsExactly("one@0", "continue@1", "two@1", "continue@2");
+  }
+
+  /**
+   * A system message kept first while older turns leave the window: failed turns stay after it, in
+   * their own order, wherever the turns between them went.
+   */
+  @Test
+  void failedTurnsStayAfterAKeptSystemMessageInTheirOwnOrder() {
+    sessions.append(SESSION, MemoryMessage.of(MemoryMessage.Role.SYSTEM, "S", T0), T0);
+    sessions.append(SESSION, MemoryMessage.user("F0", T0).markFailed(), T0);
+    sessions.append(SESSION, MemoryMessage.user("U1", T1), T1);
+    sessions.append(SESSION, MemoryMessage.assistant("A1", T1), T1);
+    sessions.append(SESSION, MemoryMessage.user("F1", T1).markFailed(), T1);
+    sessions.append(SESSION, MemoryMessage.user("U2", T2), T2);
+    sessions.append(SESSION, MemoryMessage.assistant("A2", T2), T2);
+
+    var context = sessions.get(SESSION, T2).orElseThrow().contextMessages();
+    var window = new ArrayList<MemoryMessage>();
+    window.add(context.get(0));
+    window.add(context.get(3));
+    window.add(context.get(4));
+    window.add(MemoryMessage.user("U3", T3));
+    sessions.replaceMessages(SESSION, window, T3);
+
+    assertThat(transcript())
+        .containsExactly(
+            "SYSTEM S",
+            "USER [failed] F0",
+            "USER [failed] F1",
+            "USER U2",
+            "ASSISTANT A2",
+            "USER U3");
+  }
+
+  /** Turns written in one instant keep their order: a failed turn goes back where it was. */
+  @Test
+  void aFailedTurnKeepsItsPlaceAmongTurnsWrittenInTheSameInstant() {
+    sessions.append(SESSION, MemoryMessage.user("Hi.", T1), T1);
+    sessions.append(SESSION, MemoryMessage.assistant("Hello.", T1), T1);
+    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T1).markFailed(), T1);
+
+    var window = new ArrayList<>(sessions.get(SESSION, T1).orElseThrow().contextMessages());
+    window.add(MemoryMessage.user("I moved to Lisbon.", T1));
+    window.add(MemoryMessage.assistant("Noted.", T1));
+    sessions.replaceMessages(SESSION, window, T1);
+    window.removeFirst();
+    window.removeFirst();
+    sessions.replaceMessages(SESSION, window, T1);
+
+    assertThat(transcript())
+        .containsExactly(
+            "USER [failed] I moved to Lisbon.", "USER I moved to Lisbon.", "ASSISTANT Noted.");
+  }
+
+  /**
+   * #349 (mutant M7): a save that brings a new system message is a framework putting that message
+   * first, not adding a question, so a claim that its last message is new is ignored: the question
+   * already stored stays the stored turn.
+   */
+  @Test
+  void aSaveBringingANewSystemMessageIgnoresTheClaimThatItsLastMessageIsNew() {
+    sessions.append(
+        SESSION, MemoryMessage.of(MemoryMessage.Role.SYSTEM, "Today is Monday.", T1), T1);
+    sessions.append(SESSION, MemoryMessage.user("continue", T1), T1);
+
+    var window =
+        List.of(
+            MemoryMessage.of(MemoryMessage.Role.SYSTEM, "Today is Tuesday.", T2),
+            MemoryMessage.user("continue", T2));
+    var saved = sessions.replaceMessages(SESSION, window, T2, true);
+
+    assertThat(saved.contextMessages().getLast().createdAt()).isEqualTo(T1);
+  }
+
+  /**
+   * #349 (mutant M10): a stored tool turn comes back to the framework as an assistant message with
+   * its text; saved back, it is the stored turn, consumed mark and role kept, not a new one offered
+   * to extraction again.
+   */
+  @Test
+  void aToolTurnHandedBackAsAnAssistantMessageIsTheStoredTurn() {
+    sessions.append(SESSION, MemoryMessage.user("What's the weather?", T1), T1);
+    sessions.append(SESSION, MemoryMessage.of(MemoryMessage.Role.TOOL, "weather: sunny", T1), T1);
+    extract(T1);
+
+    sessions.replaceMessages(
+        SESSION,
+        List.of(
+            MemoryMessage.user("What's the weather?", T2),
+            MemoryMessage.assistant("weather: sunny", T2),
+            MemoryMessage.user("Thanks.", T2)),
+        T2);
+
+    assertThat(transcript())
+        .containsExactly("USER What's the weather?", "TOOL weather: sunny", "USER Thanks.");
+    assertThat(extract(T2)).containsExactly("Thanks.");
+  }
 }
