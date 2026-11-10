@@ -10,8 +10,9 @@
 # every 10 s, so a split whose threads did not take effect shows it.
 set -uo pipefail
 cd /root/work
-SPLITS=${SPLITS:-"16x1 8x2 4x4 2x8"}
-PILOT_MINUTES=${PILOT_MINUTES:-3.5}
+SPLITS=${SPLITS:-"8x1 4x2 2x4"}
+PILOT_MINUTES=${PILOT_MINUTES:-5}
+CAPPED=${CAPPED:-4x2}
 SEED=${SEED:-20261110}
 SLICE=${SLICE:-20000}
 JAVA=/opt/jdk/bin/java
@@ -47,6 +48,6 @@ done
 # The embedder is vectors-core's Panama path, whose vector width follows the CPU (256 bits on the
 # AVX2 laptop). If the box offers 512, summation order can differ; this run caps it at the laptop's
 # width so the identity check can tell a width effect from anything else.
-job 4 4 out/held-4x4-maxbits256 data/check-held.tsv -Dvectors.maxBits=256
+job "${CAPPED%x*}" "${CAPPED#*x}" "out/held-$CAPPED-maxbits256" data/check-held.tsv -Dvectors.maxBits=256
 kill $sampler
 echo "$(date -u +%FT%TZ) PILOT DONE"
