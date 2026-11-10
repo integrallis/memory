@@ -128,8 +128,16 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     generation directory above the one vectors served with vectors' own validation (manifest
     self-checksum, generation number, and each payload's length and CRC-32).
     - **All readable:** that is a crash between vectors' rename of `gen-N` and its `CURRENT`
-      write, not damage. `CURRENT` is removed and vectors' recovery serves the newest valid
-      generation. Nothing is discarded (`vectors.unpublishedGenerationsAdopted` on `/config`).
+      write, not damage. `CURRENT` is pointed at the newest one with vectors' atomic pointer
+      write, and nothing is discarded (`vectors.unpublishedGenerationsAdopted` on `/config`). If
+      vectors then cannot load it (its checksums pass but its contents do not parse), the
+      unpublished generations are discarded as damage, `CURRENT` goes back to the generation that
+      loaded, and that is served; if even that fails, everything is discarded and rebuilt.
+    - **No generation readable at all,** `gen-0` included: decided before vectors opens, because
+      vectors' empty bootstrap over a damaged `gen-0` failed every open ("generation directory
+      already exists"). Discarded and rebuilt as below.
+    - **A manifest of another format version** is never treated as damage: vectors refuses it with
+      its migration message, and nothing is deleted.
     - **Any unreadable:** the collection is discarded and rebuilt from the document store, the
       readable generation vectors chose included, because a walked-back generation can still hold
       forgotten or erased records. No record text is kept: a JSON report of manifest numbers,

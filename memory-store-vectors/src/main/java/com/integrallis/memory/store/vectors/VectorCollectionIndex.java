@@ -378,36 +378,54 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   /**
-   * Opens the collection under {@code storageRoot}, handling the two states in which generation
-   * directories sit above the one vectors chose to serve.
+   * Opens the collection under {@code storageRoot}, never serving it silently empty over damage and
+   * never leaving it unopenable.
    *
    * <p>vectors' recovery serves the generation {@code CURRENT} names when that one passes its
    * checksums, otherwise the newest generation that does, and bootstraps an empty {@code gen-0}
    * when none does (vectors-db 0.1.32 {@code GenerationDirectory.recover}, {@code
-   * GenerationDirectory.java:563-651}). Its next commit is numbered one above what it served, so
-   * any directory above that is a collision waiting to happen ("Failed to write generation N").
-   * Each one is checked with vectors' own validation ({@link #readable}) and the two cases are kept
-   * apart:
+   * GenerationDirectory.java:563-651}). Each generation is checked with vectors' own validation
+   * ({@link #readable}) and four cases are kept apart:
    *
    * <ul>
-   *   <li><b>Every one readable: a crash between steps, not damage.</b> vectors renames {@code
-   *       gen-N} into place and only then rewrites {@code CURRENT} ({@code
+   *   <li><b>No generation readable: damage, decided before vectors opens.</b> vectors would
+   *       bootstrap an empty {@code gen-0}: over a damaged {@code gen-0} that throws "generation
+   *       directory already exists" on every open, and with {@code gen-0} pruned it opens silently
+   *       empty and later commits collide with the damaged directories. Instead the collection is
+   *       discarded ({@link #discard}) and opened fresh.
+   *   <li><b>Unreadable generations above the one served: damage.</b> The whole collection is
+   *       discarded and opened fresh, the readable generation vectors walked back to included: it
+   *       is behind the document store and can hold records forgotten or erased since. memory's
+   *       server and CLI then re-embed every record the index lacks.
+   *   <li><b>Readable generations above the one served: a crash between steps, not damage.</b>
+   *       vectors renames {@code gen-N} into place and only then rewrites {@code CURRENT} ({@code
    *       GenerationDirectory.writeGeneration}, {@code GenerationDirectory.java:384-388}), so a
-   *       crash or a failed pointer write leaves a valid {@code gen-N} above a valid {@code
-   *       CURRENT}, and vectors keeps serving {@code N-1}. Nothing is discarded: {@code CURRENT} is
-   *       removed and the collection reopened, and vectors' own descending scan takes the newest
-   *       valid generation and rewrites the pointer ({@code GenerationDirectory.java:613-622}).
-   *   <li><b>Any one unreadable: damage.</b> The collection is discarded and rebuilt from the
-   *       document store. Every generation goes, the readable one vectors chose included: a
-   *       walked-back generation is behind the document store and can hold records forgotten or
-   *       erased since. Nothing with content is kept ({@link #discard}): a report of manifest
-   *       fields, sizes and checksums is written beside the collection, the directories are
-   *       deleted, a WARNING is logged and {@link #diagnostics} says so. memory's server and CLI
-   *       then re-embed every record the index lacks.
+   *       crash leaves a valid {@code gen-N} above a valid {@code CURRENT}, which vectors keeps
+   *       serving. {@code CURRENT} is pointed at the newest one with vectors' own atomic {@code
+   *       GenerationDirectory.writeCurrentAtomic}, in one step, so a crash here leaves the store
+   *       either as it was or adopted, and the collection is reopened. If vectors then cannot load
+   *       it (its checksums pass but its contents do not parse), the unpublished generations are
+   *       discarded as damage, {@code CURRENT} goes back to the generation that loaded, and that is
+   *       reopened; if even that fails, everything is discarded and opened fresh.
+   *   <li><b>A manifest of another format version</b> is not damage: it is a collection a different
+   *       build of vectors wrote, and vectors refuses it with a message saying how to migrate. It
+   *       is never discarded here.
    * </ul>
+   *
+   * <p>A failure of the first open for any other reason (an I/O error, a permission) propagates
+   * unchanged rather than being taken for damage, so it can never cost the data.
    */
   private static Opening openPersistent(Path storageRoot, int dimension, EmbeddingRecipe recipe) {
     finishInterruptedDiscard(storageRoot);
+    var onDisk = generationsOnDisk(storageRoot).stream().sorted().toList();
+    if (!onDisk.isEmpty()
+        && !foreignFormat(storageRoot, onDisk)
+        && onDisk.stream()
+            .allMatch(n -> readable(generationDirectory(storageRoot, n), n) != null)) {
+      var report = discard(storageRoot, -1, onDisk, true, null);
+      warnDiscarded(storageRoot, onDisk, report);
+      return new Opening(build(storageRoot, dimension, recipe), report);
+    }
     var collection = build(storageRoot, dimension, recipe);
     var current = collection.generationNumber();
     var above = generationsOnDisk(storageRoot).stream().filter(n -> n > current).sorted().toList();
@@ -416,15 +434,18 @@ public final class VectorCollectionIndex implements VectorIndex {
     }
     var unreadable =
         above.stream()
-            .filter(n -> readable(storageRoot.resolve(FileFormat.generationDirName(n)), n) != null)
+            .filter(n -> readable(generationDirectory(storageRoot, n), n) != null)
             .toList();
     collection.close();
-    if (unreadable.isEmpty()) {
-      try {
-        Files.deleteIfExists(storageRoot.resolve(FileFormat.CURRENT_FILE));
-      } catch (IOException e) {
-        throw new UncheckedIOException("cannot reset CURRENT under " + storageRoot, e);
-      }
+    if (!unreadable.isEmpty()) {
+      var all = generationsOnDisk(storageRoot).stream().sorted().toList();
+      var report = discard(storageRoot, current, all, true, null);
+      warnDiscarded(storageRoot, unreadable, report);
+      return new Opening(build(storageRoot, dimension, recipe), report);
+    }
+    writeCurrent(storageRoot, above.getLast());
+    try {
+      var adopted = build(storageRoot, dimension, recipe);
       LOG.log(
           System.Logger.Level.INFO,
           "vectors collection at "
@@ -433,23 +454,90 @@ public final class VectorCollectionIndex implements VectorIndex {
               + above
               + " were written but never published (CURRENT named "
               + current
-              + "); handed back to vectors' recovery, which serves the newest valid one");
-      var reopened = build(storageRoot, dimension, recipe);
-      return new Opening(reopened, new OpenReport(0, 0, null, above.size()));
+              + "); CURRENT now names "
+              + above.getLast());
+      return new Opening(adopted, new OpenReport(0, 0, null, above.size()));
+    } catch (RuntimeException unloadable) {
+      var report =
+          discard(
+              storageRoot,
+              current,
+              above,
+              false,
+              "passes its checksums but vectors could not load it: "
+                  + unloadable.getClass().getSimpleName());
+      writeCurrent(storageRoot, current);
+      warnDiscarded(storageRoot, above, report);
+      try {
+        return new Opening(build(storageRoot, dimension, recipe), report);
+      } catch (RuntimeException alsoUnloadable) {
+        var all = generationsOnDisk(storageRoot).stream().sorted().toList();
+        var everything =
+            discard(
+                storageRoot,
+                current,
+                all,
+                true,
+                "vectors could not load it: " + alsoUnloadable.getClass().getSimpleName());
+        warnDiscarded(storageRoot, all, everything);
+        return new Opening(build(storageRoot, dimension, recipe), report.then(everything));
+      }
     }
-    var report = discard(storageRoot, current, above);
+  }
+
+  private static Path generationDirectory(Path storageRoot, long number) {
+    return storageRoot.resolve(FileFormat.generationDirName(number));
+  }
+
+  private static void writeCurrent(Path storageRoot, long number) {
+    try {
+      com.integrallis.vectors.db.storage.GenerationDirectory.writeCurrentAtomic(
+          storageRoot, number);
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot point CURRENT at generation " + number, e);
+    }
+  }
+
+  private static void warnDiscarded(Path storageRoot, List<Long> damaged, OpenReport report) {
     LOG.log(
         System.Logger.Level.WARNING,
         "vectors collection at "
             + storageRoot
             + ": generation(s) "
-            + unreadable
-            + " fail vectors' manifest or checksum validation. The collection was discarded ("
+            + damaged
+            + " fail vectors' validation or cannot be loaded. "
             + report.discarded()
-            + " generation directories deleted, nothing kept) and reopened EMPTY; memory re-embeds"
-            + " every record from the document store. Non-content report: "
+            + " generation directories were deleted, nothing with content kept; whatever they held"
+            + " is re-embedded from the document store. Non-content report: "
             + report.damageReport());
-    return new Opening(build(storageRoot, dimension, recipe), report);
+  }
+
+  /**
+   * Whether any generation's manifest carries vectors' magic with another format version: a
+   * collection a different vectors build wrote, which vectors refuses with its own migration
+   * message and which must never be discarded as damage. Read as vectors' own {@code
+   * GenerationDirectory.peekManifestVersion} reads it (vectors-db 0.1.32 {@code
+   * GenerationDirectory.java:741-763}): the little-endian magic, then the version word.
+   */
+  private static boolean foreignFormat(Path storageRoot, List<Long> generations) {
+    for (var number : generations) {
+      var manifest = generationDirectory(storageRoot, number).resolve(FileFormat.MANIFEST_FILE);
+      try (var channel =
+          java.nio.channels.FileChannel.open(manifest, java.nio.file.StandardOpenOption.READ)) {
+        var head = java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        if (channel.read(head) < 8) {
+          continue;
+        }
+        head.flip();
+        if (head.getInt() == FileFormat.MAGIC_MANIFEST
+            && head.getInt() != FileFormat.VERSION_MANIFEST) {
+          return true;
+        }
+      } catch (IOException unreadable) {
+        // a missing or unreadable manifest is damage, not a foreign format
+      }
+    }
+    return false;
   }
 
   /**
@@ -519,7 +607,9 @@ public final class VectorCollectionIndex implements VectorIndex {
   private static final String DISCARDING = "discarding";
 
   /**
-   * Discards every generation under {@code storageRoot}, keeping no content.
+   * Discards {@code generations} under {@code storageRoot}, and {@code CURRENT} too when {@code
+   * withPointer}, keeping no content. {@code note} explains a generation that passes validation but
+   * is discarded anyway (vectors could not load it).
    *
    * <p><b>Nothing with content survives.</b> {@code metadata.bin} carries every document's text and
    * segment key, so keeping damaged directories "for diagnosis" would leave record text that no
@@ -529,13 +619,14 @@ public final class VectorCollectionIndex implements VectorIndex {
    * creation time) and each file's size. No text, id or metadata value.
    *
    * <p><b>Crash-safe.</b> The report is written first (temp file, then atomic rename). The
-   * directories and {@code CURRENT} are then moved out of the collection into {@code
+   * directories (and {@code CURRENT}, when asked) are then moved out of the collection into {@code
    * <root>-damage/discarding/} (a rename each, same file system) and that directory is deleted. A
    * crash at any point leaves either the collection untouched or the staging directory, which
    * {@link #finishInterruptedDiscard} deletes at the next open, before vectors reads anything.
    */
-  private static OpenReport discard(Path storageRoot, long served, List<Long> above) {
-    var all = generationsOnDisk(storageRoot).stream().sorted().toList();
+  private static OpenReport discard(
+      Path storageRoot, long served, List<Long> generations, boolean withPointer, String note) {
+    var all = generations;
     var damage = damageDirectory(storageRoot);
     var stamp =
         java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
@@ -550,8 +641,8 @@ public final class VectorCollectionIndex implements VectorIndex {
         .append(jsonEscape(storageRoot.toString()))
         .append("\",\n  \"servedGeneration\": ")
         .append(served)
-        .append(",\n  \"generationsAboveServed\": ")
-        .append(above)
+        .append(",\n  \"generationsDiscarded\": ")
+        .append(generations)
         .append(",\n  \"generations\": [");
     for (var i = 0; i < all.size(); i++) {
       var number = all.get(i);
@@ -563,7 +654,10 @@ public final class VectorCollectionIndex implements VectorIndex {
           .append(", \"valid\": ")
           .append(why == null)
           .append(", \"problem\": ")
-          .append(why == null ? "null" : "\"" + jsonEscape(why) + "\"");
+          .append(
+              why != null
+                  ? "\"" + jsonEscape(why) + "\""
+                  : note != null ? "\"" + jsonEscape(note) + "\"" : "null");
       try {
         var manifest = Manifest.readFrom(directory.resolve(FileFormat.MANIFEST_FILE));
         json.append(", \"manifest\": {\"dimension\": ")
@@ -621,7 +715,7 @@ public final class VectorCollectionIndex implements VectorIndex {
         discarded++;
       }
       var pointer = storageRoot.resolve(FileFormat.CURRENT_FILE);
-      if (Files.exists(pointer)) {
+      if (withPointer && Files.exists(pointer)) {
         Files.move(pointer, staging.resolve(FileFormat.CURRENT_FILE));
       }
       deleteRecursively(staging);
@@ -697,6 +791,9 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   private static List<Long> generationsOnDisk(Path storageRoot) {
+    if (!Files.isDirectory(storageRoot)) {
+      return List.of(); // a store vectors has not created yet
+    }
     try {
       return com.integrallis.vectors.db.storage.GenerationDirectory.listGenerationDirectories(
           storageRoot);
