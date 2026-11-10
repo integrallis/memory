@@ -1305,9 +1305,10 @@ class RejectedAndHiddenTurnsTest {
   }
 
   /**
-   * G2: a synchronous invocation whose outcome is lost (an Error escapes the model call, which no
-   * listener event reports) is decided when stale; afterwards the application's own turns on the
-   * same (pooled) thread are never taken for it: they are offered to extraction at once.
+   * G2 and finding 4: a synchronous invocation whose outcome is lost (an Error escapes the model
+   * call, which no listener event reports) is decided when stale: its question is marked failed and
+   * nothing else. The application's own turns on the same (pooled) thread, before the decision and
+   * after it, are never hidden and never held after it: they are offered to extraction.
    */
   @Test
   void aLostInvocationIsNeverRevivedByItsThread() {
@@ -1329,16 +1330,23 @@ class RejectedAndHiddenTurnsTest {
     } catch (Throwable expected) {
       // The Error escapes; on 1.6.0 and 1.17.2 no outcome reaches any listener.
     }
-    age(memory, Duration.ofMinutes(31));
-    extract(); // the sweep decides it
-    assertThat(memory.turns().onThisThread()).isEmpty();
-
     var chat = memory.get(ID);
+    chat.add(AiMessage.from("app reply before the decision"));
+    age(memory, Duration.ofMinutes(31));
+    // The sweep decides it, and the turn it held is released to this very pass; the question never.
+    assertThat(extract()).containsExactly("app reply before the decision");
+
     chat.add(UserMessage.from("app note: the user prefers metric units"));
     chat.add(AiMessage.from("app reply"));
 
     assertThat(extract()).containsExactly("app note: the user prefers metric units", "app reply");
-    assertThat(memory.turns().onThisThread()).isEmpty();
+    assertThat(lines())
+        .containsExactly(
+            "USER [failed] I am allergic to peanuts, plan dinner",
+            "ASSISTANT app reply before the decision",
+            "USER app note: the user prefers metric units",
+            "ASSISTANT app reply");
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
   }
 
   /** G2c: with no lost outcome, the application's turns on the same thread are offered at once. */
@@ -1362,39 +1370,301 @@ class RejectedAndHiddenTurnsTest {
 
   /**
    * G3: providers built per request or per tenant over one sessions instance add one gate and one
-   * session-gone callback in all; extraction does not slow down with them.
+   * session-gone callback in all; with 1,001 providers held, extraction passes that consult the
+   * gate (the turns stay unconsumed: the extractor fails each pass) stay as fast.
    */
   @Test
   void providersShareOneGatePerSessions() throws Exception {
-    provider(0);
-    sessions.append(SESSION, MemoryMessage.user("x", clock.instant()), clock.instant());
-    var oneProvider = timeExtractions();
-    for (var i = 0; i < 1000; i++) {
-      provider(0);
-    }
-
+    var held = new ArrayList<MemoryChatMemoryProvider>();
+    held.add(provider(0));
     var gates = WorkingMemorySessions.class.getDeclaredField("extractionGates");
     gates.setAccessible(true);
     var gone = WorkingMemorySessions.class.getDeclaredField("sessionGone");
     gone.setAccessible(true);
+    var calls = new AtomicLong();
+    for (var i = 0; i < 20; i++) {
+      sessions.append(SESSION, MemoryMessage.user("turn " + i, clock.instant()), clock.instant());
+    }
+    timeGatedExtractions(); // warm up
+    var oneProvider = timeGatedExtractions();
+    for (var i = 0; i < 1000; i++) {
+      held.add(provider(0));
+    }
     assertThat((List<?>) gates.get(sessions)).hasSize(1);
     assertThat((List<?>) gone.get(sessions)).hasSize(1);
-    var manyProviders = timeExtractions();
+    sessions.addExtractionGate(
+        (scope, turn) -> {
+          calls.incrementAndGet();
+          return true;
+        });
+
+    var manyProviders = timeGatedExtractions();
+
     System.out.println(
-        "G3 200 passes: 1 provider "
+        "G3 200 gated passes over 20 turns: 1 provider "
             + oneProvider
-            + " ms, 1001 providers "
+            + " ms, 1001 held providers "
             + manyProviders
-            + " ms");
-    assertThat(manyProviders).isLessThan(Math.max(50, oneProvider * 20));
+            + " ms, gate checks "
+            + calls.get());
+    assertThat(calls.get()).isEqualTo(200L * 20);
+    assertThat(held).hasSize(1001);
+    assertThat(manyProviders).isLessThan(Math.max(100, oneProvider * 5));
   }
 
-  private long timeExtractions() {
+  /** 200 extraction passes whose extractor fails, so every pass offers (and gates) every turn. */
+  private long timeGatedExtractions() {
     var started = System.nanoTime();
     for (var i = 0; i < 200; i++) {
-      sessions.extractAndStage(SESSION, (messages, now) -> List.of(), clock.instant());
+      try {
+        sessions.extractAndStage(
+            SESSION,
+            (messages, now) -> {
+              throw new IllegalStateException("extractor down");
+            },
+            clock.instant());
+      } catch (IllegalStateException expected) {
+        // The turns stay unconsumed for the next pass.
+      }
     }
     return (System.nanoTime() - started) / 1_000_000;
+  }
+
+  // --- Round 7: a time-based decision never damages a live invocation --------------------
+
+  /** A tool that runs {@code during} before it answers. */
+  public static final class SlowTool {
+    private final Runnable during;
+
+    SlowTool(Runnable during) {
+      this.during = during;
+    }
+
+    @dev.langchain4j.agent.tool.Tool("Looks up the weather in a city; slow")
+    public String slowLookup() {
+      during.run();
+      return "Madrid: 31C, dry";
+    }
+  }
+
+  private void setTtl(Duration ttl) {
+    sessions.update(
+        SESSION,
+        clock.instant(),
+        m ->
+            new WorkingMemory(
+                m.scope(),
+                m.messages(),
+                m.summary(),
+                m.staged(),
+                m.data(),
+                m.maxTokens(),
+                ttl,
+                m.createdAt(),
+                m.lastAccessedAt()));
+  }
+
+  /**
+   * A synchronous invocation whose tool runs long and silent: past the staleness bound (31 min), or
+   * past its session's expiry less the margin (a 5-minute TTL, 4 min 40 s), with or without an
+   * extraction pass during the tool. Whatever was decided meanwhile, the request after the tool
+   * holds the question, the tool call and its result, the call succeeds, and the question is not
+   * left marked failed.
+   */
+  @ParameterizedTest
+  @CsvSource({"stale, false", "stale, true", "ttl, false", "ttl, true"})
+  void aLiveInvocationIsNeverDamagedByADecision(String kind, boolean passDuringTool) {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    var silence = kind.equals("stale") ? Duration.ofMinutes(31) : Duration.ofSeconds(280);
+    var tool =
+        new SlowTool(
+            () -> {
+              clock.jump(silence);
+              age(memory, silence);
+              if (passDuringTool) {
+                extract();
+              }
+            });
+    var model =
+        new Scripted()
+            .then(
+                request ->
+                    ChatResponse.builder()
+                        .aiMessage(
+                            AiMessage.from(
+                                List.of(
+                                    dev.langchain4j.agent.tool.ToolExecutionRequest.builder()
+                                        .id("call-1")
+                                        .name("slowLookup")
+                                        .arguments("{\"city\":\"Madrid\"}")
+                                        .build())))
+                        .build())
+            .answer("Pack light linen; it is 31C and dry.");
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(model)
+            .chatMemoryProvider(memory)
+            .tools(tool)
+            .registerListeners(capture(memory).listeners())
+            .build();
+    if (kind.equals("ttl")) {
+      memory
+          .get(ID)
+          .add(dev.langchain4j.data.message.SystemMessage.from("You are a travel assistant"));
+      setTtl(Duration.ofMinutes(5));
+    }
+
+    var answer = assistant.chat(ID, "I am moving to Madrid next month, what should I pack?");
+
+    assertThat(answer).isEqualTo("Pack light linen; it is 31C and dry.");
+    var second = model.requests.get(1).messages();
+    assertThat(second)
+        .anySatisfy(
+            m ->
+                assertThat(ChatMessages.textOf(m))
+                    .isEqualTo("I am moving to Madrid next month, what should I pack?"));
+    assertThat(second)
+        .anySatisfy(
+            m ->
+                assertThat(m)
+                    .isInstanceOf(AiMessage.class)
+                    .matches(x -> ((AiMessage) x).hasToolExecutionRequests()));
+    assertThat(second)
+        .anySatisfy(
+            m ->
+                assertThat(m)
+                    .isInstanceOf(dev.langchain4j.data.message.ToolExecutionResultMessage.class));
+    assertThat(lines()).noneMatch(line -> line.contains("[failed]") || line.contains("[hidden]"));
+  }
+
+  /**
+   * The late-success undo: an invocation silent through a slow model call is decided by a pass
+   * meanwhile (its question marked failed, nothing else); when it then succeeds, the mark comes off
+   * and its turns are offered.
+   */
+  @Test
+  void aLateSuccessTakesTheFailedMarkOff() {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    var during = new ArrayList<String>();
+    var model =
+        new Scripted()
+            .then(
+                request -> {
+                  clock.jump(Duration.ofMinutes(31));
+                  age(memory, Duration.ofMinutes(31));
+                  during.addAll(extract());
+                  during.addAll(lines());
+                  return ChatResponse.builder()
+                      .aiMessage(AiMessage.from("Pack light linen."))
+                      .build();
+                });
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(model)
+            .chatMemoryProvider(memory)
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    assistant.chat(ID, "I am moving to Madrid next month, what should I pack?");
+
+    assertThat(during)
+        .containsExactly("USER [failed] I am moving to Madrid next month, what should I pack?");
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+    assertThat(lines())
+        .containsExactly(
+            "USER I am moving to Madrid next month, what should I pack?",
+            "ASSISTANT Pack light linen.");
+    assertThat(extract())
+        .containsExactly(
+            "I am moving to Madrid next month, what should I pack?", "Pack light linen.");
+  }
+
+  /**
+   * Finding 3: a tombstone is decided before it is forgotten, whatever the gap since the last
+   * sweep: 121 minutes, the first activity an extraction pass or another invocation starting.
+   */
+  @ParameterizedTest
+  @CsvSource({"false", "true"})
+  void aTombstoneIsDecidedBeforeItIsForgotten(boolean anotherStartsFirst) throws Exception {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    startHung(memory, "hung question");
+    setTtl(Duration.ofHours(24));
+    assertThat(extract()).isEmpty();
+
+    clock.jump(Duration.ofMinutes(121));
+    age(memory, Duration.ofMinutes(121));
+    if (anotherStartsFirst) {
+      anotherInvocationStarts(memory, capture(memory));
+    }
+
+    assertThat(extract()).isEmpty();
+    assertThat(lines()).containsExactly("USER [failed] hung question");
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+  }
+
+  /**
+   * Finding 2: a per-request provider the application drops mid-stream is held until its invocation
+   * is decided: the question is marked failed, never released unmarked.
+   */
+  @ParameterizedTest
+  @CsvSource({"false", "true"})
+  void aDroppedProviderStillDecidesItsInvocation(boolean hung) throws Exception {
+    var offset = new AtomicLong();
+    dropProviderMidStream(hung, offset);
+    for (var i = 0; i < 10; i++) {
+      System.gc();
+      Thread.sleep(20);
+    }
+    // A hung stream never reports an outcome; an errored one does from 1.23.0 (it is then settled
+    // and marked failed at once), and not below.
+    if (hung) {
+      assertThat(SessionProviders.busy(sessions)).isEqualTo(1);
+    }
+    assertThat(extract()).isEmpty();
+
+    offset.set(Duration.ofMinutes(31).toNanos());
+
+    assertThat(extract()).isEmpty();
+    assertThat(lines())
+        .containsExactly("USER [failed] I am moving to Madrid next month, what should I pack?");
+    assertThat(SessionProviders.busy(sessions)).isZero();
+  }
+
+  private void dropProviderMidStream(boolean hung, AtomicLong offset) throws Exception {
+    var memory = provider(0);
+    memory.turns().ticker(() -> System.nanoTime() + offset.get());
+    var ended = new CountDownLatch(1);
+    StreamingChatModel model =
+        new StreamingChatModel() {
+          @Override
+          public void doChat(ChatRequest request, StreamingChatResponseHandler handler) {
+            if (hung) {
+              ended.countDown();
+              return;
+            }
+            Thread.ofPlatform()
+                .start(
+                    () -> {
+                      handler.onError(new RuntimeException("connection reset"));
+                      ended.countDown();
+                    });
+          }
+        };
+    AiServices.builder(Streamer.class)
+        .streamingChatModel(model)
+        .chatMemoryProvider(memory)
+        .registerListeners(capture(memory).listeners())
+        .build()
+        .chat(ID, "I am moving to Madrid next month, what should I pack?")
+        .onPartialResponse(token -> {})
+        .onCompleteResponse(response -> {})
+        .ignoreErrors()
+        .start();
+    assertThat(ended.await(5, TimeUnit.SECONDS)).isTrue();
+    sleep(200);
   }
 
   /**

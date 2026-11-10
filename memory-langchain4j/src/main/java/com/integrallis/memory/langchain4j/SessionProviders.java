@@ -39,6 +39,34 @@ final class SessionProviders {
   private final List<WeakReference<MemoryChatMemoryProvider>> providers =
       new CopyOnWriteArrayList<>();
 
+  /**
+   * Providers with an invocation not yet settled or decided, held strongly so their questions are
+   * decided even if the application dropped them, and the only ones the gate consults: an idle
+   * provider holds nothing back.
+   */
+  private final java.util.Set<MemoryChatMemoryProvider> busy =
+      java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+
+  static void hold(MemoryChatMemoryProvider provider) {
+    var registry = BY_SESSIONS.get(provider.sessions());
+    if (registry != null) {
+      registry.busy.add(provider);
+    }
+  }
+
+  static void release(MemoryChatMemoryProvider provider) {
+    var registry = BY_SESSIONS.get(provider.sessions());
+    if (registry != null) {
+      registry.busy.remove(provider);
+    }
+  }
+
+  /** How many providers over {@code sessions} have an invocation not yet settled or decided. */
+  static int busy(WorkingMemorySessions sessions) {
+    var registry = BY_SESSIONS.get(sessions);
+    return registry == null ? 0 : registry.busy.size();
+  }
+
   private SessionProviders() {}
 
   /** Registers {@code provider} with its sessions' one gate and callback, creating them once. */
@@ -69,9 +97,9 @@ final class SessionProviders {
     return providers.stream().map(WeakReference::get).filter(p -> p != null).toList();
   }
 
-  /** The gate: no live provider holds {@code turn} back for an invocation still running. */
+  /** The gate: no busy provider holds {@code turn} back for an invocation still running. */
   private boolean eligible(MemoryScope scope, MemoryMessage turn) {
-    for (var provider : alive()) {
+    for (var provider : List.copyOf(busy)) {
       provider.sweep();
       if (provider.turns().isPending(scope, turn)) {
         return false;

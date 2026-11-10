@@ -450,6 +450,7 @@ public final class ConversationCaptureListener {
             userText(event.userMessage()),
             !AsyncServices.isAsynchronous(event.invocationContext()),
             AsyncServices.isStreaming(event.invocationContext()));
+        memory.busy();
       }
     } catch (RuntimeException failure) {
       failed(failure);
@@ -547,7 +548,14 @@ public final class ConversationCaptureListener {
   /** What was recorded of the invocation, which is forgotten and taken off this thread. */
   private InvocationTurns.Settled settle(AiServiceEvent event) {
     var id = invocationIdOf(event);
-    return id == null ? InvocationTurns.Settled.unknown() : turns.settle(id);
+    if (id == null) {
+      return InvocationTurns.Settled.unknown();
+    }
+    var settled = turns.settle(id);
+    if (memory != null) {
+      memory.releaseIfIdle();
+    }
+    return settled;
   }
 
   /**

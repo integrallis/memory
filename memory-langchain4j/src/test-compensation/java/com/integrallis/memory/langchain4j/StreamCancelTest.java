@@ -116,8 +116,8 @@ class StreamCancelTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"default", "PER_EVENT"})
-  void aCancelledStreamIsDecidedTheSameWayInEveryMode(String mode) throws Exception {
+  @CsvSource({"default, 31", "PER_EVENT, 31", "default, 180", "PER_EVENT, 180"})
+  void aCancelledStreamIsDecidedTheSameWayInEveryMode(String mode, long minutes) throws Exception {
     var memory =
         MemoryChatMemoryProvider.builder()
             .sessions(sessions)
@@ -180,7 +180,7 @@ class StreamCancelTest {
     assertThat(cancelled).isTrue();
     assertThat(extract()).isEmpty();
 
-    var offset = Duration.ofMinutes(31).toNanos();
+    var offset = Duration.ofMinutes(minutes).toNanos(); // past the bound, or past the tombstone age
     memory.turns().ticker(() -> System.nanoTime() + offset);
 
     assertThat(extract()).isEmpty();

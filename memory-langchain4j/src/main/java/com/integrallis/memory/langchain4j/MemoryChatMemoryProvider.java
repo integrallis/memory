@@ -92,14 +92,17 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   private static final long SWEEP_EVERY_NANOS = 1_000_000_000L;
 
   /**
-   * Decides the turns of invocations that will not report an outcome (owner decision of #296: an
+   * Decides the turns of invocations that may not report an outcome (owner decision of #296: an
    * unanswered question is kept, marked failed): an invocation silent for {@code
    * InvocationTurns.STALE_AFTER} (30 minutes), or whose session would otherwise expire first (at
    * its expiry less a margin of a tenth of its TTL, at most five minutes), has its question marked
-   * failed and the turns it added hidden and withdrawn, and is counted ({@link
-   * #decidedWithoutOutcome()}). A success reported later undoes it. Runs at every extraction gate
-   * check and every chat-memory operation, at most once a second; no other invocation needs to
-   * start. Called holding no session lock.
+   * failed, and is counted ({@link #decidedWithoutOutcome()}). A time-based decision is a guess, so
+   * it does the least: the turns the invocation added are released to extraction as conversation,
+   * nothing is hidden or withdrawn (those are for a rejection or a reported failure), and the
+   * invocation's own view is unchanged, so one that is alive after all is never damaged. A success
+   * reported later takes the failed mark off. A tombstone is decided before it is forgotten. Runs
+   * at every extraction gate check and every chat-memory operation, at most once a second; no other
+   * invocation needs to start. Called holding no session lock.
    */
   void sweep() {
     var now = turns.now();
@@ -125,11 +128,6 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     for (var decision : turns.due(expiring::contains)) {
       try {
         sessions.markTurnFailed(decision.scope(), decision.question(), at);
-        var views = existingView(decision.scope());
-        if (views != null) {
-          views.hid();
-        }
-        sessions.hideTurns(decision.scope(), decision.added(), true, at);
         decided.incrementAndGet();
       } catch (RuntimeException failure) {
         LOG.log(
@@ -138,28 +136,38 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
             failure);
       }
     }
+    releaseIfIdle();
+  }
+
+  /**
+   * An invocation started on this provider: the provider is held strongly until every invocation it
+   * tracks has settled or been decided, so an application that drops a per-request provider
+   * mid-stream still has its question decided rather than released unmarked.
+   */
+  void busy() {
+    SessionProviders.hold(this);
+  }
+
+  /** Lets the provider be collected again once nothing it tracks is undecided. */
+  void releaseIfIdle() {
+    if (!turns.hasUndecided()) {
+      SessionProviders.release(this);
+    }
   }
 
   /**
    * An invocation whose turns were decided without an outcome succeeded after all: its question is
-   * unmarked, and the turns the decision hid are shown again, except those hidden for their own
-   * reasons (a rejected answer, a clear).
+   * unmarked (the decision hid nothing).
    */
   void undecide(InvocationTurns.Settled settled) {
-    var at = clock.instant();
     if (settled.turn() != null) {
-      sessions.unmarkTurnFailed(settled.scope(), settled.turn(), at);
-    }
-    for (var turn : settled.decided()) {
-      if (turn != settled.turn() && settled.hide().stream().noneMatch(turn::isSameTurnAs)) {
-        sessions.showTurn(settled.scope(), turn, at);
-      }
+      sessions.unmarkTurnFailed(settled.scope(), settled.turn(), clock.instant());
     }
   }
 
   /**
    * How many invocations had their turns decided without an outcome: silent for 30 minutes, or
-   * about to lose their session (their question marked failed, their answers hidden).
+   * about to lose their session (their question marked failed).
    */
   public long decidedWithoutOutcome() {
     return decided.get();

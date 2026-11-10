@@ -183,6 +183,7 @@ public final class MemoryChatMemory implements ChatMemory {
   @Override
   public void add(ChatMessage message) {
     Objects.requireNonNull(message, "message");
+    turns().innermost(scope);
     provider.sweep();
     locked(() -> addLocked(message));
   }
@@ -407,6 +408,7 @@ public final class MemoryChatMemory implements ChatMemory {
 
   @Override
   public List<ChatMessage> messages() {
+    turns().innermost(scope);
     provider.sweep();
     return locked(this::read);
   }
@@ -429,7 +431,10 @@ public final class MemoryChatMemory implements ChatMemory {
         // the invocation's own reads still show it until its outcome, as LangChain4j's reprompt and
         // its removal by position expect.
         var rejected = entry != null && !turn.isFailed() && turns().isRejected(entry, turn);
-        if (shown || rejected) {
+        // A question decided without an outcome (marked failed on a guess) stays in its own
+        // invocation's view: if the invocation is alive after all, its requests are unchanged.
+        var decided = entry != null && turns().isDecided(entry, turn);
+        if (shown || rejected || decided) {
           visible.add(turn);
         }
       }
@@ -568,6 +573,7 @@ public final class MemoryChatMemory implements ChatMemory {
    */
   @Override
   public void clear() {
+    turns().innermost(scope);
     provider.sweep();
     locked(
         () -> {
@@ -600,6 +606,7 @@ public final class MemoryChatMemory implements ChatMemory {
    */
   public void set(Iterable<ChatMessage> messages) {
     Objects.requireNonNull(messages, "messages");
+    turns().innermost(scope);
     provider.sweep();
     var incoming = new ArrayList<ChatMessage>();
     messages.forEach(incoming::add);

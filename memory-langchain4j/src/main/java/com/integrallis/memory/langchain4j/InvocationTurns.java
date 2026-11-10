@@ -246,14 +246,12 @@ final class InvocationTurns {
     for (var it = tracked.values().iterator(); it.hasNext(); ) {
       var old = it.next();
       var silent = now - old.lastActivity;
-      if (silent > TOMBSTONE_AFTER.toNanos()) {
+      if (silent > TOMBSTONE_AFTER.toNanos() && !undecided(old)) {
         it.remove();
         unstack(old);
         forgotten.incrementAndGet();
       } else if (!old.stale && silent > STALE_AFTER.toNanos()) {
-        old.stale = true;
-        unstack(old);
-        stale.incrementAndGet();
+        settleStale(old);
       }
     }
     var entry = new Entry(id, scope, question, onThread, Thread.currentThread(), streaming);
@@ -333,7 +331,9 @@ final class InvocationTurns {
       unattributedTurns.incrementAndGet();
     } else {
       owner.added.add(turn);
-      owner.pending.add(turn);
+      if (owner.decided.isEmpty()) {
+        owner.pending.add(turn); // A decided invocation's turns are offered as conversation.
+      }
     }
   }
 
@@ -444,30 +444,62 @@ final class InvocationTurns {
     for (var it = tracked.values().iterator(); it.hasNext(); ) {
       var entry = it.next();
       var silent = now - entry.lastActivity;
-      if (silent > TOMBSTONE_AFTER.toNanos()) {
+      // Decided first, forgotten only on a later sweep: a tombstone is never forgotten undecided,
+      // whatever the gap since the last sweep.
+      if (silent > TOMBSTONE_AFTER.toNanos() && !undecided(entry)) {
         it.remove();
         unstack(entry);
         forgotten.incrementAndGet();
         continue;
       }
       if (!entry.stale && silent > STALE_AFTER.toNanos()) {
-        entry.stale = true;
-        unstack(entry);
-        stale.incrementAndGet();
+        settleStale(entry);
       }
-      if (entry.decided.isEmpty()
-          && entry.turn != null
-          && (entry.stale || expiring.test(entry.scope))) {
-        entry.stale = true;
-        unstack(entry);
-        var turns = new ArrayList<MemoryMessage>();
-        turns.add(entry.turn);
-        turns.addAll(entry.added);
-        entry.decided.addAll(turns);
-        due.add(new Decision(entry.id, entry.scope, entry.turn, List.copyOf(entry.added)));
+      if (undecided(entry) && (silent > STALE_AFTER.toNanos() || expiring.test(entry.scope))) {
+        // Weak evidence, the least done: the question is marked failed (#296) and nothing else;
+        // the turns it added are released to extraction as conversation, and its own view, should
+        // it be alive after all, is unchanged.
+        entry.decided.add(entry.turn);
+        entry.pending.clear();
+        entry.pending.add(entry.turn); // marked failed now; never offered in the meantime either
+        due.add(new Decision(entry.id, entry.scope, entry.turn, List.of()));
       }
     }
     return due;
+  }
+
+  private static boolean undecided(Entry entry) {
+    return entry.turn != null && entry.decided.isEmpty();
+  }
+
+  /**
+   * Settled as stale: unpinned, and taken off the threads it was put on for a guardrail event. A
+   * synchronous invocation stays on its own thread (its thread is inside it until it returns), so
+   * its own reads and adds stay its own if it is alive after all.
+   */
+  private void settleStale(Entry entry) {
+    entry.stale = true;
+    stale.incrementAndGet();
+    for (var thread : entry.adopted) {
+      var stack = stacks.get(thread);
+      if (stack != null) {
+        stack.remove(entry);
+        if (stack.isEmpty()) {
+          stacks.remove(thread);
+        }
+      }
+    }
+    entry.adopted.clear();
+  }
+
+  /** Whether an invocation on the provider is undecided: its provider must stay reachable. */
+  synchronized boolean hasUndecided() {
+    for (var entry : tracked.values()) {
+      if (entry.decided.isEmpty()) { // including one that has not added its question yet
+        return true;
+      }
+    }
+    return false;
   }
 
   /** An invocation whose turns are decided without an outcome: its question and added turns. */
@@ -477,7 +509,7 @@ final class InvocationTurns {
   synchronized java.util.Set<MemoryScope> undecidedScopes() {
     var scopes = new java.util.HashSet<MemoryScope>();
     for (var entry : tracked.values()) {
-      if (entry.decided.isEmpty() && entry.turn != null) {
+      if (undecided(entry)) {
         scopes.add(entry.scope);
       }
     }
@@ -622,6 +654,11 @@ final class InvocationTurns {
         }
       }
     }
+  }
+
+  /** Whether the invocation's turns were decided without an outcome and {@code turn} is one. */
+  synchronized boolean isDecided(Entry entry, MemoryMessage turn) {
+    return entry.decided.stream().anyMatch(turn::isSameTurnAs);
   }
 
   /** Whether an output guardrail of the invocation rejected the answer stored as {@code turn}. */

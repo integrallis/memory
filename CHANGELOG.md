@@ -261,26 +261,34 @@ claimed. `PORTING.md` records what has been ported from the reference system and
       own `clear()`, is never taken for it when its outcome never comes (a stream started with
       `ignoreErrors()` below 1.23.0). An invocation silent for 30 minutes (no event, add or read
       for it; a long tool chain is not silent) is settled as stale and counted
-      (`MemoryChatMemoryProvider.staleInvocations()`): it is taken off every thread and unpinned.
-      Its identity is kept as a tombstone for two hours, so a late guardrail event or outcome still
-      hides, withdraws and marks failed as its own, and its own `clear()` is still its own. Only an
-      event carrying its id makes it live again; activity on a thread it ran on never does (the
-      thread may be a pooled one serving the application by then), so an add on a thread whose
-      only invocation is stale belongs to no invocation and is offered to extraction at once.
+      (`MemoryChatMemoryProvider.staleInvocations()`): it is unpinned and taken off any thread it
+      was put on for a guardrail event. A synchronous invocation stays on its own thread (that
+      thread is inside it until it returns), so its own reads and adds stay its own if it is alive
+      after all. Its identity is kept as a tombstone for two hours after it was decided, so a late
+      guardrail event or outcome still hides, withdraws and marks failed as its own, and its own
+      `clear()` is still its own.
     - An invocation's turns are decided without an outcome at the earlier of 30 silent minutes and
       its session's expiry less a margin (a tenth of the session's TTL, at most five minutes), by
       one rule in every capture mode (owner decision of #296: an unanswered question is kept,
-      marked failed): its question is marked failed and the turns it added are hidden and
-      withdrawn, never released unmarked; counted (`MemoryChatMemoryProvider
-      .decidedWithoutOutcome()`). A success reported later undoes it (new core
-      `WorkingMemorySessions.unmarkTurnFailed`). The check runs at every extraction gate check and
-      every chat-memory operation (at most once a second), so it needs no other invocation to
-      start. A cancelled stream is decided this way on 1.17.2, which reports no cancellation; 1.23.0
-      reports it as an outcome (`AiServiceStreamingResponseHandler` 1.23.0 `:259-286`), with the
-      same result.
+      marked failed). A time-based decision is a guess, so it does the least: the question is
+      marked failed (out of extraction), and nothing else. The turns the invocation added are
+      released to extraction as conversation, nothing is hidden or withdrawn (those stay reserved
+      for a guardrail rejection or a reported failure), and the invocation's own view is unchanged:
+      its reads still show its question, so an invocation alive after all (a tool that ran longer
+      than the bound) sends the same request it would have sent. Its own adds and reads count as
+      activity before any check, so its own operation never decides it. Counted
+      (`MemoryChatMemoryProvider.decidedWithoutOutcome()`); a success reported later takes the
+      mark off (new core `WorkingMemorySessions.unmarkTurnFailed`). A tombstone is decided before it
+      is forgotten, whatever the gap since the last check. The check runs at every extraction gate
+      check and every chat-memory operation (at most once a second), so it needs no other
+      invocation to start. A cancelled stream is decided this way on 1.17.2, which reports no
+      cancellation; 1.23.0 reports it as an outcome (`AiServiceStreamingResponseHandler` 1.23.0
+      `:259-286`), with the same result.
     - Providers built over one `WorkingMemorySessions` share one extraction gate and one
-      session-gone callback, which consult the live providers weakly, so building providers per
-      request or per tenant adds none, and a dropped provider is collected.
+      session-gone callback. An idle provider is held weakly, so building providers per request or
+      per tenant adds none and a dropped one is collected; a provider with an invocation not yet
+      settled or decided is held strongly until it is, so its question is decided even when the
+      application dropped it mid-stream, and only such providers are consulted by the gate.
     - `setSystemMessage` retires the system turn it replaces, so its id is never given again.
     - A message's large parts are written as attachments in the append's own step, after it has
       expired a lapsed session, so an image sent after the session's TTL is never left pointing at
