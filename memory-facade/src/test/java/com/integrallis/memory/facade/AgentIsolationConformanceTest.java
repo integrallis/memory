@@ -229,6 +229,17 @@ class AgentIsolationConformanceTest {
             "Memory.remember(Principal,MemoryRecord)",
             (x, who) ->
                 unlessDenied(() -> x.memory.remember(who, ownedBy("planner", "w1", "x1")))));
+    // #317, #340: a client's derived write, with the epoch it read under; the same checks apply.
+    f.add(
+        cell(
+            "Memory.remember(Principal,MemoryRecord,long)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.remember(
+                            who,
+                            ownedBy("planner", "w1e", "x1e"),
+                            x.memory.engine().erasureEpoch(JORDAN)))));
     f.add(
         cell(
             "Memory.remember(Principal,MemoryRecord,AdmissionSettings)",
