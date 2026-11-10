@@ -119,6 +119,10 @@
         {"run": ["python3", "summarize.py", "--check"]},
         {"run": ["python3", "summarize.py", "--raw", "raw-r2", "--check"]}
       ]
+    },
+    "2026-11-09-gated-rerank": {
+      "status": "protocol frozen before any data (#289, E130); not yet run",
+      "not_run": {"summarize.py": "no raw/ outputs exist until run-289.sh repro has run"}
     }
   }
 }
