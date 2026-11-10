@@ -551,6 +551,15 @@ public interface AdmissionJournal {
    */
   OptionalInt redactBelow(String segment, long epoch);
 
+  /**
+   * Whether this journal can remove entries at all (#317): what an erasure reports on its
+   * certificate without scanning the journal. A journal that cannot ({@link #appendOnly}) makes
+   * every erasure over it incomplete, truthfully.
+   */
+  default boolean canRedact() {
+    return true;
+  }
+
   /** Whether {@code entry} belongs to {@code segment} and predates its erasure at {@code epoch}. */
   static boolean erasedBelow(Entry entry, String segment, long epoch) {
     return entry.scope().equals(segment)
@@ -560,9 +569,12 @@ public interface AdmissionJournal {
 
   /**
    * A journal that stamps every entry it records with the erasure epoch {@code epochOf} gives for
-   * the entry's scope, unless the entry already carries one (#317). The store installs its journal
-   * through this, so every line, the {@code EXCISED} line included, says which erasure epoch it was
-   * written under.
+   * the entry's scope, unless the entry already carries one (#317), and whose reads leave out every
+   * entry below its scope's current epoch, {@code EXCISED} entries excepted. The store installs its
+   * journal through this, so every line says which erasure epoch it was written under, and an
+   * erased segment's lines are hidden from every read the moment its epoch rises: one lookup per
+   * line, no scan of the file in the erasure itself. Physical removal is the purge pass's ({@link
+   * #redactBelow}, {@link #purgeRedactions()}).
    */
   static AdmissionJournal stamping(
       AdmissionJournal delegate, java.util.function.ToLongFunction<String> epochOf) {
@@ -580,7 +592,16 @@ public interface AdmissionJournal {
 
       @Override
       public Optional<List<Entry>> read() {
-        return delegate.read();
+        return delegate
+            .read()
+            .map(
+                entries ->
+                    entries.stream()
+                        .filter(
+                            entry ->
+                                entry.outcome() == Outcome.EXCISED
+                                    || entry.epoch() >= epochOf.applyAsLong(entry.scope()))
+                        .toList());
       }
 
       @Override
@@ -596,6 +617,11 @@ public interface AdmissionJournal {
       @Override
       public OptionalInt redactBelow(String segment, long epoch) {
         return delegate.redactBelow(segment, epoch);
+      }
+
+      @Override
+      public boolean canRedact() {
+        return delegate.canRedact();
       }
 
       @Override
@@ -663,6 +689,11 @@ public interface AdmissionJournal {
       public OptionalInt redactBelow(String segment, long epoch) {
         Objects.requireNonNull(segment, "segment");
         return OptionalInt.empty();
+      }
+
+      @Override
+      public boolean canRedact() {
+        return false;
       }
     };
   }
@@ -1154,6 +1185,11 @@ public interface AdmissionJournal {
       }
 
       @Override
+      public boolean canRedact() {
+        return all.stream().allMatch(AdmissionJournal::canRedact);
+      }
+
+      @Override
       public OptionalInt redactBelow(String segment, long epoch) {
         var total = 0;
         var complete = true;
@@ -1259,6 +1295,11 @@ public interface AdmissionJournal {
         } catch (RuntimeException e) {
           return OptionalInt.empty();
         }
+      }
+
+      @Override
+      public boolean canRedact() {
+        return delegate.canRedact();
       }
 
       @Override

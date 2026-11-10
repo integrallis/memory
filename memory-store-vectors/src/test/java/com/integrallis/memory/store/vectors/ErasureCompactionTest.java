@@ -56,6 +56,21 @@ class ErasureCompactionTest {
   /** The generation directories holding {@code needle}, by name. */
   private static java.util.List<String> generationsHolding(Path root, String needle)
       throws Exception {
+    // vectors' pruner deletes retired generations on its own thread: a walk that meets a vanished
+    // file starts again, up to ten times.
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return generationsHoldingOnce(root, needle);
+      } catch (java.nio.file.NoSuchFileException | java.io.UncheckedIOException vanished) {
+        if (attempt == 10) {
+          throw vanished;
+        }
+      }
+    }
+  }
+
+  private static java.util.List<String> generationsHoldingOnce(Path root, String needle)
+      throws Exception {
     var holding = new ArrayList<String>();
     try (var gens = Files.list(root)) {
       for (var gen : gens.filter(Files::isDirectory).sorted().toList()) {

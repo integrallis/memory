@@ -286,10 +286,9 @@ class EraseVersusWriteBackTest {
         problems.add(id + " document=" + document + " vector=" + vector + " lexical=" + lexical);
       }
     }
-    List<AdmissionJournal.Entry> lines;
-    synchronized (sink) {
-      lines = List.copyOf(sink);
-    }
+    // What a reader of the journal sees (#317): an erased segment's lines are hidden by epoch at
+    // once and removed by the purge pass, so a split write is one whose line a reader still sees.
+    List<AdmissionJournal.Entry> lines = rig.store().journalEntries(ERASED).orElseThrow();
     for (var line : lines) {
       if (line.scope().equals(ERASED.segmentKey())
           && line.outcome() != AdmissionJournal.Outcome.EXCISED
