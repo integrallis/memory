@@ -241,13 +241,13 @@ public final class OkfBundle {
    * zone-less layouts and reads them as UTC. The normative text says "every timestamp-valued key in
    * OKF is an ISO 8601 datetime with an explicit UTC offset" (SPEC.md:284-285 at {@code 62432a0};
    * :378 and :389 for these two keys), so a value without an offset is refused, with the reason
-   * {@link #timestampProblem} gives, rather than moved by however far its author was from UTC. A
-   * {@code YYYY-MM-DD} date is still read, as the start of that date, UTC, the same rule as {@code
-   * stale_after} ({@link Iso8601}).
+   * {@link #timestampProblem} gives, rather than moved by however far its author was from UTC. So
+   * is a bare {@code YYYY-MM-DD} date ({@link Iso8601#parseDateTime}): the date form is kept only
+   * for {@code stale_after} and {@code last_modified}.
    */
   public static OffsetDateTime parseTimestamp(String s) {
     try {
-      return Iso8601.parse(s).atOffset(ZoneOffset.UTC);
+      return Iso8601.parseDateTime(s).atOffset(ZoneOffset.UTC);
     } catch (Iso8601.Unreadable unreadable) {
       return null;
     }
@@ -256,7 +256,7 @@ public final class OkfBundle {
   /** Why {@link #parseTimestamp} refuses a value, or null when it reads it. */
   public static String timestampProblem(String s) {
     try {
-      Iso8601.parse(s);
+      Iso8601.parseDateTime(s);
       return null;
     } catch (Iso8601.Unreadable unreadable) {
       return unreadable.getMessage();

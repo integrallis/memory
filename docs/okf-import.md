@@ -36,9 +36,13 @@ decimal fraction; `24:00:00`), or a `YYYY-MM-DD` date as the start of that date,
 without an offset is refused, because the spec requires the offset (SPEC.md:284-285) and assuming
 UTC would move the instant. So is a leap second (`:60`), which an instant cannot hold. This applies
 to `generated.at` and `verified[].at` as much as to `stale_after` and `last_modified`: the port read
-an offset-less `generated.at` as UTC, and no longer does. A refused timestamp is reported with its
-reason in `Report.homeless()` and counted in `Report.timestampWarnings()`, and the validator warns
-with the same reason.
+an offset-less `generated.at` as UTC, and no longer does. The `YYYY-MM-DD` date is kept only where
+okf-agent-memory writes one, `stale_after` and `last_modified`. A bare date in `generated.at` or
+`verified[].at` has neither a time of day nor an offset and is refused. No published fixture has one:
+`OkfReimportTest.noFixtureTimestampIsRefused` counts zero refused timestamps across the
+okf-agent-memory examples, the edge bundle and the spec owner's four bundles. A refused timestamp is
+reported with its reason in `Report.homeless()` and counted in `Report.timestampWarnings()`, and
+the validator warns with the same reason.
 
 The spec owner's four published bundles at `0aa870cd` (53 concepts, Apache-2.0) are test fixtures
 (below). On them: 53/53 concepts are admitted, 7/7 `stale_after` datetimes are carried as lifecycle,

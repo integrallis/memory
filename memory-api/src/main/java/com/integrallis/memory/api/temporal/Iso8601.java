@@ -65,18 +65,39 @@ public final class Iso8601 {
   private Iso8601() {}
 
   /**
-   * The instant an OKF timestamp names.
+   * The instant a value names where a date is allowed as well as a datetime: {@code stale_after}
+   * and {@code sources[].last_modified}, which okf-agent-memory writes as {@code YYYY-MM-DD}. A
+   * date is the start of that date, UTC.
    *
    * @throws Unreadable with the reason, when the value is neither form
    */
   public static Instant parse(String value) {
     var text = value == null ? "" : value.strip();
-    if (text.isEmpty()) {
-      throw new Unreadable(text, "is empty");
-    }
     var date = DATE.matcher(text);
     if (date.matches()) {
       return calendarDate(text, date).atStartOfDay(ZoneOffset.UTC).toInstant();
+    }
+    return parseDateTime(text);
+  }
+
+  /**
+   * The instant an ISO 8601 datetime with an offset names; a bare date is refused (#367). For
+   * {@code generated.at} and {@code verified[].at}, where okf-agent-memory never wrote a date and
+   * the normative text requires "an ISO 8601 datetime with an explicit UTC offset"
+   * (SPEC.md:284-285): reading a date as midnight UTC would invent both the time and the offset.
+   *
+   * @throws Unreadable with the reason, when the value is not one
+   */
+  public static Instant parseDateTime(String value) {
+    var text = value == null ? "" : value.strip();
+    if (text.isEmpty()) {
+      throw new Unreadable(text, "is empty");
+    }
+    if (DATE.matcher(text).matches()) {
+      throw new Unreadable(
+          text,
+          "has no time of day and no UTC offset; OKF requires an ISO 8601 datetime with an"
+              + " explicit offset here (SPEC.md:284-285)");
     }
     var m = EXTENDED.matcher(text);
     if (!m.matches()) {
