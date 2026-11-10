@@ -42,3 +42,16 @@ Evidence:                      this directory (timing, logs, summaries); vectors
 - Done before stopping, laptop only: manifest built (205,220 texts to embed); the laptop's current
   build re-embedded 64 sampled cached texts and all 64 are byte-identical to E130's LongMemEval-S
   cache (q184 gemma-300m file, sha 6341ebe3...).
+
+## Amendment, before provisioning: ccx33 instead of cpx62 (coordinator, within the owner's approval)
+
+```
+Box:                           one ccx33 (8 dedicated vCPU, 32 GB), fsn1, ubuntu-24.04; USD 0.2612/h net
+                               (pricing-2026-11-09.json). The cpx62 slot is held by 175404190.
+Pilot:                         splits 8x1, 4x2, 2x4 (workers x threads), 5 min timed each (15 min total);
+                               held-text identity check after each split, plus 4x2 with -Dvectors.maxBits=256.
+Budget / stop condition:       delete at 75 min of box time or on any failure; expected < USD 0.55.
+Everything else:               as the control record above.
+```
+- 2026-11-10T05:19:56Z inventory: only 175404190 (cpx62, other session), its firewall 12014092 and its
+  two primary IPs. Dedicated-core slot free.

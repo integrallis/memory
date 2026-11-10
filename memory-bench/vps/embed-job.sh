@@ -33,7 +33,7 @@ HELD=("$EMB/q184-2026-11-05/gemma-300m/none/longmemeval/$GEMMA_VEC"
       "$EMB/c3c5-2026-11-08/longmemeval-s/$GEMMA_VEC" "$EMB/$GEMMA_VEC")
 # Temurin 25.0.3+9, the laptop's JDK, so the box differs from it in hardware only.
 JDK_URL='https://api.adoptium.net/v3/binary/version/jdk-25.0.3%2B9/linux/x64/jdk/hotspot/normal/eclipse'
-TYPE=${BENCH_BOX_TYPE:-cpx62}
+TYPE=${BENCH_BOX_TYPE:-ccx33}
 LOCATION=${BENCH_BOX_LOCATION:-fsn1}
 PROTECTED_ID=147840357
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=30)
