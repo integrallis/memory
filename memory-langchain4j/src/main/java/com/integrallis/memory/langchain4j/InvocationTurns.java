@@ -353,6 +353,23 @@ final class InvocationTurns {
   }
 
   /**
+   * The store refused {@code turn} after it was claimed or attributed (in the append's own step):
+   * it was never stored, so no invocation holds it.
+   */
+  synchronized void unstored(MemoryScope scope, MemoryMessage turn) {
+    var top = top(scope);
+    if (top == null) {
+      return;
+    }
+    if (top.turn != null && top.turn.isSameTurnAs(turn)) {
+      top.turn = null;
+    }
+    top.pending.removeIf(turn::isSameTurnAs);
+    top.added.removeIf(turn::isSameTurnAs);
+    top.doubtful.removeIf(turn::isSameTurnAs);
+  }
+
+  /**
    * The innermost invocation on this thread, when it is on this conversation and has claimed its
    * question; else none. Nothing is inferred: a turn added on a thread with no invocation on it is
    * no invocation's.
@@ -499,10 +516,12 @@ final class InvocationTurns {
     var now = ticker.getAsLong();
     var candidates = new ArrayList<Candidate>();
     var finals = new ArrayList<Final>();
-    finals.addAll(retrying);
-    retrying.clear();
+    finals.addAll(queued);
+    queued.clear();
     for (var gone : evicted) {
-      finals.add(new Final(gone.scope, undecided(gone) ? gone.turn : null, hiddenAtOutcome(gone)));
+      finals.add(
+          finalizing(
+              new Final(gone.scope, undecided(gone) ? gone.turn : null, hiddenAtOutcome(gone))));
     }
     evicted.clear();
     for (var it = tracked.values().iterator(); it.hasNext(); ) {
@@ -515,7 +534,7 @@ final class InvocationTurns {
         it.remove();
         unstack(entry);
         forgotten.incrementAndGet();
-        finals.add(new Final(entry.scope, null, hiddenAtOutcome(entry)));
+        finals.add(finalizing(new Final(entry.scope, null, hiddenAtOutcome(entry))));
         continue;
       }
       if (!entry.stale && silent > STALE_AFTER.toNanos()) {
@@ -569,15 +588,41 @@ final class InvocationTurns {
   /** Entries the tracking bound dropped, still to be finalized by the next sweep. */
   private final List<Entry> evicted = new ArrayList<>();
 
-  /** Finals a sweep could not persist: retried by the next, their turns held from extraction. */
-  private final List<Final> retrying = new ArrayList<>();
+  /**
+   * Every forgotten invocation handed to a sweep and not yet persisted: from the moment {@link
+   * #due} takes it out of tracking until {@link #finished}, its question and the turns its clear
+   * hides stay held from extraction, so no pass in between can offer them.
+   */
+  private final List<Final> finalizing = new ArrayList<>();
+
+  /** Finals a sweep could not persist, handed to the next sweep (still in {@link #finalizing}). */
+  private final List<Final> queued = new ArrayList<>();
+
+  private Final finalizing(Final last) {
+    finalizing.add(last);
+    return last;
+  }
+
+  /**
+   * {@code last} is persisted: its question marked and its clear hidden. Its turns are released.
+   */
+  synchronized void finished(Final last) {
+    finalizing.remove(last);
+  }
 
   /**
    * Applying {@code last} failed (a store failure): it is retried by the next sweep, and until then
    * its question and the turns it hides stay held from extraction, never released unmarked.
    */
   synchronized void retry(Final last) {
-    retrying.add(last);
+    queued.add(last);
+  }
+
+  /** Part of {@code last} was persisted; {@code rest} is what remains, held and retried. */
+  synchronized void retry(Final last, Final rest) {
+    finalizing.remove(last);
+    finalizing.add(rest);
+    queued.add(rest);
   }
 
   private static boolean undecided(Entry entry) {
@@ -609,7 +654,7 @@ final class InvocationTurns {
    * forgotten: its provider must stay reachable, to decide it and release its turns.
    */
   synchronized boolean hasUndecided() {
-    if (!evicted.isEmpty() || !retrying.isEmpty()) {
+    if (!evicted.isEmpty() || !finalizing.isEmpty()) {
       return true;
     }
     for (var entry : tracked.values()) {
@@ -822,10 +867,30 @@ final class InvocationTurns {
     for (var entry : evicted) {
       scopes.add(entry.scope);
     }
-    for (var last : retrying) {
+    for (var last : finalizing) {
       scopes.add(last.scope());
     }
     return scopes;
+  }
+
+  /** Whether this provider may hold turns of {@code scope}: one of {@link #scopesInUse}. */
+  synchronized boolean tracks(MemoryScope scope) {
+    for (var entry : tracked.values()) {
+      if (entry.turn != null && entry.scope.equals(scope)) {
+        return true;
+      }
+    }
+    for (var entry : evicted) {
+      if (entry.scope.equals(scope)) {
+        return true;
+      }
+    }
+    for (var last : finalizing) {
+      if (last.scope().equals(scope)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Whether a live (not stale) invocation on {@code scope} runs: its views are then pinned. */
@@ -854,7 +919,7 @@ final class InvocationTurns {
         return true;
       }
     }
-    for (var last : retrying) {
+    for (var last : finalizing) {
       if (last.scope().equals(scope)
           && ((last.question() != null && turn.isSameTurnAs(last.question()))
               || last.hide().stream().anyMatch(turn::isSameTurnAs))) {

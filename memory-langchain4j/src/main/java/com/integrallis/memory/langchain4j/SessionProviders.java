@@ -63,6 +63,9 @@ final class SessionProviders {
   private final java.util.concurrent.atomic.AtomicLong consulted =
       new java.util.concurrent.atomic.AtomicLong();
 
+  private final java.util.concurrent.atomic.AtomicLong repaired =
+      new java.util.concurrent.atomic.AtomicLong();
+
   private SessionProviders() {}
 
   /** The registry of {@code sessions}, its gate and callback installed once. */
@@ -75,6 +78,7 @@ final class SessionProviders {
             @Override
             public void beforePass(MemoryScope session) {
               registry.sweep();
+              registry.repair(session);
             }
 
             @Override
@@ -96,24 +100,63 @@ final class SessionProviders {
 
   /** {@code provider} may now hold turns of {@code scope}: held strongly and indexed. */
   static void hold(MemoryChatMemoryProvider provider, MemoryScope scope) {
-    var registry = of(provider.sessions());
-    registry.busy.add(provider);
-    registry.byScope.computeIfAbsent(scope, key -> ConcurrentHashMap.newKeySet()).add(provider);
+    of(provider.sessions()).index(provider, scope);
   }
 
-  /** Re-indexes {@code provider} to {@code scopes}; released when it holds turns of none. */
-  static void reindex(MemoryChatMemoryProvider provider, Set<MemoryScope> scopes) {
+  private void index(MemoryChatMemoryProvider provider, MemoryScope scope) {
+    synchronized (provider.indexLock) {
+      busy.add(provider);
+      byScope.compute(
+          scope,
+          (key, holders) -> {
+            var set =
+                holders == null ? ConcurrentHashMap.<MemoryChatMemoryProvider>newKeySet() : holders;
+            set.add(provider);
+            return set;
+          });
+    }
+  }
+
+  /**
+   * Re-indexes {@code provider} to the conversations it may still hold turns of, read inside the
+   * same critical section as {@link #hold}, so a claim made meanwhile is never unindexed; released
+   * when it holds turns of none.
+   */
+  static void reindex(MemoryChatMemoryProvider provider) {
     var registry = of(provider.sessions());
-    for (var entry : registry.byScope.entrySet()) {
-      if (!scopes.contains(entry.getKey())) {
-        entry.getValue().remove(provider);
-        if (entry.getValue().isEmpty()) {
-          registry.byScope.remove(entry.getKey(), entry.getValue());
+    synchronized (provider.indexLock) {
+      var scopes = provider.turns().scopesInUse();
+      for (var scope : List.copyOf(registry.byScope.keySet())) {
+        if (!scopes.contains(scope)) {
+          registry.byScope.computeIfPresent(
+              scope,
+              (key, holders) -> {
+                holders.remove(provider);
+                return holders.isEmpty() ? null : holders;
+              });
         }
       }
+      if (scopes.isEmpty()) {
+        registry.busy.remove(provider);
+      }
     }
-    if (scopes.isEmpty()) {
-      registry.busy.remove(provider);
+  }
+
+  /**
+   * The backstop for the index, once per pass: a busy provider that holds turns of {@code scope}
+   * but is not indexed under it is indexed now, before the gate asks, and counted.
+   */
+  private void repair(MemoryScope scope) {
+    var holders = byScope.get(scope);
+    for (var provider : List.copyOf(busy)) {
+      try {
+        if ((holders == null || !holders.contains(provider)) && provider.turns().tracks(scope)) {
+          repaired.incrementAndGet();
+          index(provider, scope);
+        }
+      } catch (Throwable failure) {
+        LOG.log(System.Logger.Level.WARNING, "checking a provider's turns failed (#349)", failure);
+      }
     }
   }
 
@@ -136,10 +179,13 @@ final class SessionProviders {
     }
   }
 
-  /** How many sweeps over the busy providers ran, and how many providers the gate consulted. */
+  /**
+   * How many sweeps over the busy providers ran, how many providers the gate consulted, and how
+   * many index entries the backstop had to repair.
+   */
   static long[] work(WorkingMemorySessions sessions) {
     var registry = of(sessions);
-    return new long[] {registry.sweeps.get(), registry.consulted.get()};
+    return new long[] {registry.sweeps.get(), registry.consulted.get(), registry.repaired.get()};
   }
 
   private void sweep() {

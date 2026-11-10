@@ -88,7 +88,7 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   }
 
   private final AtomicLong decided = new AtomicLong();
-  private volatile long lastSweep = Long.MIN_VALUE;
+  private final AtomicLong lastSweep = new AtomicLong(Long.MIN_VALUE);
   private static final long SWEEP_EVERY_NANOS = 1_000_000_000L;
 
   /**
@@ -111,23 +111,25 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    */
   void sweepOwn() {
     var now = turns.now();
-    if (lastSweep != Long.MIN_VALUE && now - lastSweep < SWEEP_EVERY_NANOS) {
-      return;
+    var previous = lastSweep.get();
+    if ((previous != Long.MIN_VALUE && now - previous < SWEEP_EVERY_NANOS)
+        || !lastSweep.compareAndSet(previous, now)) {
+      return; // swept within the second, or another thread is sweeping this provider now
     }
-    lastSweep = now;
     var expiring = new java.util.HashSet<MemoryScope>();
     var at = clock.instant();
     for (var scope : turns.undecidedScopes()) {
-      var session = sessions.get(scope, at).orElse(null);
-      if (session != null) {
-        var margin = session.ttl().dividedBy(10);
-        if (margin.compareTo(java.time.Duration.ofMinutes(5)) > 0) {
-          margin = java.time.Duration.ofMinutes(5);
-        }
-        var deadline = session.lastAccessedAt().plus(session.ttl()).minus(margin);
-        if (!at.isBefore(deadline)) {
+      try {
+        if (expiring(scope, at)) {
           expiring.add(scope);
         }
+      } catch (Throwable failure) {
+        // One unreadable session: not taken as expiring; the staleness rule still applies to it,
+        // and every other conversation is swept.
+        LOG.log(
+            System.Logger.Level.WARNING,
+            "could not read a session to check its expiry; it is decided by staleness only (#349)",
+            failure);
       }
     }
     var due = turns.due(expiring::contains);
@@ -161,10 +163,25 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     releaseIfIdle();
   }
 
+  /** Whether {@code scope}'s session would expire before the next chance to decide its turns. */
+  private boolean expiring(MemoryScope scope, java.time.Instant at) {
+    var session = sessions.get(scope, at).orElse(null);
+    if (session == null) {
+      return false;
+    }
+    var margin = session.ttl().dividedBy(10);
+    if (margin.compareTo(java.time.Duration.ofMinutes(5)) > 0) {
+      margin = java.time.Duration.ofMinutes(5);
+    }
+    var deadline = session.lastAccessedAt().plus(session.ttl()).minus(margin);
+    return !at.isBefore(deadline);
+  }
+
   /**
    * Forgotten for good: an undecided question is marked failed, and a clear it was taken for takes
-   * effect. Each step is stored before it counts; a failed one is retried by the next sweep, its
-   * turns held from extraction meanwhile.
+   * effect, withdrawing anything staged from the cleared turns. Its question and cleared turns are
+   * held from extraction from the moment it is forgotten until this has persisted them ({@link
+   * InvocationTurns#finished}); a failed step is retried by the next sweep, still held.
    */
   private void finish(InvocationTurns.Final last, java.time.Instant at) {
     var scope = last.scope();
@@ -188,15 +205,17 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
         if (views != null) {
           views.hid();
         }
-        sessions.hideTurns(scope, last.hide(), false, at);
+        sessions.hideTurns(scope, last.hide(), true, at);
       } catch (Throwable failure) {
-        turns.retry(new InvocationTurns.Final(scope, null, last.hide()));
+        turns.retry(last, new InvocationTurns.Final(scope, null, last.hide()));
         LOG.log(
             System.Logger.Level.WARNING,
             "could not apply the clear of a forgotten invocation; retried at the next sweep (#349)",
             failure);
+        return;
       }
     }
+    turns.finished(last);
   }
 
   /**
@@ -215,7 +234,8 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    * Schedules {@link #sweep()} on the application's {@code scheduler} every {@code period}. This
    * library starts no thread of its own: the application owns the scheduler, its threads and its
    * shutdown, and cancels the returned future (or shuts the scheduler down) when it is done with
-   * the provider.
+   * the provider. The scheduled task refers to the provider weakly: a provider the application
+   * dropped without cancelling is still collected, and the task cancels itself at its next run.
    */
   public java.util.concurrent.ScheduledFuture<?> sweepEvery(
       java.util.concurrent.ScheduledExecutorService scheduler, java.time.Duration period) {
@@ -225,8 +245,36 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
       throw new IllegalArgumentException("period must be positive: " + period);
     }
     var nanos = period.toNanos();
-    return scheduler.scheduleWithFixedDelay(
-        this::sweep, nanos, nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+    var task = new WeakSweep(new java.lang.ref.WeakReference<>(this));
+    var future =
+        scheduler.scheduleWithFixedDelay(
+            task, nanos, nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+    task.future.set(future);
+    return future;
+  }
+
+  /** A scheduled sweep that holds its provider weakly and cancels itself once it is collected. */
+  private static final class WeakSweep implements Runnable {
+    private final java.lang.ref.WeakReference<MemoryChatMemoryProvider> provider;
+    private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Future<?>>
+        future = new java.util.concurrent.atomic.AtomicReference<>();
+
+    WeakSweep(java.lang.ref.WeakReference<MemoryChatMemoryProvider> provider) {
+      this.provider = provider;
+    }
+
+    @Override
+    public void run() {
+      var alive = provider.get();
+      if (alive == null) {
+        var scheduled = future.get();
+        if (scheduled != null) {
+          scheduled.cancel(false); // not rescheduled: the scheduler drops the task
+        }
+        return;
+      }
+      alive.sweep();
+    }
   }
 
   /**
@@ -274,8 +322,11 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    * again once it holds none.
    */
   void releaseIfIdle() {
-    SessionProviders.reindex(this, turns.scopesInUse());
+    SessionProviders.reindex(this);
   }
+
+  /** Guards this provider's entry in the gate's index: holds and re-indexes never interleave. */
+  final Object indexLock = new Object();
 
   /**
    * An invocation whose turns were decided without an outcome succeeded after all: its question is

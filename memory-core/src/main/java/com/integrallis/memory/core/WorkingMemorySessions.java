@@ -1840,7 +1840,13 @@ public final class WorkingMemorySessions {
     Objects.requireNonNull(extractor, "extractor");
     // Before the session is read: what a gate's pass marks or hides is then already excluded.
     for (var gate : extractionGates) {
-      gate.beforePass(scope);
+      try {
+        gate.beforePass(scope);
+      } catch (Throwable failure) {
+        // One gate's preparation cannot abort the pass; its eligible() still decides per turn.
+        System.getLogger(WorkingMemorySessions.class.getName())
+            .log(System.Logger.Level.WARNING, "an extraction gate's beforePass failed", failure);
+      }
     }
     var memory = get(scope, now).orElse(null);
     if (memory == null) {

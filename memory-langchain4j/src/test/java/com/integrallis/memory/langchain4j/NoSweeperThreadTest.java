@@ -54,6 +54,49 @@ class NoSweeperThreadTest {
         .noneMatch(thread -> thread.getName().startsWith("memory-"));
   }
 
+  /**
+   * r10 P12: an application schedules {@code sweepEvery} on its container's scheduler and is
+   * undeployed without cancelling. The scheduled task refers to the provider weakly and cancels
+   * itself once it is collected, so the application's class loader is collected while the
+   * container's scheduler keeps running.
+   */
+  @Test
+  void anUncancelledScheduledSweepDoesNotPinItsApplication() throws Exception {
+    var urls = new ArrayList<URL>();
+    for (var entry : System.getProperty("java.class.path").split(java.io.File.pathSeparator)) {
+      urls.add(Path.of(entry).toUri().toURL());
+    }
+    var container = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+    try {
+      var ref = deployScheduled(urls, container);
+      for (var i = 0; i < 100 && ref.get() != null; i++) {
+        System.gc();
+        Thread.sleep(50);
+      }
+
+      assertThat(ref.get()).isNull();
+      assertThat(container.isShutdown()).isFalse();
+    } finally {
+      container.shutdownNow();
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static WeakReference<ClassLoader> deployScheduled(
+      ArrayList<URL> urls, java.util.concurrent.ScheduledExecutorService container)
+      throws Exception {
+    var loader = new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader());
+    var app =
+        (java.util.function.Consumer<java.util.concurrent.ScheduledExecutorService>)
+            loader
+                .loadClass(UndeployedScheduledApplication.class.getName())
+                .getConstructor()
+                .newInstance();
+    app.accept(container);
+    loader.close();
+    return new WeakReference<>(loader);
+  }
+
   private static WeakReference<ClassLoader> deployAndUndeploy(ArrayList<URL> urls)
       throws Exception {
     var loader = new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader());

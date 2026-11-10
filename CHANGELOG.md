@@ -319,7 +319,15 @@ claimed. `PORTING.md` records what has been ported from the reference system and
       sweeps the busy ones, and an application that wants decisions while its conversations are
       idle calls `MemoryChatMemoryProvider.sweep()` or schedules it on its own executor
       (`sweepEvery(scheduler, period)`). Every sweep catches, logs and skips a failure of one
-      provider, `Error`s included, and never throws.
+      provider, `Error`s included, and never throws; an unreadable session is decided by staleness
+      alone without stopping the provider's other decisions. The task `sweepEvery` schedules refers
+      to its provider weakly and cancels itself once the provider is collected. A question is
+      claimed (and any other turn attributed) in the locked step that stores it; indexing and
+      re-indexing a provider never interleave, and each extraction pass first indexes any busy
+      provider missing from the index for that session. A forgotten invocation's question and
+      cleared turns stay held from extraction until its finishing is stored, and its clear withdraws
+      anything staged from them. One gate's `beforePass` failing no longer aborts an extraction
+      pass.
     - `setSystemMessage` retires the system turn it replaces, so its id is never given again.
     - A message's large parts are written as attachments in the append's own step, after it has
       expired a lapsed session, so an image sent after the session's TTL is never left pointing at

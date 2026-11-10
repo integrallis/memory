@@ -1494,6 +1494,41 @@ class RejectedAndHiddenTurnsTest {
     assertThat(work[1] - before[1]).isZero();
     assertThat(held).hasSize(1001);
     assertThat(manyProviders).isLessThan(Math.max(100, oneProvider * 5));
+
+    // r10: 50 more providers, each with an invocation running on this very session, are indexed
+    // under it: the gate asks those 50 for each turn, and none of the 200 elsewhere.
+    for (var i = 0; i < 50; i++) {
+      var onScope = provider(0);
+      held.add(onScope);
+      AiServices.builder(Streamer.class)
+          .streamingChatModel(HUNG)
+          .chatMemoryProvider(onScope)
+          .registerListeners(capture(onScope).listeners())
+          .build()
+          .chat(ID, "question on this session " + i)
+          .onPartialResponse(token -> {})
+          .onCompleteResponse(response -> {})
+          .onError(error -> {})
+          .start();
+    }
+    var turnsNow = sessions.get(SESSION, clock.instant()).orElseThrow().messages().size();
+    var beforeSame = SessionProviders.work(sessions);
+    var sameScope = timeGatedExtractions();
+    var afterSame = SessionProviders.work(sessions);
+    System.out.println(
+        "G3 with 50 providers indexed on this session: "
+            + sameScope
+            + " ms, providers consulted "
+            + (afterSame[1] - beforeSame[1])
+            + " over "
+            + turnsNow
+            + " turns");
+    assertThat(SessionProviders.busy(sessions)).isEqualTo(250);
+    assertThat(afterSame[1] - beforeSame[1])
+        .isPositive()
+        .isLessThanOrEqualTo(5 * 200L * turnsNow * 50);
+    assertThat(afterSame[2]).isZero(); // the index never needed the backstop
+    assertThat(sameScope).isLessThan(Math.max(1000, oneProvider * 50));
   }
 
   /** The median of five timings of 200 gated passes: robust to one disturbed round. */
@@ -2435,5 +2470,229 @@ class RejectedAndHiddenTurnsTest {
     org.assertj.core.api.Assertions.assertThatThrownBy(
             () -> memory.sweepEvery(scheduler, Duration.ZERO))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  // --- Round 10: no window between forgetting and finishing; index races; one bad session -----
+
+  private void lostOn(MemoryChatMemoryProvider memory, String conv, String question) {
+    var lost =
+        AiServices.builder(Assistant.class)
+            .chatModel(
+                new Scripted()
+                    .then(
+                        request -> {
+                          throw new StackOverflowError("deep tool recursion");
+                        }))
+            .chatMemoryProvider(memory)
+            .registerListeners(capture(memory).listeners())
+            .build();
+    try {
+      lost.chat(conv, question);
+    } catch (Throwable expected) {
+      // The Error escapes; on 1.6.0 and 1.17.2 no outcome reaches any listener.
+    }
+  }
+
+  /**
+   * r10 R1: a sweep forgets two lost invocations whose clears were deferred (X first, then this
+   * session). While finishing X waits for X's session lock, an extraction pass on this session
+   * runs: the cleared turns are held from the moment they are forgotten until their clear is
+   * persisted, so the pass offers none of them and nothing of them reaches long-term memory.
+   */
+  @Test
+  void aForgottenInvocationsClearedTurnsStayHeldUntilTheClearIsPersisted() throws Exception {
+    var memory = provider(0);
+    age(memory, Duration.ZERO);
+    String convX = null;
+    for (var i = 0; ; i++) {
+      if (stripeOf(memory.scopeOf("acme/jordan/x" + i)) != stripeOf(SESSION)) {
+        convX = "acme/jordan/x" + i;
+        break;
+      }
+    }
+    var scopeX = memory.scopeOf(convX);
+    var cx = convX;
+    memory.get(cx).add(UserMessage.from("x earlier"));
+    memory.get(ID).add(UserMessage.from("earlier question: my SSN is 123-45-6789"));
+    memory.get(ID).add(AiMessage.from("earlier answer"));
+    Thread.ofPlatform()
+        .start(
+            () -> {
+              lostOn(memory, cx, "lost x");
+              memory.get(cx).clear();
+            })
+        .join();
+    Thread.ofPlatform()
+        .start(
+            () -> {
+              lostOn(memory, ID, "lost s");
+              memory.get(ID).clear();
+            })
+        .join();
+    assertThat(extract()).noneMatch(turn -> turn.contains("earlier"));
+    age(memory, Duration.ofHours(3));
+    memory.get(ID).messages(); // decides both
+    age(memory, Duration.ofHours(6));
+
+    var holding = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var holder =
+        Thread.ofPlatform()
+            .start(
+                () ->
+                    sessions.serialized(
+                        scopeX,
+                        () -> {
+                          holding.countDown();
+                          try {
+                            release.await();
+                          } catch (InterruptedException e) {
+                            throw new IllegalStateException(e);
+                          }
+                          return null;
+                        }));
+    holding.await();
+    var sweeper = Thread.ofPlatform().start(memory::sweep);
+    while (sweeper.getState() != Thread.State.WAITING) { // finishing X, blocked on X's lock
+      Thread.sleep(5);
+    }
+    var offered = extract(); // an extraction pass on this session, in the window
+    release.countDown();
+    sweeper.join();
+    holder.join();
+    extractAndPromote();
+
+    assertThat(offered).noneMatch(turn -> turn.contains("earlier"));
+    assertThat(longTerm(engine)).noneMatch(text -> text.contains("SSN"));
+    assertThat(lines())
+        .filteredOn(line -> line.contains("earlier"))
+        .hasSize(2)
+        .allMatch(line -> line.contains("[hidden]"));
+  }
+
+  /**
+   * r10 R2: re-indexing (any outcome, any sweep) races a claim. Re-indexing reads the provider's
+   * conversations inside the same critical section as a hold, so a running invocation's question is
+   * never unindexed and never offered to extraction while it is pending. Before the fix this
+   * offered 35, 20 and 7 questions of 3000 on the three lines.
+   */
+  @Test
+  void reindexingNeverUnindexesAClaimMadeMeanwhile() throws Exception {
+    var memory = provider(0);
+    var stop = new AtomicBoolean();
+    var spinner =
+        Thread.ofPlatform()
+            .start(
+                () -> {
+                  while (!stop.get()) {
+                    memory.releaseIfIdle();
+                  }
+                });
+    var bad = 0;
+    try {
+      for (var i = 0; i < 3000; i++) {
+        var conv = "acme/jordan/rr" + i;
+        var scope = memory.scopeOf(conv);
+        var id = java.util.UUID.randomUUID();
+        memory.turns().started(scope, id, "q" + i, true);
+        memory.get(conv).add(UserMessage.from("question " + i + " of a running invocation"));
+        var offered = new ArrayList<String>();
+        sessions.extractAndStage(
+            scope,
+            (messages, now) -> {
+              messages.forEach(m -> offered.add(m.content()));
+              return List.of();
+            },
+            clock.instant());
+        if (!offered.isEmpty()) {
+          bad++;
+        }
+        memory.turns().settle(id);
+      }
+    } finally {
+      stop.set(true);
+      spinner.join();
+    }
+    assertThat(bad).isZero();
+  }
+
+  /**
+   * r10 P13: one conversation whose session cannot be read is taken as not expiring and decided by
+   * staleness alone; every other conversation of the provider is still decided.
+   */
+  @Test
+  void oneUnreadableSessionDoesNotStopTheOtherDecisions() throws Exception {
+    var armed = new AtomicBoolean();
+    var inner = new InMemoryDocumentStore();
+    var store =
+        (com.integrallis.memory.api.store.DocumentStore)
+            java.lang.reflect.Proxy.newProxyInstance(
+                com.integrallis.memory.api.store.DocumentStore.class.getClassLoader(),
+                new Class<?>[] {com.integrallis.memory.api.store.DocumentStore.class},
+                (proxy, method, args) -> {
+                  if (armed.get()
+                      && method.getName().equals("get")
+                      && String.valueOf(args[0]).contains("poison")) {
+                    throw new IllegalStateException("cannot decode session document");
+                  }
+                  try {
+                    return method.invoke(inner, args);
+                  } catch (java.lang.reflect.InvocationTargetException e) {
+                    throw e.getCause();
+                  }
+                });
+    var shared = new WorkingMemorySessions(store, engine);
+    var memory = providerOver(shared);
+    age(memory, Duration.ZERO);
+    var poison = memory.scopeOf("acme/jordan/poison");
+    var healthy = memory.scopeOf(ID);
+    memory.turns().started(poison, java.util.UUID.randomUUID(), "p", true);
+    memory.get("acme/jordan/poison").add(UserMessage.from("poisoned question"));
+    Thread.ofPlatform()
+        .start(
+            () -> {
+              memory.turns().started(healthy, java.util.UUID.randomUUID(), "h", true);
+              memory.get(ID).add(UserMessage.from("healthy question, no outcome"));
+            })
+        .join();
+    armed.set(true);
+    age(memory, Duration.ofMinutes(31));
+
+    memory.sweep();
+
+    assertThat(Lines.of(shared, healthy, clock.instant()))
+        .containsExactly("USER [failed] healthy question, no outcome");
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(1);
+
+    armed.set(false); // readable again: staleness decides it at the next sweep
+    age(memory, Duration.ofMinutes(32));
+    memory.sweep();
+    assertThat(Lines.of(shared, poison, clock.instant()))
+        .containsExactly("USER [failed] poisoned question");
+    assertThat(memory.decidedWithoutOutcome()).isEqualTo(2);
+  }
+
+  /**
+   * r10 R2 backstop: a busy provider holding turns of a session it is not indexed under (however
+   * that came about) is indexed at the next pass, before the gate asks, so its pending question is
+   * not offered.
+   */
+  @Test
+  void theGateRepairsABusyProviderMissingFromItsIndex() {
+    var memory = provider(0);
+    var other = memory.scopeOf("acme/jordan/elsewhere");
+    memory.turns().started(other, java.util.UUID.randomUUID(), "o", true);
+    memory.get("acme/jordan/elsewhere").add(UserMessage.from("a question elsewhere"));
+    assertThat(SessionProviders.busy(sessions)).isEqualTo(1);
+    // A claim on this session that never reached the index.
+    memory.turns().started(SESSION, java.util.UUID.randomUUID(), "q", true);
+    var stored =
+        sessions.appendTurn(
+            SESSION, MemoryMessage.user("unindexed question", clock.instant()), clock.instant());
+    assertThat(memory.turns().claimQuestion(SESSION, stored)).isPresent();
+    var repairedBefore = SessionProviders.work(sessions)[2];
+
+    assertThat(extract()).isEmpty();
+    assertThat(SessionProviders.work(sessions)[2] - repairedBefore).isEqualTo(1);
   }
 }

@@ -285,25 +285,38 @@ public final class MemoryChatMemory implements ChatMemory {
     var tools = ToolCalls.encode(message);
     // The attachments are written in the append's own step, after it has expired a lapsed session
     // (whose discard deletes that session's attachments), so the turn never refers to a deleted
-    // one.
-    var stored =
-        sessions()
-            .appendTurn(
-                scope,
-                turn,
-                now,
-                (s, memory) -> {
-                  attachments.forEach(data -> sessions().putAttachment(scope, data));
-                  return dataWith(memory, s, tools, parts);
-                });
-    views().stored(message, stored);
-    if (stored.role() == MemoryMessage.Role.USER) {
-      if (turns().claimQuestion(scope, stored).isPresent()) {
-        provider.busy(scope);
+    // one. The turn is claimed or attributed in that step too, under the session's lock and before
+    // it is written: no extraction pass can read it before it is held as its invocation's.
+    var held = new java.util.concurrent.atomic.AtomicReference<MemoryMessage>();
+    MemoryMessage stored;
+    try {
+      stored =
+          sessions()
+              .appendTurn(
+                  scope,
+                  turn,
+                  now,
+                  (s, memory) -> {
+                    attachments.forEach(data -> sessions().putAttachment(scope, data));
+                    var data = dataWith(memory, s, tools, parts);
+                    held.set(s);
+                    if (s.role() == MemoryMessage.Role.USER) {
+                      if (turns().claimQuestion(scope, s).isPresent()) {
+                        provider.busy(scope);
+                      }
+                    } else {
+                      turns().attribute(scope, s);
+                    }
+                    return data;
+                  });
+    } catch (RuntimeException | Error failure) {
+      var claimed = held.get();
+      if (claimed != null) {
+        turns().unstored(scope, claimed);
       }
-    } else {
-      turns().attribute(scope, stored);
+      throw failure;
     }
+    views().stored(message, stored);
   }
 
   /**

@@ -238,6 +238,38 @@ class WorkingMemorySessionsTest {
     assertThat(sessions.extension(Inner.class, () -> new Inner("other"))).isSameAs(outer.inner());
   }
 
+  /**
+   * #349 review r10: one gate whose {@code beforePass} throws (an Error included) cannot abort the
+   * extraction pass; its {@code eligible} and every other gate still decide per turn.
+   */
+  @Test
+  void aGateWhoseBeforePassThrowsDoesNotAbortThePass() {
+    sessions.append(SESSION, MemoryMessage.user("Jordan prefers email.", T0), T0);
+    sessions.addExtractionGate(
+        new WorkingMemorySessions.ExtractionGate() {
+          @Override
+          public void beforePass(MemoryScope session) {
+            throw new NoClassDefFoundError("simulated: third-party gate broken");
+          }
+
+          @Override
+          public boolean eligible(MemoryScope session, MemoryMessage turn) {
+            return true;
+          }
+        });
+    var offered = new java.util.ArrayList<String>();
+
+    sessions.extractAndStage(
+        SESSION,
+        (messages, now) -> {
+          messages.forEach(m -> offered.add(m.content()));
+          return java.util.List.of();
+        },
+        T1);
+
+    assertThat(offered).containsExactly("Jordan prefers email.");
+  }
+
   /** A {@code create} that throws leaves nothing behind: the next call creates it. */
   @Test
   void aFailedExtensionCreateLeavesNothingBehind() {
