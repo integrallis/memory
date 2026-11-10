@@ -3825,34 +3825,43 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(verifications, "verifications");
     synchronized (writeLock) {
-      var existing = get(scope, id);
-      if (existing.isEmpty()) {
-        return Optional.empty();
-      }
-      var events = new ArrayList<>(Verification.allOf(existing.get().metadata()));
-      events.addAll(verifications);
-      var updated =
-          existing.get().withMetadata(Verification.VERIFIED_KEY, Verification.encode(events));
-      writeWithExistingEmbedding(updated);
-      commitIndexes();
-      var journalling = journal;
-      if (journalling != null) {
-        for (var verification : verifications) {
-          journalling.record(
-              entryFor(
-                  updated,
-                  AdmissionJournal.Outcome.VERIFIED,
-                  null,
-                  "verification carried in: "
-                      + verification.by()
-                      + " at "
-                      + verification.at()
-                      + verification.note().map(note -> "; " + note).orElse(""),
-                  verification.at()));
-        }
-      }
-      return Optional.of(updated);
+      return addVerificationsLocked(scope, id, verifications);
     }
+  }
+
+  /**
+   * {@link #addVerifications}'s body, under the write lock: a caller that must check something
+   * first under the same lock (an erasure-epoch check, for one) calls it after that check.
+   */
+  private Optional<MemoryRecord> addVerificationsLocked(
+      MemoryScope scope, String id, List<Verification> verifications) {
+    var existing = get(scope, id);
+    if (existing.isEmpty()) {
+      return Optional.empty();
+    }
+    var events = new ArrayList<>(Verification.allOf(existing.get().metadata()));
+    events.addAll(verifications);
+    var updated =
+        existing.get().withMetadata(Verification.VERIFIED_KEY, Verification.encode(events));
+    writeWithExistingEmbedding(updated);
+    commitIndexes();
+    var journalling = journal;
+    if (journalling != null) {
+      for (var verification : verifications) {
+        journalling.record(
+            entryFor(
+                updated,
+                AdmissionJournal.Outcome.VERIFIED,
+                null,
+                "verification carried in: "
+                    + verification.by()
+                    + " at "
+                    + verification.at()
+                    + verification.note().map(note -> "; " + note).orElse(""),
+                verification.at()));
+      }
+    }
+    return Optional.of(updated);
   }
 
   /**

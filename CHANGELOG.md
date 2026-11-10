@@ -140,10 +140,15 @@ claimed. `PORTING.md` records what has been ported from the reference system and
       lock, so concurrent imports of one concept leave one current reading.
     - An earlier reading that arrives late is reported as `admitted as history, bounded by <id>`.
     - New `MemoryStore` methods: `atomically(Supplier)` (a read-decide-write sequence under the write
-      lock); `supersedeReading(...)` (closes one reading of a claim for another under the write
-      policy and trust gates admission applies, reporting `SupersessionDenied` or
-      `ContradictsUntrusted`); `addVerifications(...)` (carried-in verification events, journalled,
-      conferring no trust).
+      lock); `supersedeReading(...)`, which settles two readings of one claim as admission's
+      `decide` does, in its order: an earlier reading arriving late is history with no gate, then
+      trust (`ContradictsUntrusted`), then the write policy (`SupersessionDenied`), then the
+      incumbent is closed with both supersession pointers; `addVerifications(...)` (carried-in
+      verification events, journalled, conferring no trust). The bodies of the last two run in
+      private `...Locked` methods, so a check that must come first under the same lock (an
+      erasure-epoch check) can be added in front of them.
+    - A re-run of a bundle repairs extra current readings left by a write that failed between the
+      admit and the supersede, before it reports `DUPLICATE` or `REVERIFIED`.
   - **Line endings.** CRLF and lone CR are read as LF, so a CRLF checkout of an unchanged bundle is
     the same content.
   - **Export.** A kept `okf.*` value whose later lines are not indented block lines is written as one
