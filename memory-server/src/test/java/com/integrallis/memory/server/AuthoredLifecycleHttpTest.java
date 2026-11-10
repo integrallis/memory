@@ -100,6 +100,28 @@ class AuthoredLifecycleHttpTest {
   }
 
   @Test
+  void anOkfDatetimeWithAnOffsetIsAcceptedAndReturnedAsWritten() throws Exception {
+    // #367: the normative OKF text makes stale_after an ISO 8601 datetime with an offset. The
+    // author's spelling is kept, so +00:00 is not rewritten to Z.
+    store(
+            Map.of(
+                "userId", "lifecycle-d",
+                "memoryType", "semantic",
+                "text", "The replica promotion runbook was reviewed.",
+                "staleAfter", "2099-01-01T12:00:00+00:00"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.staleAfter").value("2099-01-01T12:00:00+00:00"));
+    store(
+            Map.of(
+                "userId", "lifecycle-d",
+                "memoryType", "semantic",
+                "text", "x",
+                "staleAfter", "2099-01-01T12:00:00"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("offset")));
+  }
+
+  @Test
   void aPassedDateIsRetiredAsStaleByMaintenanceAndLeavesSearch() throws Exception {
     store(
             Map.of(

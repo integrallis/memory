@@ -42,6 +42,12 @@ import java.util.TreeMap;
  * through {@link MemoryStore#admit} with the authority {@link WriteAuthority#IMPORT}, so dedup,
  * contradiction detection and the write policy apply to an import exactly as to any other write.
  *
+ * <p>Which v0.2 (#367): the normative text, {@code
+ * GoogleCloudPlatform/knowledge-catalog/okf/SPEC.md} as last changed at {@code 62432a0}, where it
+ * decides; okf-agent-memory's reading at {@code d0139dc} is still read wherever the two differ only
+ * in spelling (a {@code YYYY-MM-DD} {@code stale_after}, a nested {@code attestation} block).
+ * {@code docs/okf-import.md} lists each rule.
+ *
  * <p>The mapping, and what has no home in the record model:
  *
  * <ul>
@@ -50,18 +56,24 @@ import java.util.TreeMap;
  *   <li>{@code generated.at} becomes {@code validFrom}: when the concept became true. The record's
  *       {@code recordedAt} is the import, because that is when this store learned it;
  *   <li>{@code verified[]} becomes verification events at {@link Trust#CORROBORATED} (OKF records
- *       that someone checked, not how strongly). A verification older than {@code generated.at} is
- *       OKF's superseded verification and is not carried;
+ *       that someone checked, not how strongly). Every complete entry is carried, including one
+ *       older than {@code generated.at}: the normative text makes the two independent;
  *   <li>the concept id becomes the claim key, subject {@code okf:<id>} and predicate {@code
  *       okf:concept}, so re-importing a changed concept contradicts and supersedes the old reading
  *       through admission rather than duplicating it;
  *   <li>{@code status} and {@code stale_after} become the record's authored lifecycle (#58), under
  *       the same keys ({@link com.integrallis.memory.api.model.AuthoredStatus}, {@link
- *       StaleAfter}); a value OKF does not define is kept as {@code okf.*} and reported instead;
+ *       StaleAfter}), {@code stale_after} as the author wrote it (a datetime with an offset, or a
+ *       date); a value OKF does not define is kept as {@code okf.*} and reported instead;
  *   <li>{@code attestation} becomes the record's {@link
  *       com.integrallis.memory.api.provenance.Attestation} (#59), under its {@code attestation.*}
  *       keys, which makes the memory attested rather than asserted; a block that cannot be read is
  *       kept as {@code okf.attestation} and reported instead;
+ *   <li>a {@code type: Attested Computation} concept's top-level {@code runtime}, {@code
+ *       computation}, {@code parameters}, {@code executor} and {@code attester} become its {@link
+ *       com.integrallis.memory.api.provenance.ComputationContract}, under {@code contract.*}: how
+ *       to run and check the computation. The memory stays asserted; a contract that cannot be read
+ *       is kept key by key as {@code okf.*} and reported instead;
  *   <li>everything else ({@code title}, {@code description}, {@code resource}, {@code tags}, {@code
  *       governance}, {@code code_refs}, {@code sources}, {@code generated.by}, links and unknown
  *       keys) is kept verbatim as {@code okf.*} metadata and listed in the report as homeless:
@@ -235,11 +247,15 @@ public final class OkfImport {
       homeless.add("status (not carried as lifecycle: not draft|stable|deprecated)");
     }
     keep(metadata, homeless, "governance", concept.governance());
-    var staleAfter = StaleAfter.parse(concept.staleAfter());
+    // Stored as the author wrote it: the instant is derived on read, so +00:00 is never rewritten
+    // to Z and an export writes back what came in (#367).
+    var staleAfter = StaleAfter.declared(concept.staleAfter());
     if (staleAfter.isPresent()) {
-      metadata.put(StaleAfter.KEY, StaleAfter.declared(staleAfter.get()));
+      metadata.put(StaleAfter.KEY, staleAfter.get());
     } else if (keep(metadata, homeless, "stale_after", concept.staleAfter())) {
-      homeless.add("stale_after (not carried as lifecycle: not a YYYY-MM-DD date)");
+      homeless.add(
+          "stale_after (not carried as lifecycle: neither an ISO 8601 datetime with an offset nor"
+              + " a YYYY-MM-DD date)");
     }
     keep(metadata, homeless, "code_refs", String.join(",", concept.codeRefs()));
     keep(metadata, homeless, "links", String.join(",", concept.links()));
@@ -256,18 +272,19 @@ public final class OkfImport {
         keep(metadata, homeless, "generated.at", concept.generated().get("at"));
       }
     }
+    // Every complete verification is carried, whenever it happened relative to generated.at: the
+    // normative text says verified "is independent of generated.at: content can change without
+    // re-confirmation, and facts can be re-confirmed without regeneration" (SPEC.md:392-393), and
+    // its own worked example verifies before it regenerates (SPEC.md:937-938, :987-988). This is
+    // not the native rule in MemoryStore.verify, which compares a live check with recordedAt, the
+    // moment this store learned the fact; see docs/okf-import.md (#367).
     var verifications = new ArrayList<Verification>();
     for (var i = 0; i < concept.verified().size(); i++) {
       var v = concept.verified().get(i);
       var at = OkfBundle.parseTimestamp(v.getOrDefault("at", ""));
       var by = v.getOrDefault("by", "");
-      if (at == null || by.isBlank() || at.toInstant().isBefore(generatedAt)) {
-        homeless.add(
-            "verified["
-                + i
-                + "] (not carried: "
-                + (at == null || by.isBlank() ? "incomplete" : "predates generated.at")
-                + ")");
+      if (at == null || by.isBlank()) {
+        homeless.add("verified[" + i + "] (not carried: incomplete)");
         continue;
       }
       verifications.add(Verification.by(by, at.toInstant(), Trust.CORROBORATED));
@@ -275,7 +292,24 @@ public final class OkfImport {
     if (!verifications.isEmpty()) {
       metadata.put(Verification.VERIFIED_KEY, Verification.encode(verifications));
     }
+    // The normative text's Attested Computation (SPEC.md §10.2) puts its contract at the top level.
+    // It describes how to run and check a computation, not a value one produced, so it is carried
+    // as a ComputationContract and never as an Attestation (#367). One this reader cannot read
+    // stays verbatim, key by key, with the reason.
+    var contractKeys = java.util.Set.<String>of();
+    if (OkfComputationContract.isContractType(concept.type())) {
+      var read = OkfComputationContract.read(concept.extra());
+      if (read.contract() != null) {
+        read.contract().putInto(metadata);
+        contractKeys = OkfComputationContract.KEYS;
+      } else {
+        homeless.add("attested computation (not carried as contract: " + read.problem() + ")");
+      }
+    }
     for (var extra : concept.extra().entrySet()) {
+      if (contractKeys.contains(extra.getKey())) {
+        continue;
+      }
       if (extra.getKey().equals("attestation")) {
         // An attested computation (#59) is first-class under Attestation's keys. A block this
         // reader cannot read stays homeless, verbatim, with the reason: a guessed attestation

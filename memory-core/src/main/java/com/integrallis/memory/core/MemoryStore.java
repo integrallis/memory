@@ -3702,10 +3702,17 @@ public final class MemoryStore implements AutoCloseable {
    * invalidation, which is a different operation with a different audit meaning, and conflating the
    * two would let "I checked this and it is wrong" be recorded as a slightly weaker endorsement.
    *
-   * <p><b>The consistency rule is OKF's, and it is free.</b> A verification that predates the
-   * memory's {@code recordedAt} is refused: nobody checked a fact before the system had it. This
-   * catches the ordinary clock and backfill errors that otherwise turn an audit trail into a
-   * confidently wrong one, and it costs one comparison.
+   * <p><b>The consistency rule is this store's own, and it is free.</b> A verification that
+   * predates the memory's {@code recordedAt} is refused: nobody checked a fact here before this
+   * store had it. This catches the ordinary clock and backfill errors that otherwise turn an audit
+   * trail into a confidently wrong one, and it costs one comparison.
+   *
+   * <p>It is not an OKF rule (#367). It compares a live check with {@code recordedAt}, when this
+   * store learned the fact, not with {@code validFrom}. okf-agent-memory gates a verification older
+   * than {@code generated.at}, but the normative OKF v0.2 text makes {@code verified} independent
+   * of {@code generated.at} (SPEC.md:392-393 at {@code 62432a0}). An OKF import carries a bundle's
+   * verifications as part of the concept it admits; they record checks made before the import, so
+   * they always predate its {@code recordedAt}, and they never pass through this method.
    *
    * @param scope the segment the memory lives in
    * @param id the memory's id

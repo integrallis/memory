@@ -241,10 +241,7 @@ public final class OkfExport {
                 .orElse(meta.get(META + "status"));
     optional(out, "status", status);
     optional(out, "governance", meta.get(META + "governance"));
-    optional(
-        out,
-        "stale_after",
-        StaleAfter.of(meta).map(StaleAfter::declared).orElse(meta.get(META + "stale_after")));
+    optional(out, "stale_after", StaleAfter.declared(meta).orElse(meta.get(META + "stale_after")));
     list(out, "code_refs", meta.get(META + "code_refs"));
     var by = meta.get(META + "generated.by");
     if (by != null || !imported || meta.containsKey(META + "generated.at")) {
@@ -285,6 +282,10 @@ public final class OkfExport {
     } else if (meta.containsKey(META + "attestation")) {
       verbatim(out, "attestation", meta.get(META + "attestation"));
     }
+    // The normative text's Attested Computation contract (#367), at the top level where the spec
+    // puts it; a contract the import could not read went back key by key as okf.*, below.
+    com.integrallis.memory.api.provenance.ComputationContract.of(meta)
+        .ifPresent(contract -> OkfComputationContract.write(out, contract));
     for (var entry : new TreeMap<>(meta).entrySet()) {
       var key = entry.getKey();
       if (!key.startsWith(META) || OKF_OWN.contains(key.substring(META.length()))) {
@@ -342,9 +343,17 @@ public final class OkfExport {
     return out.toString();
   }
 
-  /** A key kept verbatim as the import read it: its block lines, or its inline value. */
+  /**
+   * A key kept verbatim as the import read it: its block lines, or its inline value. {@link
+   * OkfBundle} trims an inline value, so a value that starts with indentation, or with a list dash,
+   * was block lines, even when there was only one: written inline it would read back as a different
+   * value ({@code attester: resource: x}), so it goes back as a block (#367).
+   */
   private static void verbatim(StringBuilder out, String name, String value) {
-    if (value.contains("\n")) {
+    if (value.contains("\n")
+        || value.startsWith(" ")
+        || value.startsWith("\t")
+        || value.startsWith("- ")) {
       out.append(name).append(":\n").append(value).append('\n');
     } else {
       out.append(name).append(": ").append(value).append('\n');

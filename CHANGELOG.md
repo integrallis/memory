@@ -98,6 +98,39 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     with `--insecure-token`; and a 307 to another origin, which that origin never receives.
 
 ### Fixed
+- OKF import and validation follow the normative OKF v0.2 text (#367):
+  `GoogleCloudPlatform/knowledge-catalog` `okf/SPEC.md` as last changed by `62432a0`, read at
+  repository commit `0aa870cd`. They followed okf-agent-memory's reading at `d0139dc`, which froze
+  before `62432a0` made every timestamp an ISO 8601 datetime with an explicit offset. That dialect
+  is still read. The spec owner's four published bundles (53 concepts) are now test fixtures,
+  copied unmodified with their Apache-2.0 license, a provenance notice and SHA-256 sums.
+  - **Timestamps.** `StaleAfter` reads an ISO 8601 datetime with an offset as its instant, and a
+    `YYYY-MM-DD` date as the start of that date, UTC, as before. A datetime without an offset is
+    not read. The author's text is stored and exported as written, so `+00:00` is not rewritten to
+    `Z`. `OkfValidator` accepts both forms for `stale_after` and `sources[].last_modified` and
+    judges staleness as `now >= stale_after`; `validate(Path, Instant)` is new. The REST
+    `staleAfter` field takes both forms. On the spec owner's `acme_retail` bundle, 7 of 7
+    `stale_after` values are now carried as lifecycle (0 before), and the validator's 16 timestamp
+    warnings are gone.
+  - **Verifications older than `generated.at` are carried.** The spec says `verified` "is
+    independent of `generated.at`" (SPEC.md:392-393), and its own example verifies before it
+    regenerates. The import dropped such an entry as "OKF's superseded verification" and the
+    validator gated it. Both are removed. `MemoryStore.verify`'s rule (a live check may not predate
+    `recordedAt`) is unchanged; its documentation no longer calls it OKF's.
+  - **Attested Computation contract.** A `type: Attested Computation` concept's top-level `runtime`,
+    `computation`, `parameters`, `executor {resource, receipt}` and `attester {resource}`
+    (SPEC.md §10.2) are carried as a new `ComputationContract` (memory-api) under `contract.*`
+    metadata, and exported in the spec's shape. In the spec, `executor` and `attester` are run
+    instructions and checking code. In `Attestation` they are who ran a value and who attests it.
+    So the contract is not mapped onto `Attestation`, and the memory stays `ASSERTED`. On
+    `acme_retail`, 2 of 2 are carried (0 before).
+  - **Export of one-line blocks.** A verbatim key whose value was a single indented line (for
+    example `attester:\n  resource: x`) was written inline as `attester: resource: x`, which reads
+    back as a different value. It is now written back as a block.
+  - **API.** `StaleAfter.parse` and `staleAt` return an `Instant`. `StaleAfter.of(Map)`,
+    `staleAt(LocalDate)` and `declared(LocalDate)` are replaced by `declared(String)` and
+    `declared(Map)`, which return the stored text. `/api/v1/config`'s `authoredLifecycle` now says
+    `at=instant-or-start-of-date-UTC`.
 - The persistent vector collection no longer grows without bound (#339, #329, E129). On main every
   write and every recall that returned records committed a full new generation of the collection
   (vectors' default `FLAT` index rewrites everything on a commit), and no generation was ever

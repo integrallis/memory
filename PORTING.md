@@ -228,6 +228,17 @@ shaped `docs/projection-format.md`: only `type` is required; `timestamp` is a v0
 finding; links from an `index.md` do not count against orphaning, so a bundle needs concept-to-concept
 links to pass `--strict`; and the drift check reads only `-`, `–` or `:` listing separators.
 
+**Read against the normative text 2026-11-10 (#367).** `GoogleCloudPlatform/knowledge-catalog`
+`okf/SPEC.md` at repository commit `0aa870cd` (the file last changed in `62432a0`, 2026-08-21),
+with its four published bundles copied as fixtures (Apache-2.0, `memory-core/src/test/resources/okf/knowledge-catalog`).
+Where it differs from the `d0139dc` port, the port now follows the spec: SPEC.md:284-285 and §5.5
+(timestamps are ISO 8601 datetimes with an offset; `stale_after` is an instant, stale when `now >=
+stale_after`), SPEC.md:392-393 (`verified` is independent of `generated.at`, so the port's
+"superseded verification" gate and the import's drop of such entries are removed), and §10.2 (a
+`type: Attested Computation` concept's top-level contract, read by `OkfComputationContract` into
+`ComputationContract`). The older date form and the nested `attestation` block are still read.
+Nothing was copied from the spec; the rules were re-expressed against it.
+
 ## Spring AI AutoMemoryTools — read 2026-11-02
 
 `org.springaicommunity:spring-ai-agent-utils:0.13.0`, Apache-2.0, sources jar from Maven Central.
