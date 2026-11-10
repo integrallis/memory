@@ -719,12 +719,14 @@ class OkfReimportTest {
     var concept = OkfBundle.parseConcept("me.md", file);
 
     assertThat(concept.status()).isEmpty();
-    assertThat(concept.extra()).doesNotContainKeys("a", "c", "b");
+    assertThat(concept.extra()).doesNotContainKeys("a", "b");
+    // A name with a colon is a quoted YAML key (round 5, LOW-4): written, not injected.
+    assertThat(concept.extra()).containsEntry("c: d", "2");
     assertThat(concept.extra().get("memory.id")).isNotEqualTo("forged");
     assertThat(concept.extra().get("memory.unexportedKeys"))
         .contains("okf.a\\nstatus: deprecated\\nb")
-        .contains("okf.c: d")
-        .contains("okf.memory.id");
+        .contains("okf.memory.id")
+        .doesNotContain("okf.c: d");
   }
 
   // ---- round 4, LOW-E: a failure between admit and supersede is repaired by a re-run ----
@@ -1028,5 +1030,95 @@ class OkfReimportTest {
         LATER);
 
     assertThat(verifiers(onlyCurrent(store))).containsExactly("human:ana@2026-06-01T09:00:00Z");
+  }
+
+  // ---- round 5, LOW-4 and LOW-5: export then import is the identity on okf.* ----
+
+  private MemoryStore roundTrip(MemoryRecord record) throws IOException {
+    var bundle = dir.resolve("rt-" + Math.abs(record.hashCode()));
+    Files.createDirectories(bundle);
+    Files.writeString(bundle.resolve("me.md"), exportedFile(record));
+    var second = store();
+    importAt(second, bundle, LATER);
+    return second;
+  }
+
+  private static java.util.Map<String, String> okfKeys(MemoryRecord record) {
+    var out = new java.util.TreeMap<String, String>();
+    record
+        .metadata()
+        .forEach(
+            (k, v) -> {
+              if (k.startsWith("okf.") && !k.equals("okf.path")) {
+                out.put(k, v);
+              }
+            });
+    return out;
+  }
+
+  /** Q5: unknown keys the spec allows, whatever their names, survive export (SPEC.md:205-206). */
+  @Test
+  void q5UnknownKeysWithAnyPlainNameAreExportedAndReadBack() throws IOException {
+    importAt(
+        store,
+        write(
+            "type: identity\n$schema: https://x/y\ndescripci\u00f3n: hola\n\"owner team\": data-eng\n"
+                + "x/y: 1\n\"a:b\": c\n\"#hash\": d\n\"- dash\": e\n",
+            "Body."),
+        NOW);
+    var record = onlyCurrent(store);
+    assertThat(okfKeys(record))
+        .containsKeys(
+            "okf.$schema",
+            "okf.descripci\u00f3n",
+            "okf.owner team",
+            "okf.x/y",
+            "okf.a:b",
+            "okf.#hash",
+            "okf.- dash");
+
+    try (var second = roundTrip(record)) {
+      assertThat(okfKeys(onlyCurrent(second))).isEqualTo(okfKeys(record));
+      assertThat(exportedFile(record)).doesNotContain("memory.unexportedKeys");
+    }
+  }
+
+  /** Q4: a value that merely looks like a JSON string is not decoded on the way back. */
+  @Test
+  void q4ASingleLineValueThatLooksQuotedRoundTripsUnchanged() throws IOException {
+    importAt(store, write("type: identity\nnotes: x\n", "Body."), NOW);
+    for (var value :
+        List.of(
+            "\"C:\\new\\table\"",
+            "\"plain quoted\"",
+            "\"",
+            "\"\"",
+            "\"unterminated",
+            "ends with quote\"",
+            "\"\\uZZZZ\"",
+            "'single'",
+            "[a, b]",
+            "{k: v}",
+            "yes",
+            "  padded  ")) {
+      var record = onlyCurrent(store).withMetadata("okf.notes", value);
+      try (var second = roundTrip(record)) {
+        assertThat(onlyCurrent(second).metadata().get("okf.notes"))
+            .as("value [%s]", value)
+            .isEqualTo(value.strip());
+      }
+    }
+  }
+
+  /** An author's quoted value reads as its text, and keeps reading so across export and import. */
+  @Test
+  void anAuthorsQuotedValueIsItsText() throws IOException {
+    importAt(store, write("type: identity\nowner: \"platform team\"\n", "Body."), NOW);
+    var record = onlyCurrent(store);
+
+    assertThat(record.metadata()).containsEntry("okf.owner", "platform team");
+    try (var second = roundTrip(record)) {
+      assertThat(okfKeys(onlyCurrent(second))).isEqualTo(okfKeys(record));
+    }
   }
 }
