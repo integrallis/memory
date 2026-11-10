@@ -263,7 +263,18 @@ public final class OkfBundle {
     }
   }
 
+  /**
+   * {@code text} with every line ending as {@code \n} (#367). Line endings are how a file was
+   * checked out, not what it says: a {@code \r} left in a block scalar, a kept key or the body made
+   * a CRLF checkout of an unchanged concept read as different content, supersede its reading and
+   * lose its verifications.
+   */
+  public static String normalizeLineEndings(String text) {
+    return text.indexOf('\r') < 0 ? text : text.replace("\r\n", "\n").replace('\r', '\n');
+  }
+
   public static Frontmatter extractFrontmatter(String content) {
+    content = normalizeLineEndings(content);
     if (content.startsWith("﻿")) {
       content = content.substring(1);
     }
@@ -293,6 +304,7 @@ public final class OkfBundle {
   }
 
   public static Concept parseConcept(String rel, String content) {
+    content = normalizeLineEndings(content);
     var id = rel.endsWith(".md") ? rel.substring(0, rel.length() - 3) : rel;
     var fm = extractFrontmatter(content);
     if (fm == null) {
@@ -689,7 +701,7 @@ public final class OkfBundle {
 
   private static String read(Path file) {
     try {
-      return Files.readString(file, StandardCharsets.UTF_8);
+      return normalizeLineEndings(Files.readString(file, StandardCharsets.UTF_8));
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
