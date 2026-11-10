@@ -301,10 +301,16 @@ public final class OkfBundle {
           List.of(), List.of(), Map.of(), "");
     }
     var blocks = new LinkedHashMap<String, List<String>>();
+    // The same block lines with the blank lines inside a block kept (#367): a block scalar's
+    // paragraph break is data. Trailing blank lines are not inside the block and are dropped.
+    var rawBlocks = new HashMap<String, List<String>>();
     var inline = new HashMap<String, String>();
     List<String> current = null;
+    List<String> currentRaw = null;
+    var pendingBlank = 0;
     for (var line : fm.frontmatter().split("\n", -1)) {
       if (line.trim().isEmpty()) {
+        pendingBlank++;
         continue;
       }
       if (line.startsWith(" ")
@@ -312,16 +318,26 @@ public final class OkfBundle {
           || (current != null && line.startsWith("-"))) {
         if (current != null) {
           current.add(line);
+          if (!currentRaw.isEmpty()) {
+            for (var i = 0; i < pendingBlank; i++) {
+              currentRaw.add("");
+            }
+          }
+          currentRaw.add(line);
         }
+        pendingBlank = 0;
         continue;
       }
+      pendingBlank = 0;
       var pair = cutYamlPair(line);
       if (pair == null) {
         continue;
       }
       var key = unquote(pair[0]);
       current = new ArrayList<>();
+      currentRaw = new ArrayList<>();
       blocks.put(key, current);
+      rawBlocks.put(key, currentRaw);
       inline.put(key, pair[1].trim());
     }
     var extra = new LinkedHashMap<String, String>();
@@ -341,14 +357,15 @@ public final class OkfBundle {
       var key = entry.getKey();
       var value = inline.get(key);
       var lines = entry.getValue();
+      var raw = rawBlocks.get(key);
       switch (key) {
-        case "type" -> type = unquote(value);
-        case "title" -> title = unquote(value);
-        case "description" -> description = unquote(value);
-        case "resource" -> resource = unquote(value);
-        case "status" -> status = unquote(value);
-        case "governance" -> governance = unquote(value);
-        case "stale_after" -> staleAfter = unquote(value);
+        case "type" -> type = scalar(value, raw);
+        case "title" -> title = scalar(value, raw);
+        case "description" -> description = scalar(value, raw);
+        case "resource" -> resource = scalar(value, raw);
+        case "status" -> status = scalar(value, raw);
+        case "governance" -> governance = scalar(value, raw);
+        case "stale_after" -> staleAfter = scalar(value, raw);
         case "code_refs" -> codeRefs = stringList(value, lines);
         case "tags" -> tags = stringList(value, lines);
         case "generated" -> {
@@ -372,7 +389,17 @@ public final class OkfBundle {
           }
         }
         case "sources" -> sources.addAll(listOfMappings(lines));
-        default -> extra.put(key, lines.isEmpty() ? value : String.join("\n", lines));
+        // Verbatim, losslessly (#367): the inline part (a block-scalar indicator, an anchor, a
+        // comment) and every block line, blank lines inside the block included. A value with both
+        // keeps the inline part as its first line, unindented, so it reads back as written.
+        default ->
+            extra.put(
+                key,
+                raw.isEmpty()
+                    ? value
+                    : value.isEmpty()
+                        ? String.join("\n", raw)
+                        : value + "\n" + String.join("\n", raw));
       }
     }
     return new Concept(
@@ -394,6 +421,58 @@ public final class OkfBundle {
         sources,
         extra,
         fm.body());
+  }
+
+  private static final Pattern BLOCK_SCALAR = Pattern.compile("([|>])([+-]?)(\\d?)([+-]?)");
+
+  /**
+   * A scalar key's value: its inline value unquoted, or, when the inline value is a YAML block
+   * scalar indicator ({@code |} literal, {@code >} folded, with optional chomping and indentation
+   * indicators), the text of the block under it (#367). The port read {@code description: |} as the
+   * string "|" and dropped the text. The text is stripped, as every scalar here is.
+   */
+  private static String scalar(String inline, List<String> raw) {
+    var m = BLOCK_SCALAR.matcher(inline);
+    if (raw.isEmpty() || !m.matches()) {
+      return unquote(inline);
+    }
+    var indent = Integer.MAX_VALUE;
+    for (var line : raw) {
+      if (!line.isBlank()) {
+        var i = 0;
+        while (i < line.length() && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) {
+          i++;
+        }
+        indent = Math.min(indent, i);
+      }
+    }
+    var lines = new ArrayList<String>();
+    for (var line : raw) {
+      lines.add(line.isBlank() ? "" : line.substring(Math.min(indent, line.length())));
+    }
+    if (m.group(1).equals("|")) {
+      return String.join("\n", lines).strip();
+    }
+    // Folded: a line break inside a paragraph becomes a space; a blank line becomes a line break;
+    // a more-indented line keeps its break.
+    var out = new StringBuilder();
+    var previousBlank = false;
+    var previousIndented = false;
+    for (var line : lines) {
+      var indented = line.startsWith(" ") || line.startsWith("\t");
+      if (line.isEmpty()) {
+        out.append('\n');
+        previousBlank = true;
+        continue;
+      }
+      if (!out.isEmpty() && !previousBlank) {
+        out.append(indented || previousIndented ? '\n' : ' ');
+      }
+      out.append(line);
+      previousBlank = false;
+      previousIndented = indented;
+    }
+    return out.toString().strip();
   }
 
   private static List<String> stringList(String inline, List<String> lines) {

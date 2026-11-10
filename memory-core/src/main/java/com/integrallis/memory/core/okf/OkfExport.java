@@ -350,6 +350,17 @@ public final class OkfExport {
    * value ({@code attester: resource: x}), so it goes back as a block (#367).
    */
   private static void verbatim(StringBuilder out, String name, String value) {
+    var firstLine = value.contains("\n") ? value.substring(0, value.indexOf('\n')) : value;
+    if (value.contains("\n")
+        && !firstLine.isEmpty()
+        && !firstLine.startsWith(" ")
+        && !firstLine.startsWith("\t")
+        && !firstLine.startsWith("- ")) {
+      // An inline part followed by block lines (a block-scalar indicator, an anchor), as the
+      // import keeps it: the inline part goes back on the key's own line.
+      out.append(name).append(": ").append(value).append('\n');
+      return;
+    }
     if (value.contains("\n")
         || value.startsWith(" ")
         || value.startsWith("\t")
