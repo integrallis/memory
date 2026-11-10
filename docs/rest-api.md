@@ -219,13 +219,28 @@ store; the certificate then says what that roll-forward removed (`recordsErased`
 `aBegunErasureIsRolledForwardByThePassWithATruthfulCertificate`,
 `aRolledForwardCertificateSaysWhatWasRemovedOnRetryAndOnRestart`).
 
+**One invariant decides every store.** The erasure's epoch is opened, durably, at the write-ahead
+step, before any deletion. Everything of the segment stamped below it is erased, everything at or
+above it survives, in every store: records and review items (deleted by stamp, never a blanket
+delete of the segment), sessions, journal lines, kept dreaming proposals (stamped with the epoch
+they were dreamed under), the consolidation tiers, the CANTOR receipts and the structured sessions.
+A write racing the erasure is stamped either below (erased everywhere) or at or above (kept
+everywhere), so no global lock is held across the erasure; a write after a failed erasure is at or
+above its epoch and survives the roll-forward. A rewrite (a touch, a closing) keeps the epoch the
+record was written under. Every journal read leaves out lines below their segment's epoch, one
+lookup per line, so the erasure itself never reads or scans the journal however large it is; the
+purge pass removes the lines and counts them on the certificate. A roll-forward runs per segment,
+under that segment's exclusion and in the background, so erasures of other segments never wait for
+it (`AsyncErasurePurgeTest`: `aWriteAfterAFailedErasureSurvivesItsRollForward`,
+`aRolledForwardErasureLeavesNoDreamingProposal`,
+`anErasureOfAnotherSegmentNeverWaitsForARollForward`,
+`anErasureReadsTheJournalNoMatterHowLargeItIs`).
+
 **The epoch is never handed out twice.** A segment's next erasure epoch is one above the highest of
 every durable source: the document store's own key, the ledger's completed erasures of the segment,
 and the highest epoch the journal stamped on a line of it, so a journal that outlived its store (a
 store restored from an older backup, or persistence off with an audit journal) cannot see its epoch
-reused. The store's step of an erasure opens the epoch, deletes, and redacts the journal with its
-`EXCISED` line in one hold of the store's write lock: a write racing the erasure lands wholly before
-it (record and journal line erased together) or wholly after it (both kept at the new epoch).
+reused. The epoch is opened at the write-ahead step, before any deletion (above).
 
 **Lock order.** The purge lock, then the segment's session exclusion, then the store's write lock,
 on every path. `Memory.erase` takes them in that order; calling it while holding the segment's

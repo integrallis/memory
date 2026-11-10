@@ -74,6 +74,7 @@
             <Method name="secured"/>
             <Method name="sessions"/>
             <Method name="erasurePurge"/>
+            <Method name="dreaming"/>
         </Or>
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>

@@ -183,6 +183,15 @@ public final class DreamCadence implements AutoCloseable {
   private final AtomicReference<Run> lastRun = new AtomicReference<>();
   private final Map<String, ProposedGeneration> proposals;
 
+  /** The erasure epoch each kept proposal was dreamed under (#317). */
+  private final Map<String, Long> proposalEpochs = new ConcurrentHashMap<>();
+
+  /** Whether the proposal was dreamed before its segment's latest erasure. */
+  private boolean erased(ProposedGeneration proposal) {
+    return proposalEpochs.getOrDefault(proposal.id(), 0L)
+        < store.erasureEpoch(proposal.scope().segment());
+  }
+
   /** Proposals the retention bound dropped, whose review items are closed after the next put. */
   private final java.util.Queue<ProposedGeneration> droppedProposals =
       new java.util.concurrent.ConcurrentLinkedQueue<>();
@@ -393,15 +402,41 @@ public final class DreamCadence implements AutoCloseable {
 
   /** A kept proposal by id; empty when none was made under it or it has been dropped. */
   public Optional<ProposedGeneration> proposal(String id) {
-    return Optional.ofNullable(proposals.get(Objects.requireNonNull(id, "id")));
+    return Optional.ofNullable(proposals.get(Objects.requireNonNull(id, "id")))
+        .filter(proposal -> !erased(proposal));
   }
 
   /** The kept proposals for a segment, oldest first; what a reviewer lists (#29). */
   public List<ProposedGeneration> proposals(MemoryScope segment) {
     Objects.requireNonNull(segment, "segment");
     synchronized (proposals) {
-      return proposals.values().stream().filter(p -> p.scope().sameSegment(segment)).toList();
+      return proposals.values().stream()
+          .filter(p -> p.scope().sameSegment(segment))
+          .filter(p -> !erased(p))
+          .toList();
     }
+  }
+
+  /**
+   * Discards every kept proposal of the segment dreamed under an erasure epoch below {@code epoch}:
+   * an erasure's and a roll-forward's step for the proposals (#317). Reads already leave them out;
+   * this drops them from memory.
+   *
+   * @return how many were discarded
+   */
+  public int discardBelow(MemoryScope segment, long epoch) {
+    Objects.requireNonNull(segment, "segment");
+    var gone = new java.util.ArrayList<String>();
+    synchronized (proposals) {
+      for (var proposal : proposals.values()) {
+        if (proposal.scope().sameSegment(segment)
+            && proposalEpochs.getOrDefault(proposal.id(), 0L) < epoch) {
+          gone.add(proposal.id());
+        }
+      }
+    }
+    gone.forEach(this::discard);
+    return gone.size();
   }
 
   /**
@@ -411,7 +446,9 @@ public final class DreamCadence implements AutoCloseable {
    * @return the proposal that was kept under the id, or empty when none was
    */
   public Optional<ProposedGeneration> discard(String id) {
-    return Optional.ofNullable(proposals.remove(Objects.requireNonNull(id, "id")));
+    Objects.requireNonNull(id, "id");
+    proposalEpochs.remove(id);
+    return Optional.ofNullable(proposals.remove(id));
   }
 
   /**
@@ -503,6 +540,10 @@ public final class DreamCadence implements AutoCloseable {
   }
 
   private ProposedGeneration run(Cause cause, MemoryScope segment) {
+    // The erasure epoch the run reads under, captured before it reads (#317): the proposal is
+    // stamped with it, so an erasure that lands while the run is reading leaves the proposal below
+    // the segment's epoch, hidden and then discarded, however late it is kept.
+    var epoch = store.erasureEpoch(segment);
     var generation = Generation.of(store, segment);
     var proposal = dream.propose(segment, generation, transcripts.transcripts(segment));
     var id = proposal.id();
@@ -511,6 +552,7 @@ public final class DreamCadence implements AutoCloseable {
       store.queueProposal(
           segment, id, actsOn(proposal), evidenceOf(proposal), proposal.proposedAt());
     }
+    proposalEpochs.put(id, epoch);
     proposals.put(id, proposal);
     for (var gone = droppedProposals.poll(); gone != null; gone = droppedProposals.poll()) {
       store.closeProposalReview(

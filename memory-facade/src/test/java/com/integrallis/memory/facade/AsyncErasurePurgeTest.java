@@ -1273,10 +1273,10 @@ class AsyncErasurePurgeTest {
   }
 
   /**
-   * A write that races the erasure lands wholly before the store's step (record and journal line
-   * erased together) or wholly after it (both kept, at the new epoch): never a record erased with
-   * its journal line kept. Raced in the deployment stage ({@code alsoErase}, before the store's
-   * step) and right after the erasure returns.
+   * The erasure's epoch is opened at the write-ahead step, before any deletion: a write that races
+   * the erasure after that is stamped at the new epoch and kept everywhere, its record and its
+   * journal line together; the life before it is erased everywhere. Raced in the deployment stage
+   * ({@code alsoErase}, after the epoch rose) and right after the erasure returns.
    */
   @Test
   void aWriteRacingTheErasureKeepsItsRecordAndItsJournalLineTogether() throws Exception {
@@ -1312,11 +1312,14 @@ class AsyncErasurePurgeTest {
       assertThat(after).isNotNull();
 
       var ids = memory.engine().records(JORDAN).stream().map(MemoryRecord::id).toList();
-      assertThat(ids).containsExactly("m3");
-      assertThat(journalNames(memory, JORDAN, "Kestrel")).as("the racing write's line").isFalse();
+      assertThat(ids).containsExactlyInAnyOrder("m2", "m3");
+      assertThat(journalNames(memory, JORDAN, "Kestrel")).as("the racing write's line").isTrue();
       assertThat(journalNames(memory, JORDAN, "Pellsubj")).as("the later write's line").isTrue();
+      assertThat(journalNames(memory, JORDAN, "Lifeonesubj")).as("the erased life").isFalse();
       memory.purgePending();
-      assertThat(DiskScan.find(directory, "Kestrel")).isEmpty();
+      assertThat(DiskScan.find(directory, "Lifeonesubj")).isEmpty();
+      assertThat(DiskScan.find(directory, "Ravenmoor11")).isEmpty();
+      assertThat(DiskScan.find(directory, "Kestrelvane42")).isNotEmpty();
       assertThat(DiskScan.find(directory, "Pellucid9")).isNotEmpty();
     } finally {
       writer.shutdownNow();
@@ -1459,8 +1462,11 @@ class AsyncErasurePurgeTest {
       var memory = opened.memory;
       memory.remember(
           JORDAN_SELF, record(memory, JORDAN, "m1", "Ravenmoor11 vault key", "Ravensubj"));
-      memory.consolidation(
-          JORDAN_SELF, JORDAN, (texts, instruction) -> String.join(" ", texts), 2, 2);
+      // Held strongly for the whole test: the facade holds tiers weakly, and a tier the GC
+      // collected would not run its stage at all.
+      var tier =
+          memory.consolidation(
+              JORDAN_SELF, JORDAN, (texts, instruction) -> String.join(" ", texts), 2, 2);
       // The store's step lists the segment's records once; the tier's rebuild after it is next.
       assertThatThrownBy(
               () ->
@@ -1473,6 +1479,254 @@ class AsyncErasurePurgeTest {
       opened.failingMemories.failRecordListing.set(0);
       assertThat(status(memory, "T1")).isEqualTo(PurgeStatus.BEGUN);
       assertThat(memory.erasurePurge().pending()).isEmpty();
+      java.lang.ref.Reference.reachabilityFence(tier);
+    }
+  }
+
+  /**
+   * A write made after an erasure failed is at or above the erasure's epoch, which opened at the
+   * write-ahead step: the roll-forward erases the life before the erasure and keeps the new write,
+   * record and journal line, in memory and on disk.
+   */
+  @Test
+  void aWriteAfterAFailedErasureSurvivesItsRollForward() throws Exception {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m1", "before erasure Ravenmoor11", "Ravensubj"));
+      assertThatThrownBy(
+              () ->
+                  memory.erase(
+                      JORDAN_SELF,
+                      JORDAN,
+                      "E1",
+                      begun -> {
+                        throw new IllegalStateException("receipts store unavailable");
+                      }))
+          .hasMessageContaining("unavailable");
+      assertThat(memory.engine().erasureEpoch(JORDAN)).as("opened at write-ahead").isEqualTo(1);
+      memory.remember(
+          JORDAN_SELF,
+          record(
+              memory, JORDAN, "m3", "written after the failed erasure Quillfeather7", "Quillsubj"));
+
+      memory.purgePending();
+
+      assertThat(status(memory, "E1")).isEqualTo(PurgeStatus.PURGED);
+      assertThat(memory.engine().records(JORDAN))
+          .extracting(MemoryRecord::id)
+          .containsExactly("m3");
+      assertThat(journalNames(memory, JORDAN, "Quillsubj")).isTrue();
+      assertThat(journalNames(memory, JORDAN, "Ravensubj")).isFalse();
+      assertThat(DiskScan.find(directory, "Quillfeather7")).isNotEmpty();
+      assertThat(DiskScan.find(directory, "Ravenmoor11")).isEmpty();
+    }
+  }
+
+  /**
+   * Kept dreaming proposals are stamped with the epoch they were dreamed under: a failed erasure's
+   * roll-forward discards them as the normal path does, and a read hides them from the moment the
+   * epoch rises.
+   */
+  @Test
+  void aRolledForwardErasureLeavesNoDreamingProposal() {
+    com.integrallis.memory.core.dreaming.DreamStage notes =
+        new com.integrallis.memory.core.dreaming.DreamStage() {
+          @Override
+          public String name() {
+            return "notes";
+          }
+
+          @Override
+          public List<com.integrallis.memory.core.dreaming.Change> propose(
+              com.integrallis.memory.core.dreaming.Generation generation,
+              List<com.integrallis.memory.core.dreaming.Transcript> transcripts) {
+            var source = generation.records().getFirst();
+            var note =
+                MemoryRecord.create(
+                    "note-1",
+                    JORDAN,
+                    MemoryType.SEMANTIC.id(),
+                    "pattern: " + source.content(),
+                    Map.of(),
+                    clock.instant());
+            return List.of(
+                com.integrallis.memory.core.dreaming.Change.add(
+                    note,
+                    com.integrallis.memory.core.dreaming.Deliberation.of(
+                        "notes",
+                        List.of(
+                            new com.integrallis.memory.core.dreaming.Citation.RecordInput(
+                                source.id(), source.contentHash())),
+                        "pattern")));
+          }
+        };
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .purgeScheduling(false)
+            .dream(com.integrallis.memory.core.dreaming.Dream.staged(clock, List.of(notes)))
+            .build()) {
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m1", "Ravenmoor11 vault key", "Ravensubj"));
+      memory.dream(JORDAN_SELF, JORDAN);
+      assertThat(memory.proposals(JORDAN_SELF, JORDAN).toString()).contains("Ravenmoor11");
+      assertThatThrownBy(
+              () ->
+                  memory.erase(
+                      JORDAN_SELF,
+                      JORDAN,
+                      "E1",
+                      begun -> {
+                        throw new IllegalStateException("receipts store unavailable");
+                      }))
+          .isInstanceOf(IllegalStateException.class);
+      assertThat(memory.proposals(JORDAN_SELF, JORDAN)).as("hidden at once").isEmpty();
+
+      memory.purgePending();
+
+      assertThat(status(memory, "E1")).isEqualTo(PurgeStatus.PURGED);
+      assertThat(memory.proposals(JORDAN_SELF, JORDAN)).isEmpty();
+      assertThat(memory.engine().records(JORDAN)).isEmpty();
+    }
+  }
+
+  /**
+   * A roll-forward runs under its own segment's exclusion and the read side of the purge lock: an
+   * erasure of another segment, issued while a slow roll-forward is running, returns at once.
+   */
+  @Test
+  @Timeout(60)
+  void anErasureOfAnotherSegmentNeverWaitsForARollForward() throws Exception {
+    try (var opened = new Opened()) {
+      var memory = opened.memory;
+      writeBoth(memory);
+      var inGuard = new java.util.concurrent.CountDownLatch(1);
+      var release = new java.util.concurrent.CountDownLatch(1);
+      memory
+          .erasurePurge()
+          .addRestoreGuard(
+              certificate -> {
+                if (certificate.segment().equals(JORDAN.segment())) {
+                  inGuard.countDown();
+                  try {
+                    release.await(30, TimeUnit.SECONDS);
+                  } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                  }
+                }
+                return 0;
+              });
+      assertThatThrownBy(
+              () ->
+                  memory.erase(
+                      JORDAN_SELF,
+                      JORDAN,
+                      "E1",
+                      begun -> {
+                        throw new IllegalStateException("transient");
+                      }))
+          .isInstanceOf(IllegalStateException.class);
+      var threads = Executors.newFixedThreadPool(2);
+      try {
+        var pass = threads.submit(memory::purgePending);
+        inGuard.await();
+        var other =
+            threads.submit(() -> memory.erase(RILEY_SELF, RILEY, "E2")).get(1, TimeUnit.SECONDS);
+        assertThat(other.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
+        release.countDown();
+        pass.get(30, TimeUnit.SECONDS);
+      } catch (java.util.concurrent.TimeoutException waited) {
+        throw new AssertionError(
+            "the erasure of another segment waited for a roll-forward", waited);
+      } finally {
+        release.countDown();
+        threads.shutdownNow();
+      }
+    }
+  }
+
+  /** A journal that counts every read and every scan it is asked for. */
+  static final class CountingJournal implements AdmissionJournal {
+    final AdmissionJournal delegate;
+    final java.util.concurrent.atomic.AtomicInteger reads =
+        new java.util.concurrent.atomic.AtomicInteger();
+
+    CountingJournal(AdmissionJournal delegate) {
+      this.delegate = delegate;
+    }
+
+    @Override
+    public void record(Entry entry) {
+      delegate.record(entry);
+    }
+
+    @Override
+    public java.util.Optional<List<Entry>> read() {
+      reads.incrementAndGet();
+      return delegate.read();
+    }
+
+    @Override
+    public java.util.OptionalInt redact(String segment) {
+      reads.incrementAndGet();
+      return delegate.redact(segment);
+    }
+
+    @Override
+    public java.util.OptionalInt redactBelow(String segment, long epoch) {
+      reads.incrementAndGet();
+      return delegate.redactBelow(segment, epoch);
+    }
+
+    @Override
+    public java.util.OptionalInt redactAndRecord(
+        String segment,
+        long epoch,
+        java.util.function.Function<java.util.OptionalInt, Entry> excision) {
+      reads.incrementAndGet();
+      return delegate.redactAndRecord(segment, epoch, excision);
+    }
+
+    @Override
+    public java.util.OptionalInt purgeRedactions() {
+      return delegate.purgeRedactions();
+    }
+  }
+
+  /**
+   * The erasure call does not read or scan the journal at all, however large it is and however many
+   * other tenants it holds: the erased lines are hidden by an epoch lookup at read time, and the
+   * scan that removes them is the purge pass's. Counted, not timed.
+   */
+  @Test
+  void anErasureReadsTheJournalNoMatterHowLargeItIs() {
+    var file = AdmissionJournal.toFile(directory.resolve("big.ndjson"));
+    var counting = new CountingJournal(file);
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .admissionJournal(counting)
+            .purgeScheduling(false)
+            .build()) {
+      for (var i = 0; i < 2_000; i++) {
+        var scope = MemoryScope.of("tenant-" + (i % 50), "user-" + i);
+        memory.remember(
+            Principal.user("user-" + i, "tenant-" + (i % 50)),
+            record(memory, scope, "o-" + i, "other tenant memory " + i, "s" + i));
+      }
+      memory.remember(
+          JORDAN_SELF, record(memory, JORDAN, "m1", "Ravenmoor11 vault key", "Ravensubj"));
+      var before = counting.reads.get();
+
+      memory.erase(JORDAN_SELF, JORDAN, "E1");
+
+      assertThat(counting.reads.get() - before).as("journal reads in the erase call").isZero();
+      assertThat(journalNames(memory, JORDAN, "Ravensubj")).isFalse();
+    } finally {
+      file.close();
     }
   }
 

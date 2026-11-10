@@ -238,20 +238,30 @@ public final class ErasurePurge implements AutoCloseable {
     passLock.lock();
     try {
       var ledger = engine.erasureLedger();
+      // BEGUN entries first, per segment under that segment's exclusion and the read side of the
+      // purge lock only, so an erasure of any other segment never waits for a roll-forward.
+      var stuck = rollForwardFailed();
+      synchronized (this) {
+        stuckBegun = stuck;
+      }
       List<ErasureCertificate> pending;
-      int stuck;
       lock.writeLock().lock();
       try {
-        stuck = rollForwardFailed();
         pending = ledger.pending();
       } finally {
         lock.writeLock().unlock();
       }
-      synchronized (this) {
-        stuckBegun = stuck;
-      }
       if (pending.isEmpty()) {
         return List.of();
+      }
+      // Each erasure's journal lines below its epoch, marked for this pass's rewrite and counted
+      // for its certificate; empty when the journal cannot redact (the certificate then says the
+      // erasure is not complete).
+      var journalRemoved = new java.util.HashMap<String, java.util.OptionalInt>();
+      for (var certificate : pending) {
+        journalRemoved.put(
+            com.integrallis.memory.api.erasure.ErasureLedger.identityOf(certificate),
+            engine.reRedactJournal(certificate));
       }
       var failures = new ArrayList<RuntimeException>();
       attempt("long-term store, vector index and journal", engine::purgeErasedBytes, failures);
@@ -277,7 +287,15 @@ public final class ErasurePurge implements AutoCloseable {
             now.get(com.integrallis.memory.api.erasure.ErasureLedger.identityOf(certificate)))) {
           continue;
         }
-        var done = certificate.purged(at);
+        var counted =
+            MemoryStore.rolledForward(
+                certificate,
+                certificate.purgeDeadline(),
+                certificate.recordsErased(),
+                journalRemoved.getOrDefault(
+                    com.integrallis.memory.api.erasure.ErasureLedger.identityOf(certificate),
+                    certificate.journalEntriesRedacted()));
+        var done = counted.purged(at);
         ledger.record(done);
         purged.add(done);
         if (done.purgedLate()) {
@@ -358,7 +376,12 @@ public final class ErasurePurge implements AutoCloseable {
     var restored = 0;
     for (var entry : ledger.entries()) {
       if (entry.purgeStatus() == PurgeStatus.BEGUN) {
-        rollForward(entry);
+        sessions.exclusive(
+            entry.segment(),
+            () -> {
+              rollForward(entry);
+              return null;
+            });
         continue;
       }
       var removed = eraseBelowEpoch(entry);
@@ -431,10 +454,34 @@ public final class ErasurePurge implements AutoCloseable {
   }
 
   /**
-   * Rolls forward every {@code BEGUN} entry, under the write side of the purge lock, where no
-   * erasure is in its immediate step: any {@code BEGUN} entry then is one whose step threw. A
-   * roll-forward that throws leaves its entry {@code BEGUN}, and the scheduler retries with
-   * backoff.
+   * Rolls one {@code BEGUN} entry forward under its segment's exclusion, which an erasure in its
+   * immediate step holds throughout: so a roll-forward waits for an erasure of the same segment
+   * that is still running, and then finds it no longer {@code BEGUN}, and never runs alongside one.
+   * Erasures of other segments do not wait.
+   */
+  private void rollForwardExclusively(ErasureCertificate entry) {
+    erasing(
+        () ->
+            sessions.exclusive(
+                entry.segment(),
+                () -> {
+                  var identity = com.integrallis.memory.api.erasure.ErasureLedger.identityOf(entry);
+                  for (var now : engine.erasureLedger().entries()) {
+                    if (com.integrallis.memory.api.erasure.ErasureLedger.identityOf(now)
+                            .equals(identity)
+                        && now.purgeStatus() == PurgeStatus.BEGUN) {
+                      rollForward(now);
+                    }
+                  }
+                  return null;
+                }));
+  }
+
+  /**
+   * Rolls forward every {@code BEGUN} entry whose immediate step threw. The roll-forward applies
+   * the same epoch rule as the erasure, so it never touches what was written after the erasure's
+   * epoch rose, a write after the failed erasure included. A roll-forward that throws leaves its
+   * entry {@code BEGUN}, and the scheduler retries with backoff.
    *
    * @return how many could not be rolled forward
    */
@@ -443,7 +490,7 @@ public final class ErasurePurge implements AutoCloseable {
     for (var entry : engine.erasureLedger().entries()) {
       if (entry.purgeStatus() == PurgeStatus.BEGUN) {
         try {
-          rollForward(entry);
+          rollForwardExclusively(entry);
         } catch (RuntimeException failure) {
           failed++;
           LOG.log(
