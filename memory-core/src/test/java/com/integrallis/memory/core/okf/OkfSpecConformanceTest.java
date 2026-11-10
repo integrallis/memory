@@ -463,6 +463,80 @@ class OkfSpecConformanceTest {
         .containsEntry("okf.description", "Line one.\n\nLine three, after a blank line.");
   }
 
+  // ---- re-import: never two current readings (#367 review 2) ----
+
+  private static final String REIMPORTED =
+      """
+      ---
+      type: Fact
+      title: TITLE
+      generated: { by: human:ana, at: GENERATED }
+      stale_after: STALE
+      ---
+      The billing service does not deploy on Fridays.
+      """;
+
+  private static Path concept(Path bundle, String title, String generated, String stale)
+      throws IOException {
+    Files.createDirectories(bundle);
+    Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
+    Files.writeString(
+        bundle.resolve("c.md"),
+        REIMPORTED.replace("TITLE", title).replace("GENERATED", generated).replace("STALE", stale));
+    return bundle;
+  }
+
+  private List<MemoryRecord> currentReadings(MemoryStore store) {
+    return store.records(SCOPE).stream()
+        .filter(r -> "okf:c".equals(r.metadata().get("subject")))
+        .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+        .toList();
+  }
+
+  @Test
+  void aReimportThatChangesOnlyFrontMatterSupersedesAndLeavesOneCurrentReading()
+      throws IOException {
+    var bundle = dir.resolve("b");
+    importInto(first, concept(bundle, "Deploy freeze", "2026-06-30T14:00:00Z", "2026-12-31"));
+
+    var again =
+        importInto(first, concept(bundle, "Friday freeze", "2026-06-30T14:00:00Z", "2026-12-31"));
+
+    assertThat(again.items())
+        .singleElement()
+        .satisfies(i -> assertThat(i.outcome()).isEqualTo(Outcome.SUPERSEDED));
+    assertThat(currentReadings(first))
+        .singleElement()
+        .satisfies(r -> assertThat(r.metadata()).containsEntry("okf.title", "Friday freeze"));
+  }
+
+  @Test
+  void aReimportThatOnlyRespellsATimestampIsADuplicate() throws IOException {
+    var bundle = dir.resolve("b");
+    importInto(
+        first, concept(bundle, "Deploy freeze", "2026-06-30T14:00:00Z", "2026-12-31T18:30:00Z"));
+    var before = store(first);
+
+    for (var respelled :
+        List.of(
+            new String[] {"2026-06-30T14:00:00+00:00", "2026-12-31T18:30:00+00:00"},
+            new String[] {"2026-06-30T16:00:00+02:00", "2027-01-01T00:00:00+05:30"},
+            new String[] {"20260630T140000Z", "20261231T183000Z"})) {
+      var again = importInto(first, concept(bundle, "Deploy freeze", respelled[0], respelled[1]));
+
+      assertThat(again.items())
+          .as(String.join(" ", respelled))
+          .singleElement()
+          .satisfies(i -> assertThat(i.outcome()).isEqualTo(Outcome.DUPLICATE));
+      assertThat(currentReadings(first)).hasSize(1);
+      assertThat(store(first)).isEqualTo(before);
+    }
+  }
+
+  private static Map<String, Map<String, String>> store(MemoryStore store) {
+    return records(store);
+  }
+
   @Test
   void aNonUtcBundleRoundTripsIntoTheSameRecords(@TempDir Path bundle) throws IOException {
     Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
