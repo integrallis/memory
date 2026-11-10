@@ -238,6 +238,16 @@ whole vector collection: about 350 MB at 10^5 records, and 3.5 GB at 10^6. This 
 background rates are low and the batch tier is gated. It also bears on the purge: deleting the
 accumulated generations is part of what a pass reclaims.
 
+**Note 2026-11-10 (background only, before any data; no metric, rule or threshold changes).** The
+paragraph above describes main before #339. The baseline for the r5 run is main at `7425ebfe`, which
+includes #339 (E129, `../2026-11-09-vector-commit-cadence/`): there a recall that returns records
+creates no generation, and the vectors pruner settles old generations (2 settled directories in
+every E129 cell). Writes still write one whole `FLAT` generation each (integrallis/vectors#120), and
+on main an erase call deletes records and commits, so it is a write in this sense. The
+free-space guard and the `purge-batch` gate stay as written: whether a candidate hide writes a whole
+generation is still what `purge-small` reports, and the baseline's growth during a run is now
+bounded by the pruner rather than by the guard.
+
 ## What this run cannot test (no data, not no effect)
 
 - **Real embeddings.** Synthetic vectors carry no structure. With `FLAT`, compaction copies vectors
@@ -270,13 +280,14 @@ only to the operator's address, a `delete-by` label, then delete and re-audit. R
 
 ## Pilot and projection
 
-`raw/smoke-laptop-async-r3/` holds `purge-smoke` against the candidate the run targets,
-`fix/317-erase-async-purge-r3` (#353), with the amendment's during-pass erase calls, and
+`raw/smoke-laptop-async-r5/` holds `purge-smoke` against the candidate the run targets,
+`fix/317-erase-async-purge-r5` (#365, head `307048c2`, baseline main at `7425ebfe`), with the
+amendment's during-pass erase calls, and
 `PURGE_CALL=com.integrallis.memory.facade.Memory#purgePending`: the entry point resolves, every
 erase call hid its segment at once, the candidate leaves no residue after the purge and the
 baseline does, and each purge returns its certificates. A harness check; its timings are not
-results. `raw/smoke-laptop-async-r2/` (#348), `raw/smoke-laptop-async/` (#346) and
-`raw/smoke-laptop-purge/` are earlier pilots of this design. The candidate
+results. `raw/smoke-laptop-async-r3/` (#353), `raw/smoke-laptop-async-r2/` (#348),
+`raw/smoke-laptop-async/` (#346) and `raw/smoke-laptop-purge/` are earlier pilots of this design. The candidate
 branch does not exist yet, so the candidate arm there is #325's inline code with
 `PURGE_CALL=com.integrallis.memory.facade.Memory#reindexAll` standing in for the purge. That proves
 the reflective call, the pulses and probes, the disk records, the residue scan and the summary. It

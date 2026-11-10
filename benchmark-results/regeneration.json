@@ -123,6 +123,7 @@
     "2026-11-09-erasure-cost": {
       "status": "not measured: protocol, confirmed thresholds and laptop harness checks only; the box run has not happened, and no laptop timing is a result",
       "steps": [
+        {"run": ["python3", "summarize_purge.py", "raw/smoke-laptop-async-r5", "purge-smoke", "1000x10"]},
         {"run": ["python3", "summarize_purge.py", "raw/smoke-laptop-async-r3", "purge-smoke", "1000x10"]},
         {"run": ["python3", "project.py"]}
       ],
