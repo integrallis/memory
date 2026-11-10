@@ -173,31 +173,27 @@ public final class OkfImport {
     var loaded = OkfBundle.load(bundle);
     var items = new ArrayList<Item>();
     var homeless = new TreeMap<String, List<String>>();
-    // The scope's current readings of imported concepts, by claim subject, read once: a lookup per
-    // concept would make an import quadratic in the scope's size.
-    var current = new java.util.HashMap<String, List<MemoryRecord>>();
+    // Every reading of every imported concept, closed ones included, by claim subject, read once:
+    // a lookup per concept would make an import quadratic in the scope's size.
+    var readings = new java.util.HashMap<String, List<MemoryRecord>>();
     for (var existing : store.records(scope)) {
-      if (PREDICATE.equals(existing.metadata().get("predicate"))
-          && existing.validity().isOpenValidity()
-          && existing.validity().isCurrentRecord()) {
-        current
+      if (PREDICATE.equals(existing.metadata().get("predicate"))) {
+        readings
             .computeIfAbsent(existing.metadata().get("subject"), k -> new ArrayList<>())
             .add(existing);
       }
     }
     for (var concept : loaded.concepts().values()) {
-      var mapped = map(concept, scope, now, null);
+      var all = readings.getOrDefault(PREFIX + concept.id(), List.of());
+      var mapped = map(concept, scope, now, Vouched.of(all));
       if (mapped.skip() != null) {
         items.add(new Item(concept.id(), "", Outcome.SKIPPED, mapped.skip()));
         continue;
       }
-      var priors = current.getOrDefault(PREFIX + concept.id(), List.of());
-      var first = fingerprint(mapped.record());
-      if (!priors.isEmpty() && priors.stream().noneMatch(p -> fingerprint(p).equals(first))) {
-        // Rule (c): the concept's content changed since its current reading, so a verification
-        // that checked the earlier content is not carried onto the new one.
-        mapped = map(concept, scope, now, Prior.of(priors));
-      }
+      var priors =
+          all.stream()
+              .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+              .toList();
       if (!mapped.homeless().isEmpty()) {
         homeless.put(concept.id(), mapped.homeless());
       }
@@ -360,19 +356,40 @@ public final class OkfImport {
   record Mapped(MemoryRecord record, List<String> homeless, String skip) {}
 
   /**
-   * The current reading(s) a re-imported concept with different content will supersede: their ids,
-   * and the verifications carried on them, as {@code by|at} keys.
+   * Rule (c)'s memory (#367): for each verification entry ({@code by|at}) already carried on some
+   * reading of the concept, the content fingerprints it vouched for.
    */
-  record Prior(String ids, java.util.Set<String> verified) {
-    static Prior of(List<MemoryRecord> readings) {
-      var keys = new java.util.HashSet<String>();
+  record Vouched(java.util.Map<String, Set<String>> byEntry) {
+    /** None: a first import, where every complete verification is carried. */
+    static final Vouched NONE = new Vouched(java.util.Map.of());
+
+    /**
+     * What each {@code by|at} entry has vouched for across every reading of a concept, closed ones
+     * included: the fingerprint its note records, or, for an entry stored before notes, the
+     * fingerprint of the reading it sits on.
+     */
+    static Vouched of(List<MemoryRecord> readings) {
+      var map = new java.util.HashMap<String, Set<String>>();
       for (var reading : readings) {
         for (var v : Verification.allOf(reading.metadata())) {
-          keys.add(v.by() + "|" + v.at());
+          var note = v.note().orElse("");
+          var vouched =
+              note.startsWith(VERIFIED_CONTENT)
+                  ? note.substring(VERIFIED_CONTENT.length())
+                  : fingerprint(reading);
+          map.computeIfAbsent(key(v), k -> new java.util.HashSet<>()).add(vouched);
         }
       }
-      return new Prior(
-          String.join(",", readings.stream().map(MemoryRecord::id).toList()), Set.copyOf(keys));
+      return new Vouched(java.util.Map.copyOf(map));
+    }
+
+    /** The fingerprints {@code v} has vouched for; empty when it has never been carried. */
+    Set<String> of(Verification v) {
+      return byEntry.getOrDefault(key(v), Set.of());
+    }
+
+    static String key(Verification v) {
+      return v.by() + "|" + v.at();
     }
   }
 
@@ -381,14 +398,14 @@ public final class OkfImport {
 
   /** The pure mapping from a concept to a candidate record on its first import. */
   static Mapped map(OkfBundle.Concept concept, MemoryScope scope, Instant now) {
-    return map(concept, scope, now, null);
+    return map(concept, scope, now, Vouched.NONE);
   }
 
   /**
-   * The pure mapping from a concept to a candidate record; {@code prior} is the reading it will
-   * supersede with different content, or null.
+   * The pure mapping from a concept to a candidate record; {@code vouched} is what each
+   * verification entry has already vouched for on the concept's earlier readings.
    */
-  static Mapped map(OkfBundle.Concept concept, MemoryScope scope, Instant now, Prior prior) {
+  static Mapped map(OkfBundle.Concept concept, MemoryScope scope, Instant now, Vouched vouched) {
     if (!concept.parsed()) {
       return new Mapped(null, List.of(), "no front matter");
     }
@@ -539,25 +556,26 @@ public final class OkfImport {
             0L,
             MemoryRecord.DEFAULT_IMPORTANCE,
             com.integrallis.memory.api.security.AccessPolicy.defaults());
-    // Rule (c), the owner's decision on #367. A verification is carried as checking the content
-    // it arrives with, and records that content's fingerprint, so what it vouches for is explicit.
-    // On a first import, and on a re-import whose content is unchanged, that includes one older
-    // than generated.at: the normative text makes the two independent (SPEC.md:392-393). When a
-    // re-import supersedes the concept with different content, a verification that checked the
-    // earlier content is not carried: one older than this generated.at, or one already carried on
-    // the reading being superseded. Otherwise the new reading would be VALIDATED by a check of
-    // text nobody checked (IdentityProfile: an edited statement is unverified until checked).
+    // Rule (c), the owner's decision on #367, decided on content. A carried verification records
+    // the fingerprint of the content it vouched for, and that note is read back from every reading
+    // of the concept, closed ones included (Vouched). An entry never carried before is carried as
+    // vouching for this content, whatever its date relative to generated.at: the normative text
+    // makes the two independent (SPEC.md:392-393). An entry already carried is carried again only
+    // onto the content it vouched for. Otherwise a check of earlier content would make a changed
+    // reading VALIDATED (IdentityProfile: an edited statement is unverified until checked), and a
+    // check dropped once would come back one import later.
     var fingerprint = fingerprint(unverified);
     var carried = new ArrayList<Verification>();
     for (var k = 0; k < verifications.size(); k++) {
       var v = verifications.get(k);
-      if (prior != null && prior.verified().contains(v.by() + "|" + v.at())) {
+      var before = vouched.of(v);
+      if (!before.isEmpty() && !before.contains(fingerprint)) {
         homeless.add(
             "verified["
                 + positions.get(k)
-                + "] (not carried: it verified earlier content; the concept changed since reading "
-                + prior.ids()
-                + ")");
+                + "] (not carried: it vouched for other content of this concept (sha256:"
+                + String.join(",", before.stream().sorted().map(f -> f.substring(0, 12)).toList())
+                + "), not this content)");
         continue;
       }
       carried.add(

@@ -648,7 +648,7 @@ class OkfSpecConformanceTest {
     assertThat(standing())
         .isNotEqualTo(com.integrallis.memory.core.types.IdentityProfile.Standing.VALIDATED);
     assertThat(again.homeless().get("me"))
-        .anyMatch(k -> k.startsWith("verified[0] (not carried:") && k.contains("earlier content"));
+        .anyMatch(k -> k.startsWith("verified[0] (not carried:") && k.contains("other content"));
   }
 
   @Test
