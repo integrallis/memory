@@ -674,4 +674,56 @@ class OkfReimportTest {
       }
     }
   }
+
+  // ---- round 4, LOW-D: export quoting round-trips, and key names cannot inject ----
+
+  private String exportedFile(MemoryRecord record) {
+    return OkfExport.renderTree(List.of(record)).entrySet().stream()
+        .filter(e -> e.getKey().endsWith("me.md"))
+        .findFirst()
+        .orElseThrow()
+        .getValue();
+  }
+
+  /** N7 (1): a value the export had to quote comes back through the import as the same text. */
+  @Test
+  void n7AQuotedExportedValueRoundTripsThroughTheImport() throws IOException {
+    importAt(store, write("type: identity\nnotes: x\n", "Body."), NOW);
+    var original = "say \"hi\" \\ back \u00e9 \ud83d\ude00\nstatus: deprecated";
+    var file = exportedFile(onlyCurrent(store).withMetadata("okf.notes", original));
+    var bundle = dir.resolve("rt");
+    Files.createDirectories(bundle);
+    Files.writeString(bundle.resolve("me.md"), file);
+
+    try (var second = store()) {
+      importAt(second, bundle, LATER);
+
+      assertThat(onlyCurrent(second).metadata().get("okf.notes")).isEqualTo(original);
+      assertThat(onlyCurrent(second).metadata()).doesNotContainKey("status");
+    }
+  }
+
+  /**
+   * N7 (2): an okf.* key whose name could inject a front-matter line is not exported, and says so.
+   */
+  @Test
+  void n7AKeyNameThatCouldInjectIsNotExportedAndIsReported() throws IOException {
+    importAt(store, write("type: identity\n", "Body."), NOW);
+    var forged =
+        onlyCurrent(store)
+            .withMetadata("okf.a\nstatus: deprecated\nb", "1")
+            .withMetadata("okf.c: d", "2")
+            .withMetadata("okf.memory.id", "forged");
+
+    var file = exportedFile(forged);
+    var concept = OkfBundle.parseConcept("me.md", file);
+
+    assertThat(concept.status()).isEmpty();
+    assertThat(concept.extra()).doesNotContainKeys("a", "c", "b");
+    assertThat(concept.extra().get("memory.id")).isNotEqualTo("forged");
+    assertThat(concept.extra().get("memory.unexportedKeys"))
+        .contains("okf.a\\nstatus: deprecated\\nb")
+        .contains("okf.c: d")
+        .contains("okf.memory.id");
+  }
 }
