@@ -93,7 +93,7 @@ class ErasureWindowDerivationTest {
   private static final String MARKER = "Ravenmoor11";
 
   private static final Set<String> ERASED_IDS =
-      Set.of("ep-1", "ep-2", "c-asia", "c-oceania", "staged-1");
+      Set.of("ep-1", "ep-2", "c-asia", "c-oceania", "t-1", "t-2", "staged-1");
 
   private static final Embedder EMBEDDER =
       new Embedder() {
@@ -132,15 +132,33 @@ class ErasureWindowDerivationTest {
     static volatile CountDownLatch release;
 
     static void pauseIf(String text) {
+      if (text.contains(MARKER)) {
+        pause();
+      }
+    }
+
+    /**
+     * Pauses where a derivation has read and not yet written, for an entry point whose text does
+     * not pass through the embedder, summarizer or dream stage (a re-key, a revert, an append, a
+     * rejection). Once per arming; later calls pass straight through.
+     */
+    static void pause() {
       var e = entered;
       var r = release;
-      if (e != null && r != null && text.contains(MARKER)) {
+      if (e != null && r != null && e.getCount() > 0) {
         e.countDown();
         try {
           r.await(30, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
           Thread.currentThread().interrupt();
         }
+      }
+    }
+
+    static void release() {
+      var r = release;
+      if (r != null) {
+        r.countDown();
       }
     }
 
@@ -170,17 +188,18 @@ class ErasureWindowDerivationTest {
 
   private final MovableClock clock = new MovableClock();
 
-  /** Where the derivation runs relative to the erasure. */
+  /**
+   * Where a derivation that read before the erasure writes, relative to it. In every window the
+   * derivation starts before the erasure, reads the segment, and is paused between its reads and
+   * its write; it is released in the window, and the test fails if it never paused.
+   */
   enum Window {
     /** Inside {@code alsoErase}: the epoch is open, the deletions have not run. */
     WRITE_AHEAD,
     /** After an erasure that failed in {@code alsoErase} and stays BEGUN until the pass. */
     BEGUN,
-    /**
-     * Started before the erasure and paused between its reads and its write while the erasure runs
-     * to completion, deletions included: the derivation writes after the deletion step.
-     */
-    POST_DELETION_STRADDLE
+    /** After the erasure returned, its deletions done. */
+    POST_DELETION
   }
 
   /** Every entry point that writes something derived from what it reads. */
@@ -205,18 +224,18 @@ class ErasureWindowDerivationTest {
     },
     REKEY {
       @Override
-      void prepare(Fixture f) {
-        f.plan = f.memory.engine().proposePredicateConsolidation(JORDAN, SIGNAL, "test");
-        assertThat(f.plan.moves()).as("the plan moves an erased claim").isNotEmpty();
-      }
-
-      @Override
       void run(Fixture f) {
+        var plan = f.memory.engine().proposePredicateConsolidation(JORDAN, SIGNAL, "test");
+        if (plan.moves().isEmpty()) {
+          return; // nothing readable to re-key: the claims are hidden
+        }
+        Gate.pause();
         f.memory
             .engine()
-            .applyPredicateConsolidation(f.plan, "jordan", WriteAuthority.HUMAN, f.clock.instant());
+            .applyPredicateConsolidation(plan, "jordan", WriteAuthority.HUMAN, f.clock.instant());
       }
     },
+    /** Reads and writes under one hold of the write lock: it cannot straddle, only wait. */
     REVERT {
       @Override
       void prepare(Fixture f) {
@@ -228,6 +247,7 @@ class ErasureWindowDerivationTest {
 
       @Override
       void run(Fixture f) {
+        Gate.pause();
         f.memory
             .engine()
             .revertPredicateConsolidation(
@@ -237,30 +257,35 @@ class ErasureWindowDerivationTest {
     SUPERSEDE {
       @Override
       void run(Fixture f) {
+        var read = f.memory.engine().get(JORDAN, "c-asia").orElseThrow();
         f.memory.supersede(
             WHO,
             JORDAN,
             "c-asia",
-            null,
+            read.contentHash(),
             MemoryRecord.create(
                 "c-asia-v2",
                 JORDAN,
                 MemoryType.SEMANTIC.id(),
-                "A replacement written by the caller",
-                Map.of("subject", "bengaluru", "predicate", "location"),
+                read.content() + " (corrected)",
+                Map.of(
+                    "subject", "bengaluru", "predicate", "location", WriteAuthority.KEY, "HUMAN"),
                 f.clock.instant()));
       }
     },
+    /** A client's derivation, held to the same rule through the read-epoch overload. */
     DECISION {
       @Override
       void run(Fixture f) {
+        var readEpoch = f.memory.engine().erasureEpoch(JORDAN);
+        var read = f.memory.engine().get(JORDAN, "ep-1").orElseThrow();
         f.memory.remember(
             WHO,
             MemoryRecord.create(
                 "decision-1",
                 JORDAN,
                 AgentTypes.DECISION,
-                "Decided: rotate the vault key",
+                "Decided, because " + read.content(),
                 Map.of(
                     DecisionLog.RATIONALE_KEY,
                     "the holder is known",
@@ -269,8 +294,11 @@ class ErasureWindowDerivationTest {
                     "subject",
                     "vault",
                     "predicate",
-                    "decision"),
-                f.clock.instant()));
+                    "decision",
+                    WriteAuthority.KEY,
+                    "HUMAN"),
+                f.clock.instant()),
+            readEpoch);
       }
     },
     INFERRED {
@@ -279,11 +307,8 @@ class ErasureWindowDerivationTest {
         var engine = f.memory.engine();
         // As an inference does: the epoch first, then the read, then the write (#340).
         var readEpoch = engine.erasureEpoch(JORDAN);
-        var source = engine.get(JORDAN, "ep-1");
-        if (source.isEmpty()) {
-          return; // nothing to infer from: the source is erased or hidden
-        }
-        var text = "inferred from: " + source.get().content();
+        var source = engine.get(JORDAN, "ep-1").orElseThrow();
+        var text = "inferred from: " + source.content();
         var embedding = EMBEDDER.embed(text);
         engine.queueInferred(
             MemoryRecord.create(
@@ -306,16 +331,51 @@ class ErasureWindowDerivationTest {
             readEpoch);
       }
     },
+    /** A session read before the erasure and appended to after it keeps none of its old turns. */
     SESSION_APPEND {
       @Override
       void run(Fixture f) {
+        assertThat(f.memory.session(WHO, SESSION).orElseThrow().toString()).contains(MARKER);
+        Gate.pause();
         f.memory.append(WHO, SESSION, MemoryMessage.user("hello again", f.clock.instant()));
       }
     },
     SESSION_COMPACT {
       @Override
+      void prepare(Fixture f) {
+        // Over budget, and consumed by an extraction, so there is something to fold.
+        f.memory.append(
+            WHO,
+            SESSION,
+            MemoryMessage.user(MARKER + " said " + "a long turn ".repeat(4000), f.clock.instant()));
+        f.memory.extract(WHO, SESSION, (messages, now) -> List.of());
+      }
+
+      @Override
       void run(Fixture f) {
-        f.memory.compactSession(WHO, SESSION, SUMMARIZER, 0);
+        assertThat(f.memory.compactSession(WHO, SESSION, SUMMARIZER, 0))
+            .as("nothing was folded")
+            .isGreaterThanOrEqualTo(0);
+      }
+    },
+    EXTRACT {
+      @Override
+      void run(Fixture f) {
+        f.memory.extract(
+            WHO,
+            SESSION,
+            (messages, now) -> {
+              var text = messages.stream().map(MemoryMessage::content).reduce("", (x, y) -> x + y);
+              Gate.pauseIf(text);
+              return List.of(
+                  com.integrallis.memory.api.extraction.ExtractedMemory.semantic("fact: " + text));
+            });
+      }
+
+      /** ExtractStraddle: a new turn re-creates the session before the extraction commits. */
+      @Override
+      void afterErasure(Fixture f) {
+        f.memory.append(WHO, SESSION, MemoryMessage.user("hello again", f.clock.instant()));
       }
     },
     /** Closing a review item is a rewrite of it; it must keep the item's stamp. */
@@ -328,6 +388,7 @@ class ErasureWindowDerivationTest {
 
       @Override
       void run(Fixture f) {
+        Gate.pause();
         f.memory.rejectProposal(WHO, JORDAN, f.proposalId);
       }
     },
@@ -341,6 +402,9 @@ class ErasureWindowDerivationTest {
     void prepare(Fixture f) {}
 
     abstract void run(Fixture f);
+
+    /** Run once the erasure has reached the window, before the derivation is released. */
+    void afterErasure(Fixture f) {}
   }
 
   /** The memory under test and what an entry point carries between its steps. */
@@ -422,6 +486,11 @@ class ErasureWindowDerivationTest {
         WHO, claim("c-asia", "bengaluru", "location", MARKER + " says Bengaluru is in Asia"));
     m.remember(
         WHO, claim("c-oceania", "bengaluru", "located-in", MARKER + " says it is in Oceania"));
+    m.remember(WHO, triple("t-1", MARKER, "holds", "vault-key", MARKER + " holds the vault key"));
+    m.remember(
+        WHO, triple("t-2", "vault-key", "opens", MARKER + "-safe", "the vault key opens the safe"));
+    // The episodes are old enough to consolidate; the session is live (it idles out in an hour).
+    clock.advance(Duration.ofDays(30));
     m.append(WHO, SESSION, MemoryMessage.user("my vault code is " + MARKER, clock.instant()));
     m.sessions()
         .stage(
@@ -434,7 +503,6 @@ class ErasureWindowDerivationTest {
                 Map.of("subject", "jordan", "predicate", "staged"),
                 clock.instant()),
             clock.instant());
-    clock.advance(Duration.ofDays(30));
   }
 
   private MemoryRecord episode(String id, String text, String subject) {
@@ -444,6 +512,25 @@ class ErasureWindowDerivationTest {
         MemoryType.EPISODIC.id(),
         text,
         Map.of("subject", subject, "predicate", "note", WriteAuthority.KEY, "HUMAN"),
+        clock.instant());
+  }
+
+  private MemoryRecord triple(
+      String id, String subject, String predicate, String object, String text) {
+    return MemoryRecord.create(
+        id,
+        JORDAN,
+        MemoryType.SEMANTIC.id(),
+        text,
+        Map.of(
+            "subject",
+            subject,
+            "predicate",
+            predicate,
+            "object",
+            object,
+            WriteAuthority.KEY,
+            "HUMAN"),
         clock.instant());
   }
 
@@ -457,89 +544,149 @@ class ErasureWindowDerivationTest {
         clock.instant());
   }
 
-  @ParameterizedTest(name = "{0} in the write-ahead window")
+  @ParameterizedTest(name = "{0}, read before, written in the write-ahead window")
   @EnumSource(Derive.class)
-  void nothingDerivedInTheWriteAheadWindowSurvives(Derive derive) throws Exception {
-    runIn(derive, Window.WRITE_AHEAD);
+  void nothingReadBeforeAndWrittenInTheWriteAheadWindowSurvives(Derive derive) throws Exception {
+    straddle(derive, Window.WRITE_AHEAD);
   }
 
-  @ParameterizedTest(name = "{0} while BEGUN")
+  @ParameterizedTest(name = "{0}, read before, written while BEGUN")
   @EnumSource(Derive.class)
-  void nothingDerivedWhileAnErasureIsBegunSurvives(Derive derive) throws Exception {
-    runIn(derive, Window.BEGUN);
+  void nothingReadBeforeAndWrittenWhileBegunSurvives(Derive derive) throws Exception {
+    straddle(derive, Window.BEGUN);
   }
 
-  @ParameterizedTest(name = "{0} straddling the erasure's deletions")
+  @ParameterizedTest(name = "{0}, read before, written after the deletions")
   @EnumSource(Derive.class)
-  void nothingDerivedAcrossTheErasuresDeletionsSurvives(Derive derive) throws Exception {
-    runIn(derive, Window.POST_DELETION_STRADDLE);
+  void nothingReadBeforeAndWrittenAfterTheDeletionsSurvives(Derive derive) throws Exception {
+    straddle(derive, Window.POST_DELETION);
   }
 
-  private void runIn(Derive derive, Window window) throws Exception {
+  /**
+   * Started inside the write-ahead window or while BEGUN, a derivation reads nothing of the erased
+   * segment: it is hidden from the moment the epoch opens. (Nothing pauses here; the derivations
+   * that read before the erasure are the straddle cases above.)
+   */
+  @ParameterizedTest(name = "{0}, started in the write-ahead window or while BEGUN")
+  @EnumSource(Derive.class)
+  void aDerivationStartedInsideTheWindowReadsNothingErased(Derive derive) throws Exception {
+    for (var begun : new boolean[] {false, true}) {
+      var dir = directory.resolve("hidden-" + begun);
+      try (var f = new Fixture(dir)) {
+        seed(f);
+        derive.prepare(f);
+        var outcomes = Collections.synchronizedList(new ArrayList<String>());
+        if (begun) {
+          try {
+            f.memory.erase(
+                WHO,
+                JORDAN,
+                "E1",
+                started -> {
+                  throw new IllegalStateException("receipts store unavailable");
+                });
+          } catch (IllegalStateException expected) {
+            outcomes.add("BEGUN");
+          }
+          attempt(derive, f, outcomes);
+        } else {
+          var pool = Executors.newSingleThreadExecutor();
+          try {
+            Future<?>[] pending = new Future<?>[1];
+            f.memory.erase(
+                WHO,
+                JORDAN,
+                "E1",
+                started -> {
+                  pending[0] = pool.submit(() -> attempt(derive, f, outcomes));
+                  try {
+                    pending[0].get(2, TimeUnit.SECONDS);
+                  } catch (TimeoutException waiting) {
+                    outcomes.add("waited on the erasure");
+                  } catch (InterruptedException | ExecutionException e) {
+                    throw new IllegalStateException(e);
+                  }
+                });
+            pending[0].get(30, TimeUnit.SECONDS);
+          } finally {
+            pool.shutdownNow();
+          }
+        }
+        f.memory.purgePending();
+        assertThat(f.memory.erasureStatus("acme", "E1").orElseThrow().purgeStatus())
+            .as("outcomes %s", outcomes)
+            .isEqualTo(PurgeStatus.PURGED);
+        assertNothingDerivedSurvives(f, dir, outcomes);
+      }
+    }
+  }
+
+  private void straddle(Derive derive, Window window) throws Exception {
     try (var f = new Fixture()) {
       seed(f);
       derive.prepare(f);
       var outcomes = Collections.synchronizedList(new ArrayList<String>());
-      if (window == Window.WRITE_AHEAD) {
-        var pool = Executors.newSingleThreadExecutor();
-        Future<?>[] pending = new Future<?>[1];
-        try {
-          f.memory.erase(
-              WHO,
-              JORDAN,
-              "E1",
-              begun -> {
-                // On another thread, as a concurrent caller would be; if it waits on the erasure,
-                // it runs once the erasure has returned, which is a case worth covering too.
-                pending[0] = pool.submit(() -> attempt(derive, f, outcomes));
-                try {
-                  pending[0].get(2, TimeUnit.SECONDS);
-                } catch (TimeoutException waiting) {
-                  outcomes.add("waited on the erasure");
-                } catch (InterruptedException | ExecutionException e) {
-                  throw new IllegalStateException(e);
-                }
-              });
-          pending[0].get(30, TimeUnit.SECONDS);
-        } finally {
-          pool.shutdownNow();
+      var pool = Executors.newFixedThreadPool(2);
+      try {
+        Gate.arm();
+        var entered = Gate.entered;
+        var derivation = pool.submit(() -> attempt(derive, f, outcomes));
+        assertThat(entered.await(10, TimeUnit.SECONDS))
+            .as("%s paused between its reads and its write (outcomes %s)", derive, outcomes)
+            .isTrue();
+        var reached = new CountDownLatch(1);
+        var erasure =
+            pool.submit(
+                () -> {
+                  switch (window) {
+                    case WRITE_AHEAD ->
+                        f.memory.erase(
+                            WHO,
+                            JORDAN,
+                            "E1",
+                            started -> {
+                              reached.countDown();
+                              try {
+                                derivation.get(2, TimeUnit.SECONDS);
+                              } catch (TimeoutException waiting) {
+                                outcomes.add("the derivation waited on the erasure");
+                              } catch (InterruptedException | ExecutionException e) {
+                                throw new IllegalStateException(e);
+                              }
+                            });
+                    case BEGUN -> {
+                      try {
+                        f.memory.erase(
+                            WHO,
+                            JORDAN,
+                            "E1",
+                            started -> {
+                              throw new IllegalStateException("receipts store unavailable");
+                            });
+                      } catch (IllegalStateException expected) {
+                        reached.countDown();
+                      }
+                    }
+                    case POST_DELETION -> {
+                      f.memory.erase(WHO, JORDAN, "E1");
+                      reached.countDown();
+                    }
+                  }
+                  return null;
+                });
+        if (!reached.await(3, TimeUnit.SECONDS)) {
+          // The derivation holds a lock the erasure needs across its read and its write, so it
+          // cannot straddle: it finishes first and is erased with the segment.
+          outcomes.add("the erasure waited for the derivation");
+        } else if (window != Window.WRITE_AHEAD) {
+          derive.afterErasure(f);
         }
-      } else if (window == Window.POST_DELETION_STRADDLE) {
-        var pool = Executors.newFixedThreadPool(2);
-        try {
-          Gate.arm();
-          var entered = Gate.entered;
-          var derivation = pool.submit(() -> attempt(derive, f, outcomes));
-          if (!entered.await(5, TimeUnit.SECONDS)) {
-            outcomes.add("never paused (writes nothing from erased text)");
-          }
-          var erasure = pool.submit(() -> f.memory.erase(WHO, JORDAN, "E1"));
-          try {
-            erasure.get(5, TimeUnit.SECONDS);
-          } catch (TimeoutException waiting) {
-            outcomes.add("the erasure waited for the derivation");
-          }
-          Gate.disarm();
-          derivation.get(60, TimeUnit.SECONDS);
-          erasure.get(60, TimeUnit.SECONDS);
-        } finally {
-          Gate.disarm();
-          pool.shutdownNow();
-        }
-      } else {
-        try {
-          f.memory.erase(
-              WHO,
-              JORDAN,
-              "E1",
-              begun -> {
-                throw new IllegalStateException("receipts store unavailable");
-              });
-        } catch (IllegalStateException expected) {
-          assertThat(f.memory.erasureStatus("acme", "E1").orElseThrow().purgeStatus())
-              .isEqualTo(PurgeStatus.BEGUN);
-        }
-        attempt(derive, f, outcomes);
+        Gate.release();
+        derivation.get(60, TimeUnit.SECONDS);
+        erasure.get(60, TimeUnit.SECONDS);
+      } finally {
+        Gate.disarm();
+        pool.shutdownNow();
       }
 
       f.memory.purgePending();
@@ -547,11 +694,11 @@ class ErasureWindowDerivationTest {
       assertThat(f.memory.erasureStatus("acme", "E1").orElseThrow().purgeStatus())
           .as("outcomes %s", outcomes)
           .isEqualTo(PurgeStatus.PURGED);
-      assertNothingDerivedSurvives(f, outcomes);
+      assertNothingDerivedSurvives(f, directory, outcomes);
     }
     // And on reopen, with every store read back from disk.
     try (var f = new Fixture()) {
-      assertNothingDerivedSurvives(f, List.of("reopened"));
+      assertNothingDerivedSurvives(f, directory, List.of("reopened"));
     }
   }
 
@@ -566,7 +713,7 @@ class ErasureWindowDerivationTest {
     return null;
   }
 
-  private void assertNothingDerivedSurvives(Fixture f, List<String> outcomes) {
+  private void assertNothingDerivedSurvives(Fixture f, Path dir, List<String> outcomes) {
     var m = f.memory;
     for (var record : m.engine().records(JORDAN)) {
       assertThat(record.content())
@@ -596,7 +743,7 @@ class ErasureWindowDerivationTest {
     for (var entry : m.engine().journalEntries(JORDAN).orElseThrow()) {
       assertThat(entry.toString()).as("journal line (%s)", outcomes).doesNotContain(MARKER);
     }
-    assertThat(DiskScan.find(directory, MARKER)).as("bytes on disk (%s)", outcomes).isEmpty();
+    assertThat(DiskScan.find(dir, MARKER)).as("bytes on disk (%s)", outcomes).isEmpty();
   }
 
   /**
@@ -827,6 +974,68 @@ class ErasureWindowDerivationTest {
         .isThrownBy(() -> MemoryScope.of("acme", "jor\u001Fdan"));
     org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
         .isThrownBy(() -> JORDAN.withSession("chat\n1"));
+  }
+
+  /**
+   * TierStale and the erase threshold (#317): a consolidation tier's summarizer call in flight
+   * never holds an erasure up (the erasure returns within a second while the call is blocked), and
+   * the derivation the erasure then refuses is dropped and counted, never thrown at the caller
+   * whose write offered it: neither the admission that fed the tier nor a delete that made it
+   * re-derive a section fails.
+   */
+  @Test
+  void aTierDerivationRefusedByAnErasureNeitherHoldsItUpNorFailsTheCaller() throws Exception {
+    try (var f = new Fixture()) {
+      var m = f.memory;
+      var tier = m.consolidation(WHO, JORDAN, SUMMARIZER, 2, 2);
+      var pool = Executors.newFixedThreadPool(2);
+      try {
+        // 1: the caller's write offers the tier a source, which folds a section.
+        tier.onAdmission(
+            m.remember(WHO, claim("a1", "a", "note", MARKER + " first note")), clock.instant());
+        var second = m.remember(WHO, claim("a2", "b", "note", MARKER + " second note"));
+        Gate.arm();
+        var entered = Gate.entered;
+        var fold = pool.submit(() -> tier.onAdmission(second, clock.instant()));
+        assertThat(entered.await(10, TimeUnit.SECONDS)).as("the summarizer was called").isTrue();
+        var erasure = pool.submit(() -> m.erase(WHO, JORDAN, "E1"));
+        assertThat(erasure.get(1, TimeUnit.SECONDS).purgeStatus())
+            .as("the erasure returned while the summarizer was blocked")
+            .isEqualTo(PurgeStatus.PENDING);
+        Gate.disarm();
+        assertThat(fold.get(30, TimeUnit.SECONDS)).as("nothing derived, nothing thrown").isEmpty();
+        assertThat(tier.derivationsDroppedByErasure()).isEqualTo(1);
+
+        // 2: the caller's delete makes the tier re-derive the section that condensed it.
+        for (var i = 0; i < 4; i++) {
+          tier.onAdmission(
+              m.remember(WHO, claim("b" + i, "s" + i, "note", MARKER + " note b" + i)),
+              clock.instant());
+        }
+        Gate.arm();
+        var reentered = Gate.entered;
+        var delete =
+            pool.submit(
+                () ->
+                    m.invalidate(
+                        WHO,
+                        JORDAN,
+                        "b0",
+                        com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED));
+        assertThat(reentered.await(10, TimeUnit.SECONDS)).as("the re-derivation ran").isTrue();
+        var second2 = pool.submit(() -> m.erase(WHO, JORDAN, "E2"));
+        assertThat(second2.get(1, TimeUnit.SECONDS).purgeStatus()).isEqualTo(PurgeStatus.PENDING);
+        Gate.disarm();
+        assertThat(delete.get(30, TimeUnit.SECONDS)).as("the delete succeeded").isTrue();
+        assertThat(tier.derivationsDroppedByErasure()).isEqualTo(2);
+      } finally {
+        Gate.disarm();
+        pool.shutdownNow();
+      }
+      m.purgePending();
+      assertThat(m.engine().records(JORDAN)).isEmpty();
+      assertThat(DiskScan.find(directory, MARKER)).isEmpty();
+    }
   }
 
   /** A clock the test moves by hand. */

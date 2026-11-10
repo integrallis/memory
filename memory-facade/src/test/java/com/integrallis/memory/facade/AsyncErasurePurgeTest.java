@@ -428,6 +428,10 @@ class AsyncErasurePurgeTest {
     }
     try (var reopened = new Opened()) {
       var memory = reopened.memory;
+      // Opening deletes nothing (a reader may be opening mid-compaction); the writer removes the
+      // stale copy. These stores are wrapped, so the test does what a wrapping host must do.
+      assertThat(directory.resolve("memories.log.compact")).exists();
+      reopened.memories.deleteStaleTemporaryFile();
       assertThat(directory.resolve("memories.log.compact")).doesNotExist();
       assertRileyIntact(memory);
       assertJordanHidden(memory);

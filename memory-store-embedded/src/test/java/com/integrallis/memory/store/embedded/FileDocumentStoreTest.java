@@ -303,11 +303,12 @@ class FileDocumentStoreTest {
 
   /**
    * #317: a crash after the temporary file was written and before the rename leaves the previous
-   * log in place and the temporary copy beside it. Opening ignores the copy and deletes it, since
-   * it holds entries a later erasure's compaction would never reach.
+   * log in place and the temporary copy beside it. Opening ignores the copy and deletes nothing (a
+   * reader may be opening during a writer's compaction); the writer deletes the copy, since it
+   * holds entries a later erasure's compaction would never reach.
    */
   @Test
-  void aCrashBeforeTheRenameLeavesThePreviousLogAndOpeningDeletesTheStaleCopy() throws Exception {
+  void aCrashBeforeTheRenameLeavesThePreviousLogAndTheWriterDeletesTheStaleCopy() throws Exception {
     try (var store = new FileDocumentStore(log())) {
       store.put("k", "from the log");
     }
@@ -316,7 +317,46 @@ class FileDocumentStoreTest {
 
     try (var reopened = new FileDocumentStore(log())) {
       assertThat(reopened.get("k")).contains("from the log");
+      assertThat(Files.exists(stale)).as("opening deletes nothing").isTrue();
+      reopened.deleteStaleTemporaryFile();
       assertThat(Files.exists(stale)).isFalse();
+    }
+  }
+
+  /**
+   * #317 (ReaderTempDelete): a reader opening the log while a writer compacts it, between the
+   * temporary file's completion and its rename, neither deletes the file nor fails the compaction,
+   * and every entry, the ones written during the compaction included, is there afterwards.
+   */
+  @Test
+  void aReaderOpeningDuringACompactionDoesNotFailIt() throws Exception {
+    try (var writer = new FileDocumentStore(log())) {
+      for (var i = 0; i < 1000; i++) {
+        writer.put("k" + i, "v" + i);
+      }
+      for (var i = 0; i < 500; i++) {
+        writer.delete("k" + i);
+      }
+      var readerSaw = new java.util.concurrent.atomic.AtomicBoolean();
+      writer.compactionHooks(
+          () -> writer.put("during", "x"),
+          () -> {
+            try (var reader = new FileDocumentStore(log())) {
+              readerSaw.set(reader.get("k999").isPresent());
+            }
+          });
+
+      writer.compact();
+
+      assertThat(readerSaw).isTrue();
+      writer.put("after", "y");
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k1")).isEmpty();
+      assertThat(reopened.get("k700")).contains("v700");
+      assertThat(reopened.get("during")).contains("x");
+      assertThat(reopened.get("after")).contains("y");
+      assertThat(reopened.tornBytesDropped()).isZero();
     }
   }
 
