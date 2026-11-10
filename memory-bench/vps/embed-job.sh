@@ -149,7 +149,10 @@ UNIT
     cp -R "$repo/memory-bench/build/install/memory-bench" "$KIT/app"
     cp "$here/embed-job-monitor.sh" "$KIT/"
     printf 'NAME=%s\nID=%s\nIP=%s\nDEADLINE_EPOCH=%s\nPROJECTS=%s\nJAVA=%s\nPOLL=%s\n' "$name" "$id" "$ip" \
-      "$deadline" "$projects" "$(/usr/libexec/java_home -v 25)/bin/java" "${POLL:-1800}" > "$KIT/monitor.env"
+      "$deadline" "$projects" "$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java.home = //p')/bin/java" \
+      "${POLL:-1800}" > "$KIT/monitor.env"
+    grep -q '^JAVA=/.*/bin/java$' "$KIT/monitor.env" && "$(sed -n 's/^JAVA=//p' "$KIT/monitor.env")" -version 2>&1 | head -1 \
+      || { echo "no java for the monitor"; exit 7; }
     nohup caffeinate -i /bin/bash "$KIT/embed-job-monitor.sh" > "$KIT/monitor.out" 2>&1 < /dev/null &
     pid=$!; disown "$pid" 2>/dev/null || true
     echo "$pid" > "$KIT/monitor.pid"; echo "monitor pid $pid, log $KIT/monitor.log"
