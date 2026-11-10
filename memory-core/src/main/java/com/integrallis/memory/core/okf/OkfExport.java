@@ -74,6 +74,11 @@ public final class OkfExport {
           "links",
           "attestation",
           "path");
+
+  /** A key name written as it is: letters, digits, '_', '.', '-', not starting with '-' or '.'. */
+  private static final java.util.regex.Pattern SAFE_KEY =
+      java.util.regex.Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.-]*");
+
   private static final Set<String> NOT_RENDERED =
       Set.of(WriteAuthority.KEY, Verification.VERIFIED_KEY);
 
@@ -286,16 +291,28 @@ public final class OkfExport {
     // puts it; a contract the import could not read went back key by key as okf.*, below.
     com.integrallis.memory.api.provenance.ComputationContract.of(meta)
         .ifPresent(contract -> OkfComputationContract.write(out, contract));
+    var unexported = new ArrayList<String>();
     for (var entry : new TreeMap<>(meta).entrySet()) {
       var key = entry.getKey();
       if (!key.startsWith(META) || OKF_OWN.contains(key.substring(META.length()))) {
         continue;
       }
-      verbatim(out, key.substring(META.length()), entry.getValue());
+      var name = key.substring(META.length());
+      if (!SAFE_KEY.matcher(name).matches() || name.startsWith(OkfImport.MEMORY_NAMESPACE)) {
+        // A name that is not a plain key (a line break, a colon, a quote, this library's own
+        // namespace) would write a front-matter line of its choosing (#367). It is not written,
+        // and the concept says which keys were left out.
+        unexported.add(key);
+        continue;
+      }
+      verbatim(out, name, entry.getValue());
     }
 
     var validity = record.validity();
     scalar(out, "memory.id", record.id());
+    if (!unexported.isEmpty()) {
+      list(out, "memory.unexportedKeys", String.join(",", unexported));
+    }
     scalar(out, "memory.type", record.typeId());
     scalar(out, "memory.contentHash", record.contentHash());
     scalar(out, "memory.validFrom", validity.validFrom().toString());

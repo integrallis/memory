@@ -147,7 +147,11 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - **Line endings.** CRLF and lone CR are read as LF, so a CRLF checkout of an unchanged bundle is
     the same content.
   - **Export.** A kept `okf.*` value whose later lines are not indented block lines is written as one
-    quoted string, so it can no longer inject front-matter keys.
+    quoted string, so it can no longer inject front-matter keys. The import reads such a one-line
+    quoted string that decodes to several lines as its text, so the value comes back unchanged
+    through `OkfImport`, not only through `OkfBundle`. A key whose name is not a plain key name (a
+    line break, a colon, a quote, or `memory.`) is not written, and the concept lists it under
+    `memory.unexportedKeys`.
   - **One timestamp rule, with reasons.** `Iso8601` (memory-api) reads a calendar date with a
     four-digit year and a time with an offset, in the extended format (`Z`, `+hh`, `+hh:mm`) or the
     basic format (`Z`, `+hh`, `+hhmm`), at minute or second precision, with up to nine fractional
