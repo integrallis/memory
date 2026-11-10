@@ -559,7 +559,8 @@ final class EmbeddedBackend implements Backend {
     }
     var recorded = VectorCollectionIndex.recordedRecipe(root);
     return new UnopenedVectorIndex(
-        recorded.isPresent() ? OptionalInt.of(recorded.get().dimension()) : OptionalInt.empty());
+        recorded.isPresent() ? OptionalInt.of(recorded.get().dimension()) : OptionalInt.empty(),
+        java.util.Optional.of(root));
   }
 
   /**
