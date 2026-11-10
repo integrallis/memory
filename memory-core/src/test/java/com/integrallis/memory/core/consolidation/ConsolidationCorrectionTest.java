@@ -356,7 +356,13 @@ class ConsolidationCorrectionTest {
           }
 
           @Override
-          public String admit(MemoryRecord record) {
+          public long erasureEpoch() {
+            return store.erasureEpoch(SCOPE);
+          }
+
+          @Override
+          public String admit(MemoryRecord record, long readEpoch) {
+            store.requireEpoch(SCOPE, readEpoch);
             var decision = admit(record, EMBEDDER.embed(record.content()));
             return decision instanceof AdmissionDecision.ExactDuplicate duplicate
                 ? duplicate.existingId()
