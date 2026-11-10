@@ -205,8 +205,7 @@ public final class OkfImport {
       // Unchanged once normalised (#367): the same content, keys and instants, however the
       // timestamps are spelt, is no new reading. Verifications are not part of the comparison;
       // the stored reading keeps its own.
-      var fingerprint = fingerprint(record);
-      var unchanged = priors.stream().filter(p -> fingerprint(p).equals(fingerprint)).findFirst();
+      var unchanged = priors.stream().filter(p -> sameReading(p, record)).findFirst();
       if (unchanged.isPresent()) {
         items.add(new Item(concept.id(), unchanged.get().id(), Outcome.DUPLICATE, "unchanged"));
         continue;
@@ -294,20 +293,22 @@ public final class OkfImport {
   }
 
   /**
-   * What an imported reading says, normalised (#367): its type, content and {@code validFrom}, and
-   * the keys the import writes, with {@code stale_after} as its instant. Two readings with the same
-   * fingerprint are the same statement however their timestamps were spelt. Verifications, and
-   * every key the store adds after admission (supersession pointers, trust, access), are left out.
-   * A SHA-256, hex.
+   * What an imported reading says, normalised (#367): its type, its content, and the keys the
+   * import writes, with {@code stale_after} as its instant. Two readings with the same fingerprint
+   * say the same thing however their timestamps were spelt. Left out: {@code validFrom}, which
+   * defaults to the import's own instant when a concept has no {@code generated}, so including it
+   * made an unchanged concept differ from itself on a later day; how the content was generated
+   * ({@code okf.generated.*}); verifications; and every key the store adds after admission
+   * (supersession pointers, trust, access). A verification records this fingerprint as the content
+   * it vouched for. A SHA-256, hex.
    */
   static String fingerprint(MemoryRecord record) {
     var out = new StringBuilder();
     out.append(record.typeId()).append('\u0000');
     out.append(record.content()).append('\u0000');
-    out.append(record.validity().validFrom()).append('\u0000');
     for (var entry : new TreeMap<>(record.metadata()).entrySet()) {
       var key = entry.getKey();
-      if (!isImportOwned(key)) {
+      if (!isImportOwned(key) || key.startsWith(META + "generated.")) {
         continue;
       }
       var value =
@@ -324,6 +325,18 @@ public final class OkfImport {
     } catch (java.security.NoSuchAlgorithmException e) {
       throw new IllegalStateException(e);
     }
+  }
+
+  /**
+   * Whether a stored reading already says what a candidate says: the same {@link #fingerprint} and
+   * the same {@code generated.by}. A moved {@code generated.at} alone is not a new reading: the
+   * concept was regenerated into the same content (#367).
+   */
+  static boolean sameReading(MemoryRecord stored, MemoryRecord candidate) {
+    return fingerprint(stored).equals(fingerprint(candidate))
+        && java.util.Objects.equals(
+            stored.metadata().get(META + "generated.by"),
+            candidate.metadata().get(META + "generated.by"));
   }
 
   private static boolean isImportOwned(String key) {
@@ -538,9 +551,7 @@ public final class OkfImport {
     var carried = new ArrayList<Verification>();
     for (var k = 0; k < verifications.size(); k++) {
       var v = verifications.get(k);
-      if (prior != null
-          && (prior.verified().contains(v.by() + "|" + v.at())
-              || (!generatedAt.equals(Instant.MIN) && v.at().isBefore(generatedAt)))) {
+      if (prior != null && prior.verified().contains(v.by() + "|" + v.at())) {
         homeless.add(
             "verified["
                 + positions.get(k)
