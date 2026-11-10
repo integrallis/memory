@@ -1,0 +1,6 @@
+box held-8x1 vs E130 cache: 64 in a, 64 shared, 64 byte-identical, 0 differ
+box held-4x2 vs E130 cache: 64 in a, 64 shared, 64 byte-identical, 0 differ
+box held-2x4 vs E130 cache: 64 in a, 64 shared, 64 byte-identical, 0 differ
+box held-4x2-maxbits256 vs E130 cache: 64 in a, 64 shared, 64 byte-identical, 0 differ
+laptop held vs E130 cache: 64 in a, 64 shared, 64 byte-identical, 0 differ
+laptop (32 new texts) vs box pilot-2x4: 32 in a, 32 shared, 32 byte-identical, 0 differ

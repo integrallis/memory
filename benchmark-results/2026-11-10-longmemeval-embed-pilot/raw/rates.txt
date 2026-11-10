@@ -1,0 +1,4 @@
+manifest: 205220 texts, 140723061 chars, mean 685.7 chars/text
+8x1: chunks 3 (steady 2), steady 256 texts / 181035 chars in 224.3s = 1.141 texts/s, 807 chars/s (sample mean 707 chars/text); all chunks 1.154 texts/s; full job at this rate: 49.9 h by texts, 48.4 h by chars
+4x2: chunks 6 (steady 5), steady 320 texts / 248630 chars in 278.7s = 1.148 texts/s, 892 chars/s (sample mean 777 chars/text); all chunks 1.169 texts/s; full job at this rate: 49.6 h by texts, 43.8 h by chars
+2x4: chunks 13 (steady 12), steady 384 texts / 246737 chars in 289.9s = 1.324 texts/s, 851 chars/s (sample mean 643 chars/text); all chunks 1.332 texts/s; full job at this rate: 43.0 h by texts, 45.9 h by chars

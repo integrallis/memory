@@ -1,0 +1,13 @@
+2026-11-10T05:22:25Z warm-up: model download and first open
+2026-11-10T05:22:32Z out/warm rc=0
+2026-11-10T05:22:32Z split 8x1 start
+2026-11-10T05:28:11Z out/pilot-8x1 rc=0
+2026-11-10T05:29:42Z out/held-8x1 rc=0
+2026-11-10T05:29:42Z split 4x2 start
+2026-11-10T05:35:14Z out/pilot-4x2 rc=0
+2026-11-10T05:36:36Z out/held-4x2 rc=0
+2026-11-10T05:36:36Z split 2x4 start
+2026-11-10T05:41:52Z out/pilot-2x4 rc=0
+2026-11-10T05:43:13Z out/held-2x4 rc=0
+2026-11-10T05:44:38Z out/held-4x2-maxbits256 rc=0
+2026-11-10T05:44:38Z PILOT DONE
