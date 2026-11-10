@@ -165,9 +165,11 @@ every store, and whatever a store holds for the segment from before that erasure
 
 - records, review items and sessions stamped below the erasure's epoch (a restored store also rolls
   the epoch back, so the store's epoch is raised to the ledger's);
-- journal lines naming the segment that precede its last `EXCISED` line, or, in a journal restored
-  from before the erasure (no `EXCISED` line), every line naming it, after which a new `EXCISED`
-  line is written so later lines stay;
+- journal lines of the segment written under an epoch below the erasure's (every journal line is
+  stamped with its segment's epoch as it is recorded; `EXCISED` lines carry the erasure's epoch and
+  stay). Decided per line, never from where an `EXCISED` line stands, so a journal restored from
+  between two erasures, or a crash between a second erasure's write-ahead entry and its deletions,
+  comes out right;
 - `structured.log` and the CANTOR receipts, whose per-store watermark (`structured-erasures.log`,
   `<receipts>/erasures.log`) is below the erasure's epoch, which means the store was restored from
   before it.
@@ -197,6 +199,18 @@ after the rewrite's snapshot; and the pass records purged only the entries it sn
 still unchanged, while the restore guard never runs alongside a pass
 (`AsyncErasurePurgeTest.anErasureInsideEachRewriteStaysPendingAndIsPurgedByTheNextPass`,
 `anEntryChangedDuringThePassIsNotRecordedPurged`).
+
+**Journal migration.** Lines written before this change carry no epoch and read as epoch 0. They are
+judged only against erasures recorded in the ledger, which is new with this change too, and any such
+erasure's epoch is at least 1: every unstamped line of an erased segment predates it and is removed.
+A journal with no ledger entries is untouched.
+
+**An erasure that fails is never certified.** The write-ahead entry is `BEGUN`, a state no pass
+snapshots; the immediate step moves it to `PENDING` only after every deletion succeeded. If a stage
+throws (a deployment store's erasure, the sessions, the long-term store), the caller gets the error
+and the entry stays `BEGUN` (`GET` shows it). A retry of the request, or the next start, rolls it
+forward by redoing the deletions by epoch, then marks it `PENDING`
+(`AsyncErasurePurgeTest.anErasureThatFailsInAnyStageIsNeverCertifiedAndIsRolledForward`).
 
 **Lock order.** The purge lock, then the segment's session exclusion, then the store's write lock,
 on every path. `Memory.erase` takes them in that order; calling it while holding the segment's

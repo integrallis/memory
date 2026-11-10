@@ -169,25 +169,29 @@ class AdmissionJournalTest {
   }
 
   /**
-   * #317: a segment erased, purged, used again, and erased again while a purge rewrites the
-   * journal, its redaction before the rewrite's snapshot and its {@code EXCISED} line after it. The
-   * rewrite cannot judge the second life's lines, so it keeps the segment's marker: they stay
-   * hidden from reads and leave the file in the next purge.
+   * #317: what a redaction removes is decided per line by the erasure epoch it was written under: a
+   * segment erased (epoch 1), used again (lines at epoch 1), and erased again (epoch 2) while a
+   * purge rewrites the journal. The second life is hidden at once, stays hidden after the rewrite
+   * that began before the second redaction, and leaves the file in the next purge. EXCISED lines
+   * stay.
    */
   @Test
-  @DisplayName("an erasure whose EXCISED line lands mid-purge is purged by the next purge")
-  void anErasureStraddlingAPurgeIsKeptForTheNext(@TempDir Path dir) throws Exception {
+  @DisplayName("a second erasure landing mid-purge is purged by the next purge, by epoch")
+  void aSecondErasureMidPurgeIsPurgedByTheNext(@TempDir Path dir) throws Exception {
     var file = dir.resolve("admissions.ndjson");
     try (var journal = AdmissionJournal.toFile(file)) {
       journal.record(forScope(0, "acme", "first-life-secret"));
-      journal.record(excised(1, "acme"));
-      journal.record(forScope(2, "acme", "second-life-secret"));
-      journal.redact("acme");
+      journal.redactAndRecord("acme", 1, count -> excised(1, "acme").withEpoch(1));
       journal.purgeRedactions();
-      assertThat(Files.readString(file)).contains("second-life-secret");
+      journal.record(forScope(2, "acme", "second-life-secret").withEpoch(1));
+      assertThat(Files.readString(file))
+          .doesNotContain("first-life-secret")
+          .contains("second-life-secret");
 
-      journal.redact("acme");
-      journal.purgeHooks(() -> journal.record(excised(3, "acme")));
+      journal.record(forScope(3, "globex", "unrelated").withEpoch(0));
+      journal.redactBelow("globex", 1);
+      journal.purgeHooks(
+          () -> journal.redactAndRecord("acme", 2, count -> excised(4, "acme").withEpoch(2)));
       journal.purgeRedactions();
       journal.purgeHooks(() -> {});
 
@@ -201,6 +205,34 @@ class AdmissionJournalTest {
     }
   }
 
+  /**
+   * #317: a line written after an erasure, under its epoch, survives the erasure's redaction even
+   * if no EXCISED line separates it (a crash before the EXCISED line), and a line written before
+   * epochs existed reads as epoch 0.
+   */
+  @Test
+  @DisplayName("redaction keeps lines at or above the erasure's epoch and treats unstamped as 0")
+  void redactionIsDecidedByEpochAlone(@TempDir Path dir) throws Exception {
+    var file = dir.resolve("admissions.ndjson");
+    try (var journal = AdmissionJournal.toFile(file)) {
+      journal.record(forScope(0, "acme", "unstamped-old"));
+      journal.record(forScope(1, "acme", "stamped-old").withEpoch(2));
+      journal.record(forScope(2, "acme", "stamped-new").withEpoch(3));
+      assertThat(journal.redactBelow("acme", 3)).hasValue(2);
+      assertThat(journal.read().orElseThrow())
+          .extracting(entry -> entry.subject().orElseThrow())
+          .containsExactly("stamped-new");
+      journal.purgeRedactions();
+      assertThat(Files.readString(file))
+          .doesNotContain("unstamped-old")
+          .doesNotContain("stamped-old\"")
+          .contains("stamped-new");
+      assertThat(
+              AdmissionJournal.Entry.parse(forScope(5, "x", "y").withEpoch(7).toJsonLine()).epoch())
+          .isEqualTo(7);
+    }
+  }
+
   /** #317: the redaction and its EXCISED line are one step under the journal's lock. */
   @Test
   @DisplayName("redactAndRecord writes the EXCISED line in the same step as the redaction")
@@ -208,7 +240,7 @@ class AdmissionJournalTest {
     var file = dir.resolve("admissions.ndjson");
     try (var journal = AdmissionJournal.toFile(file)) {
       journal.record(forScope(0, "acme", "jordan-quill"));
-      var redacted = journal.redactAndRecord("acme", count -> excised(1, "acme"));
+      var redacted = journal.redactAndRecord("acme", 1, count -> excised(1, "acme").withEpoch(1));
       assertThat(redacted).hasValue(1);
       assertThat(journal.read().orElseThrow())
           .extracting(AdmissionJournal.Entry::outcome)

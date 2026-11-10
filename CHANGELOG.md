@@ -145,6 +145,18 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     erasures and works on that snapshot; an erasure arriving mid-pass does its immediate step at once
     and is purged by the next pass, never recorded purged by the running one. The journal keeps a
     segment redacted again mid-pass hidden for the next purge.
+  - **Journal on the epoch model.** Every journal line is stamped with its segment's erasure epoch
+    (`AdmissionJournal.Entry.epoch`, `AdmissionJournal.stamping`); redaction, the restore guard and
+    the re-redaction on install hide and remove the lines below an erasure's epoch
+    (`redactBelow`), never inferring from where an `EXCISED` line stands. A journal restored from
+    between two erasures, or a crash between a second erasure's write-ahead entry and its deletions,
+    no longer leaves the second life's lines while the erasure is certified. Unstamped lines read as
+    epoch 0.
+  - **`BEGUN`.** The write-ahead ledger entry is `BEGUN`, which no pass snapshots; it becomes
+    `PENDING` only after every deletion succeeded, so an erasure that throws is never certified
+    while its data is live. A retry of the request or the next start rolls it forward.
+  - **Placeholder.** Not counted by `size()`, refused as a memory id, and deleted on open if a pass
+    left it.
   - **Nothing a pass does undoes a mid-pass erasure.** The vector index's extra commit writes a
     placeholder with no record data instead of re-writing a live document (which could resurrect a
     document erased or restore one forgotten mid-pass). `AdmissionJournal.redactAndRecord` writes a

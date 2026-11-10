@@ -100,6 +100,11 @@ public final class VectorCollectionIndex implements VectorIndex {
   private VectorCollectionIndex(VectorCollection collection, int dimension) {
     this.collection = Objects.requireNonNull(collection, "collection");
     this.dimension = dimension;
+    // A pass that failed or crashed between the placeholder's two commits left it in (#317).
+    if (collection.contains(PLACEHOLDER_ID)) {
+      collection.delete(PLACEHOLDER_ID);
+      collection.commit();
+    }
   }
 
   /**
@@ -425,6 +430,7 @@ public final class VectorCollectionIndex implements VectorIndex {
   public void upsert(MemoryRecord record, float[] vector) {
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(vector, "vector");
+    refuseReserved(record);
     if (vector.length != dimension) {
       throw new IllegalArgumentException(
           "vector has " + vector.length + " dimensions, index has " + dimension);
@@ -446,6 +452,7 @@ public final class VectorCollectionIndex implements VectorIndex {
   @Override
   public boolean upsertRecord(MemoryRecord record) {
     Objects.requireNonNull(record, "record");
+    refuseReserved(record);
     var existing = vectorOf(record.id()).orElse(null);
     if (existing == null) {
       return false;
@@ -486,7 +493,8 @@ public final class VectorCollectionIndex implements VectorIndex {
 
   @Override
   public int size() {
-    return collection.size();
+    // The erasure purge's placeholder is not a memory, even for the instant it is live (#317).
+    return collection.size() - (collection.contains(PLACEHOLDER_ID) ? 1 : 0);
   }
 
   /**
@@ -664,14 +672,14 @@ public final class VectorCollectionIndex implements VectorIndex {
    * #RETAINED_GENERATIONS} generations for its crash walk-back, so the predecessor of the compacted
    * generation, which still holds the deleted rows, stays on disk.
    *
-   * <p>This index never deletes a generation directory itself: vectors' own pruner does, and it is
-   * the one that is safe against a concurrent commit and a reader holding a generation. So after
-   * compacting it makes one more commit, which pushes every generation older than the compacted one
-   * out of the retention window, and then waits, polling the generation directories and never
-   * sleeping blind, until the pruner has deleted all of them. Only then does it return, so the
-   * erasure purge certifies {@code PURGED} only over a collection whose every generation is clean.
-   * If they are not gone within {@link #pruneWait(java.time.Duration) the wait} (30 seconds unless
-   * set), it throws: the purge pass then records nothing purged, and retries.
+   * <p>The erasure compaction deletes no generation directory itself: vectors' own pruner does, and
+   * it is the one that is safe against a concurrent commit and a reader holding a generation. So
+   * after compacting it makes one more commit, which pushes every generation older than the
+   * compacted one out of the retention window, and then waits, polling the generation directories
+   * and never sleeping blind, until the pruner has deleted all of them. Only then does it return,
+   * so the erasure purge certifies {@code PURGED} only over a collection whose every generation is
+   * clean. If they are not gone within {@link #pruneWait(java.time.Duration) the wait} (30 seconds
+   * unless set), it throws: the purge pass then records nothing purged, and retries.
    *
    * <p>Cost: one extra generation written per pass, and the wait for the pruner (one tick, about a
    * second). The crash walk-back of {@link #RETAINED_GENERATIONS} generations is kept. A collection
@@ -735,6 +743,14 @@ public final class VectorCollectionIndex implements VectorIndex {
     collection.commit();
     collection.delete(PLACEHOLDER_ID);
     collection.commit();
+  }
+
+  /** Refuses a memory with the placeholder's id, which the purge would delete. */
+  private static void refuseReserved(MemoryRecord record) {
+    if (PLACEHOLDER_ID.equals(record.id())) {
+      throw new IllegalArgumentException(
+          "the id " + PLACEHOLDER_ID + " is reserved by the erasure purge (#317)");
+    }
   }
 
   /** Written and deleted by the erasure purge's extra commit; never a memory, never returned. */
