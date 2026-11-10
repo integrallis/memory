@@ -105,7 +105,7 @@ class VectorDamageConfigTest {
   void damageRecoveryIsReported() throws Exception {
     mvc.perform(get("/api/v1/config"))
         .andExpect(jsonPath("$.data['vectors.damageRecoveries']", is("1")))
-        .andExpect(jsonPath("$.data['vectors.generationsDiscarded']", is("3")))
+        .andExpect(jsonPath("$.data['vectors.generationsDiscarded']", is("2")))
         .andExpect(jsonPath("$.data['vectors.damageReport']", containsString("vectors-damage")));
   }
 }

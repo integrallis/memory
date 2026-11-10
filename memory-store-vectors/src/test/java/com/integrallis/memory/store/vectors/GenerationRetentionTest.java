@@ -24,8 +24,10 @@ import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.vectors.core.SimilarityFunction;
 import com.integrallis.vectors.db.VectorCollection;
+import com.integrallis.vectors.db.storage.Checksums;
 import com.integrallis.vectors.db.storage.FileFormat;
 import com.integrallis.vectors.db.storage.GenerationDirectory;
+import com.integrallis.vectors.db.storage.Manifest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -191,11 +193,11 @@ class GenerationRetentionTest {
     damageEveryGeneration(root);
 
     try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
-      // vectors finds no readable generation and bootstraps an empty gen-0 under the two damaged
-      // ones. That is not silent here: all three are discarded and the opening says so.
+      // No generation is readable, so the collection is discarded before vectors opens it (which
+      // would bootstrap an empty gen-0 under the damage). That is not silent: the opening says so.
       var report = reopened.diagnostics();
       assertThat(report).containsEntry("damageRecoveries", "1");
-      assertThat(report).containsEntry("generationsDiscarded", "3");
+      assertThat(report).containsEntry("generationsDiscarded", "2");
       var written = Path.of(report.get("damageReport"));
       assertThat(written).startsWith(dir.resolve("vectors-damage")).isRegularFile();
       assertThat(Files.readString(written)).contains("\"valid\": false");
@@ -265,6 +267,139 @@ class GenerationRetentionTest {
       assertThat(filesContaining(dir, "memory m9")).isEmpty();
       assertThat(reopened.size()).isEqualTo(1);
     }
+  }
+
+  /** Flips a byte in the middle of the generation's metadata.bin, so its CRC no longer matches. */
+  private static void corruptMetadata(Path generation) throws IOException {
+    var file = generation.resolve(FileFormat.METADATA_FILE);
+    var bytes = Files.readAllBytes(file);
+    bytes[bytes.length / 2] ^= 0x55;
+    Files.write(file, bytes);
+  }
+
+  @Test
+  @DisplayName("a store whose only generation, gen-0, is damaged opens after a discard")
+  void damagedGenZeroOnlyOpens(@TempDir Path dir) throws Exception {
+    // vectors bootstraps gen-0 at the first open; damaged, its bootstrap would collide with it
+    // ("generation directory already exists") on every later open (re-review probe One.java).
+    var root = dir.resolve("vectors");
+    VectorCollectionIndex.persistentIn(root, 2).close();
+    Files.write(
+        root.resolve(FileFormat.generationDirName(0)).resolve(FileFormat.MANIFEST_FILE),
+        new byte[64]);
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(reopened.diagnostics()).containsEntry("damageRecoveries", "1");
+      reopened.upsert(record("m0"), new float[] {1, 0});
+      reopened.commit();
+      assertThat(reopened.size()).isEqualTo(1);
+    }
+    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(again.diagnostics()).containsEntry("damageRecoveries", "0");
+      assertThat(again.size()).isEqualTo(1);
+    }
+  }
+
+  @Test
+  @DisplayName("both generations of a one-commit store damaged, gen-0 among them: opens, twice")
+  void damagedGenerationsIncludingGenZeroOpen(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+      index.upsert(record("m0"), new float[] {1, 0});
+      index.commit();
+    }
+    assertThat(GenerationDirectory.listGenerationDirectories(root))
+        .containsExactlyInAnyOrder(0L, 1L);
+    for (var number : GenerationDirectory.listGenerationDirectories(root)) {
+      corruptMetadata(root.resolve(FileFormat.generationDirName(number)));
+    }
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(reopened.diagnostics()).containsEntry("damageRecoveries", "1");
+      assertThat(reopened.size()).isZero();
+      assertThat(filesContaining(dir, "memory m0")).isEmpty();
+    }
+    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(again.diagnostics()).containsEntry("damageRecoveries", "0");
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "an unpublished generation vectors cannot load is discarded; the previous one serves")
+  void unloadableUnpublishedGenerationFallsBack(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+      for (var i = 0; i < 3; i++) {
+        index.upsert(record("m" + i), new float[] {1, i});
+        index.commit();
+      }
+    }
+    var newest = GenerationDirectory.readCurrent(root);
+    GenerationDirectory.writeCurrentAtomic(root, newest - 1);
+    // Re-review scenario E: the newest generation's idmap is garbage whose CRC the manifest
+    // records, so every checksum passes and vectors still cannot load it.
+    var top = root.resolve(FileFormat.generationDirName(newest));
+    var idmap = top.resolve(FileFormat.IDMAP_FILE);
+    var garbage = new byte[(int) Files.size(idmap)];
+    java.util.Arrays.fill(garbage, (byte) 0x7f);
+    Files.write(idmap, garbage);
+    var manifest = Manifest.readFrom(top.resolve(FileFormat.MANIFEST_FILE));
+    var crc = Checksums.ofFilePrefix(idmap, garbage.length).crc32();
+    var components = Manifest.class.getRecordComponents();
+    var values = new Object[components.length];
+    var types = new Class<?>[components.length];
+    for (var i = 0; i < components.length; i++) {
+      types[i] = components[i].getType();
+      values[i] =
+          "idmapBinCrc32".equals(components[i].getName())
+              ? crc
+              : components[i].getAccessor().invoke(manifest);
+    }
+    Files.delete(top.resolve(FileFormat.MANIFEST_FILE));
+    Manifest.class
+        .getDeclaredConstructor(types)
+        .newInstance(values)
+        .writeTo(top.resolve(FileFormat.MANIFEST_FILE));
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(reopened.diagnostics())
+          .containsEntry("unpublishedGenerationsAdopted", "0")
+          .containsEntry("generationsDiscarded", "1");
+      assertThat(reopened.size()).isEqualTo(2);
+      assertThat(GenerationDirectory.readCurrent(root)).isEqualTo(newest - 1);
+      assertThat(filesContaining(dir, "memory m2")).isEmpty();
+      reopened.upsert(record("m2"), new float[] {1, 2});
+      reopened.commit();
+    }
+    try (var again = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(again.size()).isEqualTo(3);
+    }
+  }
+
+  @Test
+  @DisplayName("a collection written by another manifest format version is refused, not discarded")
+  void foreignFormatIsNotDiscarded(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+      index.upsert(record("m0"), new float[] {1, 0});
+      index.commit();
+    }
+    var before = GenerationDirectory.listGenerationDirectories(root);
+    for (var number : before) {
+      var file =
+          root.resolve(FileFormat.generationDirName(number)).resolve(FileFormat.MANIFEST_FILE);
+      var bytes = Files.readAllBytes(file);
+      bytes[4] = 99; // the version word, after the magic
+      Files.write(file, bytes);
+    }
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> VectorCollectionIndex.persistentIn(root, 2).close())
+        .hasStackTraceContaining("format version");
+    assertThat(GenerationDirectory.listGenerationDirectories(root))
+        .containsExactlyInAnyOrderElementsOf(before);
+    assertThat(Files.exists(dir.resolve("vectors-damage"))).isFalse();
   }
 
   /** Every regular file under {@code root} whose raw bytes contain {@code text} as UTF-8. */
