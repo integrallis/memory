@@ -3705,26 +3705,28 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Closes one current reading of a claim in favour of another stored reading of it, under the
-   * gates admission applies to a contradiction (#367).
+   * Closes one current reading of a claim in favour of another stored reading of it, with the
+   * checks admission applies to a contradiction, in admission's order (#367).
    *
    * <p>Admission compares two claims on one key only when their text differs, so a reading whose
    * metadata changed and whose text did not is stored beside the incumbent, both current. This is
    * how a caller that knows the two are readings of one statement (an OKF re-import whose front
-   * matter changed) supersedes the incumbent without bypassing what admission would check:
+   * matter changed) settles them as admission would ({@code decide}), step for step:
    *
-   * <ul>
-   *   <li>the scope's write policy must let the superseding reading's authority supersede, or the
-   *       result is {@link AdmissionDecision.SupersessionDenied} and nothing changes;
-   *   <li>its trust must be at least the incumbent's, or the result is {@link
+   * <ol>
+   *   <li>when the superseding reading's {@code validFrom} is earlier than the incumbent's, it is
+   *       history: it is bounded where the incumbent begins, with an {@link
+   *       InvalidationReason#SUPERSEDED} claim, and the incumbent stays open. This closes nothing
+   *       the incumbent holds, so it needs no supersede right and no trust, as in admission;
+   *   <li>otherwise its trust must be at least the incumbent's, or the result is {@link
    *       AdmissionDecision.ContradictsUntrusted} and nothing changes;
-   *   <li>the reading that became true later stays current, as in admission: when the superseding
-   *       reading's {@code validFrom} is earlier than the incumbent's, it is bounded as history
-   *       where the incumbent begins, and the incumbent stays open. Otherwise the incumbent is
-   *       closed with an {@link InvalidationReason#SUPERSEDED} claim at the superseding reading's
-   *       {@code validFrom}. Either way the result is {@link AdmissionDecision.Contradicts}, whose
-   *       candidate is the superseding reading as stored afterwards.
-   * </ul>
+   *   <li>then the scope's write policy must let its authority supersede, or the result is {@link
+   *       AdmissionDecision.SupersessionDenied} and nothing changes;
+   *   <li>then the incumbent is closed at the superseding reading's {@code validFrom}.
+   * </ol>
+   *
+   * <p>A bounded or closing result is {@link AdmissionDecision.Contradicts}, whose candidate is the
+   * superseding reading as stored afterwards (closed when it was bounded as history).
    *
    * @return the decision; {@link AdmissionDecision.Admitted} when either reading is no longer open
    * @throws IllegalArgumentException when either id names no stored record
@@ -3739,49 +3741,65 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(settings, "settings");
     Objects.requireNonNull(now, "now");
     synchronized (writeLock) {
-      var incumbent =
-          get(scope, incumbentId)
-              .orElseThrow(() -> new IllegalArgumentException("no record " + incumbentId));
-      var superseding =
-          get(scope, supersedingId)
-              .orElseThrow(() -> new IllegalArgumentException("no record " + supersedingId));
-      if (!incumbent.validity().isOpenValidity() || !superseding.validity().isOpenValidity()) {
-        return new AdmissionDecision.Admitted(superseding);
-      }
-      var writer = com.integrallis.memory.api.provenance.WriteAuthority.of(superseding.metadata());
-      if (writer.isPresent() && !writePolicies.forScope(scope).maySupersede(writer.get())) {
-        return new AdmissionDecision.SupersessionDenied(superseding, incumbentId, writer.get());
-      }
-      var supersedingTrust = Trust.of(superseding.metadata());
-      var incumbentTrust = Trust.of(incumbent.metadata());
-      if (!trustAllowsRetiring(supersedingTrust, incumbentTrust)) {
-        return new AdmissionDecision.ContradictsUntrusted(
-            superseding, incumbentId, supersedingTrust, incumbentTrust);
-      }
-      if (superseding.validity().validFrom().isBefore(incumbent.validity().validFrom())) {
-        invalidate(
-            scope,
-            supersedingId,
-            InvalidationClaim.causedBy(
-                incumbent.validity().validFrom(),
-                InvalidationReason.SUPERSEDED,
-                incumbent.contentHash(),
-                settings.writerId(),
-                now));
-      } else {
-        invalidate(
-            scope,
-            incumbentId,
-            InvalidationClaim.causedBy(
-                superseding.validity().validFrom(),
-                InvalidationReason.SUPERSEDED,
-                superseding.contentHash(),
-                settings.writerId(),
-                now));
-      }
+      return supersedeReadingLocked(scope, incumbentId, supersedingId, settings, now);
+    }
+  }
+
+  /**
+   * {@link #supersedeReading}'s body, under the write lock: a caller that must check something
+   * first under the same lock (an erasure-epoch check, for one) calls it after that check.
+   */
+  private AdmissionDecision supersedeReadingLocked(
+      MemoryScope scope,
+      String incumbentId,
+      String supersedingId,
+      AdmissionSettings settings,
+      Instant now) {
+    var incumbent =
+        get(scope, incumbentId)
+            .orElseThrow(() -> new IllegalArgumentException("no record " + incumbentId));
+    var superseding =
+        get(scope, supersedingId)
+            .orElseThrow(() -> new IllegalArgumentException("no record " + supersedingId));
+    if (!incumbent.validity().isOpenValidity() || !superseding.validity().isOpenValidity()) {
+      return new AdmissionDecision.Admitted(superseding);
+    }
+    // 1. History first, with no gate: an earlier reading arriving late closes nothing.
+    if (superseding.validity().validFrom().isBefore(incumbent.validity().validFrom())) {
+      invalidate(
+          scope,
+          supersedingId,
+          InvalidationClaim.causedBy(
+              incumbent.validity().validFrom(),
+              InvalidationReason.SUPERSEDED,
+              incumbent.contentHash(),
+              settings.writerId(),
+              now));
       return new AdmissionDecision.Contradicts(
           get(scope, supersedingId).orElseThrow(), incumbentId);
     }
+    // 2. Trust, then 3. the write policy: decide()'s order.
+    var supersedingTrust = Trust.of(superseding.metadata());
+    var incumbentTrust = Trust.of(incumbent.metadata());
+    if (!trustAllowsRetiring(supersedingTrust, incumbentTrust)) {
+      return new AdmissionDecision.ContradictsUntrusted(
+          superseding, incumbentId, supersedingTrust, incumbentTrust);
+    }
+    var writer = com.integrallis.memory.api.provenance.WriteAuthority.of(superseding.metadata());
+    if (writer.isPresent() && !writePolicies.forScope(scope).maySupersede(writer.get())) {
+      return new AdmissionDecision.SupersessionDenied(superseding, incumbentId, writer.get());
+    }
+    // 4. Close the incumbent.
+    invalidate(
+        scope,
+        incumbentId,
+        InvalidationClaim.causedBy(
+            superseding.validity().validFrom(),
+            InvalidationReason.SUPERSEDED,
+            superseding.contentHash(),
+            settings.writerId(),
+            now));
+    return new AdmissionDecision.Contradicts(get(scope, supersedingId).orElseThrow(), incumbentId);
   }
 
   /**

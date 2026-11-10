@@ -99,10 +99,18 @@ Each concept is read, compared, admitted and superseded as one step under the st
 seeing the other's (`OkfReimportTest.p8ConcurrentFrontMatterOnlyReimportsLeaveOneCurrentReading`,
 300 racing trials).
 
-`supersedeReading` applies the gates admission applies to a contradiction. A scope write policy that
-refuses supersession to `IMPORT` (`SupersessionDenied`), or an incumbent trusted above the new
-reading (`ContradictsUntrusted`), leaves the incumbent current beside the new reading, as for any
-write. The item's outcome is then `ADMITTED`, and its detail names the gate.
+`supersedeReading` makes admission's checks in admission's order:
+
+1. A new reading that became true before the incumbent is history. It is bounded where the incumbent
+   begins, and the outcome is `ADMITTED`, `admitted as history, bounded by <id>`. This closes
+   nothing, so no gate applies.
+2. Otherwise, an incumbent trusted above the new reading stays current (`ContradictsUntrusted`).
+3. Then a scope write policy that refuses supersession to `IMPORT` leaves the incumbent current
+   (`SupersessionDenied`).
+
+In cases 2 and 3 the incumbent stays current beside the new reading, as for any write. The item's
+outcome is then `ADMITTED`, and its detail names the gate. A body change and a front-matter-only
+change therefore end the same way under the same policy.
 
 ## Verifications and changed content: rule (c) (#367)
 
