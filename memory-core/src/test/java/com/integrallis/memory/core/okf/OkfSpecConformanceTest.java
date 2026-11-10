@@ -424,6 +424,45 @@ class OkfSpecConformanceTest {
     assertThat(records(second)).isEqualTo(records(first));
   }
 
+  /**
+   * #367 review 3: a known scalar key written as a YAML block scalar is read as the text it holds,
+   * not as its indicator: the port read {@code description: |} as the one-character string "|" and
+   * dropped the prose under it.
+   */
+  @Test
+  void aKnownScalarKeyWrittenAsABlockScalarIsReadAsItsText(@TempDir Path bundle)
+      throws IOException {
+    Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
+    Files.writeString(
+        bundle.resolve("c.md"),
+        """
+        ---
+        type: Fact
+        title: >-
+          A title folded
+          over two lines
+        description: |
+          Line one.
+
+          Line three, after a blank line.
+        ---
+        A fact.
+        """);
+
+    var concept = OkfBundle.load(bundle).concepts().get("c");
+    assertThat(concept.title()).isEqualTo("A title folded over two lines");
+    assertThat(concept.description()).isEqualTo("Line one.\n\nLine three, after a blank line.");
+
+    var report = importInto(first, bundle);
+    var out = dir.resolve("export");
+    OkfExport.exportScope(first, SCOPE, out);
+    var exported = OkfBundle.load(out).concepts().get("c");
+    assertThat(exported.title()).isEqualTo(concept.title());
+    assertThat(exported.description()).isEqualTo(concept.description());
+    assertThat(record(first, report, "c").metadata())
+        .containsEntry("okf.description", "Line one.\n\nLine three, after a blank line.");
+  }
+
   @Test
   void aNonUtcBundleRoundTripsIntoTheSameRecords(@TempDir Path bundle) throws IOException {
     Files.writeString(bundle.resolve("index.md"), "- [c](c.md) - c\n");
