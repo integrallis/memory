@@ -159,9 +159,14 @@ class ExcisionResidueTest {
 
       var certificate = store.erase(SCOPE, "req-1", T1, "dpo@acme");
 
-      assertThat(entries).noneMatch(e -> e.toJsonLine().contains("jordan-quill"));
+      // Hidden from every read at once, by the segment's epoch (#317); removed from the journal by
+      // the purge pass, which counts what it removed.
+      assertThat(store.journalEntries(SCOPE).orElseThrow())
+          .noneMatch(e -> e.toJsonLine().contains("jordan-quill"));
       assertThat(certificate.complete()).isTrue();
-      assertThat(certificate.journalEntriesRedacted()).hasValue(1);
+      assertThat(store.reRedactJournal(certificate)).hasValue(1);
+      store.purgeErasedBytes();
+      assertThat(entries).noneMatch(e -> e.toJsonLine().contains("jordan-quill"));
     }
   }
 

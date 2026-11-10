@@ -178,6 +178,9 @@ public final class Memory implements AutoCloseable {
             builder.purgeMargin,
             builder.purgeBatch,
             builder.purgeScheduling);
+    // Kept dreaming proposals are erased by epoch on the roll-forward path too (#317).
+    erasurePurge.addRestoreGuard(
+        erasure -> dreaming.discardBelow(erasure.segment(), erasure.segmentEpoch()));
     this.lifecycle = new LifecycleMaintenance(builder.types, builder.maintenanceWriterId);
     this.curation = new Compaction(builder.maintenanceWriterId);
     this.types = builder.types;
@@ -670,9 +673,7 @@ public final class Memory implements AutoCloseable {
                       java.util.function.Supplier<ErasureCertificate> erasure =
                           () -> {
                             sessions.erase(segment, now);
-                            for (var proposal : dreaming.proposals(segment)) {
-                              dreaming.discard(proposal.id());
-                            }
+                            dreaming.discardBelow(segment, begun.segmentEpoch());
                             // BEGUN still: the tiers below run after this, and the erasure
                             // is complete only once they have (#317).
                             return secured.erase(who, scope, requestId, now, false);

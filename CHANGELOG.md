@@ -218,9 +218,15 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     left it.
   - **Epoch sources.** A segment's next epoch is one above the highest of the document store, the
     ledger's completed erasures and the journal's stamped lines, so a journal that outlives its
-    store never sees an epoch reused. The store's step (epoch, deletions, journal redaction and
-    `EXCISED`) is one hold of the write lock, so a racing write keeps its record and its journal
-    line together.
+    store never sees an epoch reused.
+  - **One invariant.** The erasure's epoch opens durably at the write-ahead step, before any
+    deletion; every store erases what is stamped below it and keeps what is at or above it:
+    records and review items (stamp-filtered, no blanket delete), sessions, journal lines, dreaming
+    proposals (now stamped), tiers, receipts and structured sessions. A write after a failed erasure
+    survives its roll-forward; a rewrite keeps its record's epoch. Journal reads hide lines below
+    their segment's epoch, so the erasure call reads the journal zero times; the pass removes and
+    counts them. Roll-forward runs per segment under its exclusion, so other erasures never wait.
+    New `AdmissionJournal.canRedact`.
   - **`redactBelow` is abstract** on `AdmissionJournal` (no silent default), implemented by the
     in-memory, file, `none()`, `appendOnly()` (new), `quiet`, `stamping` and composite journals.
   - **Roll-forward.** A `BEGUN` erasure is rolled forward by a retry, by the next start, and by the
