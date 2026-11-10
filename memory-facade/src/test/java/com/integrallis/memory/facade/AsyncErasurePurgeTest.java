@@ -475,6 +475,72 @@ class AsyncErasurePurgeTest {
       assertThat(java.nio.file.Files.readString(file)).doesNotContain("Quillsubj");
       assertThat(memory.engine().journalEntries(JORDAN).orElseThrow())
           .noneMatch(e -> e.subject().orElse("").equals("Quillsubj"));
+      // Counted toward the erasure, whose certificate no longer says it redacted nothing.
+      assertThat(
+              memory
+                  .erasureStatus("acme", "DSAR-317")
+                  .orElseThrow()
+                  .journalEntriesRedacted()
+                  .orElse(0))
+          .isPositive();
+    }
+  }
+
+  /**
+   * ReaderAttach, the memory-server path (#317): a host that does not resume erasures on build is a
+   * reader when the journal is attached, so a journal restored after an erasure was certified
+   * PURGED has that segment's lines hidden but left on disk, counted, until the host starts as the
+   * writer: {@code repairAsWriter} then removes them from the file.
+   */
+  @Test
+  void aReaderAttachOnlyHidesRestoredLinesAndTheWritersRepairRemovesThem() throws Exception {
+    var dir = directory.resolve("reader");
+    var file = dir.resolve("journal.ndjson");
+    try (var memory =
+            Memory.builder()
+                .embedder(EMBEDDER)
+                .clock(clock)
+                .persistentIn(dir)
+                .purgeScheduling(false)
+                .build();
+        var journal = AdmissionJournal.toFile(file)) {
+      memory.engine().admissionJournal(journal);
+      memory.remember(JORDAN_SELF, record(memory, JORDAN, "m1", ERASED_MEMORY, "Quillsubj"));
+    }
+    var restored = java.nio.file.Files.readString(file);
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .persistentIn(dir)
+            .purgeScheduling(false)
+            .build()) {
+      memory.erase(JORDAN_SELF, JORDAN, "DSAR-317");
+      memory.purgePending();
+    }
+    // A restore brings the journal back from before the erasure.
+    java.nio.file.Files.writeString(file, restored);
+    try (var journal = AdmissionJournal.toFile(file);
+        var memory =
+            Memory.builder()
+                .embedder(EMBEDDER)
+                .clock(clock)
+                .persistentIn(dir)
+                .admissionJournal(journal)
+                .resumeErasuresOnBuild(false)
+                .purgeScheduling(false)
+                .build()) {
+      assertThat(memory.engine().journalEntries(JORDAN).orElseThrow())
+          .noneMatch(e -> e.subject().orElse("").equals("Quillsubj"));
+      assertThat(java.nio.file.Files.readString(file))
+          .as("a reader hides, never rewrites")
+          .contains("Quillsubj");
+      assertThat(memory.engine().journalLinesAwaitingWriter()).isPositive();
+
+      memory.repairAsWriter();
+
+      assertThat(java.nio.file.Files.readString(file)).doesNotContain("Quillsubj");
+      assertThat(memory.engine().journalLinesAwaitingWriter()).isZero();
     }
   }
 
