@@ -140,12 +140,16 @@ claimed. `PORTING.md` records what has been ported from the reference system and
       `CURRENT` is put back and the open is refused.
     - **Everything else is refused and deletes nothing:** vectors failing to open the collection
       for any reason (a checksum-valid generation that will not load, an unreadable or missing
-      `recipe.json`, a transient I/O or mapping error), a file that exists but cannot be read,
+      `recipe.json`, a transient I/O or mapping error), a file that cannot be read or stat'ed
+      (only a read failing with `NoSuchFileException` counts as missing; `Files.exists` is not
+      used, since it answers false on a failed stat),
       generations that fail validation above an intact one, and a manifest with vectors' magic and
       another plausible format version, whatever its layout. The error names the cause and the
       explicit ways to discard and rebuild from the document store: memory-server's existing
       `memory.server.vectors.rebuild=true`, `VectorCollectionIndex.rebuildIn` in code, or, for the
-      CLI, which has no such flag, moving the store's `vectors` directory aside.
+      CLI, which has no such flag, moving the store's `vectors` directory aside. Nothing is
+      deleted, though vectors' own recovery may already have pointed `CURRENT` back at an older
+      valid generation; once the cause is fixed the next open adopts the newer one again.
   - **Measured** on LongMemEval-S and HotpotQA, write-heavy and recall-heavy: recalls create 0
     generations, 2 directories remain (99% fewer bytes), and all 816 recall rankings are
     byte-identical to main. Writes are unchanged: each still commits one whole generation before it
