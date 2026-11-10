@@ -407,7 +407,11 @@ public final class VectorCollectionIndex implements VectorIndex {
    *       unreadable file ({@link #readable} throws); generations that fail validation above an
    *       intact one (vectors' next commit would collide with them); and a manifest of another
    *       format version ({@link #foreignFormat}). The refusal names the cause and the explicit
-   *       opt-in that discards the collection and rebuilds it from the document store.
+   *       opt-in that discards the collection and rebuilds it from the document store. Nothing is
+   *       deleted, but {@code CURRENT} can still change: vectors' own recovery may already have
+   *       pointed it back at an older valid generation while trying ({@code
+   *       GenerationDirectory.java:613-622}); once the cause is fixed, the next open adopts the
+   *       newer generation again.
    * </ul>
    */
   private static Opening openPersistent(Path storageRoot, int dimension, EmbeddingRecipe recipe) {
@@ -490,7 +494,9 @@ public final class VectorCollectionIndex implements VectorIndex {
             + storageRoot
             + " cannot be opened: "
             + cause
-            + ". Nothing was deleted. Fix the cause if it can be fixed (restore or repair the file,"
+            + ". Nothing was deleted (vectors' own recovery may have pointed CURRENT back at an older"
+            + " valid generation while trying; once the cause is fixed, the next open adopts the"
+            + " newer one again). Fix the cause if it can be fixed (restore or repair the file,"
             + " its permissions, or open it with the vectors version that wrote it) and open it"
             + " again. To discard the collection instead and rebuild it from the document store:"
             + " on memory-server, restart once with memory.server.vectors.rebuild=true (it needs an"
@@ -603,8 +609,12 @@ public final class VectorCollectionIndex implements VectorIndex {
    * the check to be public.
    *
    * <p><b>Only content counts.</b> A missing file, a short file, a bad magic or version, or a CRC
-   * mismatch is damage. A file that exists but cannot be read is not: that throws, naming the file,
-   * so a permission problem fails the open loudly instead of discarding the collection.
+   * mismatch is damage. "Missing" means a read that fails with {@link
+   * java.nio.file.NoSuchFileException} and nothing else: no boolean existence check is used,
+   * because {@code Files.exists} also answers false when the stat itself fails (EACCES, EIO,
+   * ESTALE). A file that cannot be read or stat'ed for any other reason is not damage: that throws,
+   * naming the file, so a permission or I/O problem fails the open loudly instead of discarding the
+   * collection.
    *
    * @throws UncheckedIOException if a file exists but cannot be read
    */
@@ -644,12 +654,13 @@ public final class VectorCollectionIndex implements VectorIndex {
         continue; // not materialised, as vectors' own check treats it
       }
       var file = directory.resolve(files[i]);
-      if (!Files.exists(file)) {
-        return files[i] + " missing";
-      }
       Checksums.FileChecksum actual;
       try {
         actual = Checksums.ofFilePrefix(file, length);
+      } catch (java.nio.file.NoSuchFileException missing) {
+        // Only this is "missing". A boolean existence check would also report false on a stat
+        // failure (EACCES, EIO, ESTALE) and turn it into proven corruption.
+        return files[i] + " missing";
       } catch (IOException e) {
         throw new UncheckedIOException(
             "cannot read "
@@ -859,12 +870,11 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   private static List<Long> generationsOnDisk(Path storageRoot) {
-    if (!Files.isDirectory(storageRoot)) {
-      return List.of(); // a store vectors has not created yet
-    }
     try {
       return com.integrallis.vectors.db.storage.GenerationDirectory.listGenerationDirectories(
           storageRoot);
+    } catch (java.nio.file.NoSuchFileException notYet) {
+      return List.of(); // a store vectors has not created yet; any other failure propagates
     } catch (IOException e) {
       throw new UncheckedIOException("cannot list generations under " + storageRoot, e);
     }
