@@ -350,6 +350,14 @@ public final class OkfExport {
    * value ({@code attester: resource: x}), so it goes back as a block (#367).
    */
   private static void verbatim(StringBuilder out, String name, String value) {
+    if (!blockSafe(value)) {
+      // A line after the first that is neither indented nor a list item would be read as a key of
+      // its own, or end the front matter ("---"): written as it is, a value could inject keys
+      // (#367). Such a value never came from the import, which keeps block lines indented; it is
+      // written as one quoted string instead, which reads back as the same text.
+      out.append(name).append(": ").append(Projection.quote(value)).append('\n');
+      return;
+    }
     var firstLine = value.contains("\n") ? value.substring(0, value.indexOf('\n')) : value;
     if (value.contains("\n")
         && !firstLine.isEmpty()
@@ -369,6 +377,22 @@ public final class OkfExport {
     } else {
       out.append(name).append(": ").append(value).append('\n');
     }
+  }
+
+  /** Whether every line after the first is blank, indented, or a list item. */
+  private static boolean blockSafe(String value) {
+    var lines = value.split("\n", -1);
+    for (var i = 1; i < lines.length; i++) {
+      var line = lines[i];
+      if (!(line.isBlank()
+          || line.startsWith(" ")
+          || line.startsWith("\t")
+          || line.startsWith("- ")
+          || line.equals("-"))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static void scalar(StringBuilder out, String key, String value) {
