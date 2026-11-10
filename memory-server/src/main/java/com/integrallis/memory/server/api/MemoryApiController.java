@@ -814,7 +814,9 @@ public class MemoryApiController {
                 "summaries", folded.summariesWritten(),
                 "refusedByPolicy", folded.refusedByPolicy(),
                 "keptPinned", folded.keptPinned(),
-                "keptByTrust", folded.keptByTrust()));
+                "keptByTrust", folded.keptByTrust(),
+                // Distinguishes "the summary was refused by an erasure" from a blank summary.
+                "droppedByErasure", folded.droppedByErasure()));
       }
     }
     return ResponseEntity.ok(ApiResponse.success(report));

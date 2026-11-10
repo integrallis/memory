@@ -67,6 +67,9 @@ public class MemoryAutoConfiguration {
     var builder = Memory.builder().embedder(embedder);
     if (!properties.getDataDir().isBlank()) {
       builder.persistentIn(java.nio.file.Path.of(properties.getDataDir()));
+      // No admission journal in this starter, declared (#317): a persistent memory's purge
+      // otherwise waits for one to be attached before it certifies an erasure.
+      builder.admissionJournal(com.integrallis.memory.api.admission.AdmissionJournal.none());
     }
     var memory = builder.build();
     if (!properties.getDataDir().isBlank()) {

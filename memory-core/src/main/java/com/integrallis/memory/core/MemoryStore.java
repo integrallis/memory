@@ -644,6 +644,18 @@ public final class MemoryStore implements AutoCloseable {
    * EVIDENCE.md} was taken under.
    */
   public void admissionJournal(AdmissionJournal value) {
+    admissionJournalLocked(value);
+  }
+
+  /**
+   * Whether a journal is installed (#317): {@link AdmissionJournal#none()} counts, as a deployment
+   * declaring it has none; null, a journal not yet attached, does not.
+   */
+  public boolean journalAttached() {
+    return journal != null;
+  }
+
+  private void admissionJournalLocked(AdmissionJournal value) {
     // Every line is stamped with its segment's erasure epoch as it is recorded (#317), so what an
     // erasure removes from the journal is decided per line by epoch, as for records and sessions.
     this.journal =

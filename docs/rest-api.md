@@ -245,7 +245,17 @@ store lock) never resumes erasures or runs a pass, and opening a store deletes n
 that is itself a derivation (`POST /api/v1/memories/trunks`, `/memories/consolidate`,
 `/dreaming/run`) and races an erasure answers **409 Conflict** with a retry message; a write whose
 follow-on derivation (a consolidation section, a trunk re-derivation) is refused still succeeds.
-An erasure never waits for a consolidation summarizer call in flight. The erasure itself never reads
+An erasure never waits for a consolidation summarizer call in flight. A persistent deployment
+certifies `PURGED` only with its admission journal attached (a deployment with none declares
+`AdmissionJournal.none()`); otherwise the erasure stays `PENDING` and the pass is retried.
+`/config` reports `erasure.followOnDerivationsDropped` and `erasure.tierDerivationsDropped`, and
+the maintenance response's consolidation block reports `droppedByErasure`.
+
+**Known limit: client derivations.** The read-epoch check (`Memory.remember(principal, record,
+readEpoch)`) is a Java API. REST, MCP and CLI clients have no read-epoch opt-in, and no client
+surface sets `derivedFrom` or `rekeyedFrom` today. A Java caller that reads a record, waits out an
+erasure of its segment, and then writes a record derived from it through plain `remember` has that
+record kept: the store cannot see the caller's read. The erasure itself never reads
 or scans the journal however large it is; the purge pass removes the lines and counts them on the
 certificate. A roll-forward runs per segment,
 under that segment's exclusion and in the background, so erasures of other segments never wait for

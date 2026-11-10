@@ -648,24 +648,13 @@ public final class MemoryTools {
   // ------------------------------------------------------------------
 
   /**
-   * What a tool says when the store refused a derived write because the segment was erased while it
-   * ran (#317, #340): not "Cannot do that", since the call was well formed and may simply be
-   * retried.
-   */
-  static final String ERASED_MEANWHILE =
-      "Erased meanwhile: the segment was erased while this ran; nothing derived from the erased"
-          + " data was written. Retry to act on the segment as it now is.";
-
-  /**
    * Runs a tool body, turning every failure into text the agent can act on. An exception crossing
    * the tool boundary tells a model nothing and usually ends the turn; a sentence tells it what to
    * do differently.
    */
-  static String guarded(java.util.function.Supplier<String> body) {
+  private static String guarded(java.util.function.Supplier<String> body) {
     try {
       return body.get();
-    } catch (com.integrallis.memory.core.MemoryStore.StaleErasureEpochException erased) {
-      return ERASED_MEANWHILE;
     } catch (SecuredMemoryStore.AccessDeniedException denied) {
       return "Not permitted: " + denied.getMessage();
     } catch (SecuredMemoryStore.ReadOnlyAttachmentException readOnly) {

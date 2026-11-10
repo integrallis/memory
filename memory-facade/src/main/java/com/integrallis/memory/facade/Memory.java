@@ -226,6 +226,10 @@ public final class Memory implements AutoCloseable {
                 instanceof com.integrallis.memory.api.admission.AdmissionJournal.FileJournal file
             ? file
             : null;
+    // A persistent deployment certifies nothing until its journal is attached (#317); one with no
+    // journal says so with AdmissionJournal.none().
+    erasurePurge.requireJournal(
+        builder.erasureLedger instanceof com.integrallis.memory.store.embedded.FileErasureLedger);
     if (builder.resumeErasuresOnBuild) {
       repairAsWriter();
       erasurePurge.resume();
@@ -596,6 +600,16 @@ public final class Memory implements AutoCloseable {
     }
   }
 
+  private volatile Runnable tierBuilt = () -> {};
+
+  /**
+   * Test seam (#317): runs between a consolidation tier's construction (its first read of the
+   * store) and its registration where erasures reach it.
+   */
+  void tierBuiltHook(Runnable hook) {
+    this.tierBuilt = Objects.requireNonNull(hook, "hook");
+  }
+
   /** Follow-on derivations (trunk re-derivation on removal) an erasure refused and dropped. */
   private final java.util.concurrent.atomic.AtomicLong followOnDropped =
       new java.util.concurrent.atomic.AtomicLong();
@@ -606,6 +620,22 @@ public final class Memory implements AutoCloseable {
    */
   public long followOnDerivationsDroppedByErasure() {
     return followOnDropped.get();
+  }
+
+  /**
+   * How many derivations the live consolidation tiers dropped because an erasure refused them
+   * (#317), summed over every tier this facade has built and still holds.
+   */
+  public long tierDerivationsDroppedByErasure() {
+    var total = 0L;
+    for (var registered : tiers.values()) {
+      synchronized (registered) {
+        for (var tier : registered) {
+          total += tier.derivationsDroppedByErasure();
+        }
+      }
+    }
+    return total;
   }
 
   /**
@@ -1819,6 +1849,7 @@ public final class Memory implements AutoCloseable {
     var tier =
         new com.integrallis.memory.core.consolidation.Consolidation(
             backend, summarizer, scope, sectionSize, arcSize, who.id());
+    tierBuilt.run();
     var registered =
         tiers.computeIfAbsent(
             scope.segmentKey(),
@@ -1826,6 +1857,10 @@ public final class Memory implements AutoCloseable {
     synchronized (registered) {
       registered.add(tier);
     }
+    // Rebuilt once more now that it is registered (#317): an erasure between its construction and
+    // its registration iterated the tiers without it and never reset it. From here on every
+    // erasure resets it, so this read of the store is current.
+    tier.resync();
     return tier;
   }
 
