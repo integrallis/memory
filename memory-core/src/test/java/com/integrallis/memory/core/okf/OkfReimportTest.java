@@ -581,4 +581,63 @@ class OkfReimportTest {
 
     assertThat(verifiers(onlyCurrent(store))).containsExactly("human:ana@2026-06-25T09:00:00Z");
   }
+
+  // ---- round 4, MEDIUM-B: supersedeReading orders its checks as admission does ----
+
+  private void lateEarlierReading(boolean bodyChanges) throws IOException {
+    importAt(
+        store,
+        write(
+            dir.resolve("new"),
+            "type: identity\ngenerated: { by: agent:x, at: 2026-07-20T00:00:00Z }\ntitle: New\n",
+            "Body one."),
+        NOW);
+  }
+
+  private OkfImport.Report importOlder(boolean bodyChanges) throws IOException {
+    return importAt(
+        store,
+        write(
+            dir.resolve("old"),
+            "type: identity\ngenerated: { by: agent:x, at: 2026-06-20T00:00:00Z }\ntitle: Old\n",
+            bodyChanges ? "Body two." : "Body one."),
+        LATER);
+  }
+
+  /**
+   * N2: an earlier reading arriving late needs no supersede right: it closes nothing. A body change
+   * and a front-matter-only change must end the same way, one current reading.
+   */
+  @Test
+  void n2ALateEarlierReadingIsHistoryEvenWhereImportMayNotSupersede() throws IOException {
+    store.writePolicies(
+        com.integrallis.memory.api.admission.WritePolicies.of(
+            com.integrallis.memory.api.admission.WritePolicy.of("ALL", "HUMAN"),
+            java.util.Map.of()));
+    lateEarlierReading(false);
+    var incumbent = onlyCurrent(store);
+
+    var again = importOlder(false);
+
+    assertThat(onlyCurrent(store)).isEqualTo(incumbent);
+    assertThat(item(again).detail()).isEqualTo(OkfImport.HISTORY + incumbent.id());
+  }
+
+  /** N3: the same against an incumbent trusted above the import. */
+  @Test
+  void n3ALateEarlierReadingIsHistoryEvenAgainstAMoreTrustedIncumbent() throws IOException {
+    lateEarlierReading(false);
+    var incumbent = onlyCurrent(store);
+    store.verify(
+        SCOPE,
+        incumbent.id(),
+        Verification.by(
+            "human:boss", NOW, com.integrallis.memory.api.provenance.Trust.AUTHORITATIVE));
+    incumbent = onlyCurrent(store);
+
+    var again = importOlder(false);
+
+    assertThat(onlyCurrent(store)).isEqualTo(incumbent);
+    assertThat(item(again).detail()).isEqualTo(OkfImport.HISTORY + incumbent.id());
+  }
 }
