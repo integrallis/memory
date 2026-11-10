@@ -98,6 +98,41 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     with `--insecure-token`; and a 307 to another origin, which that origin never receives.
 
 ### Fixed
+- A LangChain4j AI Service can keep its conversation in working memory and have a failed question
+  marked failed (#349). New `MemoryChatMemory` (a `ChatMemory`) and `MemoryChatMemoryProvider` (a
+  `ChatMemoryProvider`): LangChain4j adds each message to its chat memory once, and each add is one
+  new turn, so nothing infers which message is new, as a `ChatMemoryStore` handed the whole window
+  must. `messages()` is the session's `contextMessages()`, windowed by this library (the system
+  message first, then the newest turns within the session's token budget and an optional
+  `maxMessages`), so a failed question is never handed back to the model; nothing is evicted from
+  working memory by reading. `clear()` goes through the #294 discard path; `set` (1.17.0+, tool
+  compensation) replaces the transcript and keeps staged memories; the asynchronous methods
+  (1.20.0+) run on the provider's executor.
+  - Failed questions are marked by identity, with no words compared. Built with the new
+    `ConversationCaptureListener.Builder.chatMemory(provider)`, the listener pushes each invocation
+    on a per-thread stack at its started event, and the memory's next user-message add on that
+    thread is that invocation's question; a failure marks that exact turn, synchronously, before
+    LangChain4j hands it to the application. LangChain4j names no invocation to a chat memory on
+    any line; it adds the question on the calling thread after augmentation and guardrails, and
+    fires listeners synchronously (source citations in `docs/framework-compatibility.md`). The stack
+    makes it safe for an AI service run inside an invocation (an LLM-as-judge guardrail). From
+    1.17.0 the request-issued event takes an invocation off the thread before its model call when
+    its service keeps its history elsewhere.
+  - `WorkingMemorySessions.appendTurn` gives each turn a time no other turn in its session has, so
+    the stored turn names exactly one turn; `WorkingMemorySessions.setSystemMessage` keeps one
+    system message, first.
+  - An invocation that did not add its question through the memory (a service without chat memory,
+    or with another) is written by the listener as an unbound listener writes one, in the words an
+    input guardrail left (nothing when a guardrail refused it), counted in
+    `unclaimedInvocations()`, and reported once in a WARNING.
+  - Not covered: asynchronous and reactive AI services (1.23.0) add the question off the
+    invocation's thread, so its failure is not marked (`unmarkedFailures()` counts it); on 1.6.0 an
+    invocation whose service keeps its history elsewhere stays on the thread until it ends; below
+    1.23.0 a stream started with `ignoreErrors()` reports no failure.
+  - `MemoryChatMemoryStore` stays as a plain store without failure semantics, for an application
+    that keeps LangChain4j's own chat memory; `docs/framework-compatibility.md` has the migration.
+    The adapter gains a `compileOnly` dependency on the `langchain4j` module, where
+    `ChatMemoryProvider` lives.
 - A failed model call no longer leaves the user's turn in working memory as a question nobody
   answered (#296; owner decision 2026-11-09: keep the turn, marked failed). Spring AI's
   `ConversationCaptureAdvisor` recorded the turn in `before`, and `BaseAdvisor.adviseCall` has no

@@ -18,12 +18,7 @@ package com.integrallis.memory.langchain4j;
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.core.WorkingMemorySessions;
-import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
-import dev.langchain4j.data.message.ChatMessageType;
-import dev.langchain4j.data.message.SystemMessage;
-import dev.langchain4j.data.message.ToolExecutionResultMessage;
-import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -42,6 +37,15 @@ import java.util.concurrent.Executor;
  * store replaces the session's transcript with LangChain4j's window on every update, so it would
  * overwrite what the listener appended, and turns the window already holds would otherwise be
  * written twice.
+ *
+ * <p><b>No failure semantics (#349).</b> LangChain4j's chat memory adds the user's message through
+ * this store before the model is called, and a store, handed only a memory id and the whole window
+ * on each save, cannot tell which invocation a message belongs to: a question whose model call
+ * fails stays in working memory as conversation. For that, keep the conversation in a {@link
+ * MemoryChatMemory} ({@link MemoryChatMemoryProvider}) with a {@link ConversationCaptureListener}
+ * built on it, which marks a failed question by identity. This store remains for an application
+ * that keeps LangChain4j's own chat memory (its windowing, or a summarising memory of its own) and
+ * wants the window persisted where extraction and promotion see it, without failure marking.
  *
  * <p>Drop-in for any {@code MessageWindowChatMemory} or {@code TokenWindowChatMemory}: the
  * application keeps its own windowing policy and this becomes where the window lives — and, unlike
@@ -123,7 +127,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     var turns = session.get().contextMessages();
     var messages = new ArrayList<ChatMessage>(turns.size());
     for (var message : turns) {
-      messages.add(toLangChain4j(message));
+      messages.add(ChatMessages.toChatMessage(message));
     }
     return List.copyOf(messages);
   }
@@ -134,7 +138,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     var now = clock.instant();
     var window = new ArrayList<MemoryMessage>(messages.size());
     for (var message : messages) {
-      window.add(MemoryMessage.of(roleOf(message), textOf(message), now));
+      window.add(ChatMessages.toTurn(message, now));
     }
     // The transcript only (#294): the staging area, summary and data stay, so a window slide does
     // not drop a staged candidate that was never promoted.
@@ -165,50 +169,5 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
   /** {@link #deleteMessages(Object)} on this store's executor (LangChain4j 1.20.0 async seam). */
   public CompletableFuture<Void> deleteMessagesAsync(Object memoryId) {
     return CompletableFuture.runAsync(() -> deleteMessages(memoryId), executor);
-  }
-
-  // ------------------------------------------------------------------
-
-  private static MemoryMessage.Role roleOf(ChatMessage message) {
-    var type = message.type();
-    if (type == ChatMessageType.AI) {
-      return MemoryMessage.Role.ASSISTANT;
-    }
-    if (type == ChatMessageType.SYSTEM) {
-      return MemoryMessage.Role.SYSTEM;
-    }
-    if (type == ChatMessageType.TOOL_EXECUTION_RESULT) {
-      return MemoryMessage.Role.TOOL;
-    }
-    return MemoryMessage.Role.USER;
-  }
-
-  /** Text as the transcript records it; tool results keep their payload, not their wire shape. */
-  private static String textOf(ChatMessage message) {
-    if (message instanceof UserMessage user) {
-      return user.singleText();
-    }
-    if (message instanceof AiMessage ai) {
-      var text = ai.text();
-      return text == null ? "" : text;
-    }
-    if (message instanceof SystemMessage system) {
-      return system.text();
-    }
-    if (message instanceof ToolExecutionResultMessage tool) {
-      return tool.toolName() + ": " + tool.text();
-    }
-    return String.valueOf(message);
-  }
-
-  private static ChatMessage toLangChain4j(MemoryMessage message) {
-    return switch (message.role()) {
-      case ASSISTANT -> AiMessage.from(message.content());
-      case SYSTEM -> SystemMessage.from(message.content());
-      // A stored tool turn returns as an AI message: its execution id was not kept, and inventing
-      // one would produce a message the framework would try to correlate and fail.
-      case TOOL -> AiMessage.from(message.content());
-      case USER -> UserMessage.from(message.content());
-    };
   }
 }
