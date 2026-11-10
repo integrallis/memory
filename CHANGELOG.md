@@ -112,22 +112,40 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     `staleAfter` field takes both forms. On the spec owner's `acme_retail` bundle, 7 of 7
     `stale_after` values are now carried as lifecycle (0 before), and the validator's 16 timestamp
     warnings are gone.
-  - **Verifications older than `generated.at`, rule (c).** The spec says `verified` "is
-    independent of `generated.at`" (SPEC.md:392-393), and its own example verifies before it
-    regenerates. The import dropped such an entry as "OKF's superseded verification" and the
-    validator gated it. Now such an entry is carried on a first import and on an unchanged
-    re-import. It is not carried onto a re-import that supersedes the concept with different
-    content (one older than the new `generated.at`, or one already on the superseded reading), so a
-    changed reading is never `VALIDATED` by a check of earlier content. Each carried event notes
-    the fingerprint of the content it verified. The validator no longer gates it.
+  - **Verifications older than `generated.at`, rule (c), decided on content.** The spec says
+    `verified` "is independent of `generated.at`" (SPEC.md:392-393), and its own example verifies
+    before it regenerates. The import dropped such an entry as "OKF's superseded verification" and
+    the validator gated it; the validator no longer does. A carried verification now notes the
+    fingerprint of the content it vouched for, and the import reads that note back from every
+    reading of the concept, closed ones included. An entry never carried before is carried. One
+    already carried is carried again only onto the content it vouched for, so a changed reading is
+    never `VALIDATED` by a check of earlier content, and a check dropped once does not return one
+    import later. An entry's date relative to `generated.at` plays no part.
     `MemoryStore.verify`'s rule (a live check may not predate `recordedAt`) is unchanged; its
     documentation no longer calls it OKF's.
-  - **Re-import never leaves two current readings.** A re-imported concept is compared with its
-    current reading by a normalised fingerprint (type, content, `validFrom`, the keys the import
-    writes, `stale_after` as its instant). Equal, including a respelled timestamp: `DUPLICATE`,
-    nothing written. A front-matter-only change, which admission does not compare because the text
-    is equal, used to leave both readings current. The import now closes the earlier one with a
-    `SUPERSEDED` claim.
+  - **Re-import.** A re-imported concept is compared with every stored reading of it by a
+    normalised fingerprint: type, content, the keys the import writes, with `stale_after` as its
+    instant. `validFrom` and `okf.generated.*` are left out, because `validFrom` defaults to the
+    import's instant when a concept has no `generated`.
+    - Equal (including a respelled timestamp or a moved `generated.at`): `DUPLICATE`, nothing
+      written.
+    - Equal with a new `verified` entry: the entry is added to the stored reading, and the outcome
+      is the new `REVERIFIED`. This is a re-confirmation without regeneration, which the spec
+      allows.
+    - A front-matter-only change, which admission does not compare because the text is equal,
+      used to leave both readings current. The import now has the store supersede the old reading.
+    - Each concept is read, compared, admitted and superseded as one step under the store's write
+      lock, so concurrent imports of one concept leave one current reading.
+    - An earlier reading that arrives late is reported as `admitted as history, bounded by <id>`.
+    - New `MemoryStore` methods: `atomically(Supplier)` (a read-decide-write sequence under the write
+      lock); `supersedeReading(...)` (closes one reading of a claim for another under the write
+      policy and trust gates admission applies, reporting `SupersessionDenied` or
+      `ContradictsUntrusted`); `addVerifications(...)` (carried-in verification events, journalled,
+      conferring no trust).
+  - **Line endings.** CRLF and lone CR are read as LF, so a CRLF checkout of an unchanged bundle is
+    the same content.
+  - **Export.** A kept `okf.*` value whose later lines are not indented block lines is written as one
+    quoted string, so it can no longer inject front-matter keys.
   - **One timestamp rule, with reasons.** `Iso8601` (memory-api) reads a calendar date with a
     four-digit year and a time with an offset, in the extended format (`Z`, `+hh`, `+hh:mm`) or the
     basic format (`Z`, `+hh`, `+hhmm`), at minute or second precision, with up to nine fractional
