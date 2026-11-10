@@ -18,12 +18,14 @@ package com.integrallis.memory.langchain4j;
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.WorkingMemory;
+import com.integrallis.memory.core.WorkingMemorySessions;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.memory.ChatMemory;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -33,6 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 /**
  * LangChain4j's {@link ChatMemory} as this library's working memory (#349): the conversation an AI
@@ -44,11 +47,12 @@ import java.util.concurrent.CompletableFuture;
  * :267}, 1.23.0 {@code :1026}; {@code ToolService.java} 1.6.0 {@code :226}/{@code :259}, 1.17.2
  * {@code :561}/{@code :616}, 1.23.0 {@code :663}/{@code :1194}; streaming through {@code
  * AiServiceStreamingResponseHandler.addToMemory}). {@link #add(ChatMessage)} appends that message
- * as one new turn, under the session's lock. What a turn's text cannot hold is kept with it in the
- * session: a tool request's ids, names and arguments and a tool result's id and tool name ({@link
- * ToolCalls}), and a user message's name and parts, images, audio, video and PDF files included
- * ({@link ContentParts}); a part of any other type is refused when the message is added, not
- * dropped. So a message is rebuilt as it was, after a restart too.
+ * as one new turn. What a turn's text cannot hold is kept with it in the session: a tool request's
+ * ids, names and arguments and a tool result's id and tool name ({@link ToolCalls}), and a user
+ * message's name and parts, images, audio, video and PDF files included ({@link ContentParts}),
+ * large data as session attachments; a part of any other type is refused when the message is added,
+ * not dropped. So a message is rebuilt as it was, after a restart too. What is kept for a turn
+ * stays as long as the turn does, hidden or not.
  *
  * <p><b>Failed questions are marked by identity.</b> With a {@link ConversationCaptureListener}
  * built on the same {@link MemoryChatMemoryProvider}, the user message added on an invocation's
@@ -59,29 +63,52 @@ import java.util.concurrent.CompletableFuture;
  * words are compared.
  *
  * <p><b>{@link #messages()} is a view.</b> It is the session's {@code contextMessages()}, so failed
- * turns are never handed back, windowed by this library: the system message first, then, when
- * compaction has folded earlier turns, a system note with the session's summary (so that context is
- * not lost to the model), then the turns of the current exchange (the current invocation's
- * question, else the newest question, and everything added since, its tool rounds included),
- * always, then the newest earlier turns that fit the session's token budget and the provider's
- * message limit, whole tool groups only (a tool request with its results), as LangChain4j's {@code
- * MessageWindowChatMemory} evicts them (1.6.0 {@code :77-94}, 1.17.2 {@code :122-139}, 1.23.0
- * {@code :174-192}). When the current exchange alone exceeds the limits it is handed over whole,
- * and {@link MemoryChatMemoryProvider#oversizedWindows()} counts it: the model is never sent a
- * request without the question. Turns outside the view stay in working memory.
+ * turns are never handed back, without the turns hidden from LangChain4j (below), windowed by this
+ * library: the system message first, then, when compaction has folded earlier turns, a system note
+ * with the session's summary (so that context is not lost to the model), then the turns of the
+ * current exchange (the current invocation's question, else the newest question, and everything
+ * added since, its tool rounds included), always, then the newest earlier turns that fit the
+ * session's token budget and the provider's message limit, whole tool groups only (a tool request
+ * with its results), as LangChain4j's {@code MessageWindowChatMemory} evicts them (1.6.0 {@code
+ * :77-94}, 1.17.2 {@code :122-139}, 1.23.0 {@code :174-192}). A message's parts count toward the
+ * budget at their stored size. When the current exchange alone exceeds the limits it is handed over
+ * whole, and {@link MemoryChatMemoryProvider#oversizedWindows()} counts it: the model is never sent
+ * a request without the question. Turns outside the view stay in working memory.
  *
- * <p><b>{@code clear()} and {@code set} act on the view they were given ({@link ChatView}).</b>
- * Each call of {@link #messages()} hands out new message objects; {@link #clear()} removes the
- * turns of the view whose objects are added back, those not added back, and no others. It is
- * deferred: the objects added back name the view (else the view the clearing thread last read), and
- * it completes at the next read, new add, {@code set} or {@code clear}. A conversation's operations
- * are serialized, so a clear completing on one thread cannot race another adding back. {@code set}
- * keeps the objects of its view it is given, removes the others, puts a replacement in its place
- * and adds new ones. Turns of another reader's view, turns outside the view and staged memories
- * stay. To erase a conversation, staged memories and all, use {@link #forget()}. A wrapper that
- * copies the messages it is handed defeats this: a copy is recognised by being equal to an object
- * of the view, counted ({@link MemoryChatMemoryProvider#copiedMessages()}) and reported once; it is
- * treated as the object it copies, is attributed to no invocation and is never marked failed.
+ * <p><b>Nothing is ever removed from working memory by {@code clear()} or {@code set}.</b> Each
+ * call of {@link #messages()} hands out new message objects. A turn LangChain4j takes out is
+ * <em>hidden</em>: marked in the session's data, left out of every later view, still in working
+ * memory (extraction, compaction, {@link #forget()} and erasure see it), and shown again if one of
+ * its objects is added back.
+ *
+ * <ul>
+ *   <li>{@link #clear()} on an invocation's thread (LangChain4j's output guardrail reads, clears
+ *       and adds back what it keeps) records that the invocation cleared the view it last read, and
+ *       stores nothing; objects of that view added back are kept, by identity. At the invocation's
+ *       outcome, reported by its id, the view's turns not added back are hidden. Until then only
+ *       that invocation's own reads leave them out, so a concurrent invocation on the same
+ *       conversation is never affected by a clear in progress.
+ *   <li>{@link #clear()} with no invocation on the thread (an application's own call) hides every
+ *       turn of the conversation but its system message, at once, whichever thread read it last;
+ *       LangChain4j sets the system message at every call. To erase the conversation, staged
+ *       memories included, use {@link #forget()}.
+ *   <li>{@code set} acts on the view that issued the objects it is given: it keeps that view's
+ *       objects it is given, hides the ones it is not, puts a replacement right after the message
+ *       it replaces (which is hidden), and adds new ones. Given objects of no kept view, it hides
+ *       the conversation as {@code clear()} does and adds them.
+ * </ul>
+ *
+ * <p>A wrapper that copies the messages it is handed defeats identity. Inside an invocation's own
+ * clear and re-add, a copy equal to an object of the cleared view is taken as that object, counted
+ * ({@link MemoryChatMemoryProvider#copiedMessages()}) and reported once; a copy of the summary note
+ * is recognised by its {@value #SUMMARY_NOTE_MARKER} start and never stored. Equality is used
+ * nowhere else: a message from another invocation is always a new turn. A copy is attributed to no
+ * invocation and never marked failed.
+ *
+ * <p><b>One lock.</b> Every operation runs inside {@code WorkingMemorySessions.serialized} for the
+ * conversation's session, and takes no other lock that it would wait for while holding it. An
+ * application may call this memory inside {@code serialized} for the same session: the lock is
+ * reentrant, and no order can be inverted.
  *
  * <p><b>System messages.</b> An equal system message is not added again; a different one replaces
  * it. LangChain4j's {@code MessageWindowChatMemory} does the same, appending the replacement at the
@@ -95,8 +122,14 @@ import java.util.concurrent.CompletableFuture;
  */
 public final class MemoryChatMemory implements ChatMemory {
 
+  /** How the summary of folded turns starts in the view; a system message starting so is a note. */
+  static final String SUMMARY_NOTE_MARKER = "Summary of the earlier conversation:";
+
   /** How the summary of folded turns is introduced in the view. */
-  static final String SUMMARY_NOTE = "Summary of the earlier conversation:\n";
+  static final String SUMMARY_NOTE = SUMMARY_NOTE_MARKER + "\n";
+
+  /** Session data marking a turn hidden from LangChain4j's view, keyed by the turn's time. */
+  static final String HIDDEN = "langchain4j.hidden:";
 
   private final MemoryChatMemoryProvider provider;
   private final Object id;
@@ -122,164 +155,318 @@ public final class MemoryChatMemory implements ChatMemory {
     return provider.view(scope);
   }
 
+  private InvocationTurns turns() {
+    return provider.turns();
+  }
+
+  private WorkingMemorySessions sessions() {
+    return provider.sessions();
+  }
+
+  /** Runs {@code body} under the session's lock, the only lock this memory holds while working. */
+  private <T> T locked(Supplier<T> body) {
+    return sessions().serialized(scope, body);
+  }
+
+  private void locked(Runnable body) {
+    locked(
+        () -> {
+          body.run();
+          return null;
+        });
+  }
+
+  // --- add -----------------------------------------------------------------------
+
   @Override
   public void add(ChatMessage message) {
     Objects.requireNonNull(message, "message");
-    var views = views();
-    synchronized (views) {
-      add(views, message);
-    }
+    locked(() -> addLocked(message));
   }
 
-  private void add(ChatView views, ChatMessage message) {
+  private void addLocked(ChatMessage message) {
     var now = provider.clock().instant();
-    var restored = views.takeRemoved(message);
-    if (restored != null) {
-      provider.sessions().restoreTurn(scope, restored, now);
-      var view = views.viewOf(message);
-      if (view != null) {
-        views.readded(view, message);
+    var entry = turns().innermost(scope);
+    if (isSummaryNote(message)) {
+      if (!handedOut(message, entry)) {
+        provider.copied(); // A copy of the note: never stored.
       }
       return;
     }
-    var view = views.viewOf(message);
-    if (view != null) {
-      views.readded(view, message); // An object a view handed out: its turn is stored already.
-      return;
-    }
-    if (views.alreadyStored(message)) {
-      return;
-    }
-    if (views.clearPending()) {
-      var copied = views.readdedCopy(message);
-      if (copied != null) {
+    if (entry != null) {
+      if (turns().readd(entry, message)) {
+        unhide(shownBy(message, entry), shownTurn(message, entry), now);
+        return;
+      }
+      var original = turns().readdCopy(entry, message);
+      if (original != null) {
         provider.copied();
-        var turn = views.takeRemoved(copied);
-        if (turn != null) {
-          provider.sessions().restoreTurn(scope, turn, now);
-        }
+        unhide(shownBy(original, entry), shownTurn(original, entry), now);
         return;
       }
     }
-    completePendingClear();
+    var shown = shownTurn(message, entry);
+    if (shown != null) {
+      // An object handed out or stored before: its turn is stored already.
+      unhide(shownBy(message, entry), shown, now);
+      return;
+    }
     append(message, now);
+  }
+
+  private static boolean isSummaryNote(ChatMessage message) {
+    return message instanceof SystemMessage system
+        && system.text() != null
+        && system.text().startsWith(SUMMARY_NOTE_MARKER);
+  }
+
+  /** The view that handed {@code message} out, or null. */
+  private ChatView.View shownBy(ChatMessage message, InvocationTurns.Entry entry) {
+    var last = entry == null ? null : turns().lastView(entry);
+    if (last != null && last.holds(message)) {
+      return last;
+    }
+    return views().viewOf(message);
+  }
+
+  /** Whether this memory handed {@code message} out in a view it still knows. */
+  private boolean handedOut(ChatMessage message, InvocationTurns.Entry entry) {
+    var last = entry == null ? null : turns().lastView(entry);
+    return (last != null && last.holds(message)) || views().viewOf(message) != null;
+  }
+
+  /**
+   * The turn {@code message} shows when this memory handed it out or stored it: in the views of the
+   * running invocation, then the conversation's kept views, then the objects adds stored. Null when
+   * it is new, or when it is a summary note this memory handed out (a note has no turn).
+   */
+  private MemoryMessage shownTurn(ChatMessage message, InvocationTurns.Entry entry) {
+    if (entry != null) {
+      var last = turns().lastView(entry);
+      if (last != null && last.holds(message)) {
+        return last.turns.get(message);
+      }
+    }
+    var view = views().viewOf(message);
+    if (view != null) {
+      return view.turns.get(message);
+    }
+    return views().storedAs(message);
   }
 
   /** Stores a new message as a new turn, with what its text cannot hold, and attributes it. */
   private void append(ChatMessage message, Instant now) {
     var turn = ChatMessages.toTurn(message, now);
     if (turn.role() == MemoryMessage.Role.SYSTEM) {
-      provider.sessions().setSystemMessage(scope, turn, now);
+      sessions().setSystemMessage(scope, turn, now);
       return;
     }
     var parts =
-        message instanceof UserMessage user ? ContentParts.encode(user) : Optional.<String>empty();
+        message instanceof UserMessage user
+            ? ContentParts.encode(user, data -> sessions().putAttachment(scope, data))
+            : Optional.<String>empty();
     var tools = ToolCalls.encode(message);
     var stored =
-        provider
-            .sessions()
-            .appendTurn(scope, turn, now, (s, memory) -> dataWith(memory, s, tools, parts));
+        sessions().appendTurn(scope, turn, now, (s, memory) -> dataWith(memory, s, tools, parts));
     views().stored(message, stored);
     if (stored.role() == MemoryMessage.Role.USER) {
-      provider.turns().claimQuestion(scope, stored);
+      turns().claimQuestion(scope, stored);
     } else {
-      provider.turns().attribute(scope, stored);
+      turns().attribute(scope, stored);
     }
   }
 
-  /** The session's data with the new turn's kept parts, and none for turns no longer in it. */
+  /**
+   * The session's data with the new turn's kept parts. What is kept for a turn goes only when the
+   * turn itself is gone from the session (folded by compaction): a hidden or failed turn keeps it.
+   */
   private static Map<String, String> dataWith(
       WorkingMemory memory, MemoryMessage stored, Optional<String> tools, Optional<String> parts) {
-    var present = new HashSet<String>();
-    for (var turn : memory.contextMessages()) {
-      present.add(ToolCalls.keyOf(turn));
-      present.add(ContentParts.keyOf(turn));
-    }
-    var next = new LinkedHashMap<String, String>();
-    for (var entry : memory.data().entrySet()) {
-      var key = entry.getKey();
-      var kept = !key.startsWith(ToolCalls.PREFIX) && !key.startsWith(ContentParts.PREFIX);
-      if (kept || present.contains(key)) {
-        next.put(key, entry.getValue());
-      }
-    }
+    var next = pruned(memory);
     tools.ifPresent(value -> next.put(ToolCalls.keyOf(stored), value));
     parts.ifPresent(value -> next.put(ContentParts.keyOf(stored), value));
     return next;
   }
 
-  /** Completes a pending {@code clear()}: removes its view's turns that were not added back. */
-  private void completePendingClear() {
-    var views = views();
-    var gone = views.completeClear();
-    if (gone.isEmpty()) {
-      return;
+  /** The session's data without what was kept for turns no longer in the session. */
+  private static LinkedHashMap<String, String> pruned(WorkingMemory memory) {
+    var present = new HashSet<String>();
+    for (var turn : memory.messages()) {
+      present.add(turn.createdAt().toString());
     }
-    var turns = gone.stream().map(ChatView.Gone::turn).toList();
-    var removed = provider.sessions().removeTurns(scope, turns, provider.clock().instant());
-    for (var entry : gone) {
-      for (var stored : removed) {
-        if (stored.isSameTurnAs(entry.turn())) {
-          views.removed(entry.message(), stored);
-        }
+    var next = new LinkedHashMap<String, String>();
+    for (var entry : memory.data().entrySet()) {
+      var key = entry.getKey();
+      var at = keptFor(key);
+      if (at == null || present.contains(at)) {
+        next.put(key, entry.getValue());
       }
     }
+    return next;
   }
+
+  /** The turn time a data key is kept for, or null for a key that is not this memory's. */
+  private static String keptFor(String key) {
+    for (var prefix : List.of(ToolCalls.PREFIX, ContentParts.PREFIX, HIDDEN)) {
+      if (key.startsWith(prefix)) {
+        return key.substring(prefix.length());
+      }
+    }
+    return null;
+  }
+
+  // --- hiding --------------------------------------------------------------------
+
+  private static String hiddenKey(MemoryMessage turn) {
+    return HIDDEN + turn.createdAt();
+  }
+
+  private static boolean hidden(Map<String, String> data, MemoryMessage turn) {
+    return data.containsKey(hiddenKey(turn));
+  }
+
+  /** Hides these turns from LangChain4j's views; nothing is removed. */
+  static void hide(
+      MemoryChatMemoryProvider provider,
+      MemoryScope scope,
+      Collection<MemoryMessage> turns,
+      Instant now) {
+    if (turns.isEmpty()) {
+      return;
+    }
+    var sessions = provider.sessions();
+    sessions.serialized(
+        scope,
+        () -> {
+          var views = provider.existingView(scope);
+          if (views != null) {
+            views.hid();
+          }
+          return sessions.update(
+              scope,
+              now,
+              memory -> {
+                var data = pruned(memory);
+                var changed = false;
+                for (var stored : memory.messages()) {
+                  if (stored.role() != MemoryMessage.Role.SYSTEM
+                      && turns.stream().anyMatch(stored::isSameTurnAs)
+                      && data.put(hiddenKey(stored), "1") == null) {
+                    changed = true;
+                  }
+                }
+                return changed ? withData(memory, data) : memory;
+              });
+        });
+  }
+
+  /** Hides every turn of the conversation but its system message. */
+  private void hideAll(Instant now) {
+    var memory = sessions().get(scope, now).orElse(null);
+    if (memory != null) {
+      hide(provider, scope, memory.messages(), now);
+    }
+  }
+
+  /**
+   * Shows a hidden turn again, when one of its objects is added back. {@code view} is the view that
+   * handed the object out, or null: when nothing was hidden since that view was read, its turn is
+   * not hidden, and the session is not read again (LangChain4j adds a whole view back).
+   */
+  private void unhide(ChatView.View view, MemoryMessage turn, Instant now) {
+    if (turn == null || (view != null && view.hides == views().hides())) {
+      return;
+    }
+    sessions()
+        .update(
+            scope,
+            now,
+            memory -> {
+              if (!hidden(memory.data(), turn)) {
+                return memory;
+              }
+              var data = new LinkedHashMap<>(memory.data());
+              data.remove(hiddenKey(turn));
+              return withData(memory, data);
+            });
+  }
+
+  private static WorkingMemory withData(WorkingMemory memory, Map<String, String> data) {
+    return new WorkingMemory(
+        memory.scope(),
+        memory.messages(),
+        memory.summary(),
+        memory.staged(),
+        data,
+        memory.maxTokens(),
+        memory.ttl(),
+        memory.createdAt(),
+        memory.lastAccessedAt());
+  }
+
+  // --- messages ------------------------------------------------------------------
 
   @Override
   public List<ChatMessage> messages() {
-    synchronized (views()) {
-      return read();
-    }
+    return locked(this::read);
   }
 
   private List<ChatMessage> read() {
-    completePendingClear();
+    var entry = turns().innermost(scope);
+    var pending = entry == null ? List.<MemoryMessage>of() : turns().pendingHide(entry);
     var view = new ChatView.View();
-    var session = provider.sessions().get(scope, provider.clock().instant());
+    var session = sessions().get(scope, provider.clock().instant());
     if (session.isPresent()) {
       var memory = session.get();
       var data = memory.data();
-      var window = window(memory);
+      var visible = new ArrayList<MemoryMessage>();
+      for (var turn : memory.contextMessages()) {
+        if (!hidden(data, turn) && pending.stream().noneMatch(turn::isSameTurnAs)) {
+          visible.add(turn);
+        }
+      }
+      var window = window(memory, visible);
       var system = 0;
       while (system < window.size() && window.get(system).role() == MemoryMessage.Role.SYSTEM) {
         system++;
       }
-      for (var i = 0; i < window.size(); i++) {
+      for (var i = 0; i <= window.size(); i++) {
         if (i == system && memory.summary().isPresent()) {
           var note = SystemMessage.from(SUMMARY_NOTE + memory.summary().get());
           view.messages.add(note);
           view.turns.put(note, null);
+        }
+        if (i == window.size()) {
+          break;
         }
         var turn = window.get(i);
         var message = rebuild(turn, data);
         view.messages.add(message);
         view.turns.put(message, turn);
       }
-      if (system == window.size() && memory.summary().isPresent()) {
-        var note = SystemMessage.from(SUMMARY_NOTE + memory.summary().get());
-        view.messages.add(note);
-        view.turns.put(note, null);
-      }
     }
     views().register(view);
+    if (entry != null) {
+      turns().viewed(entry, view);
+    }
     return new ArrayList<>(view.messages);
   }
 
-  private static ChatMessage rebuild(MemoryMessage turn, Map<String, String> data) {
-    return ContentParts.rebuild(turn, data)
+  private ChatMessage rebuild(MemoryMessage turn, Map<String, String> data) {
+    return ContentParts.rebuild(turn, data, attachment -> sessions().attachment(scope, attachment))
         .map(ChatMessage.class::cast)
         .orElseGet(() -> ToolCalls.rebuild(turn, data));
   }
 
   /** The turns {@link #messages()} hands over; see the class documentation. */
-  private List<MemoryMessage> window(WorkingMemory memory) {
+  private List<MemoryMessage> window(WorkingMemory memory, List<MemoryMessage> visible) {
+    var data = memory.data();
     var system = new ArrayList<MemoryMessage>();
     var rest = new ArrayList<MemoryMessage>();
-    for (var turn : memory.contextMessages()) {
+    for (var turn : visible) {
       (turn.role() == MemoryMessage.Role.SYSTEM ? system : rest).add(turn);
     }
-    var current = provider.turns().currentQuestion(scope).orElse(null);
+    var current = turns().currentQuestion(scope).orElse(null);
     var anchor = -1;
     for (var i = rest.size() - 1; i >= 0; i--) {
       var turn = rest.get(i);
@@ -302,10 +489,10 @@ public final class MemoryChatMemory implements ChatMemory {
     var limit = provider.maxMessages();
     long characters = memory.summary().map(String::length).orElse(0);
     for (var turn : system) {
-      characters += turn.content().length();
+      characters += size(turn, data);
     }
     for (var turn : exchange) {
-      characters += turn.content().length();
+      characters += size(turn, data);
     }
     var count = system.size() + exchange.size();
     if (characters > budget || (limit > 0 && count > limit)) {
@@ -320,7 +507,7 @@ public final class MemoryChatMemory implements ChatMemory {
       }
       long size = 0;
       for (var turn : group) {
-        size += turn.content().length();
+        size += size(turn, data);
       }
       if (characters + size > budget || (limit > 0 && count + group.size() > limit)) {
         break;
@@ -335,6 +522,11 @@ public final class MemoryChatMemory implements ChatMemory {
     chosen.forEach(window::addAll);
     window.addAll(exchange);
     return window;
+  }
+
+  /** A turn's size toward the budget: its text and its kept parts. */
+  private static long size(MemoryMessage turn, Map<String, String> data) {
+    return turn.content().length() + ContentParts.characters(turn, data);
   }
 
   /** Turns grouped so a tool request stays with its results: each group starts a non-tool turn. */
@@ -352,75 +544,77 @@ public final class MemoryChatMemory implements ChatMemory {
     return groups;
   }
 
+  // --- clear, forget, set ----------------------------------------------------------
+
   /**
-   * Removes, from the conversation, the turns of the view whose objects are added back next that
-   * are not added back (LangChain4j reads {@link #messages()}, clears and adds back what it keeps),
-   * and no others: other readers' turns, turns outside the view and staged memories stay. The
-   * removal happens when the clear completes: at the next read, the next new message, or the next
-   * {@code set} or {@code clear}; a clear nothing was added back to removes the view last read on
-   * the clearing thread. To erase the conversation, use {@link #forget()}.
+   * Removes nothing from working memory. On an invocation's thread, records that the invocation
+   * cleared the view it last read: objects of that view added back are kept, and at the
+   * invocation's outcome the view's turns not added back are hidden. With no invocation on the
+   * thread, hides every turn of the conversation but its system message, at once. A hidden turn is
+   * left out of every later view, stays in working memory, and is shown again if one of its objects
+   * is added back. To erase the conversation, use {@link #forget()}.
    */
   @Override
   public void clear() {
-    var views = views();
-    synchronized (views) {
-      completePendingClear();
-      views.openClear();
-    }
+    locked(
+        () -> {
+          var entry = turns().innermost(scope);
+          if (entry != null && turns().openClear(entry)) {
+            return;
+          }
+          hideAll(provider.clock().instant());
+        });
   }
 
   /**
-   * Erases the conversation: the session is deleted through the discard path (#294), and what was
-   * staged from it is reported as cleared. Unlike {@link #clear()}, which LangChain4j calls to
-   * rewrite what it was shown.
+   * Erases the conversation: the session is deleted through the discard path (#294), with its
+   * attachments, and what was staged from it is reported as cleared. Unlike {@link #clear()}, which
+   * LangChain4j calls to rewrite what it was shown.
    */
   public void forget() {
-    provider.sessions().delete(scope, provider.clock().instant());
+    sessions().delete(scope, provider.clock().instant());
     provider.forget(scope);
   }
 
   /**
-   * Replaces the view that issued {@code messages}' objects (LangChain4j 1.17.0+ calls this to
+   * Rewrites the view that issued {@code messages}' objects (LangChain4j 1.17.0+ calls this to
    * rewrite tool results it compensated, on a copy of {@link #messages()}): the view's objects it
-   * is given stay as they are, the view's objects it is not given are removed, a message given
-   * where the view had one it was not given replaces it in place, and other new messages are added.
-   * Turns of other views and outside the view, and staged memories, stay. No {@code @Override}: the
-   * method is absent from 1.6.0's interface.
+   * is given stay as they are, the view's objects it is not given are hidden, a message given where
+   * the view had one it was not given goes right after it, and other new messages are added. Given
+   * objects of no kept view, hides the conversation as {@link #clear()} with no invocation does and
+   * adds them. Nothing is removed. No {@code @Override}: the method is absent from 1.6.0's
+   * interface.
    */
   public void set(Iterable<ChatMessage> messages) {
     Objects.requireNonNull(messages, "messages");
-    var views = views();
-    synchronized (views) {
-      set(views, messages);
-    }
-  }
-
-  private void set(ChatView views, Iterable<ChatMessage> messages) {
-    completePendingClear();
     var incoming = new ArrayList<ChatMessage>();
     messages.forEach(incoming::add);
+    locked(() -> setLocked(incoming));
+  }
+
+  private void setLocked(List<ChatMessage> incoming) {
+    var now = provider.clock().instant();
+    var entry = turns().innermost(scope);
+    var last = entry == null ? null : turns().lastView(entry);
     ChatView.View view = null;
-    for (var message : incoming) {
-      view = views.viewOf(message);
-      if (view != null) {
-        break;
-      }
+    if (last != null && incoming.stream().anyMatch(last::holds)) {
+      view = last;
     }
+    for (var i = 0; view == null && i < incoming.size(); i++) {
+      view = views().viewOf(incoming.get(i));
+    }
+    // A wrapper that copies: equality, only against the invocation's own view.
     var copies = false;
-    if (view == null) {
-      var here = views.lastReadHere();
-      if (here != null && incoming.stream().anyMatch(here.messages::contains)) {
-        view = here;
-        copies = true;
-        provider.copied();
-      }
+    if (view == null && last != null && incoming.stream().anyMatch(last.messages::contains)) {
+      view = last;
+      copies = true;
+      provider.copied();
     }
     if (view == null) {
-      incoming.forEach(this::add);
+      hideAll(now);
+      incoming.forEach(this::addLocked);
       return;
     }
-    // Which of the view's objects each given message keeps: itself, or, from a wrapper that copies,
-    // the first equal object not yet taken.
     var keeps = new IdentityHashMap<ChatMessage, ChatMessage>();
     var taken = Collections.newSetFromMap(new IdentityHashMap<ChatMessage, Boolean>());
     for (var message : incoming) {
@@ -443,7 +637,6 @@ public final class MemoryChatMemory implements ChatMemory {
         }
       }
     }
-    var now = provider.clock().instant();
     var gone = new ArrayList<MemoryMessage>();
     for (var shown : view.messages) {
       var turn = view.turns.get(shown);
@@ -451,14 +644,9 @@ public final class MemoryChatMemory implements ChatMemory {
         gone.add(turn);
       }
     }
-    var removed = provider.sessions().removeTurns(scope, gone, now);
-    for (var shown : view.messages) {
-      for (var stored : removed) {
-        var turn = view.turns.get(shown);
-        if (turn != null && stored.isSameTurnAs(turn)) {
-          views.removed(shown, stored);
-        }
-      }
+    hide(provider, scope, gone, now);
+    for (var shown : taken) {
+      unhide(view, view.turns.get(shown), now);
     }
     for (var i = 0; i < incoming.size(); i++) {
       var message = incoming.get(i);
@@ -467,39 +655,59 @@ public final class MemoryChatMemory implements ChatMemory {
       }
       var at = i < view.messages.size() ? view.messages.get(i) : null;
       var replaced = at != null && !taken.contains(at) ? view.turns.get(at) : null;
-      if (replaced != null && replaced.role() != MemoryMessage.Role.SYSTEM) {
-        views.takeRemoved(at);
-        replaceAt(message, replaced, now);
+      if (replaced != null
+          && replaced.role() != MemoryMessage.Role.SYSTEM
+          && !isSummaryNote(message)) {
+        insertAfter(replaced, message, now);
       } else {
-        add(message);
+        addLocked(message);
       }
     }
   }
 
-  /** Stores {@code message} in the place, and with the time, of the turn it replaces. */
-  private void replaceAt(ChatMessage message, MemoryMessage replaced, Instant now) {
-    var turn = ChatMessages.toTurn(message, replaced.createdAt());
+  /** Stores {@code message} right after the (hidden) turn it replaces, with a time of its own. */
+  private void insertAfter(MemoryMessage replaced, ChatMessage message, Instant now) {
     var parts =
-        message instanceof UserMessage user ? ContentParts.encode(user) : Optional.<String>empty();
-    provider.sessions().restoreTurn(scope, turn, now);
-    ToolCalls.encode(message)
-        .ifPresent(
-            value ->
-                provider
-                    .sessions()
-                    .update(scope, now, memory -> memory.withData(ToolCalls.keyOf(turn), value)));
-    parts.ifPresent(
-        value ->
-            provider
-                .sessions()
-                .update(scope, now, memory -> memory.withData(ContentParts.keyOf(turn), value)));
-    views().stored(message, turn);
-    if (turn.role() == MemoryMessage.Role.USER) {
-      provider.turns().claimQuestion(scope, turn);
+        message instanceof UserMessage user
+            ? ContentParts.encode(user, data -> sessions().putAttachment(scope, data))
+            : Optional.<String>empty();
+    var tools = ToolCalls.encode(message);
+    var stored = new MemoryMessage[1];
+    sessions()
+        .update(
+            scope,
+            now,
+            memory -> {
+              var list = new ArrayList<>(memory.messages());
+              var at = list.size();
+              var times = new HashSet<Instant>();
+              for (var i = 0; i < list.size(); i++) {
+                times.add(list.get(i).createdAt());
+                if (list.get(i).isSameTurnAs(replaced)) {
+                  at = i + 1;
+                }
+              }
+              var time = replaced.createdAt().plusNanos(1);
+              while (times.contains(time)) {
+                time = time.plusNanos(1);
+              }
+              stored[0] = ChatMessages.toTurn(message, time);
+              list.add(Math.min(at, list.size()), stored[0]);
+              var next = memory.withMessages(list);
+              return withData(next, dataWith(next, stored[0], tools, parts));
+            });
+    if (stored[0] == null) {
+      return; // The session is gone.
+    }
+    views().stored(message, stored[0]);
+    if (stored[0].role() == MemoryMessage.Role.USER) {
+      turns().claimQuestion(scope, stored[0]);
     } else {
-      provider.turns().attribute(scope, turn);
+      turns().attribute(scope, stored[0]);
     }
   }
+
+  // --- asynchronous ----------------------------------------------------------------
 
   /** {@link #add(ChatMessage)} for each message, on the provider's executor (1.20.0+). */
   public CompletableFuture<Void> addAsync(List<ChatMessage> messages) {

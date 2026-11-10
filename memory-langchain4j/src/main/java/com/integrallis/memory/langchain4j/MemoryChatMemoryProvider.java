@@ -56,8 +56,10 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   private final InvocationTurns turns = new InvocationTurns();
 
   /**
-   * The conversations' views, most recently used last, at most {@value #CONVERSATIONS}; a
-   * conversation's are dropped when its session leaves working memory. Guarded by itself.
+   * The conversations' views, most recently used last, at most {@value #CONVERSATIONS} (a
+   * conversation with a running invocation is pinned and never dropped for the bound); a
+   * conversation's are dropped when its session leaves working memory. Guarded by itself; nothing
+   * but {@link InvocationTurns}' leaf monitor is taken inside.
    */
   private final LinkedHashMap<MemoryScope, ChatView> views = new LinkedHashMap<>(16, 0.75f, true);
 
@@ -104,8 +106,8 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
 
   /**
    * How many messages arrived that were copies of messages a view handed out (equal, not the same
-   * object): the memory is wrapped by something that copies messages, which defeats failure marking
-   * for them (#349).
+   * object) inside an invocation's own clear and re-add, or copies of the summary note: the memory
+   * is wrapped by something that copies messages, which defeats failure marking for them (#349).
    */
   public long copiedMessages() {
     return copied.get();
@@ -153,14 +155,16 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     return turns;
   }
 
-  /** The conversation's view, as last handed to LangChain4j. */
+  /** The conversation's views, as handed to LangChain4j. */
   ChatView view(MemoryScope scope) {
     synchronized (views) {
       var view = views.computeIfAbsent(scope, key -> new ChatView());
       var oldest = views.keySet().iterator();
-      while (views.size() > CONVERSATIONS) {
-        oldest.next();
-        oldest.remove();
+      while (views.size() > CONVERSATIONS && oldest.hasNext()) {
+        var candidate = oldest.next();
+        if (!candidate.equals(scope) && !turns.hasRunning(candidate)) {
+          oldest.remove();
+        }
       }
       return view;
     }

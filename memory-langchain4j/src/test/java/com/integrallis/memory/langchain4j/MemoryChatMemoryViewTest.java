@@ -210,15 +210,7 @@ class MemoryChatMemoryViewTest {
   }
 
   private List<String> lines() {
-    return sessions.get(SESSION, clock.instant()).map(s -> s.messages()).orElse(List.of()).stream()
-        .map(
-            m ->
-                m.role()
-                    + (m.isFailed() ? " [failed] " : " ")
-                    + (m.content().length() > 40
-                        ? m.content().substring(0, 40) + "..."
-                        : m.content()))
-        .toList();
+    return Lines.of(sessions, SESSION, clock.instant(), 40);
   }
 
   private int staged() {
@@ -256,11 +248,12 @@ class MemoryChatMemoryViewTest {
   // --- clear() and set() act on the view ------------------------------------------
 
   /**
-   * {@code clear()} takes only the view's turns out; adding the view's instances back puts them
-   * back in place, as they were. Turns outside the view and staged memories stay.
+   * {@code clear()} with no invocation on the thread hides the whole conversation, inside the
+   * window and outside it, and removes nothing; adding objects of an earlier view back shows their
+   * turns again. Staged memories stay.
    */
   @Test
-  void clearTakesOutTheViewOnlyAndAddingItsInstancesBackRestoresThem() {
+  void aDirectClearHidesTheConversationAndAddingObjectsBackShowsThemAgain() {
     var chat = provider(3).get(ID);
     for (var i = 1; i <= 3; i++) {
       chat.add(UserMessage.from("q" + i));
@@ -272,18 +265,26 @@ class MemoryChatMemoryViewTest {
     assertThat(shape(view)).containsExactly("AI(a2)", "U(q3)", "AI(a3)");
 
     chat.clear();
+    assertThat(chat.messages()).isEmpty();
     view.subList(0, 2).forEach(chat::add);
-    chat.messages(); // The clear completes at the next read.
 
     assertThat(lines())
-        .containsExactly("USER q1", "ASSISTANT a1", "USER q2", "ASSISTANT a2", "USER q3");
+        .containsExactly(
+            "USER [hidden] q1",
+            "ASSISTANT [hidden] a1",
+            "USER [hidden] q2",
+            "ASSISTANT a2",
+            "USER q3",
+            "ASSISTANT [hidden] a3");
+    assertThat(shape(chat.messages())).containsExactly("AI(a2)", "U(q3)");
     assertThat(staged()).isEqualTo(staged);
     assertThat(sessions.discards().stagedCleared()).isZero();
   }
 
   /**
-   * {@code set} keeps the view's instances it is given, takes out the ones it is not, puts a
-   * replacement in its place, and leaves turns outside the view alone.
+   * {@code set} keeps the view's instances it is given, hides the ones it is not, puts a
+   * replacement right after the message it replaces, and leaves turns outside the view alone.
+   * Nothing is removed, and the replaced tool call keeps what was kept for it.
    */
   @Test
   void setReplacesInPlaceWithinTheViewAndLeavesTheRestAlone() {
@@ -293,7 +294,11 @@ class MemoryChatMemoryViewTest {
     chat.add(UserMessage.from("weather?"));
     chat.add(
         AiMessage.from(
-            ToolExecutionRequest.builder().id("c1").name("weather").arguments("{}").build()));
+            ToolExecutionRequest.builder()
+                .id("c1")
+                .name("weather")
+                .arguments("{\"city\":\"Lisbon\",\"days\":3}")
+                .build()));
     chat.add(ToolExecutionResultMessage.from("c1", "weather", "sunny"));
     var view = new ArrayList<>(chat.messages());
     for (var i = 0; i < view.size(); i++) {
@@ -310,9 +315,13 @@ class MemoryChatMemoryViewTest {
             "ASSISTANT one",
             "USER weather?",
             "ASSISTANT ",
+            "TOOL [hidden] weather: sunny",
             "TOOL weather: rolled back");
-    assertThat(shape(chat.messages()))
-        .containsExactly("AI(one)", "U(weather?)", "AI-tool(c1)", "T(c1)");
+    var after = chat.messages();
+    assertThat(shape(after)).containsExactly("AI(one)", "U(weather?)", "AI-tool(c1)", "T(c1)");
+    var request = ((AiMessage) after.get(2)).toolExecutionRequests().getFirst();
+    assertThat(request.arguments()).isEqualTo("{\"city\":\"Lisbon\",\"days\":3}");
+    assertThat(((ToolExecutionResultMessage) after.get(3)).text()).isEqualTo("rolled back");
   }
 
   /** The asynchronous {@code setAsync} does the same. */
@@ -327,7 +336,9 @@ class MemoryChatMemoryViewTest {
 
     chat.setAsync(view).get(5, TimeUnit.SECONDS);
 
-    assertThat(lines()).containsExactly("USER first", "USER second", "USER third, rephrased");
+    assertThat(lines())
+        .containsExactly(
+            "USER first", "USER second", "USER [hidden] third", "USER third, rephrased");
   }
 
   // --- The review's probes through AI services --------------------------------------
@@ -352,8 +363,9 @@ class MemoryChatMemoryViewTest {
 
   /**
    * An output guardrail that removes the rejected answer reads the view, clears and adds the rest
-   * back: staged memories and turns outside the view stay, the rejected answer goes, and the failed
-   * question is marked; with and without a message limit.
+   * back: staged memories and turns outside the view stay, the rejected answer is hidden (and
+   * failed) at the invocation's outcome, and the failed question is marked; with and without a
+   * message limit.
    */
   @ParameterizedTest
   @ValueSource(ints = {0, 3})
@@ -378,12 +390,10 @@ class MemoryChatMemoryViewTest {
     var staged = staged();
 
     swallow(() -> assistant.chat(ID, "Book me a flight."));
-    // The rejected answer is the failed invocation's, so it is marked failed and out of every view
-    // at once; the guardrail's clear, completed at the next read, then removes it.
+    // The rejected answer is the failed invocation's: marked failed, and hidden at the outcome.
     assertThat(sessions.get(SESSION, clock.instant()).orElseThrow().contextMessages())
         .extracting(MemoryMessage::content)
         .doesNotContain("BAD answer");
-    memory.get(ID).messages();
 
     assertThat(lines())
         .containsExactly(
@@ -391,7 +401,8 @@ class MemoryChatMemoryViewTest {
             "ASSISTANT Lisbon is lovely.",
             "USER I prefer window seats.",
             "ASSISTANT Noted.",
-            "USER [failed] Book me a flight.");
+            "USER [failed] Book me a flight.",
+            "ASSISTANT [failed] [hidden] BAD answer");
     assertThat(staged()).isEqualTo(staged);
     assertThat(sessions.discards().stagedCleared()).isZero();
     assertThat(memory.unattributedQuestions()).isZero();

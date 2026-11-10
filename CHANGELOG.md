@@ -11,12 +11,16 @@ claimed. `PORTING.md` records what has been ported from the reference system and
 
 ### Behaviour change
 - **LangChain4j: `ChatMemory.clear()` no longer erases the conversation (#349).** With
-  `MemoryChatMemoryProvider`, `clear()` is the first half of LangChain4j's own clear-and-re-add (an
-  output guardrail removing a message): it removes, from working memory, the turns of the view its
-  caller read that are not added back, and nothing else. To erase a conversation, staged memories
-  included, call `MemoryChatMemory.forget()`, which deletes the session through the discard path.
-  An application that called `clear()` to start over must call `forget()` instead.
-  `docs/framework-compatibility.md` opens its migration guide with this.
+  `MemoryChatMemoryProvider`, `clear()` removes nothing from working memory. Called by an
+  application (no AI Service invocation on the thread), it hides every turn of the conversation but
+  its system message from later views: the turns stay in working memory, extraction and erasure
+  still see them, and adding one of their message objects back shows it again. Called inside an
+  invocation (LangChain4j's output guardrail clearing and adding back what it keeps), it hides the
+  turns that invocation did not add back, at the invocation's outcome. To erase a conversation,
+  staged memories included, call `MemoryChatMemory.forget()`, which deletes the session through the
+  discard path. An application that called `clear()` to start over and expects the turns gone
+  must call `forget()` instead. `docs/framework-compatibility.md` opens its migration guide with
+  this.
 
 ### Documentation
 - The README is the product's front page (#185): what the library does, quick starts for the
@@ -190,31 +194,54 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     1.17.0 the request-issued event takes an invocation off the thread before its model call when
     its service keeps its history elsewhere. Upstream, langchain4j/langchain4j#7047 proposes passing the
     invocation's identity to chat-memory operations.
-  - `messages()` is a view, and each call hands out new message objects. LangChain4j's own
-    `clear()`-and-re-add (an output guardrail removing a message) and `set` (a compensated tool)
-    act on the view that issued the objects they are given, by object identity, never on another
-    caller's: a `clear()` takes effect when its caller adds objects back (or at the next read,
-    add, `set` or `clear`), removing that view's turns not added back; turns of other views,
-    turns outside the view and staged memories stay; an object already stored is never stored
-    again. Each conversation's operations are serialized, so a clear completing on one thread
-    cannot race another thread adding back. `MemoryChatMemory.forget()` erases a conversation
-    through the discard path. The view always holds the current exchange (question and tool
-    rounds), keeps tool requests with their results, counts an oversized exchange
-    (`oversizedWindows()`), and, when compaction has folded earlier turns, carries the session's
-    summary as a system note after the system message (the note is never stored). A failed
-    invocation's every turn is marked.
+  - `messages()` is a view, and each call hands out new message objects. Nothing LangChain4j does
+    through the memory removes a turn from working memory: a turn it takes out is hidden (marked in
+    the session's data, left out of later views, shown again if one of its objects is added back).
+    - `clear()` inside an invocation (an output guardrail reading, clearing and adding back what
+      it keeps) records that the invocation cleared the view it last read and stores nothing;
+      objects of that view added back are kept by identity; at the invocation's outcome, reported
+      by its id, the view's turns not added back are hidden. Until then only that invocation's own
+      reads leave them out, so a concurrent invocation on the same conversation is never sent a
+      request without the history, as it could be when a clear took effect before its re-adds.
+    - `clear()` with no invocation on the thread hides every turn but the system message, at once,
+      whichever thread read the conversation last. `MemoryChatMemory.forget()` erases.
+    - `set` (a compensated tool) acts on the view that issued the objects it is given: the view's
+      objects it is not given are hidden, and a replacement goes right after the message it
+      replaces; given objects of no known view, it hides the conversation as a direct `clear()`
+      does and adds them.
+    - A view a running invocation read is kept with the invocation and pinned in the provider's
+      bound, so reading many other conversations meanwhile cannot make its re-adds store turns
+      twice. An object already stored is never stored again.
+  - The view always holds the current exchange (question and tool rounds), keeps tool requests
+    with their results, counts an oversized exchange (`oversizedWindows()`), and, when compaction
+    has folded earlier turns, carries the session's summary as a system note after the system
+    message (the note is never stored). A failed invocation's every turn is marked.
   - A wrapper that copies the messages it is handed (equal objects, not the same ones) is
-    recognised: a copy is treated as the object it copies, is attributed to no invocation and never
-    marked failed, is counted (`copiedMessages()`), and is reported once in a WARNING ("the memory
-    is wrapped by something that copies messages; failure marking needs the original instances").
-  - What a turn's text cannot hold is kept in the session's data, so messages are rebuilt as they
-    were, after a restart too: tool ids, names and arguments, and a user message's name and parts
-    (text, images with their detail level, audio, video and PDF files, by URL or base64 data with
-    their mime type). A part of any other type is refused when the message is added, not dropped.
+    recognised only inside an invocation's own clear and re-add: a copy equal to an object of the
+    cleared view is taken as that object. A copy of the summary note is recognised by its "Summary
+    of the earlier conversation:" start, never replaces the system message and is never stored.
+    Copies are attributed to no invocation and never marked failed, are counted
+    (`copiedMessages()`), and are reported once in a WARNING ("the memory is wrapped by something
+    that copies messages; failure marking needs the original instances"). Outside that sequence a
+    message equal to an earlier one is a new turn.
+  - What a turn's text cannot hold is kept in the session's data for as long as the turn is in the
+    session, failed or hidden, so messages are rebuilt as they were, after a restart too: tool ids,
+    names and arguments, and a user message's name and parts (text, images with their detail level,
+    audio, video and PDF files, by URL or base64 data with their mime type). A part of any other type
+    is refused when the message is added, not dropped. Base64 data over 64 KiB is kept as a session
+    attachment (new `WorkingMemorySessions.putAttachment` / `attachment`: content-addressed, deleted
+    with the session when it is cleared, expires, is erased or ends with a task), so appending a
+    turn no longer rewrites it. Parts
+    count toward the view's budget at their stored size (four characters a token, as text), which
+    overstates what a vision model charges, so a large image leaves the view early.
+  - One lock: every chat-memory operation runs inside `WorkingMemorySessions.serialized` for the
+    conversation's session and waits for no other lock while holding it, so an application that
+    calls the memory inside `serialized` for the same session cannot deadlock against it (it could,
+    with a second lock on the adapter's views).
   - Views are dropped when their session leaves working memory (deleted, expired, erased; the new
     `WorkingMemorySessions.onSessionGone` hook on the #294 discard path), and at most 1,024
-    conversations' views are kept (least recently used dropped), so no message text outlives its
-    session in the adapter.
+    conversations' views are kept (least recently used dropped, a conversation with a running
+    invocation never), so no message text outlives its session in the adapter.
   - `WorkingMemorySessions.appendTurn` gives each turn a time no other turn in its session has, so
     the stored turn names exactly one turn; `WorkingMemorySessions.setSystemMessage` keeps one
     system message, first.
@@ -227,8 +254,9 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     output-guardrail removal takes out the last assistant message of the view, by position
     (`OutputGuardrailExecutor` 1.17.2 `:121-132`, 1.23.0 `:229-240`); when another invocation's
     answer on the same conversation landed after the rejected one, that answer is the one removed,
-    as with `MessageWindowChatMemory`. On a synchronous invocation with the listener the rejected
-    answer is marked failed, so it stays out of every view all the same. On 1.6.0 an
+    as with `MessageWindowChatMemory` (here it is hidden, not removed). On a synchronous invocation
+    with the listener the rejected answer is marked failed, so it stays out of every view all the
+    same. A clear without the listener registered is always a direct clear. On 1.6.0 an
     invocation whose service keeps its history elsewhere stays on the thread until it ends; below
     1.23.0 a stream started with `ignoreErrors()` reports no failure.
   - `MemoryChatMemoryStore` stays as a plain store without failure semantics, for an application

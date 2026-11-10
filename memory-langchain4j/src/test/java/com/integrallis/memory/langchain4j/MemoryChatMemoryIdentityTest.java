@@ -190,9 +190,7 @@ class MemoryChatMemoryIdentityTest {
   }
 
   private List<String> lines() {
-    return sessions.get(SESSION, clock.instant()).map(s -> s.messages()).orElse(List.of()).stream()
-        .map(m -> m.role() + (m.isFailed() ? " [failed] " : " ") + m.content())
-        .toList();
+    return Lines.of(sessions, SESSION, clock.instant());
   }
 
   private static List<String> shape(List<ChatMessage> messages) {
@@ -265,42 +263,218 @@ class MemoryChatMemoryIdentityTest {
     }
   }
 
-  // --- 2. A view belongs to the read that made it (C1, C2) --------------------------
+  // --- 2. clear() never removes; within an invocation it acts at the outcome (N1-N3) ------
 
-  /**
-   * C1: invocation A's guardrail reads the view and drops its rejected answer; B adds its question
-   * and reads the view for its own request; A then clears and adds its view back. B's question
-   * stays, nothing is stored twice, and only A's rejected answer goes.
-   */
-  @ParameterizedTest
-  @ValueSource(ints = {0, 2, 3})
-  void aClearRemovesOnlyTheTurnsOfTheViewItsCallerRead(int maxMessages) {
-    var chat = provider(maxMessages).get(ID);
-    chat.add(UserMessage.from("q1"));
-    chat.add(AiMessage.from("a1"));
-    chat.add(UserMessage.from("qA"));
-    chat.add(AiMessage.from("BAD answer for A"));
-    var a = new ArrayList<>(chat.messages());
-    for (var it = a.listIterator(a.size()); it.hasPrevious(); ) {
-      if (it.previous() instanceof AiMessage) {
-        it.remove();
-        break;
-      }
+  private static boolean removalSupported() {
+    try {
+      OutputGuardrail.class.getMethod("fatalWithMessageRemoval", String.class);
+      return true;
+    } catch (NoSuchMethodException absent) {
+      return false;
     }
-    chat.add(UserMessage.from("qB"));
-    chat.messages();
-
-    chat.clear();
-    a.forEach(chat::add);
-    chat.messages();
-
-    assertThat(lines()).containsExactly("USER q1", "ASSISTANT a1", "USER qA", "USER qB");
   }
 
   /**
-   * C2: A copies the view and replaces its tool result (compensation); B adds its question and
-   * reads; A sets its copy. Only A's view is rewritten: B's question stays and nothing is stored
-   * twice.
+   * A provider that hands out this library's memory unchanged, running {@code afterClear} once,
+   * right after the first {@code clear()}: between LangChain4j's clear and its re-adds.
+   */
+  private static ChatMemoryProvider pausingAfterClear(
+      MemoryChatMemoryProvider memory, Runnable afterClear) {
+    var ran = new java.util.concurrent.atomic.AtomicBoolean();
+    return id -> {
+      var inner = memory.get(id);
+      return new ChatMemory() {
+        @Override
+        public Object id() {
+          return inner.id();
+        }
+
+        @Override
+        public void add(ChatMessage message) {
+          inner.add(message);
+        }
+
+        @Override
+        public List<ChatMessage> messages() {
+          return inner.messages();
+        }
+
+        @Override
+        public void clear() {
+          inner.clear();
+          if (ran.compareAndSet(false, true)) {
+            afterClear.run();
+          }
+        }
+      };
+    };
+  }
+
+  private static void onAnotherThread(Runnable body) {
+    try {
+      Thread.ofPlatform().start(body).join();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /**
+   * N3: invocation X's guardrail reads, clears and adds back its view; invocation Y asks between
+   * X's clear and its re-adds. Y's model is sent the whole history (finding 1: it was sent none),
+   * nothing is removed, only X's rejected answer is hidden, at X's outcome, and Y's question, even
+   * one with the words of an earlier question, is a turn of its own.
+   */
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"question Y, false", "yes, false", "yes, true"})
+  void anInvocationBetweenAClearAndItsReaddsSeesTheWholeHistory(String asked, boolean yFails) {
+    org.junit.jupiter.api.Assumptions.assumeTrue(removalSupported(), "removal from 1.17.0");
+    var memory = provider(0);
+    var capture = capture(memory);
+    var history = memory.get(ID);
+    history.add(UserMessage.from("yes"));
+    history.add(AiMessage.from("ok"));
+    history.add(UserMessage.from("q2"));
+    history.add(AiMessage.from("a2"));
+    var ySaw = new CopyOnWriteArrayList<List<String>>();
+    ChatModel yModel =
+        new ChatModel() {
+          @Override
+          public ChatResponse doChat(ChatRequest request) {
+            ySaw.add(shape(request.messages()));
+            if (yFails) {
+              throw new IllegalStateException("model down");
+            }
+            return ChatResponse.builder().aiMessage(AiMessage.from("Y's answer")).build();
+          }
+        };
+    var y =
+        AiServices.builder(Assistant.class)
+            .chatModel(yModel)
+            .chatMemoryProvider(memory)
+            .registerListeners(capture.listeners())
+            .build();
+    var x =
+        AiServices.builder(Assistant.class)
+            .chatModel(answering("BAD for X"))
+            .chatMemoryProvider(
+                pausingAfterClear(
+                    memory, () -> onAnotherThread(() -> swallowing(() -> y.chat(ID, asked)))))
+            .outputGuardrails(new RemoveBad())
+            .registerListeners(capture.listeners())
+            .build();
+
+    swallowing(() -> x.chat(ID, "qX"));
+
+    assertThat(ySaw).hasSize(1);
+    assertThat(ySaw.getFirst()).startsWith("U(yes)", "AI(ok)", "U(q2)", "AI(a2)", "U(qX)");
+    assertThat(ySaw.getFirst().getLast()).isEqualTo("U(" + asked + ")");
+    var expected =
+        new ArrayList<>(
+            List.of(
+                "USER yes",
+                "ASSISTANT ok",
+                "USER q2",
+                "ASSISTANT a2",
+                "USER [failed] qX",
+                "ASSISTANT [failed] [hidden] BAD for X"));
+    if (yFails) {
+      expected.add("USER [failed] " + asked);
+    } else {
+      expected.add("USER " + asked);
+      expected.add("ASSISTANT Y's answer");
+    }
+    assertThat(lines()).containsExactlyElementsOf(expected);
+    assertThat(memory.copiedMessages()).isZero();
+  }
+
+  /**
+   * N3c: a plain add with the words of an earlier question, on another thread, between an
+   * invocation's clear and its re-adds, is a new turn; equality is never used outside the
+   * invocation's own clear and re-add.
+   */
+  @Test
+  void aMessageAddedBetweenAClearAndItsReaddsIsANewTurn() {
+    org.junit.jupiter.api.Assumptions.assumeTrue(removalSupported(), "removal from 1.17.0");
+    var memory = provider(0);
+    var history = memory.get(ID);
+    history.add(UserMessage.from("yes"));
+    history.add(AiMessage.from("ok"));
+    var x =
+        AiServices.builder(Assistant.class)
+            .chatModel(answering("BAD"))
+            .chatMemoryProvider(
+                pausingAfterClear(
+                    memory,
+                    () -> onAnotherThread(() -> memory.get(ID).add(UserMessage.from("yes")))))
+            .outputGuardrails(new RemoveBad())
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    swallowing(() -> x.chat(ID, "qX"));
+
+    assertThat(lines())
+        .containsExactly(
+            "USER yes",
+            "ASSISTANT ok",
+            "USER [failed] qX",
+            "ASSISTANT [failed] [hidden] BAD",
+            "USER yes");
+    assertThat(shape(memory.get(ID).messages())).containsExactly("U(yes)", "AI(ok)", "U(yes)");
+    assertThat(memory.copiedMessages()).isZero();
+  }
+
+  /**
+   * N1: {@code clear()} with no invocation on the thread hides the whole conversation, however it
+   * was read: (b) on a thread that never read it, (c) after turns were added elsewhere since this
+   * thread read it, (d) beyond a message window. Nothing is removed, the system message stays, and
+   * {@code forget()} erases.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"b", "c", "d"})
+  void aClearWithNoInvocationHidesTheWholeConversation(String variant) {
+    var memory = provider(variant.equals("d") ? 2 : 0);
+    var chat = (MemoryChatMemory) memory.get(ID);
+    chat.add(SystemMessage.from("Be brief."));
+    chat.add(UserMessage.from("q0"));
+    chat.add(AiMessage.from("a0"));
+    chat.messages();
+    if (variant.equals("c")) {
+      onAnotherThread(
+          () -> {
+            chat.add(UserMessage.from("q1"));
+            chat.add(AiMessage.from("a1"));
+          });
+    } else {
+      chat.add(UserMessage.from("q1"));
+      chat.add(AiMessage.from("a1"));
+    }
+
+    if (variant.equals("b")) {
+      onAnotherThread(chat::clear);
+    } else {
+      chat.clear();
+    }
+
+    assertThat(shape(chat.messages())).containsExactly("S(Be brief.)");
+    var seen = new ArrayList<List<String>>();
+    onAnotherThread(() -> seen.add(shape(chat.messages())));
+    assertThat(seen.getFirst()).containsExactly("S(Be brief.)");
+    assertThat(lines())
+        .containsExactly(
+            "SYSTEM Be brief.",
+            "USER [hidden] q0",
+            "ASSISTANT [hidden] a0",
+            "USER [hidden] q1",
+            "ASSISTANT [hidden] a1");
+
+    chat.forget();
+    assertThat(lines()).isEmpty();
+  }
+
+  /**
+   * C2: a {@code set} rewrites only the view that issued its objects: B's question stays, the
+   * replaced tool result is hidden with the replacement after it, and nothing is removed.
    */
   @ParameterizedTest
   @ValueSource(ints = {0, 2, 3})
@@ -311,7 +485,11 @@ class MemoryChatMemoryIdentityTest {
     chat.add(UserMessage.from("book it"));
     chat.add(
         AiMessage.from(
-            ToolExecutionRequest.builder().id("c1").name("book").arguments("{}").build()));
+            ToolExecutionRequest.builder()
+                .id("c1")
+                .name("book")
+                .arguments("{\"flight\":\"TP1351\",\"seat\":\"12A\"}")
+                .build()));
     chat.add(ToolExecutionResultMessage.from("c1", "book", "booked"));
     var a = new ArrayList<>(chat.messages());
     for (var i = 0; i < a.size(); i++) {
@@ -330,15 +508,16 @@ class MemoryChatMemoryIdentityTest {
             "ASSISTANT a1",
             "USER book it",
             "ASSISTANT ",
+            "TOOL [hidden] book: booked",
             "TOOL book: rolled back",
             "USER qB");
   }
 
   // --- The hard rules ----------------------------------------------------------------
 
-  /** No operation removes a turn its view did not show. */
+  /** No operation removes a turn: a set and a clear leave every turn stored. */
   @Test
-  void anOperationNeverRemovesATurnItsViewDidNotShow() {
+  void noOperationRemovesATurn() {
     var chat = (MemoryChatMemory) provider(2).get(ID);
     for (var i = 1; i <= 4; i++) {
       chat.add(UserMessage.from("q" + i));
@@ -350,7 +529,9 @@ class MemoryChatMemoryIdentityTest {
     chat.clear();
     chat.messages();
 
-    assertThat(lines()).startsWith("USER q1", "USER q2");
+    assertThat(lines())
+        .containsExactly(
+            "USER [hidden] q1", "USER [hidden] q2", "USER [hidden] q3", "USER [hidden] q4");
   }
 
   /** Adding back an object already stored, or a view's object, stores nothing again. */
@@ -367,7 +548,46 @@ class MemoryChatMemoryIdentityTest {
     assertThat(lines()).containsExactly("USER hello");
   }
 
-  // --- 3. A wrapper that copies messages (C5) ---------------------------------------
+  /**
+   * What is kept for a turn (tool calls, image parts) stays while the turn does, hidden or not
+   * (finding 2, N5): a direct clear hides them, adding the objects back shows them again, rebuilt
+   * whole, with a new turn added in between.
+   */
+  @Test
+  void aHiddenTurnKeepsItsToolCallsAndParts() {
+    var chat = provider(0).get(ID);
+    chat.add(
+        UserMessage.from(
+            TextContent.from("what is this?"),
+            ImageContent.from(
+                Image.builder().url(URI.create("https://example.com/cat.png")).build())));
+    chat.add(
+        AiMessage.from(
+            ToolExecutionRequest.builder()
+                .id("call-1")
+                .name("lookup")
+                .arguments("{\"query\":\"cat\",\"limit\":3}")
+                .build()));
+    chat.add(ToolExecutionResultMessage.from("call-1", "lookup", "a cat"));
+    chat.add(AiMessage.from("BAD"));
+    var xs = new ArrayList<>(chat.messages());
+    xs.removeLast();
+
+    onAnotherThread(chat::clear);
+    onAnotherThread(() -> chat.add(UserMessage.from("question Y")));
+    xs.forEach(chat::add);
+
+    var view = chat.messages();
+    assertThat(shape(view))
+        .containsExactly("U(parts=2)", "AI-tool(call-1)", "T(call-1)", "U(question Y)");
+    var image = (ImageContent) ((UserMessage) view.getFirst()).contents().get(1);
+    assertThat(image.image().url()).isEqualTo(URI.create("https://example.com/cat.png"));
+    var request = ((AiMessage) view.get(1)).toolExecutionRequests().getFirst();
+    assertThat(request.arguments()).isEqualTo("{\"query\":\"cat\",\"limit\":3}");
+    assertThat(((ToolExecutionResultMessage) view.get(2)).toolName()).isEqualTo("lookup");
+  }
+
+  // --- 3. A wrapper that copies messages (C5, N4) ------------------------------------
 
   /** Removes the answer it rejects, as LangChain4j 1.17.0+ can. */
   public static final class RemoveBad implements OutputGuardrail {
@@ -387,80 +607,311 @@ class MemoryChatMemoryIdentityTest {
     }
   }
 
+  /** An application's chat memory that delegates to this one and copies every message it reads. */
+  private static ChatMemoryProvider copying(MemoryChatMemoryProvider memory) {
+    return id -> {
+      var inner = memory.get(id);
+      return new ChatMemory() {
+        @Override
+        public Object id() {
+          return inner.id();
+        }
+
+        @Override
+        public void add(ChatMessage message) {
+          inner.add(message);
+        }
+
+        @Override
+        public List<ChatMessage> messages() {
+          var out = new ArrayList<ChatMessage>();
+          for (var message : inner.messages()) {
+            if (message instanceof UserMessage user) {
+              out.add(UserMessage.from(user.singleText()));
+            } else if (message instanceof AiMessage ai && !ai.hasToolExecutionRequests()) {
+              out.add(AiMessage.from(ai.text()));
+            } else if (message instanceof SystemMessage system) {
+              out.add(SystemMessage.from(system.text()));
+            } else {
+              out.add(message);
+            }
+          }
+          return out;
+        }
+
+        @Override
+        public void clear() {
+          inner.clear();
+        }
+      };
+    };
+  }
+
   /**
-   * C5: an application's chat memory that delegates to this one and copies what {@code messages()}
-   * returns; LangChain4j's guardrail removal then adds copies back. No earlier answer is marked
-   * failed, nothing is stored twice, and the copies are counted and reported once.
+   * C5 and N4: a wrapper that copies every message, system messages and the compaction summary note
+   * included, under LangChain4j's guardrail removal. The copied note never replaces the system
+   * message and is never stored, no earlier turn is marked or hidden, nothing is stored twice, the
+   * rejected answer is hidden, and the copies are counted and reported once.
    */
-  @Test
-  void aWrapperThatCopiesMessagesIsReportedAndMarksNothingElse() {
-    try {
-      OutputGuardrail.class.getMethod("fatalWithMessageRemoval", String.class);
-    } catch (NoSuchMethodException absent) {
-      org.junit.jupiter.api.Assumptions.abort("output guardrails remove messages from 1.17.0");
-    }
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void aWrapperThatCopiesMessagesIsReportedAndChangesNothingElse(boolean summarized) {
+    org.junit.jupiter.api.Assumptions.assumeTrue(removalSupported(), "removal from 1.17.0");
     var memory = provider(0);
-    ChatMemoryProvider copying =
-        id -> {
-          var inner = memory.get(id);
-          return new ChatMemory() {
-            @Override
-            public Object id() {
-              return inner.id();
-            }
-
-            @Override
-            public void add(ChatMessage message) {
-              inner.add(message);
-            }
-
-            @Override
-            public List<ChatMessage> messages() {
-              var out = new ArrayList<ChatMessage>();
-              for (var message : inner.messages()) {
-                out.add(
-                    message instanceof UserMessage user
-                        ? UserMessage.from(user.singleText())
-                        : message instanceof AiMessage ai && !ai.hasToolExecutionRequests()
-                            ? AiMessage.from(ai.text())
-                            : message);
-              }
-              return out;
-            }
-
-            @Override
-            public void clear() {
-              inner.clear();
-            }
-          };
-        };
     var history = memory.get(ID);
-    for (var i = 0; i < 3; i++) {
-      history.add(UserMessage.from("h" + i));
+    for (var i = 0; i < (summarized ? 10 : 3); i++) {
+      history.add(UserMessage.from("h" + i + (summarized ? " " + "z".repeat(400) : "")));
       history.add(AiMessage.from("r" + i));
     }
+    if (summarized) {
+      sessions.update(SESSION, clock.instant(), m -> m.withMaxTokens(500));
+      sessions.extractAndStage(SESSION, (messages, now) -> List.of(), clock.instant());
+      assertThat(
+              sessions.compact(
+                  SESSION, (texts, instruction) -> "ten questions", 2, clock.instant()))
+          .isPositive();
+    }
+    var seen = new CopyOnWriteArrayList<List<String>>();
+    ChatModel bad =
+        new ChatModel() {
+          @Override
+          public ChatResponse doChat(ChatRequest request) {
+            seen.add(shape(request.messages()));
+            return ChatResponse.builder().aiMessage(AiMessage.from("BAD")).build();
+          }
+        };
     var assistant =
         AiServices.builder(Assistant.class)
-            .chatModel(answering("BAD"))
-            .chatMemoryProvider(copying)
+            .chatModel(bad)
+            .chatMemoryProvider(copying(memory))
+            .systemMessageProvider(id -> "Be brief.")
             .outputGuardrails(new RemoveBad())
             .registerListeners(capture(memory).listeners())
             .build();
 
     swallowing(() -> assistant.chat(ID, "question A"));
-    memory.get(ID).messages();
+
+    var after = lines();
+    assertThat(after.getFirst()).isEqualTo("SYSTEM Be brief.");
+    assertThat(after).noneMatch(line -> line.contains(MemoryChatMemory.SUMMARY_NOTE_MARKER));
+    assertThat(after).doesNotHaveDuplicates();
+    assertThat(after.subList(0, after.size() - 2)).noneMatch(line -> line.contains("["));
+    assertThat(after.subList(after.size() - 2, after.size()))
+        .containsExactly("USER [failed] question A", "ASSISTANT [failed] [hidden] BAD");
+    if (summarized) {
+      assertThat(seen.getFirst())
+          .startsWith("S(Be brief.)", "S(" + MemoryChatMemory.SUMMARY_NOTE + "ten questions)");
+      assertThat(shape(memory.get(ID).messages()))
+          .startsWith("S(Be brief.)", "S(" + MemoryChatMemory.SUMMARY_NOTE + "ten questions)");
+    }
+    assertThat(memory.copiedMessages()).isPositive();
+    assertThat(warnings).filteredOn(w -> w.contains("copies messages")).hasSize(1);
+  }
+
+  // --- One lock, pinned views, large parts (N6-N8) ----------------------------------
+
+  /**
+   * N6: a view in use by a running invocation is pinned: 1,030 other conversations read between its
+   * read and its clear do not evict it, and its re-adds store nothing twice.
+   */
+  @Test
+  void aRunningInvocationsViewIsPinned() {
+    org.junit.jupiter.api.Assumptions.assumeTrue(removalSupported(), "removal from 1.17.0");
+    var memory = provider(0);
+    var history = memory.get(ID);
+    history.add(UserMessage.from("q1"));
+    history.add(AiMessage.from("a1"));
+    var x =
+        AiServices.builder(Assistant.class)
+            .chatModel(answering("BAD"))
+            .chatMemoryProvider(
+                pausingAfterClear(
+                    memory,
+                    () -> {
+                      for (var i = 0; i < MemoryChatMemoryProvider.CONVERSATIONS + 6; i++) {
+                        memory.get("acme/jordan/other" + i).messages();
+                      }
+                    }))
+            .outputGuardrails(new RemoveBad())
+            .registerListeners(capture(memory).listeners())
+            .build();
+
+    swallowing(() -> x.chat(ID, "qA"));
 
     assertThat(lines())
         .containsExactly(
-            "USER h0",
-            "ASSISTANT r0",
-            "USER h1",
-            "ASSISTANT r1",
-            "USER h2",
-            "ASSISTANT r2",
-            "USER [failed] question A");
-    assertThat(memory.copiedMessages()).isPositive();
-    assertThat(warnings).filteredOn(w -> w.contains("copies messages")).hasSize(1);
+            "USER q1", "ASSISTANT a1", "USER [failed] qA", "ASSISTANT [failed] [hidden] BAD");
+    assertThat(memory.conversationsViewed())
+        .isLessThanOrEqualTo(MemoryChatMemoryProvider.CONVERSATIONS);
+  }
+
+  /**
+   * N7: an application holding the session's lock ({@code serialized}) calls the memory while
+   * another thread calls it too: one lock, reentrant, so neither deadlocks.
+   */
+  @Test
+  void callingTheMemoryInsideTheSessionsLockCannotDeadlock() throws Exception {
+    var chat = provider(0).get(ID);
+    chat.add(UserMessage.from("seed"));
+    var holding = new CountDownLatch(1);
+    var otherStarted = new CountDownLatch(1);
+    var a =
+        Thread.ofPlatform()
+            .daemon()
+            .start(
+                () ->
+                    sessions.serialized(
+                        SESSION,
+                        () -> {
+                          holding.countDown();
+                          try {
+                            otherStarted.await(5, TimeUnit.SECONDS);
+                            Thread.sleep(200);
+                          } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                          }
+                          chat.add(UserMessage.from("from A inside serialized"));
+                          chat.messages();
+                          return null;
+                        }));
+    assertThat(holding.await(5, TimeUnit.SECONDS)).isTrue();
+    var b =
+        Thread.ofPlatform()
+            .daemon()
+            .start(
+                () -> {
+                  otherStarted.countDown();
+                  chat.add(UserMessage.from("from B"));
+                  chat.messages();
+                });
+    a.join(5000);
+    b.join(5000);
+
+    assertThat(a.isAlive()).isFalse();
+    assertThat(b.isAlive()).isFalse();
+    assertThat(java.lang.management.ManagementFactory.getThreadMXBean().findDeadlockedThreads())
+        .isNull();
+    assertThat(lines())
+        .containsExactly("USER seed", "USER from A inside serialized", "USER from B");
+  }
+
+  /**
+   * One lock: every operation takes the session's lock, so an application can make several calls
+   * one step. A read on another thread waits for the step and sees both of its turns, never one.
+   */
+  @Test
+  void aReadWaitsForAStepTakenUnderTheSessionsLock() throws Exception {
+    var chat = provider(0).get(ID);
+    var firstAdded = new CountDownLatch(1);
+    var step =
+        Thread.ofPlatform()
+            .start(
+                () ->
+                    sessions.serialized(
+                        SESSION,
+                        () -> {
+                          chat.add(UserMessage.from("question"));
+                          firstAdded.countDown();
+                          try {
+                            Thread.sleep(300);
+                          } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                          }
+                          chat.add(AiMessage.from("answer"));
+                          return null;
+                        }));
+    assertThat(firstAdded.await(5, TimeUnit.SECONDS)).isTrue();
+    var seen = new ArrayList<List<String>>();
+    onAnotherThread(() -> seen.add(shape(chat.messages())));
+    step.join(5000);
+
+    assertThat(seen.getFirst()).containsExactly("U(question)", "AI(answer)");
+  }
+
+  /**
+   * One lock: threads adding, reading and adding back what they read on one conversation store each
+   * new message exactly once. Without the session's lock around each operation the views'
+   * bookkeeping races, and objects added back are stored again.
+   */
+  @Test
+  void concurrentReadsAndReaddsStoreEachMessageOnce() throws Exception {
+    var memory = provider(0);
+    var threads = new ArrayList<Thread>();
+    var failures = new CopyOnWriteArrayList<Throwable>();
+    var go = new CountDownLatch(1);
+    for (var t = 0; t < 6; t++) {
+      var n = t;
+      threads.add(
+          Thread.ofPlatform()
+              .start(
+                  () -> {
+                    try {
+                      go.await();
+                      var chat = memory.get(ID);
+                      for (var i = 0; i < 100; i++) {
+                        chat.add(UserMessage.from("t" + n + "-" + i));
+                        chat.messages().forEach(chat::add);
+                      }
+                    } catch (Throwable failure) {
+                      failures.add(failure);
+                    }
+                  }));
+    }
+    go.countDown();
+    for (var thread : threads) {
+      thread.join(60_000);
+    }
+
+    assertThat(failures).isEmpty();
+    assertThat(lines()).hasSize(6 * 100).doesNotHaveDuplicates();
+  }
+
+  /**
+   * N8: a 4 MB image is kept as a session attachment, so 60 appends after it do not rewrite it (the
+   * session's own data stays small) and stay fast; it counts toward the view's budget, so it leaves
+   * the view; it is rebuilt whole while in view; and it is deleted with the session.
+   */
+  @Test
+  void aLargeImageIsKeptOutOfLineBudgetedAndErased() throws Exception {
+    var random = new java.util.Random(1);
+    var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    var data = new StringBuilder(4_000_000);
+    for (var i = 0; i < 4_000_000; i++) {
+      data.append(alphabet.charAt(random.nextInt(64)));
+    }
+    var base64 = data.toString();
+    var memory = provider(0);
+    var chat = memory.get(ID);
+    chat.add(
+        UserMessage.from(
+            TextContent.from("what is this?"), ImageContent.from(base64, "image/png")));
+    var first = chat.messages();
+    assertThat(first).hasSize(1);
+    var rebuilt = (ImageContent) ((UserMessage) first.getFirst()).contents().get(1);
+    assertThat(rebuilt.image().base64Data()).isEqualTo(base64);
+    assertThat(memory.oversizedWindows()).isEqualTo(1);
+
+    var started = System.nanoTime();
+    for (var i = 0; i < 30; i++) {
+      chat.add(UserMessage.from("q" + i));
+      chat.add(AiMessage.from("a" + i));
+    }
+    var elapsedMs = (System.nanoTime() - started) / 1_000_000;
+
+    var session = sessions.get(SESSION, clock.instant()).orElseThrow();
+    assertThat(session.data().values().stream().mapToLong(String::length).sum()).isLessThan(1_000);
+    assertThat(elapsedMs).isLessThan(5_000);
+    assertThat(shape(chat.messages())).doesNotContain("U(parts=2)").last().isEqualTo("AI(a29)");
+    var id =
+        java.util.HexFormat.of()
+            .formatHex(
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(base64.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    assertThat(sessions.attachment(SESSION, id)).contains(base64);
+
+    sessions.erase(MemoryScope.of("acme", "jordan"), clock.instant());
+
+    assertThat(sessions.attachment(SESSION, id)).isEmpty();
   }
 
   // --- 4. Views do not outlive their session (V1) ------------------------------------

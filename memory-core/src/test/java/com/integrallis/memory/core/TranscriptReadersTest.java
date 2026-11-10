@@ -82,9 +82,9 @@ class TranscriptReadersTest {
               "isFailed()"),
           "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
           new Reviewed(
-              15,
+              13,
               Kind.SESSION_LIFECYCLE,
-              "append, appendTurn, setSystemMessage, removeTurns and restoreTurn (#349), compaction,"
+              "append, appendTurn and setSystemMessage (#349), compaction,"
                   + " replaceMessages,"
                   + " extraction's commit, marking and settling;"
                   + " extraction is offered unpersistedMessages(), which excludes failed turns",
@@ -107,6 +107,15 @@ class TranscriptReadersTest {
               Kind.NOT_A_TRANSCRIPT,
               "an HTTP chat request's messages, not working memory",
               "request.messages()"),
+          "memory-langchain4j/src/main/java/com/integrallis/memory/langchain4j/MemoryChatMemory.java",
+          new Reviewed(
+              5,
+              Kind.SESSION_LIFECYCLE,
+              "keeps what was stored for every turn still in the session, failed or hidden, marks"
+                  + " turns hidden (never removes them), copies the session with new data, and"
+                  + " inserts a replacement after the turn it replaces (#349); the view LangChain4j"
+                  + " is shown reads contextMessages()",
+              "memory.contextMessages()"),
           "demos/src/main/java/com/integrallis/memory/demos/WorkbenchScenarios.java",
           new Reviewed(
               1,

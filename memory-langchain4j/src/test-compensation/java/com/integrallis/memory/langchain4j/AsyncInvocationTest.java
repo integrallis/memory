@@ -140,9 +140,7 @@ class AsyncInvocationTest {
   }
 
   private List<String> lines() {
-    return sessions.get(SESSION, clock.instant()).map(s -> s.messages()).orElse(List.of()).stream()
-        .map(m -> m.role() + (m.isFailed() ? " [failed] " : " ") + m.content())
-        .toList();
+    return Lines.of(sessions, SESSION, clock.instant());
   }
 
   private static final class Blocking implements ChatModel {
@@ -247,7 +245,7 @@ class AsyncInvocationTest {
    * C4: asynchronous invocation A's guardrail rejects its answer and removes it, through the
    * memory's asynchronous methods on the provider's executor; invocation B (synchronous, one tool
    * round) runs whole between two of those executor hops. B's question, tool round and answer stay,
-   * nothing is stored twice, and only A's rejected answer goes.
+   * nothing is stored twice, and only A's rejected answer is hidden; nothing is removed.
    */
   @Test
   void anAsynchronousRemovalAroundAnotherInvocationRemovesOnlyItsAnswer() throws Exception {
@@ -296,7 +294,7 @@ class AsyncInvocationTest {
                             ToolExecutionRequest.builder()
                                 .id("b-1")
                                 .name("weather")
-                                .arguments("{}")
+                                .arguments("{\"city\":\"Lisbon\",\"days\":3}")
                                 .build()))
                     .build()
                 : ChatResponse.builder().aiMessage(AiMessage.from("B fine")).build();
@@ -345,6 +343,8 @@ class AsyncInvocationTest {
             // An asynchronous invocation's failure is not marked (its turns are added off the
             // calling thread, so none is its own); the listener counts it instead.
             "USER question A",
+            // The rejected answer is hidden from every later view, never removed.
+            "ASSISTANT [hidden] BAD for A",
             "USER question B",
             "ASSISTANT ",
             "TOOL weather: sunny",

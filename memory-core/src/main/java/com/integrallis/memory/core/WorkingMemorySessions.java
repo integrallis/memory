@@ -108,6 +108,12 @@ public final class WorkingMemorySessions {
    */
   private static final String SETTLED_KIND = "wm-settled";
 
+  /**
+   * Kind of a session's attachment entries (#349): large values kept out of the session's own
+   * document, keyed by session and content hash, deleted with the session.
+   */
+  private static final String ATTACHMENT_KIND = "wm-attachment";
+
   /** How many locks the sessions share; two sessions on one stripe wait for each other. */
   private static final int STRIPES = 64;
 
@@ -528,69 +534,6 @@ public final class WorkingMemorySessions {
         memory.ttl(),
         memory.createdAt(),
         memory.lastAccessedAt());
-  }
-
-  /**
-   * Removes these exact turns (#349), each found by {@link MemoryMessage#isSameTurnAs}, and answers
-   * them as they were stored when removed. Nothing else changes: other turns, the staging area, the
-   * summary and the data stay, and nothing is reported as discarded. A framework's chat memory uses
-   * it to take turns out of what it shows, and {@link #restoreTurn} to put one back.
-   */
-  public List<MemoryMessage> removeTurns(
-      MemoryScope session, List<MemoryMessage> turns, Instant now) {
-    Objects.requireNonNull(turns, "turns");
-    return serialized(
-        session,
-        () -> {
-          var current = get(session, now).orElse(null);
-          if (current == null || turns.isEmpty()) {
-            return List.<MemoryMessage>of();
-          }
-          var kept = new ArrayList<MemoryMessage>();
-          var removed = new ArrayList<MemoryMessage>();
-          for (var stored : current.messages()) {
-            if (turns.stream().anyMatch(stored::isSameTurnAs)) {
-              removed.add(stored);
-            } else {
-              kept.add(stored);
-            }
-          }
-          if (!removed.isEmpty()) {
-            write(current.withMessages(kept).touched(now));
-          }
-          return List.copyOf(removed);
-        });
-  }
-
-  /**
-   * Puts back a turn {@link #removeTurns} answered, as it was stored, in its place by time (after a
-   * leading system message). A turn already in the session is left as it is.
-   *
-   * @return whether the turn was put back
-   */
-  public boolean restoreTurn(MemoryScope session, MemoryMessage turn, Instant now) {
-    Objects.requireNonNull(turn, "turn");
-    return serialized(
-        session,
-        () -> {
-          var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
-          var turns = new ArrayList<>(current.messages());
-          if (turns.stream().anyMatch(turn::isSameTurnAs)) {
-            return false;
-          }
-          var at = turns.size();
-          for (var i = 0; i < turns.size(); i++) {
-            var other = turns.get(i);
-            if (other.role() != MemoryMessage.Role.SYSTEM
-                && other.createdAt().isAfter(turn.createdAt())) {
-              at = i;
-              break;
-            }
-          }
-          turns.add(at, turn);
-          write(current.withMessages(turns).touched(now));
-          return true;
-        });
   }
 
   /**
@@ -1226,6 +1169,11 @@ public final class WorkingMemorySessions {
               stagedCount += erased;
             }
           }
+          // Attachments of sessions whose entry was already gone go with the segment too.
+          for (var key :
+              documents.keysWithPrefix(ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP)) {
+            documents.delete(key);
+          }
           var settledPrefix = SETTLED_KIND + SEP + segment.segmentKey() + SEP;
           for (var key : documents.keysWithPrefix(settledPrefix)) {
             var sessionKey = segmentPrefix(segment) + key.substring(settledPrefix.length());
@@ -1348,7 +1296,11 @@ public final class WorkingMemorySessions {
   private void discard(
       MemoryScope session, Discard reason, List<MemoryRecord> dropped, String why, Instant now) {
     if (reason != Discard.OVERWRITTEN && reason != Discard.FAILED_TURN) {
-      // The session itself is gone (cleared, expired, erased, or a task's scope ended).
+      // The session itself is gone (cleared, expired, erased, or a task's scope ended): so are its
+      // attachments.
+      for (var key : documents.keysWithPrefix(attachmentPrefix(session))) {
+        documents.delete(key);
+      }
       for (var gone : sessionGone) {
         announce(
             () -> {
@@ -1724,5 +1676,54 @@ public final class WorkingMemorySessions {
 
   private static String segmentPrefix(MemoryScope scope) {
     return KEY_KIND + SEP + scope.segmentKey() + SEP;
+  }
+
+  private static String attachmentPrefix(MemoryScope session) {
+    keyOf(session); // the same requirement: a session id
+    return ATTACHMENT_KIND
+        + SEP
+        + session.segmentKey()
+        + SEP
+        + session.sessionId().orElseThrow()
+        + SEP;
+  }
+
+  /**
+   * Keeps {@code content} as an attachment of {@code session}, out of the session's own document,
+   * and answers its id: the SHA-256 of the content, so the same content is kept once (#349). A
+   * framework adapter keeps large message parts (an image's base64 data) here, so appending a turn
+   * does not rewrite them. Attachments are deleted with their session, whether it is cleared,
+   * expires, is erased with its segment or ends with a task; until then an attachment no turn
+   * refers to any more stays.
+   */
+  public String putAttachment(MemoryScope session, String content) {
+    Objects.requireNonNull(content, "content");
+    String id;
+    try {
+      var digest =
+          java.security.MessageDigest.getInstance("SHA-256")
+              .digest(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      id = java.util.HexFormat.of().formatHex(digest);
+    } catch (java.security.NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+    var key = attachmentPrefix(session) + id;
+    serialized(
+        session,
+        () -> {
+          if (!documents.contains(key)) {
+            documents.put(key, content);
+          }
+          return null;
+        });
+    return id;
+  }
+
+  /**
+   * The attachment {@link #putAttachment} kept for {@code session} as {@code id}, if it still is.
+   */
+  public Optional<String> attachment(MemoryScope session, String id) {
+    Objects.requireNonNull(id, "id");
+    return documents.get(attachmentPrefix(session) + id);
   }
 }

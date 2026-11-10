@@ -17,13 +17,17 @@ package com.integrallis.memory.langchain4j;
 
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
+import dev.langchain4j.data.message.ChatMessage;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -65,8 +69,18 @@ import java.util.concurrent.atomic.AtomicLong;
  * AsyncServices}), so its question is claimed by no invocation and its failure is not marked, until
  * LangChain4j names the invocation to the chat memory (langchain4j/langchain4j#7047).
  *
+ * <p><b>A clear within an invocation.</b> LangChain4j's output guardrail removes a message by
+ * reading {@code messages()}, calling {@code clear()} and adding back what it keeps, all on the
+ * invocation's thread. The invocation records the view it last read ({@link #viewed}); its {@code
+ * clear()} records "this invocation cleared that view" and changes nothing stored ({@link
+ * #openClear}); objects of that view added back are kept ({@link #readd}). At the invocation's
+ * outcome, reported by its id, the view's turns that were not added back are answered for hiding
+ * ({@link Settled#hide()}). Nothing is removed or hidden in between, so a concurrent invocation on
+ * the same conversation is never affected by a clear in progress.
+ *
  * <p>Bounded: at most {@value #LIMIT} invocations are tracked; one more forgets the oldest, and
- * {@link #forgotten()} counts it.
+ * {@link #forgotten()} counts it. The monitor of this object is a leaf: nothing is called while
+ * holding it.
  */
 final class InvocationTurns {
 
@@ -83,6 +97,17 @@ final class InvocationTurns {
     final List<MemoryMessage> added = new ArrayList<>();
     boolean refused;
     MemoryMessage turn;
+
+    /** The view this invocation last read of its conversation. */
+    ChatView.View lastView;
+
+    /** The view this invocation cleared, whose objects added back are kept; null when none. */
+    ChatView.View cleared;
+
+    final Set<ChatMessage> readded = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /** Turns of an earlier clear of this invocation that were not added back. */
+    final List<MemoryMessage> toHide = new ArrayList<>();
 
     Entry(UUID id, MemoryScope scope, String question, boolean onThread, Thread thread) {
       this.id = id;
@@ -109,9 +134,10 @@ final class InvocationTurns {
       boolean refused,
       boolean onThread,
       MemoryMessage turn,
-      List<MemoryMessage> added) {
+      List<MemoryMessage> added,
+      List<MemoryMessage> hide) {
     static Settled unknown() {
-      return new Settled(false, null, null, false, false, null, List.of());
+      return new Settled(false, null, null, false, false, null, List.of(), List.of());
     }
 
     boolean claimed() {
@@ -247,7 +273,106 @@ final class InvocationTurns {
         entry.refused,
         entry.onThread,
         entry.turn,
-        List.copyOf(entry.added));
+        List.copyOf(entry.added),
+        pendingHide(entry));
+  }
+
+  // --- Views and clears within an invocation --------------------------------------
+
+  /** The innermost invocation on this thread when it is on {@code scope}; else null. */
+  synchronized Entry innermost(MemoryScope scope) {
+    var stack = stacks.get(Thread.currentThread());
+    if (stack == null || stack.isEmpty()) {
+      return null;
+    }
+    var top = stack.peekLast();
+    return top.scope.equals(scope) ? top : null;
+  }
+
+  /** The invocation read {@code view}. */
+  synchronized void viewed(Entry entry, ChatView.View view) {
+    entry.lastView = view;
+  }
+
+  /** The view the invocation last read, or null. */
+  synchronized ChatView.View lastView(Entry entry) {
+    return entry.lastView;
+  }
+
+  /**
+   * The invocation cleared the view it last read: records it, stores nothing. Answers false when it
+   * has read none, which the caller treats as a clear with no invocation.
+   */
+  synchronized boolean openClear(Entry entry) {
+    if (entry.lastView == null) {
+      return false;
+    }
+    if (entry.cleared != null) {
+      entry.toHide.addAll(notReadded(entry));
+    }
+    entry.cleared = entry.lastView;
+    entry.readded.clear();
+    return true;
+  }
+
+  /** An object of the cleared view was added back: kept. Answers whether it was one. */
+  synchronized boolean readd(Entry entry, ChatMessage message) {
+    if (entry.cleared != null && entry.cleared.holds(message)) {
+      entry.readded.add(message);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * A copy of an object of the cleared view (equal, not the same) was added back, as a wrapper that
+   * copies messages does: answers the object it copies, counted as added back; null when it copies
+   * none. Equality is used only here, inside the invocation's own clear and re-add.
+   */
+  synchronized ChatMessage readdCopy(Entry entry, ChatMessage copy) {
+    if (entry.cleared == null) {
+      return null;
+    }
+    for (var message : entry.cleared.messages) {
+      if (!entry.readded.contains(message) && message.equals(copy)) {
+        entry.readded.add(message);
+        return message;
+      }
+    }
+    return null;
+  }
+
+  /** The turns the invocation's clears took out of its view so far, hidden at its outcome. */
+  synchronized List<MemoryMessage> pendingHide(Entry entry) {
+    var hide = new ArrayList<>(entry.toHide);
+    hide.addAll(notReadded(entry));
+    return List.copyOf(hide);
+  }
+
+  private static List<MemoryMessage> notReadded(Entry entry) {
+    if (entry.cleared == null) {
+      return List.of();
+    }
+    var out = new ArrayList<MemoryMessage>();
+    for (var message : entry.cleared.messages) {
+      var turn = entry.cleared.turns.get(message);
+      if (turn != null
+          && turn.role() != MemoryMessage.Role.SYSTEM
+          && !entry.readded.contains(message)) {
+        out.add(turn);
+      }
+    }
+    return out;
+  }
+
+  /** Whether an invocation on {@code scope} is running: its views are then pinned. */
+  synchronized boolean hasRunning(MemoryScope scope) {
+    for (var entry : tracked.values()) {
+      if (entry.scope.equals(scope)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private void unstack(Entry entry) {

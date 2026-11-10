@@ -183,6 +183,9 @@ public final class ConversationCaptureListener {
   /** Built on a {@link MemoryChatMemoryProvider} (#349): its invocations' turns, or null. */
   private final InvocationTurns turns;
 
+  /** The provider this listener is built on (#349), or null. */
+  private final MemoryChatMemoryProvider memory;
+
   private ConversationCaptureListener(Builder builder) {
     if (builder.memory != null) {
       if (builder.sessions != null || builder.scopes != null) {
@@ -193,10 +196,12 @@ public final class ConversationCaptureListener {
       this.sessions = builder.memory.sessions();
       this.scopes = builder.memory.scopes();
       this.turns = builder.memory.turns();
+      this.memory = builder.memory;
     } else {
       this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
       this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
       this.turns = null;
+      this.memory = null;
     }
     this.clock = Objects.requireNonNull(builder.clock, "clock");
     this.executor = Objects.requireNonNull(builder.executor, "executor");
@@ -528,6 +533,15 @@ public final class ConversationCaptureListener {
       InvocationTurns.Settled settled, AiServiceEvent event, boolean completed, Instant now) {
     if (!settled.known()) {
       return false;
+    }
+    if (!settled.hide().isEmpty()) {
+      // The invocation cleared its view: what it did not add back is hidden now, at its outcome,
+      // and not before, so no concurrent invocation saw the conversation without it.
+      try {
+        MemoryChatMemory.hide(memory, settled.scope(), settled.hide(), now);
+      } catch (RuntimeException failure) {
+        failed(failure);
+      }
     }
     if (settled.claimed()) {
       if (!completed) {

@@ -471,4 +471,37 @@ class StagedDiscardJournalTest {
     sessions.erase(SEGMENT, later);
     assertThat(gone).contains(erased).doesNotHaveDuplicates();
   }
+
+  /**
+   * #349: a session's attachments are kept once per content and leave with it, deleted, expired or
+   * erased; another session's stay until it leaves.
+   */
+  @Test
+  void attachmentsLeaveWithTheirSession() {
+    var deleted = SEGMENT.withSession("deleted");
+    var expired = SEGMENT.withSession("expired");
+    var erased = SEGMENT.withSession("erased");
+    var other = MemoryScope.of("acme", "riley").withSession("kept");
+    for (var session : List.of(deleted, expired, erased, other)) {
+      sessions.save(bare(session));
+    }
+    var id = sessions.putAttachment(deleted, "big data");
+    assertThat(sessions.putAttachment(deleted, "big data")).isEqualTo(id);
+    for (var session : List.of(expired, erased, other)) {
+      assertThat(sessions.putAttachment(session, "big data")).isEqualTo(id);
+    }
+
+    sessions.delete(deleted, T0);
+    assertThat(sessions.attachment(deleted, id)).isEmpty();
+    assertThat(sessions.attachment(expired, id)).contains("big data");
+
+    var later = T0.plusSeconds(1);
+    clock.set(later);
+    sessions.get(expired, later);
+    assertThat(sessions.attachment(expired, id)).isEmpty();
+
+    sessions.erase(SEGMENT, later);
+    assertThat(sessions.attachment(erased, id)).isEmpty();
+    assertThat(sessions.attachment(other, id)).contains("big data");
+  }
 }

@@ -45,7 +45,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * #349, review of #359: LangChain4j (1.17.0+) rewrites a compensated tool's result with {@code set}
@@ -98,6 +97,9 @@ class ToolCompensationTest {
     String chat(@MemoryId String conversation, @dev.langchain4j.service.UserMessage String text);
   }
 
+  /** Realistic tool arguments, which must come back as they were given. */
+  private static final String ARGUMENTS = "{\"flight\":\"TP1351\",\"seat\":\"12A\",\"bags\":[1,2]}";
+
   private static final class Scripted implements ChatModel {
     final Deque<Function<ChatRequest, ChatResponse>> steps = new ArrayDeque<>();
     final List<ChatRequest> requests = new CopyOnWriteArrayList<>();
@@ -121,7 +123,11 @@ class ToolCompensationTest {
               ChatResponse.builder()
                   .aiMessage(
                       AiMessage.from(
-                          ToolExecutionRequest.builder().id(id).name(name).arguments("{}").build()))
+                          ToolExecutionRequest.builder()
+                              .id(id)
+                              .name(name)
+                              .arguments(ARGUMENTS)
+                              .build()))
                   .build());
       return this;
     }
@@ -150,14 +156,58 @@ class ToolCompensationTest {
   }
 
   private List<String> lines() {
-    return sessions.get(SESSION, clock.instant()).map(s -> s.messages()).orElse(List.of()).stream()
-        .map(m -> m.role() + (m.isFailed() ? " [failed] " : " ") + m.content())
-        .toList();
+    return Lines.of(sessions, SESSION, clock.instant());
   }
 
+  /**
+   * A provider that hands out this library's memory unchanged, except that {@code set} first reads
+   * more conversations than the provider keeps views of: the invocation's view must stay pinned.
+   */
+  private static dev.langchain4j.memory.chat.ChatMemoryProvider evictingBeforeSet(
+      MemoryChatMemoryProvider memory) {
+    return id -> {
+      var inner = (MemoryChatMemory) memory.get(id);
+      return new dev.langchain4j.memory.ChatMemory() {
+        @Override
+        public Object id() {
+          return inner.id();
+        }
+
+        @Override
+        public void add(dev.langchain4j.data.message.ChatMessage message) {
+          inner.add(message);
+        }
+
+        @Override
+        public List<dev.langchain4j.data.message.ChatMessage> messages() {
+          return inner.messages();
+        }
+
+        @Override
+        public void clear() {
+          inner.clear();
+        }
+
+        @Override
+        public void set(Iterable<dev.langchain4j.data.message.ChatMessage> messages) {
+          for (var i = 0; i < MemoryChatMemoryProvider.CONVERSATIONS + 6; i++) {
+            memory.get("acme/jordan/other" + i).messages();
+          }
+          inner.set(messages);
+        }
+      };
+    };
+  }
+
+  /**
+   * The compensated result is rewritten within the view, and the failed invocation's every turn is
+   * marked; with and without a message limit, and (N6) with more conversations read between the
+   * view and the {@code set} than the provider keeps views of.
+   */
   @ParameterizedTest
-  @ValueSource(ints = {0, 4})
-  void aCompensatedToolIsRewrittenWithinTheViewAndTheFailedInvocationIsMarked(int maxMessages) {
+  @org.junit.jupiter.params.provider.CsvSource({"0, false", "4, false", "0, true"})
+  void aCompensatedToolIsRewrittenWithinTheViewAndTheFailedInvocationIsMarked(
+      int maxMessages, boolean evicting) {
     var builder =
         MemoryChatMemoryProvider.builder()
             .sessions(sessions)
@@ -185,7 +235,7 @@ class ToolCompensationTest {
     var assistant =
         AiServices.builder(Assistant.class)
             .chatModel(model)
-            .chatMemoryProvider(memory)
+            .chatMemoryProvider(evicting ? evictingBeforeSet(memory) : memory)
             .tools(new Travel())
             .compensateOnToolErrors(true)
             .registerListeners(capture.listeners())
@@ -206,6 +256,19 @@ class ToolCompensationTest {
             "USER yes", "ASSISTANT ok", "USER q2", "ASSISTANT a2", "USER q3", "ASSISTANT a3");
     assertThat(lines.subList(6, lines.size())).allMatch(line -> line.contains(" [failed] "));
     assertThat(lines.get(6)).isEqualTo("USER [failed] yes");
-    assertThat(lines.get(8)).startsWith("TOOL [failed] book: ").contains("rolled back");
+    // The compensated result is hidden, not removed, and its rollback follows it.
+    assertThat(lines.get(8)).isEqualTo("TOOL [failed] [hidden] book: booked");
+    assertThat(lines.get(9)).startsWith("TOOL [failed] book: ").contains("rolled back");
+    // The tool request reached the model with its arguments as given.
+    assertThat(model.requests.getLast().messages())
+        .anySatisfy(
+            message ->
+                assertThat(message)
+                    .isInstanceOfSatisfying(
+                        AiMessage.class,
+                        ai ->
+                            assertThat(ai.toolExecutionRequests())
+                                .extracting(ToolExecutionRequest::arguments)
+                                .contains(ARGUMENTS)));
   }
 }

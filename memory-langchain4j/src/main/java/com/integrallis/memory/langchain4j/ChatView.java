@@ -19,40 +19,37 @@ import com.integrallis.memory.api.model.MemoryMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Set;
 
 /**
- * One conversation's views, as {@link MemoryChatMemory#messages()} handed them out (#349).
+ * One conversation's recent views, as {@link MemoryChatMemory#messages()} handed them out, and the
+ * message objects its adds stored (#349).
  *
  * <p>LangChain4j treats what {@code ChatMemory.messages()} returns as the whole conversation: an
  * output guardrail that removes a message reads {@code messages()}, calls {@code clear()} and adds
  * the rest back ({@code OutputGuardrailExecutor.java} 1.17.2 {@code :121-132}, 1.23.0 {@code
- * :230-241}); a compensated tool rewrites memory with {@code set} on a copy of {@code messages()}
- * ({@code ToolService.java} 1.17.2 {@code :682-700}, 1.23.0 {@code :1594}). Several invocations may
- * read a conversation at once, so a view belongs to the read that made it, not to the conversation:
- * every call hands out new message objects, each belonging to exactly one view, and an operation is
- * resolved against the view that issued the objects it is given.
+ * :229-240}); a compensated tool rewrites memory with {@code set} on a copy of {@code messages()}
+ * ({@code ToolService.java} 1.17.2 {@code :682-700}, 1.23.0 {@code :1594}). Every call hands out
+ * new message objects, each belonging to exactly one view, so an object added back names its turn,
+ * and {@code set} acts on the view that issued the objects it is given.
  *
- * <p>{@code clear()} cannot name its view, so it is resolved by what is added back: it opens a
- * pending clear; the first object of a view added back names that view; the clear completes at the
- * next read, the next new message, the next {@code set} or {@code clear}, and then removes that
- * view's turns that were not added back, and no others. A clear nothing was added back to is
- * resolved to the view last read on the clearing thread. A turn removed this way is restored, in
- * place, if one of its view's objects is added back later.
- *
- * <p>Hard rules: no operation removes a turn its view did not show; no turn is stored twice; an
- * object already stored is never appended again.
- *
- * <p>Bounded: the newest {@value #KEPT} views, {@value #REMEMBERED} removed turns and {@value
- * #REMEMBERED} stored objects are kept per conversation; the provider bounds the conversations and
- * drops one when its session leaves working memory.
+ * <p><b>Not thread-safe on purpose.</b> Every access happens inside {@code
+ * WorkingMemorySessions.serialized} for the conversation's session: one lock guards the session and
+ * this object, so no second lock can be taken in the other order (an application that nests
+ * chat-memory calls inside {@code serialized} for the same session cannot deadlock against them).
+ * The views a running invocation read are also kept with the invocation ({@link InvocationTurns}),
+ * so they do not depend on this registry's bound.
  */
 final class ChatView {
 
+  /** How many views of a conversation are kept, newest first. */
   static final int KEPT = 16;
+
+  /** How many reading threads' latest views are kept. */
+  static final int READERS = 64;
+
+  /** How many objects stored by adds are remembered. */
   static final int REMEMBERED = 1024;
 
   /** One read: the objects it handed out, and the turn each shows (null for a summary note). */
@@ -61,48 +58,58 @@ final class ChatView {
     final List<ChatMessage> messages = new ArrayList<>();
     final IdentityHashMap<ChatMessage, MemoryMessage> turns = new IdentityHashMap<>();
 
+    /** {@link ChatView#hides()} when this view was registered: none of its turns was hidden. */
+    long hides;
+
     boolean holds(ChatMessage message) {
       return turns.containsKey(message);
     }
   }
 
-  /** An object of a view, and the turn it shows, that an operation takes out. */
-  record Gone(ChatMessage message, MemoryMessage turn) {}
-
-  /** A clear awaiting the objects added back, which name its view. */
-  private static final class Pending {
-    final Thread clearer = Thread.currentThread();
-    View target;
-    final Set<ChatMessage> readded = Collections.newSetFromMap(new IdentityHashMap<>());
-  }
-
-  /** Guarded by {@code this}. */
   private final ArrayDeque<View> views = new ArrayDeque<>();
 
-  private Pending pending;
+  /** Each reading thread's latest view, the {@value #READERS} most recent readers. */
+  private final java.util.LinkedHashMap<Thread, View> lastByReader =
+      new java.util.LinkedHashMap<>(16, 0.75f, true);
 
-  /** Objects whose turns an operation removed, restorable by adding the object back. */
-  private final IdentityHashMap<ChatMessage, MemoryMessage> removed = new IdentityHashMap<>();
+  /** How many times this memory hid turns of the conversation since this object was made. */
+  private long hides;
 
-  private final ArrayDeque<ChatMessage> removedOrder = new ArrayDeque<>();
-
-  /** Objects stored by an add, so adding the same object again stores nothing. */
   private final IdentityHashMap<ChatMessage, MemoryMessage> stored = new IdentityHashMap<>();
-
   private final ArrayDeque<ChatMessage> storedOrder = new ArrayDeque<>();
 
   /** Records a view, built in full, as handed out. */
-  synchronized void register(View view) {
+  void register(View view) {
+    view.hides = hides;
     views.addLast(view);
     while (views.size() > KEPT) {
       views.removeFirst();
     }
+    lastByReader.put(view.reader, view);
+    var eldest = lastByReader.keySet().iterator();
+    while (lastByReader.size() > READERS) {
+      eldest.next();
+      eldest.remove();
+    }
   }
 
-  /** The view that issued {@code message}, or null. */
-  synchronized View viewOf(ChatMessage message) {
+  /**
+   * The kept view that issued {@code message}, or null: the newest {@value #KEPT} views, and each
+   * reading thread's own latest view however many others read since, so a thread adding back what
+   * it just read never stores it twice.
+   */
+  View viewOf(ChatMessage message) {
+    var mine = lastByReader.get(Thread.currentThread());
+    if (mine != null && mine.holds(message)) {
+      return mine;
+    }
     for (var it = views.descendingIterator(); it.hasNext(); ) {
       var view = it.next();
+      if (view.holds(message)) {
+        return view;
+      }
+    }
+    for (var view : lastByReader.values()) {
       if (view.holds(message)) {
         return view;
       }
@@ -110,131 +117,33 @@ final class ChatView {
     return null;
   }
 
-  /** The view last read on this thread, or null. */
-  synchronized View lastReadHere() {
-    var here = Thread.currentThread();
-    for (var it = views.descendingIterator(); it.hasNext(); ) {
-      var view = it.next();
-      if (view.reader == here) {
-        return view;
-      }
+  /** Turns of the conversation were hidden: a view registered before may show one of them. */
+  void hid() {
+    hides++;
+  }
+
+  /** How many times turns of the conversation were hidden. */
+  long hides() {
+    return hides;
+  }
+
+  /** How many views are kept now. */
+  int size() {
+    return views.size();
+  }
+
+  /** Remembers that an add stored {@code message} as {@code turn}. */
+  void stored(ChatMessage message, MemoryMessage turn) {
+    if (stored.put(message, turn) == null) {
+      storedOrder.addLast(message);
     }
-    return null;
-  }
-
-  synchronized void stored(ChatMessage message, MemoryMessage turn) {
-    remember(stored, storedOrder, message, turn);
-  }
-
-  synchronized boolean alreadyStored(ChatMessage message) {
-    return stored.containsKey(message);
-  }
-
-  synchronized MemoryMessage takeRemoved(ChatMessage message) {
-    return removed.remove(message);
-  }
-
-  synchronized void removed(ChatMessage message, MemoryMessage turn) {
-    remember(removed, removedOrder, message, turn);
-  }
-
-  private static void remember(
-      IdentityHashMap<ChatMessage, MemoryMessage> map,
-      ArrayDeque<ChatMessage> order,
-      ChatMessage message,
-      MemoryMessage turn) {
-    if (map.put(message, turn) == null) {
-      order.addLast(message);
-    }
-    while (order.size() > REMEMBERED) {
-      map.remove(order.removeFirst());
+    while (storedOrder.size() > REMEMBERED) {
+      stored.remove(storedOrder.removeFirst());
     }
   }
 
-  // --- The pending clear -------------------------------------------------------
-
-  /** Opens a pending clear; complete any pending one first. */
-  synchronized void openClear() {
-    pending = new Pending();
-  }
-
-  synchronized boolean clearPending() {
-    return pending != null;
-  }
-
-  /**
-   * An object of {@code view} was added back while a clear is pending: the first names the view.
-   * Answers whether it counts toward the pending clear.
-   */
-  synchronized boolean readded(View view, ChatMessage message) {
-    if (pending == null) {
-      return false;
-    }
-    if (pending.target == null) {
-      pending.target = view;
-    }
-    if (pending.target == view) {
-      pending.readded.add(message);
-      return true;
-    }
-    return false;
-  }
-
-  /**
-   * A copy of an object of the pending clear's view (equal, not the same object) was added back, as
-   * a wrapper that copies messages does: answers the object it copies, counted as added back; null
-   * when it copies none.
-   */
-  synchronized ChatMessage readdedCopy(ChatMessage copy) {
-    if (pending == null) {
-      return null;
-    }
-    var view = pending.target != null ? pending.target : lastReadOn(pending.clearer);
-    if (view == null) {
-      return null;
-    }
-    for (var message : view.messages) {
-      var turn = view.turns.get(message);
-      if (turn != null && !pending.readded.contains(message) && message.equals(copy)) {
-        pending.target = view;
-        pending.readded.add(message);
-        return message;
-      }
-    }
-    return null;
-  }
-
-  private View lastReadOn(Thread thread) {
-    for (var it = views.descendingIterator(); it.hasNext(); ) {
-      var view = it.next();
-      if (view.reader == thread) {
-        return view;
-      }
-    }
-    return null;
-  }
-
-  /**
-   * Completes the pending clear, if any: answers the objects of its view, with their turns, that
-   * were not added back, which the caller removes; the clear is closed.
-   */
-  synchronized List<Gone> completeClear() {
-    if (pending == null) {
-      return List.of();
-    }
-    var view = pending.target != null ? pending.target : lastReadOn(pending.clearer);
-    var readded = pending.readded;
-    pending = null;
-    if (view == null) {
-      return List.of();
-    }
-    var gone = new ArrayList<Gone>();
-    for (var message : view.messages) {
-      var turn = view.turns.get(message);
-      if (turn != null && turn.role() != MemoryMessage.Role.SYSTEM && !readded.contains(message)) {
-        gone.add(new Gone(message, turn));
-      }
-    }
-    return gone;
+  /** The turn an add stored {@code message} as, or null. */
+  MemoryMessage storedAs(ChatMessage message) {
+    return stored.get(message);
   }
 }
