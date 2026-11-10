@@ -240,6 +240,8 @@ public final class DreamCadence implements AutoCloseable {
                   // Not closed here: this runs holding the map's lock, and closing takes the
                   // store's write lock, which acceptance holds while it discards from this map.
                   droppedProposals.add(eldest.getValue());
+                  // Evicted with it, so the epochs map is bounded by RETAINED too (#317).
+                  proposalEpochs.remove(eldest.getKey());
                 }
                 return drop;
               }
@@ -499,6 +501,11 @@ public final class DreamCadence implements AutoCloseable {
     return dropped.get();
   }
 
+  /** How many proposal epochs are held (#317): bounded by {@link #RETAINED} like the proposals. */
+  int epochsHeld() {
+    return proposalEpochs.size();
+  }
+
   /** Stops the schedule's ticker, if one was started. */
   @Override
   public void close() {
@@ -539,18 +546,40 @@ public final class DreamCadence implements AutoCloseable {
     }
   }
 
+  /** How often a run is redone from fresh reads when an erasure lands while it reads (#317). */
+  static final int STALE_RETRIES = 3;
+
   private ProposedGeneration run(Cause cause, MemoryScope segment) {
-    // The erasure epoch the run reads under, captured before it reads (#317): the proposal is
-    // stamped with it, so an erasure that lands while the run is reading leaves the proposal below
-    // the segment's epoch, hidden and then discarded, however late it is kept.
+    for (int attempt = 1; ; attempt++) {
+      try {
+        return runOnce(cause, segment);
+      } catch (MemoryStore.StaleErasureEpochException erased) {
+        // The run read data an erasure then removed (#317, #340): its proposal is never queued or
+        // held. Redone from fresh reads, which no longer see the erased data.
+        if (attempt == STALE_RETRIES) {
+          throw erased;
+        }
+      }
+    }
+  }
+
+  /** The erasure epoch the proposal {@code id} was dreamed under, while it is kept (#317). */
+  public java.util.OptionalLong epochOf(String id) {
+    Objects.requireNonNull(id, "id");
+    var epoch = proposalEpochs.get(id);
+    return epoch == null ? java.util.OptionalLong.empty() : java.util.OptionalLong.of(epoch);
+  }
+
+  private ProposedGeneration runOnce(Cause cause, MemoryScope segment) {
+    // The erasure epoch the run reads under, captured before it reads (#317, #340): queueing the
+    // proposal is refused if an erasure ran since, and acceptance checks it again.
     var epoch = store.erasureEpoch(segment);
     var generation = Generation.of(store, segment);
     var proposal = dream.propose(segment, generation, transcripts.transcripts(segment));
     var id = proposal.id();
     if (!proposal.isIdentity()) {
       // Queued before it is held, so a reviewer never finds a held proposal missing its item.
-      // Stamped with the run's epoch, not the one current when it is queued: an erasure that
-      // landed while the run read leaves the item below the segment's epoch, hidden and erased.
+      // Refused (StaleErasureEpochException) if an erasure ran since the run captured its epoch.
       store.queueProposal(
           segment, id, actsOn(proposal), evidenceOf(proposal), proposal.proposedAt(), epoch);
     }

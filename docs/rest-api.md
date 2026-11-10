@@ -235,8 +235,13 @@ lines, one lookup per item. So from the write-ahead step on, nothing the erasure
 and no consolidation, trunk, dream run, re-key, revert, supersession, decision or inferred record can
 be computed from it, in the `alsoErase` window or while an erasure is `BEGUN`
 (`ErasureWindowDerivationTest`). A derived record is also stamped with the lowest epoch of its
-sources (`derivedFrom`, `rekeyedFrom`; a source no longer stored counts as 0), and a journal line
-with the epoch of the record it names, written under the write lock. The erasure itself never reads
+sources (`derivedFrom`, `rekeyedFrom`; a source that is not a stored record, such as a ticket id,
+counts as the current epoch), and a journal line with the epoch of the record it names, written
+under the write lock. A derivation that read its sources before an erasure and writes after it is
+refused: every derived write captures the segment's erasure epoch before it reads and the store
+refuses the write if the epoch moved (`StaleErasureEpochException`), and each purge pass re-runs
+the stamp-filtered deletion for its pending erasures' segments before compacting. A CLI read (no
+store lock) never resumes erasures or runs a pass. The erasure itself never reads
 or scans the journal however large it is; the purge pass removes the lines and counts them on the
 certificate. A roll-forward runs per segment,
 under that segment's exclusion and in the background, so erasures of other segments never wait for

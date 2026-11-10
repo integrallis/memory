@@ -799,6 +799,17 @@ public final class MemoryStore implements AutoCloseable {
     }
   }
 
+  /**
+   * The segment key at the front of {@code rest} ({@code <tenant>SEP<scope>SEP<id>}): up to the
+   * second separator, parsed from the front so nothing in the id can move it (#317). Null when
+   * there is no id part.
+   */
+  static String segmentKeyOf(String rest) {
+    var first = rest.indexOf(KEY_SEPARATOR);
+    var second = first < 0 ? -1 : rest.indexOf(KEY_SEPARATOR, first + 1);
+    return second < 0 ? null : rest.substring(0, second);
+  }
+
   /** {@code ~<epoch>~<value>}: the value with the epoch of the segment it is written to. */
   private String stamped(String segmentKey, String value) {
     return stamp(epochOf(segmentKey), value);
@@ -837,8 +848,9 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * The epoch a new record is stamped with (#317): its segment's current epoch, or, for a record
    * derived from others, the lowest epoch among its sources, so anything derived from content below
-   * an erasure's epoch is itself below it, however late it is written. A source no longer stored
-   * was erased, and counts as epoch 0.
+   * an erasure's epoch is itself below it, however late it is written. A source not stored counts
+   * as the current epoch: an external id is a legitimate source, and a derivation that read a
+   * source an erasure then removed is refused at write time by its read epoch.
    */
   private long provenanceEpoch(MemoryRecord record) {
     var segmentKey = record.scope().segmentKey();
@@ -855,7 +867,12 @@ public final class MemoryStore implements AutoCloseable {
     }
     for (var sourceId : sources) {
       var source = rawDocuments.get(prefix + sourceId).orElse(null);
-      epoch = Math.min(epoch, source == null ? 0L : stampOf(source));
+      // A source not stored is not evidence of erasure (#317): an id from outside the store (a
+      // ticket, a document) is a valid source, and a derivation that straddled an erasure is
+      // refused at write time by its read epoch. So it counts as the current epoch.
+      if (source != null) {
+        epoch = Math.min(epoch, stampOf(source));
+      }
     }
     return epoch;
   }
@@ -878,7 +895,7 @@ public final class MemoryStore implements AutoCloseable {
       rawDocuments.put(key, stamp(stampOf(existing), encoded));
       return;
     }
-    var segmentKey = key.substring(REVIEW_KEY_PREFIX.length(), key.lastIndexOf(KEY_SEPARATOR));
+    var segmentKey = segmentKeyOf(key.substring(REVIEW_KEY_PREFIX.length()));
     rawDocuments.put(key, stamped(segmentKey, encoded));
   }
 
@@ -1430,7 +1447,32 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(embedding, "embedding");
     synchronized (writeLock) {
-      requireOwnedSupersessionMarker(record);
+      rememberLocked(record, embedding);
+    }
+  }
+
+  /**
+   * As {@link #remember(MemoryRecord, float[])}, for a record this system derived (#317, #340):
+   * {@code readEpoch} is the segment's erasure epoch the derivation captured with {@link
+   * #erasureEpoch} <em>before</em> it read its sources. If an erasure of the segment ran since, the
+   * derivation read data the erasure removed, and the write is refused with {@link
+   * StaleErasureEpochException}, checked under the write lock, which is where an erasure opens its
+   * epoch. The caller retries from fresh reads (which no longer see the erased data) or drops the
+   * derivation.
+   *
+   * @throws StaleErasureEpochException if the segment was erased since {@code readEpoch}
+   */
+  public void remember(MemoryRecord record, float[] embedding, long readEpoch) {
+    Objects.requireNonNull(record, "record");
+    Objects.requireNonNull(embedding, "embedding");
+    synchronized (writeLock) {
+      requireEpoch(record.scope(), readEpoch);
+      rememberLocked(record, embedding);
+    }
+  }
+
+  private void rememberLocked(MemoryRecord record, float[] embedding) {
+    {
       recordConstruction(record.scope(), record.validity().recordedAt());
       write(record, embedding);
       commitIndexes();
@@ -1472,6 +1514,34 @@ public final class MemoryStore implements AutoCloseable {
       AdmissionSettings settings,
       MemoryGovernor governor,
       Instant now) {
+    return admit(candidate, embedding, settings, governor, now, null);
+  }
+
+  /**
+   * As {@link #admit(MemoryRecord, float[], AdmissionSettings, MemoryGovernor, Instant)}, for a
+   * record this system derived (#317, #340): refused with {@link StaleErasureEpochException}, under
+   * the write lock and before anything is written, if the segment's erasure epoch is no longer
+   * {@code readEpoch}, the epoch the derivation captured before it read its sources.
+   *
+   * @throws StaleErasureEpochException if the segment was erased since {@code readEpoch}
+   */
+  public AdmissionDecision admit(
+      MemoryRecord candidate,
+      float[] embedding,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      long readEpoch) {
+    return admit(candidate, embedding, settings, governor, now, Long.valueOf(readEpoch));
+  }
+
+  private AdmissionDecision admit(
+      MemoryRecord candidate,
+      float[] embedding,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      Long readEpoch) {
     Objects.requireNonNull(candidate, "candidate");
     Objects.requireNonNull(embedding, "embedding");
     Objects.requireNonNull(settings, "settings");
@@ -1492,7 +1562,9 @@ public final class MemoryStore implements AutoCloseable {
     }
     String reasserted = null;
     synchronized (writeLock) {
-      requireOwnedSupersessionMarker(candidate);
+      if (readEpoch != null) {
+        requireEpoch(candidate.scope(), readEpoch);
+      }
       recordConstruction(candidate.scope(), now);
       decision = decide(candidate, embedding, settings, policy, now);
       // Read under the lock, so the closed reading named is the one this decision saw; and only
@@ -1979,8 +2051,10 @@ public final class MemoryStore implements AutoCloseable {
       proposePredicateConsolidation(
           MemoryScope scope, PredicateEquivalence signal, String signalLabel) {
     Objects.requireNonNull(scope, "scope");
+    // Captured before the read (#317, #340): applying refuses the plan if the segment is erased.
+    var readEpoch = erasureEpoch(scope);
     return com.integrallis.memory.core.consolidation.PredicateConsolidation.plan(
-        scope, segmentRecords(scope), signal, signalLabel, this::isMultiValuedRelation);
+        scope, segmentRecords(scope), signal, signalLabel, this::isMultiValuedRelation, readEpoch);
   }
 
   /**
@@ -2019,6 +2093,8 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(now, "now");
     var scope = plan.scope();
     synchronized (writeLock) {
+      // The plan was computed from reads made under its epoch (#317, #340).
+      requireEpoch(scope, plan.erasureEpoch());
       var records = segmentRecords(scope);
       var fingerprint =
           com.integrallis.memory.core.consolidation.PredicateConsolidation.fingerprint(records);
@@ -3251,14 +3327,21 @@ public final class MemoryStore implements AutoCloseable {
    * the proposal was computed against (making it stale) and leaves a retired record behind on
    * rejection. A proposal is queued whole instead, by {@link #queueProposal}.
    *
+   * <p>The inference read its sources before calling this, so it passes the segment's erasure epoch
+   * it captured before reading them (#317, #340), and an erasure since refuses the write ({@link
+   * StaleErasureEpochException}). The review item is stamped with the record's epoch, so the two
+   * are erased together.
+   *
    * @param candidate the inferred record; it must carry {@code derivedFrom}, within its segment
+   * @param readEpoch {@link #erasureEpoch} of the segment, captured before reading the sources
    * @return the open item
    * @throws IllegalArgumentException if the candidate names no sources
+   * @throws StaleErasureEpochException if the segment was erased since {@code readEpoch}
    * @throws com.integrallis.memory.api.review.ResolutionRefusedException if the scope's policy
    *     refuses its authority (journalled REFUSED)
    */
   public com.integrallis.memory.api.review.ReviewItem queueInferred(
-      MemoryRecord candidate, float[] embedding, Instant now) {
+      MemoryRecord candidate, float[] embedding, Instant now, long readEpoch) {
     Objects.requireNonNull(candidate, "candidate");
     Objects.requireNonNull(embedding, "embedding");
     Objects.requireNonNull(now, "now");
@@ -3290,9 +3373,13 @@ public final class MemoryStore implements AutoCloseable {
             java.util.Optional.empty());
     var held = candidate.withMetadata(REVIEW_KEY, "pending");
     synchronized (writeLock) {
+      requireEpoch(candidate.scope(), readEpoch);
       recordConstruction(candidate.scope(), now);
       write(held, embedding);
-      putReview(reviewKeyOf(candidate.scope(), item.id()), ReviewItemCodec.encode(item));
+      putReviewAt(
+          reviewKeyOf(candidate.scope(), item.id()),
+          ReviewItemCodec.encode(item),
+          provenanceEpoch(held));
       commitIndexes();
       // Journalled under the lock (#317): an erasure raises the segment's epoch under it too, so
       // the line is stamped with the epoch the record was written under, never a later one.
@@ -3324,17 +3411,11 @@ public final class MemoryStore implements AutoCloseable {
    * @param proposalId the proposal's id
    * @param actsOn the records the proposal's changes target, in order, without repeats
    * @param evidence what the proposal would do, for a reviewer scanning the queue
+   * @param epoch the segment's erasure epoch the dream run captured before it read (#317, #340);
+   *     the item is stamped with it
    * @return the open item
-   */
-  public com.integrallis.memory.api.review.ReviewItem queueProposal(
-      MemoryScope segment, String proposalId, List<String> actsOn, String evidence, Instant now) {
-    return queueProposal(segment, proposalId, actsOn, evidence, now, erasureEpoch(segment));
-  }
-
-  /**
-   * As {@link #queueProposal(MemoryScope, String, List, String, Instant)}, with the item stamped
-   * with {@code epoch}, the erasure epoch the dream run read under (#317): an item for a proposal
-   * dreamed from data an erasure then removed is below the erasure's epoch, hidden and erased.
+   * @throws StaleErasureEpochException if the segment was erased since {@code epoch}: the proposal
+   *     was dreamed from data the erasure removed
    */
   public com.integrallis.memory.api.review.ReviewItem queueProposal(
       MemoryScope segment,
@@ -3348,6 +3429,7 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(actsOn, "actsOn");
     Objects.requireNonNull(now, "now");
     synchronized (writeLock) {
+      requireEpoch(segment, epoch);
       var existing = openProposalItem(segment, proposalId);
       if (existing.isPresent()) {
         return existing.get();
@@ -4911,11 +4993,30 @@ public final class MemoryStore implements AutoCloseable {
 
   private void write(MemoryRecord record, float[] embedding) {
     requireWriteLock();
+    requireStorableId(record.id());
     requireDerivationWithinSegment(record);
     putRecord(keyOf(record.scope(), record.id()), record);
     reindexLookups(record);
     index.upsert(record, embedding);
     textIndex.ifPresent(text -> text.index(record));
+  }
+
+  /**
+   * Refuses an id the store cannot key unambiguously (#317): the key separator (U+001F) or any
+   * other control character. A key is {@code <prefix><tenant>SEP<scope>SEP<id>}, so a separator in
+   * the id would make the record's segment, and so its erasure epoch, read wrong.
+   */
+  static void requireStorableId(String id) {
+    for (int i = 0; i < id.length(); i++) {
+      if (Character.isISOControl(id.charAt(i))) {
+        throw new IllegalArgumentException(
+            "a memory id may not contain control characters (U+"
+                + String.format("%04X", (int) id.charAt(i))
+                + " at "
+                + i
+                + "); the key separator is reserved");
+      }
+    }
   }
 
   /**
@@ -5152,8 +5253,7 @@ public final class MemoryStore implements AutoCloseable {
       } else {
         return null;
       }
-      var last = rest.lastIndexOf(KEY_SEPARATOR);
-      return last < 0 ? null : rest.substring(0, last);
+      return segmentKeyOf(rest);
     }
 
     private boolean hidden(String key, String value) {

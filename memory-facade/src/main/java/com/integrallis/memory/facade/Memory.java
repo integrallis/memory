@@ -524,13 +524,16 @@ public final class Memory implements AutoCloseable {
     for (var tier : tiersOf(scope)) {
       tier.onSourcesRetired(ids, now);
     }
+    // Captured before the trunks' claims are read (#317, #340).
+    var readEpoch = engine.erasureEpoch(scope);
     ClaimTrunk.rederiveCiting(
         engine,
         scope,
         ids,
         now,
         MemoryStore.DERIVATION_WRITER,
-        trunk -> secured.admit(who, trunk, embedder::embed, DERIVED_RECORDS, governor, now));
+        trunk ->
+            secured.admit(who, trunk, embedder::embed, DERIVED_RECORDS, governor, now, readEpoch));
   }
 
   /**
@@ -586,11 +589,16 @@ public final class Memory implements AutoCloseable {
     java.util.function.Predicate<MemoryRecord> shared =
         record -> !agentPrivate || record.scope().agentId().isEmpty();
     var written = new java.util.ArrayList<String>();
+    // Captured before the claims are read (#317, #340): a trunk is refused if the segment is
+    // erased while the rebuild runs.
+    var readEpoch = engine.erasureEpoch(scope);
     for (var trunk :
         ClaimTrunk.compact(
             engine, scope, strategy, maxHops, maxClaims, now, shared.and(ClaimTrunk::notRemoved))) {
       var record = ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now);
-      var decision = remember(who, record, DERIVED_RECORDS);
+      var decision =
+          secured.admit(
+              who, record, embedder::embed, DERIVED_RECORDS, governor, clock.instant(), readEpoch);
       written.add(
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
               ? duplicate.existingId()
@@ -1691,14 +1699,24 @@ public final class Memory implements AutoCloseable {
           }
 
           @Override
-          public String admit(MemoryRecord record) {
+          public long erasureEpoch() {
+            return engine.erasureEpoch(scope);
+          }
+
+          @Override
+          public String admit(MemoryRecord record, long readEpoch) {
             // Summaries are this system's derivation (#22): consolidation's authority, always.
             var decision =
-                remember(
+                secured.admit(
                     who,
                     record.withMetadata(
                         com.integrallis.memory.api.provenance.WriteAuthority.KEY,
-                        com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION.name()));
+                        com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION.name()),
+                    embedder::embed,
+                    admission,
+                    governor,
+                    clock.instant(),
+                    readEpoch);
             return switch (decision) {
               case AdmissionDecision.Admitted admitted -> admitted.candidate().id();
               case AdmissionDecision.NearDuplicate near -> near.candidate().id();

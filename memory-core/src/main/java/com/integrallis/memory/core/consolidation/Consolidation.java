@@ -100,10 +100,20 @@ public final class Consolidation {
     java.util.Optional<MemoryRecord> get(String id);
 
     /**
+     * The segment's erasure epoch now (#317, #340): a derivation captures it before it reads its
+     * sources and hands it to {@link #admit}.
+     */
+    long erasureEpoch();
+
+    /**
      * Stores the record and answers with the id that now holds the content — the candidate's own,
      * or an existing record's when the content already lives there. "Already stored" is success.
+     *
+     * @param readEpoch {@link #erasureEpoch()} as captured before the summary's sources were read;
+     *     the write is refused ({@code MemoryStore.StaleErasureEpochException}) if the segment was
+     *     erased since, so a summary never restates what an erasure removed
      */
-    String admit(MemoryRecord record);
+    String admit(MemoryRecord record, long readEpoch);
 
     void invalidate(String id, InvalidationClaim claim);
 
@@ -280,14 +290,20 @@ public final class Consolidation {
           }
 
           @Override
-          public String admit(MemoryRecord record) {
+          public long erasureEpoch() {
+            return store.erasureEpoch(scope);
+          }
+
+          @Override
+          public String admit(MemoryRecord record, long readEpoch) {
             var decision =
                 store.admit(
                     record,
                     embedder.embed(record.content()),
                     AdmissionSettings.defaults(),
                     MemoryGovernor.none(),
-                    record.validity().recordedAt());
+                    record.validity().recordedAt(),
+                    readEpoch);
             return decision instanceof AdmissionDecision.ExactDuplicate duplicate
                 ? duplicate.existingId()
                 : record.id();
@@ -673,6 +689,8 @@ public final class Consolidation {
       List<String> sourceIds,
       String instruction,
       Instant now) {
+    // Captured before the sources are read (#317, #340).
+    var readEpoch = backend.erasureEpoch();
     var texts = new ArrayList<String>(sourceIds.size());
     for (var sourceId : sourceIds) {
       backend.get(sourceId).ifPresent(record -> texts.add(record.content()));
@@ -697,7 +715,8 @@ public final class Consolidation {
     // built from laundered sections would otherwise launder them a second time.
     metadata.put(Trust.TRUST_KEY, weakestSourceTrust(sourceIds).declared());
     try {
-      return backend.admit(MemoryRecord.create(id, scope, typeId, summary, metadata, now));
+      return backend.admit(
+          MemoryRecord.create(id, scope, typeId, summary, metadata, now), readEpoch);
     } catch (IllegalArgumentException maybeTooLong) {
       var message = String.valueOf(maybeTooLong.getMessage());
       if (!message.contains("context length")) {
@@ -710,7 +729,8 @@ public final class Consolidation {
       if (compressed == null || compressed.isBlank()) {
         throw maybeTooLong;
       }
-      return backend.admit(MemoryRecord.create(id, scope, typeId, compressed, metadata, now));
+      return backend.admit(
+          MemoryRecord.create(id, scope, typeId, compressed, metadata, now), readEpoch);
     }
   }
 
