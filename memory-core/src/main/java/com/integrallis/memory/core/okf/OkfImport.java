@@ -246,6 +246,11 @@ public final class OkfImport {
       // SPEC.md:392-393): a verification this reading does not hold yet, which rule (c) carried
       // (so it has vouched for no other content), is added to the stored reading.
       var stored = unchanged.get();
+      // More than one current reading means an earlier import stopped between its admit and its
+      // supersede (a failed write). The extras are closed now, through the same gated supersede,
+      // rather than left current under a DUPLICATE.
+      var repaired = repair(store, scope, stored, priors, settings, now);
+      stored = store.get(scope, stored.id()).orElse(stored);
       var held = new java.util.HashSet<String>();
       Verification.allOf(stored.metadata()).forEach(v -> held.add(Vouched.key(v)));
       var added =
@@ -254,7 +259,8 @@ public final class OkfImport {
               .toList();
       if (added.isEmpty()) {
         return new Imported(
-            new Item(concept.id(), stored.id(), Outcome.DUPLICATE, "unchanged"), mapped.homeless());
+            new Item(concept.id(), stored.id(), Outcome.DUPLICATE, repaired + "unchanged"),
+            mapped.homeless());
       }
       store.addVerifications(scope, stored.id(), added);
       return new Imported(
@@ -262,7 +268,7 @@ public final class OkfImport {
               concept.id(),
               stored.id(),
               Outcome.REVERIFIED,
-              "unchanged; added " + positionsOf(concept, added)),
+              repaired + "unchanged; added " + positionsOf(concept, added)),
           mapped.homeless());
     }
     var decision = store.admit(record, embedding, settings, d -> {}, now);
@@ -692,6 +698,39 @@ public final class OkfImport {
             draft.access()),
         homeless,
         null);
+  }
+
+  /**
+   * Closes every current reading of a concept other than {@code keeper} through the store's gated
+   * supersede, and says what it did, as a detail prefix ({@code "repaired: ...; "}), or "" when
+   * {@code keeper} was the only one.
+   */
+  private static String repair(
+      MemoryStore store,
+      MemoryScope scope,
+      MemoryRecord keeper,
+      List<MemoryRecord> current,
+      AdmissionSettings settings,
+      Instant now) {
+    var notes = new ArrayList<String>();
+    for (var extra : current) {
+      if (extra.id().equals(keeper.id())) {
+        continue;
+      }
+      var result = store.supersedeReading(scope, extra.id(), keeper.id(), settings, now);
+      notes.add(
+          switch (result) {
+            case AdmissionDecision.Contradicts c ->
+                c.candidate().validity().isOpenValidity()
+                    ? "closed " + extra.id()
+                    : "kept " + extra.id() + ", " + keeper.id() + " is earlier history";
+            case AdmissionDecision.SupersessionDenied d -> "SupersessionDenied for " + extra.id();
+            case AdmissionDecision.ContradictsUntrusted u ->
+                "ContradictsUntrusted for " + extra.id();
+            default -> "left " + extra.id();
+          });
+    }
+    return notes.isEmpty() ? "" : "repaired: " + String.join(", ", notes) + "; ";
   }
 
   /** The {@code verified[i]} positions in a concept of the given events. */

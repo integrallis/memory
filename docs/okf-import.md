@@ -97,7 +97,11 @@ compared.
 Each concept is read, compared, admitted and superseded as one step under the store's write lock
 (`MemoryStore.atomically`), so two imports running at once cannot each admit a reading without
 seeing the other's (`OkfReimportTest.p8ConcurrentFrontMatterOnlyReimportsLeaveOneCurrentReading`,
-300 racing trials).
+300 racing trials). The lock does not make the steps one transaction. A write that fails after the
+admit (a document-store error) can leave two current readings. A re-run of the same bundle repairs
+that. Before it reports `DUPLICATE` or `REVERIFIED`, it closes every current reading other than the
+unchanged one through the same gated supersede, and the detail begins `repaired: ...`
+(`OkfReimportTest.n8AReRunRepairsTwoCurrentReadingsLeftByAFailureMidConcept`).
 
 `supersedeReading` makes admission's checks in admission's order:
 
