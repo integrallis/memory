@@ -640,4 +640,38 @@ class OkfReimportTest {
     assertThat(onlyCurrent(store)).isEqualTo(incumbent);
     assertThat(item(again).detail()).isEqualTo(OkfImport.HISTORY + incumbent.id());
   }
+
+  // ---- round 4, LOW-C: the store's supersede writes admission's pointers ----
+
+  /** N4: a front-matter-only supersession links both readings as a body change does. */
+  @Test
+  void n4AFrontMatterOnlySupersessionWritesBothPointers() throws IOException {
+    for (var bodyChanges : new boolean[] {true, false}) {
+      try (var s = store()) {
+        importAt(
+            s, write(dir.resolve("a" + bodyChanges), GENERATED + "title: A\n", "Body one."), NOW);
+        var first = onlyCurrent(s);
+        importAt(
+            s,
+            write(
+                dir.resolve("b" + bodyChanges),
+                GENERATED.replace("06-20", "07-20") + "title: B\n",
+                bodyChanges ? "Body two." : "Body one."),
+            LATER);
+        var second = onlyCurrent(s);
+        var closed = s.get(SCOPE, first.id()).orElseThrow();
+
+        assertThat(closed.validity().isOpenValidity()).as("body changes %s", bodyChanges).isFalse();
+        assertThat(closed.metadata())
+            .as("body changes %s", bodyChanges)
+            .containsEntry(MemoryStore.SUPERSEDED_BY_KEY, second.id());
+        assertThat(second.metadata())
+            .as("body changes %s", bodyChanges)
+            .containsEntry(MemoryStore.SUPERSEDES_KEY, first.id());
+        // The pointer is part of the reading as stored, so its content hash covers it.
+        assertThat(second.contentHash())
+            .isEqualTo(s.get(SCOPE, second.id()).orElseThrow().contentHash());
+      }
+    }
+  }
 }
