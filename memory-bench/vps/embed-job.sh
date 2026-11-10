@@ -86,6 +86,13 @@ case ${1:-} in
     done
     echo "--- snapshots"; hc image list --type snapshot
     ;;
+  wait-slot) # <server id> <max minutes>: returns once that (other) server is gone
+    for _ in $(seq 1 "$3"); do
+      if ! hc server list -o noheader -o columns=id | grep -qx "$2"; then echo "slot free $(date -u +%FT%TZ)"; exit 0; fi
+      sleep 60
+    done
+    echo "still held after $3 min $(date -u +%FT%TZ)"; exit 1
+    ;;
   create)
     name=$2 deadline=$3
     me=$(curl -s -m 10 https://api.ipify.org); [[ $me =~ ^[0-9.]+$ ]] || { echo "no operator ip"; exit 5; }
