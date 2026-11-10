@@ -158,6 +158,7 @@ public final class OkfValidator {
       }
     }
 
+    bundle.unreadable().forEach((path, reason) -> errors.add(path + ": unreadable: " + reason));
     for (var c : concepts.values()) {
       var at = c.path();
       if (!c.parsed()) {

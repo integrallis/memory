@@ -122,18 +122,28 @@ public final class OkfBundle {
    * @param concepts by concept id (the path without {@code .md}), in id order
    * @param indexes {@code index.md} files by path
    * @param log the root {@code log.md}, or empty
+   * @param unreadable concept files that could not be parsed at all, by path, with the reason: one
+   *     malformed file never stops the others being read (#367)
    */
   public record Bundle(
       Path root,
       String declaredVersion,
       SortedMap<String, Concept> concepts,
       SortedMap<String, String> indexes,
-      String log) {
+      String log,
+      SortedMap<String, String> unreadable) {
 
     public Bundle {
       concepts = Collections.unmodifiableSortedMap(new TreeMap<>(concepts));
       indexes = Collections.unmodifiableSortedMap(new TreeMap<>(indexes));
+      unreadable = Collections.unmodifiableSortedMap(new TreeMap<>(unreadable));
     }
+  }
+
+  /** A reason for a failure, with its type, capped so a huge input cannot make a huge message. */
+  public static String reasonOf(RuntimeException e) {
+    var text = e.getClass().getSimpleName() + ": " + e.getMessage();
+    return text.length() <= 200 ? text : text.substring(0, 200) + "...";
   }
 
   private static final Pattern FENCE = Pattern.compile("(?s)```.*?```");
@@ -147,6 +157,7 @@ public final class OkfBundle {
   public static Bundle load(Path root) {
     var concepts = new TreeMap<String, Concept>();
     var indexes = new TreeMap<String, String>();
+    var unreadable = new TreeMap<String, String>();
     String declared = "";
     String log = "";
     for (var file : markdownFiles(root)) {
@@ -177,10 +188,14 @@ public final class OkfBundle {
         }
         continue;
       }
-      var concept = parseConcept(rel, content);
-      concepts.put(concept.id(), concept);
+      try {
+        var concept = parseConcept(rel, content);
+        concepts.put(concept.id(), concept);
+      } catch (RuntimeException e) {
+        unreadable.put(rel, reasonOf(e));
+      }
     }
-    return new Bundle(root, declared, concepts, indexes, log);
+    return new Bundle(root, declared, concepts, indexes, log, unreadable);
   }
 
   /** {@code text} with fenced code blocks removed, as {@code StripFences}. */
@@ -675,7 +690,13 @@ public final class OkfBundle {
           if (i + 4 >= quoted.length()) {
             return null;
           }
-          out.append((char) Integer.parseInt(quoted.substring(i + 1, i + 5), 16));
+          // Four hex digits, or this is not a JSON string (#367): an invalid escape must make
+          // the value "not JSON", kept as written, never an exception that stops the bundle.
+          var hex = quoted.substring(i + 1, i + 5);
+          if (!hex.chars().allMatch(h -> Character.digit(h, 16) >= 0)) {
+            return null;
+          }
+          out.append((char) Integer.parseInt(hex, 16));
           i += 4;
         }
         default -> {

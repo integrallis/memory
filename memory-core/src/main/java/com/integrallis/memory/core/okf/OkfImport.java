@@ -105,7 +105,12 @@ public final class OkfImport {
     /** Refused by the scope's write policy: nothing written. */
     REFUSED,
     /** Not a usable concept (no front matter, no type, nothing to store): nothing written. */
-    SKIPPED
+    SKIPPED,
+    /**
+     * Could not be read or imported (a malformed file, a failed write); the detail says why. The
+     * other concepts of the bundle are imported as usual (#367).
+     */
+    FAILED
   }
 
   /**
@@ -178,24 +183,41 @@ public final class OkfImport {
     var loaded = OkfBundle.load(bundle);
     var items = new ArrayList<Item>();
     var homeless = new TreeMap<String, List<String>>();
+    loaded
+        .unreadable()
+        .forEach(
+            (path, reason) ->
+                items.add(
+                    new Item(
+                        path.endsWith(".md") ? path.substring(0, path.length() - 3) : path,
+                        "",
+                        Outcome.FAILED,
+                        "unreadable: " + reason)));
     for (var concept : loaded.concepts().values()) {
-      // Mapped once outside the lock, for what does not depend on the store: whether it is a
-      // concept at all, and the embedding of its content.
-      var draft = map(concept, scope, now, Vouched.NONE);
-      if (draft.skip() != null) {
-        items.add(new Item(concept.id(), "", Outcome.SKIPPED, draft.skip()));
-        continue;
+      // One concept's failure (a malformed value, a failed write) is its own outcome and never
+      // stops the others (#367).
+      try {
+        // Mapped once outside the lock, for what does not depend on the store: whether it is a
+        // concept at all, and the embedding of its content.
+        var draft = map(concept, scope, now, Vouched.NONE);
+        if (draft.skip() != null) {
+          items.add(new Item(concept.id(), "", Outcome.SKIPPED, draft.skip()));
+          continue;
+        }
+        var embedding = embedder.embed(draft.record().content());
+        // Read, compare, admit and supersede as one step under the store's write lock (#367), so
+        // two imports of one concept cannot each admit a reading without seeing the other's.
+        var imported =
+            store.atomically(() -> importOne(store, scope, concept, embedding, settings, now));
+        if (!imported.homeless().isEmpty()) {
+          homeless.put(concept.id(), imported.homeless());
+        }
+        items.add(imported.item());
+      } catch (RuntimeException e) {
+        items.add(new Item(concept.id(), "", Outcome.FAILED, OkfBundle.reasonOf(e)));
       }
-      var embedding = embedder.embed(draft.record().content());
-      // Read, compare, admit and supersede as one step under the store's write lock (#367), so
-      // two imports of one concept cannot each admit a reading without seeing the other's.
-      var imported =
-          store.atomically(() -> importOne(store, scope, concept, embedding, settings, now));
-      if (!imported.homeless().isEmpty()) {
-        homeless.put(concept.id(), imported.homeless());
-      }
-      items.add(imported.item());
     }
+    items.sort(java.util.Comparator.comparing(Item::conceptId));
     var timestampWarnings = new ArrayList<String>();
     homeless.forEach(
         (concept, keys) ->
