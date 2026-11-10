@@ -334,7 +334,10 @@ class AsyncErasurePurgeTest {
       assertThat(certificate.purgeDeadline()).isEqualTo(T0.plus(Duration.ofHours(24)));
       assertThat(certificate.purgedAt()).isEmpty();
       assertThat(certificate.segmentEpoch()).isEqualTo(1);
-      assertThat(certificate.journalEntriesRedacted()).isPresent();
+      // Hidden, not counted: no number until the pass has removed the lines (#317).
+      assertThat(certificate.journalEntriesRedacted()).isEmpty();
+      assertThat(certificate.journalRedactable()).isTrue();
+      assertThat(certificate.complete()).isTrue();
       assertJordanHidden(memory);
       assertRileyIntact(memory);
       // Hidden, not yet purged: the bytes are still in the files, as the certificate says.
@@ -559,8 +562,10 @@ class AsyncErasurePurgeTest {
     try (var opened = new Opened()) {
       writeBoth(opened.memory);
       opened.memory.engine().beginErasure(JORDAN, "DSAR-317", clock.instant(), "jordan");
-      // Crash: nothing deleted.
-      assertThat(opened.memory.engine().records(JORDAN)).isNotEmpty();
+      // Crash: nothing deleted, but the epoch is open, so nothing below it is readable already.
+      assertThat(opened.memory.engine().records(JORDAN)).isEmpty();
+      assertThat(opened.memory.session(JORDAN_SELF, JORDAN.withSession("chat-1"))).isEmpty();
+      assertThat(erasedOnDisk()).containsKey(ERASED_MEMORY);
     }
     try (var reopened = new Opened()) {
       var memory = reopened.memory;
@@ -918,7 +923,8 @@ class AsyncErasurePurgeTest {
                               PurgeStatus.PENDING,
                               later,
                               java.util.Optional.empty(),
-                              begun.segmentEpoch())));
+                              begun.segmentEpoch(),
+                              begun.journalRedactable())));
 
       assertThat(memory.purgePending()).isEmpty();
 
@@ -1693,6 +1699,11 @@ class AsyncErasurePurgeTest {
     public java.util.OptionalInt purgeRedactions() {
       return delegate.purgeRedactions();
     }
+
+    @Override
+    public boolean canRedact() {
+      return delegate.canRedact();
+    }
   }
 
   /**
@@ -1701,7 +1712,7 @@ class AsyncErasurePurgeTest {
    * scan that removes them is the purge pass's. Counted, not timed.
    */
   @Test
-  void anErasureReadsTheJournalNoMatterHowLargeItIs() {
+  void anErasureNeverReadsTheJournalHoweverLargeItIs() {
     var file = AdmissionJournal.toFile(directory.resolve("big.ndjson"));
     var counting = new CountingJournal(file);
     try (var memory =

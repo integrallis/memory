@@ -164,7 +164,18 @@ class ExcisionResidueTest {
       assertThat(store.journalEntries(SCOPE).orElseThrow())
           .noneMatch(e -> e.toJsonLine().contains("jordan-quill"));
       assertThat(certificate.complete()).isTrue();
-      assertThat(store.reRedactJournal(certificate)).hasValue(1);
+      assertThat(certificate.journalRedactable()).isTrue();
+      // No count at erasure: nothing has been removed or counted yet, and a 0 would be false.
+      assertThat(certificate.journalEntriesRedacted()).isEmpty();
+      // The count the pass records on the PURGED certificate: the one admission line.
+      var counted = store.reRedactJournal(certificate);
+      assertThat(counted).hasValue(1);
+      var purged =
+          MemoryStore.rolledForward(
+                  certificate, certificate.purgeDeadline(), certificate.recordsErased(), counted)
+              .purged(T1);
+      assertThat(purged.journalEntriesRedacted()).hasValue(1);
+      assertThat(purged.complete()).isTrue();
       store.purgeErasedBytes();
       assertThat(entries).noneMatch(e -> e.toJsonLine().contains("jordan-quill"));
     }

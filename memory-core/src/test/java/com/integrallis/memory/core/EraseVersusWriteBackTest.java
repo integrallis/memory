@@ -296,6 +296,22 @@ class EraseVersusWriteBackTest {
         problems.add("journal names erased " + line.recordId() + " (" + line.outcome() + ")");
       }
     }
+    // And what is physically left once the purge pass has run: the sink itself, not the hiding
+    // read, so a line still in the journal is seen whether or not a read would show it.
+    for (var erasure : rig.store().erasureLedger().entries()) {
+      rig.store().reRedactJournal(erasure);
+    }
+    rig.store().purgeErasedBytes();
+    synchronized (sink) {
+      for (var line : sink) {
+        if (line.scope().equals(ERASED.segmentKey())
+            && line.outcome() != AdmissionJournal.Outcome.EXCISED
+            && !stored.contains(line.recordId())) {
+          problems.add(
+              "journal still holds erased " + line.recordId() + " (" + line.outcome() + ")");
+        }
+      }
+    }
     return problems;
   }
 }
