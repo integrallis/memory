@@ -978,4 +978,55 @@ class OkfReimportTest {
 
     assertThat(onlyCurrent(store).metadata()).containsEntry("okf.notes", "\"\\uZZZZ\"");
   }
+
+  // ---- round 5, MEDIUM-3: "changed content" is judged against every earlier reading ----
+
+  /**
+   * Q2: Lisbon is imported, then closed; Porto arrives with a never-carried check older than its
+   * generated.at. Porto is still changed content against the concept's history, so rule (c) drops
+   * the check, as it does when Lisbon is still open.
+   */
+  @Test
+  void q2TheDateClauseAppliesWhenTheEarlierReadingIsClosed() throws IOException {
+    importAt(
+        store,
+        write(
+            "type: identity\ngenerated: { by: agent:x, at: 2026-06-20T00:00:00Z }\n",
+            "Ana works in Lisbon."),
+        NOW);
+    store.invalidate(SCOPE, onlyCurrent(store).id(), Instant.parse("2026-07-01T00:00:00Z"));
+    assertThat(current(store)).isEmpty();
+
+    var again =
+        importAt(
+            store,
+            write(
+                "type: identity\ngenerated: { by: agent:x, at: 2026-07-10T00:00:00Z }\n" + VERIFIED,
+                "Ana works in Porto."),
+            LATER);
+
+    assertThat(onlyCurrent(store).content()).isEqualTo("Ana works in Porto.");
+    assertThat(verifiers(onlyCurrent(store))).isEmpty();
+    assertThat(again.homeless().get("me"))
+        .anyMatch(
+            k ->
+                k.startsWith("verified[0] (not carried:") && k.contains("older than generated.at"));
+  }
+
+  /** Returning to content the history already holds is not changed content. */
+  @Test
+  void returningToEarlierContentIsNotChangedContent() throws IOException {
+    var lisbon = "type: identity\ngenerated: { by: agent:x, at: 2026-06-20T00:00:00Z }\n";
+    importAt(store, write(lisbon, "Ana works in Lisbon."), NOW);
+    store.invalidate(SCOPE, onlyCurrent(store).id(), Instant.parse("2026-07-01T00:00:00Z"));
+
+    importAt(
+        store,
+        write(
+            lisbon + "verified: { by: human:ana, at: 2026-06-01T09:00:00Z }\n",
+            "Ana works in Lisbon."),
+        LATER);
+
+    assertThat(verifiers(onlyCurrent(store))).containsExactly("human:ana@2026-06-01T09:00:00Z");
+  }
 }
