@@ -422,6 +422,68 @@ class AdmissionJournalTest {
     assertThat(AdmissionJournal.none().redact("acme")).hasValue(0);
   }
 
+  /**
+   * #317: a reader opening the journal while a writer is mid-line neither cuts the file nor reads
+   * the unfinished line, and the writer's line then completes intact.
+   */
+  @Test
+  @DisplayName("a reader opening mid-line leaves the writer's line alone")
+  void aReaderOpeningMidLineLeavesTheWritersLineAlone(@TempDir Path dir) throws Exception {
+    var file = dir.resolve("admissions.ndjson");
+    try (var writer = AdmissionJournal.toFile(file)) {
+      writer.record(forScope(0, "acme", "first"));
+      var unchanged = new java.util.concurrent.atomic.AtomicBoolean();
+      var readerLines = new java.util.concurrent.atomic.AtomicInteger(-1);
+      writer.midLineHook(
+          () -> {
+            try {
+              var before = Files.readAllBytes(file);
+              try (var reader = AdmissionJournal.toFile(file)) {
+                readerLines.set(reader.read().orElseThrow().size());
+              }
+              unchanged.set(java.util.Arrays.equals(before, Files.readAllBytes(file)));
+            } catch (java.io.IOException e) {
+              throw new java.io.UncheckedIOException(e);
+            }
+          });
+
+      writer.record(forScope(1, "acme", "second"));
+
+      assertThat(unchanged).as("the reader left the file byte for byte").isTrue();
+      assertThat(readerLines).as("the unfinished line is not yet an entry").hasValue(1);
+    }
+    try (var reopened = AdmissionJournal.toFile(file)) {
+      assertThat(reopened.read().orElseThrow())
+          .extracting(e -> e.subject().orElse(""))
+          .containsExactly("first", "second");
+      assertThat(reopened.tornBytesDropped()).isZero();
+    }
+  }
+
+  /** A crash's torn line is cut by the first write after it, never by opening. */
+  @Test
+  @DisplayName("a crash's torn line is cut by the first write, not by opening")
+  void aCrashTornLineIsCutByTheFirstWrite(@TempDir Path dir) throws Exception {
+    var file = dir.resolve("admissions.ndjson");
+    try (var writer = AdmissionJournal.toFile(file)) {
+      writer.record(forScope(0, "acme", "first"));
+    }
+    Files.writeString(file, "{\"torn", java.nio.file.StandardOpenOption.APPEND);
+    var torn = Files.readAllBytes(file);
+    try (var reader = AdmissionJournal.toFile(file)) {
+      assertThat(reader.read().orElseThrow()).hasSize(1);
+    }
+    assertThat(Files.readAllBytes(file)).as("opening cut nothing").isEqualTo(torn);
+    try (var writer = AdmissionJournal.toFile(file)) {
+      writer.record(forScope(1, "acme", "second"));
+    }
+    try (var reopened = AdmissionJournal.toFile(file)) {
+      assertThat(reopened.read().orElseThrow())
+          .extracting(e -> e.subject().orElse(""))
+          .containsExactly("first", "second");
+    }
+  }
+
   @Test
   @DisplayName("canRedact has no default: every journal says what it can do (#317)")
   void canRedactHasNoDefault() throws Exception {

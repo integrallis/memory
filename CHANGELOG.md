@@ -289,8 +289,10 @@ claimed. `PORTING.md` records what has been ported from the reference system and
   - **Opening a store deletes nothing.** `FileDocumentStore` and the file journal no longer delete
     a stale compaction or rewrite copy on open, so a reader opening during a writer's compaction no
     longer fails it (and backs the pass off); the writer removes stale copies
-    (`Memory.deleteStaleTemporaryFiles`, called on build when erasures resume there, and by
-    memory-server and the CLI's writer opens). `requireDerivationWithinSegment` compares the raw
+    (`Memory.repairAsWriter`, called on build when erasures resume there, and by memory-server
+    and the CLI's writer opens). Opening also no longer cuts a torn final record or line: a reader
+    skips it in memory (it may be a writer's line still being written) and the writer cuts it
+    (`repairAsWriter`, or its first write, which refuses if the file grew since open). `requireDerivationWithinSegment` compares the raw
     store with the unfiltered index, so a hidden source is never "another segment".
   - **Backstop.** Each purge pass re-runs the stamp-filtered deletion for every pending erasure's
     segment, under that segment's exclusion, before it compacts, and logs anything it finds.

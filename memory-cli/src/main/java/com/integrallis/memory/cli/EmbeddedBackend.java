@@ -527,8 +527,9 @@ final class EmbeddedBackend implements Backend {
       if (persisted) {
         var file = AdmissionJournal.toFile(store.resolve(JOURNAL_FILE));
         if (lock != null) {
-          // Only the writer removes what a crashed rewrite left (#317); a read deletes nothing.
+          // Only the writer repairs what a crash left (#317); a read modifies nothing.
           file.deleteStaleRewrite();
+          file.cutTornTail();
         }
         journal = file;
       } else {

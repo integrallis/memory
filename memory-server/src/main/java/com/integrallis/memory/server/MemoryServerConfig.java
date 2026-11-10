@@ -557,8 +557,9 @@ public class MemoryServerConfig {
                 // customer's memory because the audit disk filled is worse. This wiring path was
                 // the one place that did not honour it.
                 com.integrallis.memory.api.admission.AdmissionJournal.quiet(
-                    com.integrallis.memory.api.admission.AdmissionJournal.toFile(
-                        java.nio.file.Path.of(journalFile))));
+                    writerOpened(
+                        com.integrallis.memory.api.admission.AdmissionJournal.toFile(
+                            java.nio.file.Path.of(journalFile)))));
     journal.ifPresent(j -> System.out.println("[memory-server] audit journal: " + journalFile));
     if (dataDir != null && !dataDir.isBlank()) {
       var directory = java.nio.file.Path.of(dataDir);
@@ -665,6 +666,17 @@ public class MemoryServerConfig {
   }
 
   /**
+   * The audit journal, opened by its only writer (#317): the server repairs what a crash left (a
+   * stale rewrite copy, a torn final line) at once, as no reader may.
+   */
+  private static com.integrallis.memory.api.admission.AdmissionJournal.FileJournal writerOpened(
+      com.integrallis.memory.api.admission.AdmissionJournal.FileJournal journal) {
+    journal.deleteStaleRewrite();
+    journal.cutTornTail();
+    return journal;
+  }
+
+  /**
    * Resumes the erasures the ledger holds (#317) once every singleton exists, so the structured and
    * guarded sessions have registered their purge step, and before the web server accepts a request:
    * the restore guard re-erases what a restored backup brought back, and anything past its purge
@@ -673,8 +685,8 @@ public class MemoryServerConfig {
   @Bean
   org.springframework.beans.factory.SmartInitializingSingleton erasureResume(Memory memory) {
     return () -> {
-      // The server is the store's only writer: it removes what a crashed rewrite left (#317).
-      memory.deleteStaleTemporaryFiles();
+      // The server is the store's only writer: it repairs what a crash left (#317).
+      memory.repairAsWriter();
       var resumed = memory.erasurePurge().resume();
       System.out.println(
           "[memory-server] erasures: window="
