@@ -449,6 +449,82 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * Appends one turn as {@link #append} does, and answers with the turn as stored: its time is
+   * moved just past the session's latest turn when it would not otherwise be later (#349). So every
+   * turn a caller appends this way has a time no other turn in the session has, and the stored turn
+   * names exactly one turn for {@link #markTurnFailed}, whatever its words: two turns with the same
+   * words appended in one instant are still two.
+   */
+  public MemoryMessage appendTurn(MemoryScope session, MemoryMessage message, Instant now) {
+    Objects.requireNonNull(session, "session");
+    Objects.requireNonNull(message, "message");
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
+          var latest = message.createdAt();
+          for (var turn : current.messages()) {
+            if (!turn.createdAt().isBefore(latest)) {
+              latest = turn.createdAt().plusNanos(1);
+            }
+          }
+          var stored =
+              latest.equals(message.createdAt())
+                  ? message
+                  : new MemoryMessage(
+                      message.role(),
+                      message.content(),
+                      latest,
+                      message.persistedAt(),
+                      message.isFailed());
+          write(current.append(stored).touched(now));
+          announce(() -> listener.messageAppended(session, stored));
+          return stored;
+        });
+  }
+
+  /**
+   * Sets the session's system message (#349): an unfailed system turn with the same words already
+   * first leaves the session as it is; otherwise every unfailed system turn is removed and this one
+   * is put first. A framework's chat memory replaces its system message the same way, keeping one;
+   * this keeps it first, where model APIs expect it.
+   *
+   * @return whether the session changed
+   */
+  public boolean setSystemMessage(MemoryScope session, MemoryMessage system, Instant now) {
+    Objects.requireNonNull(system, "system");
+    if (system.role() != MemoryMessage.Role.SYSTEM) {
+      throw new IllegalArgumentException("not a system message: " + system.role());
+    }
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
+          var turns = current.messages();
+          if (!turns.isEmpty()
+              && turns.getFirst().role() == MemoryMessage.Role.SYSTEM
+              && !turns.getFirst().isFailed()
+              && turns.getFirst().content().equals(system.content())
+              && turns.stream()
+                      .filter(t -> t.role() == MemoryMessage.Role.SYSTEM && !t.isFailed())
+                      .count()
+                  == 1) {
+            return false;
+          }
+          var next = new ArrayList<MemoryMessage>(turns.size() + 1);
+          next.add(system);
+          for (var turn : turns) {
+            if (turn.role() != MemoryMessage.Role.SYSTEM || turn.isFailed()) {
+              next.add(turn);
+            }
+          }
+          write(current.withMessages(next).touched(now));
+          announce(() -> listener.messageAppended(session, system));
+          return true;
+        });
+  }
+
+  /**
    * Metadata key on a staged memory naming the turns its extraction pass was offered (#296), as
    * {@link #turnKey} digests separated by commas. A turn marked failed after extraction consumed it
    * uses it to find what was extracted from it. It is removed before promotion, so it never reaches

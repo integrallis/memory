@@ -82,9 +82,10 @@ class TranscriptReadersTest {
               "isFailed()"),
           "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
           new Reviewed(
-              10,
+              12,
               Kind.SESSION_LIFECYCLE,
-              "append, compaction, replaceMessages, extraction's commit, marking and settling;"
+              "append, appendTurn and setSystemMessage (#349), compaction, replaceMessages,"
+                  + " extraction's commit, marking and settling;"
                   + " extraction is offered unpersistedMessages(), which excludes failed turns",
               "unpersistedMessages()"),
           "memory-core/src/main/java/com/integrallis/memory/core/dreaming/StagedDream.java",
@@ -121,6 +122,8 @@ class TranscriptReadersTest {
           "memory-mcp/src/main/java/com/integrallis/memory/mcp/MemoryTools.java",
           // LangChain4j's history window.
           "memory-langchain4j/src/main/java/com/integrallis/memory/langchain4j/MemoryChatMemoryStore.java",
+          // LangChain4j's chat memory (#349).
+          "memory-langchain4j/src/main/java/com/integrallis/memory/langchain4j/MemoryChatMemory.java",
           // The workbench demo's working-memory tool.
           "demos/workbench/src/main/java/com/integrallis/memory/workbench/MemoryRig.java");
 

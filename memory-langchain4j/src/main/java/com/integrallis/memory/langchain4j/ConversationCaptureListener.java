@@ -26,16 +26,19 @@ import dev.langchain4j.observability.api.event.AiServiceErrorEvent;
 import dev.langchain4j.observability.api.event.AiServiceEvent;
 import dev.langchain4j.observability.api.event.AiServiceResponseReceivedEvent;
 import dev.langchain4j.observability.api.event.AiServiceStartedEvent;
+import dev.langchain4j.observability.api.event.InputGuardrailExecutedEvent;
 import dev.langchain4j.observability.api.listener.AiServiceCompletedListener;
 import dev.langchain4j.observability.api.listener.AiServiceErrorListener;
 import dev.langchain4j.observability.api.listener.AiServiceListener;
 import dev.langchain4j.observability.api.listener.AiServiceResponseReceivedListener;
 import dev.langchain4j.observability.api.listener.AiServiceStartedListener;
+import dev.langchain4j.observability.api.listener.InputGuardrailExecutedListener;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -58,6 +61,19 @@ import java.util.concurrent.atomic.AtomicLong;
  * WorkingMemorySessions} extracts, deduplicates, checks for contradiction and promotes. {@link
  * MemoryChatMemoryStore} remains for an application that also wants the history window to live
  * here, but it is optional; this listener is the write path.
+ *
+ * <p><b>Built on a chat memory (#349).</b> When the AI Service keeps its conversation in a {@link
+ * MemoryChatMemory} ({@link MemoryChatMemoryProvider}), build this listener with {@link
+ * Builder#chatMemory}. The memory then writes every turn as LangChain4j adds it, and this listener
+ * writes none of them: it puts each invocation on its thread at the started event, the memory's
+ * next user-message add on that thread is that invocation's question, and a failure marks that
+ * exact turn, synchronously, before LangChain4j hands the failure to the application. No words are
+ * compared ({@link InvocationTurns}). An invocation that did not add its question through the
+ * memory (a service without chat memory, or with another) is written by this listener as an unbound
+ * one would write it, in the words an input guardrail left, counted in {@link
+ * #unclaimedInvocations()} and reported once. An asynchronous or reactive method (LangChain4j
+ * 1.23.0) adds its question off its thread and LangChain4j names no invocation to a chat memory, so
+ * its failure is not marked; {@link #unmarkedFailures()} counts that.
  *
  * <p>Register it on the AI Service: {@code AiServices.builder(...).registerListeners(
  * capture.listeners())}. It reads the user's message from the invocation's started event (the
@@ -129,6 +145,9 @@ public final class ConversationCaptureListener {
 
   private static final String SUMMARY_LISTENER =
       "dev.langchain4j.observability.api.listener.AiServiceInvocationSummaryListener";
+  private static final String REQUEST_ISSUED_EVENT =
+      "dev.langchain4j.observability.api.event.AiServiceRequestIssuedEvent";
+
   private static final String SUMMARY_EVENT =
       "dev.langchain4j.observability.api.event.AiServiceInvocationSummaryEvent";
 
@@ -155,10 +174,29 @@ public final class ConversationCaptureListener {
   private final Map<UUID, MemoryMessage> questions = new ConcurrentHashMap<>();
 
   private final AtomicLong failures = new AtomicLong();
+  private final AtomicLong unclaimed = new AtomicLong();
+  private final AtomicLong unmarked = new AtomicLong();
+  private final java.util.concurrent.atomic.AtomicBoolean unclaimedWarning =
+      new java.util.concurrent.atomic.AtomicBoolean();
+
+  /** Built on a {@link MemoryChatMemoryProvider} (#349): its invocations' turns, or null. */
+  private final InvocationTurns turns;
 
   private ConversationCaptureListener(Builder builder) {
-    this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
-    this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
+    if (builder.memory != null) {
+      if (builder.sessions != null || builder.scopes != null) {
+        throw new IllegalStateException(
+            "A listener built on a MemoryChatMemoryProvider takes its sessions and scope"
+                + " resolution from that provider; do not also set sessions or scopes");
+      }
+      this.sessions = builder.memory.sessions();
+      this.scopes = builder.memory.scopes();
+      this.turns = builder.memory.turns();
+    } else {
+      this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
+      this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
+      this.turns = null;
+    }
     this.clock = Objects.requireNonNull(builder.clock, "clock");
     this.executor = Objects.requireNonNull(builder.executor, "executor");
     this.mode = builder.mode == null ? availableMode() : builder.mode;
@@ -167,14 +205,25 @@ public final class ConversationCaptureListener {
           SUMMARY_LISTENER
               + " is not on the classpath (it arrived in LangChain4j 1.23.0); use Mode.PER_EVENT");
     }
-    this.listeners =
-        mode == Mode.INVOCATION_SUMMARY
-            ? List.of(summaryListener(SUMMARY.orElseThrow()))
-            : List.of(
-                (AiServiceStartedListener) this::onStarted,
-                (AiServiceResponseReceivedListener) this::onResponse,
-                (AiServiceCompletedListener) this::onCompleted,
-                (AiServiceErrorListener) this::onError);
+    var registered = new ArrayList<AiServiceListener<?>>();
+    if (mode == Mode.INVOCATION_SUMMARY) {
+      registered.add(summaryListener(SUMMARY.orElseThrow()));
+      if (turns != null) {
+        // The summary arrives when the invocation has ended; the memory needs to know of it when
+        // it starts, before LangChain4j adds the user's message.
+        registered.add((AiServiceStartedListener) this::onMemoryStarted);
+      }
+    } else {
+      registered.add((AiServiceStartedListener) this::onStarted);
+      registered.add((AiServiceResponseReceivedListener) this::onResponse);
+      registered.add((AiServiceCompletedListener) this::onCompleted);
+      registered.add((AiServiceErrorListener) this::onError);
+    }
+    if (turns != null) {
+      registered.add((InputGuardrailExecutedListener) this::onInputGuardrail);
+      requestIssuedListener().ifPresent(registered::add);
+    }
+    this.listeners = List.copyOf(registered);
   }
 
   public static Builder builder() {
@@ -194,6 +243,24 @@ public final class ConversationCaptureListener {
   /** The listeners to register with {@code AiServices.registerListeners(...)}. */
   public List<AiServiceListener<?>> listeners() {
     return listeners;
+  }
+
+  /**
+   * Built on a {@link MemoryChatMemoryProvider}: how many invocations did not add their question
+   * through that provider's memory, and were written by this listener instead (#349).
+   */
+  public long unclaimedInvocations() {
+    return unclaimed.get();
+  }
+
+  /**
+   * Built on a {@link MemoryChatMemoryProvider}: how many failed invocations of asynchronous or
+   * reactive AI Service methods (LangChain4j 1.23.0) left their question unmarked, because the
+   * memory added it off the invocation's thread and LangChain4j names no invocation to a chat
+   * memory (#349).
+   */
+  public long unmarkedFailures() {
+    return unmarked.get();
   }
 
   /** How many turns were not captured because resolving, handing off or writing them failed. */
@@ -246,6 +313,13 @@ public final class ConversationCaptureListener {
       }
       var now = clock.instant();
       var memoryId = memoryIdOf((AiServiceEvent) summary);
+      if (turns != null) {
+        var settled = settle((AiServiceEvent) summary);
+        if (!writesItself(settled, (AiServiceEvent) summary, completed, now)) {
+          return;
+        }
+        user = settled.text();
+      }
       var question = user == null ? null : MemoryMessage.of(MemoryMessage.Role.USER, user, now);
       var reply =
           completed && answer != null
@@ -264,6 +338,10 @@ public final class ConversationCaptureListener {
   // --- Per event (every 1.x line) -------------------------------------
 
   private void onStarted(AiServiceStartedEvent event) {
+    if (turns != null) {
+      onMemoryStarted(event);
+      return;
+    }
     try {
       var text = userText(event.userMessage());
       if (text != null) {
@@ -311,6 +389,16 @@ public final class ConversationCaptureListener {
       var question = questions.remove(id);
       var text = answers.remove(id);
       var now = clock.instant();
+      if (turns != null) {
+        var settled = settle(event);
+        if (!writesItself(settled, event, true, now)) {
+          return;
+        }
+        question =
+            settled.text() == null
+                ? null
+                : MemoryMessage.of(MemoryMessage.Role.USER, settled.text(), now);
+      }
       var reply = text == null ? null : MemoryMessage.of(MemoryMessage.Role.ASSISTANT, text, now);
       recordExchange(memoryIdOf(event), question, reply, now);
     } catch (RuntimeException failure) {
@@ -324,12 +412,153 @@ public final class ConversationCaptureListener {
       if (id == null) {
         return;
       }
-      // The turn was written marked failed when the invocation started; it stays that way.
       answers.remove(id);
       questions.remove(id);
+      if (turns != null) {
+        var now = clock.instant();
+        var settled = settle(event);
+        if (writesItself(settled, event, false, now) && settled.text() != null) {
+          var question = MemoryMessage.of(MemoryMessage.Role.USER, settled.text(), now);
+          record(memoryIdOf(event), List.of(question.markFailed()), now);
+        }
+      }
+      // Unbound, the turn was written marked failed when the invocation started; it stays so.
     } catch (RuntimeException failure) {
       failed(failure);
     }
+  }
+
+  // --- Built on a MemoryChatMemoryProvider (#349) ------------------------
+
+  /** Puts the invocation on this thread, unless its method adds its question off the thread. */
+  private void onMemoryStarted(AiServiceStartedEvent event) {
+    try {
+      var id = invocationIdOf(event);
+      if (id != null) {
+        turns.started(
+            scopeOf(memoryIdOf(event)),
+            id,
+            userText(event.userMessage()),
+            !AsyncServices.isAsynchronous(event.invocationContext()));
+      }
+    } catch (RuntimeException failure) {
+      failed(failure);
+    }
+  }
+
+  /** What an input guardrail made of the question, for an invocation the memory never saw. */
+  private void onInputGuardrail(InputGuardrailExecutedEvent event) {
+    try {
+      var id = invocationIdOf(event);
+      var result = event.result();
+      if (id == null || result == null) {
+        return;
+      }
+      switch (result.result()) {
+        case FAILURE, FATAL -> turns.refused(id);
+        case SUCCESS_WITH_RESULT -> turns.rewrote(id, userText(event.rewrittenUserMessage()));
+        default -> {}
+      }
+    } catch (RuntimeException failure) {
+      failed(failure);
+    }
+  }
+
+  /**
+   * The request-issued event fires after the AI Service added the question and before it calls the
+   * model (LangChain4j 1.17.0+). An invocation still on the thread then has not added a question
+   * through this memory. 1.6.0 has no such event type ({@code
+   * dev.langchain4j.observability.api.event.AiServiceRequestIssuedEvent} is absent from its
+   * langchain4j-core), so the listener is created by name, and only where the type exists.
+   */
+  private Optional<AiServiceListener<?>> requestIssuedListener() {
+    final Class<?> type;
+    try {
+      type = Class.forName(REQUEST_ISSUED_EVENT, false, AiServiceListener.class.getClassLoader());
+    } catch (ClassNotFoundException | LinkageError absent) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new AiServiceListener<AiServiceEvent>() {
+          @Override
+          @SuppressWarnings("unchecked")
+          public Class<AiServiceEvent> getEventClass() {
+            return (Class<AiServiceEvent>) type;
+          }
+
+          @Override
+          public void onEvent(AiServiceEvent event) {
+            try {
+              var id = invocationIdOf(event);
+              if (id != null) {
+                turns.requestIssued(id);
+              }
+            } catch (RuntimeException failure) {
+              failed(failure);
+            }
+          }
+        });
+  }
+
+  /** The session a memory id names. */
+  private MemoryScope scopeOf(Object memoryId) {
+    var scope = scopes.resolve(memoryId == null ? DEFAULT_CONVERSATION_ID : memoryId);
+    return Objects.requireNonNull(scope, "scope resolved for " + memoryId);
+  }
+
+  /** What was recorded of the invocation, which is forgotten and taken off this thread. */
+  private InvocationTurns.Settled settle(AiServiceEvent event) {
+    var id = invocationIdOf(event);
+    return id == null ? InvocationTurns.Settled.unknown() : turns.settle(id);
+  }
+
+  /**
+   * Settles an invocation's question in the memory: on a failure its exact turn is marked, on the
+   * reporting thread, before LangChain4j hands the failure to the application. Answers whether this
+   * listener must write the invocation itself: when the memory never had its question on the
+   * invocation's thread. A synchronous invocation in that state did not add its question through
+   * this memory (a service without chat memory, one with another memory, a failure before the add);
+   * it is written as an unbound listener writes one, in the words an input guardrail left, not at
+   * all when a guardrail refused it, counted, and reported once. An asynchronous one (1.23.0) added
+   * its question off its thread, so its turn cannot be named: it is not written again, and a
+   * failure of it is counted, unmarked.
+   */
+  private boolean writesItself(
+      InvocationTurns.Settled settled, AiServiceEvent event, boolean completed, Instant now) {
+    if (!settled.known()) {
+      return false;
+    }
+    if (settled.claimed()) {
+      if (!completed) {
+        try {
+          sessions.markTurnFailed(settled.scope(), settled.turn(), now);
+        } catch (RuntimeException failure) {
+          failed(failure);
+        }
+      }
+      return false;
+    }
+    if (!settled.onThread()) {
+      if (!completed) {
+        unmarked.incrementAndGet();
+      }
+      return false;
+    }
+    unclaimed.incrementAndGet();
+    if (unclaimedWarning.compareAndSet(false, true)) {
+      var context = event.invocationContext();
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "ConversationCaptureListener is built on a MemoryChatMemoryProvider, but "
+              + (context == null
+                  ? "an AI service"
+                  : context.interfaceName() + "." + context.methodName())
+              + " did not add its question through that provider's memory (a service without"
+              + " chat memory, one with another memory, or a failure before the add). The listener"
+              + " wrote the turn itself; unclaimedInvocations() counts these (#349). Logged once"
+              + " per listener.");
+    }
+    return !settled.refused();
   }
 
   private void recordAnswer(AiServiceEvent event, String text) {
@@ -469,6 +698,19 @@ public final class ConversationCaptureListener {
     private Clock clock = Clock.systemUTC();
     private Executor executor = VirtualThreads.EXECUTOR;
     private Mode mode;
+    private MemoryChatMemoryProvider memory;
+
+    /**
+     * Builds this listener on the {@link MemoryChatMemoryProvider} its AI Service keeps its chat
+     * memory in (#349). The memory writes the conversation; this listener marks a question failed
+     * when the model call fails, by identity, and writes none of the memory's turns again. Sessions
+     * and scope resolution are taken from the provider, so do not also set them. Register this
+     * listener's {@link ConversationCaptureListener#listeners()} on the same AI Service.
+     */
+    public Builder chatMemory(MemoryChatMemoryProvider memory) {
+      this.memory = Objects.requireNonNull(memory, "memory");
+      return this;
+    }
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;
