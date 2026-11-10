@@ -22,6 +22,7 @@ dependencies {
 // transcript. Those files are not otherwise inputs to this module's tests, so without this a new
 // reader elsewhere would leave the test task up to date and the guard would never run on it.
 tasks.named<Test>("test") {
+    systemProperty("okf.property.cases", providers.gradleProperty("okfPropertyCases").orElse("2000").get())
     inputs.files(
         rootProject.fileTree(rootProject.projectDir) {
             include("**/src/main/java/**/*.java")

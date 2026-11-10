@@ -42,8 +42,9 @@ import org.junit.jupiter.api.Test;
  * <p>A2. The scalar answers "how much is this believed"; it cannot answer <em>who last verified
  * this and when</em>, which is the question compliance actually asks. These tests pin that the
  * events accumulate on the record, that the scalar stays the gate rather than being replaced, and
- * that the one consistency rule OKF gets for free — a verification cannot predate the fact — is
- * enforced rather than documented.
+ * that this store's one free consistency rule — a live verification cannot predate the moment the
+ * store recorded the fact — is enforced rather than documented. It is this store's rule, not OKF's:
+ * the normative OKF text makes {@code verified} independent of {@code generated.at} (#367).
  */
 class VerificationTest {
 

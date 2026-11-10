@@ -119,6 +119,9 @@
         {"run": ["python3", "summarize.py", "--check"]},
         {"run": ["python3", "summarize.py", "--raw", "raw-r2", "--check"]}
       ]
+    },
+    "2026-11-09-gated-rerank": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     }
   }
 }

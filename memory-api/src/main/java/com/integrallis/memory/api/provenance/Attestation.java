@@ -38,6 +38,10 @@ import java.util.stream.Stream;
  * keeps verbatim as an unknown block ({@code pkg/okf/parser.go} {@code setExtra}), so a bundle
  * carrying them still reads and validates as OKF.
  *
+ * <p>This is okf-agent-memory's reading of the model. The normative OKF v0.2 text's {@code type:
+ * Attested Computation} concept uses the same names for a contract (how to run and check a
+ * computation, not who ran it), which is carried as a {@link ComputationContract} instead (#367).
+ *
  * <p><b>Declared, not proven.</b> Any writer can attach an attestation. It changes what the memory
  * <em>says about itself</em>, never how far it is believed: trust is unchanged, and only a {@link
  * Validator} that re-runs the computation and gets the same output ({@code
@@ -239,7 +243,7 @@ public record Attestation(
 
   // ---- the list codec: entries split by ';', fields by '|', both and '\' escaped ----
 
-  private static String encode(List<List<String>> entries) {
+  static String encode(List<List<String>> entries) {
     var out = new StringBuilder();
     for (var entry : entries) {
       if (!out.isEmpty()) {
@@ -255,7 +259,7 @@ public record Attestation(
     return out.toString();
   }
 
-  private static List<List<String>> decode(String encoded) {
+  static List<List<String>> decode(String encoded) {
     if (encoded == null || encoded.isEmpty()) {
       return List.of();
     }

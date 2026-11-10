@@ -128,21 +128,22 @@ public final class LifecycleMaintenance {
   }
 
   /**
-   * The authored-lifecycle policy (#58) as {@code /config} reports it: one string, so a harness can
-   * assert it whole, and it changes when the policy does.
+   * The authored-lifecycle policy (#58, #367) as {@code /config} reports it: one string, so a
+   * harness can assert it whole, and it changes when the policy does.
    */
   public static String describeAuthoredLifecycle() {
     return "status=surfaced-not-filtered"
-        + " staleAfter=closes-validity reason=STALE at=start-of-date-UTC when=maintenance"
+        + " staleAfter=closes-validity reason=STALE at=instant-or-start-of-date-UTC when=maintenance"
         + " pinExempt=false reaffirm=re-assert-with-later-or-no-date identity=in-content-hash";
   }
 
   // --- authored staleness (#58) ------------------------------------------
 
   /**
-   * Closes every still-open memory whose authored date has come. The claim's {@code at} is the
-   * date's start, clamped to the memory's own start: a date before the memory began closes it where
-   * it begins, since a claim may not precede {@code validFrom}.
+   * Closes every still-open memory whose authored {@code stale_after} has come. The claim's {@code
+   * at} is its instant (a datetime's own, a date's start, UTC: {@link StaleAfter#staleAt}), clamped
+   * to the memory's own start: an instant before the memory began closes it where it begins, since
+   * a claim may not precede {@code validFrom}.
    */
   private Set<String> applyStaleness(MemoryStore store, List<MemoryRecord> records, Instant now) {
     var stale = new HashSet<String>();
