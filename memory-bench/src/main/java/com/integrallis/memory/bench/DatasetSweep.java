@@ -60,6 +60,9 @@ import java.util.Map;
  *       document prefixes the embedder is given; {@code none}, the default, embeds the raw text
  *   <li>{@code -Dmemory.bench.perQuery=out.tsv} — also write every query's outcome per
  *       configuration, so shards merge exactly rather than from rounded means
+ *   <li>{@code -Dmemory.bench.semanticScores=scores.tsv} — also write each query's two highest raw
+ *       cosine similarities over its own documents, from the same exact index the sweep uses and
+ *       before any floor, recency or fusion, for first-stage uncertainty signals (#289)
  * </ul>
  *
  * <p>Each query is scored against its own candidate documents in its own store. That is the form
@@ -246,6 +249,8 @@ public final class DatasetSweep {
       }
       System.out.println();
 
+      writeSemanticScores(embedder.dimension(), queries, documentEmbeddings, queryEmbeddings);
+
       var rerankOverFetch = Integer.getInteger("memory.bench.rerankOverFetch", 3);
       try (var stage = RerankStage.open(System.getProperty("memory.bench.rerank", "off"))) {
         var reranker = stage.reranker();
@@ -307,6 +312,53 @@ public final class DatasetSweep {
 
   private static final String PER_QUERY_HEADER =
       "group\tconfiguration\tquery\trelevant\tfound\trecall\treciprocalRank\trerankCalls\treturned";
+
+  /**
+   * Writes each query's top two raw cosine similarities over its own documents when {@code
+   * memory.bench.semanticScores} is set (#289). The index is the sweep's own exact index, searched
+   * without a filter, so the scores are the semantic retriever's before its similarity floor, the
+   * recency adjustment and fusion. A query with one document writes an empty second column.
+   */
+  static void writeSemanticScores(
+      int dimension,
+      List<EvalSet.Query> queries,
+      Map<String, float[]> documentEmbeddings,
+      Map<String, float[]> queryEmbeddings) {
+    var target = System.getProperty("memory.bench.semanticScores");
+    if (target == null || target.isBlank()) {
+      return;
+    }
+    var rows = new ArrayList<String>(queries.size() + 1);
+    rows.add("query	top1	top1Score	top2	top2Score");
+    for (var query : queries) {
+      var index = new BruteForceVectorIndex(dimension);
+      query
+          .documents()
+          .forEach(
+              (id, text) ->
+                  index.upsert(
+                      MemoryRecord.create(
+                          id, SCOPE, MemoryType.SEMANTIC, text, Map.of(), query.timeOf(id)),
+                      documentEmbeddings.get(keyOf(query, id))));
+      var hits = index.search(queryEmbeddings.get(query.id()), 2, MemoryFilter.any());
+      var row = new ArrayList<String>(5);
+      row.add(query.id());
+      for (var i = 0; i < 2; i++) {
+        row.add(i < hits.size() ? hits.get(i).id() : "");
+        row.add(i < hits.size() ? Float.toString(hits.get(i).score()) : "");
+      }
+      rows.add(String.join("\t", row));
+    }
+    try {
+      var path = Path.of(target).toAbsolutePath();
+      java.nio.file.Files.createDirectories(path.getParent());
+      java.nio.file.Files.write(path, rows);
+      System.out.println(
+          "Semantic scores: " + DisplayPaths.of(path) + " (" + (rows.size() - 1) + " rows)");
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException("cannot write semantic scores to " + target, e);
+    }
+  }
 
   private static void writePerQuery(List<String> rows) {
     var target = System.getProperty("memory.bench.perQuery");
