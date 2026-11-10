@@ -205,6 +205,9 @@ public final class OkfImport {
     return new Report(loaded.declaredVersion(), items, homeless, timestampWarnings);
   }
 
+  /** The detail of an earlier reading that arrived after a later one and was bounded by it. */
+  static final String HISTORY = "admitted as history, bounded by ";
+
   /** One concept's outcome and the keys it left homeless. */
   private record Imported(Item item, List<String> homeless) {}
 
@@ -259,10 +262,17 @@ public final class OkfImport {
       // under the gates admission applies: the write policy and trust.
       var closed = new ArrayList<String>();
       var refused = new ArrayList<String>();
+      var bounded = new ArrayList<String>();
       for (var prior : priors) {
         var superseded = store.supersedeReading(scope, prior.id(), record.id(), settings, now);
         switch (superseded) {
-          case AdmissionDecision.Contradicts c -> closed.add(prior.id());
+          case AdmissionDecision.Contradicts c -> {
+            if (c.candidate().validity().isOpenValidity()) {
+              closed.add(prior.id());
+            } else {
+              bounded.add(prior.id());
+            }
+          }
           case AdmissionDecision.SupersessionDenied denied ->
               refused.add(
                   "SupersessionDenied: "
@@ -281,13 +291,19 @@ public final class OkfImport {
         }
       }
       return new Imported(
-          refused.isEmpty()
-              ? new Item(
-                  concept.id(),
-                  record.id(),
-                  Outcome.SUPERSEDED,
-                  "closed " + String.join(",", closed))
-              : new Item(concept.id(), record.id(), Outcome.ADMITTED, String.join("; ", refused)),
+          !refused.isEmpty()
+              ? new Item(concept.id(), record.id(), Outcome.ADMITTED, String.join("; ", refused))
+              : !bounded.isEmpty()
+                  ? new Item(
+                      concept.id(),
+                      record.id(),
+                      Outcome.ADMITTED,
+                      HISTORY + String.join(",", bounded))
+                  : new Item(
+                      concept.id(),
+                      record.id(),
+                      Outcome.SUPERSEDED,
+                      "closed " + String.join(",", closed)),
           mapped.homeless());
     }
     return new Imported(
@@ -296,12 +312,20 @@ public final class OkfImport {
               new Item(concept.id(), "", Outcome.REFUSED, refused.reason());
           case AdmissionDecision.ExactDuplicate duplicate ->
               new Item(concept.id(), duplicate.existingId(), Outcome.DUPLICATE, "unchanged");
+          // Admission bounds an earlier reading that arrives after a later one, and leaves the
+          // later one current: history, not a supersession.
           case AdmissionDecision.Contradicts contradicts ->
-              new Item(
-                  concept.id(),
-                  record.id(),
-                  Outcome.SUPERSEDED,
-                  "closed " + contradicts.invalidatedId());
+              contradicts.candidate().validity().isOpenValidity()
+                  ? new Item(
+                      concept.id(),
+                      record.id(),
+                      Outcome.SUPERSEDED,
+                      "closed " + contradicts.invalidatedId())
+                  : new Item(
+                      concept.id(),
+                      record.id(),
+                      Outcome.ADMITTED,
+                      HISTORY + contradicts.invalidatedId());
           default -> new Item(concept.id(), record.id(), Outcome.ADMITTED, decisionName(decision));
         },
         mapped.homeless());
