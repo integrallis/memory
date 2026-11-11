@@ -101,6 +101,13 @@ public record MemoryScope(
     if (value.isBlank()) {
       throw new IllegalArgumentException(name + " must not be blank");
     }
+    // The segment key joins tenant and scope with U+001F, and stores key by it (#317): a control
+    // character in any part would make a key parse into the wrong segment.
+    for (int i = 0; i < value.length(); i++) {
+      if (Character.isISOControl(value.charAt(i))) {
+        throw new IllegalArgumentException(name + " must not contain control characters");
+      }
+    }
     return value;
   }
 }

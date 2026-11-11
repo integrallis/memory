@@ -158,6 +158,11 @@ class StructuredSessionsErasureTest {
     assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
   }
 
+  /** Runs the erasure purge pass now, which the server otherwise runs at the deadline. */
+  private static void purgeNow(ConfigurableApplicationContext app) {
+    app.getBean(com.integrallis.memory.facade.Memory.class).erasurePurge().runNow();
+  }
+
   private String journalBytes() throws Exception {
     return Files.readString(
         directory.resolve("data").resolve("structured.log"), StandardCharsets.UTF_8);
@@ -182,6 +187,9 @@ class StructuredSessionsErasureTest {
       assertThat(call(port, base + "subject/snapshot", OWNER, null).body())
           .doesNotContain("Oak Lane 4");
       assertThat(call(port, base + "other/snapshot", OWNER, null).body()).contains("Elm Road 9");
+      // Hidden at once; its bytes leave structured.log in the erasure purge pass (#317).
+      assertThat(journalBytes()).contains("Oak Lane 4");
+      purgeNow(app);
       assertThat(journalBytes()).doesNotContain("Oak Lane 4").contains("Elm Road 9");
     }
     // The rewritten journal reopens, and the erased subject starts again from nothing.
@@ -216,6 +224,9 @@ class StructuredSessionsErasureTest {
       assertThat(call(port, base + "subject/snapshot", OWNER, null).body())
           .doesNotContain("Oakwood");
       assertThat(call(port, base + "other/snapshot", OWNER, null).body()).contains("Elmwood");
+      // Hidden at once; its bytes leave structured.log in the erasure purge pass (#317).
+      assertThat(journalBytes()).contains("Oakwood");
+      purgeNow(app);
       assertThat(journalBytes()).doesNotContain("Oakwood").contains("Elmwood");
     }
     try (var app = boot("guarded", config)) {

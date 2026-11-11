@@ -159,9 +159,25 @@ class ExcisionResidueTest {
 
       var certificate = store.erase(SCOPE, "req-1", T1, "dpo@acme");
 
-      assertThat(entries).noneMatch(e -> e.toJsonLine().contains("jordan-quill"));
+      // Hidden from every read at once, by the segment's epoch (#317); removed from the journal by
+      // the purge pass, which counts what it removed.
+      assertThat(store.journalEntries(SCOPE).orElseThrow())
+          .noneMatch(e -> e.toJsonLine().contains("jordan-quill"));
       assertThat(certificate.complete()).isTrue();
-      assertThat(certificate.journalEntriesRedacted()).hasValue(1);
+      assertThat(certificate.journalRedactable()).isTrue();
+      // No count at erasure: nothing has been removed or counted yet, and a 0 would be false.
+      assertThat(certificate.journalEntriesRedacted()).isEmpty();
+      // The count the pass records on the PURGED certificate: the one admission line.
+      var counted = store.reRedactJournal(certificate);
+      assertThat(counted).hasValue(1);
+      var purged =
+          MemoryStore.rolledForward(
+                  certificate, certificate.purgeDeadline(), certificate.recordsErased(), counted)
+              .purged(T1);
+      assertThat(purged.journalEntriesRedacted()).hasValue(1);
+      assertThat(purged.complete()).isTrue();
+      store.purgeErasedBytes();
+      assertThat(entries).noneMatch(e -> e.toJsonLine().contains("jordan-quill"));
     }
   }
 
@@ -170,7 +186,7 @@ class ExcisionResidueTest {
   void unredactableJournalIsReportedIncomplete() {
     // The default `redact` is "cannot" -- an implementation that only knows how to append. The
     // records still go; what must not happen is the caller being told the erasure was complete.
-    AdmissionJournal appendOnly = entry -> {};
+    AdmissionJournal appendOnly = AdmissionJournal.appendOnly(entry -> {});
     try (var store = store(appendOnly)) {
       store.remember(claim("c1", "asthma"), new float[] {1, 0, 0});
 

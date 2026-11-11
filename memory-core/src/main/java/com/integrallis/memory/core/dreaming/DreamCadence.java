@@ -183,6 +183,15 @@ public final class DreamCadence implements AutoCloseable {
   private final AtomicReference<Run> lastRun = new AtomicReference<>();
   private final Map<String, ProposedGeneration> proposals;
 
+  /** The erasure epoch each kept proposal was dreamed under (#317). */
+  private final Map<String, Long> proposalEpochs = new ConcurrentHashMap<>();
+
+  /** Whether the proposal was dreamed before its segment's latest erasure. */
+  private boolean erased(ProposedGeneration proposal) {
+    return proposalEpochs.getOrDefault(proposal.id(), 0L)
+        < store.erasureEpoch(proposal.scope().segment());
+  }
+
   /** Proposals the retention bound dropped, whose review items are closed after the next put. */
   private final java.util.Queue<ProposedGeneration> droppedProposals =
       new java.util.concurrent.ConcurrentLinkedQueue<>();
@@ -231,6 +240,8 @@ public final class DreamCadence implements AutoCloseable {
                   // Not closed here: this runs holding the map's lock, and closing takes the
                   // store's write lock, which acceptance holds while it discards from this map.
                   droppedProposals.add(eldest.getValue());
+                  // Evicted with it, so the epochs map is bounded by RETAINED too (#317).
+                  proposalEpochs.remove(eldest.getKey());
                 }
                 return drop;
               }
@@ -393,15 +404,41 @@ public final class DreamCadence implements AutoCloseable {
 
   /** A kept proposal by id; empty when none was made under it or it has been dropped. */
   public Optional<ProposedGeneration> proposal(String id) {
-    return Optional.ofNullable(proposals.get(Objects.requireNonNull(id, "id")));
+    return Optional.ofNullable(proposals.get(Objects.requireNonNull(id, "id")))
+        .filter(proposal -> !erased(proposal));
   }
 
   /** The kept proposals for a segment, oldest first; what a reviewer lists (#29). */
   public List<ProposedGeneration> proposals(MemoryScope segment) {
     Objects.requireNonNull(segment, "segment");
     synchronized (proposals) {
-      return proposals.values().stream().filter(p -> p.scope().sameSegment(segment)).toList();
+      return proposals.values().stream()
+          .filter(p -> p.scope().sameSegment(segment))
+          .filter(p -> !erased(p))
+          .toList();
     }
+  }
+
+  /**
+   * Discards every kept proposal of the segment dreamed under an erasure epoch below {@code epoch}:
+   * an erasure's and a roll-forward's step for the proposals (#317). Reads already leave them out;
+   * this drops them from memory.
+   *
+   * @return how many were discarded
+   */
+  public int discardBelow(MemoryScope segment, long epoch) {
+    Objects.requireNonNull(segment, "segment");
+    var gone = new java.util.ArrayList<String>();
+    synchronized (proposals) {
+      for (var proposal : proposals.values()) {
+        if (proposal.scope().sameSegment(segment)
+            && proposalEpochs.getOrDefault(proposal.id(), 0L) < epoch) {
+          gone.add(proposal.id());
+        }
+      }
+    }
+    gone.forEach(this::discard);
+    return gone.size();
   }
 
   /**
@@ -411,7 +448,9 @@ public final class DreamCadence implements AutoCloseable {
    * @return the proposal that was kept under the id, or empty when none was
    */
   public Optional<ProposedGeneration> discard(String id) {
-    return Optional.ofNullable(proposals.remove(Objects.requireNonNull(id, "id")));
+    Objects.requireNonNull(id, "id");
+    proposalEpochs.remove(id);
+    return Optional.ofNullable(proposals.remove(id));
   }
 
   /**
@@ -462,6 +501,11 @@ public final class DreamCadence implements AutoCloseable {
     return dropped.get();
   }
 
+  /** How many proposal epochs are held (#317): bounded by {@link #RETAINED} like the proposals. */
+  int epochsHeld() {
+    return proposalEpochs.size();
+  }
+
   /** Stops the schedule's ticker, if one was started. */
   @Override
   public void close() {
@@ -502,16 +546,56 @@ public final class DreamCadence implements AutoCloseable {
     }
   }
 
+  /** How often a run is redone from fresh reads when an erasure lands while it reads (#317). */
+  static final int STALE_RETRIES = 3;
+
   private ProposedGeneration run(Cause cause, MemoryScope segment) {
+    for (int attempt = 1; ; attempt++) {
+      try {
+        return runOnce(cause, segment);
+      } catch (MemoryStore.StaleErasureEpochException erased) {
+        // The run read data an erasure then removed (#317, #340): its proposal is never queued or
+        // held. Redone from fresh reads, which no longer see the erased data.
+        if (attempt == STALE_RETRIES) {
+          System.getLogger(DreamCadence.class.getName())
+              .log(
+                  System.Logger.Level.WARNING,
+                  "dream run over {0} gave up after {1} attempts: the segment was erased during"
+                      + " each of them, so nothing was proposed",
+                  segment.segmentKey(),
+                  attempt);
+          throw erased;
+        }
+      }
+    }
+  }
+
+  /** The erasure epoch the proposal {@code id} was dreamed under, while it is kept (#317). */
+  public java.util.OptionalLong epochOf(String id) {
+    Objects.requireNonNull(id, "id");
+    var epoch = proposalEpochs.get(id);
+    return epoch == null ? java.util.OptionalLong.empty() : java.util.OptionalLong.of(epoch);
+  }
+
+  private ProposedGeneration runOnce(Cause cause, MemoryScope segment) {
+    // The erasure epoch the run reads under, captured before it reads (#317, #340): queueing the
+    // proposal is refused if an erasure ran since, and acceptance checks it again.
+    var epoch = store.erasureEpoch(segment);
     var generation = Generation.of(store, segment);
     var proposal = dream.propose(segment, generation, transcripts.transcripts(segment));
     var id = proposal.id();
     if (!proposal.isIdentity()) {
       // Queued before it is held, so a reviewer never finds a held proposal missing its item.
+      // Refused (StaleErasureEpochException) if an erasure ran since the run captured its epoch.
       store.queueProposal(
-          segment, id, actsOn(proposal), evidenceOf(proposal), proposal.proposedAt());
+          segment, id, actsOn(proposal), evidenceOf(proposal), proposal.proposedAt(), epoch);
     }
+    proposalEpochs.put(id, epoch);
     proposals.put(id, proposal);
+    if (epoch < store.erasureEpoch(segment)) {
+      // An erasure's discardBelow ran before this proposal was held, and missed it.
+      discard(id);
+    }
     for (var gone = droppedProposals.poll(); gone != null; gone = droppedProposals.poll()) {
       store.closeProposalReview(
           gone.scope(),

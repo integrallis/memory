@@ -534,6 +534,34 @@ public final class SecuredMemoryStore {
       AdmissionSettings settings,
       MemoryGovernor governor,
       Instant now) {
+    return admit(principal, candidate, embed, settings, governor, now, null);
+  }
+
+  /**
+   * As {@link #admit(Principal, MemoryRecord, java.util.function.Function, AdmissionSettings,
+   * MemoryGovernor, Instant)}, for a record this system derived (#317, #340): refused with {@code
+   * MemoryStore.StaleErasureEpochException} if the segment's erasure epoch is no longer {@code
+   * readEpoch}, the epoch the derivation captured before it read its sources.
+   */
+  public AdmissionDecision admit(
+      Principal principal,
+      MemoryRecord candidate,
+      java.util.function.Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      long readEpoch) {
+    return admit(principal, candidate, embed, settings, governor, now, Long.valueOf(readEpoch));
+  }
+
+  private AdmissionDecision admit(
+      Principal principal,
+      MemoryRecord candidate,
+      java.util.function.Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      Long readEpoch) {
     requireTenant(principal, candidate.scope());
     requireWritable(principal, candidate.scope());
     requireComponents(candidate);
@@ -549,7 +577,10 @@ public final class SecuredMemoryStore {
     requireOwnsOrShared(principal, candidate.scope(), "write memory " + candidate.id());
 
     var prepared = applyPiiPolicy(principal, candidate);
-    return store.admit(prepared, embed.apply(prepared.content()), settings, governor, now);
+    var embedding = embed.apply(prepared.content());
+    return readEpoch == null
+        ? store.admit(prepared, embedding, settings, governor, now)
+        : store.admit(prepared, embedding, settings, governor, now, readEpoch);
   }
 
   /**
@@ -713,12 +744,22 @@ public final class SecuredMemoryStore {
    */
   public com.integrallis.memory.api.erasure.ErasureCertificate erase(
       Principal principal, MemoryScope scope, String requestId, Instant at) {
+    return erase(principal, scope, requestId, at, true);
+  }
+
+  /**
+   * Segment erasure as {@link #erase(Principal, MemoryScope, String, Instant)}, leaving the ledger
+   * entry {@code BEGUN} when {@code complete} is false, for a caller with further stages to run
+   * before it calls {@code MemoryStore.completeErasure} (#317).
+   */
+  public com.integrallis.memory.api.erasure.ErasureCertificate erase(
+      Principal principal, MemoryScope scope, String requestId, Instant at, boolean complete) {
     requireTenant(principal, scope);
     if (!principal.canActFor(scope.scopeId())) {
       throw new AccessDeniedException(principal, "erase segment " + scope.segmentKey());
     }
     requireNotIsolatedAgent(principal, scope, "erase segment " + scope.segmentKey());
-    return store.erase(scope, requestId, at, principal.id());
+    return store.erase(scope, requestId, at, principal.id(), complete);
   }
 
   private MemoryRecord applyPiiPolicy(Principal principal, MemoryRecord candidate) {

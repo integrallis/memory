@@ -1,0 +1,342 @@
+{
+  "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+  "arm" : {
+    "document_store_compact_spi" : true,
+    "kind" : "rewrite (#325)",
+    "encrypting_document_store" : false,
+    "memory_core" : "memory-core-0.0.1-SNAPSHOT.jar"
+  },
+  "fixture" : {
+    "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+    "records" : 1000,
+    "per_segment" : 100,
+    "segments" : 10,
+    "turns_per_session" : 10,
+    "dim" : 768,
+    "seed" : 1,
+    "embedder" : "synthetic: sha256(text)-seeded Gaussian unit vector, 768 dims",
+    "content" : {
+      "source" : "LongMemEval-S user turns, unique, file order, cycled",
+      "file" : "longmemeval-s.json",
+      "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "unique_turns" : 93931,
+      "mean_bytes" : 248.1233884447094
+    },
+    "timings" : {
+      "records_ms" : 681,
+      "sessions_ms" : 228,
+      "vectors_ms" : 1038
+    },
+    "disk" : {
+      "memories_log" : 521018,
+      "sessions_log" : 170082,
+      "vectors" : 3532701,
+      "total" : 4223801,
+      "vector_generations" : 2
+    },
+    "runtime" : {
+      "java_version" : "25.0.3",
+      "java_vm" : "OpenJDK 64-Bit Server VM",
+      "os" : "Mac OS X 26.6.2",
+      "arch" : "x86_64",
+      "available_processors" : 12,
+      "max_heap_bytes" : 4294967296,
+      "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+    }
+  },
+  "config" : {
+    "erasures_requested" : 20,
+    "erasures" : 8,
+    "kept_segments" : 2,
+    "writer_hz" : 0.5,
+    "session_hz" : 5.0,
+    "reader_hz" : 0.5,
+    "reader_touch" : true,
+    "load" : "paced closed loop; latency = end - start; a rate of 0 starts no thread",
+    "probe_delay_ms" : 50,
+    "quiet_probes" : 10,
+    "quiet_s" : 10.0,
+    "gap_s" : 1.0,
+    "min_free_bytes" : 20000000000,
+    "seed" : 1
+  },
+  "runtime" : {
+    "java_version" : "25.0.3",
+    "java_vm" : "OpenJDK 64-Bit Server VM",
+    "os" : "Mac OS X 26.6.2",
+    "arch" : "x86_64",
+    "available_processors" : 12,
+    "max_heap_bytes" : 4294967296,
+    "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+  },
+  "open_ms" : 509,
+  "open_reembedded" : 0,
+  "disk_before" : {
+    "memories_log" : 521018,
+    "sessions_log" : 170082,
+    "vectors" : 3532701,
+    "total" : 4224927,
+    "vector_generations" : 2
+  },
+  "erasure_events" : [ {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 21202157241,
+    "t1_ns" : 24068283471,
+    "segment" : 6,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 655226,
+      "sessions_log" : 1476865,
+      "vectors" : 169314865,
+      "total" : 171448082,
+      "vector_generations" : 43
+    },
+    "disk_after" : {
+      "memories_log" : 488036,
+      "sessions_log" : 208827,
+      "vectors" : 6548616,
+      "total" : 7246605,
+      "vector_generations" : 2
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 25085664195,
+    "t1_ns" : 25890352880,
+    "segment" : 9,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 496570,
+      "sessions_log" : 221390,
+      "vectors" : 16475672,
+      "total" : 17194758,
+      "vector_generations" : 5
+    },
+    "disk_after" : {
+      "memories_log" : 444211,
+      "sessions_log" : 162807,
+      "vectors" : 8822696,
+      "total" : 9430840,
+      "vector_generations" : 3
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 27210359466,
+    "t1_ns" : 27952758693,
+    "segment" : 8,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 451170,
+      "sessions_log" : 171986,
+      "vectors" : 14774353,
+      "total" : 15398635,
+      "vector_generations" : 5
+    },
+    "disk_after" : {
+      "memories_log" : 393670,
+      "sessions_log" : 172760,
+      "vectors" : 7784088,
+      "total" : 8351644,
+      "vector_generations" : 3
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 29265463578,
+    "t1_ns" : 32033436648,
+    "segment" : 5,
+    "gc_count" : 1,
+    "gc_ms" : 16,
+    "disk_before" : {
+      "memories_log" : 401270,
+      "sessions_log" : 190232,
+      "vectors" : 13045323,
+      "total" : 13637951,
+      "vector_generations" : 5
+    },
+    "disk_after" : {
+      "memories_log" : 340457,
+      "sessions_log" : 215548,
+      "vectors" : 4488508,
+      "total" : 5045639,
+      "vector_generations" : 2
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 33042331993,
+    "t1_ns" : 34610384142,
+    "segment" : 4,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 346969,
+      "sessions_log" : 232458,
+      "vectors" : 11321380,
+      "total" : 11901933,
+      "vector_generations" : 4
+    },
+    "disk_after" : {
+      "memories_log" : 288567,
+      "sessions_log" : 163620,
+      "vectors" : 2137035,
+      "total" : 4255791,
+      "vector_generations" : 1
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 35644910508,
+    "t1_ns" : 37817413336,
+    "segment" : 3,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 288986,
+      "sessions_log" : 171554,
+      "vectors" : 5724520,
+      "total" : 6187880,
+      "vector_generations" : 3
+    },
+    "disk_after" : {
+      "memories_log" : 240956,
+      "sessions_log" : 182582,
+      "vectors" : 3114060,
+      "total" : 3538724,
+      "vector_generations" : 2
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 38868504114,
+    "t1_ns" : 40912318854,
+    "segment" : 2,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 245141,
+      "sessions_log" : 200686,
+      "vectors" : 6273968,
+      "total" : 6726546,
+      "vector_generations" : 4
+    },
+    "disk_after" : {
+      "memories_log" : 196368,
+      "sessions_log" : 194143,
+      "vectors" : 2415021,
+      "total" : 4052194,
+      "vector_generations" : 2
+    }
+  }, {
+    "ok" : true,
+    "records_erased" : 100,
+    "method" : "PHYSICAL_DELETE",
+    "t0_ns" : 41961049252,
+    "t1_ns" : 43258713743,
+    "segment" : 7,
+    "gc_count" : 0,
+    "gc_ms" : 0,
+    "disk_before" : {
+      "memories_log" : 196873,
+      "sessions_log" : 200592,
+      "vectors" : 4908978,
+      "total" : 5307569,
+      "vector_generations" : 4
+    },
+    "disk_after" : {
+      "memories_log" : 132368,
+      "sessions_log" : 170810,
+      "vectors" : 2603923,
+      "total" : 2910204,
+      "vector_generations" : 2
+    }
+  } ],
+  "aborted" : null,
+  "disk_after" : {
+    "memories_log" : 271330,
+    "sessions_log" : 506159,
+    "vectors" : 58469660,
+    "total" : 59248275,
+    "vector_generations" : 46
+  },
+  "ops_failed" : {
+    "memory_write" : 0,
+    "session_write" : 0,
+    "recall" : 0,
+    "probe_memory_write" : 0,
+    "probe_session_write" : 0,
+    "probe_recall" : 0
+  },
+  "residue" : {
+    "markers" : 880,
+    "occurrences" : 0,
+    "files" : { }
+  },
+  "kept_plaintext" : {
+    "markers" : 220,
+    "occurrences" : 13643,
+    "files" : {
+      "memories.log" : 370,
+      "sessions.log" : 20,
+      "vectors/gen-0000000000000101/metadata.bin" : 200,
+      "vectors/gen-0000000000000102/metadata.bin" : 207,
+      "vectors/gen-0000000000000103/metadata.bin" : 212,
+      "vectors/gen-0000000000000104/metadata.bin" : 212,
+      "vectors/gen-0000000000000105/metadata.bin" : 212,
+      "vectors/gen-0000000000000106/metadata.bin" : 221,
+      "vectors/gen-0000000000000107/metadata.bin" : 221,
+      "vectors/gen-0000000000000108/metadata.bin" : 229,
+      "vectors/gen-0000000000000109/metadata.bin" : 229,
+      "vectors/gen-0000000000000110/metadata.bin" : 238,
+      "vectors/gen-0000000000000111/metadata.bin" : 238,
+      "vectors/gen-0000000000000112/metadata.bin" : 247,
+      "vectors/gen-0000000000000113/metadata.bin" : 247,
+      "vectors/gen-0000000000000114/metadata.bin" : 256,
+      "vectors/gen-0000000000000115/metadata.bin" : 256,
+      "vectors/gen-0000000000000116/metadata.bin" : 263,
+      "vectors/gen-0000000000000117/metadata.bin" : 263,
+      "vectors/gen-0000000000000118/metadata.bin" : 269,
+      "vectors/gen-0000000000000119/metadata.bin" : 269,
+      "vectors/gen-0000000000000120/metadata.bin" : 278,
+      "vectors/gen-0000000000000121/metadata.bin" : 278,
+      "vectors/gen-0000000000000122/metadata.bin" : 286,
+      "vectors/gen-0000000000000123/metadata.bin" : 287,
+      "vectors/gen-0000000000000124/metadata.bin" : 292,
+      "vectors/gen-0000000000000125/metadata.bin" : 292,
+      "vectors/gen-0000000000000126/metadata.bin" : 300,
+      "vectors/gen-0000000000000127/metadata.bin" : 300,
+      "vectors/gen-0000000000000128/metadata.bin" : 308,
+      "vectors/gen-0000000000000129/metadata.bin" : 309,
+      "vectors/gen-0000000000000130/metadata.bin" : 316,
+      "vectors/gen-0000000000000131/metadata.bin" : 316,
+      "vectors/gen-0000000000000132/metadata.bin" : 323,
+      "vectors/gen-0000000000000133/metadata.bin" : 323,
+      "vectors/gen-0000000000000134/metadata.bin" : 335,
+      "vectors/gen-0000000000000135/metadata.bin" : 336,
+      "vectors/gen-0000000000000136/metadata.bin" : 336,
+      "vectors/gen-0000000000000137/metadata.bin" : 336,
+      "vectors/gen-0000000000000138/metadata.bin" : 342,
+      "vectors/gen-0000000000000139/metadata.bin" : 342,
+      "vectors/gen-0000000000000140/metadata.bin" : 356,
+      "vectors/gen-0000000000000141/metadata.bin" : 356,
+      "vectors/gen-0000000000000142/metadata.bin" : 360,
+      "vectors/gen-0000000000000143/metadata.bin" : 360,
+      "vectors/gen-0000000000000144/metadata.bin" : 364,
+      "vectors/gen-0000000000000145/metadata.bin" : 364,
+      "vectors/gen-0000000000000146/metadata.bin" : 369
+    }
+  },
+  "wall_ms" : 66197
+}

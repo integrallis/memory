@@ -319,9 +319,19 @@ public final class ProposalReview {
           // A PII policy that redacts changes the text: that one is embedded where it is asked.
           return vector != null ? vector : embed.apply(text);
         };
+    // The erasure epoch the proposal was dreamed under (#317, #340): accepting it after an erasure
+    // of the segment would write what was derived from erased data, so that is refused.
+    var readEpoch =
+        cadence
+            .epochOf(id)
+            .orElseThrow(
+                () ->
+                    new NoSuchElementException(
+                        "no proposal " + id + " for " + segment.segmentKey()));
     return engine.atomically(
         segment,
         snapshot -> {
+          engine.requireEpoch(segment, readEpoch);
           var current = new Generation(segment, snapshot.records(), snapshot.journal());
           if (!current.stateHash().equals(expected)) {
             throw StaleProposalException.moved(proposal, current);

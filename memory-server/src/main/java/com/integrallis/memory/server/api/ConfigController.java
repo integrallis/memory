@@ -395,6 +395,16 @@ public class ConfigController {
         .forEach(
             (log, bytes) ->
                 config.put("recovery." + log + ".tornBytesDropped", String.valueOf(bytes)));
+    // Derivations an erasure refused and dropped (#317): the trunk re-derivation after a removal,
+    // and the consolidation tiers' own; the requests that offered them succeeded.
+    config.put(
+        "erasure.followOnDerivationsDropped",
+        String.valueOf(memory.followOnDerivationsDroppedByErasure()));
+    config.put(
+        "erasure.tierDerivationsDropped", String.valueOf(memory.tierDerivationsDroppedByErasure()));
+    config.put(
+        "erasure.journalLinesAwaitingWriter",
+        String.valueOf(memory.engine().journalLinesAwaitingWriter()));
     // Which index served a result decides whether that result is exact. A benchmark arm that
     // cannot tell brute force from ANN is comparing two things it cannot name.
     // Read off the engine, never off the property. Flipping the default on 2026-09-08 (E86)

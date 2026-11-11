@@ -41,6 +41,8 @@ import java.util.Objects;
  * @param stoppedFiring supersessions the replay under the separate keys produces that the merged
  *     replay no longer does, because a claim from another spelling now sits between the two
  * @param totals scope-wide counts before and after, which is where fragmentation shows
+ * @param erasureEpoch the segment's erasure epoch captured before the plan read the segment (#317,
+ *     #340); applying refuses the plan if the segment has been erased since
  */
 public record PredicateConsolidationPlan(
     String id,
@@ -51,7 +53,8 @@ public record PredicateConsolidationPlan(
     List<KeyMove> moves,
     List<Supersession> newlyFiring,
     List<Supersession> stoppedFiring,
-    Totals totals) {
+    Totals totals,
+    long erasureEpoch) {
 
   public PredicateConsolidationPlan {
     Objects.requireNonNull(id, "id");

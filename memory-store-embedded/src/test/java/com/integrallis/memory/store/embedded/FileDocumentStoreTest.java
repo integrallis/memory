@@ -23,6 +23,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -137,10 +139,11 @@ class FileDocumentStoreTest {
       Files.write(log(), java.util.Arrays.copyOf(full, cut));
       try (var reopened = new FileDocumentStore(log())) {
         assertThat(reopened.get("k3")).as("cut at %d", cut).isEmpty();
-        // The tear is reported, byte for byte, and cut off before anything is appended.
+        // The tear is reported, byte for byte; opening cuts nothing (#317), the first write does.
         assertThat(reopened.tornBytesDropped()).as("cut at %d", cut).isEqualTo(cut - intact.length);
-        assertThat(Files.size(log())).as("cut at %d", cut).isEqualTo(intact.length);
+        assertThat(Files.size(log())).as("cut at %d", cut).isEqualTo(cut);
         reopened.put("k4", "four");
+        assertThat(Files.size(log())).as("cut at %d", cut).isGreaterThan(intact.length);
         reopened.put("k5", "five");
       }
       try (var again = new FileDocumentStore(log())) {
@@ -189,6 +192,234 @@ class FileDocumentStoreTest {
     try (var reopened = new FileDocumentStore(log())) {
       assertThat(reopened.get("k")).contains("value 49");
       assertThat(reopened.size()).isEqualTo(1);
+    }
+  }
+
+  /** #317: a deleted value's bytes stay in the log until a compaction, and none remain after it. */
+  @Test
+  void aDeletedValueLeavesTheFileOnlyWhenCompactedAndWritesContinueAfterward() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("erased", "Quillfeather7Z9");
+      store.put("kept", "Brightwater22");
+      store.delete("erased");
+      assertThat(Files.readString(log())).contains("Quillfeather7Z9");
+
+      store.compact();
+
+      assertThat(Files.readString(log()))
+          .doesNotContain("Quillfeather7Z9")
+          .contains("Brightwater22");
+      assertThat(Files.exists(directory.resolve("documents.log.compact"))).isFalse();
+      store.put("after", "written after the compaction");
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("kept")).contains("Brightwater22");
+      assertThat(reopened.get("after")).contains("written after the compaction");
+      assertThat(reopened.get("erased")).isEmpty();
+    }
+  }
+
+  /**
+   * #317: compaction is copy-on-write. Writes made between its snapshot and its swap neither wait
+   * for the rewrite nor get lost: they are carried into the new log, and replay reads the same
+   * state as the live index. A value erased before the compaction is gone from the file.
+   */
+  @Test
+  void writesDuringACompactionAreKeptAndDoNotWaitForTheRewrite() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("erased", "Quillfeather7Z9");
+      store.put("kept", "Brightwater22");
+      store.put("overwritten", "old value");
+      store.put("deleted-mid-pass", "Copperfield55");
+      store.delete("erased");
+      var writer = Executors.newSingleThreadExecutor();
+      try {
+        store.compactionHooks(
+            () -> {
+              // On another thread, while the compaction holds no lock: these must complete now.
+              var done =
+                  writer.submit(
+                      () -> {
+                        store.put("mid-pass", "written during the rewrite");
+                        store.put("overwritten", "new value");
+                        store.delete("deleted-mid-pass");
+                      });
+              try {
+                done.get(5, TimeUnit.SECONDS);
+              } catch (Exception e) {
+                throw new AssertionError("a write waited for the compaction", e);
+              }
+            },
+            () -> {});
+
+        store.compact();
+      } finally {
+        writer.shutdownNow();
+      }
+
+      assertThat(Files.readString(log())).doesNotContain("Quillfeather7Z9");
+      assertThat(store.get("mid-pass")).contains("written during the rewrite");
+      assertThat(store.get("overwritten")).contains("new value");
+      assertThat(store.get("deleted-mid-pass")).isEmpty();
+      store.put("after", "written after the compaction");
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("kept")).contains("Brightwater22");
+      assertThat(reopened.get("mid-pass")).contains("written during the rewrite");
+      assertThat(reopened.get("overwritten")).contains("new value");
+      assertThat(reopened.get("deleted-mid-pass")).isEmpty();
+      assertThat(reopened.get("after")).contains("written after the compaction");
+      assertThat(reopened.get("erased")).isEmpty();
+    }
+  }
+
+  /**
+   * #317: a compaction that fails before its rename, the way a crash mid-rewrite would stop it,
+   * leaves the previous log byte for byte, and the store keeps writing to it.
+   */
+  @Test
+  void aCompactionThatFailsBeforeItsRenameLeavesThePreviousLogWhole() throws Exception {
+    var blocker = directory.resolve("documents.log.compact");
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k", "v1");
+      store.put("k", "v2");
+      var before = Files.readAllBytes(log());
+      // The temporary file cannot be created: a non-empty directory stands where it would go.
+      Files.createDirectories(blocker);
+      Files.writeString(blocker.resolve("occupied"), "x");
+
+      org.assertj.core.api.Assertions.assertThatThrownBy(store::compact)
+          .isInstanceOf(java.io.UncheckedIOException.class);
+
+      assertThat(Files.readAllBytes(log())).isEqualTo(before);
+      store.put("k", "v3");
+      assertThat(store.get("k")).contains("v3");
+    }
+    Files.delete(blocker.resolve("occupied"));
+    Files.delete(blocker);
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k")).contains("v3");
+    }
+  }
+
+  /**
+   * #317: a crash after the temporary file was written and before the rename leaves the previous
+   * log in place and the temporary copy beside it. Opening ignores the copy and deletes nothing (a
+   * reader may be opening during a writer's compaction); the writer deletes the copy, since it
+   * holds entries a later erasure's compaction would never reach.
+   */
+  @Test
+  void aCrashBeforeTheRenameLeavesThePreviousLogAndTheWriterDeletesTheStaleCopy() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k", "from the log");
+    }
+    var stale = directory.resolve("documents.log.compact");
+    Files.writeString(stale, "1:P 1:k 0: 14:from the copy\n");
+
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k")).contains("from the log");
+      assertThat(Files.exists(stale)).as("opening deletes nothing").isTrue();
+      reopened.deleteStaleTemporaryFile();
+      assertThat(Files.exists(stale)).isFalse();
+    }
+  }
+
+  /**
+   * #317: a reader opening the log while a writer is mid-record treats the unfinished record as not
+   * yet written. It skips it in memory and never modifies the file, and the writer's record then
+   * completes intact. Before, opening cut the "torn" tail, which was the writer's line.
+   */
+  @Test
+  void aReaderOpeningMidRecordNeitherCutsTheFileNorSeesTheRecord() throws Exception {
+    try (var writer = new FileDocumentStore(log())) {
+      writer.put("a", "one");
+      var readerSawB = new java.util.concurrent.atomic.AtomicBoolean(true);
+      var unchanged = new java.util.concurrent.atomic.AtomicBoolean();
+      writer.midRecordHook(
+          () -> {
+            try {
+              var before = Files.readAllBytes(log());
+              try (var reader = new FileDocumentStore(log())) {
+                readerSawB.set(reader.get("b").isPresent());
+                assertThat(reader.get("a")).contains("one");
+                assertThat(reader.tornBytesDropped()).as("skipped, in memory").isPositive();
+              }
+              unchanged.set(java.util.Arrays.equals(before, Files.readAllBytes(log())));
+            } catch (java.io.IOException e) {
+              throw new java.io.UncheckedIOException(e);
+            }
+          });
+
+      writer.put("b", "two");
+
+      assertThat(readerSawB).as("the unfinished record is not yet written").isFalse();
+      assertThat(unchanged).as("the reader left the file byte for byte").isTrue();
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("b")).contains("two");
+      assertThat(reopened.tornBytesDropped()).isZero();
+    }
+  }
+
+  /**
+   * A torn tail a crash left is cut by the store's first write, not by opening: a store opened only
+   * to read leaves it, and the first record written after it starts on a line of its own.
+   */
+  @Test
+  void aCrashTornTailIsCutByTheFirstWriteNotByOpening() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("k", "v");
+    }
+    Files.writeString(log(), "1:P 1:x 0: 5:torn", java.nio.file.StandardOpenOption.APPEND);
+    var torn = Files.readAllBytes(log());
+    try (var reader = new FileDocumentStore(log())) {
+      assertThat(reader.get("k")).contains("v");
+    }
+    assertThat(Files.readAllBytes(log())).as("opening cut nothing").isEqualTo(torn);
+    try (var writer = new FileDocumentStore(log())) {
+      writer.put("after", "w");
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("after")).contains("w");
+      assertThat(reopened.get("x")).isEmpty();
+      assertThat(reopened.tornBytesDropped()).isZero();
+    }
+  }
+
+  /**
+   * #317 (ReaderTempDelete): a reader opening the log while a writer compacts it, between the
+   * temporary file's completion and its rename, neither deletes the file nor fails the compaction,
+   * and every entry, the ones written during the compaction included, is there afterwards.
+   */
+  @Test
+  void aReaderOpeningDuringACompactionDoesNotFailIt() throws Exception {
+    try (var writer = new FileDocumentStore(log())) {
+      for (var i = 0; i < 1000; i++) {
+        writer.put("k" + i, "v" + i);
+      }
+      for (var i = 0; i < 500; i++) {
+        writer.delete("k" + i);
+      }
+      var readerSaw = new java.util.concurrent.atomic.AtomicBoolean();
+      writer.compactionHooks(
+          () -> writer.put("during", "x"),
+          () -> {
+            try (var reader = new FileDocumentStore(log())) {
+              readerSaw.set(reader.get("k999").isPresent());
+            }
+          });
+
+      writer.compact();
+
+      assertThat(readerSaw).isTrue();
+      writer.put("after", "y");
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.get("k1")).isEmpty();
+      assertThat(reopened.get("k700")).contains("v700");
+      assertThat(reopened.get("during")).contains("x");
+      assertThat(reopened.get("after")).contains("y");
+      assertThat(reopened.tornBytesDropped()).isZero();
     }
   }
 

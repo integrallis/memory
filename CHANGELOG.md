@@ -4,6 +4,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Session attachments now carry erasure epochs: the write-ahead step hides old attachments,
+  and restore/purge removes them even when their session is missing. Fresh uploads survive,
+  including an explicit re-upload of identical bytes. Erasure also releases adapter views through
+  the session-gone hook (#365, #364). Stamped attachments use a separate key namespace;
+  legacy raw text is always epoch zero, even when it looks like an internal epoch header.
+
+- **OKF imports honor erasure epochs (#365, #369).** Mapping and embedding capture a read epoch;
+  admitting, adding verification events, superseding and settling repair intents require that
+  epoch under the write lock. An erasure during a concept's import produces a `FAILED` outcome
+  without restoring its records. A fresh import after erasure remains allowed.
+
 - Persistent facade instances now acquire the same `writer.lock` as the CLI before opening logs
   or running restart maintenance (#249). A second writer, including one using a directory alias,
   is refused. Closing or a failed open releases the lock; abandoned builders create no files.
@@ -319,6 +330,240 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     for `FLAT`, filed as integrallis/vectors#120.
   - `VectorCommitCadence` (memory-bench, `:memory-bench:vectorCommitCadence`) measures generations,
     bytes and rankings per operation.
+- Segment erasure removes the erased content from the disk, in two steps (#317; owner decision
+  2026-11-09: asynchronous purge, window 24 hours). Before, with a data directory, an erasure
+  appended deletion records to `memories.log` and `sessions.log` and tombstoned the vectors, the
+  vector collection kept each record's text in every generation directory, nothing compacted any of
+  it, and the certificate said `PHYSICAL_DELETE`. Shown by a raw-byte scan before the fix: the
+  memory's text in `memories.log` and three `vectors/gen-*/metadata.bin`, the turn in
+  `sessions.log`.
+  - **Hidden at once.** `Memory.erase` and `POST /api/v1/admin/erasure` delete and hide the segment
+    as before, then record a pending purge in a durable erasure ledger and answer with the
+    certificate's new fields: `purgeStatus` `PENDING`, `purgeDeadline` (`erasedAt` + the window),
+    `purgedAt` null.
+  - **Purged in one background pass.** `ErasurePurge` (memory-facade) rewrites each file-backed
+    store once, however many erasures are pending: `memories.log`, the vector collection,
+    `sessions.log`, the audit journal, and `structured.log` (a step memory-server registers). It then
+    records each erasure `PURGED` with `purgedAt`. It runs `purge-margin` before the oldest deadline
+    (default 1 hour), or at once when `purge-batch` erasures are pending (default 100). 25 erasures
+    cost one compaction of each log and one journal rewrite, counted by the test.
+  - **Crash-safe and resumable.** Every rewrite is a forced temporary file, an atomic rename and a
+    forced directory. The ledger forces every write, and an erasure is recorded purged only after
+    every store was rewritten. On start, a purge past its deadline runs at once and is logged as
+    late; the others keep their deadline and the journal hides their lines again.
+  - **Erasure epoch.** Each segment has a durable, monotonic epoch that each erasure advances
+    (`MemoryStore.erasureEpoch`); every record, review item and session the store writes is stamped
+    with it. The epoch, never a timestamp, decides what predates an erasure, so a record replayed
+    with a backdated `recordedAt` or written on a clock stepped back is not mistaken for a restored
+    one. `MemoryStore.requireEpoch` is the check #340's derivations will make; no derived write calls
+    it yet.
+  - **Write-ahead.** `MemoryStore.beginErasure` opens the epoch and records the erasure pending in
+    the ledger, durably, before anything is deleted; a crash before the deletions leaves the
+    obligation, which the restore guard completes on start.
+  - **Restore guard.** On start, every ledger entry is checked against every store: records, review
+    items and sessions stamped below its epoch; journal lines before its last `EXCISED` line, or
+    every line of the segment in a journal restored from before it (then a new `EXCISED` line);
+    `structured.log` and the CANTOR receipts through per-store watermarks
+    (`structured-erasures.log`, `<receipts>/erasures.log`). What it finds is erased again and the
+    entry is pending again, so `PURGED` is never certified over restored bytes. The ledger is the
+    API #328 will reuse: `ErasureLedger` (memory-api), `FileErasureLedger` (memory-store-embedded,
+    `<data-dir>/erasures.log`, or `memory.server.erasure.ledger` to keep it out of a restore).
+  - **Status without an oracle.** `GET /api/v1/admin/erasure/{requestId}` takes `tenantId` and
+    `subjectId`, asks the erasure authority before any lookup, scopes the lookup by tenant, and
+    answers 404 alike for a refused caller, an unknown request and another segment's request. A
+    request id is unique within a tenant: reusing it for another segment is refused (409,
+    `MemoryStore.DuplicateErasureRequestException`).
+  - **An erasure never waits for a pass.** A pass holds the purge lock only to snapshot the pending
+    erasures and works on that snapshot; an erasure arriving mid-pass does its immediate step at once
+    and is purged by the next pass, never recorded purged by the running one. The journal keeps a
+    segment redacted again mid-pass hidden for the next purge.
+  - **Journal on the epoch model.** Every journal line is stamped with its segment's erasure epoch
+    (`AdmissionJournal.Entry.epoch`, `AdmissionJournal.stamping`); redaction, the restore guard and
+    the re-redaction on install hide and remove the lines below an erasure's epoch
+    (`redactBelow`), never inferring from where an `EXCISED` line stands. A journal restored from
+    between two erasures, or a crash between a second erasure's write-ahead entry and its deletions,
+    no longer leaves the second life's lines while the erasure is certified. Unstamped lines read as
+    epoch 0.
+  - **`BEGUN`.** The write-ahead ledger entry is `BEGUN`, which no pass snapshots; it becomes
+    `PENDING` only after every deletion succeeded, so an erasure that throws is never certified
+    while its data is live. A retry of the request or the next start rolls it forward.
+  - **Placeholder.** Not counted by `size()`, refused as a memory id, and deleted on open if a pass
+    left it.
+  - **Epoch sources.** A segment's next epoch is one above the highest of the document store, the
+    ledger's completed erasures and the journal's stamped lines, so a journal that outlives its
+    store never sees an epoch reused.
+  - **One invariant.** The erasure's epoch opens durably at the write-ahead step, before any
+    deletion; every store erases what is stamped below it and keeps what is at or above it:
+    records and review items (stamp-filtered, no blanket delete), sessions, journal lines, dreaming
+    proposals (now stamped), tiers, receipts and structured sessions. A write after a failed erasure
+    survives its roll-forward; a rewrite keeps its record's epoch. Journal reads hide lines below
+    their segment's epoch, so the erasure call reads the journal zero times; the pass removes and
+    counts them. Roll-forward runs per segment under its exclusion, so other erasures never wait.
+    New `AdmissionJournal.canRedact`.
+  - **`redactBelow` is abstract** on `AdmissionJournal` (no silent default), implemented by the
+    in-memory, file, `none()`, `appendOnly()` (new), `quiet`, `stamping` and composite journals.
+  - **Roll-forward.** A `BEGUN` erasure is rolled forward by a retry, by the next start, and by the
+    next pass in the background (with backoff when it cannot be), and its certificate records what
+    the roll-forward removed. The consolidation tiers now run inside the `BEGUN` window. The status
+    route reports `overdue`.
+  - **Nothing a pass does undoes a mid-pass erasure.** The vector index's extra commit writes a
+    placeholder with no record data instead of re-writing a live document (which could resurrect a
+    document erased or restore one forgotten mid-pass). `AdmissionJournal.redactAndRecord` writes a
+    redaction and its `EXCISED` line in one step, and a journal rewrite keeps a segment's marker
+    when its `EXCISED` line lands after the rewrite's snapshot. The pass records purged only
+    snapshotted entries still unchanged (compare-and-set), and the restore guard takes the pass
+    lock.
+  - **Hidden from every read in every store, from the write-ahead step.** Once an erasure's epoch
+    opens, a record or review item stamped below it is left out of every read of the long-term store
+    (records, recall, review queues, consolidation, trunks, dreaming, re-keying and supersession all
+    read through that view), and a session created below it reads as absent. Before, records stayed
+    readable between the write-ahead step and the deletions (the `alsoErase` window, or until a
+    failed erasure was rolled forward), so a consolidation, re-key, revert, dream run or inferred
+    record computed in that window was written at the new epoch and survived `PURGED`
+    (`ErasureWindowDerivationTest`, every derivation entry point in both windows).
+  - **Derived records carry their sources' epoch.** A new record that names sources
+    (`derivedFrom`, `rekeyedFrom`) is stamped with the lowest epoch among them. A source that is
+    not a stored record (an external id such as a ticket) counts as the current epoch, so such a
+    record stays visible.
+  - **A derivation that straddles an erasure is refused** (#340's design). Every derived write
+    captures the segment's erasure epoch before it reads its sources and passes it to the write,
+    which is refused (`MemoryStore.StaleErasureEpochException`) under the write lock if the epoch
+    moved: consolidation summaries (`Compaction`), tier summaries (`Consolidation.Backend.admit(record,
+    readEpoch)` and the new `Backend.erasureEpoch()`, both required), trunks (rebuild and
+    re-derivation), dream proposals (queued with the run's epoch, re-dreamed from fresh reads up to
+    three times, and refused at acceptance), inferred records (`queueInferred` now requires the
+    read epoch, and its review item takes the record's epoch), and re-keying (the plan carries
+    `erasureEpoch`). New overloads: `MemoryStore.remember(record, embedding, readEpoch)`,
+    `MemoryStore.admit(..., readEpoch)`, `SecuredMemoryStore.admit(..., readEpoch)`. Before, a
+    consolidation that read before an erasure and wrote after its deletions kept the erased text
+    through `PURGED`. A revert reads and writes under one hold of the write lock, so it cannot
+    straddle. Records written by callers (remember, supersede, decisions) carry the caller's own
+    reads, which the store cannot see; they are stamped from their stored sources as above.
+  - **Session extraction, compaction and promotion** capture the segment's epoch before reading
+    the session: an extraction whose model call straddles an erasure stages nothing (before, a new
+    turn re-created the session and the fact extracted from the erased turn was staged at the new
+    epoch), a compaction is not committed, and a promotion's admissions carry the epoch. Staged
+    records take the lowest stamp of the turns they were extracted from.
+  - **A refused follow-on derivation never fails the caller.** A consolidation tier's derivation
+    offered by an admission or a removal, and the trunk re-derivation after a removal, are dropped
+    when refused, counted (`Consolidation.derivationsDroppedByErasure`,
+    `Memory.followOnDerivationsDroppedByErasure`) and logged at DEBUG; the write or delete
+    succeeds. A request that is itself the derivation (`POST /api/v1/memories/trunks`,
+    `/memories/consolidate`, `/dreaming/run`) answers 409 Conflict with a retry message
+    (`ErasureConflictAdvice`), never 500. An exhausted re-dream is logged at WARN.
+  - **An erasure never waits for a summarizer.** `Consolidation.erase` takes no tier lock: a
+    derivation in flight is refused at its write by its read epoch, and the tier's state is rebuilt
+    from the store before the next derivation. Before, an erasure waited on the tier's lock for as
+    long as a summarizer call took (from #309).
+  - **Clients can hold their own derivations to the rule:** capture
+    `memory.engine().erasureEpoch(scope)` before reading, and write with
+    `Memory.remember(principal, record, readEpoch)`.
+  - **Opening a store deletes nothing.** `FileDocumentStore` and the file journal no longer delete
+    a stale compaction or rewrite copy on open, so a reader opening during a writer's compaction no
+    longer fails it (and backs the pass off); the writer removes stale copies
+    (`Memory.repairAsWriter`, called on build when erasures resume there, and by memory-server
+    and the CLI's writer opens). Opening also no longer cuts a torn final record or line: a reader
+    skips it in memory (it may be a writer's line still being written) and the writer cuts it
+    (`repairAsWriter`, or its first write, which refuses if the file grew since open). `requireDerivationWithinSegment` compares the raw
+    store with the unfiltered index, so a hidden source is never "another segment".
+  - **The journal is attached before any pass.** The CLI, memory-server, memory-mcp-server and
+    the Spring starter hand the journal to the builder (or `AdmissionJournal.none()` when they
+    keep none), so it is attached before `build()` resumes erasures. A journal is optional: a
+    memory built without one keeps none (`AdmissionJournal.none()`) and purges normally. A journal
+    attached later (`engine().admissionJournal`) has every erasure in the ledger re-applied as it is
+    attached, before it serves a read: its lines below each erasure's epoch are hidden and, by a
+    writer, removed from the file (a reader only hides them; `Memory.repairAsWriter` removes them
+    at the writer's start). Before, a CLI write rolled an overdue erasure to `PURGED` before the
+    CLI attached the journal, and the segment's lines stayed in it.
+    Lines a writer's attach removes count toward the erasure's `journalEntriesRedacted`. A reader
+    that finds lines of an erasure already `PURGED` logs one WARNING and counts them
+    (`erasure.journalLinesAwaitingWriter` on `/config` and in the CLI's `config`); it writes
+    nothing, and the next writer command or server start removes them.
+  - **A tier built before an erasure and registered after it** is read back from the store once
+    registered (`Consolidation.resync`), so it never condenses what the erasure removed.
+  - **Drops are visible.** `CompactionStats.droppedByErasure` (and `droppedByErasure` in the
+    maintenance response) tells a consolidation an erasure refused from one whose summarizer
+    returned nothing; `/config` reports `erasure.followOnDerivationsDropped` and
+    `erasure.tierDerivationsDropped`. The MCP "Erased meanwhile" message is removed: no tool can
+    reach that refusal.
+  - **Backstop.** Each purge pass re-runs the stamp-filtered deletion for every pending erasure's
+    segment, under that segment's exclusion, before it compacts, and logs anything it finds.
+  - **CLI reads never purge.** A CLI command that takes no store lock no longer resumes erasures,
+    runs a purge pass or schedules one, so a read leaves every file byte-identical. Before, a read
+    with an overdue erasure rewrote `memories.log` under a live writer (losing the writer's later
+    appends) and logged failures from the vector collection it had not opened.
+  - **Ids and scopes refuse control characters.** A memory id with the key separator (U+001F) or
+    any other control character is refused at the write, as are tenant, scope, agent and session
+    ids; the hiding view parses a key's segment from the front. Dream proposal epochs are evicted
+    with the proposals, so both stay within `DreamCadence.RETAINED`.
+  - **Rewrites keep stamps in every store.** A review item keeps its first stamp when it is resolved
+    or closed. A session keeps the epoch it was created under, and each turn and staged memory the
+    epoch it was first written under (`~<session>~#<turns>;<staged>#` before the session JSON;
+    values without the header read every element as the session's stamp). Before, both were
+    re-stamped on every rewrite, so a session or review item from before a failed erasure, touched
+    while it was `BEGUN`, survived the roll-forward.
+  - **Journal lines carry their record's epoch.** `queueInferred` and `applyEvent` journal under the
+    write lock (where an erasure raises the epoch), and the store stamps a line with the epoch of
+    the record it names (`AdmissionJournal.stamping(delegate, stampOf, epochOf)`). Before, a line
+    recorded after the lock could take the erasure's epoch and outlive its erased record.
+  - **A dream run that straddles an erasure.** Its review item is stamped with the epoch the run
+    read under, and a proposal held after the erasure's `discardBelow` ran is dropped.
+  - **No count before there is one.** The erasure no longer reports `journalEntriesRedacted` (it was
+    always 0): the certificate has it once the pass has removed and counted the lines, and the
+    erase response's new `journal` field says `hidden`, `removed` or `cannot-redact`. The `EXCISED`
+    line no longer says "journal redacted (0 entries)". `AdmissionJournal.canRedact` is abstract (it
+    defaulted to true, so a journal that never implemented removal certified complete erasures);
+    `ErasureCertificate.journalRedactable` records it, and `complete()` is false whenever it is.
+    Ledger entries written before this read as redactable.
+  - **One lock order.** The purge lock, then the segment's session exclusion, then the store's write
+    lock. `Memory.erase` takes them in that order and refuses to run inside the segment's exclusion;
+    memory-server's route erases its own stores through the new `Memory.erase(..., alsoErase)`.
+  - **Failures do not latch.** Every store is attempted in a pass even when another fails, and a
+    failing pass is retried with backoff (1 minute, doubling, at most 30). A failed `structured.log`
+    compaction no longer marks the structured storage failed, and its purge no longer holds the
+    sessions' monitor.
+  - **Vector generations.** `VectorCollectionIndex.compact` no longer deletes generation
+    directories itself (that raced a concurrent commit). Persistent collections open with vectors'
+    pruner (every second, two generations retained, as #339/#352 does); after compacting, the index
+    commits one more generation so every older one leaves the retention window and waits, polling
+    the directories, until the pruner has deleted them, at most 30 seconds, else the pass fails and
+    the erasure stays pending. Cost: one extra generation per pass. The compaction also deletes
+    `<root>-damage/discarding/` (generations a crash left mid-discard, with record text) and fails
+    if it cannot. A CLI command that leaves the persisted collection unopened fails the pass rather
+    than certifying `PURGED` over it; a collection that refuses to open (#339) stops memory-server
+    and the CLI from starting, so no pass runs over it.
+  - **Close.** `Memory.close()` waits up to 30 seconds for a running pass before closing the stores.
+  - **Attachments.** `attachments.log` is not erased: it holds grants, not memory content, and
+    erasing a read-only grant would let a later attach widen it (#222). The docs no longer count it
+    among the stores `PURGED` covers.
+  - New: `PurgeStatus`; `ErasureCertificate.purgeStatus`, `purgeDeadline`, `purgedAt`,
+    `segmentEpoch`, `pending`, `purged`, `purgedLate`; `GET /api/v1/admin/erasure/{requestId}`; `Memory.erasureStatus`,
+    `Memory.erasurePurge`, `Memory.purgePending` (a pass now, returning what it purged); `Memory.Builder.erasureLedger`, `purgeWindow` (at most 30 days),
+    `purgeSchedule`, `purgeScheduling`, `resumeErasuresOnBuild`, `admissionJournal`; properties
+    `memory.server.erasure.purge-window`, `purge-margin`, `purge-batch`, `ledger`.
+  - `DocumentStore.compact()` and `VectorIndex.compact()` are new required SPI methods (abstract, so
+    a durable store cannot inherit a no-op; owner decision). `FileDocumentStore.compact` always
+    forces its rewrite and the directory, deletes a stale `<log>.compact` on open, and counts its
+    rewrites (`compactions()`). `VectorCollectionIndex.compact` compacts the collection and deletes
+    every generation directory but the current one, so the collection can no longer walk back to an
+    earlier generation; the remedy is `memory.server.vectors.rebuild=true`.
+  - `AdmissionJournal.FileJournal.redact` now hides the segment's lines from reads and leaves their
+    removal to the new `AdmissionJournal.purgeRedactions()`; `EXCISED` lines are kept by the
+    rewrite. `GuardedSessions.erase` and `StructuredSessions.erase` no longer compact
+    `structured.log` themselves; `purge()` does, in the pass.
+  - Writes keep flowing during a pass: the logs and the journal compact copy-on-write (lock held
+    to snapshot, and to append the tail written meanwhile and swap), and a write landing mid-pass is
+    carried into the new file. The vector collection's compaction holds vectors' writer lock for its
+    rebuild. Not measured: how long a pass takes and the writer stall it causes (#337).
+    Not reached: backups, copies outside the data directory other than the journal and the CANTOR
+    receipts, and file-system or SSD remanence.
+  - `AsyncErasurePurgeTest` (facade: hidden and pending with the bytes on disk, then purged; one
+    rewrite for 25 erasures; a pass that fails mid-way; restart before and past the deadline; a
+    restored backup; writes during the pass; the guard keeping post-erasure records; the 30-day cap),
+    `ErasureLeavesNoBytesOnDiskTest` (server, through the scheduler), `StructuredSessionsErasureTest`,
+    four `FileDocumentStoreTest` cases (one writes during a compaction), `StructuredPurgeTest`,
+    `ErasureCompactionTest`, and the full-restore case in `CantorReceiptsErasureTest`.
+    Supersedes #325, #346 and #348.
 - A LangChain4j AI Service can keep its conversation in working memory and have a failed question
   marked failed (#349). New `MemoryChatMemory` (a `ChatMemory`) and `MemoryChatMemoryProvider` (a
   `ChatMemoryProvider`): LangChain4j adds each message to its chat memory once, and each add is one

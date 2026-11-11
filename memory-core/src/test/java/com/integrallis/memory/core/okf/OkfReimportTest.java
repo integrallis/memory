@@ -784,6 +784,11 @@ class OkfReimportTest {
     }
 
     @Override
+    public void compact() {
+      delegate.compact();
+    }
+
+    @Override
     public int size() {
       return delegate.size();
     }

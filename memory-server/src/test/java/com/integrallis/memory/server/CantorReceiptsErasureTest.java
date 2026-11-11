@@ -327,4 +327,130 @@ class CantorReceiptsErasureTest {
       model.stop(0);
     }
   }
+
+  private ConfigurableApplicationContext bootPersistent(Path config, int modelPort) {
+    return new SpringApplicationBuilder(
+            MemoryServerApplication.class,
+            StructuredServerIntegrationTest.DeterministicInference.class)
+        .profiles("test")
+        .run(
+            "--server.port=0",
+            "--server.address=127.0.0.1",
+            "--memory.server.index=brute",
+            "--memory.server.data-dir=" + directory.resolve("memory"),
+            "--memory.server.audit.journal="
+                + directory.resolve("memory").resolve("journal.ndjson"),
+            // The ledger outside everything the restore below rolls back.
+            "--memory.server.erasure.ledger=" + directory.resolve("ledger").resolve("erasures.log"),
+            "--memory.server.erasure.enabled=true",
+            "--memory.server.erasure.shared-secret=correct-horse",
+            "--memory.server.token=" + API_TOKEN,
+            "--memory.server.structured.enabled=false",
+            "--memory.server.guarded.enabled=true",
+            "--memory.server.guarded.config=" + config,
+            "--memory.server.cantor.enabled=true",
+            "--memory.server.cantor.inference-enabled=true",
+            "--memory.server.cantor.model-base-url=http://127.0.0.1:" + modelPort + "/v1",
+            "--memory.server.cantor.model=receipts-fixture",
+            "--memory.server.cantor.receipts=" + directory.resolve("receipts"));
+  }
+
+  private static void copyTree(Path from, Path to) throws Exception {
+    try (var paths = Files.walk(from)) {
+      for (var path : paths.sorted().toList()) {
+        var target = to.resolve(from.relativize(path).toString());
+        if (Files.isDirectory(path)) {
+          Files.createDirectories(target);
+        } else {
+          Files.copy(path, target);
+        }
+      }
+    }
+  }
+
+  private static void deleteTree(Path root) throws Exception {
+    if (!Files.exists(root)) return;
+    try (var paths = Files.walk(root)) {
+      for (var path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+        Files.delete(path);
+      }
+    }
+  }
+
+  /** Every byte of every file under {@code root}. */
+  private static String bytesUnder(Path root) throws Exception {
+    var all = new ByteArrayOutputStream();
+    try (var paths = Files.walk(root)) {
+      for (var path : paths.sorted().toList()) {
+        if (Files.isRegularFile(path)) all.write(Files.readAllBytes(path));
+      }
+    }
+    return all.toString(StandardCharsets.ISO_8859_1);
+  }
+
+  /**
+   * #317 restore guard: a backup of the guarded data directory ({@code structured.log}), the memory
+   * data directory (journal included) and the receipts directory, taken before an erasure, is
+   * restored after the erasure was purged. On start the guard erases the segment again in each of
+   * them, the erasure is pending again rather than certified purged, and the next pass leaves none
+   * of it on disk while the other subject is intact.
+   */
+  @Test
+  void aFullRestoreFromBeforeAnErasureIsErasedAgainInTheStructuredLogAndTheReceipts()
+      throws Exception {
+    var config = guardedConfig();
+    var model = endpoint();
+    var restorable = List.of("data", "memory", "receipts");
+    try {
+      try (var app = bootPersistent(config, model.getAddress().getPort())) {
+        int port = StructuredServerIntegrationTest.port(app);
+        var base = "/api/v1/cantor/tenant/";
+        for (var pair : List.of(List.of("subject", "Oakhaven"), List.of("other", "Elmsworth"))) {
+          var admission =
+              call(
+                  port,
+                  base + pair.get(0) + "/documents",
+                  OWNER,
+                  document("doc-" + pair.get(0) + "-317", pair.get(1)));
+          assertThat(admission.statusCode()).as(admission.body()).isEqualTo(200);
+        }
+      }
+      for (var name : restorable) {
+        copyTree(directory.resolve(name), directory.resolve("backup").resolve(name));
+      }
+      try (var app = bootPersistent(config, model.getAddress().getPort())) {
+        int port = StructuredServerIntegrationTest.port(app);
+        var erased = erase(port, "subject");
+        assertThat(erased.statusCode()).as(erased.body()).isEqualTo(200);
+        app.getBean(com.integrallis.memory.facade.Memory.class).purgePending();
+        for (var name : List.of("data", "receipts")) {
+          assertThat(bytesUnder(directory.resolve(name))).doesNotContain("Oakhaven");
+        }
+      }
+      // The restore: the three directories as the backup holds them; the ledger is not touched.
+      for (var name : restorable) {
+        deleteTree(directory.resolve(name));
+        copyTree(directory.resolve("backup").resolve(name), directory.resolve(name));
+      }
+      assertThat(bytesUnder(directory.resolve("data"))).contains("Oakhaven");
+      assertThat(bytesUnder(directory.resolve("receipts"))).contains("Oakhaven");
+      try (var app = bootPersistent(config, model.getAddress().getPort())) {
+        var memory = app.getBean(com.integrallis.memory.facade.Memory.class);
+        assertThat(memory.erasureStatus("tenant", "DSAR-331").orElseThrow().purgeStatus().name())
+            .isEqualTo("PENDING");
+
+        memory.purgePending();
+
+        for (var name : List.of("data", "memory", "receipts")) {
+          assertThat(bytesUnder(directory.resolve(name))).as(name).doesNotContain("Oakhaven");
+        }
+        assertThat(bytesUnder(directory.resolve("data"))).contains("Elmsworth");
+        assertThat(bytesUnder(directory.resolve("receipts"))).contains("Elmsworth");
+        assertThat(memory.erasureStatus("tenant", "DSAR-331").orElseThrow().purgeStatus().name())
+            .isEqualTo("PURGED");
+      }
+    } finally {
+      model.stop(0);
+    }
+  }
 }

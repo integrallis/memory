@@ -93,6 +93,8 @@ public final class Compaction {
    * @param keptPinned records the pass would have retired and kept because they are pinned
    * @param keptByTrust records the pass would have retired and kept because their trust is above
    *     the survivor's or the summary's
+   * @param droppedByErasure the summary was computed and then refused because the segment was
+   *     erased while it ran (#317), so nothing was folded; not to be read as a blank summary
    */
   public record CompactionStats(
       int examined,
@@ -101,7 +103,28 @@ public final class Compaction {
       int summariesWritten,
       boolean refusedByPolicy,
       int keptPinned,
-      int keptByTrust) {
+      int keptByTrust,
+      boolean droppedByErasure) {
+
+    /** A pass an erasure did not interrupt. */
+    public CompactionStats(
+        int examined,
+        int deduplicated,
+        int consolidated,
+        int summariesWritten,
+        boolean refusedByPolicy,
+        int keptPinned,
+        int keptByTrust) {
+      this(
+          examined,
+          deduplicated,
+          consolidated,
+          summariesWritten,
+          refusedByPolicy,
+          keptPinned,
+          keptByTrust,
+          false);
+    }
 
     /** A pass that was not refused and kept nothing back: the shape every pass had before #268. */
     public CompactionStats(int examined, int deduplicated, int consolidated, int summariesWritten) {
@@ -246,6 +269,9 @@ public final class Compaction {
     if (minimumToFold < 2) {
       throw new IllegalArgumentException("minimumToFold must be at least 2: " + minimumToFold);
     }
+    // Captured before the sources are read (#317, #340): the summary is refused if the segment is
+    // erased while it is computed, so it never restates what the erasure removed.
+    var readEpoch = store.erasureEpoch(scope);
     var cutoff = now.minus(olderThan);
     var old =
         validRecords(store, scope, now).stream()
@@ -304,7 +330,12 @@ public final class Compaction {
             summary,
             metadata,
             now);
-    store.remember(consolidated, embed.apply(summary));
+    try {
+      store.remember(consolidated, embed.apply(summary), readEpoch);
+    } catch (MemoryStore.StaleErasureEpochException erased) {
+      // The sources were erased while the summary was computed: dropped, nothing folded.
+      return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust, true);
+    }
 
     var folded = 0;
     for (var record : old) {

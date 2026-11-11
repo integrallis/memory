@@ -112,7 +112,10 @@ public final class WorkingMemorySessions {
    * Kind of a session's attachment entries (#349): large values kept out of the session's own
    * document, keyed by session and content hash, deleted with the session.
    */
-  private static final String ATTACHMENT_KIND = "wm-attachment";
+  private static final String ATTACHMENT_KIND = "wm-attachment-epoch";
+
+  /** Legacy attachments are raw caller text, never an internal epoch header. */
+  private static final String LEGACY_ATTACHMENT_KIND = "wm-attachment";
 
   /** How many locks the sessions share; two sessions on one stripe wait for each other. */
   private static final int STRIPES = 64;
@@ -334,6 +337,15 @@ public final class WorkingMemorySessions {
     } finally {
       release(acquired);
     }
+  }
+
+  /**
+   * Whether this thread holds {@code segment}'s exclusion: what a caller checks before taking a
+   * lock that must come first in the order (#317: the erasure purge lock).
+   */
+  public boolean holdsExclusive(MemoryScope segment) {
+    Objects.requireNonNull(segment, "segment");
+    return segmentLocks[stripeIndexOf(segment.segmentKey())].isWriteLockedByCurrentThread();
   }
 
   /**
@@ -998,6 +1010,8 @@ public final class WorkingMemorySessions {
     if (keepRecent < 0) {
       throw new IllegalArgumentException("keepRecent must not be negative: " + keepRecent);
     }
+    // Captured before the turns are read (#317, #340): the summarizer runs outside the lock.
+    var readEpoch = longTerm.erasureEpoch(scope);
     var memory = get(scope, now).orElse(null);
     if (memory == null || !memory.isOverBudget()) {
       return 0;
@@ -1047,6 +1061,7 @@ public final class WorkingMemorySessions {
           // session on, and folding now would replace turns the summary never saw.
           var current = get(scope, now).orElse(null);
           if (current == null
+              || longTerm.erasureEpoch(scope) != readEpoch
               || current.messages().size() < count
               || !current.messages().subList(0, count).equals(summarized)
               || !current.summary().equals(memory.summary())) {
@@ -1386,6 +1401,85 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * Physically removes what deletions left in the session store's durable medium (#317): one
+   * rewrite of the whole store, for the erasure purge pass.
+   */
+  public void compactStore() {
+    documents.compact();
+  }
+
+  /**
+   * The restore guard (#317): deletes every session of {@code scope}'s segment, and every settled
+   * task record, stamped with an erasure epoch below {@code epoch}, which only a restored backup
+   * (or a crash between an erasure's write-ahead and its deletions) can hold. Decided by the stamp
+   * the store assigned, never by a clock.
+   *
+   * @return the number of entries deleted
+   */
+  public int eraseRestored(MemoryScope scope, long epoch) {
+    var segment = scope.segment();
+    var settledPrefix = SETTLED_KIND + SEP + segment.segmentKey() + SEP;
+    return exclusive(
+        segment,
+        () -> {
+          var removed = 0;
+          for (var key : documents.keysWithPrefix(segmentPrefix(segment))) {
+            boolean gone =
+                locked(
+                        List.of(key),
+                        true,
+                        () -> {
+                          var stored = documents.get(key).orElse(null);
+                          if (stored == null) {
+                            return false;
+                          }
+                          var stamped = decodeStamped(stored);
+                          if (stamped.session() < epoch) {
+                            if (remove(key)) {
+                              announceSessionGone(stamped.memory().scope());
+                              return true;
+                            }
+                            return false;
+                          }
+                          // A turn or staged memory below the epoch in a session created at or
+                          // above it: removed, every other element keeping its own stamp.
+                          var kept = below(stamped, epoch);
+                          if (kept != stamped) {
+                            documents.put(key, encodeStamped(kept));
+                            return true;
+                          }
+                          return false;
+                        })
+                    .orElseThrow()
+                    .value();
+            if (gone) {
+              removed++;
+            }
+          }
+          // Orphaned attachments can outlive a restored session entry. Sweep by segment,
+          // retaining uploads made at or after the erasure, including identical fresh uploads.
+          removed +=
+              deleteAttachments(
+                  ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP,
+                  stored -> MemoryStore.stampOf(stored) < epoch);
+          if (epoch > 0) {
+            removed +=
+                deleteAttachments(
+                    LEGACY_ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP, stored -> true);
+          }
+          for (var key : documents.keysWithPrefix(settledPrefix)) {
+            var stored = documents.get(key).orElse(null);
+            if (stored != null && MemoryStore.stampOf(stored) < epoch) {
+              var sessionKey = segmentPrefix(segment) + key.substring(settledPrefix.length());
+              locked(List.of(sessionKey), true, () -> documents.delete(key));
+              removed++;
+            }
+          }
+          return removed;
+        });
+  }
+
+  /**
    * Removes every session in {@code scope}'s segment, live or expired, for a segment erasure
    * (#300): the turns, the staging area and any task state the session carries, and the records
    * {@link #recordSettled} kept for the segment's settled sessions. Each session's staged memories
@@ -1410,7 +1504,14 @@ public final class WorkingMemorySessions {
                         List.of(key),
                         true,
                         () -> {
-                          var memory = stored(key).orElse(null);
+                          // Read as stored, not as reads see it: the erasure's epoch has already
+                          // hidden the session, and its staged memories must still be announced.
+                          var memory =
+                              documents
+                                  .get(key)
+                                  .map(WorkingMemorySessions::decodeStamped)
+                                  .map(Stamped::memory)
+                                  .orElse(null);
                           if (!remove(key)) {
                             return -1;
                           }
@@ -1433,10 +1534,9 @@ public final class WorkingMemorySessions {
             }
           }
           // Attachments of sessions whose entry was already gone go with the segment too.
-          for (var key :
-              documents.keysWithPrefix(ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP)) {
-            documents.delete(key);
-          }
+          deleteAttachments(ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP, stored -> true);
+          deleteAttachments(
+              LEGACY_ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP, stored -> true);
           var settledPrefix = SETTLED_KIND + SEP + segment.segmentKey() + SEP;
           for (var key : documents.keysWithPrefix(settledPrefix)) {
             var sessionKey = segmentPrefix(segment) + key.substring(settledPrefix.length());
@@ -1564,20 +1664,9 @@ public final class WorkingMemorySessions {
         && reason != Discard.HIDDEN_TURN) {
       // The session itself is gone (cleared, expired, erased, or a task's scope ended): so are its
       // attachments.
-      for (var key : documents.keysWithPrefix(attachmentPrefix(session))) {
-        documents.delete(key);
-      }
-      for (var gone : sessionGone) {
-        announce(
-            () -> {
-              try {
-                gone.accept(session);
-              } catch (RuntimeException failure) {
-                System.getLogger(WorkingMemorySessions.class.getName())
-                    .log(System.Logger.Level.WARNING, "a session-gone callback failed", failure);
-              }
-            });
-      }
+      deleteAttachments(attachmentPrefix(session), stored -> true);
+      deleteAttachments(attachmentPrefix(session, LEGACY_ATTACHMENT_KIND), stored -> true);
+      announceSessionGone(session);
     }
     if (dropped.isEmpty()) {
       return;
@@ -1638,12 +1727,18 @@ public final class WorkingMemorySessions {
           "a settlement record holds no messages and no staged memories");
     }
     requireLocked(keyOf(record.scope()));
-    documents.put(settledKeyOf(record.scope()), WorkingMemoryCodec.encode(record), keep);
+    documents.put(
+        settledKeyOf(record.scope()),
+        MemoryStore.stamp(longTerm.erasureEpoch(record.scope()), WorkingMemoryCodec.encode(record)),
+        keep);
   }
 
   /** The record {@link #recordSettled} kept for the session at {@code scope}, while it is kept. */
   public Optional<WorkingMemory> settled(MemoryScope scope) {
-    return documents.get(settledKeyOf(scope)).map(WorkingMemoryCodec::decode);
+    return documents
+        .get(settledKeyOf(scope))
+        .map(MemoryStore::unstamped)
+        .map(WorkingMemoryCodec::decode);
   }
 
   private static String settledKeyOf(MemoryScope scope) {
@@ -1651,19 +1746,238 @@ public final class WorkingMemorySessions {
     return SETTLED_KIND + SEP + scope.segmentKey() + SEP + scope.sessionId().orElseThrow();
   }
 
-  /** The stored session, expired or not. */
+  /**
+   * The stored session, expired or not, as every read sees it (#317): a session created under an
+   * erasure epoch below its segment's current one reads as absent, and a turn or staged memory
+   * stamped below it is left out.
+   */
   private Optional<WorkingMemory> stored(String key) {
-    return documents.get(key).map(WorkingMemoryCodec::decode);
+    return documents.get(key).map(WorkingMemorySessions::decodeStamped).flatMap(this::visible);
   }
 
   /**
    * Writes the session with no store TTL: expiry is this class's, so that it is observed (#294).
    * The internal paths use this directly; each either keeps the staging area or accounts for it.
+   *
+   * <p>Stamped per element (#317): the session keeps the epoch it was created under, and each turn
+   * and staged memory the epoch it was first written under, however often the session is rewritten.
+   * Only a new element takes the segment's current epoch, so a rewrite can never lift content
+   * written before an erasure above the erasure's epoch.
    */
   private void write(WorkingMemory memory) {
+    write(memory, java.util.Map.of());
+  }
+
+  /**
+   * The lowest stamp among the stored turns of {@code scope}'s session that are among {@code
+   * turns}; the segment's current epoch when none is found. Called holding the session's lock.
+   */
+  private long offeredTurnsEpoch(MemoryScope scope, List<MemoryMessage> turns) {
+    var epoch = longTerm.erasureEpoch(scope);
+    var stored = documents.get(keyOf(scope)).orElse(null);
+    if (stored == null) {
+      return epoch;
+    }
+    var offered = new java.util.HashSet<String>();
+    turns.forEach(turn -> offered.add(turnIdentityOf(turn)));
+    var stamped = decodeStamped(stored);
+    var messages = stamped.memory().messages();
+    for (int i = 0; i < messages.size(); i++) {
+      if (offered.contains(turnIdentityOf(messages.get(i)))) {
+        epoch = Math.min(epoch, stamped.turns()[i]);
+      }
+    }
+    return epoch;
+  }
+
+  /**
+   * As {@link #write(WorkingMemory)}, with {@code newStaged} giving the stamp of a staged record
+   * not stored before, by id, where the default (the current epoch) would be too high: a record
+   * extracted from turns takes theirs.
+   */
+  private void write(WorkingMemory memory, java.util.Map<String, Long> newStaged) {
     var key = keyOf(memory.scope());
     requireLocked(key);
-    documents.put(key, WorkingMemoryCodec.encode(memory));
+    var current = longTerm.erasureEpoch(memory.scope());
+    var previous =
+        documents
+            .get(key)
+            .map(WorkingMemorySessions::decodeStamped)
+            // A session created below the current epoch is erased content: one written over it is
+            // a new session, not a continuation of the erased one.
+            .filter(stamped -> stamped.session() >= current)
+            .orElse(null);
+    var messageStamps = new HashMap<String, Long>();
+    var stagedStamps = new HashMap<String, Long>();
+    if (previous != null) {
+      var messages = previous.memory().messages();
+      for (int i = 0; i < messages.size(); i++) {
+        messageStamps.putIfAbsent(turnIdentityOf(messages.get(i)), previous.turns()[i]);
+      }
+      var staged = previous.memory().staged();
+      for (int i = 0; i < staged.size(); i++) {
+        stagedStamps.putIfAbsent(staged.get(i).id(), previous.staged()[i]);
+      }
+    }
+    var messages = new long[memory.messages().size()];
+    for (int i = 0; i < messages.length; i++) {
+      messages[i] = messageStamps.getOrDefault(turnIdentityOf(memory.messages().get(i)), current);
+    }
+    var staged = new long[memory.staged().size()];
+    for (int i = 0; i < staged.length; i++) {
+      var id = memory.staged().get(i).id();
+      var known = stagedStamps.get(id);
+      staged[i] = known != null ? known : Math.min(current, newStaged.getOrDefault(id, current));
+    }
+    documents.put(
+        key,
+        encodeStamped(
+            new Stamped(
+                previous == null ? current : previous.session(), memory, messages, staged)));
+  }
+
+  /** Marks the per-element stamps that follow a session's own stamp (#317). */
+  private static final char ELEMENT_STAMPS = '#';
+
+  /**
+   * A stored session with the erasure epoch it was created under and the epoch each of its turns
+   * and staged memories was first written under, index for index (#317).
+   */
+  private record Stamped(long session, WorkingMemory memory, long[] turns, long[] staged) {}
+
+  /** What identifies a turn across rewrites: persisting it or marking it failed changes neither. */
+  private static String turnIdentityOf(MemoryMessage message) {
+    return message.role().name() + SEP + message.createdAt() + SEP + message.content();
+  }
+
+  /**
+   * {@code ~<session>~#<turn stamps>;<staged stamps>#<session JSON>}. A value written before
+   * per-element stamps existed has no {@code #} header; each element reads as the session's stamp.
+   */
+  private static String encodeStamped(Stamped stamped) {
+    var out = new StringBuilder().append(ELEMENT_STAMPS);
+    for (int i = 0; i < stamped.turns().length; i++) {
+      out.append(i == 0 ? "" : ",").append(stamped.turns()[i]);
+    }
+    out.append(';');
+    for (int i = 0; i < stamped.staged().length; i++) {
+      out.append(i == 0 ? "" : ",").append(stamped.staged()[i]);
+    }
+    out.append(ELEMENT_STAMPS).append(WorkingMemoryCodec.encode(stamped.memory()));
+    return MemoryStore.stamp(stamped.session(), out.toString());
+  }
+
+  private static Stamped decodeStamped(String stored) {
+    var session = MemoryStore.stampOf(stored);
+    var body = MemoryStore.unstamped(stored);
+    long[] messages = null;
+    long[] staged = null;
+    if (!body.isEmpty() && body.charAt(0) == ELEMENT_STAMPS) {
+      var end = body.indexOf(ELEMENT_STAMPS, 1);
+      var header = body.substring(1, end);
+      body = body.substring(end + 1);
+      var split = header.indexOf(';');
+      messages = parseStamps(header.substring(0, split));
+      staged = parseStamps(header.substring(split + 1));
+    }
+    var memory = WorkingMemoryCodec.decode(body);
+    if (messages == null || messages.length != memory.messages().size()) {
+      messages = filled(memory.messages().size(), session);
+    }
+    if (staged == null || staged.length != memory.staged().size()) {
+      staged = filled(memory.staged().size(), session);
+    }
+    return new Stamped(session, memory, messages, staged);
+  }
+
+  private static long[] parseStamps(String list) {
+    if (list.isEmpty()) {
+      return new long[0];
+    }
+    var parts = list.split(",");
+    var out = new long[parts.length];
+    for (int i = 0; i < parts.length; i++) {
+      out[i] = Long.parseLong(parts[i]);
+    }
+    return out;
+  }
+
+  private static long[] filled(int size, long stamp) {
+    var out = new long[size];
+    java.util.Arrays.fill(out, stamp);
+    return out;
+  }
+
+  /** The session as reads see it under its segment's current epoch, or empty if erased. */
+  private Optional<WorkingMemory> visible(Stamped stamped) {
+    var epoch = longTerm.erasureEpoch(stamped.memory().scope());
+    if (stamped.session() < epoch) {
+      return Optional.empty();
+    }
+    return Optional.of(below(stamped, epoch).memory());
+  }
+
+  /** {@code stamped} without the turns and staged memories stamped below {@code epoch}. */
+  private static Stamped below(Stamped stamped, long epoch) {
+    var memory = stamped.memory();
+    var messages = new ArrayList<MemoryMessage>();
+    var messageStamps = new java.util.ArrayList<Long>();
+    for (int i = 0; i < stamped.turns().length; i++) {
+      if (stamped.turns()[i] >= epoch) {
+        messages.add(memory.messages().get(i));
+        messageStamps.add(stamped.turns()[i]);
+      }
+    }
+    var staged = new ArrayList<MemoryRecord>();
+    var stagedStamps = new java.util.ArrayList<Long>();
+    for (int i = 0; i < stamped.staged().length; i++) {
+      if (stamped.staged()[i] >= epoch) {
+        staged.add(memory.staged().get(i));
+        stagedStamps.add(stamped.staged()[i]);
+      }
+    }
+    if (messages.size() == memory.messages().size() && staged.size() == memory.staged().size()) {
+      return stamped;
+    }
+    return new Stamped(
+        stamped.session(),
+        new WorkingMemory(
+            memory.scope(),
+            List.copyOf(messages),
+            memory.summary(),
+            List.copyOf(staged),
+            memory.data(),
+            memory.maxTokens(),
+            memory.ttl(),
+            memory.createdAt(),
+            memory.lastAccessedAt()),
+        messageStamps.stream().mapToLong(Long::longValue).toArray(),
+        stagedStamps.stream().mapToLong(Long::longValue).toArray());
+  }
+
+  private int deleteAttachments(String prefix, java.util.function.Predicate<String> erase) {
+    var removed = 0;
+    for (var key : documents.keysWithPrefix(prefix)) {
+      var stored = documents.get(key).orElse(null);
+      if (stored != null && erase.test(stored) && documents.delete(key)) {
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  private void announceSessionGone(MemoryScope session) {
+    for (var gone : sessionGone) {
+      announce(
+          () -> {
+            try {
+              gone.accept(session);
+            } catch (RuntimeException failure) {
+              System.getLogger(WorkingMemorySessions.class.getName())
+                  .log(System.Logger.Level.WARNING, "a session-gone callback failed", failure);
+            }
+          });
+    }
   }
 
   /** Removes the session's entry, under its lock; whether a live entry was removed. */
@@ -1744,6 +2058,9 @@ public final class WorkingMemorySessions {
       Instant now,
       boolean clearStaged,
       com.integrallis.memory.api.provenance.WriteAuthority unstated) {
+    // Captured before the staging area is read (#317, #340); each admission is refused if the
+    // segment is erased meanwhile.
+    var readEpoch = longTerm.erasureEpoch(scope);
     var memory = get(scope, now).orElse(null);
     if (memory == null || memory.staged().isEmpty()) {
       return new PromotionResult(0, 0, 0, 0, java.util.Map.of());
@@ -1769,7 +2086,8 @@ public final class WorkingMemorySessions {
                 com.integrallis.memory.api.provenance.WriteAuthority.KEY, unstated.name());
       }
       var decision =
-          longTerm.admit(promoted, embedder.embed(promoted.content()), settings, governor, now);
+          longTerm.admit(
+              promoted, embedder.embed(promoted.content()), settings, governor, now, readEpoch);
       switch (decision) {
         case AdmissionDecision.Admitted ignored -> {
           admitted++;
@@ -1838,6 +2156,9 @@ public final class WorkingMemorySessions {
   public List<MemoryRecord> extractAndStage(
       MemoryScope scope, MemoryExtractor extractor, Instant now) {
     Objects.requireNonNull(extractor, "extractor");
+    // Captured before the turns are read (#317, #340): the extractor runs outside the session lock,
+    // so an erasure can land while it runs; the commit then stages nothing.
+    var readEpoch = longTerm.erasureEpoch(scope);
     // Before the session is read: what a gate's pass marks or hides is then already excluded.
     for (var gate : extractionGates) {
       try {
@@ -1891,7 +2212,9 @@ public final class WorkingMemorySessions {
         scope,
         () -> {
           var current = get(scope, now).orElse(null);
-          if (current == null) {
+          if (current == null || longTerm.erasureEpoch(scope) != readEpoch) {
+            // The session is gone, or the segment was erased while the extractor ran: what it
+            // found came from turns the erasure removed, so nothing is staged.
             return List.<MemoryRecord>of();
           }
           var offered = new java.util.HashSet<String>();
@@ -1933,7 +2256,12 @@ public final class WorkingMemorySessions {
           for (var record : staged) {
             updated = updated.stage(record);
           }
-          write(updated.touched(now));
+          // Provenance (#317): each staged record takes the lowest epoch of the turns it was
+          // extracted from, as a derived record in the long-term store does.
+          var turnEpoch = offeredTurnsEpoch(scope, unconsumed);
+          var stamps = new HashMap<String, Long>();
+          staged.forEach(record -> stamps.put(record.id(), turnEpoch));
+          write(updated.touched(now), stamps);
           return List.copyOf(staged);
         });
   }
@@ -1983,13 +2311,12 @@ public final class WorkingMemorySessions {
   }
 
   private static String attachmentPrefix(MemoryScope session) {
+    return attachmentPrefix(session, ATTACHMENT_KIND);
+  }
+
+  private static String attachmentPrefix(MemoryScope session, String kind) {
     keyOf(session); // the same requirement: a session id
-    return ATTACHMENT_KIND
-        + SEP
-        + session.segmentKey()
-        + SEP
-        + session.sessionId().orElseThrow()
-        + SEP;
+    return kind + SEP + session.segmentKey() + SEP + session.sessionId().orElseThrow() + SEP;
   }
 
   /**
@@ -2007,8 +2334,10 @@ public final class WorkingMemorySessions {
     serialized(
         session,
         () -> {
-          if (!documents.contains(key)) {
-            documents.put(key, content);
+          var epoch = longTerm.erasureEpoch(session);
+          var stored = documents.get(key).orElse(null);
+          if (stored == null || MemoryStore.stampOf(stored) < epoch) {
+            documents.put(key, MemoryStore.stamp(epoch, content));
           }
           return null;
         });
@@ -2020,6 +2349,14 @@ public final class WorkingMemorySessions {
    */
   public Optional<String> attachment(MemoryScope session, String id) {
     Objects.requireNonNull(id, "id");
-    return documents.get(attachmentPrefix(session) + id);
+    return documents
+        .get(attachmentPrefix(session) + id)
+        .filter(stored -> MemoryStore.stampOf(stored) >= longTerm.erasureEpoch(session))
+        .map(MemoryStore::unstamped)
+        .or(
+            () ->
+                documents
+                    .get(attachmentPrefix(session, LEGACY_ATTACHMENT_KIND) + id)
+                    .filter(stored -> longTerm.erasureEpoch(session) == 0));
   }
 }

@@ -353,7 +353,9 @@ class ReviewQueueTest {
     admit("old", "Jordan works at Acme.", "authoritative", T0, 1, 0, 0);
     lines.clear();
 
-    var item = store.queueInferred(inferred("inf", "old"), new float[] {0, 1, 0}, T1);
+    var item =
+        store.queueInferred(
+            inferred("inf", "old"), new float[] {0, 1, 0}, T1, store.erasureEpoch(SCOPE));
 
     assertThat(item.kind()).isEqualTo(ReviewItem.Kind.INFERRED);
     assertThat(item.candidateId()).isEqualTo("inf");
@@ -399,7 +401,9 @@ class ReviewQueueTest {
   @Test
   void aDismissedInferenceIsRetiredNotDeleted() {
     admit("old", "Jordan works at Acme.", "authoritative", T0, 1, 0, 0);
-    var item = store.queueInferred(inferred("inf", "old"), new float[] {0, 1, 0}, T1);
+    var item =
+        store.queueInferred(
+            inferred("inf", "old"), new float[] {0, 1, 0}, T1, store.erasureEpoch(SCOPE));
 
     store.resolve(
         SCOPE, item.id(), ReviewResolution.Action.DISMISS, "riley", WriteAuthority.HUMAN, "no", T2);
@@ -411,14 +415,20 @@ class ReviewQueueTest {
   @Test
   void anInferenceWithoutSourcesOrAuthorityIsRefused() {
     assertThatExceptionOfType(IllegalArgumentException.class)
-        .isThrownBy(() -> store.queueInferred(inferred("inf", null), new float[] {0, 1, 0}, T1))
+        .isThrownBy(
+            () ->
+                store.queueInferred(
+                    inferred("inf", null), new float[] {0, 1, 0}, T1, store.erasureEpoch(SCOPE)))
         .withMessageContaining("derivedFrom");
 
     admit("old", "Jordan works at Acme.", "authoritative", T0, 1, 0, 0);
     store.writePolicies(WritePolicies.of(WritePolicy.of("HUMAN", "HUMAN"), Map.of()));
     lines.clear();
     assertThatExceptionOfType(com.integrallis.memory.api.review.ResolutionRefusedException.class)
-        .isThrownBy(() -> store.queueInferred(inferred("inf", "old"), new float[] {0, 1, 0}, T1))
+        .isThrownBy(
+            () ->
+                store.queueInferred(
+                    inferred("inf", "old"), new float[] {0, 1, 0}, T1, store.erasureEpoch(SCOPE)))
         .withMessageContaining("CONSOLIDATION");
     assertThat(store.get(SCOPE, "inf")).isEmpty();
     assertThat(store.reviewItems(SCOPE, ReviewItem.Status.OPEN)).isEmpty();

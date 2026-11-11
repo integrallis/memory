@@ -33,6 +33,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -87,6 +89,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/erasure")
 public class ErasureController {
 
+  /**
+   * {@code hidden} until the purge pass, {@code removed} once it has removed the lines, {@code
+   * cannot-redact} when the journal cannot remove them at all (#317).
+   */
+  static String journalState(com.integrallis.memory.api.erasure.ErasureCertificate certificate) {
+    if (!certificate.journalRedactable()) {
+      return "cannot-redact";
+    }
+    return certificate.purgeStatus() == com.integrallis.memory.api.erasure.PurgeStatus.PURGED
+        ? "removed"
+        : "hidden";
+  }
+
   private static final Logger log = LoggerFactory.getLogger(ErasureController.class);
 
   private final Memory memory;
@@ -109,6 +124,17 @@ public class ErasureController {
     this.guarded = guarded;
     this.structured = structured;
     this.cantor = cantor;
+    // The receipts' half of the restore guard (#317), registered before the erasures resume on
+    // start (MemoryServerConfig.erasureResume runs once every singleton exists).
+    memory
+        .erasurePurge()
+        .addRestoreGuard(
+            erasure -> {
+              var model = cantor.getIfAvailable();
+              return model == null
+                  ? 0
+                  : model.eraseRestored(erasure.segment(), erasure.segmentEpoch());
+            });
   }
 
   /**
@@ -200,30 +226,36 @@ public class ErasureController {
     // that session either recorded its call before this point or is refused (#331).
     var structuredErased = new int[1];
     var receiptsErased = new int[1];
-    var certificate =
-        memory
-            .sessions()
-            .exclusive(
-                scope.segment(),
-                () -> {
-                  var guardedSessions = guarded.getIfAvailable();
-                  if (guardedSessions != null) {
-                    structuredErased[0] += guardedSessions.erase(scope);
-                  }
-                  var structuredSessions = structured.getIfAvailable();
-                  if (structuredSessions != null) {
-                    structuredErased[0] += structuredSessions.erase(scope);
-                  }
-                  var cantorModel = cantor.getIfAvailable();
-                  if (cantorModel != null) {
-                    receiptsErased[0] = cantorModel.erase(scope);
-                  }
-                  return memory.erase(
-                      com.integrallis.memory.api.security.Principal.user(
-                          command.subjectId(), command.tenantId()),
-                      scope,
-                      command.requestId());
-                });
+    // One erasure, one lock order (#317): Memory.erase takes the purge lock, then the segment's
+    // exclusion, writes the write-ahead ledger entry, and then runs these stores' erasures before
+    // its own. Each records the erasure's epoch for the restore guard.
+    com.integrallis.memory.api.erasure.ErasureCertificate certificate;
+    try {
+      certificate =
+          memory.erase(
+              com.integrallis.memory.api.security.Principal.user(
+                  command.subjectId(), command.tenantId()),
+              scope,
+              command.requestId(),
+              begun -> {
+                var epoch = begun.segmentEpoch();
+                var guardedSessions = guarded.getIfAvailable();
+                if (guardedSessions != null) {
+                  structuredErased[0] += guardedSessions.erase(scope, epoch);
+                }
+                var structuredSessions = structured.getIfAvailable();
+                if (structuredSessions != null) {
+                  structuredErased[0] += structuredSessions.erase(scope, epoch);
+                }
+                var cantorModel = cantor.getIfAvailable();
+                if (cantorModel != null) {
+                  receiptsErased[0] = cantorModel.erase(scope, epoch);
+                }
+              });
+    } catch (com.integrallis.memory.core.MemoryStore.DuplicateErasureRequestException duplicate) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(ApiResponse.error(duplicate.getMessage()));
+    }
 
     var body = new LinkedHashMap<String, Object>();
     body.put("segment", label);
@@ -235,7 +267,10 @@ public class ErasureController {
     body.put("approvedBy", approvedBy);
     body.put("complete", certificate.complete());
     // Reported rather than hidden behind `complete`: an operator who has to finish the job by hand
-    // needs to know whether the trail was reached, and how much of it.
+    // needs to know whether the trail was reached. At erasure the segment's journal lines are
+    // hidden, not yet removed or counted (#317): the count exists only once the purge pass has
+    // removed them, so it is null until then rather than a number nobody computed.
+    body.put("journal", journalState(certificate));
     body.put(
         "journalEntriesRedacted",
         certificate.journalEntriesRedacted().isPresent()
@@ -247,6 +282,7 @@ public class ErasureController {
     // The recorded CANTOR model calls made for the segment, deleted from the receipts directory
     // (#331); 0 when CANTOR records no receipts or the segment had none.
     body.put("cantorReceiptsErased", receiptsErased[0]);
+    putPurge(body, certificate);
 
     if (!certificate.complete()) {
       log.error(
@@ -264,14 +300,87 @@ public class ErasureController {
           approvedBy);
     }
 
-    // 200 either way. The records are gone in both cases, and a non-2xx would invite a retry of an
+    // 200 either way. The records are hidden in both cases, and a non-2xx would invite a retry of
+    // an
     // operation that has already happened. `complete` is the field that says whether anything is
     // still owed.
     return ResponseEntity.ok(
         ApiResponse.success(
             body,
             certificate.complete()
-                ? "Segment erased"
+                ? "Segment erased; its bytes leave the disk by " + certificate.purgeDeadline()
                 : "Segment erased, but the admission journal could not be redacted"));
+  }
+
+  /**
+   * Where an erasure stands (#317): {@code PENDING} until the background purge pass has removed its
+   * bytes from every file-backed store, then {@code PURGED} with {@code purgedAt}.
+   *
+   * <p>The caller names the segment, and the erasure authority is asked about that segment before
+   * anything is looked up; the lookup is scoped to the tenant and must match the segment. A refused
+   * caller, an unknown request and a request of another segment all answer 404, so the route cannot
+   * be used to learn which request ids exist.
+   */
+  @GetMapping("/{requestId}")
+  public ResponseEntity<ApiResponse<Map<String, Object>>> status(
+      @PathVariable String requestId,
+      @org.springframework.web.bind.annotation.RequestParam String tenantId,
+      @org.springframework.web.bind.annotation.RequestParam String subjectId,
+      @RequestHeader(value = "X-Erasure-Credential", required = false) String credential) {
+    if (!enabled) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+    }
+    var scope = MemoryScope.of(tenantId, subjectId);
+    var label = tenantId + "/" + subjectId;
+    ErasureAuthority.Decision decision;
+    try {
+      decision =
+          authority.authorize(
+              new ErasureAuthority.Request(
+                  label,
+                  requestId,
+                  "erasure status",
+                  Optional.ofNullable(credential).filter(value -> !value.isBlank())));
+    } catch (RuntimeException e) {
+      log.warn("erasure authority threw; refusing status of request {}", requestId, e);
+      decision = new ErasureAuthority.Decision.Denied("erasure authorisation failed");
+    }
+    var found =
+        decision instanceof ErasureAuthority.Decision.Allowed
+            ? memory
+                .erasureStatus(tenantId, requestId)
+                .filter(certificate -> certificate.segment().equals(scope.segment()))
+            : Optional.<com.integrallis.memory.api.erasure.ErasureCertificate>empty();
+    if (found.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(ApiResponse.error("No erasure of " + label + " fulfilled request " + requestId));
+    }
+    var certificate = found.get();
+    var body = new LinkedHashMap<String, Object>();
+    body.put("segment", label);
+    body.put("requestId", certificate.requestId());
+    body.put("erasedAt", certificate.erasedAt().toString());
+    body.put("recordsErased", certificate.recordsErased());
+    body.put("method", certificate.method().name());
+    body.put("issuedBy", certificate.issuedBy());
+    body.put("complete", certificate.complete());
+    putPurge(body, certificate);
+    return ResponseEntity.ok(ApiResponse.success(body));
+  }
+
+  /**
+   * The purge fields (#317): hidden at once, on disk until {@code purgeDeadline} at the latest.
+   * {@code purgedAt} is null until purged. {@code overdue} is true when the deadline has passed and
+   * the erasure is not purged yet, a {@code BEGUN} one whose immediate step threw included.
+   */
+  private void putPurge(
+      Map<String, Object> body, com.integrallis.memory.api.erasure.ErasureCertificate certificate) {
+    body.put("purgeStatus", certificate.purgeStatus().name());
+    body.put("purgeDeadline", certificate.purgeDeadline().toString());
+    body.put("purgedAt", certificate.purgedAt().map(Object::toString).orElse(null));
+    body.put(
+        "overdue",
+        certificate.purgeStatus() != com.integrallis.memory.api.erasure.PurgeStatus.PURGED
+            && java.time.Instant.now().isAfter(certificate.purgeDeadline()));
   }
 }

@@ -199,7 +199,8 @@ public interface AdmissionJournal {
       Optional<String> otherId,
       String detail,
       Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority,
-      Optional<String> agent) {
+      Optional<String> agent,
+      long epoch) {
 
     /** The line format's version. Bumped when a field changes meaning, never when one is added. */
     public static final int FORMAT_VERSION = 1;
@@ -218,6 +219,37 @@ public interface AdmissionJournal {
       Objects.requireNonNull(detail, "detail");
       Objects.requireNonNull(authority, "authority");
       Objects.requireNonNull(agent, "agent");
+      if (epoch < 0) {
+        throw new IllegalArgumentException("epoch must not be negative: " + epoch);
+      }
+    }
+
+    /**
+     * An entry with no erasure epoch yet (0): every writer builds these, and the store stamps the
+     * segment's epoch on as it records them (#317, {@link AdmissionJournal#stamping}).
+     */
+    public Entry(
+        long sequence,
+        Instant at,
+        String scope,
+        String recordId,
+        Outcome outcome,
+        Optional<String> subject,
+        Optional<String> predicate,
+        Optional<String> otherId,
+        String detail,
+        Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority,
+        Optional<String> agent) {
+      this(
+          sequence, at, scope, recordId, outcome, subject, predicate, otherId, detail, authority,
+          agent, 0L);
+    }
+
+    /** This entry stamped with its segment's erasure epoch at the time it is recorded (#317). */
+    public Entry withEpoch(long value) {
+      return new Entry(
+          sequence, at, scope, recordId, outcome, subject, predicate, otherId, detail, authority,
+          agent, value);
     }
 
     /** An entry naming no agent: every path that writes for no agent component. */
@@ -287,6 +319,11 @@ public interface AdmissionJournal {
       // "replay from position N" is expressible and a gap is detectable rather than invisible.
       out.append("{\"v\":").append(FORMAT_VERSION);
       out.append(",\"seq\":").append(sequence);
+      // The segment's erasure epoch when the line was written (#317); absent, and read as 0, on
+      // lines written before epochs existed.
+      if (epoch > 0) {
+        out.append(",\"epoch\":").append(epoch);
+      }
       out.append(",\"at\":\"").append(at).append('"');
       field(out, "scope", scope);
       field(out, "recordId", recordId);
@@ -385,7 +422,8 @@ public interface AdmissionJournal {
               ? Optional.empty()
               : Optional.of(
                   com.integrallis.memory.api.provenance.WriteAuthority.valueOf(authority)),
-          Optional.ofNullable(fields.get("agent")));
+          Optional.ofNullable(fields.get("agent")),
+          fields.containsKey("epoch") ? Long.parseLong(fields.get("epoch")) : 0L);
     }
 
     /** Package-private so {@link FileJournal} can build the same encoding when it matches lines. */
@@ -480,6 +518,153 @@ public interface AdmissionJournal {
     return OptionalInt.empty();
   }
 
+  /**
+   * Redacts the segment and records the {@code EXCISED} entry that closes it, as one step (#317):
+   * no read and no purge sees the redaction without its {@code EXCISED} line. A journal whose purge
+   * decides what to remove by where a segment's last {@code EXCISED} line stands must do both under
+   * one lock; the default does them in turn, which is enough for a journal that removes entries in
+   * {@link #redact} itself.
+   *
+   * @param excision builds the entry from the redaction's result
+   * @return what {@link #redact} returned
+   */
+  default OptionalInt redactAndRecord(
+      String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
+    Objects.requireNonNull(excision, "excision");
+    var redacted = redactBelow(segment, epoch);
+    record(excision.apply(redacted));
+    return redacted;
+  }
+
+  /**
+   * Removes (or hides until the next {@link #purgeRedactions()}) every entry of the segment written
+   * under an erasure epoch below {@code epoch}, except {@code EXCISED} entries (#317), and nothing
+   * else: an entry written at or above {@code epoch} belongs to the segment's life after that
+   * erasure and stays. Entries written before epochs existed read as epoch 0.
+   *
+   * <p>Abstract rather than defaulted, like {@code DocumentStore.compact()}: a default of "remove
+   * the whole segment" silently destroys the segment's later life whenever the restore guard runs,
+   * and a default of "cannot" would hide that a journal never implemented it. A journal that holds
+   * nothing returns 0; one that cannot redact returns empty.
+   *
+   * @return how many entries are removed or will be, or empty if this journal cannot redact
+   */
+  OptionalInt redactBelow(String segment, long epoch);
+
+  /**
+   * Whether this journal can remove entries at all (#317): what an erasure reports on its
+   * certificate without scanning the journal. A journal that cannot ({@link #appendOnly}) makes
+   * every erasure over it incomplete, truthfully.
+   *
+   * <p>Abstract rather than defaulted (#317): a default of true let any journal that never
+   * implemented removal certify complete erasures it could not perform.
+   */
+  boolean canRedact();
+
+  /** Whether {@code entry} belongs to {@code segment} and predates its erasure at {@code epoch}. */
+  static boolean erasedBelow(Entry entry, String segment, long epoch) {
+    return entry.scope().equals(segment)
+        && entry.outcome() != Outcome.EXCISED
+        && entry.epoch() < epoch;
+  }
+
+  /**
+   * A journal that stamps every entry it records with the erasure epoch {@code epochOf} gives for
+   * the entry's scope, unless the entry already carries one (#317), and whose reads leave out every
+   * entry below its scope's current epoch, {@code EXCISED} entries excepted. The store installs its
+   * journal through this, so every line says which erasure epoch it was written under, and an
+   * erased segment's lines are hidden from every read the moment its epoch rises: one lookup per
+   * line, no scan of the file in the erasure itself. Physical removal is the purge pass's ({@link
+   * #redactBelow}, {@link #purgeRedactions()}).
+   */
+  static AdmissionJournal stamping(
+      AdmissionJournal delegate, java.util.function.ToLongFunction<String> epochOf) {
+    Objects.requireNonNull(epochOf, "epochOf");
+    return stamping(delegate, entry -> epochOf.applyAsLong(entry.scope()), epochOf);
+  }
+
+  /**
+   * As {@link #stamping(AdmissionJournal, java.util.function.ToLongFunction)}, with each entry
+   * stamped with {@code stampOf}'s epoch for it rather than its scope's current one (#317): the
+   * store stamps a line with the epoch of the record the line describes, so a line recorded after
+   * the record's write lock was released cannot carry an epoch above the record's own.
+   */
+  static AdmissionJournal stamping(
+      AdmissionJournal delegate,
+      java.util.function.ToLongFunction<Entry> stampOf,
+      java.util.function.ToLongFunction<String> epochOf) {
+    Objects.requireNonNull(delegate, "delegate");
+    Objects.requireNonNull(stampOf, "stampOf");
+    Objects.requireNonNull(epochOf, "epochOf");
+    return new AdmissionJournal() {
+      private Entry stamped(Entry entry) {
+        return entry.epoch() > 0 ? entry : entry.withEpoch(stampOf.applyAsLong(entry));
+      }
+
+      @Override
+      public void record(Entry entry) {
+        delegate.record(stamped(entry));
+      }
+
+      @Override
+      public Optional<List<Entry>> read() {
+        return delegate
+            .read()
+            .map(
+                entries ->
+                    entries.stream()
+                        .filter(
+                            entry ->
+                                entry.outcome() == Outcome.EXCISED
+                                    || entry.epoch() >= epochOf.applyAsLong(entry.scope()))
+                        .toList());
+      }
+
+      @Override
+      public long tornBytesDropped() {
+        return delegate.tornBytesDropped();
+      }
+
+      @Override
+      public OptionalInt redact(String segment) {
+        return delegate.redact(segment);
+      }
+
+      @Override
+      public OptionalInt redactBelow(String segment, long epoch) {
+        return delegate.redactBelow(segment, epoch);
+      }
+
+      @Override
+      public boolean canRedact() {
+        return delegate.canRedact();
+      }
+
+      @Override
+      public OptionalInt redactAndRecord(
+          String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
+        return delegate.redactAndRecord(segment, epoch, r -> stamped(excision.apply(r)));
+      }
+
+      @Override
+      public OptionalInt purgeRedactions() {
+        return delegate.purgeRedactions();
+      }
+    };
+  }
+
+  /**
+   * Physically removes what {@link #redact} has hidden since the last call (#317), for a journal
+   * whose redaction is deferred to the erasure purge pass so that many erasures cost one rewrite. A
+   * journal whose {@link #redact} already removes entries has nothing left to remove and returns
+   * zero, which is the default.
+   *
+   * @return how many entries were removed, or empty if the removal failed and they are still held
+   */
+  default OptionalInt purgeRedactions() {
+    return OptionalInt.of(0);
+  }
+
   /** Records nothing. The default, and the configuration every existing measurement used. */
   static AdmissionJournal none() {
     return new AdmissionJournal() {
@@ -493,6 +678,43 @@ public interface AdmissionJournal {
         // entries, not an inability. Reporting "cannot" here would make every erasure on a
         // journal-less store look partially unfulfilled.
         return OptionalInt.of(0);
+      }
+
+      @Override
+      public OptionalInt redactBelow(String segment, long epoch) {
+        Objects.requireNonNull(segment, "segment");
+        return OptionalInt.of(0);
+      }
+
+      @Override
+      public boolean canRedact() {
+        return true;
+      }
+    };
+  }
+
+  /**
+   * A journal that only forwards each entry to {@code sink}: it cannot read back and cannot redact,
+   * and says so ({@link #redact} and {@link #redactBelow} return empty), so an erasure over it is
+   * reported incomplete rather than claimed.
+   */
+  static AdmissionJournal appendOnly(java.util.function.Consumer<Entry> sink) {
+    Objects.requireNonNull(sink, "sink");
+    return new AdmissionJournal() {
+      @Override
+      public void record(Entry entry) {
+        sink.accept(entry);
+      }
+
+      @Override
+      public OptionalInt redactBelow(String segment, long epoch) {
+        Objects.requireNonNull(segment, "segment");
+        return OptionalInt.empty();
+      }
+
+      @Override
+      public boolean canRedact() {
+        return false;
       }
     };
   }
@@ -519,6 +741,21 @@ public interface AdmissionJournal {
         var before = sink.size();
         sink.removeIf(entry -> entry.scope().equals(segment));
         return OptionalInt.of(before - sink.size());
+      }
+
+      @Override
+      public OptionalInt redactBelow(String segment, long epoch) {
+        Objects.requireNonNull(segment, "segment");
+        synchronized (sink) {
+          var before = sink.size();
+          sink.removeIf(entry -> erasedBelow(entry, segment, epoch));
+          return OptionalInt.of(before - sink.size());
+        }
+      }
+
+      @Override
+      public boolean canRedact() {
+        return true;
       }
     };
   }
@@ -564,7 +801,13 @@ public interface AdmissionJournal {
         if (parent != null) {
           Files.createDirectories(parent);
         }
-        this.tornBytesDropped = cutTornTail(file);
+        // Opening deletes nothing (#317): a reader may open the journal while a writer rewrites
+        // it. A stale rewrite copy a crash left is the writer's to remove (deleteStaleRewrite).
+        // Measured, never cut, at open (#317): a reader may open the journal while a writer is
+        // mid-line, and that line is not torn, only unfinished. The cut is the first write's.
+        var torn = tornTail(file);
+        this.tornBytesDropped = torn[1] - torn[0];
+        this.pendingCut = this.tornBytesDropped > 0 ? torn : null;
         this.writer = open(file);
       } catch (IOException e) {
         throw new UncheckedIOException("cannot open admission journal: " + file, e);
@@ -572,20 +815,56 @@ public interface AdmissionJournal {
     }
 
     /**
-     * Truncates an unterminated final line, which only a crash mid-write leaves, and forces the cut
-     * to the device before anything is appended (#234). Only the newline commits a line, so the
-     * tail is cut even when it happens to parse. Before this, the writer appended after the torn
-     * bytes, the next line was glued onto them, and every read of the file failed.
-     *
-     * @return the bytes cut off, 0 when the file ended at a complete line or does not exist
+     * Deletes the copy a rewrite that crashed before its rename left beside the journal (#317): it
+     * is never read, and a later rewrite would not reach it. Only the process holding the journal
+     * as its writer calls this, since a reader's open must not delete a running rewrite's copy.
      */
-    private static long cutTornTail(Path file) throws IOException {
-      if (!Files.exists(file)) {
-        return 0;
+    public void deleteStaleRewrite() {
+      synchronized (lock) {
+        try {
+          Files.deleteIfExists(file.resolveSibling(file.getFileName() + ".redacting"));
+        } catch (IOException e) {
+          throw new UncheckedIOException("cannot delete the stale rewrite of " + file, e);
+        }
       }
-      try (var channel =
-          java.nio.channels.FileChannel.open(
-              file, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+    }
+
+    /** {@code [end of the last complete line, size]} found at open, while a cut is owed. */
+    private long[] pendingCut;
+
+    /**
+     * Cuts a torn final line found at open now, rather than at the first write (#317): for the
+     * process that holds the journal as its writer. A reader never calls this.
+     */
+    public void cutTornTail() {
+      synchronized (lock) {
+        try {
+          cutTornTailBeforeWriting();
+        } catch (IOException e) {
+          throw new UncheckedIOException("cannot cut the torn tail of " + file, e);
+        }
+      }
+    }
+
+    private volatile Runnable midLine;
+
+    /**
+     * Test seam (#317): runs {@code hook} after the first half of each line is written and flushed,
+     * before the rest, as a writer mid-append leaves the file; null to stop.
+     */
+    public void midLineHook(Runnable hook) {
+      this.midLine = hook;
+    }
+
+    /**
+     * Where the last complete line ends and where the file ends: a final line without its newline
+     * is unfinished, by a crash or by a writer still writing it. Reads nothing but the tail.
+     */
+    private static long[] tornTail(Path file) throws IOException {
+      if (!Files.exists(file)) {
+        return new long[] {0, 0};
+      }
+      try (var channel = java.nio.channels.FileChannel.open(file, StandardOpenOption.READ)) {
         var size = channel.size();
         var end = size;
         var one = java.nio.ByteBuffer.allocate(1);
@@ -597,22 +876,45 @@ public interface AdmissionJournal {
           }
           end--;
         }
-        var dropped = size - end;
-        if (dropped == 0) {
-          return 0;
-        }
-        channel.truncate(end);
-        channel.force(true);
-        System.getLogger(AdmissionJournal.class.getName())
-            .log(
-                System.Logger.Level.WARNING,
-                "admission journal {0}: dropped a torn final line of {1} bytes at offset {2}; the"
-                    + " journal now ends at its last complete line",
-                file,
-                dropped,
-                end);
-        return dropped;
+        return new long[] {end, size};
       }
+    }
+
+    /**
+     * Cuts the unterminated final line found at open, before this journal's first write (#234,
+     * #317): only the newline commits a line, and a line appended after torn bytes would be glued
+     * onto them. Done by the first write, never by opening, because only a writer may modify the
+     * file: a reader that opened while another process was mid-line leaves that line alone. If the
+     * file has grown since open, another process is writing it and this one refuses to write.
+     * Called holding the lock.
+     */
+    private void cutTornTailBeforeWriting() throws IOException {
+      var cut = pendingCut;
+      if (cut == null) {
+        return;
+      }
+      try (var channel =
+          java.nio.channels.FileChannel.open(
+              file, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+        if (channel.size() != cut[1]) {
+          throw new IllegalStateException(
+              "admission journal "
+                  + file
+                  + " grew since it was opened with an unfinished final line: another process is"
+                  + " writing it, so this one will not");
+        }
+        channel.truncate(cut[0]);
+        channel.force(true);
+      }
+      pendingCut = null;
+      System.getLogger(AdmissionJournal.class.getName())
+          .log(
+              System.Logger.Level.WARNING,
+              "admission journal {0}: dropped a torn final line of {1} bytes at offset {2}; the"
+                  + " journal now ends at its last complete line",
+              file,
+              cut[1] - cut[0],
+              cut[0]);
     }
 
     @Override
@@ -633,7 +935,18 @@ public interface AdmissionJournal {
     public void record(Entry entry) {
       try {
         synchronized (lock) {
-          writer.write(entry.toJsonLine());
+          cutTornTailBeforeWriting();
+          var line = entry.toJsonLine();
+          var hook = midLine;
+          if (hook != null) {
+            // Test seam: half a line written and flushed, as a writer mid-append leaves the file.
+            writer.write(line, 0, line.length() / 2);
+            writer.flush();
+            hook.run();
+            writer.write(line, line.length() / 2, line.length() - line.length() / 2);
+          } else {
+            writer.write(line);
+          }
           writer.write(System.lineSeparator());
           writer.flush();
         }
@@ -656,11 +969,15 @@ public interface AdmissionJournal {
           // A line is committed by its newline. Another writer's line still being written is not
           // an entry yet; any committed line that does not parse is corruption, and throws.
           var committed = new String(bytes, 0, end, StandardCharsets.UTF_8);
-          var out = new ArrayList<Entry>();
+          var lines = new ArrayList<String>();
           for (var line : committed.split("\\R")) {
             if (!line.isBlank()) {
-              out.add(Entry.parse(line));
+              lines.add(line);
             }
+          }
+          var out = new ArrayList<Entry>();
+          for (var line : kept(lines, floors)) {
+            out.add(Entry.parse(line));
           }
           return Optional.of(out);
         } catch (IOException e) {
@@ -670,53 +987,227 @@ public interface AdmissionJournal {
     }
 
     /**
-     * Rewrites the file without the segment's lines, then reopens for append.
-     *
-     * <p>Rewrite-and-swap rather than in-place editing: a partially rewritten audit log is worse
-     * than either outcome, so the replacement is only published once it is complete. The old file
-     * is replaced rather than truncated in place for the same reason.
-     *
-     * <p>Matching is on the encoded {@code "scope":"..."} field rather than a decode of each line.
-     * The journal is not a document store and a redaction should not need a parser; the field is
-     * written by {@link Entry#toJsonLine()} with the same escaping used here, and a subject or
-     * detail containing that text cannot forge a match because quotes are escaped on write.
+     * The erasure epoch each redacted segment is erased up to (#317): an entry of the segment
+     * written under a lower epoch, other than an {@code EXCISED} entry, is hidden from {@link
+     * #read()} at once and removed from the file by {@link #purgeRedactions()}.
      */
+    private final java.util.Map<String, Long> floors = new java.util.LinkedHashMap<>();
+
+    /** Whether {@code entry} is erased under {@code floors}. */
+    private static boolean erased(Entry entry, java.util.Map<String, Long> floors) {
+      var floor = floors.get(entry.scope());
+      return floor != null && entry.outcome() != Outcome.EXCISED && entry.epoch() < floor;
+    }
+
+    /**
+     * The lines that survive {@code floors}. Decided per line from the epoch it was written under,
+     * never from where an {@code EXCISED} line stands, so a journal restored from a backup, a crash
+     * between an erasure's write-ahead entry and its deletions, or a segment erased again while a
+     * purge runs all come out the same way.
+     */
+    private static List<String> kept(List<String> lines, java.util.Map<String, Long> floors) {
+      if (floors.isEmpty()) {
+        return lines;
+      }
+      var out = new ArrayList<String>(lines.size());
+      for (var line : lines) {
+        if (!erased(Entry.parse(line), floors)) {
+          out.add(line);
+        }
+      }
+      return out;
+    }
+
+    /** Every entry of the segment, as {@link #redactBelow} with no upper bound. */
     @Override
     public OptionalInt redact(String segment) {
+      return redactBelow(segment, Long.MAX_VALUE);
+    }
+
+    /**
+     * Hides the segment's entries written under an epoch below {@code epoch} from {@link #read()}
+     * at once and leaves their removal from the file to {@link #purgeRedactions()} (#317), so many
+     * erasures cost one rewrite of the journal rather than one each. Nothing is recorded when there
+     * is nothing to remove.
+     *
+     * @return how many entries the purge will remove
+     */
+    @Override
+    public boolean canRedact() {
+      return true;
+    }
+
+    @Override
+    public OptionalInt redactBelow(String segment, long epoch) {
       Objects.requireNonNull(segment, "segment");
-      var marker = "\"scope\":\"" + Entry.escape(segment) + "\"";
-      var temp = file.resolveSibling(file.getFileName() + ".redacting");
       synchronized (lock) {
         try {
+          cutTornTailBeforeWriting();
           writer.flush();
+          var floor = java.util.Map.of(segment, epoch);
           var removed = 0;
-          try (var out =
-              Files.newBufferedWriter(
-                  temp,
-                  StandardCharsets.UTF_8,
-                  StandardOpenOption.CREATE,
-                  StandardOpenOption.TRUNCATE_EXISTING,
-                  StandardOpenOption.WRITE)) {
-            for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-              if (line.contains(marker)) {
-                removed++;
-                continue;
-              }
-              out.write(line);
-              out.write(System.lineSeparator());
+          for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            if (!line.isBlank() && erased(Entry.parse(line), floor)) {
+              removed++;
             }
           }
-          replace(temp, file);
-          writer.close();
-          writer = open(file);
+          if (removed > 0) {
+            floors.merge(segment, epoch, Math::max);
+          }
           return OptionalInt.of(removed);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
           // Reported, never thrown: the caller has to be able to say "the records are gone but the
           // journal still names them", and an exception here would abort an erasure that had
           // already destroyed the records.
-          deleteQuietly(temp);
           return OptionalInt.empty();
         }
+      }
+    }
+
+    /** The redaction and its {@code EXCISED} line under the journal's lock, as one step. */
+    @Override
+    public OptionalInt redactAndRecord(
+        String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
+      Objects.requireNonNull(excision, "excision");
+      synchronized (lock) {
+        var redacted = redactBelow(segment, epoch);
+        record(excision.apply(redacted));
+        return redacted;
+      }
+    }
+
+    /**
+     * Rewrites the file without the entries every redacted segment is erased past, then reopens for
+     * append (#317).
+     *
+     * <p>Rewrite-and-swap rather than in-place editing: a partially rewritten audit log is worse
+     * than either outcome, so the replacement is published only once it is complete. It is forced
+     * to the device before the atomic rename and the directory after it, so a crash leaves the old
+     * journal or the new one and never a torn one.
+     *
+     * <p>Copy-on-write, so admissions keep journalling meanwhile: the lock is held only to note
+     * where the file ends and, at the end, to append the lines written since and swap the files. A
+     * segment's redaction is cleared only if its floor did not move during the rewrite and no line
+     * in the copied tail is below it; otherwise it stays, hidden, for the next purge.
+     *
+     * @return how many lines were removed, or empty when the rewrite failed and they are still in
+     *     the file (they stay hidden from reads, and the next purge tries again)
+     */
+    @Override
+    public OptionalInt purgeRedactions() {
+      var temp = file.resolveSibling(file.getFileName() + ".redacting");
+      java.util.Map<String, Long> snapshot;
+      long mark;
+      synchronized (lock) {
+        if (floors.isEmpty()) {
+          return OptionalInt.of(0);
+        }
+        try {
+          cutTornTailBeforeWriting();
+          writer.flush();
+          mark = Files.size(file);
+        } catch (IOException | IllegalStateException e) {
+          return OptionalInt.empty();
+        }
+        snapshot = java.util.Map.copyOf(floors);
+      }
+      afterSnapshot.run();
+      try {
+        // Only this purge replaces the file, and the stores' purge pass runs one at a time, so the
+        // first `mark` bytes are stable while the lock is released: appends only extend the file.
+        var prefix = java.util.Arrays.copyOf(Files.readAllBytes(file), Math.toIntExact(mark));
+        var lines = new ArrayList<String>();
+        for (var line : new String(prefix, StandardCharsets.UTF_8).split("\\R")) {
+          if (!line.isBlank()) {
+            lines.add(line);
+          }
+        }
+        var kept = kept(lines, snapshot);
+        try (var channel =
+                java.nio.channels.FileChannel.open(
+                    temp,
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE);
+            var out =
+                new java.io.BufferedWriter(
+                    java.nio.channels.Channels.newWriter(channel, StandardCharsets.UTF_8))) {
+          for (var line : kept) {
+            out.write(line);
+            out.write(System.lineSeparator());
+          }
+          out.flush();
+        }
+        var keptBytes = Files.size(temp);
+        synchronized (lock) {
+          writer.flush();
+          // The lines journalled while the rewrite ran, byte for byte, then the whole file forced:
+          // a rename published ahead of its data can leave a short file after a power loss.
+          try (var source = java.nio.channels.FileChannel.open(file, StandardOpenOption.READ);
+              var target =
+                  java.nio.channels.FileChannel.open(
+                      temp, StandardOpenOption.WRITE, StandardOpenOption.APPEND)) {
+            var size = source.size();
+            var at = mark;
+            while (at < size) {
+              at += source.transferTo(at, size - at, target);
+            }
+            target.force(true);
+          }
+          var tail =
+              new String(
+                  java.util.Arrays.copyOfRange(
+                      Files.readAllBytes(temp), Math.toIntExact(keptBytes), (int) Files.size(temp)),
+                  StandardCharsets.UTF_8);
+          var staleInTail = new java.util.HashSet<String>();
+          for (var line : tail.split("\\R")) {
+            if (!line.isBlank()) {
+              var entry = Entry.parse(line);
+              if (erased(entry, snapshot)) {
+                staleInTail.add(entry.scope());
+              }
+            }
+          }
+          writer.close();
+          try {
+            replace(temp, file);
+          } finally {
+            writer = open(file);
+          }
+          forceDirectory(file);
+          snapshot.forEach(
+              (segment, floor) -> {
+                if (!staleInTail.contains(segment)) {
+                  floors.remove(segment, floor);
+                }
+              });
+          rewrites++;
+        }
+        return OptionalInt.of(lines.size() - kept.size());
+      } catch (IOException | RuntimeException e) {
+        deleteQuietly(temp);
+        return OptionalInt.empty();
+      }
+    }
+
+    private long rewrites;
+
+    /** Test seam; a no-op unless {@link #purgeHooks} set it. */
+    private volatile Runnable afterSnapshot = () -> {};
+
+    /**
+     * Test seam (#317): {@code afterSnapshot} runs after {@link #purgeRedactions()} has noted where
+     * the file ends, with the lock released, where a concurrent journal line lands. Not for
+     * production use.
+     */
+    public void purgeHooks(Runnable afterSnapshot) {
+      this.afterSnapshot = Objects.requireNonNull(afterSnapshot, "afterSnapshot");
+    }
+
+    /** How many times {@link #purgeRedactions()} has rewritten the file since it was opened. */
+    public long rewrites() {
+      synchronized (lock) {
+        return rewrites;
       }
     }
 
@@ -725,6 +1216,22 @@ public interface AdmissionJournal {
         Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
       } catch (AtomicMoveNotSupportedException e) {
         Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+      }
+    }
+
+    /**
+     * Forces {@code file}'s directory to the device, so the rename into it survives power loss. A
+     * platform that cannot open a directory for this (Windows) leaves it to its file system.
+     */
+    private static void forceDirectory(Path file) throws IOException {
+      var parent = file.toAbsolutePath().getParent();
+      if (parent == null) {
+        return;
+      }
+      try (var channel = java.nio.channels.FileChannel.open(parent, StandardOpenOption.READ)) {
+        channel.force(true);
+      } catch (java.nio.file.AccessDeniedException unsupported) {
+        // Windows refuses to open a directory as a channel; NTFS journals the rename itself.
       }
     }
 
@@ -782,6 +1289,57 @@ public interface AdmissionJournal {
         }
         return complete ? OptionalInt.of(total) : OptionalInt.empty();
       }
+
+      @Override
+      public boolean canRedact() {
+        return all.stream().allMatch(AdmissionJournal::canRedact);
+      }
+
+      @Override
+      public OptionalInt redactBelow(String segment, long epoch) {
+        var total = 0;
+        var complete = true;
+        for (var journal : all) {
+          var redacted = journal.redactBelow(segment, epoch);
+          if (redacted.isEmpty()) {
+            complete = false;
+          } else {
+            total += redacted.getAsInt();
+          }
+        }
+        return complete ? OptionalInt.of(total) : OptionalInt.empty();
+      }
+
+      @Override
+      public OptionalInt redactAndRecord(
+          String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
+        var total = 0;
+        var complete = true;
+        for (var journal : all) {
+          var redacted = journal.redactAndRecord(segment, epoch, excision);
+          if (redacted.isEmpty()) {
+            complete = false;
+          } else {
+            total += redacted.getAsInt();
+          }
+        }
+        return complete ? OptionalInt.of(total) : OptionalInt.empty();
+      }
+
+      @Override
+      public OptionalInt purgeRedactions() {
+        var total = 0;
+        var complete = true;
+        for (var journal : all) {
+          var purged = journal.purgeRedactions();
+          if (purged.isEmpty()) {
+            complete = false;
+          } else {
+            total += purged.getAsInt();
+          }
+        }
+        return complete ? OptionalInt.of(total) : OptionalInt.empty();
+      }
     };
   }
 
@@ -830,6 +1388,41 @@ public interface AdmissionJournal {
         Objects.requireNonNull(segment, "segment");
         try {
           return delegate.redact(segment);
+        } catch (RuntimeException e) {
+          return OptionalInt.empty();
+        }
+      }
+
+      /** Reported rather than swallowed, for the reason {@link #redact} gives. */
+      @Override
+      public OptionalInt redactBelow(String segment, long epoch) {
+        try {
+          return delegate.redactBelow(segment, epoch);
+        } catch (RuntimeException e) {
+          return OptionalInt.empty();
+        }
+      }
+
+      @Override
+      public boolean canRedact() {
+        return delegate.canRedact();
+      }
+
+      @Override
+      public OptionalInt redactAndRecord(
+          String segment, long epoch, java.util.function.Function<OptionalInt, Entry> excision) {
+        try {
+          return delegate.redactAndRecord(segment, epoch, excision);
+        } catch (RuntimeException e) {
+          return OptionalInt.empty();
+        }
+      }
+
+      /** Reported rather than swallowed, for the reason {@link #redact} gives. */
+      @Override
+      public OptionalInt purgeRedactions() {
+        try {
+          return delegate.purgeRedactions();
         } catch (RuntimeException e) {
           return OptionalInt.empty();
         }

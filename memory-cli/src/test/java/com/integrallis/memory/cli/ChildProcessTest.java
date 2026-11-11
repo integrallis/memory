@@ -156,7 +156,11 @@ class ChildProcessTest {
               "live-proposal",
               List.of(),
               "still held by the owner",
-              java.time.Instant.now());
+              java.time.Instant.now(),
+              memory
+                  .engine()
+                  .erasureEpoch(
+                      com.integrallis.memory.api.model.MemoryScope.of("default", "jordan")));
       var log = store.resolve("memories.log");
       var before = java.nio.file.Files.readAllBytes(log);
       // A refused alias must not close a second channel and release the first POSIX lock.

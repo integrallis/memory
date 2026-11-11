@@ -1,0 +1,192 @@
+{
+  "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+  "mode" : "async purge pulses",
+  "arm" : {
+    "document_store_compact_spi" : false,
+    "kind" : "baseline (no compaction on erasure)",
+    "encrypting_document_store" : false,
+    "memory_core" : "memory-core-0.0.1-SNAPSHOT.jar",
+    "purge_call" : "none (this arm has no purge)"
+  },
+  "fixture" : {
+    "protocol" : "benchmark-results/2026-11-09-erasure-cost/README.md",
+    "records" : 1000,
+    "per_segment" : 10,
+    "segments" : 100,
+    "turns_per_session" : 10,
+    "dim" : 768,
+    "seed" : 1,
+    "embedder" : "synthetic: sha256(text)-seeded Gaussian unit vector, 768 dims",
+    "content" : {
+      "source" : "LongMemEval-S user turns, unique, file order, cycled",
+      "file" : "longmemeval-s.json",
+      "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "unique_turns" : 93931,
+      "mean_bytes" : 248.1233884447094
+    },
+    "timings" : {
+      "records_ms" : 309,
+      "sessions_ms" : 462,
+      "vectors_ms" : 874
+    },
+    "disk" : {
+      "memories_log" : 521018,
+      "sessions_log" : 1916712,
+      "vectors" : 3532701,
+      "total" : 5970431,
+      "vector_generations" : 2
+    },
+    "runtime" : {
+      "java_version" : "25.0.3",
+      "java_vm" : "OpenJDK 64-Bit Server VM",
+      "os" : "Mac OS X 26.6.2",
+      "arch" : "x86_64",
+      "available_processors" : 12,
+      "max_heap_bytes" : 4294967296,
+      "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+    }
+  },
+  "config" : {
+    "pending" : [ 1 ],
+    "reps" : [ 2 ],
+    "pulse_order" : [ 1, 1 ],
+    "kept_segments" : 10,
+    "writer_hz" : 0.5,
+    "session_hz" : 5.0,
+    "reader_hz" : 0.5,
+    "probe_delay_ms" : 50,
+    "probe_period_ms" : 200,
+    "quiet_probes" : 10,
+    "erase_probes_per_pulse" : 5,
+    "gap_s" : 1.0,
+    "min_free_bytes" : 20000000000,
+    "seed" : 1
+  },
+  "runtime" : {
+    "java_version" : "25.0.3",
+    "java_vm" : "OpenJDK 64-Bit Server VM",
+    "os" : "Mac OS X 26.6.2",
+    "arch" : "x86_64",
+    "available_processors" : 12,
+    "max_heap_bytes" : 4294967296,
+    "jvm_args" : [ "-Xmx4g", "-Xms4g", "--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED" ]
+  },
+  "open_ms" : 575,
+  "open_reembedded" : 0,
+  "erasure_api" : {
+    "certificate_fields" : [ "segment", "requestId", "erasedAt", "recordsErased", "method", "issuedBy", "journalEntriesRedacted" ],
+    "purge_window" : "absent (no asynchronous purge in this jar)",
+    "repair_as_writer" : false
+  },
+  "disk_before" : {
+    "memories_log" : 521018,
+    "sessions_log" : 1916712,
+    "vectors" : 3532701,
+    "total" : 5971557,
+    "vector_generations" : 2
+  },
+  "probe_erases" : 2,
+  "probe_erases_hidden_immediately" : 2,
+  "probe_erase_failures" : 0,
+  "pulses" : [ {
+    "pulse" : 0,
+    "pending" : 1,
+    "disk_before_hide" : {
+      "memories_log" : 609973,
+      "sessions_log" : 1970694,
+      "vectors" : 10762387,
+      "total" : 13344180,
+      "vector_generations" : 2
+    },
+    "hide_ns" : [ [ 10687535178, 10980184336 ] ],
+    "hide_failures" : 0,
+    "hidden_immediately" : 1,
+    "disk_after_hide" : {
+      "memories_log" : 620978,
+      "sessions_log" : 1974734,
+      "vectors" : 17947984,
+      "total" : 20544822,
+      "vector_generations" : 5
+    },
+    "purge_ok" : true,
+    "purge_t0_ns" : 11141275607,
+    "purge_t1_ns" : 11141395167,
+    "purge_completion" : "no purge on this arm",
+    "disk_after_purge" : {
+      "memories_log" : 626945,
+      "sessions_log" : 1982300,
+      "vectors" : -1,
+      "total" : -1,
+      "vector_generations" : 4
+    }
+  }, {
+    "pulse" : 1,
+    "pending" : 1,
+    "disk_before_hide" : {
+      "memories_log" : 626945,
+      "sessions_log" : 2082082,
+      "vectors" : 7195804,
+      "total" : 9905957,
+      "vector_generations" : 2
+    },
+    "hide_ns" : [ [ 12510472316, 12688775508 ] ],
+    "hide_failures" : 0,
+    "hidden_immediately" : 1,
+    "disk_after_hide" : {
+      "memories_log" : 633602,
+      "sessions_log" : 2087292,
+      "vectors" : 14395260,
+      "total" : 17117280,
+      "vector_generations" : 4
+    },
+    "purge_ok" : true,
+    "purge_t0_ns" : 12849287330,
+    "purge_t1_ns" : 12849390271,
+    "purge_completion" : "no purge on this arm",
+    "disk_after_purge" : {
+      "memories_log" : 646337,
+      "sessions_log" : 2091233,
+      "vectors" : 25217803,
+      "total" : 27956499,
+      "vector_generations" : 7
+    }
+  } ],
+  "aborted" : null,
+  "disk_after" : {
+    "memories_log" : 749029,
+    "sessions_log" : 2799480,
+    "vectors" : 7331712,
+    "total" : 10881347,
+    "vector_generations" : 2
+  },
+  "ops_failed" : {
+    "memory_write" : 0,
+    "session_write" : 0,
+    "recall" : 0,
+    "probe_memory_write" : 0,
+    "probe_session_write" : 0,
+    "probe_recall" : 0,
+    "probe_erase" : 0
+  },
+  "residue" : {
+    "markers" : 80,
+    "occurrences" : 340,
+    "files" : {
+      "memories.log" : 40,
+      "sessions.log" : 220,
+      "vectors/gen-0000000000000041/metadata.bin" : 40,
+      "vectors/gen-0000000000000042/metadata.bin" : 40
+    }
+  },
+  "kept_plaintext" : {
+    "markers" : 200,
+    "occurrences" : 1157,
+    "files" : {
+      "memories.log" : 407,
+      "sessions.log" : 550,
+      "vectors/gen-0000000000000041/metadata.bin" : 100,
+      "vectors/gen-0000000000000042/metadata.bin" : 100
+    }
+  },
+  "wall_ms" : 24943
+}

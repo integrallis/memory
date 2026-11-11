@@ -516,6 +516,10 @@ public class MemoryServerConfig {
       @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
       @Value("${memory.server.tasks.outcome-gate:false}") boolean taskOutcomeGate,
+      @Value("${memory.server.erasure.purge-window:PT24H}") String purgeWindow,
+      @Value("${memory.server.erasure.purge-margin:PT1H}") String purgeMargin,
+      @Value("${memory.server.erasure.purge-batch:100}") int purgeBatch,
+      @Value("${memory.server.erasure.ledger:}") String erasureLedger,
       com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary,
@@ -531,7 +535,12 @@ public class MemoryServerConfig {
             .dreaming(dreamTriggers)
             // Task scopes (#292): promote only a verified success when on. Off by default, so the
             // scope ships as hygiene; /config reports it as taskOutcomeGate.
-            .taskOutcomeGate(taskOutcomeGate);
+            .taskOutcomeGate(taskOutcomeGate)
+            // Erasure purges in the background, by erasedAt + the window (#317). Resumed once
+            // every store has registered its purge step (erasureResume), not on build.
+            .purgeWindow(java.time.Duration.parse(purgeWindow))
+            .purgeSchedule(java.time.Duration.parse(purgeMargin), purgeBatch)
+            .resumeErasuresOnBuild(false);
     // The dreaming job (#29): a Dream bean when the application defines one, otherwise the
     // identity stage alone. /config reports which ("dreaming.dream").
     dreams.ifAvailable(builder::dream);
@@ -555,8 +564,9 @@ public class MemoryServerConfig {
                 // customer's memory because the audit disk filled is worse. This wiring path was
                 // the one place that did not honour it.
                 com.integrallis.memory.api.admission.AdmissionJournal.quiet(
-                    com.integrallis.memory.api.admission.AdmissionJournal.toFile(
-                        java.nio.file.Path.of(journalFile))));
+                    writerOpened(
+                        com.integrallis.memory.api.admission.AdmissionJournal.toFile(
+                            java.nio.file.Path.of(journalFile)))));
     journal.ifPresent(j -> System.out.println("[memory-server] audit journal: " + journalFile));
     if (dataDir != null && !dataDir.isBlank()) {
       var directory = java.nio.file.Path.of(dataDir);
@@ -569,6 +579,12 @@ public class MemoryServerConfig {
       builder.sessionStore(
           new com.integrallis.memory.store.embedded.FileDocumentStore(
               directory.resolve("sessions.log")));
+      // Preserve the durable ledger when stores are opened under the Spring-owned lease.
+      builder.erasureLedger(
+          new com.integrallis.memory.store.embedded.FileErasureLedger(
+              erasureLedger != null && !erasureLedger.isBlank()
+                  ? java.nio.file.Path.of(erasureLedger)
+                  : directory.resolve("erasures.log")));
       // A read-only attachment is an access-control decision; a restart must not widen it (#222).
       builder.attachmentStore(
           new com.integrallis.memory.store.embedded.FileDocumentStore(
@@ -613,8 +629,11 @@ public class MemoryServerConfig {
             + (dataDir == null || dataDir.isBlank() ? "off" : dataDir)
             + " index="
             + indexKind);
+    // Attached before build() (#317), so no pass runs with the journal detached; with no audit
+    // journal configured, the deployment says it has none.
+    builder.admissionJournal(
+        journal.orElseGet(com.integrallis.memory.api.admission.AdmissionJournal::none));
     var memory = builder.build();
-    journal.ifPresent(memory.engine()::admissionJournal);
     // Every policy setting, from the one profile (#36): the path the ablation test exercises.
     com.integrallis.memory.server.profile.ProfileApplier.afterBuild(memory, profile);
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
@@ -660,6 +679,41 @@ public class MemoryServerConfig {
       }
     }
     return memory;
+  }
+
+  /**
+   * The audit journal, opened by its only writer (#317): the server repairs what a crash left (a
+   * stale rewrite copy, a torn final line) at once, as no reader may.
+   */
+  private static com.integrallis.memory.api.admission.AdmissionJournal.FileJournal writerOpened(
+      com.integrallis.memory.api.admission.AdmissionJournal.FileJournal journal) {
+    journal.deleteStaleRewrite();
+    journal.cutTornTail();
+    return journal;
+  }
+
+  /**
+   * Resumes the erasures the ledger holds (#317) once every singleton exists, so the structured and
+   * guarded sessions have registered their purge step, and before the web server accepts a request:
+   * the restore guard re-erases what a restored backup brought back, and anything past its purge
+   * deadline is purged at once and logged as late.
+   */
+  @Bean
+  org.springframework.beans.factory.SmartInitializingSingleton erasureResume(Memory memory) {
+    return () -> {
+      // The server is the store's only writer: it repairs what a crash left (#317).
+      memory.repairAsWriter();
+      var resumed = memory.erasurePurge().resume();
+      System.out.println(
+          "[memory-server] erasures: window="
+              + memory.engine().purgeWindow()
+              + " restored-and-re-erased="
+              + resumed.segmentsRestored()
+              + " purged-late="
+              + resumed.purgedLate()
+              + " pending="
+              + resumed.stillPending());
+    };
   }
 
   /**

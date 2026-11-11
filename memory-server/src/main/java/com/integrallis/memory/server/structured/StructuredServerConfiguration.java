@@ -52,8 +52,18 @@ public class StructuredServerConfiguration {
   }
 
   @Bean(destroyMethod = "close")
-  StructuredSessions structuredSessions(StructuredServerSettings settings, Embedder embedder)
+  StructuredSessions structuredSessions(
+      StructuredServerSettings settings,
+      Embedder embedder,
+      com.integrallis.memory.facade.Memory memory)
       throws IOException {
-    return new StructuredSessions(settings, embedder);
+    var sessions = new StructuredSessions(settings, embedder);
+    // structured.log is rewritten in the erasure purge pass, with the other stores (#317).
+    memory.erasurePurge().addStep("structured.log", sessions::purge);
+    memory
+        .erasurePurge()
+        .addRestoreGuard(
+            erasure -> sessions.eraseRestored(erasure.segment(), erasure.segmentEpoch()));
+    return sessions;
   }
 }

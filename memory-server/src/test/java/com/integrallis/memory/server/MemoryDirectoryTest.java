@@ -94,12 +94,19 @@ class MemoryDirectoryTest {
         .run(
             context -> {
               assertThat(context).hasNotFailed();
+              context
+                  .getBean(Memory.class)
+                  .erase(
+                      com.integrallis.memory.api.security.Principal.user("riley", "acme"),
+                      com.integrallis.memory.api.model.MemoryScope.of("acme", "riley"),
+                      "server-lock-erasure");
               assertThatThrownBy(
                       () -> Memory.builder().embedder(EMBEDDER).persistentIn(directory).build())
                   .isInstanceOf(StoreDirectoryLock.BusyException.class);
             });
     try (var reopened = Memory.builder().embedder(EMBEDDER).persistentIn(directory).build()) {
       assertThat(reopened.sessions()).isNotNull();
+      assertThat(reopened.erasureStatus("acme", "server-lock-erasure")).isPresent();
     }
   }
 }

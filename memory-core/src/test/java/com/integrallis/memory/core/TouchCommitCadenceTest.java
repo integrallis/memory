@@ -105,6 +105,11 @@ class TouchCommitCadenceTest {
     }
 
     @Override
+    public void compact() {
+      delegate.compact();
+    }
+
+    @Override
     public void clear() {
       delegate.clear();
     }

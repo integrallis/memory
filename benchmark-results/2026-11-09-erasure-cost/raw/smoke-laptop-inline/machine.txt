@@ -1,0 +1,33 @@
+recorded=2026-11-09T15:44:15Z
+--- uname (no host name)
+Darwin 25.6.0 Darwin Kernel Version 25.6.0: Fri Jul 31 19:11:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_X86_64 x86_64
+--- cpu
+Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz
+6
+12
+--- memory
+34359738368
+--- disk under WORK
+Filesystem Size Used Avail Capacity
+/dev/disk1s2 932Gi 650Gi 247Gi 73%
+/dev/disk1s1s1 on / (apfs, sealed, local, read-only, journaled)
+--- java
+openjdk version "25.0.3" 2026-04-21 LTS
+OpenJDK Runtime Environment Temurin-25.0.3+9 (build 25.0.3+9-LTS)
+OpenJDK 64-Bit Server VM Temurin-25.0.3+9 (build 25.0.3+9-LTS, mixed mode)
+--- bundle
+prepared=2026-11-09T15:44:12Z
+rewrite_commit=90ab7974b4732a6e37e19be60465e0554a0632a4
+baseline_commit=76e8a92eb294711edd27a87fbd0cfe592bbb1c15
+runner_sha256=6766ba8777d05643cf02292966003af73b5df1b6d02b350f439823fa3f0d6bf7
+baseline.memory-core=memory-core-0.0.1-SNAPSHOT.jar sha256=915d95c8d78e414190e76f619cb3d0d715d3c103346af59dc810ed334a3dad04
+baseline.memory-store-embedded=memory-store-embedded-0.0.1-SNAPSHOT.jar sha256=70cce00080858a4a52f6bb33e677834b2a0c52611dd81c407e9d82035332fd65
+baseline.memory-store-vectors=memory-store-vectors-0.0.1-SNAPSHOT.jar sha256=82b7e50a3581fec642950558061c320fac0c49f96a87cdb28d79bf5961257c2d
+baseline.memory-facade=memory-facade-0.0.1-SNAPSHOT.jar sha256=30b44898914be786ecc6c941806d70f74674065e7db4c71e14baff371cbc9939
+baseline.memory-bench=memory-bench-0.0.1-SNAPSHOT.jar sha256=c1779b17e4378191a512cc8c98da1ccab9c607c7dcf3dba095d9afb24ca8cf28
+rewrite.memory-core=memory-core-0.0.1-SNAPSHOT.jar sha256=4f8f8d294a4826120d2d85a12556601df81a9c53fcd7594f105dd39e644504c0
+rewrite.memory-store-embedded=memory-store-embedded-0.0.1-SNAPSHOT.jar sha256=dea4b49b9be1c85b92b086daec211055e626a17d0b789a26462d6fceea342b3e
+rewrite.memory-store-vectors=memory-store-vectors-0.0.1-SNAPSHOT.jar sha256=c0fa6d09aa83e7f8546efb118c0f7dfc8d4873e183e1b51c3883cf13cb9da24c
+rewrite.memory-facade=memory-facade-0.0.1-SNAPSHOT.jar sha256=18aa9a7fa38f9ea9d86a07a6457cdad1c103511f82ccd161973d97d82eb09e53
+rewrite.memory-bench=memory-bench-0.0.1-SNAPSHOT.jar sha256=8503a9aabd6b4b035dd89828e702e6f22067b44348d9e927b93d0636ec30d908
+--- hetzner metadata (empty off-box)

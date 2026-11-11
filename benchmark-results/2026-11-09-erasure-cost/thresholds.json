@@ -1,0 +1,20 @@
+{
+  "confirmed": true,
+  "note": "Confirmed by the owner on 2026-11-09, as proposed in README.md (Decision rule), before any measured run.",
+  "stall_cell": "100000x100",
+  "erase_call_p95_s": 1.0,
+  "writer_stall_p95_s": 1.0,
+  "purge_bound_mid": {
+    "cell": "100000x10",
+    "pending": 1000,
+    "max_s": 600
+  },
+  "purge_bound_large": {
+    "cell": "1000000x100",
+    "pending": 1000,
+    "max_s": 3600
+  },
+  "confirmed_by": "owner",
+  "confirmed_on": "2026-11-09",
+  "erase_call_samples": "Clarification of the confirmed erase-call threshold, recorded 2026-11-09 before any data (README, \"Amendment 2026-11-09\"): the p95 is taken over the pulse hides on a quiet store AND the erase calls issued while a purge pass is running, together. The limit is unchanged."
+}

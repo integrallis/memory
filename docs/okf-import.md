@@ -7,6 +7,13 @@ the projection's conformance tests use. Each concept becomes a candidate record 
 `MemoryStore.admit` with authority `IMPORT`: dedup, contradiction detection and the scope's write
 policy apply as they do to any write. An import never overwrites.
 
+Each concept captures the segment's erasure epoch before mapping and embedding. The import checks
+that epoch under the write lock before reading existing readings or writing anything. An erasure
+during that work makes the concept `FAILED` with `StaleErasureEpochException`; it cannot repopulate
+the erased segment. Other concepts still run, and a fresh import started after the erasure is
+allowed. The store's verification, supersession and repair operations also provide epoch-checked
+overloads for callers that derive their writes from earlier reads (#365, #369).
+
 ## Which OKF v0.2 (#367)
 
 Two texts call themselves OKF v0.2, and they differ:

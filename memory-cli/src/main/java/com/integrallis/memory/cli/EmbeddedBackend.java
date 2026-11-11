@@ -187,6 +187,13 @@ final class EmbeddedBackend implements Backend {
     reported.put("writePolicy", writePolicies.describe());
     reported.put("isolation", isolation.describe());
     reported.put("taskOutcomeGate", String.valueOf(taskOutcomeGate));
+    if (Files.isDirectory(store)) {
+      // Lines of erasures already PURGED that this read found in the journal and could only hide
+      // (#317): the next write command removes them. Opened as a reader, which writes nothing.
+      reported.put(
+          "erasure.journalLinesAwaitingWriter",
+          String.valueOf(open(false, false).engine().journalLinesAwaitingWriter()));
+    }
     return reported;
   }
 
@@ -516,6 +523,9 @@ final class EmbeddedBackend implements Backend {
       vectors = vectorIndex(persisted, write, index);
       var builder =
           Memory.builder().embedder(embedder).vectorIndex(vectors).taskOutcomeGate(taskOutcomeGate);
+      // The journal goes to the builder, so it is attached before build() resumes any erasure or
+      // runs a pass (#317): a pass with it detached would certify PURGED over its lines.
+      AdmissionJournal journal;
       if (persisted) {
         // This adapter owns the shared lock before opening the vector index or either log;
         // the facade uses those stores without acquiring the same lock twice.
@@ -525,14 +535,27 @@ final class EmbeddedBackend implements Backend {
         builder.sessionStore(
             new com.integrallis.memory.store.embedded.FileDocumentStore(
                 store.resolve("sessions.log")));
+        builder.erasureLedger(
+            new com.integrallis.memory.store.embedded.FileErasureLedger(
+                store.resolve("erasures.log")));
+        var file = AdmissionJournal.toFile(store.resolve(JOURNAL_FILE));
+        if (write || index) {
+          // A write or indexed command repairs what a crash left (#317).
+          file.deleteStaleRewrite();
+          file.cutTornTail();
+        }
+        journal = file;
+      } else {
+        journal = AdmissionJournal.inMemory(Collections.synchronizedList(new ArrayList<>()));
+      }
+      builder.admissionJournal(journal);
+      if (!write && !index) {
+        // A log-only read owns the directory but has not opened its vector collection.
+        // It cannot certify a complete purge, so leave that to an indexed or write command.
+        builder.resumeErasuresOnBuild(false).purgeScheduling(false);
       }
       memory = builder.build();
-      memory
-          .engine()
-          .admissionJournal(
-              persisted
-                  ? AdmissionJournal.toFile(store.resolve(JOURNAL_FILE))
-                  : AdmissionJournal.inMemory(Collections.synchronizedList(new ArrayList<>())));
+
       memory.engine().writePolicies(writePolicies);
       memory.secured().isolation(isolation);
     } else if (index && vectors instanceof UnopenedVectorIndex) {
@@ -569,7 +592,8 @@ final class EmbeddedBackend implements Backend {
     }
     var recorded = VectorCollectionIndex.recordedRecipe(root);
     return new UnopenedVectorIndex(
-        recorded.isPresent() ? OptionalInt.of(recorded.get().dimension()) : OptionalInt.empty());
+        recorded.isPresent() ? OptionalInt.of(recorded.get().dimension()) : OptionalInt.empty(),
+        java.util.Optional.of(root));
   }
 
   /**

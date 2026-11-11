@@ -229,6 +229,17 @@ class AgentIsolationConformanceTest {
             "Memory.remember(Principal,MemoryRecord)",
             (x, who) ->
                 unlessDenied(() -> x.memory.remember(who, ownedBy("planner", "w1", "x1")))));
+    // #317, #340: a client's derived write, with the epoch it read under; the same checks apply.
+    f.add(
+        cell(
+            "Memory.remember(Principal,MemoryRecord,long)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.remember(
+                            who,
+                            ownedBy("planner", "w1e", "x1e"),
+                            x.memory.engine().erasureEpoch(JORDAN)))));
     f.add(
         cell(
             "Memory.remember(Principal,MemoryRecord,AdmissionSettings)",
@@ -291,6 +302,10 @@ class AgentIsolationConformanceTest {
         userCell(
             "Memory.erase(Principal,MemoryScope,String)",
             (x, who) -> unlessDenied(() -> x.memory.erase(who, JORDAN, "erase-1"))));
+    f.add(
+        userCell(
+            "Memory.erase(Principal,MemoryScope,String,Consumer)",
+            (x, who) -> unlessDenied(() -> x.memory.erase(who, JORDAN, "erase-1b", begun -> {}))));
     f.add(
         cell(
             "Memory.consolidation(Principal,MemoryScope,Summarizer,int,int)",
@@ -636,6 +651,24 @@ class AgentIsolationConformanceTest {
                                 AdmissionSettings.defaults(),
                                 MemoryGovernor.none(),
                                 later()))));
+    // #317, #340: the derived-write form, with the read epoch; the same checks apply.
+    f.add(
+        cell(
+            "SecuredMemoryStore.admit(Principal,MemoryRecord,Function,AdmissionSettings,"
+                + "MemoryGovernor,Instant,long)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .admit(
+                                who,
+                                ownedBy("planner", "w5", "x5"),
+                                EMBEDDER::embed,
+                                AdmissionSettings.defaults(),
+                                MemoryGovernor.none(),
+                                later(),
+                                x.memory.engine().erasureEpoch(JORDAN)))));
     f.add(
         cell(
             "SecuredMemoryStore.invalidate(Principal,MemoryScope,String,InvalidationClaim)",
@@ -694,6 +727,12 @@ class AgentIsolationConformanceTest {
             "SecuredMemoryStore.erase(Principal,MemoryScope,String,Instant)",
             (x, who) ->
                 unlessDenied(() -> x.memory.secured().erase(who, JORDAN, "erase-2", later()))));
+    f.add(
+        userCell(
+            "SecuredMemoryStore.erase(Principal,MemoryScope,String,Instant,boolean)",
+            (x, who) ->
+                unlessDenied(
+                    () -> x.memory.secured().erase(who, JORDAN, "erase-2b", later(), true))));
     return f;
   }
 

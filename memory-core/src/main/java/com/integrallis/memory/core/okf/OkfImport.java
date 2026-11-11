@@ -199,6 +199,7 @@ public final class OkfImport {
       try {
         // Mapped once outside the lock, for what does not depend on the store: whether it is a
         // concept at all, and the embedding of its content.
+        var readEpoch = store.erasureEpoch(scope);
         var draft = map(concept, scope, now, Vouched.NONE);
         if (draft.skip() != null) {
           items.add(new Item(concept.id(), "", Outcome.SKIPPED, draft.skip()));
@@ -208,7 +209,11 @@ public final class OkfImport {
         // Read, compare, admit and supersede as one step under the store's write lock (#367), so
         // two imports of one concept cannot each admit a reading without seeing the other's.
         var imported =
-            store.atomically(() -> importOne(store, scope, concept, embedding, settings, now));
+            store.atomically(
+                () -> {
+                  store.requireEpoch(scope, readEpoch);
+                  return importOne(store, scope, concept, embedding, settings, now, readEpoch);
+                });
         if (!imported.homeless().isEmpty()) {
           homeless.put(concept.id(), imported.homeless());
         }
@@ -240,13 +245,14 @@ public final class OkfImport {
       OkfBundle.Concept concept,
       float[] embedding,
       AdmissionSettings settings,
-      Instant now) {
+      Instant now,
+      long readEpoch) {
     var all = store.history(scope, PREFIX + concept.id(), PREDICATE);
     // An earlier import of this concept that stopped between its admit and its supersede (a
     // failed write) left its reading marked pending. That supersession is finished first, through
     // the same gated supersedeReading, and only that one: a reading a gate decision left current
     // carries no mark, and no later import reverses the gate (#367).
-    var repaired = completePending(store, scope, current(all), settings, now);
+    var repaired = completePending(store, scope, current(all), settings, now, readEpoch);
     if (!repaired.isEmpty()) {
       all = store.history(scope, PREFIX + concept.id(), PREDICATE);
     }
@@ -287,7 +293,7 @@ public final class OkfImport {
             new Item(concept.id(), stored.id(), Outcome.DUPLICATE, repaired + "unchanged"),
             mapped.homeless());
       }
-      store.addVerifications(scope, stored.id(), added);
+      store.addVerifications(scope, stored.id(), added, readEpoch);
       return new Imported(
           new Item(
               concept.id(),
@@ -300,8 +306,8 @@ public final class OkfImport {
     // cleared once the supersession is settled, so a failed write between the two is recognisable.
     var decision =
         priors.isEmpty()
-            ? store.admit(record, embedding, settings, d -> {}, now)
-            : store.admitForSupersession(record, embedding, settings, now);
+            ? store.admit(record, embedding, settings, d -> {}, now, readEpoch)
+            : store.admitForSupersession(record, embedding, settings, now, readEpoch);
     switch (decision) {
       case AdmissionDecision.Refused refused -> {
         return new Imported(
@@ -331,7 +337,7 @@ public final class OkfImport {
           continue;
         }
         note(
-            store.supersedeReading(scope, prior.id(), record.id(), settings, now),
+            store.supersedeReading(scope, prior.id(), record.id(), settings, now, readEpoch),
             closed,
             refused,
             bounded);
@@ -341,7 +347,7 @@ public final class OkfImport {
       }
     }
     if (!priors.isEmpty()) {
-      store.settleSupersession(scope, record.id());
+      store.settleSupersession(scope, record.id(), readEpoch);
     }
     Item item;
     if (!bounded.isEmpty()) {
@@ -423,7 +429,8 @@ public final class OkfImport {
       String supersedingId,
       List<MemoryRecord> priors,
       AdmissionSettings settings,
-      Instant now) {
+      Instant now,
+      long readEpoch) {
     var closed = new ArrayList<String>();
     var refused = new ArrayList<String>();
     var bounded = new ArrayList<String>();
@@ -432,7 +439,7 @@ public final class OkfImport {
         continue;
       }
       note(
-          store.supersedeReading(scope, prior.id(), supersedingId, settings, now),
+          store.supersedeReading(scope, prior.id(), supersedingId, settings, now, readEpoch),
           closed,
           refused,
           bounded);
@@ -459,7 +466,8 @@ public final class OkfImport {
       MemoryScope scope,
       List<MemoryRecord> current,
       AdmissionSettings settings,
-      Instant now) {
+      Instant now,
+      long readEpoch) {
     var notes = new ArrayList<String>();
     for (var pending : current) {
       if (!pending.metadata().containsKey(MemoryStore.SUPERSESSION_PENDING_KEY)) {
@@ -470,8 +478,8 @@ public final class OkfImport {
               .filter(r -> !r.id().equals(pending.id()))
               .filter(r -> !r.metadata().containsKey(MemoryStore.SUPERSESSION_PENDING_KEY))
               .toList();
-      var outcome = supersedeAll(store, scope, pending.id(), others, settings, now);
-      store.settleSupersession(scope, pending.id());
+      var outcome = supersedeAll(store, scope, pending.id(), others, settings, now, readEpoch);
+      store.settleSupersession(scope, pending.id(), readEpoch);
       notes.add(pending.id() + " " + (others.isEmpty() ? "settled" : outcome.detail()));
     }
     return notes.isEmpty() ? "" : "repaired: " + String.join(", ", notes) + "; ";

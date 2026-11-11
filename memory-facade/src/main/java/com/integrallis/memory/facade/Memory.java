@@ -71,6 +71,10 @@ public final class Memory implements AutoCloseable {
   private final MemoryStore engine;
   private final SecuredMemoryStore secured;
   private final WorkingMemorySessions sessions;
+
+  /** The background purge that removes erased segments' bytes from the disk (#317). */
+  private final ErasurePurge erasurePurge;
+
   private final LifecycleMaintenance lifecycle;
   private final Compaction curation;
   private final WindowedEmbedder embedder;
@@ -163,6 +167,29 @@ public final class Memory implements AutoCloseable {
                 listener.stagedDiscarded(session, reason, discarded);
               }
             });
+    engine.erasureLedger(
+        builder.erasureLedger != null
+            ? builder.erasureLedger
+            : com.integrallis.memory.api.erasure.ErasureLedger.inMemory());
+    engine.purgeWindow(builder.purgeWindow);
+    // A reader (a host that does not resume erasures here) hides re-applied erasures in a journal
+    // but never rewrites it (#317); a journal is optional, none() when not given.
+    engine.writer(builder.resumeErasuresOnBuild);
+    engine.admissionJournal(
+        builder.admissionJournal != null
+            ? builder.admissionJournal
+            : com.integrallis.memory.api.admission.AdmissionJournal.none());
+    this.erasurePurge =
+        new ErasurePurge(
+            engine,
+            sessions,
+            builder.clock,
+            builder.purgeMargin,
+            builder.purgeBatch,
+            builder.purgeScheduling);
+    // Kept dreaming proposals are erased by epoch on the roll-forward path too (#317).
+    erasurePurge.addRestoreGuard(
+        erasure -> dreaming.discardBelow(erasure.segment(), erasure.segmentEpoch()));
     this.lifecycle = new LifecycleMaintenance(builder.types, builder.maintenanceWriterId);
     this.curation = new Compaction(builder.maintenanceWriterId);
     this.types = builder.types;
@@ -192,6 +219,21 @@ public final class Memory implements AutoCloseable {
       dropped.put("attachments", attachmentLog.tornBytesDropped());
     }
     this.tornBytesDropped = Map.copyOf(dropped);
+    this.fileStores =
+        java.util.stream.Stream.of(
+                builder.documentStore, builder.sessionStore, builder.attachmentStore)
+            .filter(com.integrallis.memory.store.embedded.FileDocumentStore.class::isInstance)
+            .map(com.integrallis.memory.store.embedded.FileDocumentStore.class::cast)
+            .toList();
+    this.fileJournal =
+        builder.admissionJournal
+                instanceof com.integrallis.memory.api.admission.AdmissionJournal.FileJournal file
+            ? file
+            : null;
+    if (builder.resumeErasuresOnBuild) {
+      repairAsWriter();
+      erasurePurge.resume();
+    }
   }
 
   // ------------------------------------------------------------------
@@ -209,6 +251,20 @@ public final class Memory implements AutoCloseable {
   /** Admits a memory as the caller: embedded here, deduplicated, contradiction-checked. */
   public AdmissionDecision remember(Principal who, MemoryRecord record) {
     return remember(who, record, admission);
+  }
+
+  /**
+   * Admits a memory the caller derived from what it read (#317, #340): {@code readEpoch} is the
+   * segment's {@code engine().erasureEpoch(scope)}, captured before the caller read the sources. If
+   * the segment was erased since, the write is refused with {@code
+   * MemoryStore.StaleErasureEpochException}, so a decision or summary computed from erased data is
+   * never written; the caller reads again (the erased data is gone) or drops it. The store cannot
+   * see a caller's reads, so this is the way a client derivation is held to the same rule as the
+   * system's own.
+   */
+  public AdmissionDecision remember(Principal who, MemoryRecord record, long readEpoch) {
+    return secured.admit(
+        who, record, embedder::embed, admission, governor, clock.instant(), readEpoch);
   }
 
   /**
@@ -498,13 +554,91 @@ public final class Memory implements AutoCloseable {
     for (var tier : tiersOf(scope)) {
       tier.onSourcesRetired(ids, now);
     }
-    ClaimTrunk.rederiveCiting(
-        engine,
-        scope,
-        ids,
-        now,
-        MemoryStore.DERIVATION_WRITER,
-        trunk -> secured.admit(who, trunk, embedder::embed, DERIVED_RECORDS, governor, now));
+    // Captured before the trunks' claims are read (#317, #340).
+    var readEpoch = engine.erasureEpoch(scope);
+    try {
+      ClaimTrunk.rederiveCiting(
+          engine,
+          scope,
+          ids,
+          now,
+          MemoryStore.DERIVATION_WRITER,
+          trunk ->
+              secured.admit(
+                  who, trunk, embedder::embed, DERIVED_RECORDS, governor, now, readEpoch));
+    } catch (MemoryStore.StaleErasureEpochException erased) {
+      // A follow-on derivation of the caller's removal, which already succeeded (#317): the
+      // segment was erased while the trunks were re-derived, so they are dropped, not the request.
+      followOnDropped.incrementAndGet();
+      System.getLogger(Memory.class.getName())
+          .log(
+              System.Logger.Level.DEBUG,
+              "trunk re-derivation for {0} dropped: the segment was erased while it ran",
+              scope.segmentKey());
+    }
+  }
+
+  private final List<com.integrallis.memory.store.embedded.FileDocumentStore> fileStores;
+  private final com.integrallis.memory.api.admission.AdmissionJournal.FileJournal fileJournal;
+
+  /**
+   * Repairs what a crash left in this facade's file stores (#317): deletes the temporary files of a
+   * crashed compaction or journal rewrite, and cuts a torn final record or line. Only the process
+   * holding the store as its writer calls it: it runs on build when erasures are resumed there
+   * ({@link Builder#resumeErasuresOnBuild}), and a host that resumes later (memory-server) calls it
+   * first. A reader never modifies a file: it skips an unfinished final line in memory, since it
+   * may be another process's line still being written.
+   */
+  public void repairAsWriter() {
+    for (var store : fileStores) {
+      store.deleteStaleTemporaryFile();
+      store.cutTornTail();
+    }
+    if (fileJournal != null) {
+      fileJournal.deleteStaleRewrite();
+      fileJournal.cutTornTail();
+    }
+    // Lines a reader's attach could only hide (#317) leave the file now.
+    engine.writer(true);
+    engine.purgeJournalRedactions();
+  }
+
+  private volatile Runnable tierBuilt = () -> {};
+
+  /**
+   * Test seam (#317): runs between a consolidation tier's construction (its first read of the
+   * store) and its registration where erasures reach it.
+   */
+  void tierBuiltHook(Runnable hook) {
+    this.tierBuilt = Objects.requireNonNull(hook, "hook");
+  }
+
+  /** Follow-on derivations (trunk re-derivation on removal) an erasure refused and dropped. */
+  private final java.util.concurrent.atomic.AtomicLong followOnDropped =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * How many follow-on derivations (a trunk re-derivation after a removal) were dropped because the
+   * segment was erased while they ran (#317); the removal itself succeeded each time.
+   */
+  public long followOnDerivationsDroppedByErasure() {
+    return followOnDropped.get();
+  }
+
+  /**
+   * How many derivations the live consolidation tiers dropped because an erasure refused them
+   * (#317), summed over every tier this facade has built and still holds.
+   */
+  public long tierDerivationsDroppedByErasure() {
+    var total = 0L;
+    for (var registered : tiers.values()) {
+      synchronized (registered) {
+        for (var tier : registered) {
+          total += tier.derivationsDroppedByErasure();
+        }
+      }
+    }
+    return total;
   }
 
   /**
@@ -560,11 +694,16 @@ public final class Memory implements AutoCloseable {
     java.util.function.Predicate<MemoryRecord> shared =
         record -> !agentPrivate || record.scope().agentId().isEmpty();
     var written = new java.util.ArrayList<String>();
+    // Captured before the claims are read (#317, #340): a trunk is refused if the segment is
+    // erased while the rebuild runs.
+    var readEpoch = engine.erasureEpoch(scope);
     for (var trunk :
         ClaimTrunk.compact(
             engine, scope, strategy, maxHops, maxClaims, now, shared.and(ClaimTrunk::notRemoved))) {
       var record = ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now);
-      var decision = remember(who, record, DERIVED_RECORDS);
+      var decision =
+          secured.admit(
+              who, record, embedder::embed, DERIVED_RECORDS, governor, clock.instant(), readEpoch);
       written.add(
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
               ? duplicate.existingId()
@@ -598,33 +737,106 @@ public final class Memory implements AutoCloseable {
    * <p>It runs with the segment's sessions excluded (#305): a promotion from one of them either
    * finishes before the erasure, which then removes what it wrote, or starts after it and finds no
    * session. The caller is checked before anything is touched.
+   *
+   * <p>Two steps (#317). This call hides the segment from every read at once and records a pending
+   * purge in the erasure ledger; the certificate it returns is {@code PENDING} with a {@code
+   * purgeDeadline} of now plus the purge window. The bytes stay in file-backed stores until the
+   * {@linkplain #erasurePurge() purge pass}, which rewrites each store once for every erasure
+   * pending and records each {@code PURGED}; {@link #erasureStatus} reads that back.
    */
   public ErasureCertificate erase(Principal who, MemoryScope scope, String requestId) {
+    return erase(who, scope, requestId, begun -> {});
+  }
+
+  /**
+   * Erases the segment as {@link #erase(Principal, MemoryScope, String)} does, and runs {@code
+   * alsoErase} inside the same erasure, before this facade's own stores are erased: the place for a
+   * deployment's stores that live outside the facade (memory-server's structured and guarded
+   * sessions, its model receipts), so that one erasure covers them under one write-ahead entry and
+   * one lock order (#317). {@code alsoErase} is given the write-ahead certificate, whose {@code
+   * segmentEpoch} such a store records for the restore guard.
+   *
+   * <p>Lock order: the purge lock, then the segment's session exclusion, then the store's write
+   * lock. Calling this while holding the segment's exclusion would reverse it, so it is refused.
+   *
+   * @throws IllegalStateException if this thread holds the segment's session exclusion
+   * @throws MemoryStore.DuplicateErasureRequestException if the tenant already used {@code
+   *     requestId} to erase another segment
+   */
+  public ErasureCertificate erase(
+      Principal who,
+      MemoryScope scope,
+      String requestId,
+      java.util.function.Consumer<ErasureCertificate> alsoErase) {
+    Objects.requireNonNull(alsoErase, "alsoErase");
     requireActsFor(who, scope, "erase segment");
     secured.requireNotIsolatedAgent(who, scope, "erase segment " + scope.segmentKey());
     var segment = scope.segment();
-    return sessions.exclusive(
-        segment,
-        () -> {
-          var now = clock.instant();
-          java.util.function.Supplier<ErasureCertificate> erasure =
-              () -> {
-                sessions.erase(segment, now);
-                for (var proposal : dreaming.proposals(segment)) {
-                  dreaming.discard(proposal.id());
-                }
-                return secured.erase(who, scope, requestId, now);
-              };
-          // Each consolidation tier over the segment excludes itself for the erasure and is
-          // emptied after it (#309), so no summary is derived from what is being erased meanwhile
-          // and the tier names nothing of it afterwards. Tier locks are taken inside the session
-          // exclusion, the order every other path takes them in.
-          for (var tier : tiersOf(segment)) {
-            var inner = erasure;
-            erasure = () -> tier.erase(inner);
-          }
-          return erasure.get();
-        });
+    if (sessions.holdsExclusive(segment)) {
+      throw new IllegalStateException(
+          "erasure lock order: erase must not be called while holding the segment's session"
+              + " exclusion; pass the extra work as alsoErase instead");
+    }
+    var certificate =
+        erasurePurge.erasing(
+            () ->
+                sessions.exclusive(
+                    segment,
+                    () -> {
+                      var now = clock.instant();
+                      // Write-ahead (#317): the new epoch and the pending ledger entry are durable
+                      // before anything is deleted, so a crash from here on leaves the obligation.
+                      var begun = engine.beginErasure(segment, requestId, now, who.id());
+                      alsoErase.accept(begun);
+                      java.util.function.Supplier<ErasureCertificate> erasure =
+                          () -> {
+                            sessions.erase(segment, now);
+                            dreaming.discardBelow(segment, begun.segmentEpoch());
+                            // BEGUN still: the tiers below run after this, and the erasure
+                            // is complete only once they have (#317).
+                            return secured.erase(who, scope, requestId, now, false);
+                          };
+                      // Each consolidation tier over the segment excludes itself for the erasure
+                      // and is emptied after it (#309), so no summary is derived from what is being
+                      // erased meanwhile and the tier names nothing of it afterwards. Tier locks
+                      // are taken inside the session exclusion, the order every other path takes
+                      // them in.
+                      for (var tier : tiersOf(segment)) {
+                        var inner = erasure;
+                        erasure = () -> tier.erase(inner);
+                      }
+                      // PENDING only after every stage, the tiers included, has succeeded: an
+                      // erasure that throws anywhere stays BEGUN, which no pass certifies.
+                      return engine.completeErasure(erasure.get());
+                    }));
+    erasurePurge.erased();
+    return certificate;
+  }
+
+  /**
+   * The state of the erasure tenant {@code tenantId} made under {@code requestId} (#317): {@code
+   * PENDING} with its {@code purgeDeadline} until the purge pass has removed its bytes from the
+   * disk, then {@code PURGED} with {@code purgedAt}. Empty when that tenant made no such erasure.
+   * The certificate names the segment, never its content.
+   */
+  public java.util.Optional<ErasureCertificate> erasureStatus(String tenantId, String requestId) {
+    return erasurePurge.status(tenantId, requestId);
+  }
+
+  /**
+   * Runs the erasure purge pass now (#317), as the scheduler would at a deadline: every file-backed
+   * store is rewritten once without every pending erasure, then each is recorded {@code PURGED}.
+   * Writes continue while it runs. Callable directly, for an operator and for the timing harness.
+   *
+   * @return the certificates it purged, now {@code PURGED}; empty when nothing was pending
+   */
+  public List<ErasureCertificate> purgePending() {
+    return erasurePurge.runNow();
+  }
+
+  /** The background purge (#317): its pending erasures, a pass on demand, deployment steps. */
+  public ErasurePurge erasurePurge() {
+    return erasurePurge;
   }
 
   /**
@@ -1592,14 +1804,24 @@ public final class Memory implements AutoCloseable {
           }
 
           @Override
-          public String admit(MemoryRecord record) {
+          public long erasureEpoch() {
+            return engine.erasureEpoch(scope);
+          }
+
+          @Override
+          public String admit(MemoryRecord record, long readEpoch) {
             // Summaries are this system's derivation (#22): consolidation's authority, always.
             var decision =
-                remember(
+                secured.admit(
                     who,
                     record.withMetadata(
                         com.integrallis.memory.api.provenance.WriteAuthority.KEY,
-                        com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION.name()));
+                        com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION.name()),
+                    embedder::embed,
+                    admission,
+                    governor,
+                    clock.instant(),
+                    readEpoch);
             return switch (decision) {
               case AdmissionDecision.Admitted admitted -> admitted.candidate().id();
               case AdmissionDecision.NearDuplicate near -> near.candidate().id();
@@ -1630,6 +1852,7 @@ public final class Memory implements AutoCloseable {
     var tier =
         new com.integrallis.memory.core.consolidation.Consolidation(
             backend, summarizer, scope, sectionSize, arcSize, who.id());
+    tierBuilt.run();
     var registered =
         tiers.computeIfAbsent(
             scope.segmentKey(),
@@ -1637,6 +1860,10 @@ public final class Memory implements AutoCloseable {
     synchronized (registered) {
       registered.add(tier);
     }
+    // Rebuilt once more now that it is registered (#317): an erasure between its construction and
+    // its registration iterated the tiers without it and never reset it. From here on every
+    // erasure resets it, so this read of the store is current.
+    tier.resync();
     return tier;
   }
 
@@ -1645,7 +1872,14 @@ public final class Memory implements AutoCloseable {
     if (!closed.compareAndSet(false, true)) {
       return;
     }
-    closeResources(dreaming, engine, sessions::close, attachmentStore, directoryLock);
+    closeResources(
+        erasurePurge,
+        dreaming,
+        engine,
+        sessions::close,
+        attachmentStore,
+        engine.erasureLedger(),
+        directoryLock);
   }
 
   private static void closeResources(AutoCloseable... resources) {
@@ -1687,9 +1921,17 @@ public final class Memory implements AutoCloseable {
     private java.nio.file.Path directory;
     private boolean persistentDocuments;
     private boolean persistentSessions;
+    private boolean persistentLedger;
     private DocumentStore documentStore;
     private DocumentStore sessionStore;
     private DocumentStore attachmentStore;
+    private com.integrallis.memory.api.erasure.ErasureLedger erasureLedger;
+    private java.time.Duration purgeWindow = MemoryStore.DEFAULT_PURGE_WINDOW;
+    private java.time.Duration purgeMargin = java.time.Duration.ofHours(1);
+    private int purgeBatch = 100;
+    private boolean purgeScheduling = true;
+    private boolean resumeErasuresOnBuild = true;
+    private com.integrallis.memory.api.admission.AdmissionJournal admissionJournal;
     private VectorIndex vectorIndex;
     private TextIndex textIndex;
     private RetrievalSettings retrieval = RetrievalSettings.defaults();
@@ -1714,6 +1956,20 @@ public final class Memory implements AutoCloseable {
 
     public Builder embedder(Embedder embedder) {
       this.embedder = embedder;
+      return this;
+    }
+
+    /**
+     * The admission journal, installed before {@link #build()} resumes the erasures (#317), so a
+     * purge on build also rewrites the journal without the erased segments. Optional: without one
+     * the memory keeps no journal ({@link
+     * com.integrallis.memory.api.admission.AdmissionJournal#none()}) and purges normally. A journal
+     * attached later through {@code engine().admissionJournal} has every recorded erasure
+     * re-applied as it is attached, before it serves a read, so it never keeps an erased segment's
+     * lines, whichever order the wiring ran in.
+     */
+    public Builder admissionJournal(com.integrallis.memory.api.admission.AdmissionJournal journal) {
+      this.admissionJournal = Objects.requireNonNull(journal, "journal");
       return this;
     }
 
@@ -1813,6 +2069,9 @@ public final class Memory implements AutoCloseable {
      * memory-server (with a data directory) and the CLI's embedded store (#199) do; reindexing then
      * embeds only the records it lacks.
      *
+     * <p>The erasure ledger is persisted beside the logs unless {@link #erasureLedger} overrides
+     * it. An optional {@link #admissionJournal} receives recorded erasures when attached.
+     *
      * <p>Build acquires the directory's {@code writer.lock} before opening either log or running
      * restart maintenance. A second writer is refused immediately; {@link Memory#close()} releases
      * the lock. An abandoned builder opens nothing. Concurrent clients should use memory-server.
@@ -1821,6 +2080,67 @@ public final class Memory implements AutoCloseable {
       this.directory = Objects.requireNonNull(directory, "directory");
       this.persistentDocuments = true;
       this.persistentSessions = true;
+      this.persistentLedger = true;
+      return this;
+    }
+
+    /**
+     * Where erasures are recorded (#317): the pending set of the background purge, the status read
+     * back by request id, and the restore guard. In memory unless given or {@link #persistentIn}
+     * set one; keep it out of whatever a backup restore overwrites, or the guard forgets.
+     */
+    public Builder erasureLedger(com.integrallis.memory.api.erasure.ErasureLedger ledger) {
+      this.erasureLedger = Objects.requireNonNull(ledger, "ledger");
+      this.persistentLedger = false;
+      return this;
+    }
+
+    /**
+     * How long an erased segment's bytes may stay on primary storage (#317): 24 hours unless given,
+     * never more than 30 days.
+     */
+    public Builder purgeWindow(java.time.Duration window) {
+      Objects.requireNonNull(window, "window");
+      if (window.isZero()
+          || window.isNegative()
+          || window.compareTo(MemoryStore.MAX_PURGE_WINDOW) > 0) {
+        throw new IllegalArgumentException(
+            "the purge window must be positive and at most "
+                + MemoryStore.MAX_PURGE_WINDOW
+                + ": "
+                + window);
+      }
+      this.purgeWindow = window;
+      return this;
+    }
+
+    /**
+     * When the purge pass runs (#317): {@code margin} before the oldest pending deadline (1 hour
+     * unless given), or at once when {@code batch} erasures are pending (100 unless given).
+     */
+    public Builder purgeSchedule(java.time.Duration margin, int batch) {
+      this.purgeMargin = Objects.requireNonNull(margin, "margin");
+      this.purgeBatch = batch;
+      return this;
+    }
+
+    /**
+     * Whether a daemon thread runs the purge pass on its schedule; on unless turned off. Off, the
+     * pass runs only through {@link ErasurePurge#runNow()} and {@link ErasurePurge#resume()}, which
+     * is for tests that move a clock themselves.
+     */
+    public Builder purgeScheduling(boolean scheduled) {
+      this.purgeScheduling = scheduled;
+      return this;
+    }
+
+    /**
+     * Whether {@link #build()} resumes the erasures the ledger holds (the restore guard, and a
+     * purge at once of anything past its deadline); on unless turned off. memory-server turns it
+     * off and resumes once its own stores have registered their purge steps.
+     */
+    public Builder resumeErasuresOnBuild(boolean resume) {
+      this.resumeErasuresOnBuild = resume;
       return this;
     }
 
@@ -1888,9 +2208,16 @@ public final class Memory implements AutoCloseable {
       com.integrallis.memory.store.embedded.StoreDirectoryLock lock = null;
       DocumentStore openedDocuments = null;
       DocumentStore openedSessions = null;
+      com.integrallis.memory.api.erasure.ErasureLedger openedLedger = null;
       try {
         if (directory != null) {
           lock = com.integrallis.memory.store.embedded.StoreDirectoryLock.acquire(directory);
+          if (persistentLedger) {
+            openedLedger =
+                new com.integrallis.memory.store.embedded.FileErasureLedger(
+                    directory.resolve("erasures.log"));
+            erasureLedger = openedLedger;
+          }
           if (persistentDocuments) {
             openedDocuments =
                 new com.integrallis.memory.store.embedded.FileDocumentStore(
@@ -1907,7 +2234,7 @@ public final class Memory implements AutoCloseable {
         return new Memory(this, lock);
       } catch (RuntimeException | Error failure) {
         try {
-          closeResources(openedSessions, openedDocuments, lock);
+          closeResources(openedSessions, openedDocuments, openedLedger, lock);
         } catch (RuntimeException | Error cleanup) {
           failure.addSuppressed(cleanup);
         }
