@@ -4,15 +4,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
-- Persistent facade instances now acquire the same `writer.lock` as the CLI before opening logs
-  or running restart maintenance (#249). A second writer, including one using a directory alias,
-  is refused. Closing or a failed open releases the lock; abandoned builders create no files.
-  **CLI behavior change:** log-only commands also take the lock, because opening their facade can
-  dismiss orphaned proposals or repair logs. Use `--server` to read a running server's store.
+- Session attachments now carry erasure epochs: the write-ahead step hides old attachments,
+  and restore/purge removes them even when their session is missing. Fresh uploads survive,
+  including an explicit re-upload of identical bytes. Erasure also releases adapter views through
+  the session-gone hook (#365, #364).
 
-- LongMemEval resume retains model-drift and retry counters from every checkpointed process,
-  including the sufficiency judge, and reports the combined drift. Hypothesis and verdict JSONL
-  files are rebuilt from checkpointed rows so interrupted appends cannot duplicate questions (#248).
+- **OKF imports honor erasure epochs (#365, #369).** Mapping and embedding capture a read epoch;
+  admitting, adding verification events, superseding and settling repair intents require that
+  epoch under the write lock. An erasure during a concept's import produces a `FAILED` outcome
+  without restoring its records. A fresh import after erasure remains allowed.
 
 - Pending invocation outcomes retain their invocation ids, so two turns with equal message
   values but distinct identities cannot release each other's extraction hold (#349).
