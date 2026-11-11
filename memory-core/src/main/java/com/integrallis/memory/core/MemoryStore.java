@@ -2696,6 +2696,122 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Reverts a set of records written by one task, restoring any belief they superseded that has not
+   * since been replaced by something outside the revert set (#293).
+   *
+   * <p>Under the write lock: each record in {@code ids} is retired with a {@code RETRACTED} claim,
+   * then any record whose {@code supersededBy} chain consists solely of reverted and already-closed
+   * records is written again as a new version with a fresh id, its original embedding, and open
+   * validity. Reverting the same set twice restores nothing the second time.
+   */
+  public void revertRecords(MemoryScope scope, List<String> ids, String writerId, Instant now) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(ids, "ids");
+    Objects.requireNonNull(writerId, "writerId");
+    Objects.requireNonNull(now, "now");
+    synchronized (writeLock) {
+      var revertSet = new java.util.HashSet<>(ids);
+      var idToRecord = new java.util.HashMap<String, MemoryRecord>();
+      for (var r : segmentRecords(scope)) {
+        idToRecord.put(r.id(), r);
+      }
+
+      // Step 1: retire every record in the revert list.
+      for (String id : ids) {
+        var recordOpt = get(scope, id);
+        if (recordOpt.isPresent()) {
+          var record = recordOpt.get();
+          if (record.validity().isOpenValidity()) {
+            var claim = InvalidationClaim.of(now, InvalidationReason.RETRACTED, writerId, now);
+            writeWithExistingEmbedding(record.withValidity(record.validity().invalidate(claim)));
+          }
+        }
+      }
+
+      // Rebuild the in-memory map after invalidation so chain checks see current state.
+      idToRecord.clear();
+      for (var r : segmentRecords(scope)) {
+        idToRecord.put(r.id(), r);
+      }
+
+      // Step 2: restore predecessors whose entire successor chain is in the revert set.
+      for (var candidate : idToRecord.values()) {
+        if (revertSet.contains(candidate.id())) {
+          continue; // a reverted record stays reverted
+        }
+        if (candidate.validity().isOpenValidity()) {
+          continue; // already current; nothing to restore
+        }
+        String successorId = candidate.metadata().get(SUPERSEDED_BY_KEY);
+        if (successorId == null || !revertSet.contains(successorId)) {
+          continue;
+        }
+
+        boolean shouldRestore = true;
+        String currentId = candidate.id();
+        while (currentId != null) {
+          var current = idToRecord.get(currentId);
+          if (current == null) {
+            break;
+          }
+          if (current.validity().isOpenValidity()) {
+            // Still-open record in the chain that is NOT being reverted.
+            shouldRestore = false;
+            break;
+          }
+          String nextId = current.metadata().get(SUPERSEDED_BY_KEY);
+          if (nextId == null) {
+            break;
+          }
+          if (!revertSet.contains(nextId)) {
+            shouldRestore = false;
+            break;
+          }
+          currentId = nextId;
+        }
+
+        if (shouldRestore) {
+          var original = idToRecord.get(candidate.id());
+          if (original == null) {
+            continue;
+          }
+          var metadata = new java.util.LinkedHashMap<>(original.metadata());
+          metadata.remove(SUPERSEDED_BY_KEY);
+          var restored =
+              version(
+                  original,
+                  java.util.UUID.randomUUID().toString(),
+                  metadata,
+                  new com.integrallis.memory.api.temporal.TemporalValidity(
+                      original.validity().validFrom(), java.util.Set.of(), now, Instant.MAX),
+                  now);
+          var vector =
+              index
+                  .vectorOf(original.id())
+                  .orElseThrow(
+                      () -> new IllegalStateException("no stored embedding for " + original.id()));
+          write(restored, vector);
+          var detail = "reverted by " + writerId;
+          journalIfPresent(restored, AdmissionJournal.Outcome.ADMITTED, original.id(), detail, now);
+        }
+      }
+      commitIndexes();
+    }
+  }
+
+  private void journalIfPresent(
+      MemoryRecord record,
+      AdmissionJournal.Outcome outcome,
+      String relatedId,
+      String detail,
+      Instant now) {
+    var current = journal;
+    if (current != null) {
+      current.record(entryFor(record, outcome, relatedId, detail, now));
+    }
+  }
+
+  /**
    * Replaces a memory with a new version, conditionally on the content hash the writer expects to
    * replace (#24): optimistic concurrency for many writers on one store.
    *
