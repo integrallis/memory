@@ -129,6 +129,50 @@ class ChildProcessTest {
   }
 
   @Test
+  void aLibraryWriterAlsoExcludesCliProcesses() throws Exception {
+    var store = home.resolve("library");
+    var embedder =
+        new com.integrallis.memory.api.inference.Embedder() {
+          @Override
+          public float[] embed(String text) {
+            return new float[] {1, 0, 0};
+          }
+
+          @Override
+          public int dimension() {
+            return 3;
+          }
+        };
+    try (var memory =
+        com.integrallis.memory.facade.Memory.builder()
+            .embedder(embedder)
+            .persistentIn(store)
+            .build()) {
+      assertThat(memory.sessions()).isNotNull();
+      // A refused alias must not close a second channel and release the first POSIX lock.
+      var alias = java.nio.file.Files.createSymbolicLink(home.resolve("alias"), store);
+      org.assertj.core.api.Assertions.assertThatThrownBy(() -> StoreLock.acquire(alias))
+          .isInstanceOf(CliException.class);
+      var refused =
+          launch(
+              launcherFlags(),
+              StubEmbedderMain.class,
+              "--store",
+              store.toString(),
+              "remember",
+              "x");
+      assertThat(refused.status()).as(refused.err()).isEqualTo(ExitCode.BUSY.code());
+      var read =
+          launch(launcherFlags(), StubEmbedderMain.class, "--store", store.toString(), "list");
+      assertThat(read.status()).as(read.err()).isZero();
+    }
+    var released =
+        launch(
+            launcherFlags(), StubEmbedderMain.class, "--store", store.toString(), "remember", "y");
+    assertThat(released.status()).as(released.err()).isZero();
+  }
+
+  @Test
   void theEnvironmentIsRead() throws Exception {
     var exited = memory("config", "--show-source", "-o", "json");
     assertThat(exited.status()).isZero();

@@ -514,7 +514,14 @@ final class EmbeddedBackend implements Backend {
       var builder =
           Memory.builder().embedder(embedder).vectorIndex(vectors).taskOutcomeGate(taskOutcomeGate);
       if (persisted) {
-        builder.persistentIn(store);
+        // This adapter owns the shared writer lock before opening the vector index. Plain
+        // reads deliberately open only the logs; neither path asks the facade to lock twice.
+        builder.documentStore(
+            new com.integrallis.memory.store.embedded.FileDocumentStore(
+                store.resolve("memories.log")));
+        builder.sessionStore(
+            new com.integrallis.memory.store.embedded.FileDocumentStore(
+                store.resolve("sessions.log")));
       }
       memory = builder.build();
       memory

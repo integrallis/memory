@@ -12,6 +12,7 @@ plugins {
 
 dependencies {
     implementation(project(":memory-facade"))
+    implementation(project(":memory-store-embedded"))
     // The embedded store's embedder: in process, no hosted API (#128 C1).
     implementation(project(":memory-inference"))
     // The persisted vector index (#199): the same VectorCollectionIndex memory-server uses under a

@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Persistent facade instances now acquire the same `writer.lock` as the CLI before opening logs
+  or running restart maintenance (#249). A second writer, including one using a directory alias,
+  is refused. Closing or a failed open releases the lock; abandoned builders create no files.
+  CLI commands that only read logs retain their existing read-only access.
+
 - Pending invocation outcomes retain their invocation ids, so two turns with equal message
   values but distinct identities cannot release each other's extraction hold (#349).
 - **OKF supersession repair uses a reserved store marker (#367).** Ordinary admissions and direct
