@@ -10,30 +10,28 @@ job in `.github/workflows/ci.yml`). A line not listed is not claimed.
 
 Versions were read from Maven Central's `maven-metadata.xml` for
 `org.springframework.ai:spring-ai-client-chat` and `dev.langchain4j:langchain4j-core` on
-2026-11-03. Each Spring Boot version is the one that Spring AI release's own published POMs
+2026-11-03; the Spring AI 2.1 cell was advanced to RC2 on 2026-11-10 using its published artifacts.
+Each Spring Boot version is the one that Spring AI release's own published POMs
 depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-client`), not a guess.
 
-| Adapter              | Framework line           | Version tested | Spring Boot | Local result, 2026-11-09 (Spring AI: #296; LangChain4j: #349) |
+| Adapter              | Framework line           | Version tested | Spring Boot | Recorded local result |
 |----------------------|--------------------------|----------------|-------------|------------------------------|
-| `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
-| `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
-| `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 165 tests, 14 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 174 tests, 3 skipped (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 210 tests (both capture modes) |
-
-On the two older LangChain4j lines one test is skipped: it exercises an asynchronous AI service,
-which only the newest line in the matrix offers. On the oldest line two more are skipped, the
-output guardrail that removes a message, which arrived after it; and the tool-compensation test is
-not compiled there, because `@CompensateFor` arrived after it too.
+| `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 43 tests (2026-11-10)  |
+| `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 43 tests (2026-11-10)  |
+| `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC2      | 4.2.0-RC2   | pass, 56 tests (2026-11-10) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | covered by the CI matrix |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | covered by the CI matrix |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | covered by the CI matrix |
 
 The build job additionally tests the `gradle.properties` baseline (Spring AI 2.0.0 with Spring Boot
 4.1.0, LangChain4j 1.23.0).
+Spring AI 2.1.0-RC1 / Boot 4.2.0-RC1 also passed the session/tool suite locally before advancing
+the CI cell to RC2.
 
 Notes on the cells:
 
-- **Spring AI 2.1 is a release candidate.** Maven Central carries `2.1.0-M1` and `2.1.0-RC1` and no
-  GA as of 2026-11-03. The cell tests the RC; when 2.1.0 ships the cell moves to it.
+- **Spring AI 2.1 is a release candidate.** The cell tests `2.1.0-RC2`, paired with
+  Boot `4.2.0-RC2` from its published POM; when 2.1.0 ships the cell moves to it.
 - **Spring AI 2.1 deprecates `ChatMemory`.** `org.springframework.ai.chat.memory.ChatMemory` is
   `@Deprecated(since = "2.1.0", forRemoval = true)` in `spring-ai-model-2.1.0-RC1.jar` (read with
   `javap`). The adapter does not implement or use it, so production code compiled unchanged; one
@@ -44,12 +42,50 @@ Notes on the cells:
   Service event API (`dev.langchain4j.observability.api.event`), which first ships in
   `langchain4j-core` 1.6.0: checked by listing the jar of the newest patch of every 1.x line on
   Maven Central (absent from 1.0.1 through 1.5.4, present from 1.6.0), so the lines before it cannot compile the adapter (seen on 1.0.1).
-  The LangChain4j counts above were re-measured after #45 landed; they differ by line because the
-  single-summary capture mode exists only from 1.23.0, and its variants are generated only there.
+  LangChain4j tests differ by line because invocation-summary capture is available from 1.23.0;
+  removal, compensation and asynchronous service fixtures also depend on framework capabilities.
 - **LangChain4j 0.x is not supported.** Its store and retriever interfaces differ; the policy is
   the one the vectors and models repositories follow.
 - **Spring AI 1.0.x is not in the matrix.** The family policy supports 1.1.x and later; 1.0.x was
   not tested and is not claimed.
+
+## Spring AI advisor ordering
+
+The builders and Boot-created beans use these defaults (lower orders run first on the request and
+wrap higher orders on the response):
+
+| Advisor | Default order |
+|---|---|
+| `ConversationCaptureAdvisor` | `Ordered.HIGHEST_PRECEDENCE + 100` |
+| `MemoryRecallAdvisor` | `Ordered.HIGHEST_PRECEDENCE + 150` |
+| Spring AI 2.1 `SessionTurnAdvisor` | `Ordered.HIGHEST_PRECEDENCE + 200` |
+| Spring AI 2.1 `ToolCallingAdvisor` | `Ordered.HIGHEST_PRECEDENCE + 300` |
+| Spring AI 2.1 `SessionMemoryAdvisor` | `Ordered.HIGHEST_PRECEDENCE + 1000` |
+
+Capture wraps the entire invocation, and recall runs once before session history and tool rounds.
+Consequently, working memory gets one user question and the final answer; a failure or cancellation
+in a later tool round marks that question failed without retaining a partial answer. Spring's session
+advisors still own model history, including tool messages. `SessionAdvisors.session(id)` supplies the
+same conversation context key capture reads.
+
+Recall appends its labelled block to the first system message, keeping the application's original
+text as its prefix and preserving that message's metadata. With no system message it supplies one.
+This is required for Spring AI 2.1's session-backed tool loop: subsequent rounds carry only the
+first system message from the request, so a separate recalled-context message would be lost when
+the application supplied its own system prompt. Other messages and the original request are left
+intact. The tool-loop tests check that recalled context reaches every model round, including when
+an application system prompt is present.
+
+Applications using Spring's default advisors need no ordering configuration. The existing
+`Builder.order(int)` overrides remain available for custom chains: keep capture outside recall,
+and both outside any advisor that retries or repeats the downstream chain. Register a custom advisor
+bean to override Boot's bean; auto-configuration backs off. Supplying the beans does not install them
+on a `ChatClient`: the application still adds capture and, when enabled, recall to its client.
+
+`SessionRecipeTest` and `SessionToolLoopTest` compose real Spring session and tool advisors with
+our default builders and Boot beans. They run from `src/sessionTest/java` only on the Spring AI 2.1
+line, where that API exists; session dependencies remain test-only. The ordinary adapter and
+failure/cancellation tests run on every supported line.
 
 ## A failed model call (#296)
 

@@ -16,11 +16,19 @@
 package com.integrallis.memory.spring.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
@@ -106,6 +114,71 @@ class MemoryAutoConfigurationTest {
         .withUserConfiguration(WithEmbedder.class)
         .withPropertyValues("integrallis.memory.recall.enabled=true")
         .run(context -> assertThat(context).hasSingleBean(MemoryRecallAdvisor.class));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void captureWrapsARecallFailureRegardlessOfRegistrationOrder(boolean beans) {
+    var unavailable = new IllegalStateException("embedding unavailable");
+    Embedder embedder =
+        new Embedder() {
+          @Override
+          public float[] embed(String text) {
+            throw unavailable;
+          }
+
+          @Override
+          public int dimension() {
+            return 1;
+          }
+        };
+    runner
+        .withBean(Embedder.class, () -> embedder)
+        .withPropertyValues("integrallis.memory.recall.enabled=true")
+        .run(
+            context -> {
+              var memory = context.getBean(Memory.class);
+              var scope = MemoryScope.of("default", "default").withSession("demo");
+              var capture =
+                  beans
+                      ? context.getBean(ConversationCaptureAdvisor.class)
+                      : ConversationCaptureAdvisor.builder()
+                          .sessions(memory.sessions())
+                          .conversationScoped("default", "default")
+                          .build();
+              var recall =
+                  beans
+                      ? context.getBean(MemoryRecallAdvisor.class)
+                      : MemoryRecallAdvisor.builder()
+                          .store(memory.secured())
+                          .embedder(embedder)
+                          .actingAs(Principal.user("default", "default"), scope.segment())
+                          .build();
+              ChatModel model =
+                  prompt -> {
+                    throw new AssertionError("recall should fail before the model");
+                  };
+              var client = ChatClient.builder(model).defaultAdvisors(recall, capture).build();
+              assertThatThrownBy(
+                      () ->
+                          client
+                              .prompt()
+                              .user("Which game?")
+                              .advisors(
+                                  a -> a.param(ConversationCaptureAdvisor.CONVERSATION_ID, "demo"))
+                              .call()
+                              .content())
+                  .isSameAs(unavailable);
+              var transcript = memory.sessions().get(scope, Instant.now()).orElseThrow();
+              assertThat(transcript.messages())
+                  .singleElement()
+                  .satisfies(
+                      message -> {
+                        assertThat(message.content()).isEqualTo("Which game?");
+                        assertThat(message.isFailed()).isTrue();
+                      });
+              assertThat(transcript.contextMessages()).isEmpty();
+            });
   }
 
   @Test

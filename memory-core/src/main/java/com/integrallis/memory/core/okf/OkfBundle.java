@@ -15,16 +15,14 @@
  */
 package com.integrallis.memory.core.okf;
 
+import com.integrallis.memory.api.temporal.Iso8601;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -124,18 +122,28 @@ public final class OkfBundle {
    * @param concepts by concept id (the path without {@code .md}), in id order
    * @param indexes {@code index.md} files by path
    * @param log the root {@code log.md}, or empty
+   * @param unreadable concept files that could not be parsed at all, by path, with the reason: one
+   *     malformed file never stops the others being read (#367)
    */
   public record Bundle(
       Path root,
       String declaredVersion,
       SortedMap<String, Concept> concepts,
       SortedMap<String, String> indexes,
-      String log) {
+      String log,
+      SortedMap<String, String> unreadable) {
 
     public Bundle {
       concepts = Collections.unmodifiableSortedMap(new TreeMap<>(concepts));
       indexes = Collections.unmodifiableSortedMap(new TreeMap<>(indexes));
+      unreadable = Collections.unmodifiableSortedMap(new TreeMap<>(unreadable));
     }
+  }
+
+  /** A reason for a failure, with its type, capped so a huge input cannot make a huge message. */
+  public static String reasonOf(RuntimeException e) {
+    var text = e.getClass().getSimpleName() + ": " + e.getMessage();
+    return text.length() <= 200 ? text : text.substring(0, 200) + "...";
   }
 
   private static final Pattern FENCE = Pattern.compile("(?s)```.*?```");
@@ -149,6 +157,7 @@ public final class OkfBundle {
   public static Bundle load(Path root) {
     var concepts = new TreeMap<String, Concept>();
     var indexes = new TreeMap<String, String>();
+    var unreadable = new TreeMap<String, String>();
     String declared = "";
     String log = "";
     for (var file : markdownFiles(root)) {
@@ -179,10 +188,14 @@ public final class OkfBundle {
         }
         continue;
       }
-      var concept = parseConcept(rel, content);
-      concepts.put(concept.id(), concept);
+      try {
+        var concept = parseConcept(rel, content);
+        concepts.put(concept.id(), concept);
+      } catch (RuntimeException e) {
+        unreadable.put(rel, reasonOf(e));
+      }
     }
-    return new Bundle(root, declared, concepts, indexes, log);
+    return new Bundle(root, declared, concepts, indexes, log, unreadable);
   }
 
   /** {@code text} with fenced code blocks removed, as {@code StripFences}. */
@@ -236,28 +249,47 @@ public final class OkfBundle {
             || norm.startsWith("mailto:"));
   }
 
+  /**
+   * An OKF timestamp ({@code generated.at}, {@code verified[].at}), or null when it is not one.
+   *
+   * <p>Not the port's reading (#367): okf-agent-memory's {@code validator.go} also accepts
+   * zone-less layouts and reads them as UTC. The normative text says "every timestamp-valued key in
+   * OKF is an ISO 8601 datetime with an explicit UTC offset" (SPEC.md:284-285 at {@code 62432a0};
+   * :378 and :389 for these two keys), so a value without an offset is refused, with the reason
+   * {@link #timestampProblem} gives, rather than moved by however far its author was from UTC. So
+   * is a bare {@code YYYY-MM-DD} date ({@link Iso8601#parseDateTime}): the date form is kept only
+   * for {@code stale_after} and {@code last_modified}.
+   */
   public static OffsetDateTime parseTimestamp(String s) {
-    var t = s.trim();
     try {
-      return OffsetDateTime.parse(t);
-    } catch (DateTimeParseException ignored) {
-      // fall through to the zone-less layouts validator.go also accepts
-    }
-    for (var candidate : new String[] {t, t.replace(' ', 'T')}) {
-      try {
-        return LocalDateTime.parse(candidate).atOffset(ZoneOffset.UTC);
-      } catch (DateTimeParseException ignored) {
-        // next layout
-      }
-    }
-    try {
-      return LocalDate.parse(t).atStartOfDay().atOffset(ZoneOffset.UTC);
-    } catch (DateTimeParseException ignored) {
+      return Iso8601.parseDateTime(s).atOffset(ZoneOffset.UTC);
+    } catch (Iso8601.Unreadable unreadable) {
       return null;
     }
   }
 
+  /** Why {@link #parseTimestamp} refuses a value, or null when it reads it. */
+  public static String timestampProblem(String s) {
+    try {
+      Iso8601.parseDateTime(s);
+      return null;
+    } catch (Iso8601.Unreadable unreadable) {
+      return unreadable.getMessage();
+    }
+  }
+
+  /**
+   * {@code text} with every line ending as {@code \n} (#367). Line endings are how a file was
+   * checked out, not what it says: a {@code \r} left in a block scalar, a kept key or the body made
+   * a CRLF checkout of an unchanged concept read as different content, supersede its reading and
+   * lose its verifications.
+   */
+  public static String normalizeLineEndings(String text) {
+    return text.indexOf('\r') < 0 ? text : text.replace("\r\n", "\n").replace('\r', '\n');
+  }
+
   public static Frontmatter extractFrontmatter(String content) {
+    content = normalizeLineEndings(content);
     if (content.startsWith("﻿")) {
       content = content.substring(1);
     }
@@ -287,6 +319,7 @@ public final class OkfBundle {
   }
 
   public static Concept parseConcept(String rel, String content) {
+    content = normalizeLineEndings(content);
     var id = rel.endsWith(".md") ? rel.substring(0, rel.length() - 3) : rel;
     var fm = extractFrontmatter(content);
     if (fm == null) {
@@ -295,10 +328,16 @@ public final class OkfBundle {
           List.of(), List.of(), Map.of(), "");
     }
     var blocks = new LinkedHashMap<String, List<String>>();
+    // The same block lines with the blank lines inside a block kept (#367): a block scalar's
+    // paragraph break is data. Trailing blank lines are not inside the block and are dropped.
+    var rawBlocks = new HashMap<String, List<String>>();
     var inline = new HashMap<String, String>();
     List<String> current = null;
+    List<String> currentRaw = null;
+    var pendingBlank = 0;
     for (var line : fm.frontmatter().split("\n", -1)) {
       if (line.trim().isEmpty()) {
+        pendingBlank++;
         continue;
       }
       if (line.startsWith(" ")
@@ -306,16 +345,26 @@ public final class OkfBundle {
           || (current != null && line.startsWith("-"))) {
         if (current != null) {
           current.add(line);
+          if (!currentRaw.isEmpty()) {
+            for (var i = 0; i < pendingBlank; i++) {
+              currentRaw.add("");
+            }
+          }
+          currentRaw.add(line);
         }
+        pendingBlank = 0;
         continue;
       }
+      pendingBlank = 0;
       var pair = cutYamlPair(line);
       if (pair == null) {
         continue;
       }
       var key = unquote(pair[0]);
       current = new ArrayList<>();
+      currentRaw = new ArrayList<>();
       blocks.put(key, current);
+      rawBlocks.put(key, currentRaw);
       inline.put(key, pair[1].trim());
     }
     var extra = new LinkedHashMap<String, String>();
@@ -335,14 +384,15 @@ public final class OkfBundle {
       var key = entry.getKey();
       var value = inline.get(key);
       var lines = entry.getValue();
+      var raw = rawBlocks.get(key);
       switch (key) {
-        case "type" -> type = unquote(value);
-        case "title" -> title = unquote(value);
-        case "description" -> description = unquote(value);
-        case "resource" -> resource = unquote(value);
-        case "status" -> status = unquote(value);
-        case "governance" -> governance = unquote(value);
-        case "stale_after" -> staleAfter = unquote(value);
+        case "type" -> type = scalar(value, raw);
+        case "title" -> title = scalar(value, raw);
+        case "description" -> description = scalar(value, raw);
+        case "resource" -> resource = scalar(value, raw);
+        case "status" -> status = scalar(value, raw);
+        case "governance" -> governance = scalar(value, raw);
+        case "stale_after" -> staleAfter = scalar(value, raw);
         case "code_refs" -> codeRefs = stringList(value, lines);
         case "tags" -> tags = stringList(value, lines);
         case "generated" -> {
@@ -366,7 +416,17 @@ public final class OkfBundle {
           }
         }
         case "sources" -> sources.addAll(listOfMappings(lines));
-        default -> extra.put(key, lines.isEmpty() ? value : String.join("\n", lines));
+        // Verbatim, losslessly (#367): the inline part (a block-scalar indicator, an anchor, a
+        // comment) and every block line, blank lines inside the block included. A value with both
+        // keeps the inline part as its first line, unindented, so it reads back as written.
+        default ->
+            extra.put(
+                key,
+                raw.isEmpty()
+                    ? value
+                    : value.isEmpty()
+                        ? String.join("\n", raw)
+                        : value + "\n" + String.join("\n", raw));
       }
     }
     return new Concept(
@@ -388,6 +448,58 @@ public final class OkfBundle {
         sources,
         extra,
         fm.body());
+  }
+
+  private static final Pattern BLOCK_SCALAR = Pattern.compile("([|>])([+-]?)(\\d?)([+-]?)");
+
+  /**
+   * A scalar key's value: its inline value unquoted, or, when the inline value is a YAML block
+   * scalar indicator ({@code |} literal, {@code >} folded, with optional chomping and indentation
+   * indicators), the text of the block under it (#367). The port read {@code description: |} as the
+   * string "|" and dropped the text. The text is stripped, as every scalar here is.
+   */
+  private static String scalar(String inline, List<String> raw) {
+    var m = BLOCK_SCALAR.matcher(inline);
+    if (raw.isEmpty() || !m.matches()) {
+      return unquote(inline);
+    }
+    var indent = Integer.MAX_VALUE;
+    for (var line : raw) {
+      if (!line.isBlank()) {
+        var i = 0;
+        while (i < line.length() && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) {
+          i++;
+        }
+        indent = Math.min(indent, i);
+      }
+    }
+    var lines = new ArrayList<String>();
+    for (var line : raw) {
+      lines.add(line.isBlank() ? "" : line.substring(Math.min(indent, line.length())));
+    }
+    if (m.group(1).equals("|")) {
+      return String.join("\n", lines).strip();
+    }
+    // Folded: a line break inside a paragraph becomes a space; a blank line becomes a line break;
+    // a more-indented line keeps its break.
+    var out = new StringBuilder();
+    var previousBlank = false;
+    var previousIndented = false;
+    for (var line : lines) {
+      var indented = line.startsWith(" ") || line.startsWith("\t");
+      if (line.isEmpty()) {
+        out.append('\n');
+        previousBlank = true;
+        continue;
+      }
+      if (!out.isEmpty() && !previousBlank) {
+        out.append(indented || previousIndented ? '\n' : ' ');
+      }
+      out.append(line);
+      previousBlank = false;
+      previousIndented = indented;
+    }
+    return out.toString().strip();
   }
 
   private static List<String> stringList(String inline, List<String> lines) {
@@ -550,6 +662,20 @@ public final class OkfBundle {
     return s;
   }
 
+  /**
+   * A double-quoted YAML scalar's text, read as JSON, or null when {@code quoted} is not a valid
+   * JSON string (#367): an invalid one is kept as written by the caller, never guessed at.
+   */
+  static String decodeJsonString(String quoted) {
+    if (quoted == null
+        || quoted.length() < 2
+        || quoted.charAt(0) != '"'
+        || quoted.charAt(quoted.length() - 1) != '"') {
+      return null;
+    }
+    return jsonString(quoted);
+  }
+
   /** {@code json.Unmarshal} into a string: the common escapes, or null when it would fail. */
   private static String jsonString(String quoted) {
     var out = new StringBuilder();
@@ -578,7 +704,13 @@ public final class OkfBundle {
           if (i + 4 >= quoted.length()) {
             return null;
           }
-          out.append((char) Integer.parseInt(quoted.substring(i + 1, i + 5), 16));
+          // Four hex digits, or this is not a JSON string (#367): an invalid escape must make
+          // the value "not JSON", kept as written, never an exception that stops the bundle.
+          var hex = quoted.substring(i + 1, i + 5);
+          if (!hex.chars().allMatch(h -> Character.digit(h, 16) >= 0)) {
+            return null;
+          }
+          out.append((char) Integer.parseInt(hex, 16));
           i += 4;
         }
         default -> {
@@ -604,7 +736,7 @@ public final class OkfBundle {
 
   private static String read(Path file) {
     try {
-      return Files.readString(file, StandardCharsets.UTF_8);
+      return normalizeLineEndings(Files.readString(file, StandardCharsets.UTF_8));
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }

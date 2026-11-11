@@ -6,8 +6,14 @@ that hands a memory out, and lets a validator re-run a computation to check it.
 
 ## The record
 
-`Attestation` (memory-api, `com.integrallis.memory.api.provenance`) is OKF v0.2's
-`AttestedComputation`, read at source in `okf-agent-memory` (`pkg/okf/types.go`, lines 84-98:
+The normative OKF v0.2 text defines a different thing under similar names: a `type: Attested
+Computation` concept whose top-level `executor` and `attester` are run instructions and checking
+code, not who ran or attested a value. That is carried as a `ComputationContract`, not as an
+`Attestation`, and does not make a memory attested; [OKF import](okf-import.md#the-attested-computation-contract-is-not-an-attestation-367)
+gives the field-by-field comparison (#367).
+
+`Attestation` (memory-api, `com.integrallis.memory.api.provenance`) is okf-agent-memory's reading of
+OKF v0.2's `AttestedComputation`, read at source in `okf-agent-memory` (`pkg/okf/types.go`, lines 84-98:
 `Runtime`, `Computation`, `Executor`, `Attester`, `Parameters []Parameter{Name, Type, Required}`,
 every field `omitempty`). Those five fields describe a routine. They do not say what it was run on
 or what it produced, so they cannot be checked against a stored value. Two fields are added:
