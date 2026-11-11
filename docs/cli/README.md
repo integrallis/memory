@@ -120,11 +120,12 @@ index is rebuilt in memory on every open, from the records and without the model
 `retract`, `history`, `log` and `blame` never load the model. A command that only reads never
 creates the store: a directory that does not exist reads as an empty store.
 
-One process writes a store at a time. `remember`, `recall`, `update`, `retract` and the `task`
-verbs hold an
-operating-system lock on `writer.lock` while they run, and a second such command is refused with
-exit 7 (`BUSY`) without doing anything, so a script can retry it; reads take no lock. For
-concurrent use, serve the store from memory-server.
+One process owns an embedded store at a time. Every command that opens an existing store holds
+an operating-system lock on `writer.lock` while it runs. A second open, including a read command,
+is refused with exit 7 (`BUSY`) before opening any logs. Startup maintenance can write even for a
+read, so it must not run beside a live owner. Library instances, memory-server and memory-mcp-server
+share this lock. For concurrent use, serve the store from memory-server and use `--server`.
+`config` only describes the store and takes no lock.
 
 The store's write policy and isolation come from the same environment variables, with the same
 meaning, as memory-server's configuration; unset, every authority may admit and supersede and

@@ -84,9 +84,9 @@ class ChildProcessTest {
 
   /**
    * #199: the writer lock is the operating system's, so it holds across processes. This process
-   * takes it; a child that tries to write the same store is refused, and one that only reads is
-   * not. The children run with the launcher's flags because the persisted vector index searches
-   * with the Vector API.
+   * takes it; a child that opens the same store is refused, including a read command whose startup
+   * maintenance could otherwise mutate the live writer's logs. The children run with the launcher's
+   * flags because the persisted vector index searches with the Vector API.
    */
   @Test
   void aSecondWriterProcessIsRefused() throws Exception {
@@ -118,9 +118,64 @@ class ChildProcessTest {
 
       var read =
           launch(launcherFlags(), StubEmbedderMain.class, "--store", store.toString(), "list");
-      assertThat(read.status()).as(read.err()).isZero();
+      assertThat(read.status()).as(read.err()).isEqualTo(ExitCode.BUSY.code());
     } finally {
       held.close();
+    }
+    var released =
+        launch(
+            launcherFlags(), StubEmbedderMain.class, "--store", store.toString(), "remember", "y");
+    assertThat(released.status()).as(released.err()).isZero();
+  }
+
+  @Test
+  void aLibraryWriterAlsoExcludesCliProcesses() throws Exception {
+    var store = home.resolve("library");
+    var embedder =
+        new com.integrallis.memory.api.inference.Embedder() {
+          @Override
+          public float[] embed(String text) {
+            return new float[] {1, 0, 0};
+          }
+
+          @Override
+          public int dimension() {
+            return 3;
+          }
+        };
+    try (var memory =
+        com.integrallis.memory.facade.Memory.builder()
+            .embedder(embedder)
+            .persistentIn(store)
+            .build()) {
+      assertThat(memory.sessions()).isNotNull();
+      memory
+          .engine()
+          .queueProposal(
+              com.integrallis.memory.api.model.MemoryScope.of("default", "jordan"),
+              "live-proposal",
+              List.of(),
+              "still held by the owner",
+              java.time.Instant.now());
+      var log = store.resolve("memories.log");
+      var before = java.nio.file.Files.readAllBytes(log);
+      // A refused alias must not close a second channel and release the first POSIX lock.
+      var alias = java.nio.file.Files.createSymbolicLink(home.resolve("alias"), store);
+      org.assertj.core.api.Assertions.assertThatThrownBy(() -> StoreLock.acquire(alias))
+          .isInstanceOf(CliException.class);
+      var refused =
+          launch(
+              launcherFlags(),
+              StubEmbedderMain.class,
+              "--store",
+              store.toString(),
+              "remember",
+              "x");
+      assertThat(refused.status()).as(refused.err()).isEqualTo(ExitCode.BUSY.code());
+      var read =
+          launch(launcherFlags(), StubEmbedderMain.class, "--store", store.toString(), "list");
+      assertThat(read.status()).as(read.err()).isEqualTo(ExitCode.BUSY.code());
+      assertThat(java.nio.file.Files.readAllBytes(log)).isEqualTo(before);
     }
     var released =
         launch(

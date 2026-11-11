@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Persistent facade instances now acquire the same `writer.lock` as the CLI before opening logs
+  or running restart maintenance (#249). A second writer, including one using a directory alias,
+  is refused. Closing or a failed open releases the lock; abandoned builders create no files.
+  **CLI behavior change:** log-only commands also take the lock, because opening their facade can
+  dismiss orphaned proposals or repair logs. Use `--server` to read a running server's store.
+
 - LongMemEval resume retains model-drift and retry counters from every checkpointed process,
   including the sufficiency judge, and reports the combined drift. Hypothesis and verdict JSONL
   files are rebuilt from checkpointed rows so interrupted appends cannot duplicate questions (#248).
