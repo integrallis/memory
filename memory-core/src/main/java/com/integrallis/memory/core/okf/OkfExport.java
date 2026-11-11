@@ -74,6 +74,11 @@ public final class OkfExport {
           "links",
           "attestation",
           "path");
+
+  /** A key name written as it is: letters, digits, '_', '.', '-', not starting with '-' or '.'. */
+  private static final java.util.regex.Pattern SAFE_KEY =
+      java.util.regex.Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.-]*");
+
   private static final Set<String> NOT_RENDERED =
       Set.of(WriteAuthority.KEY, Verification.VERIFIED_KEY);
 
@@ -241,10 +246,7 @@ public final class OkfExport {
                 .orElse(meta.get(META + "status"));
     optional(out, "status", status);
     optional(out, "governance", meta.get(META + "governance"));
-    optional(
-        out,
-        "stale_after",
-        StaleAfter.of(meta).map(StaleAfter::declared).orElse(meta.get(META + "stale_after")));
+    optional(out, "stale_after", StaleAfter.declared(meta).orElse(meta.get(META + "stale_after")));
     list(out, "code_refs", meta.get(META + "code_refs"));
     var by = meta.get(META + "generated.by");
     if (by != null || !imported || meta.containsKey(META + "generated.at")) {
@@ -285,16 +287,38 @@ public final class OkfExport {
     } else if (meta.containsKey(META + "attestation")) {
       verbatim(out, "attestation", meta.get(META + "attestation"));
     }
+    // The normative text's Attested Computation contract (#367), at the top level where the spec
+    // puts it; a contract the import could not read went back key by key as okf.*, below.
+    com.integrallis.memory.api.provenance.ComputationContract.of(meta)
+        .ifPresent(contract -> OkfComputationContract.write(out, contract));
+    var unexported = new ArrayList<String>();
     for (var entry : new TreeMap<>(meta).entrySet()) {
       var key = entry.getKey();
       if (!key.startsWith(META) || OKF_OWN.contains(key.substring(META.length()))) {
         continue;
       }
-      verbatim(out, key.substring(META.length()), entry.getValue());
+      var name = key.substring(META.length());
+      if (name.isEmpty()
+          || name.indexOf('\n') >= 0
+          || name.indexOf('\r') >= 0
+          || name.startsWith(OkfImport.MEMORY_NAMESPACE)) {
+        // A name holding a line break would write front-matter lines of its choosing, and one
+        // under memory. would pose as this library's own key (#367). It is not written, and the
+        // concept says which keys were left out.
+        unexported.add(key);
+        continue;
+      }
+      // Any other name the spec allows is preserved (SPEC.md:205-206): a plain one as it is, any
+      // other ('$schema', 'owner team', 'a:b') as a quoted YAML key, which the import reads back.
+      verbatim(
+          out, SAFE_KEY.matcher(name).matches() ? name : Projection.quote(name), entry.getValue());
     }
 
     var validity = record.validity();
     scalar(out, "memory.id", record.id());
+    if (!unexported.isEmpty()) {
+      list(out, "memory.unexportedKeys", String.join(",", unexported));
+    }
     scalar(out, "memory.type", record.typeId());
     scalar(out, "memory.contentHash", record.contentHash());
     scalar(out, "memory.validFrom", validity.validFrom().toString());
@@ -342,13 +366,63 @@ public final class OkfExport {
     return out.toString();
   }
 
-  /** A key kept verbatim as the import read it: its block lines, or its inline value. */
+  /**
+   * A key kept verbatim as the import read it: its block lines, or its inline value. {@link
+   * OkfBundle} trims an inline value, so a value that starts with indentation, or with a list dash,
+   * was block lines, even when there was only one: written inline it would read back as a different
+   * value ({@code attester: resource: x}), so it goes back as a block (#367).
+   */
   private static void verbatim(StringBuilder out, String name, String value) {
-    if (value.contains("\n")) {
+    if (!value.contains("\n")
+        && (OkfBundle.decodeJsonString(value) != null || !value.equals(value.stripTrailing()))) {
+      // A one-line value that a reader would take for a quoted string ('"C:\\new"', '""') is
+      // quoted once more, so the import's reading of quoted strings gives it back unchanged.
+      out.append(name).append(": ").append(Projection.quote(value)).append('\n');
+      return;
+    }
+    if (!blockSafe(value)) {
+      // A line after the first that is neither indented nor a list item would be read as a key of
+      // its own, or end the front matter ("---"): written as it is, a value could inject keys
+      // (#367). Such a value never came from the import, which keeps block lines indented; it is
+      // written as one quoted string instead, which reads back as the same text.
+      out.append(name).append(": ").append(Projection.quote(value)).append('\n');
+      return;
+    }
+    var firstLine = value.contains("\n") ? value.substring(0, value.indexOf('\n')) : value;
+    if (value.contains("\n")
+        && !firstLine.isEmpty()
+        && !firstLine.startsWith(" ")
+        && !firstLine.startsWith("\t")
+        && !firstLine.startsWith("- ")) {
+      // An inline part followed by block lines (a block-scalar indicator, an anchor), as the
+      // import keeps it: the inline part goes back on the key's own line.
+      out.append(name).append(": ").append(value).append('\n');
+      return;
+    }
+    if (value.contains("\n")
+        || value.startsWith(" ")
+        || value.startsWith("\t")
+        || value.startsWith("- ")) {
       out.append(name).append(":\n").append(value).append('\n');
     } else {
       out.append(name).append(": ").append(value).append('\n');
     }
+  }
+
+  /** Whether every line after the first is blank, indented, or a list item. */
+  private static boolean blockSafe(String value) {
+    var lines = value.split("\n", -1);
+    for (var i = 1; i < lines.length; i++) {
+      var line = lines[i];
+      if (!(line.isBlank()
+          || line.startsWith(" ")
+          || line.startsWith("\t")
+          || line.startsWith("- ")
+          || line.equals("-"))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static void scalar(StringBuilder out, String key, String value) {

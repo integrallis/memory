@@ -58,8 +58,11 @@ public record MemoryRequest(
     // The authored lifecycle (#58), under OKF's names: draft, stable or deprecated. Surfaced on
     // every hit, never filtered on. A value that is not one of the three is a 400.
     String status,
-    // The author's review date (#58), YYYY-MM-DD: maintenance retires the memory as STALE from the
-    // start of that date, UTC. Anything else is a 400. On an update, absent keeps the old value.
+    // The author's review instant (#58, #367): an ISO 8601 datetime with an offset, as the OKF
+    // v0.2 text writes it, or a YYYY-MM-DD date, read as the start of that date, UTC. Maintenance
+    // retires the memory as STALE from that instant. Stored and returned as written. Anything
+    // else, including a datetime without an offset, is a 400. On an update, absent keeps the old
+    // value.
     String staleAfter,
     // An attested computation (#59): the value came from this computation, not an opinion. The
     // text is stored whole (never split into facts), because the attestation is about this text.

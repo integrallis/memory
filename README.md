@@ -145,10 +145,15 @@ ChatClient chatClient(ChatClient.Builder chat, ConversationCaptureAdvisor captur
 }
 ```
 
-Your chat-memory advisor keeps the conversation history; the capture advisor records each turn as
+Your chat-memory advisor (or Spring AI 2.1 session advisors) keeps the conversation history; the capture advisor records each turn as
 working memory, which `Memory.extract` and `Memory.promote` turn into long-term memories through
 admission. `integrallis.memory.data-dir`
 persists it, and `integrallis.memory.tenant` and `integrallis.memory.subject` name whose it is.
+
+Capture and recall default to running once around Spring AI’s tool loop, so a tool round does not
+record the question again or repeat retrieval. Boot beans inherit these defaults; no order override
+is needed with Spring’s default advisors. See [advisor ordering](docs/framework-compatibility.md#spring-ai-advisor-ordering)
+for custom chains.
 
 ### LangChain4j
 
@@ -229,7 +234,7 @@ Without `MEMORY_SERVER` the same commands run embedded over a local store (`~/.m
 | Profiles | Four shipped policy presets | [profiles](docs/profiles.md) |
 | Local models | In-process embedder by default; extraction, rerank and summarization default to local models when switched on | [stage models](docs/container-image.md#stage-models-201) |
 | Projection | A scope as Markdown with a `MEMORY.md` index, over REST and MCP | [projection format](docs/projection-format.md) |
-| OKF import and export | OKF bundles in through admission, scopes out as bundles | [OKF](docs/okf-import.md) |
+| OKF import and export | OKF bundles in through admission, scopes out as bundles; follows the normative OKF v0.2 text (knowledge-catalog `SPEC.md` at `62432a0`) and still reads okf-agent-memory's dialect | [OKF](docs/okf-import.md) |
 | MCP server | The memory tools and projection resources over stdio | [below](#mcp-server) |
 | Command line | `remember`, `recall`, `get`, `list`, `update`, `retract`, `history`, `log`, `blame`, embedded or remote | [CLI](docs/cli/README.md) |
 | Evidence | Every benchmark number generated from committed raw results | [evidence](docs/evidence.md) |

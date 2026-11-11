@@ -131,6 +131,9 @@
         "summarize.py": "the superseded inline design's summariser (raw/smoke-laptop-inline, raw/smoke-laptop-draft1); no run.sh tier calls it any more, and thresholds.json now holds the asynchronous design's confirmed rule, whose keys it does not read, so it cannot re-derive its committed smoke summaries; history only, no number from it is reported",
         "summarize_purge.py on raw/smoke-laptop-purge, raw/smoke-laptop-async, raw/smoke-laptop-async-r2": "earlier purge pilots, summarised before the 2026-11-09 amendment added the during-pass erase-call fields; superseded by raw/smoke-laptop-async-r3, which the step above re-derives"
       }
+    },
+    "2026-11-09-gated-rerank": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     }
   }
 }

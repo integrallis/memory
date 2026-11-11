@@ -315,4 +315,151 @@ class FailedTurnTest {
             "USER Book me to Porto.",
             "ASSISTANT Booked.");
   }
+
+  // --- Hidden turns take the failed turns' path (#349, owner decision 2026-11-10) -------------
+
+  private static WorkingMemory hiding(WorkingMemory memory, MemoryMessage turn) {
+    return memory.withData(WorkingMemory.HIDDEN_PREFIX + turn.createdAt(), "1");
+  }
+
+  /**
+   * A hidden turn stays in the transcript, for erasure and audit, and is out of context and
+   * extraction; shown again (its mark removed) it is offered then.
+   */
+  @Test
+  void aHiddenTurnStaysButIsOutOfExtractionAndContext() {
+    var rejected = MemoryMessage.assistant("I think you live in Madrid.", T0.plusMillis(1));
+    var memory =
+        WorkingMemory.create(SESSION, T0)
+            .append(MemoryMessage.user("I moved to Lisbon.", T0))
+            .append(rejected)
+            .append(MemoryMessage.user("I prefer window seats.", T1));
+    sessions.save(hiding(memory, rejected));
+
+    assertThat(transcript())
+        .containsExactly(
+            "USER I moved to Lisbon.",
+            "ASSISTANT I think you live in Madrid.",
+            "USER I prefer window seats.");
+    var stored = sessions.get(SESSION, T1).orElseThrow();
+    assertThat(stored.isHidden(stored.messages().get(1))).isTrue();
+    assertThat(stored.contextMessages())
+        .extracting(MemoryMessage::content)
+        .containsExactly("I moved to Lisbon.", "I prefer window seats.");
+    assertThat(extract(T1)).containsExactly("I moved to Lisbon.", "I prefer window seats.");
+    assertThat(staged()).doesNotContain("I think you live in Madrid.");
+
+    sessions.update(
+        SESSION,
+        T1,
+        m -> {
+          var data = new java.util.LinkedHashMap<>(m.data());
+          data.remove(WorkingMemory.HIDDEN_PREFIX + rejected.createdAt());
+          return new WorkingMemory(
+              m.scope(),
+              m.messages(),
+              m.summary(),
+              m.staged(),
+              data,
+              m.maxTokens(),
+              m.ttl(),
+              m.createdAt(),
+              m.lastAccessedAt());
+        });
+    assertThat(extract(T1)).containsExactly("I think you live in Madrid.");
+  }
+
+  /** Compaction folds a hidden turn and leaves its content out of the summary. */
+  @Test
+  void aHiddenTurnDoesNotHoldCompactionBackAndIsNotSummarized() {
+    var summarized = new ArrayList<String>();
+    Summarizer summarizer =
+        (texts, instruction) -> {
+          summarized.addAll(texts);
+          return "summary";
+        };
+    var hidden = MemoryMessage.assistant("rejected " + "x".repeat(80), T0);
+    var memory = WorkingMemory.create(SESSION, T0).withMaxTokens(10).append(hidden);
+    for (var i = 0; i < 4; i++) {
+      memory = memory.append(MemoryMessage.user("turn " + i + " " + "y".repeat(80), T1));
+    }
+    var persisted =
+        memory.withMessages(
+            memory.messages().stream().map(m -> m == hidden ? m : m.markPersisted(T1)).toList());
+    sessions.save(hiding(persisted, hidden));
+
+    assertThat(sessions.compact(SESSION, summarizer, 1, T1)).isEqualTo(4);
+
+    assertThat(summarized).singleElement().asString().doesNotContain("rejected");
+  }
+
+  // --- Turn ids and withdrawn turns (#349, round 4) ---------------------------------------
+
+  /** Turns sharing a time get ids of their own, kept through the codec once not derivable. */
+  @Test
+  void turnsSharingATimeHaveIdsOfTheirOwnThatSurviveTheCodec() {
+    var memory =
+        WorkingMemory.create(SESSION, T0)
+            .append(MemoryMessage.user("first", T0))
+            .append(MemoryMessage.assistant("second", T0));
+    assertThat(memory.messages()).extracting(MemoryMessage::id).doesNotHaveDuplicates();
+    // Derivable ids are not written: the earlier format stays.
+    assertThat(WorkingMemoryCodec.encode(memory)).startsWith("2:v1");
+
+    var folded = memory.withMessages(memory.messages().subList(1, 2));
+    var encoded = WorkingMemoryCodec.encode(folded);
+
+    assertThat(encoded).startsWith("2:v3");
+    assertThat(WorkingMemoryCodec.decode(encoded).messages().getFirst().id())
+        .isEqualTo(folded.messages().getFirst().id());
+  }
+
+  /**
+   * A withdrawn turn (an answer an output guardrail rejected) is hidden, and what a pass staged
+   * from it is discarded as {@code HIDDEN_TURN}; the pass's other turns are offered again. A plain
+   * hide (a cleared chat memory) leaves what was staged.
+   */
+  @Test
+  void withdrawingAHiddenTurnDiscardsWhatWasStagedFromIt() {
+    sessions.append(SESSION, MemoryMessage.user("Where do I live?", T0), T0);
+    var answer = MemoryMessage.assistant("You live in Madrid.", T1);
+    sessions.append(SESSION, answer, T1);
+    extract(T1);
+    var stored = sessions.get(SESSION, T1).orElseThrow().messages();
+    assertThat(staged()).containsExactly("Where do I live?");
+
+    sessions.hideTurns(SESSION, List.of(stored.get(0)), false, T1);
+    assertThat(staged()).containsExactly("Where do I live?");
+
+    assertThat(sessions.hideTurns(SESSION, List.of(stored.get(1)), true, T1)).isEqualTo(1);
+    assertThat(staged()).isEmpty();
+    assertThat(discarded).containsExactly("HIDDEN_TURN Where do I live?");
+    assertThat(sessions.discards().stagedHiddenTurn()).isEqualTo(1);
+    // The question was hidden by the plain hide; shown again, it is offered again.
+    sessions.showTurn(SESSION, stored.get(0), T1);
+    assertThat(extract(T1)).containsExactly("Where do I live?");
+  }
+
+  /**
+   * A pass offered a turn that is hidden while its extractor runs stages nothing, and its other
+   * turns stay unconsumed for the next pass, which is not offered the hidden one.
+   */
+  @Test
+  void aPassOfferedATurnHiddenWhileItRanStagesNothing() {
+    sessions.append(SESSION, MemoryMessage.user("Where do I live?", T0), T0);
+    sessions.append(SESSION, MemoryMessage.assistant("You live in Madrid.", T1), T1);
+    var answer = sessions.get(SESSION, T1).orElseThrow().messages().get(1);
+
+    sessions.extractAndStage(
+        SESSION,
+        (messages, now) -> {
+          sessions.hideTurns(SESSION, List.of(answer), true, now);
+          return messages.stream().map(m -> ExtractedMemory.semantic(m.content())).toList();
+        },
+        T1);
+
+    assertThat(staged()).isEmpty();
+    assertThat(sessions.discards().stagedHiddenTurn()).isEqualTo(2);
+    assertThat(extract(T1)).containsExactly("Where do I live?");
+  }
 }

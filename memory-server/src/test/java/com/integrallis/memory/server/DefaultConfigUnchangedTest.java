@@ -111,6 +111,15 @@ class DefaultConfigUnchangedTest {
     actual.remove("embedderWorkers");
     assertThat(now)
         .containsEntry("embedderWorkers", String.valueOf(MemoryServerConfig.embedderPoolSize(0)));
+    // Changed deliberately by #367: stale_after is read as the OKF v0.2 text's datetime as well as
+    // the older date, so the policy names an instant rather than only the start of a date.
+    expected.remove("authoredLifecycle");
+    actual.remove("authoredLifecycle");
+    assertThat(now)
+        .containsEntry(
+            "authoredLifecycle",
+            com.integrallis.memory.core.LifecycleMaintenance.describeAuthoredLifecycle());
+    assertThat(now.get("authoredLifecycle")).contains("at=instant-or-start-of-date-UTC");
     assertThat(actual).as("every pre-existing key keeps main's value").isEqualTo(expected);
 
     // The defaults named in #134's acceptance, asserted by name as well as through the fixture:

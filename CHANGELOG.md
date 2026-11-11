@@ -4,10 +4,60 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Session attachments now carry erasure epochs: the write-ahead step hides old attachments,
+  and restore/purge removes them even when their session is missing. Fresh uploads survive,
+  including an explicit re-upload of identical bytes. Erasure also releases adapter views through
+  the session-gone hook (#365, #364).
+
+- **OKF imports honor erasure epochs (#365, #369).** Mapping and embedding capture a read epoch;
+  admitting, adding verification events, superseding and settling repair intents require that
+  epoch under the write lock. An erasure during a concept's import produces a `FAILED` outcome
+  without restoring its records. A fresh import after erasure remains allowed.
+
+- Pending invocation outcomes retain their invocation ids, so two turns with equal message
+  values but distinct identities cannot release each other's extraction hold (#349).
+- **OKF supersession repair uses a reserved store marker (#367).** Ordinary admissions and direct
+  writes refuse `supersessionPending` metadata. `MemoryStore.admitForSupersession` creates the
+  marker for a deliberate two-step supersession; the import uses that path and still applies the
+  trust and write-policy gates when settling it. Single-line unknown values retain trailing
+  whitespace through export and re-import.
+
 Nothing has been released: there is no published artifact, no GitHub release and no version claim.
 The build's version (`gradle.properties`) is a development snapshot; artifacts publish to Maven
 Central with the first release (#49). Production readiness, API stability and completeness are not
 claimed. `PORTING.md` records what has been ported from the reference system and what has not.
+
+### Behaviour change
+- **LangChain4j invocation outcomes remain held through persistence (#349).** Failure marks and
+  deferred clears are saved under the session lock before turns become extractable. Failed outcome
+  writes are retried by sweeps while the turns remain held. An append whose write acknowledgement
+  fails retains turn ownership, since the store may already have committed it. A question added
+  after its invocation becomes stale is still claimed and indexed.
+- **LangChain4j: `ChatMemory.clear()` no longer erases the conversation (#349).** With
+  `MemoryChatMemoryProvider`, `clear()` removes nothing from working memory. Called by an
+  application (no AI Service invocation on the thread), it hides every turn of the conversation but
+  its system message: the turns stay in working memory for erasure and audit, are left out of
+  later views and of extraction (owner decision 2026-11-10), and adding one of their message
+  objects back shows it again. Called inside an
+  invocation (LangChain4j's output guardrail clearing and adding back what it keeps), it hides the
+  turns that invocation did not add back, at the invocation's outcome. To erase a conversation,
+  staged memories included, call `MemoryChatMemory.forget()`, which deletes the session through the
+  discard path. An application that called `clear()` to start over and expects the turns gone
+  must call `forget()` instead. `docs/framework-compatibility.md` opens its migration guide with
+  this.
+- **LangChain4j: extraction lags one exchange (#349).** With the capture listener built on
+  `MemoryChatMemoryProvider`, the turns an AI Service invocation adds (its question, answers and
+  tool rounds) are not offered to extraction until the invocation's outcome, or, for an answer,
+  until its output guardrails accept it: LangChain4j stores an answer before its guardrails judge
+  it, and a rejected answer must never become memory. Turns added with no invocation to own them
+  (an asynchronous service's, an application's own) are offered as before.
+
+### Upgrade note: rollback
+- Working-memory sessions written by this version may use codec format `v3` (#349: a turn id
+  that cannot be derived from its time, as after compaction or a saved window retired a turn).
+  A build before this one cannot read them and fails with "unknown working-memory format
+  version: v3", as builds before #296 could not read `v2`. Roll back only with an empty working
+  memory, or not at all.
 
 ### Documentation
 - The README is the product's front page (#185): what the library does, quick starts for the
@@ -98,6 +148,118 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     with `--insecure-token`; and a 307 to another origin, which that origin never receives.
 
 ### Fixed
+- OKF import and validation follow the normative OKF v0.2 text (#367):
+  `GoogleCloudPlatform/knowledge-catalog` `okf/SPEC.md` as last changed by `62432a0`, read at
+  repository commit `0aa870cd`. They followed okf-agent-memory's reading at `d0139dc`, which froze
+  before `62432a0` made every timestamp an ISO 8601 datetime with an explicit offset. That dialect
+  is still read. The spec owner's four published bundles (53 concepts) are now test fixtures,
+  copied unmodified with their Apache-2.0 license, a provenance notice and SHA-256 sums.
+  - **Timestamps.** `StaleAfter` reads an ISO 8601 datetime with an offset as its instant, and a
+    `YYYY-MM-DD` date as the start of that date, UTC, as before. A datetime without an offset is
+    not read. The author's text is stored and exported as written, so `+00:00` is not rewritten to
+    `Z`. `OkfValidator` accepts both forms for `stale_after` and `sources[].last_modified` and
+    judges staleness as `now >= stale_after`; `validate(Path, Instant)` is new. The REST
+    `staleAfter` field takes both forms. On the spec owner's `acme_retail` bundle, 7 of 7
+    `stale_after` values are now carried as lifecycle (0 before), and the validator's 16 timestamp
+    warnings are gone.
+  - **Verifications older than `generated.at`, rule (c).** The spec says `verified` "is
+    independent of `generated.at`" (SPEC.md:392-393), and its own example verifies before it
+    regenerates. The import dropped such an entry as "OKF's superseded verification" and the
+    validator gated it; the validator no longer does. The import now follows the owner's rule (c):
+    - such an entry is carried on a first import and on an unchanged re-import, a re-confirmation
+      included;
+    - it is not carried onto a re-import that supersedes the concept with changed content.
+    A carried verification also notes the fingerprint of the content it vouched for. The import
+    reads that note back from every reading of the concept, closed ones included, and carries an
+    entry again only onto the content it vouched for. So a changed reading is never `VALIDATED` by
+    a check of earlier content, and a check dropped once does not return one import later.
+    `MemoryStore.verify`'s rule (a live check may not predate `recordedAt`) is unchanged; its
+    documentation no longer calls it OKF's.
+  - **Re-import.** A re-imported concept is compared with every stored reading of it by a
+    normalised fingerprint: type, content, the keys the import writes, with `stale_after` as its
+    instant. `validFrom` and `okf.generated.*` are left out, because `validFrom` defaults to the
+    import's instant when a concept has no `generated`.
+    - Equal (including a respelled timestamp or a moved `generated.at`): `DUPLICATE`, nothing
+      written.
+    - Equal with a new `verified` entry: the entry is added to the stored reading, and the outcome
+      is the new `REVERIFIED`. This is a re-confirmation without regeneration, which the spec
+      allows.
+    - A front-matter-only change, which admission does not compare because the text is equal,
+      used to leave both readings current. The import now has the store supersede the old reading.
+    - Each concept is read, compared, admitted and superseded as one step under the store's write
+      lock, so concurrent imports of one concept leave one current reading.
+    - An earlier reading that arrives late is reported as `admitted as history, bounded by <id>`.
+    - New `MemoryStore` methods: `atomically(Supplier)` (a read-decide-write sequence under the write
+      lock); `supersedeReading(...)`, which settles two readings of one claim as admission's
+      `decide` does, in its order: an earlier reading arriving late is history with no gate, then
+      trust (`ContradictsUntrusted`), then the write policy (`SupersessionDenied`), then the
+      incumbent is closed with both supersession pointers; `addVerifications(...)` (carried-in
+      verification events, journalled, conferring no trust). The bodies of the last two run in
+      private `...Locked` methods, so a check that must come first under the same lock (an
+      erasure-epoch check) can be added in front of them.
+    - A reading admitted ahead of a supersession carries `MemoryStore.SUPERSESSION_PENDING_KEY`
+      until `MemoryStore.settleSupersession` clears it. A later import first finishes, through the
+      gated supersede, any supersession a failed write left marked. It touches no reading a gate
+      decision left current.
+  - **After admission, every other current reading is superseded through the gated
+    `supersedeReading`.** Admission compares only one incumbent. So after an import, the only
+    readings current beside the new one are those a gate kept, and the item names each one.
+  - **A seeded property test** (`OkfImportPropertyTest`) runs 2,000 sequences of two to six imports
+    of one concept in CI. It varies content, front matter, `generated.at`, verifications, odd
+    unknown keys, CRLF, offset spellings, the write policy, trust, invalidations and injected write
+    failures. After every step it checks the rule (c), current-reading, round-trip and
+    no-escaping-exception invariants. A failure names its seed. It found the supersede gap above.
+  - **Line endings.** CRLF and lone CR are read as LF, so a CRLF checkout of an unchanged bundle is
+    the same content.
+  - **Export and import of unknown keys are inverse.**
+    - The import reads a one-line double-quoted value that is a valid JSON string as its text,
+      and keeps an invalid one as written.
+    - The export quotes any one-line value a reader would take for a quoted string, and any
+      multi-line value whose later lines are not indented block lines. So a value can no longer
+      inject front-matter keys, and it comes back unchanged.
+    - A key name that is not plain (`$schema`, `owner team`, `a:b`) is written as a quoted YAML key,
+      preserved as the spec asks.
+    - Only a name with a line break, or one under `memory.`, is left out, and listed under
+      `memory.unexportedKeys`.
+  - **One malformed concept never aborts its bundle.** An invalid `\u` escape is not a JSON string
+    and is kept as written; it no longer throws. A file that cannot be parsed is recorded in
+    `OkfBundle.Bundle.unreadable` and reported by the validator. Any concept that fails, including
+    on a failed write, is the new `FAILED` outcome with the reason, and the rest of the bundle
+    imports.
+  - **One timestamp rule, with reasons.** `Iso8601` (memory-api) reads a calendar date with a
+    four-digit year and a time with an offset, in the extended format (`Z`, `+hh`, `+hh:mm`) or the
+    basic format (`Z`, `+hh`, `+hhmm`), at minute or second precision, with up to nine fractional
+    digits, and `24:00:00`. It reads the `YYYY-MM-DD` date only for `stale_after` and
+    `last_modified`. It refuses, with the reason (`StaleAfter.problem`): an offset-less datetime, a
+    leap second, one format's datetime with the other's offset, week and ordinal dates and expanded
+    years. A refusal echoes at most 64 characters of the value. `generated.at` and `verified[].at`
+    follow it too, so the port no longer reads an offset-less one, or a bare date, as UTC.
+    `OkfImport.Report.timestampWarnings()` counts the timestamps not read.
+  - **Lossless verbatim keys.** An unknown key keeps its inline part (a block-scalar indicator, an
+    anchor) and the blank lines inside its block, and is exported as written. A known scalar key
+    written as a block scalar (`description: |`) is read as its text, not as `|`.
+  - **Attested Computation contract.** A `type: Attested Computation` concept's top-level `runtime`,
+    `computation`, `parameters`, `executor {resource, receipt}` and `attester {resource}`
+    (SPEC.md §10.2) are carried as a new `ComputationContract` (memory-api) under `contract.*`
+    metadata, and exported in the spec's shape. In the spec, `executor` and `attester` are run
+    instructions and checking code. In `Attestation` they are who ran a value and who attests it.
+    So the contract is not mapped onto `Attestation`, and the memory stays `ASSERTED`. On
+    `acme_retail`, 2 of 2 are carried (0 before).
+  - **Export of one-line blocks.** A verbatim key whose value was a single indented line (for
+    example `attester:\n  resource: x`) was written inline as `attester: resource: x`, which reads
+    back as a different value. It is now written back as a block.
+  - **API.** `StaleAfter.parse` and `staleAt` return an `Instant`. `StaleAfter.of(Map)`,
+    `staleAt(LocalDate)` and `declared(LocalDate)` are replaced by `declared(String)` and
+    `declared(Map)`, which return the stored text. `/api/v1/config`'s `authoredLifecycle` now says
+    `at=instant-or-start-of-date-UTC`.
+- Spring AI capture and recall advisors now default to `Ordered.HIGHEST_PRECEDENCE + 100`
+  and `+ 150`, respectively, outside the framework's default session and tool advisors. A tool
+  loop captures one question and its final answer, recalls once, and marks the question failed
+  when a later round fails or is cancelled. Boot beans inherit the defaults; explicit builder
+  orders remain supported. Recall extends the first system message's text, preserving its prefix
+  and metadata, so Spring's session-backed tool loop carries the recalled context into later
+  rounds even when an application supplies a system prompt. Session/tool composition tests run
+  in the Spring AI 2.1 RC2 CI cell.
 - The persistent vector collection no longer grows without bound (#339, #329, E129). On main every
   write and every recall that returned records committed a full new generation of the collection
   (vectors' default `FLAT` index rewrites everything on a commit), and no generation was ever
@@ -391,6 +553,220 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     four `FileDocumentStoreTest` cases (one writes during a compaction), `StructuredPurgeTest`,
     `ErasureCompactionTest`, and the full-restore case in `CantorReceiptsErasureTest`.
     Supersedes #325, #346 and #348.
+- A LangChain4j AI Service can keep its conversation in working memory and have a failed question
+  marked failed (#349). New `MemoryChatMemory` (a `ChatMemory`) and `MemoryChatMemoryProvider` (a
+  `ChatMemoryProvider`): LangChain4j adds each message to its chat memory once, and each add is one
+  new turn, so nothing infers which message is new, as a `ChatMemoryStore` handed the whole window
+  must. `messages()` is the session's `contextMessages()`, windowed by this library (the system
+  message first, then the newest turns within the session's token budget and an optional
+  `maxMessages`), so a failed question is never handed back to the model; nothing is evicted from
+  working memory by reading. `clear()` and `set` (1.17.0+) act on that view (below); the
+  asynchronous methods (1.20.0+) run on the provider's executor.
+  - Failed questions are marked by identity, with no words compared, and ownership is never
+    guessed: a turn added on a thread with no invocation on it (an application's own add, an
+    asynchronous service's add, a streaming tool round on a callback thread, a service without the
+    listener) belongs to no invocation, is never marked by another invocation's failure, and is
+    counted (`unattributedQuestions()` for questions). Built with the new
+    `ConversationCaptureListener.Builder.chatMemory(provider)`, the listener pushes each invocation
+    on a per-thread stack at its started event, and the memory's next user-message add on that
+    thread is that invocation's question; a failure marks that exact turn, synchronously, before
+    LangChain4j hands it to the application. LangChain4j names no invocation to a chat memory on
+    any line; it adds the question on the calling thread after augmentation and guardrails, and
+    fires listeners synchronously (source citations in `docs/framework-compatibility.md`). The stack
+    makes it safe for an AI service run inside an invocation (an LLM-as-judge guardrail). From
+    1.17.0 the request-issued event takes an invocation off the thread before its model call when
+    its service keeps its history elsewhere. Upstream, langchain4j/langchain4j#7047 proposes passing the
+    invocation's identity to chat-memory operations.
+  - `messages()` is a view, and each call hands out new message objects. Nothing LangChain4j does
+    through the memory removes a turn from working memory: a turn it takes out is hidden (marked in
+    the session's data, left out of later views, shown again if one of its objects is added back).
+    - A hidden turn takes the failed turns' path (owner decision 2026-11-10): the new
+      `WorkingMemory.HIDDEN_PREFIX` session-data mark and `WorkingMemory.isHidden`, and
+      `contextMessages()` and `unpersistedMessages()` leave hidden turns out, so they are neither
+      handed back to a model nor extracted; compaction may fold them and leaves them out of its
+      summary. memory-server's session response marks each turn `hidden`.
+      `TranscriptReadersTest` reviews hidden turns with failed ones.
+    - An answer an output guardrail rejected is hidden the moment it is rejected, found by the
+      identity of the message LangChain4j added (the `OutputGuardrailExecutedEvent` carries it),
+      and the mark is persisted then: it is out of every other reader's view and of a restarted
+      process's view at once. It is never extracted: until its invocation's outcome, or its
+      guardrails' acceptance, none of the invocation's turns is offered to extraction (an extraction
+      gate, `WorkingMemorySessions.addExtractionGate`), so no pass can stage the answer between
+      LangChain4j's add and the guardrail's verdict; and should anything have been staged from a
+      turn later hidden this way (a turn with no invocation to own it), it is discarded
+      (`Discard.HIDDEN_TURN`, `Discards.stagedHiddenTurn`, memory-server's
+      `sessionStagedHiddenTurn`), as a failed turn's is. Only the rejecting invocation's own reads
+      show it until its outcome, as LangChain4j's reprompt and its removal by position expect.
+      LangChain4j keeps a rejected answer in the chat memory when the reprompt that follows
+      succeeds; it is now never extracted. An extraction pass that was offered a turn which is
+      failed or hidden by the time the pass commits stages nothing, and its other turns stay
+      unconsumed. A wrapper that copies the answer on its way into the memory defeats this, and is
+      counted and reported once.
+    - Every turn has an id (`MemoryMessage.id()`, `turnId()`), assigned when a session holds it:
+      unique in the session and stable. A turn appended without one gets its time, or its time and
+      `#2`, `#3`... when another turn of the session has that id, so sessions stored before ids
+      read back with the ids their time-keyed data already used; an id is never given again in a
+      session: a turn whose time is not after the latest time the session retired (compaction
+      folded, a saved window dropped; `WorkingMemory.RETIRED_KEY`) gets its time, `~` and the
+      session's next sequence number. The codec writes ids (format `v3`) when they are not
+      derivable from times, which is always once the session has retired a turn. Every mark is keyed on the id: hidden marks,
+      the adapter's tool calls and content parts, and `EXTRACTED_FROM` (which still matches the
+      earlier role-time-words digest). Two turns sharing a time never share a mark.
+      `MemoryMessage.equals` does not compare ids; `isSameTurnAs` compares them when both turns have
+      one. Compaction removes a folded turn's marks with it (`WorkingMemorySessions.registerTurnData`
+      names the prefixes; the hidden mark is registered already).
+    - New core API: `WorkingMemorySessions.hideTurns(session, turns, withdraw, now)` and
+      `showTurn`. A chat memory's clear hides without withdrawing (what was staged from the turns
+      stays); a rejected answer is withdrawn.
+    - A streaming invocation's output guardrail runs on the model's callback thread and removes a
+      rejected answer there, synchronously within the guardrail's event dispatch
+      (`AiServiceStreamingResponseHandler` 1.17.2 `:289-292`/`:427`, 1.23.0 `:498`; the event is
+      fired by `AbstractGuardrailExecutor` 1.17.2 `:123`, 1.23.0 `:127`): the invocation is put on
+      that thread at its guardrail event until its outcome, so the removal's clear is its own and
+      no turn outside its view is hidden. The asynchronous chat-memory methods carry the calling
+      thread's invocation to the executor.
+    - A streaming invocation leaves its caller's thread once its model request is built (or at
+      the request-issued event, 1.17.0+), so a later call on that thread, such as the application's
+      own `clear()`, is never taken for it when its outcome never comes (a stream started with
+      `ignoreErrors()` below 1.23.0). An invocation with no event carrying its id for 30 minutes
+      (its start, request issued, guardrail executed) is settled as stale and counted
+      (`MemoryChatMemoryProvider.staleInvocations()`): it is unpinned and taken off any thread it
+      was put on for a guardrail event. A synchronous invocation stays on its own thread (that
+      thread is inside it until it returns), so its own reads stay its own if it is alive after
+      all. Only an event carrying its id is its activity: what its thread adds or reads is not, so a
+      lost invocation goes stale however busy the application is on that thread. Its identity is
+      kept as a tombstone for two hours after it was decided, so a late guardrail event or outcome
+      still hides, withdraws and marks failed as its own.
+    - An invocation's turns are decided without an outcome at the earlier of 30 silent minutes and
+      its session's expiry less a margin (a tenth of the session's TTL, at most five minutes), by
+      one rule in every capture mode (owner decision of #296: an unanswered question is kept,
+      marked failed). A time-based decision is a guess, so it does the least and is reversible:
+      the question is marked failed, nothing is hidden or withdrawn (those stay reserved for a
+      guardrail rejection or a reported failure), and the invocation's own view is unchanged: its
+      reads still show its question, so an invocation alive after all (a tool that ran longer than
+      the bound) sends the same request it would have sent. Any event carrying its id (request
+      issued, 1.17.0+; guardrail executed; its outcome) revives it: the mark comes off
+      (`revivedInvocations()`; new core `WorkingMemorySessions.unmarkTurnFailed`). Its turns stay
+      held from extraction through the decision, and turns added on its thread after it went stale
+      or was decided are attributed by thread alone, so they are held as doubtful: if an event
+      carrying its id revives it they are its own, held until its outcome (a failure then marks
+      them); if it is finally forgotten (two hours after the decision) they are released as
+      ordinary turns. So nothing an invocation's outcome may still condemn is extracted or promoted
+      in between. On 1.6.0, which has no request-issued event, a decided invocation that is alive
+      is revived only by its guardrail event or its outcome; until then its question shows as
+      failed in the session transcript (it is held from extraction either way, and nothing is
+      released). Counted (`MemoryChatMemoryProvider.decidedWithoutOutcome()`); a success after a
+      decision counts as a revival too, so `revivedInvocations()` means the same on every line.
+      Each decision and each revival is one step under the conversation's session lock: the
+      decision is re-checked there against a revival since the sweep prepared it (a generation
+      number), and counts only once its failed mark is stored, so a store failure leaves the
+      question undecided, held, and retried by the next sweep; a success also takes the mark off
+      unconditionally. A tombstone is decided before it is forgotten, two hours after its
+      decision, whatever the gap since the last check. Forgetting is final by every path (the
+      tombstone's age, or the bound of 4,096 tracked invocations): an undecided question is marked
+      failed and a clear the invocation was taken for is applied. An application's `clear()` on a
+      thread whose invocation is stale or decided is the application's (hidden for every thread);
+      one made while the invocation still looked alive is taken for its own, its cleared turns
+      held from extraction meanwhile, and takes effect when it is finally forgotten. The check
+      runs at every extraction pass (once, before the session is read) and every chat-memory
+      operation (at most once a second per provider), so it needs no other invocation to start. A cancelled stream is decided this way on 1.17.2, which reports no
+      cancellation; 1.23.0 reports it as an outcome (`AiServiceStreamingResponseHandler` 1.23.0
+      `:259-286`), with the same result.
+    - Providers built over one `WorkingMemorySessions` share one extraction gate and one
+      session-gone callback, kept inside the sessions instance (new core
+      `WorkingMemorySessions.extension(Class, Supplier)`, one instance per type, created outside
+      any lock so a `create` may itself ask for an extension; a `create` must be free of side
+      effects, and one that throws leaves nothing behind), so a discarded sessions instance and its
+      providers are collected together. New core `WorkingMemorySessions.ExtractionGate`
+      (`beforePass` once per pass, then `eligible` per turn) replaces the per-turn predicate. An idle provider is held weakly, so building providers per request or per
+      tenant adds none and a dropped one is collected. A provider with an invocation that claimed
+      its question and is neither settled nor forgotten is held strongly until it is, so its
+      question is decided and its turns released even when the application dropped it mid-stream;
+      the gate consults only those holding turns of the session being extracted. A listener whose
+      service has no chat memory never claims, so it never holds a provider. The adapter starts no
+      thread: every extraction pass and chat-memory operation of any provider over the sessions
+      sweeps the busy ones, and an application that wants decisions while its conversations are
+      idle calls `MemoryChatMemoryProvider.sweep()` or schedules it on its own executor
+      (`sweepEvery(scheduler, period)`). Every sweep catches, logs and skips a failure of one
+      provider, `Error`s included, and never throws; an unreadable session is decided by staleness
+      alone without stopping the provider's other decisions. The task `sweepEvery` schedules refers
+      to its provider weakly and cancels itself once the provider is collected. A question is
+      claimed (and any other turn attributed) in the locked step that stores it; indexing and
+      re-indexing a provider never interleave, and each extraction pass first indexes any busy
+      provider missing from the index for that session. A forgotten invocation's question and
+      cleared turns stay held from extraction until its finishing is stored, and its clear withdraws
+      anything staged from them. One gate's `beforePass` failing no longer aborts an extraction
+      pass.
+    - `setSystemMessage` retires the system turn it replaces, so its id is never given again.
+    - A message's large parts are written as attachments in the append's own step, after it has
+      expired a lapsed session, so an image sent after the session's TTL is never left pointing at
+      an attachment the expiry deleted.
+    - `clear()` inside an invocation (an output guardrail reading, clearing and adding back what
+      it keeps) records that the invocation cleared the view it last read and stores nothing;
+      objects of that view added back are kept by identity; at the invocation's outcome, reported
+      by its id, the view's turns not added back are hidden. Until then only that invocation's own
+      reads leave them out, so a concurrent invocation on the same conversation is never sent a
+      request without the history, as it could be when a clear took effect before its re-adds.
+    - `clear()` with no invocation on the thread hides every turn but the system message, at once,
+      whichever thread read the conversation last. `MemoryChatMemory.forget()` erases.
+    - `set` (a compensated tool) acts on the view that issued the objects it is given: the view's
+      objects it is not given are hidden, and a replacement goes right after the message it
+      replaces; given objects of no known view, it hides the conversation as a direct `clear()`
+      does and adds them.
+    - A view a running invocation read is kept with the invocation and pinned in the provider's
+      bound, so reading many other conversations meanwhile cannot make its re-adds store turns
+      twice. An object already stored is never stored again.
+  - The view always holds the current exchange (question and tool rounds), keeps tool requests
+    with their results, counts an oversized exchange (`oversizedWindows()`), and, when compaction
+    has folded earlier turns, carries the session's summary as a system note after the system
+    message (the note is never stored). A failed invocation's every turn is marked.
+  - A wrapper that copies the messages it is handed (equal objects, not the same ones) is
+    recognised only inside an invocation's own clear and re-add: a copy equal to an object of the
+    cleared view is taken as that object. A copy of the summary note is recognised by its "Summary
+    of the earlier conversation:" start, never replaces the system message and is never stored.
+    Copies are attributed to no invocation and never marked failed, are counted
+    (`copiedMessages()`), and are reported once in a WARNING ("the memory is wrapped by something
+    that copies messages; failure marking needs the original instances"). Outside that sequence a
+    message equal to an earlier one is a new turn.
+  - What a turn's text cannot hold is kept in the session's data for as long as the turn is in the
+    session, failed or hidden, so messages are rebuilt as they were, after a restart too: tool ids,
+    names and arguments, and a user message's name and parts (text, images with their detail level,
+    audio, video and PDF files, by URL or base64 data with their mime type). A part of any other type
+    is refused when the message is added, not dropped. Base64 data over 64 KiB is kept as a session
+    attachment (new `WorkingMemorySessions.putAttachment` / `attachment`: content-addressed, deleted
+    with the session when it is cleared, expires, is erased or ends with a task), so appending a
+    turn no longer rewrites it. Parts
+    count toward the view's budget at their stored size (four characters a token, as text), which
+    overstates what a vision model charges, so a large image leaves the view early.
+  - One lock: every chat-memory operation runs inside `WorkingMemorySessions.serialized` for the
+    conversation's session and waits for no other lock while holding it, so an application that
+    calls the memory inside `serialized` for the same session cannot deadlock against it (it could,
+    with a second lock on the adapter's views).
+  - Views are dropped when their session leaves working memory (deleted, expired, erased; the new
+    `WorkingMemorySessions.onSessionGone` hook on the #294 discard path), and at most 1,024
+    conversations' views are kept (least recently used dropped, a conversation with a running
+    invocation never), so no message text outlives its session in the adapter.
+  - `WorkingMemorySessions.appendTurn` gives each turn a time no other turn in its session has, so
+    the stored turn names exactly one turn; `WorkingMemorySessions.setSystemMessage` keeps one
+    system message, first.
+  - An invocation that did not add its question through the memory (a service without chat memory,
+    or with another) is written by the listener as an unbound listener writes one, in the words an
+    input guardrail left (nothing when a guardrail refused it), counted in
+    `unclaimedInvocations()`, and reported once in a WARNING.
+  - Not covered: asynchronous and reactive AI services (1.23.0) add the question off the
+    invocation's thread, so its failure is not marked (`unmarkedFailures()` counts it). LangChain4j's
+    output-guardrail removal takes out the last assistant message of the view, by position
+    (`OutputGuardrailExecutor` 1.17.2 `:121-132`, 1.23.0 `:229-240`); when another invocation's
+    answer on the same conversation landed after the rejected one, that answer is the one removed,
+    as with `MessageWindowChatMemory` (here it is hidden, not removed). On a synchronous invocation
+    with the listener the rejected answer is marked failed, so it stays out of every view all the
+    same. A clear without the listener registered is always a direct clear. On 1.6.0 an
+    invocation whose service keeps its history elsewhere stays on the thread until it ends; below
+    1.23.0 a stream started with `ignoreErrors()` reports no failure.
+  - `MemoryChatMemoryStore` stays as a plain store without failure semantics, for an application
+    that keeps LangChain4j's own chat memory; `docs/framework-compatibility.md` has the migration.
+    The adapter gains a `compileOnly` dependency on the `langchain4j` module, where
+    `ChatMemoryProvider` lives.
 - A failed model call no longer leaves the user's turn in working memory as a question nobody
   answered (#296; owner decision 2026-11-09: keep the turn, marked failed). Spring AI's
   `ConversationCaptureAdvisor` recorded the turn in `before`, and `BaseAdvisor.adviseCall` has no

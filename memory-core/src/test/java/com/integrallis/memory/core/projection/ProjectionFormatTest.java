@@ -119,10 +119,12 @@ class ProjectionFormatTest {
                 "build-before-pr.md",
                 s -> s.replace("authority:AGENT_TOOL", "agent tool"),
                 "is not a valid actor"),
+            // #367: a verification older than generated.at is no longer a finding (the normative
+            // OKF text makes verified independent of generated.at); an unreadable one still is.
             new Breakage(
                 "history/contact-preference-1.md",
-                s -> s.replace("at: \"2026-03-02T10:30:00Z\"", "at: \"2026-02-01T00:00:00Z\""),
-                "predates generated.at"),
+                s -> s.replace("at: \"2026-03-02T10:30:00Z\"", "at: \"last March\""),
+                "is not a valid ISO 8601 timestamp"),
             new Breakage(
                 "history/contact-preference-1.md",
                 s -> s.replace("status: \"deprecated\"", "status: \"retired\""),

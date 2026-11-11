@@ -10,25 +10,28 @@ job in `.github/workflows/ci.yml`). A line not listed is not claimed.
 
 Versions were read from Maven Central's `maven-metadata.xml` for
 `org.springframework.ai:spring-ai-client-chat` and `dev.langchain4j:langchain4j-core` on
-2026-11-03. Each Spring Boot version is the one that Spring AI release's own published POMs
+2026-11-03; the Spring AI 2.1 cell was advanced to RC2 on 2026-11-10 using its published artifacts.
+Each Spring Boot version is the one that Spring AI release's own published POMs
 depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-client`), not a guess.
 
-| Adapter              | Framework line           | Version tested | Spring Boot | Local result, 2026-11-09 (#296) |
+| Adapter              | Framework line           | Version tested | Spring Boot | Recorded local result |
 |----------------------|--------------------------|----------------|-------------|------------------------------|
-| `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 40 tests               |
-| `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 40 tests               |
-| `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC1      | 4.2.0-RC1   | pass, 40 tests (after #48's test fix) |
-| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | pass, 32 tests (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | pass, 32 tests (per-event capture) |
-| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | pass, 49 tests (both capture modes) |
+| `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 43 tests (2026-11-10)  |
+| `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 43 tests (2026-11-10)  |
+| `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC2      | 4.2.0-RC2   | pass, 56 tests (2026-11-10) |
+| `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | covered by the CI matrix |
+| `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | covered by the CI matrix |
+| `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | covered by the CI matrix |
 
 The build job additionally tests the `gradle.properties` baseline (Spring AI 2.0.0 with Spring Boot
 4.1.0, LangChain4j 1.23.0).
+Spring AI 2.1.0-RC1 / Boot 4.2.0-RC1 also passed the session/tool suite locally before advancing
+the CI cell to RC2.
 
 Notes on the cells:
 
-- **Spring AI 2.1 is a release candidate.** Maven Central carries `2.1.0-M1` and `2.1.0-RC1` and no
-  GA as of 2026-11-03. The cell tests the RC; when 2.1.0 ships the cell moves to it.
+- **Spring AI 2.1 is a release candidate.** The cell tests `2.1.0-RC2`, paired with
+  Boot `4.2.0-RC2` from its published POM; when 2.1.0 ships the cell moves to it.
 - **Spring AI 2.1 deprecates `ChatMemory`.** `org.springframework.ai.chat.memory.ChatMemory` is
   `@Deprecated(since = "2.1.0", forRemoval = true)` in `spring-ai-model-2.1.0-RC1.jar` (read with
   `javap`). The adapter does not implement or use it, so production code compiled unchanged; one
@@ -39,12 +42,50 @@ Notes on the cells:
   Service event API (`dev.langchain4j.observability.api.event`), which first ships in
   `langchain4j-core` 1.6.0: checked by listing the jar of the newest patch of every 1.x line on
   Maven Central (absent from 1.0.1 through 1.5.4, present from 1.6.0), so the lines before it cannot compile the adapter (seen on 1.0.1).
-  The LangChain4j counts above were re-measured after #45 landed; they differ by line because the
-  single-summary capture mode exists only from 1.23.0, and its variants are generated only there.
+  LangChain4j tests differ by line because invocation-summary capture is available from 1.23.0;
+  removal, compensation and asynchronous service fixtures also depend on framework capabilities.
 - **LangChain4j 0.x is not supported.** Its store and retriever interfaces differ; the policy is
   the one the vectors and models repositories follow.
 - **Spring AI 1.0.x is not in the matrix.** The family policy supports 1.1.x and later; 1.0.x was
   not tested and is not claimed.
+
+## Spring AI advisor ordering
+
+The builders and Boot-created beans use these defaults (lower orders run first on the request and
+wrap higher orders on the response):
+
+| Advisor | Default order |
+|---|---|
+| `ConversationCaptureAdvisor` | `Ordered.HIGHEST_PRECEDENCE + 100` |
+| `MemoryRecallAdvisor` | `Ordered.HIGHEST_PRECEDENCE + 150` |
+| Spring AI 2.1 `SessionTurnAdvisor` | `Ordered.HIGHEST_PRECEDENCE + 200` |
+| Spring AI 2.1 `ToolCallingAdvisor` | `Ordered.HIGHEST_PRECEDENCE + 300` |
+| Spring AI 2.1 `SessionMemoryAdvisor` | `Ordered.HIGHEST_PRECEDENCE + 1000` |
+
+Capture wraps the entire invocation, and recall runs once before session history and tool rounds.
+Consequently, working memory gets one user question and the final answer; a failure or cancellation
+in a later tool round marks that question failed without retaining a partial answer. Spring's session
+advisors still own model history, including tool messages. `SessionAdvisors.session(id)` supplies the
+same conversation context key capture reads.
+
+Recall appends its labelled block to the first system message, keeping the application's original
+text as its prefix and preserving that message's metadata. With no system message it supplies one.
+This is required for Spring AI 2.1's session-backed tool loop: subsequent rounds carry only the
+first system message from the request, so a separate recalled-context message would be lost when
+the application supplied its own system prompt. Other messages and the original request are left
+intact. The tool-loop tests check that recalled context reaches every model round, including when
+an application system prompt is present.
+
+Applications using Spring's default advisors need no ordering configuration. The existing
+`Builder.order(int)` overrides remain available for custom chains: keep capture outside recall,
+and both outside any advisor that retries or repeats the downstream chain. Register a custom advisor
+bean to override Boot's bean; auto-configuration backs off. Supplying the beans does not install them
+on a `ChatClient`: the application still adds capture and, when enabled, recall to its client.
+
+`SessionRecipeTest` and `SessionToolLoopTest` compose real Spring session and tool advisors with
+our default builders and Boot beans. They run from `src/sessionTest/java` only on the Spring AI 2.1
+line, where that API exists; session dependencies remain test-only. The ordinary adapter and
+failure/cancellation tests run on every supported line.
 
 ## A failed model call (#296)
 
@@ -84,6 +125,241 @@ Every write goes through `WorkingMemorySessions.serialized`, and the application
 exception unchanged. Text a stream produced before it failed is not stored. A Spring AI stream the
 caller cancels before it completes is treated like a failure, as is LangChain4j 1.23.0's
 cancellation event in summary mode.
+
+## LangChain4j chat memory and failed questions (#349)
+
+The #296 table above says LangChain4j's own history keeps the unanswered question. When that
+history is this library's working memory, the question must be marked failed, and that needs to
+know which invocation added which message. A `ChatMemoryStore` cannot know: LangChain4j hands it a
+memory id and the whole window on every save. So the conversation is kept in a `ChatMemory` of this
+library's own, `MemoryChatMemory`, which LangChain4j calls once per message.
+
+What LangChain4j gives a chat memory, read from the sources jars of 1.6.0, 1.17.2 and 1.23.0 (1.23.0
+is the newest release on Maven Central, `maven-metadata.xml` `<release>`, read on 2026-11-09):
+
+| Question | What the source says | Consequence |
+|---|---|---|
+| The interfaces | `ChatMemory`: `id()`, `add(ChatMessage)`, `messages()`, `clear()` (1.6.0 `ChatMemory.java:19,26,55,60`); `set(...)` from 1.17.2 (`:63,85`, default: `clear()` then `add`); `addAsync`, `setAsync`, `messagesAsync` from 1.20.0 (1.23.0 `:133,152,168`, default: a failed future). `ChatMemoryProvider.get(Object memoryId)` (`ChatMemoryProvider.java:23` on all three), in the `langchain4j` module, not `langchain4j-core`. | `MemoryChatMemory` implements all of them; `set` is overridden so a tool compensation does not discard staged memories. The adapter adds `langchain4j` as a second `compileOnly` dependency. |
+| How the question is added | Once, on the calling thread, after augmentation and input guardrails: `chatMemory.add(userMessage)`, 1.6.0 `DefaultAiServices.java:311` (augmented message), 1.17.2 `:267`/`:269` and 1.23.0 `:1026`/`:1028` (augmented and guarded when `storeRetrievedContentInChatMemory`, else the original). 1.23.0's asynchronous and reactive services add it off the thread through `addAsync` (`:1176`). | Each add is one new turn; nothing is inferred. |
+| Model responses and tools | Each model response is added as it arrives, tool requests included (`ToolService.java` 1.6.0 `:226`, 1.17.2 `:561`, 1.23.0 `:663`); each tool result is added one by one (1.6.0 `:259`, 1.17.2 `:616`, 1.23.0 `:1194`); streaming through `AiServiceStreamingResponseHandler.addToMemory`. A compensated tool result rewrites memory with `set` (1.17.2 `:700`, 1.23.0 `:1594`). | Tool requests and results are kept as given for the life of the memory object, so a tool loop sees its execution ids. |
+| Identity | No version hands a chat memory an invocation id or `InvocationContext`: `ChatMemoryService.getOrCreateChatMemory(Object memoryId)` (1.6.0 `:31`, 1.17.2 and 1.23.0 `:30`). Listener events do carry `InvocationContext.invocationId()`. | The invocation is tied to the add by thread: the capture listener pushes it at the started event (which fires on the calling thread before the add, listeners synchronous), and the add on that thread claims it. The upstream issue langchain4j/langchain4j#7047 proposes passing the invocation's identity to chat-memory operations. |
+| Leaving the thread | `AiServiceRequestIssuedEvent` fires after the add and before the model call from 1.17.2 (`AiServiceTokenStream.java:252`, `ToolService.java:819`; 1.23.0 `DefaultAiServices.java:876`, `ToolService.java:1794`); 1.6.0 has no such event type. | From 1.17.2 an invocation whose service keeps its history elsewhere leaves the thread before its model call. On 1.6.0 it stays until it ends (a known limitation, pinned by a test). |
+| System messages | `MessageWindowChatMemory.add` drops an equal system message and replaces a different one, appending the replacement (1.6.0 `:53-67`), or putting it first with `alwaysKeepSystemMessageFirst` (1.17.2 `:83`, 1.23.0 `:110`). | `MemoryChatMemory` drops an equal one and replaces a different one, always first. |
+
+### The view LangChain4j is shown
+
+LangChain4j treats what `ChatMemory.messages()` returns as the whole conversation. An output
+guardrail that removes a message reads `messages()`, calls `clear()` and adds the rest back
+(`OutputGuardrailExecutor.java` 1.17.2 `:121-132`, 1.23.0 `:229-240`); a compensated tool rewrites
+memory with `set` on a copy of `messages()` (`ToolService.java` 1.17.2 `:682-700`, 1.23.0
+`:1594`). So `MemoryChatMemory` treats `messages()` as a view of working memory. Each call hands out
+new message objects. **Nothing LangChain4j does through the memory removes a turn from working
+memory**: a turn it takes out is *hidden*, marked in the session's data
+(`WorkingMemory.HIDDEN_PREFIX`), and shown again if one of its message objects is added back. A
+hidden turn takes the failed turns' path (owner decision 2026-11-10): it stays in the transcript for
+erasure and audit, and `contextMessages()` and `unpersistedMessages()` leave it out, so it is
+neither handed back to a model nor extracted; compaction may fold it and leaves it out of the
+summary; memory-server's session response marks it `hidden`.
+
+- **A rejected answer.** When an output guardrail rejects an answer (the `OutputGuardrailExecutedEvent`
+  carries the message LangChain4j added, so the turn is found by identity), the answer is hidden
+  at that moment and the mark persisted: it is out of extraction, of every other reader's view and
+  of a restarted process's view at once, and whatever an extraction pass already staged from it is
+  discarded as `HIDDEN_TURN`, as a failed turn's is. Only the rejecting invocation's own reads
+  still show it until its outcome, as LangChain4j's reprompt and its removal by position expect.
+  LangChain4j keeps the rejected answer in the chat memory when the reprompt that follows succeeds
+  (`OutputGuardrailExecutor` 1.17.2 `:80-96`), and stores the accepted answer nowhere. Hiding a
+  rejected answer needs the message object LangChain4j added: a wrapper that copies it on its way
+  into the memory defeats it, and is counted (`copiedMessages()`) and reported once.
+- **Streaming.** A streaming invocation's output guardrail runs on the model's callback thread and
+  removes a rejected answer there, synchronously within the guardrail's event dispatch
+  (`AiServiceStreamingResponseHandler` 1.17.2 `:289-292` and `:427`, 1.23.0 `:498`; the event from
+  `AbstractGuardrailExecutor` 1.17.2 `:123`, 1.23.0 `:127`). The invocation is put on that thread
+  at its guardrail event until its outcome, so the removal's clear is its own. A streaming
+  invocation leaves its caller's thread once its request is built, so a later call there is never
+  taken for it if its outcome never comes. An invocation silent for 30 minutes (no event, add or
+  read for it) is settled as stale (`staleInvocations()`): unpinned, and taken off any thread it
+  was put on for a guardrail event (a synchronous invocation keeps its own thread), its identity
+  kept, so a late guardrail event or outcome is still handled as its own.
+- **No outcome.** An invocation's turns are decided without an outcome at the earlier of 30 silent
+  minutes and its session's expiry less a margin, by one rule in every capture mode. A time-based
+  decision is a guess, so it does the least and is reversible: the question is marked failed,
+  never released unmarked (`decidedWithoutOutcome()`), nothing is hidden, and the invocation's own
+  view is unchanged, so a live invocation that ran past the bound is never damaged. Any event
+  carrying its id revives it (`revivedInvocations()`). Its turns stay held, and turns its thread
+  adds after it went stale or was decided are held as doubtful until it is revived (then they are
+  its own) or finally forgotten (then they are released). On 1.6.0, without a request-issued
+  event, a live decided invocation is revived only by its guardrail event or outcome, and shows its
+  question as failed until then. A success after a decision counts as a revival too, so
+  `revivedInvocations()` means the same on every line. Each decision and each revival is one step
+  under the conversation's session lock, the decision re-checked there against any revival since
+  the sweep prepared it, and a decision counts only once its failed mark is stored: a store failure
+  leaves the question undecided and held, and the next sweep retries it. A tombstone is forgotten
+  two hours after its decision, and a provider with such an invocation is held until then.
+  Forgetting is final whichever path forgets (the tombstone's age, or the bound of 4,096 tracked
+  invocations): an undecided question is marked failed, held and doubtful turns are released, and
+  a clear the invocation was taken for is applied (withdrawing anything staged from those turns).
+  The cleared turns and an undecided question stay held from extraction until then, and from the
+  moment the invocation is forgotten until that is stored, retried at the next sweep if storing
+  fails. An application's `clear()` on the thread of a stale or decided invocation is the
+  application's. This covers a stream the user cancelled on 1.17.2, which reports no cancellation;
+  1.23.0 reports one, with the same result.
+- **Sweeps, and no thread.** The adapter starts no thread. Decisions and forgetting run in a sweep
+  of every busy provider over the sessions instance, at most once a second per provider, at each
+  extraction pass (once per pass, before the session is read) and each chat-memory operation. An
+  application that wants them made while its conversations are idle calls
+  `MemoryChatMemoryProvider.sweep()`, or schedules it on its own executor with
+  `sweepEvery(scheduler, period)` and cancels the returned future when done. Every sweep catches,
+  logs and skips a failure of one provider, `Error`s included, and never throws; a session that
+  cannot be read is not taken as expiring and is decided by staleness alone, and the provider's
+  other conversations are still decided. The scheduled task refers to its provider weakly: a
+  provider the application dropped without cancelling is collected, and the task cancels itself at
+  its next run. The extraction gate asks only the providers holding turns of the session being
+  extracted. A question is claimed, and any other turn attributed, in the same locked step that
+  stores it, so no pass reads it before it is held. Indexing a provider and re-indexing it never
+  interleave, and each pass first indexes any busy provider that holds turns of the session but is
+  missing from the index. In core, one gate's `beforePass` failing is logged and does not abort the
+  pass.
+- **Extraction lags one exchange.** The turns an invocation adds are offered to extraction only
+  after its outcome, or, for an answer, once its output guardrails accept it, because LangChain4j
+  stores an answer before its guardrails judge it. Turns no invocation owns (an asynchronous
+  service's, an application's own) are offered at once, as before; a rejected answer among them
+  cannot be told from the rest until it is hidden, and what was staged from it is then
+  discarded.
+- **Turn ids.** Every turn has an id, unique in its session and stable, and every mark is keyed on
+  it (hidden marks, tool calls, content parts, what extraction staged from a turn), so two turns
+  sharing a time never share a mark; compaction removes a folded turn's marks with it.
+
+- **`clear()` inside an invocation** (the capture listener puts the invocation on its thread, so
+  the memory knows it) records that the invocation cleared the view it last read, and stores
+  nothing. Objects of that view added back are kept, by identity. At the invocation's outcome,
+  reported by its id, the view's turns that were not added back are hidden. Until then only that
+  invocation's own reads leave them out: a concurrent invocation on the same conversation sees the
+  whole conversation, because nothing changed in between. (When the clear took effect before its
+  re-adds, a concurrent invocation could be sent a request without the history.)
+- **`clear()` with no invocation on the thread** (an application's own call) hides every turn of the
+  conversation but its system message, at once, inside the window and beyond it, whichever thread
+  read it last. LangChain4j sets the system message at every call. `forget()` erases the
+  conversation through the discard path (#294). Without the capture listener registered, every
+  `clear()` is this one.
+- **`set(list)`** acts on the view that issued its objects (the invocation's own view first): it keeps
+  that view's objects it is given, hides the ones it is not, puts a replacement right after the
+  message it replaces (a rolled-back tool result follows its request; the replaced result is
+  hidden), and adds new ones. Given objects of no known view, it hides the conversation as a direct
+  `clear()` does and adds them.
+- **Identity, and copies.** An object already stored is never stored again. A view a running
+  invocation read is kept with the invocation and pinned in the provider's bound, so other
+  conversations read meanwhile cannot make its re-adds store turns twice. A wrapper that copies the
+  messages it is handed defeats identity; inside an invocation's own clear and re-add, and only
+  there, a copy equal to an object of the cleared view is taken as that object. A copy of the
+  summary note is recognised by its "Summary of the earlier conversation:" start, never replaces
+  the system message and is never stored. Copies are attributed to no invocation, never marked
+  failed, and counted (`MemoryChatMemoryProvider.copiedMessages()`); the first is reported in a
+  WARNING ("the memory is wrapped by something that copies messages; failure marking needs the
+  original instances"). Anywhere else, a message equal to an earlier one is a new turn.
+- **One lock.** Every operation runs inside `WorkingMemorySessions.serialized` for the
+  conversation's session and waits for no other lock while holding it. An application may call
+  the memory inside `serialized` for the same session (to make several calls one step): the lock is
+  reentrant, and no order can be inverted.
+- The view always holds the current exchange: the current invocation's question (else the newest
+  question) and everything added since, its tool rounds included. Earlier turns are added newest
+  first while they fit the session's token budget and `maxMessages`, whole tool groups only, as
+  `MessageWindowChatMemory` evicts a tool request with its results (1.6.0 `:77-94`, 1.17.2
+  `:122-139`, 1.23.0 `:174-192`). An exchange that alone exceeds the limits is handed over whole and
+  counted (`MemoryChatMemoryProvider.oversizedWindows()`), so the model never gets a request
+  without the question. On 1.6.0 that matters for the request itself: it is built from
+  `messages()` after the add (`DefaultAiServices.java:311-312`), while later lines append the
+  question themselves.
+- When compaction has folded earlier turns, the view carries the session's summary as a system
+  note after the system message ("Summary of the earlier conversation:" and the summary), so that
+  context reaches the model. The note is never stored, and adding it back stores nothing.
+- What a turn's text cannot hold is kept in the session's data with the turn, for as long as the
+  turn is in the session, failed or hidden, so every view, and a view after a restart, is rebuilt
+  as the messages were: tool requests (ids, names, arguments), tool results (id, tool name), and a
+  user message's name and parts (text, images with their detail level, audio, video and PDF files,
+  each by URL or base64 data with its mime type). A part of any other type is refused when the
+  message is added, not dropped.
+- Base64 data over 64 KiB is kept as an attachment of the session
+  (`WorkingMemorySessions.putAttachment`, content-addressed), not in the session's own document,
+  so appending a turn does not rewrite it; attachments are deleted with the session (cleared,
+  expired, erased, or ended with a task). Until then an attachment of a turn compaction folded
+  stays. Parts count toward the view's budget at their stored size, four characters a token as
+  for text, which overstates what a vision model charges: a large image leaves the view early, and
+  as part of the current exchange is counted as oversized.
+- When an invocation fails, every turn it added on its thread is marked failed: its question, its
+  answers and its tool rounds. Nothing is guessed: a turn added on a thread with no invocation on
+  it (an application's own add, an asynchronous service's add, a streaming tool round on a
+  callback thread, a service without the listener) belongs to no invocation and is never marked by
+  another invocation's failure.
+- Views are dropped when their session leaves working memory (deleted, expired or erased, through
+  `WorkingMemorySessions.onSessionGone` on the #294 discard path), and at most 1,024
+  conversations' views are kept, least recently used dropped (never one with a running
+  invocation), so no message text outlives its session in the adapter. An application that adds
+  back objects of a view read more than 1,024 conversations ago, outside any invocation, stores
+  them as new turns.
+
+### Migrating from `MemoryChatMemoryStore` to `MemoryChatMemory`
+
+**Behaviour change: `clear()` no longer erases the conversation.** It removes nothing from working
+memory. Called by the application, it hides the conversation from later views and from extraction
+(the turns stay in working memory for erasure and audit; adding their message objects back shows
+them again); called inside an invocation
+by LangChain4j's clear-and-re-add, it hides what that invocation did not add back, at its outcome.
+To erase a conversation, staged memories included, call `MemoryChatMemory.forget()`.
+
+```java
+// Before: LangChain4j's window over the store; a failed question stays in working memory.
+var store = new MemoryChatMemoryStore(sessions, MemoryChatMemoryStore.defaultScopes("acme", "jordan"));
+AiServices.builder(Assistant.class)
+    .chatModel(model)
+    .chatMemoryProvider(id -> MessageWindowChatMemory.builder().id(id).maxMessages(20).chatMemoryStore(store).build())
+    .build();
+
+// After: the conversation is working memory, and a failed question is marked failed.
+var memory = MemoryChatMemoryProvider.builder()
+    .sessions(sessions)
+    .conversationScoped("acme", "jordan")
+    .maxMessages(20)            // optional; the session's token budget always applies
+    .build();
+var capture = ConversationCaptureListener.builder().chatMemory(memory).build();
+AiServices.builder(Assistant.class)
+    .chatModel(model)
+    .chatMemoryProvider(memory)
+    .registerListeners(capture.listeners())
+    .build();
+```
+
+The memory id resolves to the same session as before (`defaultScopes`), so an existing session is
+read as it is. Windowing moves from LangChain4j to this library: `messages()` hands the model the
+view described above, without evicting anything from working memory (compaction bounds the
+transcript). An application that called `clear()` to erase a conversation calls
+`MemoryChatMemory.forget()`. Do not register an unbound
+capture listener on the same service: the memory already writes every turn.
+
+`MemoryChatMemoryStore` stays, as a plain store with no failure semantics, for an application that
+keeps LangChain4j's own chat memory (its windowing, or a summarising memory of its own) and wants the
+window persisted where extraction and promotion see it. The store pairing explored in #351 to #358
+inferred ownership from text and was never released; it is not part of this change.
+
+### What is not covered
+
+- **Asynchronous and reactive AI services (1.23.0)**, until langchain4j/langchain4j#7047 or an equivalent lands. The question is added off the invocation's
+  thread and LangChain4j names no invocation to a chat memory, so its failure is not marked.
+  `ConversationCaptureListener.unmarkedFailures()` counts these;
+  `MemoryChatMemoryProvider.unattributedQuestions()` counts every user message added with no
+  invocation on its thread.
+- **1.6.0, a service with another memory.** Its invocation stays on the thread until it ends, so a
+  user message added to this memory on that thread outside any invocation in the meantime is taken
+  for its question.
+- **Below 1.23.0, a stream started with `ignoreErrors()`** reports no failure to any listener, so
+  its question stays unmarked.
+- **Streaming tool rounds** added on the model's callback thread belong to no invocation, so a
+  failure later in that invocation does not mark them (its question is marked).
+- **Concurrent invocations on one conversation with an output guardrail that removes a message.**
+  LangChain4j removes the last assistant message of the view by position (`OutputGuardrailExecutor`
+  1.17.2 `:121-132`, 1.23.0 `:229-240`), so when another invocation's answer landed after the
+  rejected one, that answer is hidden instead (`MessageWindowChatMemory` removes it). On a synchronous
+  invocation with the listener the rejected answer is marked failed and stays out of every view.
 
 ## Reproducing a cell
 
@@ -127,3 +403,17 @@ break on 2026-11-03 as well: changing `memory-spring-ai`'s `spring-ai-model` fro
 There is no publish workflow in this repository yet. Both checks run in `./gradlew build`, which a
 publish will run; wiring the compat matrix as a required gate of that workflow is part of the
 release work (#49).
+
+### Outcome persistence and ambiguous writes (#349)
+
+An invocation's outcome does not release its turns until its failure marks and deferred clear
+have been saved under the conversation's session lock. A failed outcome write leaves the turns
+held; the provider retries it on the next sweep. An append that throws after reaching the store
+keeps its ownership, because an exception may be an acknowledgement failure after a commit.
+Marking an owned turn that never reached the store is harmless. A question added after the
+invocation became stale is still claimed and indexed, so extraction cannot miss its hold.
+
+The 2026-11-10 outcome-persistence checks pass on all three LangChain4j lines: 171 tests
+(14 skipped) on 1.6.0, 180 (3 skipped) on 1.17.2, and 216 (none skipped) on 1.23.0. The
+concurrent workload checks both one and two providers sharing sessions; it identifies the model
+call by its invoking thread, and checks successful outcomes from calls that actually returned.

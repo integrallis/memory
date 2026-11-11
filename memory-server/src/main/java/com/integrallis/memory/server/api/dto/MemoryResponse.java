@@ -114,7 +114,7 @@ public record MemoryResponse(
         csvList(record.metadata().get("entities")),
         record.metadata(),
         AuthoredStatus.of(record.metadata()).map(AuthoredStatus::declared).orElse(null),
-        StaleAfter.of(record.metadata()).map(StaleAfter::declared).orElse(null),
+        StaleAfter.declared(record.metadata()).orElse(null),
         ProvenanceKind.of(record.metadata()).declared(),
         Attestation.of(record.metadata()).map(AttestationBody::of).orElse(null),
         record.scope().agentId().orElse(null),

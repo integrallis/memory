@@ -157,7 +157,8 @@ class AuditEndpointTest {
   @Test
   @DisplayName("a verification that predates the memory is refused as a client error")
   void verifyRejectsATimeTraveller() throws Exception {
-    // OKF's consistency rule, surfaced at the edge: nobody checked a fact before the system had
+    // The store's own consistency rule (not OKF's, #367), surfaced at the edge: nobody checked a
+    // fact before the system had
     // it, and this is the ordinary clock-and-backfill mistake rather than a server fault.
     mvc.perform(
             post("/api/v1/audit/verify")

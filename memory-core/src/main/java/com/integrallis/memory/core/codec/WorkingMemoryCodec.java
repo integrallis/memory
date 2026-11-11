@@ -41,13 +41,26 @@ public final class WorkingMemoryCodec {
    */
   private static final String VERSION_WITH_FAILED_TURNS = "v2";
 
+  /**
+   * v2 with one more field per message: its turn id (#349). Written only when a turn's id is not
+   * the one reading would derive from the turns' times ({@code WorkingMemory.turnIdsAreDerived}),
+   * as after compaction folds the first of two turns sharing a time; every other session keeps its
+   * earlier format.
+   */
+  private static final String VERSION_WITH_TURN_IDS = "v3";
+
   private WorkingMemoryCodec() {}
 
   public static String encode(WorkingMemory memory) {
     Objects.requireNonNull(memory, "memory");
     var out = new StringBuilder();
-    var failedTurns = memory.messages().stream().anyMatch(MemoryMessage::isFailed);
-    LengthPrefixed.append(out, failedTurns ? VERSION_WITH_FAILED_TURNS : VERSION);
+    // Once the session has retired a turn, new ids may not be derivable from times alone.
+    var turnIds =
+        memory.data().containsKey(WorkingMemory.RETIRED_KEY)
+            || !WorkingMemory.turnIdsAreDerived(memory.messages());
+    var failedTurns = turnIds || memory.messages().stream().anyMatch(MemoryMessage::isFailed);
+    LengthPrefixed.append(
+        out, turnIds ? VERSION_WITH_TURN_IDS : failedTurns ? VERSION_WITH_FAILED_TURNS : VERSION);
     LengthPrefixed.append(out, memory.scope().tenantId());
     LengthPrefixed.append(out, memory.scope().scopeId());
     LengthPrefixed.append(out, memory.scope().agentId().orElse(""));
@@ -68,6 +81,9 @@ public final class WorkingMemoryCodec {
       LengthPrefixed.append(out, message.persistedAt().map(Instant::toString).orElse(""));
       if (failedTurns) {
         LengthPrefixed.append(out, message.isFailed() ? "1" : "0");
+      }
+      if (turnIds) {
+        LengthPrefixed.append(out, message.turnId());
       }
     }
 
@@ -91,7 +107,8 @@ public final class WorkingMemoryCodec {
     Objects.requireNonNull(encoded, "encoded");
     var cursor = new LengthPrefixed.Cursor(encoded);
     var version = cursor.next();
-    var failedTurns = VERSION_WITH_FAILED_TURNS.equals(version);
+    var turnIds = VERSION_WITH_TURN_IDS.equals(version);
+    var failedTurns = turnIds || VERSION_WITH_FAILED_TURNS.equals(version);
     if (!VERSION.equals(version) && !failedTurns) {
       throw new IllegalArgumentException("unknown working-memory format version: " + version);
     }
@@ -126,6 +143,9 @@ public final class WorkingMemoryCodec {
       }
       if (failedTurns && "1".equals(cursor.next())) {
         message = message.markFailed();
+      }
+      if (turnIds) {
+        message = message.withId(cursor.next());
       }
       messages.add(message);
     }

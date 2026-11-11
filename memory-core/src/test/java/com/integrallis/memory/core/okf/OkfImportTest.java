@@ -156,9 +156,11 @@ class OkfImportTest {
     assertThat(record.content()).startsWith("The billing service does not deploy on Fridays");
     assertThat(record.validity().validFrom()).isEqualTo(Instant.parse("2026-03-01T09:00:00Z"));
     assertThat(record.validity().recordedAt()).isEqualTo(NOW);
+    // #367: both verifications are carried, including user:sam's, which is older than
+    // generated.at. The normative text makes verified independent of generated.at.
     assertThat(Verification.allOf(record.metadata()))
-        .singleElement()
-        .satisfies(v -> assertThat(v.by()).isEqualTo("user:riley"));
+        .extracting(Verification::by)
+        .containsExactly("user:riley", "user:sam");
     assertThat(record.metadata())
         .containsEntry("subject", "okf:facts/deploy-freeze")
         .containsEntry("predicate", "okf:concept")
@@ -186,7 +188,7 @@ class OkfImportTest {
     assertThat(report.homeless().get("facts/deploy-freeze"))
         .contains("title", "sources", "owner", "links")
         .doesNotContain("status", "stale_after", "attestation")
-        .anyMatch(k -> k.startsWith("verified[1]") && k.contains("predates generated.at"));
+        .noneMatch(k -> k.startsWith("verified"));
 
     assertThat(item(report, "facts/title-only").outcome()).isEqualTo(Outcome.ADMITTED);
     var titleOnly = store.get(SCOPE, item(report, "facts/title-only").recordId()).orElseThrow();
