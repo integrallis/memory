@@ -87,6 +87,9 @@ public final class Memory implements AutoCloseable {
   private final Map<String, Long> tornBytesDropped;
   private final DocumentStore attachmentStore;
   private final boolean taskOutcomeGate;
+  private final com.integrallis.memory.store.embedded.StoreDirectoryLock directoryLock;
+  private final java.util.concurrent.atomic.AtomicBoolean closed =
+      new java.util.concurrent.atomic.AtomicBoolean();
 
   /** Serializes every task scope's reads and writes of its session (#292). */
   private final Object taskLock = new Object();
@@ -100,7 +103,9 @@ public final class Memory implements AutoCloseable {
   private final Map<String, java.util.Set<com.integrallis.memory.core.consolidation.Consolidation>>
       tiers = new java.util.concurrent.ConcurrentHashMap<>();
 
-  private Memory(Builder builder) {
+  private Memory(
+      Builder builder, com.integrallis.memory.store.embedded.StoreDirectoryLock directoryLock) {
+    this.directoryLock = directoryLock;
     // Embeds what fits: a text the model refuses for its length is split and pooled, never
     // refused by the store (#65).
     this.embedder = WindowedEmbedder.over(builder.embedder);
@@ -1864,14 +1869,44 @@ public final class Memory implements AutoCloseable {
 
   @Override
   public void close() {
-    erasurePurge.close();
-    dreaming.close();
-    engine.close();
-    sessions.close();
-    if (attachmentStore != null) {
-      attachmentStore.close();
+    if (!closed.compareAndSet(false, true)) {
+      return;
     }
-    engine.erasureLedger().close();
+    closeResources(
+        erasurePurge,
+        dreaming,
+        engine,
+        sessions::close,
+        attachmentStore,
+        engine.erasureLedger(),
+        directoryLock);
+  }
+
+  private static void closeResources(AutoCloseable... resources) {
+    Throwable failure = null;
+    for (var resource : resources) {
+      if (resource == null) {
+        continue;
+      }
+      try {
+        resource.close();
+      } catch (Throwable e) {
+        if (failure == null) {
+          failure = e;
+        } else if (failure != e) {
+          failure.addSuppressed(e);
+        }
+      }
+    }
+    if (failure instanceof Error error) {
+      throw error;
+    }
+    if (failure instanceof RuntimeException runtime) {
+      throw runtime;
+    }
+    if (failure != null) {
+      throw new IllegalStateException(failure);
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1883,6 +1918,10 @@ public final class Memory implements AutoCloseable {
   /** Assembly; every default is overridable, only the embedder is required. */
   public static final class Builder {
     private Embedder embedder;
+    private java.nio.file.Path directory;
+    private boolean persistentDocuments;
+    private boolean persistentSessions;
+    private boolean persistentLedger;
     private DocumentStore documentStore;
     private DocumentStore sessionStore;
     private DocumentStore attachmentStore;
@@ -1936,11 +1975,13 @@ public final class Memory implements AutoCloseable {
 
     public Builder documentStore(DocumentStore store) {
       this.documentStore = store;
+      this.persistentDocuments = false;
       return this;
     }
 
     public Builder sessionStore(DocumentStore store) {
       this.sessionStore = store;
+      this.persistentSessions = false;
       return this;
     }
 
@@ -2028,23 +2069,18 @@ public final class Memory implements AutoCloseable {
      * memory-server (with a data directory) and the CLI's embedded store (#199) do; reindexing then
      * embeds only the records it lacks.
      *
-     * <p>An admission journal is optional here (#317): set one with {@link #admissionJournal} when
-     * the deployment keeps an audit trail. One attached after {@code build()} has the erasures the
-     * ledger records re-applied to it as it is attached.
+     * <p>The erasure ledger is persisted beside the logs unless {@link #erasureLedger} overrides
+     * it. An optional {@link #admissionJournal} receives recorded erasures when attached.
+     *
+     * <p>Build acquires the directory's {@code writer.lock} before opening either log or running
+     * restart maintenance. A second writer is refused immediately; {@link Memory#close()} releases
+     * the lock. An abandoned builder opens nothing. Concurrent clients should use memory-server.
      */
     public Builder persistentIn(java.nio.file.Path directory) {
-      Objects.requireNonNull(directory, "directory");
-      // The erasure ledger beside the logs it describes (#317); erasureLedger() after this
-      // replaces it, which is how a deployment keeps it outside what its backups restore.
-      this.erasureLedger =
-          new com.integrallis.memory.store.embedded.FileErasureLedger(
-              directory.resolve("erasures.log"));
-      this.documentStore =
-          new com.integrallis.memory.store.embedded.FileDocumentStore(
-              directory.resolve("memories.log"));
-      this.sessionStore =
-          new com.integrallis.memory.store.embedded.FileDocumentStore(
-              directory.resolve("sessions.log"));
+      this.directory = Objects.requireNonNull(directory, "directory");
+      this.persistentDocuments = true;
+      this.persistentSessions = true;
+      this.persistentLedger = true;
       return this;
     }
 
@@ -2055,6 +2091,7 @@ public final class Memory implements AutoCloseable {
      */
     public Builder erasureLedger(com.integrallis.memory.api.erasure.ErasureLedger ledger) {
       this.erasureLedger = Objects.requireNonNull(ledger, "ledger");
+      this.persistentLedger = false;
       return this;
     }
 
@@ -2168,7 +2205,41 @@ public final class Memory implements AutoCloseable {
       if (textIndex == null) {
         textIndex = new com.integrallis.memory.store.embedded.Bm25TextIndex();
       }
-      return new Memory(this);
+      com.integrallis.memory.store.embedded.StoreDirectoryLock lock = null;
+      DocumentStore openedDocuments = null;
+      DocumentStore openedSessions = null;
+      com.integrallis.memory.api.erasure.ErasureLedger openedLedger = null;
+      try {
+        if (directory != null) {
+          lock = com.integrallis.memory.store.embedded.StoreDirectoryLock.acquire(directory);
+          if (persistentLedger) {
+            openedLedger =
+                new com.integrallis.memory.store.embedded.FileErasureLedger(
+                    directory.resolve("erasures.log"));
+            erasureLedger = openedLedger;
+          }
+          if (persistentDocuments) {
+            openedDocuments =
+                new com.integrallis.memory.store.embedded.FileDocumentStore(
+                    directory.resolve("memories.log"));
+            documentStore = openedDocuments;
+          }
+          if (persistentSessions) {
+            openedSessions =
+                new com.integrallis.memory.store.embedded.FileDocumentStore(
+                    directory.resolve("sessions.log"));
+            sessionStore = openedSessions;
+          }
+        }
+        return new Memory(this, lock);
+      } catch (RuntimeException | Error failure) {
+        try {
+          closeResources(openedSessions, openedDocuments, openedLedger, lock);
+        } catch (RuntimeException | Error cleanup) {
+          failure.addSuppressed(cleanup);
+        }
+        throw failure;
+      }
     }
   }
 }

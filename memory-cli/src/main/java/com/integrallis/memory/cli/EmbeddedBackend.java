@@ -78,9 +78,10 @@ import java.util.UUID;
  * <p>Commands that never embed ({@code get}, {@code list}, {@code history}, {@code log}, {@code
  * blame}, {@code retract}) do not load the model: the embedder is opened on first use ({@link
  * LazyEmbedder}), and the recipe check reads the identity the embedder source declares and the
- * dimension the store recorded. Commands that write or index take the store's writer lock ({@link
- * StoreLock}); a second writer is refused. Nothing is created by a read: a store directory that
- * does not exist reads as an empty store, and {@code config} only describes it.
+ * dimension the store recorded. Every command that opens an existing store takes its writer lock
+ * ({@link StoreLock}), because restart maintenance can write even for a read command. Nothing is
+ * created by a read: a store directory that does not exist reads as an empty store, and {@code
+ * config} only describes it.
  */
 final class EmbeddedBackend implements Backend {
 
@@ -513,7 +514,9 @@ final class EmbeddedBackend implements Backend {
           throw new UncheckedIOException("cannot create the store directory " + store, e);
         }
       }
-      if (persisted && (write || index)) {
+      if (persisted) {
+        // Even a log-only command opens a facade whose restart maintenance can write (for
+        // example, dismissing orphaned proposals). It must not open beside a live owner (#249).
         lock = StoreLock.acquire(store);
       }
       embedder = new LazyEmbedder(env.embedders(), env.err());
@@ -524,10 +527,20 @@ final class EmbeddedBackend implements Backend {
       // runs a pass (#317): a pass with it detached would certify PURGED over its lines.
       AdmissionJournal journal;
       if (persisted) {
-        builder.persistentIn(store);
+        // This adapter owns the shared lock before opening the vector index or either log;
+        // the facade uses those stores without acquiring the same lock twice.
+        builder.documentStore(
+            new com.integrallis.memory.store.embedded.FileDocumentStore(
+                store.resolve("memories.log")));
+        builder.sessionStore(
+            new com.integrallis.memory.store.embedded.FileDocumentStore(
+                store.resolve("sessions.log")));
+        builder.erasureLedger(
+            new com.integrallis.memory.store.embedded.FileErasureLedger(
+                store.resolve("erasures.log")));
         var file = AdmissionJournal.toFile(store.resolve(JOURNAL_FILE));
-        if (lock != null) {
-          // Only the writer repairs what a crash left (#317); a read modifies nothing.
+        if (write || index) {
+          // A write or indexed command repairs what a crash left (#317).
           file.deleteStaleRewrite();
           file.cutTornTail();
         }
@@ -536,10 +549,9 @@ final class EmbeddedBackend implements Backend {
         journal = AdmissionJournal.inMemory(Collections.synchronizedList(new ArrayList<>()));
       }
       builder.admissionJournal(journal);
-      if (lock == null) {
-        // A read takes no store lock, so another process may be writing (#317): it must leave
-        // every file byte-identical (StoreLock's contract). It never resumes erasures, never runs
-        // a purge pass and schedules none; only a process holding the writer lock does.
+      if (!write && !index) {
+        // A log-only read owns the directory but has not opened its vector collection.
+        // It cannot certify a complete purge, so leave that to an indexed or write command.
         builder.resumeErasuresOnBuild(false).purgeScheduling(false);
       }
       memory = builder.build();

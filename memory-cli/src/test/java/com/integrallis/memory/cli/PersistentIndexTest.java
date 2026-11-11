@@ -302,8 +302,9 @@ class PersistentIndexTest {
       assertThat(run.exit()).isEqualTo(ExitCode.BUSY.code());
       assertThat(run.err()).contains("another memory process").contains(store().toString());
 
-      // Reads take no lock: they only read the record log.
-      assertThat(cli(source(embedder, new AtomicInteger()), "list").exit()).isZero();
+      // A read also opens the facade's restart maintenance, so it needs exclusive ownership.
+      assertThat(cli(source(embedder, new AtomicInteger()), "list").exit())
+          .isEqualTo(ExitCode.BUSY.code());
     }
     // Released with the first writer.
     assertThat(cli(source(embedder, new AtomicInteger()), "remember", "now it may").exit())

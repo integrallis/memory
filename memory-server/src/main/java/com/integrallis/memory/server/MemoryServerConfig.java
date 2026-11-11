@@ -492,6 +492,12 @@ public class MemoryServerConfig {
     return triggers;
   }
 
+  /** Owns the directory before any journal, attachment log or vector rebuild is opened. */
+  @Bean(destroyMethod = "close")
+  MemoryDirectory memoryDirectory(@Value("${memory.server.data-dir:}") String dataDir) {
+    return MemoryDirectory.open(dataDir);
+  }
+
   @Bean(destroyMethod = "close")
   public Memory memory(
       Embedder embedder,
@@ -503,7 +509,7 @@ public class MemoryServerConfig {
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.inference.Reranker>
           rerankers,
-      @Value("${memory.server.data-dir:}") String dataDir,
+      MemoryDirectory directoryOwner,
       @Value("${memory.server.index:vectors}") String indexKind,
       @Value("${memory.server.vectors.rebuild:false}") boolean rebuildVectors,
       @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
@@ -520,6 +526,7 @@ public class MemoryServerConfig {
       com.integrallis.memory.core.dreaming.DreamTriggers dreamTriggers,
       org.springframework.beans.factory.ObjectProvider<com.integrallis.memory.core.dreaming.Dream>
           dreams) {
+    var dataDir = directoryOwner.configured();
     var builder =
         Memory.builder()
             .embedder(embedder)
@@ -564,14 +571,20 @@ public class MemoryServerConfig {
     if (dataDir != null && !dataDir.isBlank()) {
       var directory = java.nio.file.Path.of(dataDir);
       System.out.println("[memory-server] persistence: " + directory.toAbsolutePath());
-      builder.persistentIn(directory);
-      if (erasureLedger != null && !erasureLedger.isBlank()) {
-        // Outside the data directory, so a restore of the data directory cannot roll it back
-        // and blind the restore guard (#317).
-        builder.erasureLedger(
-            new com.integrallis.memory.store.embedded.FileErasureLedger(
-                java.nio.file.Path.of(erasureLedger)));
-      }
+      // The Spring-owned directory lease was acquired before this bean was invoked. It is
+      // released after this Memory closes, including when startup fails before build().
+      builder.documentStore(
+          new com.integrallis.memory.store.embedded.FileDocumentStore(
+              directory.resolve("memories.log")));
+      builder.sessionStore(
+          new com.integrallis.memory.store.embedded.FileDocumentStore(
+              directory.resolve("sessions.log")));
+      // Preserve the durable ledger when stores are opened under the Spring-owned lease.
+      builder.erasureLedger(
+          new com.integrallis.memory.store.embedded.FileErasureLedger(
+              erasureLedger != null && !erasureLedger.isBlank()
+                  ? java.nio.file.Path.of(erasureLedger)
+                  : directory.resolve("erasures.log")));
       // A read-only attachment is an access-control decision; a restart must not widen it (#222).
       builder.attachmentStore(
           new com.integrallis.memory.store.embedded.FileDocumentStore(

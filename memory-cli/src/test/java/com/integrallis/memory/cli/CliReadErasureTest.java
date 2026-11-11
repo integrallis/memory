@@ -40,10 +40,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * #317: a CLI read takes no store lock, so another process may be writing the store. A read must
- * leave every file byte-identical: it never resumes erasures and never runs a purge pass, even with
- * an erasure past its deadline, so it can neither rewrite a log under a live writer (losing what
- * the writer appends) nor try to purge a vector collection it never opened.
+ * #317/#249: a log-only CLI read owns the store but does not open its vector collection. It must
+ * never certify a purge over an unopened index. Beside a live writer it is refused before opening
+ * any log, leaving the owner's files untouched.
  */
 class CliReadErasureTest {
 
@@ -179,7 +178,7 @@ class CliReadErasureTest {
     try (var writer = facade(false)) {
       var before = files();
 
-      assertThat(cli("list").exit()).isZero();
+      assertThat(cli("list").exit()).isEqualTo(ExitCode.BUSY.code());
 
       assertSameFiles(before, files());
       writer.remember(
