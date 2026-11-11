@@ -93,15 +93,18 @@ class SessionAttachmentErasureTest {
     }
   }
 
-  @Test
-  void legacyUnstampedAttachmentsAreEpochZero() {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"legacy image", "~999~private image"})
+  void legacyUnstampedAttachmentsAreEpochZero(String content) {
     try (var store = store()) {
       var documents = new InMemoryDocumentStore();
       var sessions = new WorkingMemorySessions(documents, store);
-      var id = sessions.putAttachment(SESSION, "legacy image");
-      var key = documents.keysWithPrefix("").iterator().next();
-      documents.put(key, "legacy image");
-      assertThat(sessions.attachment(SESSION, id)).contains("legacy image");
+      var id = sessions.putAttachment(SESSION, content);
+      var currentKey = documents.keysWithPrefix("").iterator().next();
+      documents.delete(currentKey);
+      var key = currentKey.replace("wm-attachment-epoch", "wm-attachment");
+      documents.put(key, content);
+      assertThat(sessions.attachment(SESSION, id)).contains(content);
       store.beginErasure(SESSION, "erase", NOW, "test");
       assertThat(sessions.attachment(SESSION, id)).isEmpty();
       sessions.eraseRestored(SESSION, store.erasureEpoch(SESSION));
