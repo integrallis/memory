@@ -65,7 +65,8 @@ jobs:
   framework-compat:
     # #48. One adapter artifact per framework, compiled against compileOnly framework deps, must
     # build and pass its tests on every supported line, not only on the gradle.properties baseline
-    # the build job uses. Versions were read from Maven Central metadata on 2026-11-03; each Spring
+    # the build job uses. Versions were read from Maven Central metadata on 2026-11-03 (the Spring 2.1 cell
+    # advances to RC2 on 2026-11-10); each Spring
     # Boot version is the one that Spring AI release's own POMs depend on. The supported matrix,
     # and why each cell is in it, is in docs/framework-compatibility.md. Kept small on purpose: the
     # newest patch of each Spring AI line, and the oldest, a middle and the newest LangChain4j 1.x.
@@ -85,9 +86,9 @@ jobs:
             props: -PspringAiVersion=2.0.2 -PspringBootVersion=4.1.2
             expect: spring-ai-client-chat requested=2.0.2 resolved=2.0.2
           - module: memory-spring-ai
-            label: Spring AI 2.1.0-RC1 / Boot 4.2.0-RC1
-            props: -PspringAiVersion=2.1.0-RC1 -PspringBootVersion=4.2.0-RC1
-            expect: spring-ai-client-chat requested=2.1.0-RC1 resolved=2.1.0-RC1
+            label: Spring AI 2.1.0-RC2 / Boot 4.2.0-RC2
+            props: -PspringAiVersion=2.1.0-RC2 -PspringBootVersion=4.2.0-RC2
+            expect: spring-ai-client-chat requested=2.1.0-RC2 resolved=2.1.0-RC2
           - module: memory-langchain4j
             label: LangChain4j 1.6.0
             props: -Plangchain4jVersion=1.6.0

@@ -98,6 +98,14 @@ claimed. `PORTING.md` records what has been ported from the reference system and
     with `--insecure-token`; and a 307 to another origin, which that origin never receives.
 
 ### Fixed
+- Spring AI capture and recall advisors now default to `Ordered.HIGHEST_PRECEDENCE + 100`
+  and `+ 150`, respectively, outside the framework's default session and tool advisors. A tool
+  loop captures one question and its final answer, recalls once, and marks the question failed
+  when a later round fails or is cancelled. Boot beans inherit the defaults; explicit builder
+  orders remain supported. Recall extends the first system message's text, preserving its prefix
+  and metadata, so Spring's session-backed tool loop carries the recalled context into later
+  rounds even when an application supplies a system prompt. Session/tool composition tests run
+  in the Spring AI 2.1 RC2 CI cell.
 - The persistent vector collection no longer grows without bound (#339, #329, E129). On main every
   write and every recall that returned records committed a full new generation of the collection
   (vectors' default `FLAT` index rewrites everything on a commit), and no generation was ever

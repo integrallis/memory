@@ -32,6 +32,7 @@ import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.core.Ordered;
 import reactor.core.publisher.Flux;
 
 /**
@@ -68,6 +69,9 @@ import reactor.core.publisher.Flux;
  * real principals should supply their own mapping rather than encode identity in a string.
  */
 public final class ConversationCaptureAdvisor implements BaseAdvisor {
+
+  /** Wraps recall, session history and the entire default Spring AI tool loop. */
+  public static final int DEFAULT_ORDER = Ordered.HIGHEST_PRECEDENCE + 100;
 
   /**
    * The request-context key naming the conversation, identical in value to the key Spring AI's
@@ -247,7 +251,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     private WorkingMemorySessions sessions;
     private Function<Map<String, Object>, MemoryScope> scopes;
     private Clock clock = Clock.systemUTC();
-    private int order = 0;
+    private int order = DEFAULT_ORDER;
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;
@@ -278,6 +282,10 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       return this;
     }
 
+    /**
+     * Overrides {@link #DEFAULT_ORDER} for a custom chain. Keep capture outside recall and both
+     * outside any advisor that repeats the downstream chain, such as a tool loop or retry.
+     */
     public Builder order(int order) {
       this.order = order;
       return this;
