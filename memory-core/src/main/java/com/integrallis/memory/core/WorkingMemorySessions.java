@@ -112,7 +112,10 @@ public final class WorkingMemorySessions {
    * Kind of a session's attachment entries (#349): large values kept out of the session's own
    * document, keyed by session and content hash, deleted with the session.
    */
-  private static final String ATTACHMENT_KIND = "wm-attachment";
+  private static final String ATTACHMENT_KIND = "wm-attachment-epoch";
+
+  /** Legacy attachments are raw caller text, never an internal epoch header. */
+  private static final String LEGACY_ATTACHMENT_KIND = "wm-attachment";
 
   /** How many locks the sessions share; two sessions on one stripe wait for each other. */
   private static final int STRIPES = 64;
@@ -1459,6 +1462,11 @@ public final class WorkingMemorySessions {
               deleteAttachments(
                   ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP,
                   stored -> MemoryStore.stampOf(stored) < epoch);
+          if (epoch > 0) {
+            removed +=
+                deleteAttachments(
+                    LEGACY_ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP, stored -> true);
+          }
           for (var key : documents.keysWithPrefix(settledPrefix)) {
             var stored = documents.get(key).orElse(null);
             if (stored != null && MemoryStore.stampOf(stored) < epoch) {
@@ -1527,6 +1535,8 @@ public final class WorkingMemorySessions {
           }
           // Attachments of sessions whose entry was already gone go with the segment too.
           deleteAttachments(ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP, stored -> true);
+          deleteAttachments(
+              LEGACY_ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP, stored -> true);
           var settledPrefix = SETTLED_KIND + SEP + segment.segmentKey() + SEP;
           for (var key : documents.keysWithPrefix(settledPrefix)) {
             var sessionKey = segmentPrefix(segment) + key.substring(settledPrefix.length());
@@ -1655,6 +1665,7 @@ public final class WorkingMemorySessions {
       // The session itself is gone (cleared, expired, erased, or a task's scope ended): so are its
       // attachments.
       deleteAttachments(attachmentPrefix(session), stored -> true);
+      deleteAttachments(attachmentPrefix(session, LEGACY_ATTACHMENT_KIND), stored -> true);
       announceSessionGone(session);
     }
     if (dropped.isEmpty()) {
@@ -2290,13 +2301,12 @@ public final class WorkingMemorySessions {
   }
 
   private static String attachmentPrefix(MemoryScope session) {
+    return attachmentPrefix(session, ATTACHMENT_KIND);
+  }
+
+  private static String attachmentPrefix(MemoryScope session, String kind) {
     keyOf(session); // the same requirement: a session id
-    return ATTACHMENT_KIND
-        + SEP
-        + session.segmentKey()
-        + SEP
-        + session.sessionId().orElseThrow()
-        + SEP;
+    return kind + SEP + session.segmentKey() + SEP + session.sessionId().orElseThrow() + SEP;
   }
 
   /**
@@ -2332,6 +2342,11 @@ public final class WorkingMemorySessions {
     return documents
         .get(attachmentPrefix(session) + id)
         .filter(stored -> MemoryStore.stampOf(stored) >= longTerm.erasureEpoch(session))
-        .map(MemoryStore::unstamped);
+        .map(MemoryStore::unstamped)
+        .or(
+            () ->
+                documents
+                    .get(attachmentPrefix(session, LEGACY_ATTACHMENT_KIND) + id)
+                    .filter(stored -> longTerm.erasureEpoch(session) == 0));
   }
 }
