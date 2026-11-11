@@ -32,7 +32,7 @@ stalls for the whole pass.
 
 | arm | code | erase call | purge |
 |---|---|---|---|
-| `baseline` | main where the candidate branched (`git merge-base origin/main HEAD`, recorded in `MANIFEST`) | deletes the segment's keys; nothing is compacted | none |
+| `baseline` | frozen pre-erasure main `7425ebfe1acf3f6ec9454e822410dc5a6626720a` (recorded in `MANIFEST`) | deletes the segment's keys; nothing is compacted | none |
 | `candidate` | the async-purge branch plus this record's bench commits (this branch, rebased onto it once it exists) | hides | one pass over all pending segments |
 
 The baseline is a reference for the erase call, the disk and the residue. It certifies a physical
