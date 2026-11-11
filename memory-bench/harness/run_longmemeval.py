@@ -409,6 +409,16 @@ def metrics(rows):
     }
 
 
+def write_prediction(hypotheses, judged, row, judge_model):
+    """Both JSONL exports are projections of the checkpoint's completed rows."""
+    if row.get("hypothesis") is None or row.get("failed"):
+        return
+    prediction = {"question_id": row["question_id"], "hypothesis": row["hypothesis"]}
+    print(json.dumps(prediction), file=hypotheses, flush=True)
+    print(json.dumps({**prediction, "autoeval_label": {"model": judge_model, "label": row["label"]}}),
+          file=judged, flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base-url", default=os.environ.get("MEMORY_SERVER_URL", "http://localhost:8080"))
@@ -553,6 +563,7 @@ def main():
     hyp_path = os.path.join(args.output_dir, f"hypotheses_{run_tag}.jsonl")
     judged_path = os.path.join(args.output_dir, f"judged_{run_tag}.jsonl")
     resumed = {}
+    prior = {}
     prior_cost = None
     ingest_unit = args.index_unit  # "turn", or a whole session with --index-unit session
     ingest_meter = instruments.IngestMeter(ingest_unit)
@@ -579,22 +590,29 @@ def main():
                                    "prior_judge_models_resolved": prior.get("judge_models_resolved"), "prior_openai_retries": prior.get("openai_retries"),
                                    "prior_judge_retries": prior.get("judge_retries")}
         print(f"[resume] {len(resumed)} questions kept from {home_paths.display(args.resume)}; {len(questions) - len(resumed)} to go", flush=True)
-    hyp_f = open(hyp_path, "a" if args.resume else "w", encoding="utf-8")
-    judged_f = open(judged_path, "a" if args.resume else "w", encoding="utf-8")
+    # Rebuild from committed rows: an interrupted process may have appended extra questions,
+    # a duplicate verdict or a torn line. The checkpoint also lets a copied run rebuild missing
+    # exports. Never reuse an uncheckpointed answer for a question we are about to answer again.
+    hyp_f = open(hyp_path, "w", encoding="utf-8")
+    judged_f = open(judged_path, "w", encoding="utf-8")
+    for row in resumed.values():
+        write_prediction(hyp_f, judged_f, row, prior.get("judge_model", args.judge_model))
 
     def checkpoint():
-        results["reader_models_resolved"] = dict(client.response_models)
-        results["judge_models_resolved"] = dict(judge.response_models)
-        results["openai_retries"] = client.openai_retries
-        results["judge_retries"] = judge.retries
+        # The prior checkpoint is immutable during this process: adding it at every checkpoint
+        # counts both halves without adding the preceding checkpoint a second time (#248).
+        results["reader_models_resolved"] = dict(collections.Counter(prior.get("reader_models_resolved") or {}) + client.response_models)
+        results["judge_models_resolved"] = dict(collections.Counter(prior.get("judge_models_resolved") or {}) + judge.response_models)
+        results["openai_retries"] = (prior.get("openai_retries") or 0) + client.openai_retries
+        results["judge_retries"] = (prior.get("judge_retries") or 0) + judge.retries
         results["judged"] = metrics(results["rows"])
         results["cost"] = instruments.judged_cost(results, client, judge, sufficiency, ingest_meter,
                                                   prior=prior_cost, excused=excused)
         results["judged_by_cutoff"] = metrics_by_cutoff(results["rows"], cutoffs) if len(cutoffs) > 1 else None
         results["sufficiency"] = sufficiency_metrics(results["rows"]) if sufficiency is not None else None
         if sufficiency is not None:
-            results["sufficiency_judge_models_resolved"] = dict(sufficiency.response_models)
-            results["sufficiency_retries"] = sufficiency.retries
+            results["sufficiency_judge_models_resolved"] = dict(collections.Counter(prior.get("sufficiency_judge_models_resolved") or {}) + sufficiency.response_models)
+            results["sufficiency_retries"] = (prior.get("sufficiency_retries") or 0) + sufficiency.retries
         with open(partial, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2, default=str)
 
@@ -683,10 +701,7 @@ def main():
                         entry_c["sufficient"] = sufficiency.judge(entry["question"], entry["answer"], history_c)[0]
                     by_cutoff[str(c)] = entry_c
                 row["by_cutoff"] = by_cutoff
-            if hypothesis is not None:
-                print(json.dumps({"question_id": qid, "hypothesis": hypothesis}), file=hyp_f, flush=True)
-                print(json.dumps({"question_id": qid, "hypothesis": hypothesis,
-                                  "autoeval_label": {"model": args.judge_model, "label": label}}), file=judged_f, flush=True)
+            write_prediction(hyp_f, judged_f, row, args.judge_model)
             mark = ("yes" if label else "NO ") if label is not None else ("suf" if row.get("sufficient") else "ins")
             print(f"[{index + 1}/{len(questions)}] {qid} {entry['question_type']:26s} {mark}  "
                   + (f"turns={row['turns_stored']} rounds={row['rounds']} {row['ingest_seconds']}s" if not args.floor else "floor"),
@@ -727,7 +742,8 @@ def main():
     if results["question_failures"]:
         print(f"\n*** {results['question_failures']} QUESTION(S) FAILED — this arm is not comparable to one that saw none. ***")
     instruments.warn_unfilled(results["cost"])
-    for label, counter, pinned in (("READER", client.response_models, args.model), ("JUDGE", judge.response_models, args.judge_model)):
+    for label, counter, pinned in (("READER", results["reader_models_resolved"], args.model),
+                                   ("JUDGE", results["judge_models_resolved"], args.judge_model)):
         if counter and set(counter) != {pinned}:
             print(f"\n*** {label} DRIFT: asked for {pinned}, responses named {dict(counter)}. ***")
     if results["ingest"].get("turns_per_second"):
